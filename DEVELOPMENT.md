@@ -9,6 +9,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is the styled component layer, `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the agent |
 | `ext/divergent-native/` | The native module (Rust): `divergent-host` runs the agent core on its own QuickJS VM and thread (`src/host/`: fetch with key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes), the secure key field (a native `NSSecureTextField` / secure `UITextField` that writes what is typed straight to the Keychain, so keys never reach JavaScript), device authentication |
 | `core/` | The agent core (TypeScript on Pi Durable), bundled into `ext/divergent-native/assets/agent.js`; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
+| `relay/divergent-relay/` | The relay a household runs (Rust): the setup-kit mailbox; tunnel rendezvous and push come with Open questions 11 and 15 |
 | `theme.json` | The design tokens of [docs/DESIGN.md](docs/DESIGN.md) |
 
 ## Build and run
@@ -53,6 +54,13 @@ Messages go in order; `sleep:<seconds>` waits between them. The example also tak
 | `EXAMPLE_WEBHOOK_PORT`, `EXAMPLE_WEBHOOK_KEY_FILE` | Turns webhooks on at that port and writes the new signing key to that file |
 | `EXAMPLE_BACKUP_FOLDER`, `EXAMPLE_BACKUP_CODE_FILE` | Turns backups on in that folder, writes the recovery code to that file and backs up at once |
 | `EXAMPLE_RESTORE` | `<file>|<recovery code>|<vault folder>`: restores that backup, applied on the next run |
+
+The relay is its own crate. It serves plain HTTP; put it behind a server that terminates TLS for its host name:
+
+```sh
+cd relay/divergent-relay && cargo test && cargo run -- --listen 127.0.0.1:8470 --data ./data
+cargo run -- --data ./data token                  # the relay token for Settings → Devices
+```
 
 The local shell's helper is its own crate. Build it and run it in the dedicated account:
 
