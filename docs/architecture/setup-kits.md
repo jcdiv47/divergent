@@ -20,6 +20,24 @@ A kit is UTF-8 JSON with `format: "divergent.setup-kit"` and `version: 1`, at mo
 | `home_area` | A home area's name and coordinates | Set as the home area |
 | `mcp_servers` | Streamable HTTP MCP servers: name and address only | Added **disabled**; each needs its own review and authentication to turn on |
 
+### Fields in version 1
+
+Text limits count characters. Names are one line, and compare without case.
+
+| Field | Shape |
+| --- | --- |
+| `name` | Text, up to 80 |
+| `models` | `{ provider, tiers? }`: `provider` is `openai`, `anthropic`, `openrouter` or `deepseek`; `tiers` maps `fast`, `smart`, `cheap` or `classifier` to `{ provider, model }`, the model's ID up to 128 |
+| `keys` | `{ <provider>: <key> }` for a model provider, `brave` or `amap`; a key is up to 512 with no spaces |
+| `jarvis` | `{ persona?, directions? }`, up to 4,000 and 16,000 |
+| `bots` | Up to 8 of `{ name, description?, persona?, directions?, tools? }`: a name up to 32 other than Jarvis, a description up to 140, persona and Directions as for Jarvis; `tools` holds `web` and `mcp:<name>` of a server in the kit |
+| `skills` | Up to 32 of `{ bot, name, description?, steps }`: `bot` is `Jarvis` or a bot in the kit, the name a short lowercase name like `ferry-check`, a description up to 200, steps up to 16,000 |
+| `routines` | Up to 32 of `{ bot, name, schedule, time_zone, instruction, delivery }`: a name up to 80; `schedule` is `{ kind: "every", every }` (an interval like `2h`, at least a minute) or `{ kind: "cron", time, days? }` (`HH:MM`, weekdays 0 for Sunday to 6); an IANA time zone; an instruction up to 4,000; `direct`, `assistant` or `silent` |
+| `tools` | `{ groups?, write_policy? }`: device tool groups (`calendar`, `reminders`, `location`, `health`, `photos`, `alarms`, `music`, `maps`, `shortcuts`, `messages`), and for a group the kit turns on `ask` or `review`, never `allow` |
+| `tasks_provider` | `apple-reminders`, `google-tasks` or `caldav` |
+| `home_area` | `{ name, latitude, longitude }` |
+| `mcp_servers` | Up to 16 of `{ name, url }`: a name up to 40, an `https` address up to 512 with no user name or password |
+
 **Never in a kit**, and refused if present: the Thread or any message, Facts, notes, assets, datasets, tool grants, away mode, webhooks, SSH hosts, the local shell, stdio MCP servers, MCP tokens, Tasks provider accounts, and anything a parser doesn't know. Parsing refuses unknown fields at any level, another `format` or `version`, invalid schedules, duplicate names, text over each field's limit, and NUL characters. Every text field passes the vault's credential filter, except `keys` ([Secrets](trust.md#secrets)).
 
 ## Making a kit

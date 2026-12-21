@@ -6,6 +6,7 @@
 mod auth;
 pub mod host;
 mod keyfield;
+pub mod kit;
 mod login;
 mod reminders;
 pub mod secrets;
