@@ -11,3 +11,5 @@ pub mod pairing;
 pub mod service;
 #[cfg(tailcat)]
 pub mod device;
+#[cfg(tailcat)]
+pub mod link;

@@ -244,13 +244,22 @@ impl Agent {
         });
         if cfg!(target_os = "macos") {
             host::webhook::start(tenant_dir.clone(), host.clone());
-            host::backup::start(host::backup::Paths { tenant: tenant_dir, vault: PathBuf::from(device["vaultDir"].as_str().unwrap_or_default()), datasets: PathBuf::from(device["datasetsDir"].as_str().unwrap_or_default()) });
+            host::backup::start(host::backup::Paths { tenant: tenant_dir.clone(), vault: PathBuf::from(device["vaultDir"].as_str().unwrap_or_default()), datasets: PathBuf::from(device["datasetsDir"].as_str().unwrap_or_default()) });
         }
         #[cfg(all(tailcat, target_os = "macos"))]
         {
             // The Mac is a hub: paired devices' messages reach the agent as any client's do, once the gate let them.
             let to_agent = host.clone();
             tunnel::service::init(hub.expect("the Mac's hub"), std::sync::Arc::new(move |message| to_agent.client(message))).start();
+        }
+        #[cfg(all(tailcat, target_os = "ios"))]
+        {
+            // An iPhone or iPad paired to a Mac opens the Mac's bots: the hub's messages go to the UI as they come.
+            let sender = events().0.clone();
+            tunnel::link::init(tenant_dir.clone(), std::sync::Arc::new(move |message| {
+                let _ = sender.send(message);
+            }))
+            .connect();
         }
         let _ = RUNNING.set(Running { host, device: device.clone() });
         Ok(device)
@@ -715,6 +724,94 @@ impl Agent {
             let _ = id;
             Err("Only a Mac can be a hub.".into())
         }
+    }
+
+    /// This device's link to its Mac hub, for Settings → Devices and the bot menu: `{ paired, hubName?, hubId?, reach:
+    /// "connecting" | "connected" | "unreachable" | "mismatch", message?, lastSeen?, joining }`.
+    pub fn hub_link_status() -> JsonValue {
+        #[cfg(all(tailcat, target_os = "ios"))]
+        if let Some(link) = tunnel::link::get() {
+            return link.status();
+        }
+        serde_json::json!({ "paired": false, "joining": null })
+    }
+
+    /// Connect to a Mac with a scanned or pasted pairing code; `hub_link_status().joining` follows it (the six digits
+    /// to compare, then paired or failed).
+    pub fn connect_start(code: String) -> Result<(), String> {
+        #[cfg(all(tailcat, target_os = "ios"))]
+        {
+            return tunnel::link::get().ok_or("The agent is not running")?.join(&code);
+        }
+        #[allow(unreachable_code)]
+        {
+            let _ = code;
+            Err("Only an iPhone or iPad connects to a Mac.".into())
+        }
+    }
+
+    /// The Connect to a Mac sheet closed.
+    pub fn connect_done() {
+        #[cfg(all(tailcat, target_os = "ios"))]
+        if let Some(link) = tunnel::link::get() {
+            link.join_done();
+        }
+    }
+
+    /// Opens the tunnel to the hub again (back in the foreground, or choosing a hub bot).
+    pub fn hub_connect() {
+        #[cfg(all(tailcat, target_os = "ios"))]
+        if let Some(link) = tunnel::link::get() {
+            link.connect();
+        }
+    }
+
+    /// Sends one client message to the hub. A claimed authentication is dropped: use `hub_confirm`.
+    pub fn hub_send(message: String) -> Result<(), String> {
+        let value: JsonValue = serde_json::from_str(&message).map_err(|e| e.to_string())?;
+        #[cfg(all(tailcat, target_os = "ios"))]
+        {
+            return tunnel::link::get().ok_or("The agent is not running")?.send(value);
+        }
+        #[allow(unreachable_code)]
+        {
+            let _ = value;
+            Err("This device isn't paired with a Mac.".into())
+        }
+    }
+
+    /// Allow on a hub bot's approval: the approval key signs it once the owner authenticated. Resolves whether it was
+    /// sent; cancelling leaves the request pending.
+    pub async fn hub_confirm(message: String, reason: String) -> Result<bool, String> {
+        let value: JsonValue = serde_json::from_str(&message).map_err(|e| e.to_string())?;
+        #[cfg(all(tailcat, target_os = "ios"))]
+        {
+            let link = tunnel::link::get().ok_or("The agent is not running")?;
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = sender.send(link.send_signed(value, &reason));
+            });
+            return receiver.await.map_err(|e| e.to_string())?;
+        }
+        #[allow(unreachable_code)]
+        {
+            let _ = (value, reason);
+            Err("This device isn't paired with a Mac.".into())
+        }
+    }
+
+    /// Unpair from <Mac name>…, after device authentication: forgets the hub and this device's keys for it.
+    pub async fn hub_unpair() -> Result<(), String> {
+        #[cfg(all(tailcat, target_os = "ios"))]
+        {
+            let link = tunnel::link::get().ok_or("The agent is not running")?;
+            if !Self::authenticate("Unpair from the Mac".into()).await {
+                return Err("Authentication was cancelled".into());
+            }
+            return link.unpair();
+        }
+        #[allow(unreachable_code)]
+        Err("This device isn't paired with a Mac.".into())
     }
 
     /// A QR code of `text` (a setup link's `divergent://kit` address) as a PNG `data:` URI for an `Image`.
