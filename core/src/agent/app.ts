@@ -753,7 +753,9 @@ export class App implements AppEnv {
 		const ctx = logicContext();
 		const tiers = Object.fromEntries((["fast", "smart", "cheap", "classifier"] as Tier[]).map((t) => {
 			const ref = this.models.resolve(prefs, t);
-			return [t, ref ? { ...ref, name: this.models.modelName(ref), saved: prefs.tiers[t] !== undefined } : null];
+			// What the tier runs on with no saved choice, for the model page's Default row.
+			const fallback = this.models.resolve({ ...prefs, tiers: { ...prefs.tiers, [t]: undefined } }, t);
+			return [t, ref ? { ...ref, name: this.models.modelName(ref), saved: prefs.tiers[t] !== undefined, defaultName: fallback ? this.models.modelName(fallback) : null } : null];
 		}));
 		const artifacts = Object.values(this.artifacts.artifacts)
 			.sort((a, b) => (a.pin?.order ?? 999) - (b.pin?.order ?? 999) || b.updatedAt - a.updatedAt)

@@ -8,7 +8,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | --- | --- |
 | `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is the styled component layer, `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the agent |
 | `ext/divergent-native/` | The native module (Rust): `divergent-host` runs the agent core on its own QuickJS VM and thread (`src/host/`: fetch with key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes), the secure key field (a native `NSSecureTextField` / secure `UITextField` that writes what is typed straight to the Keychain, so keys never reach JavaScript), device authentication |
-| `core/` | The agent core (TypeScript on Pi Durable), bundled into `ext/divergent-native/assets/agent.js` |
+| `core/` | The agent core (TypeScript on Pi Durable), bundled into `ext/divergent-native/assets/agent.js`; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
 | `theme.json` | The design tokens of [docs/DESIGN.md](docs/DESIGN.md) |
 
 ## Build and run
@@ -21,6 +21,17 @@ nsh run                                           # the Mac app
 nsh run --target ios                              # the iOS Simulator
 nsh package --target macos                        # Divergent.app
 ```
+
+The agent core's own checks, from `core/`:
+
+```sh
+bun run check                 # type check the core, its scripts and tests
+bun test                      # the core's tests (core/test/*_test.ts, so nsh test leaves them to Bun)
+bun run check:catalog         # the model catalog's rules; CATALOG_BASE=origin/main also checks "updated" moved forward
+bun run sync:models           # refresh prices and limits from models.dev; --report and --new write the report files
+```
+
+The **Catalog** workflow runs the check, the type check and the tests on every pull request that touches the catalog or its code. The **Models sync** workflow runs the sync every day at 00:00 UTC (or by hand). It opens or updates one pull request on the `models-sync` branch, and keeps one issue open listing recent upstream models the catalog lacks. Adding a model, renaming one or moving a tier default is a hand edit to `core/catalog.json`: move `updated` forward, run the check, and rebuild the agent core.
 
 Run the agent without the UI on the Rust host (keys come from the environment into that process only):
 

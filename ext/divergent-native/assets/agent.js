@@ -79813,16 +79813,16 @@ ${INDENT}`)}`);
   // node_modules/@earendil-works/pi-codemode/dist/discovery.js
   var DISCOVERY_GLOBALS = ["api", "searchTools", "describeTool", "describeNamespace"];
   var DEFAULT_SEARCH_LIMIT = 8;
-  function discover(catalog, global2, args) {
+  function discover(catalog2, global2, args) {
     switch (global2) {
       case "api":
-        return answerApi(catalog, args.flat());
+        return answerApi(catalog2, args.flat());
       case "searchTools":
-        return searchTools(catalog, args);
+        return searchTools(catalog2, args);
       case "describeTool":
-        return describeTool(catalog, args[0]);
+        return describeTool(catalog2, args[0]);
       case "describeNamespace":
-        return describeNamespace(catalog, args[0]);
+        return describeNamespace(catalog2, args[0]);
     }
   }
   __name(discover, "discover");
@@ -79832,13 +79832,13 @@ Also: \`console.log()\`, \`image(dataUrlOrImageBlock)\`, \`exit()\`, \`store(key
   var PENDING_NOTE = "connecting: its tools are not listed yet; a call to one by name waits for it";
   var CHARS_PER_TOKEN2 = 4;
   var NAMESPACE_LINES_CHARS = 4096;
-  function codemodeSection(catalog, budget, inline = /* @__PURE__ */ new Set()) {
-    if (catalog.tools.length === 0 && catalog.namespaces.length === 0)
+  function codemodeSection(catalog2, budget, inline = /* @__PURE__ */ new Set()) {
+    if (catalog2.tools.length === 0 && catalog2.namespaces.length === 0)
       return void 0;
-    const namespaces = [...catalog.namespaces].sort((a2, b2) => a2.name.localeCompare(b2.name));
+    const namespaces = [...catalog2.namespaces].sort((a2, b2) => a2.name.localeCompare(b2.name));
     const ungrouped = [];
     const groups = new Map(namespaces.map((namespace) => [namespace.name, []]));
-    for (const tool of catalog.tools) {
+    for (const tool of catalog2.tools) {
       const id = toCodemodeIdentifier(tool.name);
       const heading = id === tool.name ? `### \`${id}\`` : `### \`${id}\` (\`${tool.name}\`)`;
       const text4 = `${heading}
@@ -79913,7 +79913,7 @@ ${text4}
     return typeof value2 === "object" && value2 !== null && !Array.isArray(value2);
   }
   __name(isObject3, "isObject");
-  function searchTools(catalog, args) {
+  function searchTools(catalog2, args) {
     const [query, options] = args;
     if (typeof query !== "string")
       throw new Error("searchTools() expects a query string");
@@ -79925,37 +79925,37 @@ ${text4}
     if (namespace !== void 0 && namespace !== null && typeof namespace !== "string") {
       throw new Error("searchTools() namespace must be a string");
     }
-    return searchCatalog(catalog, query, limit3, namespace ? findNamespaces(catalog, namespace) : void 0).map((tool) => ({
+    return searchCatalog(catalog2, query, limit3, namespace ? findNamespaces(catalog2, namespace) : void 0).map((tool) => ({
       name: toCodemodeIdentifier(tool.name),
       description: renderToolSample(tool)
     }));
   }
   __name(searchTools, "searchTools");
-  function describeTool(catalog, name) {
+  function describeTool(catalog2, name) {
     if (typeof name !== "string")
       throw new Error("describeTool() expects a tool name");
-    const tool = catalog.tools.find((candidate) => candidate.name === name || toCodemodeIdentifier(candidate.name) === name);
+    const tool = catalog2.tools.find((candidate) => candidate.name === name || toCodemodeIdentifier(candidate.name) === name);
     return tool === void 0 ? void 0 : renderToolSample(tool);
   }
   __name(describeTool, "describeTool");
-  function describeNamespace(catalog, name) {
+  function describeNamespace(catalog2, name) {
     if (typeof name !== "string")
       throw new Error("describeNamespace() expects a namespace name");
     const id = toCodemodeIdentifier(name);
-    const namespace = catalog.namespaces.find((candidate) => [candidate.name, ...candidate.aliases ?? []].some((alias) => alias === name || toCodemodeIdentifier(alias) === id));
+    const namespace = catalog2.namespaces.find((candidate) => [candidate.name, ...candidate.aliases ?? []].some((alias) => alias === name || toCodemodeIdentifier(alias) === id));
     if (namespace === void 0)
       return void 0;
     return {
       name: namespace.name,
       ...namespace.description ? { description: namespace.description } : {},
       ...namespace.instructions ? { instructions: namespace.instructions } : {},
-      tools: toolsOf(catalog, namespace).map((tool) => toCodemodeIdentifier(tool.name))
+      tools: toolsOf(catalog2, namespace).map((tool) => toCodemodeIdentifier(tool.name))
     };
   }
   __name(describeNamespace, "describeNamespace");
-  function searchCatalog(catalog, query, limit3, within) {
-    const namespaces = new Map(catalog.namespaces.map((namespace) => [namespace.name, namespace]));
-    const pool = within === void 0 ? catalog.tools : catalog.tools.filter((tool) => within.some((namespace) => namespace.name === tool.namespace));
+  function searchCatalog(catalog2, query, limit3, within) {
+    const namespaces = new Map(catalog2.namespaces.map((namespace) => [namespace.name, namespace]));
+    const pool = within === void 0 ? catalog2.tools : catalog2.tools.filter((tool) => within.some((namespace) => namespace.name === tool.namespace));
     const documents = pool.map((tool) => {
       const namespace = within === void 0 && tool.namespace !== void 0 ? namespaces.get(tool.namespace) : void 0;
       return {
@@ -79969,37 +79969,37 @@ ${text4}
     return rankDocuments(query, documents, limit3).map((name) => pool.find((tool) => tool.name === name));
   }
   __name(searchCatalog, "searchCatalog");
-  function toolsOf(catalog, namespace) {
-    return catalog.tools.filter((tool) => tool.namespace === namespace.name);
+  function toolsOf(catalog2, namespace) {
+    return catalog2.tools.filter((tool) => tool.namespace === namespace.name);
   }
   __name(toolsOf, "toolsOf");
   function looseName(name) {
     return toCodemodeIdentifier(name.trim().replace(/[./]/g, "__")).toLowerCase().replace(/^mcp__/, "");
   }
   __name(looseName, "looseName");
-  function findNamespaces(catalog, name) {
+  function findNamespaces(catalog2, name) {
     const wanted = looseName(name);
-    return catalog.namespaces.filter((namespace) => [namespace.name, ...namespace.aliases ?? []].some((alias) => looseName(alias) === wanted));
+    return catalog2.namespaces.filter((namespace) => [namespace.name, ...namespace.aliases ?? []].some((alias) => looseName(alias) === wanted));
   }
   __name(findNamespaces, "findNamespaces");
   var MAX_NAME_MATCHES = 5;
-  function findTools(catalog, name) {
+  function findTools(catalog2, name) {
     const wanted = looseName(name);
-    const named = catalog.tools.filter((tool) => looseName(tool.name) === wanted);
+    const named = catalog2.tools.filter((tool) => looseName(tool.name) === wanted);
     if (named.length > 0)
       return named;
-    const prefixed2 = catalog.tools.filter((tool) => tool.namespace !== void 0 && wanted === `${looseName(tool.namespace)}__${looseName(tool.name)}`);
+    const prefixed2 = catalog2.tools.filter((tool) => tool.namespace !== void 0 && wanted === `${looseName(tool.namespace)}__${looseName(tool.name)}`);
     if (prefixed2.length > 0)
       return prefixed2;
-    return catalog.tools.filter((tool) => looseName(tool.name).endsWith(`__${wanted}`)).slice(0, MAX_NAME_MATCHES);
+    return catalog2.tools.filter((tool) => looseName(tool.name).endsWith(`__${wanted}`)).slice(0, MAX_NAME_MATCHES);
   }
   __name(findTools, "findTools");
   var API_SEARCH_LIMIT = 6;
   var FULL_SEARCH_HITS = 2;
   var NAMESPACE_BUDGET = 6e3;
   var INSTRUCTIONS_CHARS = 400;
-  function answerApi(catalog, args) {
-    const answer2 = new Answer(catalog);
+  function answerApi(catalog2, args) {
+    const answer2 = new Answer(catalog2);
     for (const arg of args) {
       if (isObject3(arg)) {
         const query = typeof arg.query === "string" ? arg.query.trim() : "";
@@ -80014,13 +80014,13 @@ ${text4}
         continue;
       }
       const name = String(arg);
-      const namespaces = findNamespaces(catalog, name);
+      const namespaces = findNamespaces(catalog2, name);
       if (namespaces.length > 0) {
         for (const namespace of namespaces)
           answer2.namespaceView(namespace);
         continue;
       }
-      const tools = findTools(catalog, name);
+      const tools = findTools(catalog2, name);
       if (tools.length > 0)
         answer2.tools(tools);
       else {
@@ -80040,8 +80040,8 @@ ${text4}
     blocks = [];
     headers = /* @__PURE__ */ new Set();
     types = new TypeWriter();
-    constructor(catalog) {
-      this.catalog = catalog;
+    constructor(catalog2) {
+      this.catalog = catalog2;
     }
     line(text4) {
       this.blocks.push(text4);
@@ -81517,15 +81517,15 @@ ${cut(spill.message, MAX_TRUNCATION_MESSAGE_CHARS)}`;
     }
     async callGlobal(call) {
       const discovery = DISCOVERY_GLOBALS.includes(call.name);
-      const catalog = CATALOG_GLOBALS.includes(call.name);
-      const global2 = discovery || catalog ? void 0 : this.options.globals?.find((candidate) => candidate.name === call.name);
-      if (!discovery && !catalog && global2 === void 0)
+      const catalog2 = CATALOG_GLOBALS.includes(call.name);
+      const global2 = discovery || catalog2 ? void 0 : this.options.globals?.find((candidate) => candidate.name === call.name);
+      if (!discovery && !catalog2 && global2 === void 0)
         return { ok: false, message: `Unknown global ${call.name}` };
       try {
         const value2 = discovery ? (
           // Answered from the tools as they are now, and journaled like every global's answer.
           discover(discoveryCatalog(await this.api.agent(this.context)), call.name, Array.isArray(call.args) ? call.args : [])
-        ) : catalog ? await catalogCall(call.name, call.args, this.api.models, this.context) : await global2.execute(call.args, this.api, this.context);
+        ) : catalog2 ? await catalogCall(call.name, call.args, this.api.models, this.context) : await global2.execute(call.args, this.api, this.context);
         return { ok: true, value: value2 };
       } catch (error) {
         if (this.context.abortSignal?.aborted)
@@ -89302,25 +89302,612 @@ ${args.body ?? ""}`.trim() };
 
   // src/agent/models.ts
   init_native();
+
+  // catalog.json
+  var catalog_default = {
+    version: 1,
+    updated: "2026-12-21T03:24:21Z",
+    providers: {
+      openai: {
+        defaults: {
+          fast: "gpt-6-luna",
+          smart: "gpt-6.2-sol",
+          cheap: "gpt-6-luna",
+          classifier: "gpt-6-luna"
+        },
+        models: [
+          {
+            id: "gpt-6.3-astra",
+            name: "GPT-6.3 Astra",
+            contextWindow: 105e4,
+            maxTokens: 128e3,
+            cost: {
+              input: 8,
+              output: 40,
+              cacheRead: 0.4,
+              cacheWrite: 10
+            }
+          },
+          {
+            id: "gpt-6.2-sol",
+            name: "GPT-6.2 Sol",
+            contextWindow: 105e4,
+            maxTokens: 128e3,
+            cost: {
+              input: 2,
+              output: 10,
+              cacheRead: 0.1,
+              cacheWrite: 2.5
+            }
+          },
+          {
+            id: "gpt-6.1-terra",
+            name: "GPT-6.1 Terra",
+            contextWindow: 105e4,
+            maxTokens: 128e3,
+            cost: {
+              input: 1,
+              output: 5,
+              cacheRead: 0.05,
+              cacheWrite: 1.25
+            }
+          },
+          {
+            id: "gpt-6-luna",
+            name: "GPT-6 Luna",
+            contextWindow: 105e4,
+            maxTokens: 128e3,
+            cost: {
+              input: 0.1,
+              output: 0.5,
+              cacheRead: 0.01,
+              cacheWrite: 0.125
+            }
+          },
+          {
+            id: "gpt-6.2-astra",
+            name: "GPT-6.2 Astra",
+            contextWindow: 105e4,
+            maxTokens: 128e3,
+            cost: {
+              input: 8,
+              output: 40,
+              cacheRead: 0.4,
+              cacheWrite: 10
+            }
+          },
+          {
+            id: "gpt-6.1-sol",
+            name: "GPT-6.1 Sol",
+            contextWindow: 105e4,
+            maxTokens: 128e3,
+            cost: {
+              input: 2,
+              output: 10,
+              cacheRead: 0.1,
+              cacheWrite: 2.5
+            }
+          }
+        ]
+      },
+      anthropic: {
+        defaults: {
+          fast: "claude-haiku-5-5",
+          smart: "claude-sonnet-5-5",
+          cheap: "claude-haiku-5-5",
+          classifier: "claude-haiku-5-5"
+        },
+        models: [
+          {
+            id: "claude-fable-5-2",
+            name: "Claude Fable 5.2",
+            contextWindow: 1e6,
+            maxTokens: 128e3,
+            cost: {
+              input: 8,
+              output: 40,
+              cacheRead: 0.2,
+              cacheWrite: 10
+            }
+          },
+          {
+            id: "claude-opus-5-5",
+            name: "Claude Opus 5.5",
+            contextWindow: 1e6,
+            maxTokens: 128e3,
+            cost: {
+              input: 4,
+              output: 20,
+              cacheRead: 0.2,
+              cacheWrite: 5
+            }
+          },
+          {
+            id: "claude-sonnet-5-5",
+            name: "Claude Sonnet 5.5",
+            contextWindow: 1e6,
+            maxTokens: 128e3,
+            cost: {
+              input: 2,
+              output: 10,
+              cacheRead: 0.1,
+              cacheWrite: 2.5
+            }
+          },
+          {
+            id: "claude-haiku-5-5",
+            name: "Claude Haiku 5.5",
+            contextWindow: 1e6,
+            maxTokens: 128e3,
+            cost: {
+              input: 0.1,
+              output: 0.5,
+              cacheRead: 0.01,
+              cacheWrite: 0.125
+            }
+          },
+          {
+            id: "claude-opus-5",
+            name: "Claude Opus 5",
+            contextWindow: 1e6,
+            maxTokens: 128e3,
+            cost: {
+              input: 5,
+              output: 25,
+              cacheRead: 0.5,
+              cacheWrite: 6.25
+            }
+          },
+          {
+            id: "claude-sonnet-5",
+            name: "Claude Sonnet 5",
+            contextWindow: 1e6,
+            maxTokens: 128e3,
+            cost: {
+              input: 2,
+              output: 10,
+              cacheRead: 0.2,
+              cacheWrite: 2.5
+            }
+          }
+        ]
+      },
+      openrouter: {
+        defaults: {
+          fast: "deepseek/deepseek-v4.1-flash",
+          smart: "anthropic/claude-sonnet-5.5",
+          cheap: "deepseek/deepseek-v4.1-flash",
+          classifier: "deepseek/deepseek-v4.1-flash"
+        },
+        models: [
+          {
+            id: "anthropic/claude-fable-5.2",
+            name: "Claude Fable 5.2",
+            vendor: "Anthropic",
+            contextWindow: 1e6,
+            maxTokens: 128e3,
+            cost: {
+              input: 8,
+              output: 40,
+              cacheRead: 0.2,
+              cacheWrite: 10
+            }
+          },
+          {
+            id: "anthropic/claude-opus-5.5",
+            name: "Claude Opus 5.5",
+            vendor: "Anthropic",
+            contextWindow: 1e6,
+            maxTokens: 128e3,
+            cost: {
+              input: 4,
+              output: 20,
+              cacheRead: 0.2,
+              cacheWrite: 5
+            }
+          },
+          {
+            id: "anthropic/claude-sonnet-5.5",
+            name: "Claude Sonnet 5.5",
+            vendor: "Anthropic",
+            contextWindow: 1e6,
+            maxTokens: 128e3,
+            cost: {
+              input: 2,
+              output: 10,
+              cacheRead: 0.1,
+              cacheWrite: 2.5
+            }
+          },
+          {
+            id: "anthropic/claude-haiku-5.5",
+            name: "Claude Haiku 5.5",
+            vendor: "Anthropic",
+            contextWindow: 1e6,
+            maxTokens: 128e3,
+            cost: {
+              input: 0.1,
+              output: 0.5,
+              cacheRead: 0.01,
+              cacheWrite: 0.125
+            }
+          },
+          {
+            id: "openai/gpt-6.3-astra",
+            name: "GPT-6.3 Astra",
+            vendor: "OpenAI",
+            contextWindow: 105e4,
+            maxTokens: 128e3,
+            cost: {
+              input: 8,
+              output: 40,
+              cacheRead: 0.4,
+              cacheWrite: 10
+            }
+          },
+          {
+            id: "openai/gpt-6.2-sol",
+            name: "GPT-6.2 Sol",
+            vendor: "OpenAI",
+            contextWindow: 105e4,
+            maxTokens: 128e3,
+            cost: {
+              input: 2,
+              output: 10,
+              cacheRead: 0.1,
+              cacheWrite: 2.5
+            }
+          },
+          {
+            id: "openai/gpt-6.1-terra",
+            name: "GPT-6.1 Terra",
+            vendor: "OpenAI",
+            contextWindow: 105e4,
+            maxTokens: 128e3,
+            cost: {
+              input: 1,
+              output: 5,
+              cacheRead: 0.05,
+              cacheWrite: 1.25
+            }
+          },
+          {
+            id: "openai/gpt-6-luna",
+            name: "GPT-6 Luna",
+            vendor: "OpenAI",
+            contextWindow: 105e4,
+            maxTokens: 128e3,
+            cost: {
+              input: 0.1,
+              output: 0.5,
+              cacheRead: 0.01,
+              cacheWrite: 0.125
+            }
+          },
+          {
+            id: "google/gemini-4-carbon",
+            name: "Gemini 4 Carbon",
+            vendor: "Google",
+            contextWindow: 1048576,
+            maxTokens: 65536,
+            cost: {
+              input: 4,
+              output: 20,
+              cacheRead: 0.2,
+              cacheWrite: 0.375
+            }
+          },
+          {
+            id: "google/gemini-4-neon",
+            name: "Gemini 4 Neon",
+            vendor: "Google",
+            contextWindow: 1048576,
+            maxTokens: 65536,
+            cost: {
+              input: 3,
+              output: 15,
+              cacheRead: 0.15,
+              cacheWrite: 0.083333
+            }
+          },
+          {
+            id: "google/gemini-4-hydrogen",
+            name: "Gemini 4 Hydrogen",
+            vendor: "Google",
+            contextWindow: 1048576,
+            maxTokens: 65536,
+            cost: {
+              input: 1.5,
+              output: 7.5,
+              cacheRead: 0.075,
+              cacheWrite: 0.083333
+            }
+          },
+          {
+            id: "google/gemini-3.8-flash",
+            name: "Gemini 3.8 Flash",
+            vendor: "Google",
+            contextWindow: 1048576,
+            maxTokens: 65536,
+            cost: {
+              input: 0.75,
+              output: 3.75,
+              cacheRead: 0.075,
+              cacheWrite: 0.041667
+            }
+          },
+          {
+            id: "google/gemini-3.5-flash-lite",
+            name: "Gemini 3.5 Flash Lite",
+            vendor: "Google",
+            contextWindow: 1048576,
+            maxTokens: 65536,
+            cost: {
+              input: 0.3,
+              output: 2.5,
+              cacheRead: 0.03,
+              cacheWrite: 0.083333
+            }
+          },
+          {
+            id: "deepseek/deepseek-v4.1-flash",
+            name: "DeepSeek V4.1 Flash",
+            vendor: "DeepSeek",
+            contextWindow: 1048576,
+            maxTokens: 384e3,
+            cost: {
+              input: 0.05,
+              output: 0.48,
+              cacheRead: 0.018,
+              cacheWrite: 0
+            }
+          },
+          {
+            id: "deepseek/deepseek-v4-pro-0813",
+            name: "DeepSeek V4 Pro 0813",
+            vendor: "DeepSeek",
+            contextWindow: 1048576,
+            maxTokens: 393216,
+            cost: {
+              input: 0.66,
+              output: 1.98,
+              cacheRead: 0.022,
+              cacheWrite: 0
+            }
+          },
+          {
+            id: "x-ai/grok-4.7",
+            name: "Grok 4.7",
+            vendor: "xAI",
+            contextWindow: 5e5,
+            maxTokens: 5e5,
+            cost: {
+              input: 2,
+              output: 6,
+              cacheRead: 0.5,
+              cacheWrite: 0
+            }
+          },
+          {
+            id: "qwen/qwen4-max",
+            name: "Qwen4 Max",
+            vendor: "Qwen",
+            contextWindow: 1e6,
+            maxTokens: 131072,
+            cost: {
+              input: 1.425,
+              output: 4.275,
+              cacheRead: 0.07125,
+              cacheWrite: 1.78125
+            }
+          },
+          {
+            id: "qwen/qwen3.8-flash",
+            name: "Qwen3.8 Flash",
+            vendor: "Qwen",
+            contextWindow: 1e6,
+            maxTokens: 131072,
+            cost: {
+              input: 0.15,
+              output: 0.47,
+              cacheRead: 0.016,
+              cacheWrite: 0.2
+            }
+          },
+          {
+            id: "qwen/qwen4-35b-a3b",
+            name: "Qwen4 35B A3B",
+            vendor: "Qwen",
+            contextWindow: 1048576,
+            maxTokens: 65536,
+            cost: {
+              input: 0.02,
+              output: 0.15,
+              cacheRead: 12e-4,
+              cacheWrite: 0
+            }
+          },
+          {
+            id: "moonshotai/kimi-k3.1-pro",
+            name: "Kimi K3.1 Pro",
+            vendor: "Moonshot AI",
+            contextWindow: 1048576,
+            maxTokens: 77e4,
+            cost: {
+              input: 0.207,
+              output: 8.1,
+              cacheRead: 0.155,
+              cacheWrite: 0
+            }
+          },
+          {
+            id: "moonshotai/kimi-k3",
+            name: "Kimi K3",
+            vendor: "Moonshot AI",
+            contextWindow: 1048576,
+            maxTokens: 1048576,
+            cost: {
+              input: 0.192,
+              output: 15.9,
+              cacheRead: 0.182,
+              cacheWrite: 0
+            }
+          },
+          {
+            id: "z-ai/glm-5.4",
+            name: "GLM 5.4",
+            vendor: "Z.ai",
+            contextWindow: 1048576,
+            maxTokens: 131072,
+            cost: {
+              input: 1.4,
+              output: 4.4,
+              cacheRead: 0.26,
+              cacheWrite: 0
+            }
+          },
+          {
+            id: "z-ai/glm-5.3-flash",
+            name: "GLM 5.3 Flash",
+            vendor: "Z.ai",
+            contextWindow: 1048576,
+            maxTokens: 131072,
+            cost: {
+              input: 0.042,
+              output: 0.184,
+              cacheRead: 0.041,
+              cacheWrite: 0
+            }
+          },
+          {
+            id: "mistralai/mistral-large-4-0",
+            name: "Mistral Large 4",
+            vendor: "Mistral",
+            contextWindow: 1048576,
+            maxTokens: 262144,
+            cost: {
+              input: 0.7,
+              output: 2.1,
+              cacheRead: 0.07,
+              cacheWrite: 0
+            }
+          },
+          {
+            id: "mistralai/mistral-small-2603",
+            name: "Mistral Small 4",
+            vendor: "Mistral",
+            contextWindow: 262144,
+            maxTokens: 209715,
+            cost: {
+              input: 0.15,
+              output: 0.6,
+              cacheRead: 0.015,
+              cacheWrite: 0
+            }
+          },
+          {
+            id: "minimax/minimax-m4",
+            name: "MiniMax M4",
+            vendor: "MiniMax",
+            contextWindow: 1048576,
+            maxTokens: 524288,
+            cost: {
+              input: 0.8,
+              output: 3.1,
+              cacheRead: 0.05,
+              cacheWrite: 0
+            }
+          },
+          {
+            id: "minimax/minimax-m3.1-flash",
+            name: "MiniMax M3.1 Flash",
+            vendor: "MiniMax",
+            contextWindow: 1048576,
+            maxTokens: 524288,
+            cost: {
+              input: 0.075,
+              output: 0.3,
+              cacheRead: 75e-4,
+              cacheWrite: 0
+            }
+          }
+        ]
+      },
+      deepseek: {
+        defaults: {
+          fast: "deepseek-flash",
+          smart: "deepseek-v4-pro",
+          cheap: "deepseek-flash",
+          classifier: "deepseek-flash"
+        },
+        models: [
+          {
+            id: "deepseek-flash",
+            name: "DeepSeek V4.1 Flash",
+            contextWindow: 1048576,
+            maxTokens: 384e3,
+            cost: {
+              input: 0.15,
+              output: 0.6,
+              cacheRead: 3e-3,
+              cacheWrite: 0
+            }
+          },
+          {
+            id: "deepseek-v4-pro",
+            name: "DeepSeek V4 Pro",
+            contextWindow: 1048576,
+            maxTokens: 384e3,
+            cost: {
+              input: 0.66,
+              output: 1.98,
+              cacheRead: 0.022,
+              cacheWrite: 0
+            }
+          }
+        ]
+      }
+    }
+  };
+
+  // src/agent/catalog.ts
+  var catalog = catalog_default;
+  function listedModels(provider2) {
+    return catalog.providers[provider2]?.models ?? [];
+  }
+  __name(listedModels, "listedModels");
+  function catalogDefault(provider2, tier) {
+    return catalog.providers[provider2]?.defaults[tier];
+  }
+  __name(catalogDefault, "catalogDefault");
+  function catalogEntry(provider2, id) {
+    return listedModels(provider2).find((m2) => m2.id === id);
+  }
+  __name(catalogEntry, "catalogEntry");
+  function withCatalogData(provider2, model2) {
+    const e2 = catalogEntry(provider2, model2.id);
+    if (e2 === void 0) return model2;
+    return { ...model2, name: e2.name, contextWindow: e2.contextWindow, maxTokens: e2.maxTokens, cost: { ...model2.cost, ...e2.cost } };
+  }
+  __name(withCatalogData, "withCatalogData");
+
+  // src/agent/providers.ts
   var MODEL_PROVIDERS = ["openai", "anthropic", "openrouter", "deepseek"];
+
+  // src/agent/models.ts
   var keyEnvironment = {
     ANTHROPIC_API_KEY: "anthropic",
     DEEPSEEK_API_KEY: "deepseek",
     OPENAI_API_KEY: "openai",
     OPENROUTER_API_KEY: "openrouter"
   };
+  function curated(provider2) {
+    const chat = provider2.getModels().map((model2) => withCatalogData(provider2.id, model2));
+    const all = provider2.getAllModels?.().map((model2) => "type" in model2 && model2.type !== "chat" ? model2 : withCatalogData(provider2.id, model2));
+    return { ...provider2, getModels: /* @__PURE__ */ __name(() => chat, "getModels"), ...all ? { getAllModels: /* @__PURE__ */ __name(() => all, "getAllModels") } : {} };
+  }
+  __name(curated, "curated");
   var placeholder = /* @__PURE__ */ __name((service) => `pi-host-key:${service}`, "placeholder");
-  var DEFAULTS = {
-    deepseek: { fast: "deepseek-flash", smart: "deepseek-v4-pro", cheap: "deepseek-flash", classifier: "deepseek-flash" },
-    openai: { fast: "gpt-6-luna", smart: "gpt-6.2-sol", cheap: "gpt-6-luna", classifier: "gpt-6-luna" },
-    anthropic: { fast: "claude-haiku-5-5", smart: "claude-sonnet-5-5", cheap: "claude-haiku-5-5", classifier: "claude-haiku-5-5" },
-    openrouter: {
-      fast: "deepseek/deepseek-v4.1-flash",
-      smart: "anthropic/claude-sonnet-5.5",
-      cheap: "deepseek/deepseek-v4.1-flash",
-      classifier: "deepseek/deepseek-v4.1-flash"
-    }
-  };
   var TIER_THINKING = { fast: "low", smart: "medium", cheap: "off", classifier: "off" };
   var ModelSetup = class {
     static {
@@ -89338,10 +89925,10 @@ ${args.body ?? ""}`.trim() };
         },
         identity: { attribution: { name: "Divergent", url: "https://divergent.dev" } }
       });
-      this.models.setProvider(anthropicProvider());
-      this.models.setProvider(deepseekProvider());
-      this.models.setProvider(openaiProvider());
-      this.models.setProvider(openrouterProvider());
+      this.models.setProvider(curated(anthropicProvider()));
+      this.models.setProvider(curated(deepseekProvider()));
+      this.models.setProvider(curated(openaiProvider()));
+      this.models.setProvider(curated(openrouterProvider()));
     }
     keyed() {
       return MODEL_PROVIDERS.filter((provider2) => native.hasSecret(provider2));
@@ -89354,24 +89941,34 @@ ${args.body ?? ""}`.trim() };
       const preferred = prefs.primaryProvider;
       const provider2 = preferred !== void 0 && keyed.includes(preferred) ? preferred : keyed[0];
       if (provider2 === void 0) return void 0;
-      return { provider: provider2, modelId: DEFAULTS[provider2][tier] };
+      const modelId = catalogDefault(provider2, tier);
+      return modelId === void 0 ? void 0 : { provider: provider2, modelId };
     }
     thinking(model2, tier) {
       const resolved = this.models.getModel(model2.provider, model2.modelId);
       const level = TIER_THINKING[tier];
       return resolved === void 0 ? level : clampThinkingLevel(resolved, level);
     }
-    /** Chat models of keyed providers, for Profile and Models. */
+    /** The catalog's models of keyed providers, in its order, for Profile and Models. A model `pi-ai` can't call is left
+     * out (the check script keeps that from happening). */
     available() {
       return this.keyed().flatMap(
-        (provider2) => this.models.getModels(provider2).filter((model2) => provider2 !== "openrouter" || /^(openai|anthropic|deepseek|google)\//.test(model2.id)).map((model2) => ({
-          provider: provider2,
-          id: model2.id,
-          name: model2.name,
-          reasoning: model2.reasoning,
-          images: model2.input.includes("image"),
-          cost: model2.cost.output
-        }))
+        (provider2) => listedModels(provider2).flatMap((listed) => {
+          const model2 = this.models.getModel(provider2, listed.id);
+          if (model2 === void 0) return [];
+          return [
+            {
+              provider: provider2,
+              id: model2.id,
+              name: model2.name,
+              vendor: listed.vendor ?? null,
+              reasoning: model2.reasoning,
+              images: model2.input.includes("image"),
+              contextWindow: model2.contextWindow,
+              cost: { input: model2.cost.input, output: model2.cost.output }
+            }
+          ];
+        })
       );
     }
     modelName(ref) {
@@ -90393,7 +90990,8 @@ ${error.stack}` : String(error)}`);
       const ctx = logicContext();
       const tiers = Object.fromEntries(["fast", "smart", "cheap", "classifier"].map((t2) => {
         const ref = this.models.resolve(prefs, t2);
-        return [t2, ref ? { ...ref, name: this.models.modelName(ref), saved: prefs.tiers[t2] !== void 0 } : null];
+        const fallback = this.models.resolve({ ...prefs, tiers: { ...prefs.tiers, [t2]: void 0 } }, t2);
+        return [t2, ref ? { ...ref, name: this.models.modelName(ref), saved: prefs.tiers[t2] !== void 0, defaultName: fallback ? this.models.modelName(fallback) : null } : null];
       }));
       const artifacts = Object.values(this.artifacts.artifacts).sort((a2, b2) => (a2.pin?.order ?? 999) - (b2.pin?.order ?? 999) || b2.updatedAt - a2.updatedAt).map((a2) => artifactView(a2, ctx));
       const now = Date.now();

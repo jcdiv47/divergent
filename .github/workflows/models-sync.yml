@@ -1,0 +1,98 @@
+# Syncs the model catalog (core/catalog.json) with models.dev every day at 00:00 UTC: each listed model's prices,
+# context window and output cap (docs/architecture/runtime.md "The model catalog"). A change goes to the models-sync
+# branch, with the agent core rebuilt so the app carries it, and to one open pull request whose description is the
+# report core/scripts/sync-models.ts writes. Recent upstream models the catalog lacks, which a person adds by hand,
+# keep one issue open: it is opened when there are any, gets a comment naming each model that joins the list, and is
+# closed once there are none. The run summary carries the report on every run. A pull request opened with
+# GITHUB_TOKEN starts no other workflows, so this one runs the Catalog check, the type check and the tests itself.
+name: Models sync
+
+on:
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: models-sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: core
+      - run: bun run sync:models --report "$RUNNER_TEMP/report.md" --new "$RUNNER_TEMP/new.md"
+        working-directory: core
+      - run: cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the new-models issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Models: recent upstream models the catalog lacks"
+        run: |
+          new="$RUNNER_TEMP/new.md"
+          issue=$(gh issue list --state open --author "app/github-actions" --search "\"$TITLE\" in:title" --json number,title --jq "map(select(.title == env.TITLE)) | .[0].number // empty")
+          if [[ ! -s "$new" ]]; then
+            [[ -n "$issue" ]] && gh issue close "$issue" --comment "Nothing recent is missing from the catalog now."
+            exit 0
+          fi
+          {
+            echo "Released upstream lately and not in \`core/catalog.json\`. Add the ones Divergent should offer by hand (names, order and tier defaults are a person's call); the Models sync workflow keeps this list current and closes this issue once it is empty."
+            echo
+            cat "$new"
+          } > "$RUNNER_TEMP/issue.md"
+          if [[ -z "$issue" ]]; then
+            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/issue.md"
+            exit 0
+          fi
+          # Models are matched by provider/id, so a changed name or date comments nothing.
+          keys() { grep -o '^- [^ ]*' | sort -u; }
+          gh issue view "$issue" --json body --jq .body > "$RUNNER_TEMP/old.md"
+          joined=$(comm -13 <(keys < "$RUNNER_TEMP/old.md") <(keys < "$new"))
+          if [[ -n "$joined" ]]; then
+            grep -F -f <(awk '{ print $0 " " }' <<< "$joined") "$new" > "$RUNNER_TEMP/comment.md"
+            gh issue comment "$issue" --body "New upstream models:
+          $(cat "$RUNNER_TEMP/comment.md")"
+          fi
+          gh issue edit "$issue" --body-file "$RUNNER_TEMP/issue.md"
+      - id: diff
+        run: |
+          if git diff --quiet core/catalog.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.diff.outputs.changed == 'true'
+        working-directory: core
+        run: |
+          bun run check:catalog
+          bun run check
+          bun test
+          bun build.ts
+      - if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C models-sync
+          git add core/catalog.json ext/divergent-native/assets/agent.js
+          git commit -m "Models: sync prices and limits from models.dev"
+          git push --force origin models-sync
+          {
+            echo "Synced from models.dev by the Models sync workflow, with the agent core rebuilt."
+            echo
+            cat "$RUNNER_TEMP/report.md"
+          } > "$RUNNER_TEMP/body.md"
+          number=$(gh pr list --head models-sync --state open --json number --jq '.[0].number')
+          if [[ -n "$number" ]]; then
+            gh pr edit "$number" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base main --head models-sync --title "Models: sync prices and limits from models.dev" --body-file "$RUNNER_TEMP/body.md"
+          fi

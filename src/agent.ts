@@ -74,7 +74,9 @@ export type Artifact = {
 };
 export type Approval = { id: string; botId: string; tool: string; title: string; detail: string; admin: boolean; canAlways: boolean; origin: string; until: number; createdAt: number };
 export type Decision = { id: string; botId: string; question: string; options: { id: string; label: string }[]; default: string; until: number };
-export type ModelRef = { provider: string; modelId: string; name: string; saved: boolean };
+export type ModelRef = { provider: string; modelId: string; name: string; saved: boolean; /** The tier's model with no saved choice. */ defaultName: string | null };
+/** A model the catalog offers for a keyed provider (runtime.md "The model catalog"). */
+export type AvailableModel = { provider: string; id: string; name: string; vendor: string | null; reasoning: boolean; images: boolean; contextWindow: number; cost: { input: number; output: number } };
 export type AppState = {
 	status: "starting" | "running" | "needs-key" | "failed";
 	bots: Bot[];
@@ -88,7 +90,7 @@ export type AppState = {
 	rooms: Room[];
 	keyed: string[];
 	tiers: Record<"fast" | "smart" | "cheap" | "classifier", ModelRef | null>;
-	models: { provider: string; id: string; name: string; reasoning: boolean; images: boolean; cost: number }[];
+	models: AvailableModel[];
 	primaryProvider: string | null;
 	homeArea: { name: string; latitude: number; longitude: number } | null;
 	inactivityDays: number;

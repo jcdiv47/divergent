@@ -2,17 +2,19 @@
 // key on this device resolves to the placeholder `pi-host-key:<provider>`, which the host's Rust fetch swaps for the
 // Keychain key, only on requests to that provider's own hosts.
 
-import { clampThinkingLevel, createModels, type MutableModels } from "@earendil-works/pi-ai/models";
+import { clampThinkingLevel, createModels, type MutableModels, type Provider } from "@earendil-works/pi-ai/models";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { native } from "../host/native.ts";
+import { catalogDefault, listedModels, withCatalogData } from "./catalog.ts";
 import type { ModelRef, Prefs, Tier } from "./state.ts";
 
-export const MODEL_PROVIDERS = ["openai", "anthropic", "openrouter", "deepseek"] as const;
-export type ModelProvider = (typeof MODEL_PROVIDERS)[number];
+import { MODEL_PROVIDERS, type ModelProvider } from "./providers.ts";
+
+export { MODEL_PROVIDERS, type ModelProvider };
 export const SERVICE_KEYS = ["brave", "amap"] as const;
 
 const keyEnvironment: Record<string, string> = {
@@ -22,20 +24,27 @@ const keyEnvironment: Record<string, string> = {
 	OPENROUTER_API_KEY: "openrouter",
 };
 
-export const placeholder = (service: string) => `pi-host-key:${service}`;
-
-/** Each provider's default model per tier, used while no choice is saved. */
-const DEFAULTS: Record<ModelProvider, Record<Tier, string>> = {
-	deepseek: { fast: "deepseek-flash", smart: "deepseek-v4-pro", cheap: "deepseek-flash", classifier: "deepseek-flash" },
-	openai: { fast: "gpt-6-luna", smart: "gpt-6.2-sol", cheap: "gpt-6-luna", classifier: "gpt-6-luna" },
-	anthropic: { fast: "claude-haiku-5-5", smart: "claude-sonnet-5-5", cheap: "claude-haiku-5-5", classifier: "claude-haiku-5-5" },
-	openrouter: {
-		fast: "deepseek/deepseek-v4.1-flash",
-		smart: "anthropic/claude-sonnet-5.5",
-		cheap: "deepseek/deepseek-v4.1-flash",
-		classifier: "deepseek/deepseek-v4.1-flash",
-	},
+export type AvailableModel = {
+	provider: string;
+	id: string;
+	name: string;
+	vendor: string | null;
+	reasoning: boolean;
+	images: boolean;
+	contextWindow: number;
+	/** Dollars per million tokens. */
+	cost: { input: number; output: number };
 };
+
+/** A `pi-ai` provider with the catalog's data fields laid over its models. Every model `pi-ai` knows stays callable,
+ * so a saved choice the catalog no longer lists keeps working; Settings offers only the listed ones. */
+function curated<P extends Provider>(provider: P): P {
+	const chat = provider.getModels().map((model) => withCatalogData(provider.id, model));
+	const all = provider.getAllModels?.().map((model) => ("type" in model && model.type !== "chat" ? model : withCatalogData(provider.id, model as never)));
+	return { ...provider, getModels: () => chat, ...(all ? { getAllModels: () => all } : {}) };
+}
+
+export const placeholder = (service: string) => `pi-host-key:${service}`;
 
 /** Thinking follows the tier: `fast` thinks a little, `smart` more, the rest not at all. */
 export const TIER_THINKING: Record<Tier, ModelThinkingLevel> = { fast: "low", smart: "medium", cheap: "off", classifier: "off" };
@@ -54,10 +63,10 @@ export class ModelSetup {
 			},
 			identity: { attribution: { name: "Divergent", url: "https://divergent.dev" } },
 		});
-		this.models.setProvider(anthropicProvider());
-		this.models.setProvider(deepseekProvider());
-		this.models.setProvider(openaiProvider());
-		this.models.setProvider(openrouterProvider());
+		this.models.setProvider(curated(anthropicProvider()));
+		this.models.setProvider(curated(deepseekProvider()));
+		this.models.setProvider(curated(openaiProvider()));
+		this.models.setProvider(curated(openrouterProvider()));
 	}
 
 	keyed(): ModelProvider[] {
@@ -72,7 +81,8 @@ export class ModelSetup {
 		const preferred = prefs.primaryProvider as ModelProvider | undefined;
 		const provider = preferred !== undefined && keyed.includes(preferred) ? preferred : keyed[0];
 		if (provider === undefined) return undefined;
-		return { provider, modelId: DEFAULTS[provider][tier] };
+		const modelId = catalogDefault(provider, tier);
+		return modelId === undefined ? undefined : { provider, modelId };
 	}
 
 	thinking(model: ModelRef, tier: Tier): ModelThinkingLevel {
@@ -81,20 +91,26 @@ export class ModelSetup {
 		return resolved === undefined ? level : clampThinkingLevel(resolved, level);
 	}
 
-	/** Chat models of keyed providers, for Profile and Models. */
-	available(): { provider: string; id: string; name: string; reasoning: boolean; images: boolean; cost: number }[] {
+	/** The catalog's models of keyed providers, in its order, for Profile and Models. A model `pi-ai` can't call is left
+	 * out (the check script keeps that from happening). */
+	available(): AvailableModel[] {
 		return this.keyed().flatMap((provider) =>
-			this.models
-				.getModels(provider)
-				.filter((model) => provider !== "openrouter" || /^(openai|anthropic|deepseek|google)\//.test(model.id))
-				.map((model) => ({
-					provider,
-					id: model.id,
-					name: model.name,
-					reasoning: model.reasoning,
-					images: model.input.includes("image"),
-					cost: model.cost.output,
-				})),
+			listedModels(provider).flatMap((listed) => {
+				const model = this.models.getModel(provider, listed.id);
+				if (model === undefined) return [];
+				return [
+					{
+						provider,
+						id: model.id,
+						name: model.name,
+						vendor: listed.vendor ?? null,
+						reasoning: model.reasoning,
+						images: model.input.includes("image"),
+						contextWindow: model.contextWindow,
+						cost: { input: model.cost.input, output: model.cost.output },
+					},
+				];
+			}),
 		);
 	}
 

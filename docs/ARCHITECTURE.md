@@ -207,6 +207,7 @@ What the design builds on, and what each provides:
 | --- | --- |
 | **Pi Durable** | The durable agent harness: conversations, tasks, sleeps and signals, parked approvals (`beforeTool`), compaction, and usage (`pi.usage`), all in one SQLite store that survives a crash or restart |
 | **`pi-ai`** | Pi's model package: streaming model calls to OpenAI, Anthropic, OpenRouter and DeepSeek ([Providers and keys](architecture/runtime.md#providers-and-keys)) |
+| **models.dev** | An open database of model prices and limits, which the daily sync reads to keep the [model catalog](architecture/runtime.md#the-model-catalog) current; the app never contacts it |
 | **`pi-mcp`** | Pi's MCP client for Streamable HTTP and stdio servers ([MCP servers](architecture/capabilities.md#mcp-servers)) |
 | **`pi-telemetry`** | Pi's telemetry package: IDs only, no content ([Runtime](architecture/runtime.md#the-app)) |
 | **`PiUI`** | Pi's typed generated-UI vocabulary, which artifact views extend ([Artifacts](architecture/artifacts.md#views-a-declarative-vocabulary)) |
@@ -237,6 +238,7 @@ One line each; the link goes to the defining section.
 - **Artifact**: durable state with declarative views that the bot makes and you touch ([Artifacts](architecture/artifacts.md)).
 - **Place**: a screen beside the Thread (the Board, Tasks, Routines), opened from the Places sheet or the sidebar ([App](architecture/app.md#surfaces)).
 - **Tier**: a model slot (`fast`, `smart`, `cheap`, `local`, `classifier`, `voice`) mapped to a model in Settings ([Runtime](architecture/runtime.md#models-and-tiers)).
+- **Model catalog**: the curated file of the models Settings offers per provider, each tier's default, and their prices and limits; synced daily, changed by hand ([Runtime](architecture/runtime.md#the-model-catalog)).
 - **Role**: a conversation preset: tier, tools, instructions, step limit ([Orchestration](architecture/orchestration.md#roles)).
 - **Step limit**: the most model steps a run may take; reaching it ends the run with **Continue** ([Runtime](architecture/runtime.md#failure-policy)).
 - **Connector**: a source of tools with one namespace and a write policy, added only in Settings ([Capabilities](architecture/capabilities.md)).
@@ -300,3 +302,4 @@ One line each; the link goes to the defining section.
 11. Which tunnel library? Candidates are tailcat (Go, Tailscale's WireGuard data plane with its relay protocol, linked through its C API; experimental, with no wire-format stability promise) and iroh (Rust, QUIC with hole punching and relays, dialled by key). It must build for macOS, iOS and Android, run in user space inside `divergent-host`, and work with a relay we run.
 12. Who runs the default relay for people who don't run their own, and is setting one up part of first run?
 13. Should Android run its own agent soon, so a family member on Android can use a setup kit? Until then an Android device can only pair to a Mac hub.
+14. Should devices fetch a newer [model catalog](architecture/runtime.md#the-model-catalog) between releases? It would keep prices and new models current without an update, but it needs somewhere to serve the file, which goes against having no server to keep up. A file that changes what every device does must only be able to change data fields (never how a model is called), and a wrong price would move the daily cap.
