@@ -1,5 +1,5 @@
 // Syncs the model catalog (core/catalog.json) with models.dev: each listed model's prices, context window and output
-// cap. Which models are listed, their names, vendors, order and each tier's default stay curated: models upstream
+// cap. Which models are listed, their names and vendors, and what each tier offers stay curated: models upstream
 // released lately that the catalog lacks, and listed models upstream no longer has, go into the report for a person to
 // act on. A change moves "updated" to now.
 //
@@ -21,15 +21,16 @@ const NEW_WITHIN_DAYS = 90;
 
 /** Makers whose OpenRouter models are reported as new: the ones the catalog already offers there. The rest of
  * OpenRouter's several hundred models stay out of the report. */
-const openrouterMakers = (catalog: Catalog) => new Set(catalog.providers.openrouter?.models.map((m) => m.id.split("/")[0]) ?? []);
+const openrouterMakers = (catalog: Catalog) => new Set(catalog.models.openrouter?.map((m) => m.id.replace(/^~/, "").split("/")[0]) ?? []);
 
 /** Upstream variants never offered: free and confidential-compute copies, and moving aliases. */
 const SKIP = [/:free$/, /:tee$/, /^~/, /-healthcare$/];
 
 /** Fields kept as written although models.dev says otherwise, by `provider/id` (`provider/*` for all): DeepSeek
- * documents its output cap as 384K. */
+ * documents its output cap as 384K, which models.dev also gives the dated model the OpenRouter alias points at. */
 const KEEP: Record<string, (keyof CatalogModel)[]> = {
 	"deepseek/*": ["maxTokens"],
+	"openrouter/~deepseek/deepseek-flash-latest": ["maxTokens"],
 };
 
 type Upstream = {
@@ -59,8 +60,8 @@ const kept = (provider: string, id: string, field: keyof CatalogModel) => KEEP[`
 
 const changes: string[] = [];
 const gone: string[] = [];
-for (const [provider, entry] of Object.entries(catalog.providers)) {
-	for (const model of entry.models) {
+for (const [provider, models] of Object.entries(catalog.models)) {
+	for (const model of models) {
 		const up = api[provider]?.models?.[model.id];
 		if (up === undefined) {
 			gone.push(`${provider}/${model.id}`);
@@ -91,14 +92,14 @@ for (const [provider, entry] of Object.entries(catalog.providers)) {
 const since = new Date(Date.now() - NEW_WITHIN_DAYS * 86_400_000).toISOString().slice(0, 10);
 const makers = openrouterMakers(catalog);
 const fresh: string[] = [];
-for (const provider of Object.keys(catalog.providers)) {
-	const listed = new Set(catalog.providers[provider]!.models.map((m) => m.id));
+for (const provider of Object.keys(catalog.models)) {
+	const listed = new Set(catalog.models[provider]!.map((m) => m.id));
 	for (const [id, up] of Object.entries(api[provider]?.models ?? {})) {
 		if (listed.has(id) || SKIP.some((pattern) => pattern.test(id))) continue;
 		if (!up.release_date || up.release_date < since) continue;
 		if (up.modalities?.output && !up.modalities.output.includes("text")) continue;
 		if (provider === "openrouter" && !makers.has(id.split("/")[0]!)) continue;
-		const callable = knows(provider, id) ? "" : " (needs a pi-ai upgrade first)";
+		const callable = knows(provider, id) ? "" : " (pi-ai doesn't know it yet: add it with a base)";
 		fresh.push(`- ${provider}/${id} ${up.name ?? id}, released ${up.release_date}${callable}`);
 	}
 }
@@ -114,7 +115,7 @@ const report = [
 	"",
 	changes.length > 0 ? `### Changed (${changes.length})\n\n${changes.map((c) => `- ${c}`).join("\n")}` : "No prices or limits changed.",
 	"",
-	gone.length > 0 ? `### Listed but not on models.dev (${gone.length})\n\nCheck whether each is retired or renamed, and whether its tier default needs to move.\n\n${gone.map((g) => `- ${g}`).join("\n")}` : "",
+	gone.length > 0 ? `### Listed but not on models.dev (${gone.length})\n\nCheck whether each is retired or renamed, and whether the tiers that offer it need another model.\n\n${gone.map((g) => `- ${g}`).join("\n")}` : "",
 	"",
 	fresh.length > 0 ? `### Released in the last ${NEW_WITHIN_DAYS} days and not listed (${fresh.length})\n\nAdd the ones Divergent should offer by hand.\n\n${fresh.join("\n")}` : "",
 ]

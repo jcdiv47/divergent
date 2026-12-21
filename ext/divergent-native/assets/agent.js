@@ -89305,591 +89305,241 @@ ${args.body ?? ""}`.trim() };
 
   // catalog.json
   var catalog_default = {
-    version: 1,
-    updated: "2026-12-21T03:24:21Z",
-    providers: {
-      openai: {
-        defaults: {
-          fast: "gpt-6-luna",
-          smart: "gpt-6.2-sol",
-          cheap: "gpt-6-luna",
-          classifier: "gpt-6-luna"
+    version: 2,
+    updated: "2026-12-21T08:07:41Z",
+    models: {
+      openai: [
+        {
+          id: "gpt-6-luna",
+          name: "GPT-6 Luna",
+          contextWindow: 105e4,
+          maxTokens: 128e3,
+          cost: {
+            input: 0.1,
+            output: 0.5,
+            cacheRead: 0.01,
+            cacheWrite: 0.125
+          }
         },
-        models: [
+        {
+          id: "gpt-6.2-sol",
+          name: "GPT-6.2 Sol",
+          contextWindow: 105e4,
+          maxTokens: 128e3,
+          cost: {
+            input: 2,
+            output: 10,
+            cacheRead: 0.1,
+            cacheWrite: 2.5
+          }
+        }
+      ],
+      openrouter: [
+        {
+          id: "qwen/qwen4-35b-a3b",
+          name: "Qwen4 35B A3B",
+          vendor: "Qwen",
+          contextWindow: 1048576,
+          maxTokens: 65536,
+          cost: {
+            input: 0.02,
+            output: 0.15,
+            cacheRead: 12e-4,
+            cacheWrite: 0
+          }
+        },
+        {
+          id: "~deepseek/deepseek-flash-latest",
+          name: "DeepSeek Flash Latest",
+          vendor: "DeepSeek",
+          contextWindow: 1048576,
+          maxTokens: 384e3,
+          cost: {
+            input: 0.034,
+            output: 0.6,
+            cacheRead: 0.0165,
+            cacheWrite: 0
+          }
+        },
+        {
+          id: "deepseek/deepseek-v4.1-flash-1214",
+          name: "DeepSeek V4.1 Flash 1214",
+          vendor: "DeepSeek",
+          base: "deepseek/deepseek-v4.1-flash",
+          contextWindow: 1048576,
+          maxTokens: 384e3,
+          cost: {
+            input: 0.034,
+            output: 0.6,
+            cacheRead: 0.0165,
+            cacheWrite: 0
+          }
+        },
+        {
+          id: "qwen/qwen3.5-9b",
+          name: "Qwen3.5 9B",
+          vendor: "Qwen",
+          contextWindow: 262144,
+          maxTokens: 40960,
+          cost: {
+            input: 0.085,
+            output: 0.125,
+            cacheRead: 0.0765,
+            cacheWrite: 0
+          }
+        }
+      ],
+      deepseek: [
+        {
+          id: "deepseek-flash",
+          name: "DeepSeek V4.1 Flash",
+          contextWindow: 1048576,
+          maxTokens: 384e3,
+          cost: {
+            input: 0.15,
+            output: 0.6,
+            cacheRead: 3e-3,
+            cacheWrite: 0
+          }
+        }
+      ]
+    },
+    tiers: {
+      fast: {
+        openai: [
           {
-            id: "gpt-6.3-astra",
-            name: "GPT-6.3 Astra",
-            contextWindow: 105e4,
-            maxTokens: 128e3,
-            cost: {
-              input: 8,
-              output: 40,
-              cacheRead: 0.4,
-              cacheWrite: 10
-            }
+            model: "gpt-6-luna"
+          }
+        ],
+        openrouter: [
+          {
+            model: "qwen/qwen4-35b-a3b"
           },
           {
-            id: "gpt-6.2-sol",
-            name: "GPT-6.2 Sol",
-            contextWindow: 105e4,
-            maxTokens: 128e3,
-            cost: {
-              input: 2,
-              output: 10,
-              cacheRead: 0.1,
-              cacheWrite: 2.5
-            }
+            model: "~deepseek/deepseek-flash-latest"
           },
           {
-            id: "gpt-6.1-terra",
-            name: "GPT-6.1 Terra",
-            contextWindow: 105e4,
-            maxTokens: 128e3,
-            cost: {
-              input: 1,
-              output: 5,
-              cacheRead: 0.05,
-              cacheWrite: 1.25
-            }
-          },
+            model: "deepseek/deepseek-v4.1-flash-1214",
+            thinking: "low",
+            providers: [
+              "fireworks/spot",
+              "primeintellect"
+            ]
+          }
+        ],
+        deepseek: [
           {
-            id: "gpt-6-luna",
-            name: "GPT-6 Luna",
-            contextWindow: 105e4,
-            maxTokens: 128e3,
-            cost: {
-              input: 0.1,
-              output: 0.5,
-              cacheRead: 0.01,
-              cacheWrite: 0.125
-            }
-          },
-          {
-            id: "gpt-6.2-astra",
-            name: "GPT-6.2 Astra",
-            contextWindow: 105e4,
-            maxTokens: 128e3,
-            cost: {
-              input: 8,
-              output: 40,
-              cacheRead: 0.4,
-              cacheWrite: 10
-            }
-          },
-          {
-            id: "gpt-6.1-sol",
-            name: "GPT-6.1 Sol",
-            contextWindow: 105e4,
-            maxTokens: 128e3,
-            cost: {
-              input: 2,
-              output: 10,
-              cacheRead: 0.1,
-              cacheWrite: 2.5
-            }
+            model: "deepseek-flash"
           }
         ]
       },
-      anthropic: {
-        defaults: {
-          fast: "claude-haiku-5-5",
-          smart: "claude-sonnet-5-5",
-          cheap: "claude-haiku-5-5",
-          classifier: "claude-haiku-5-5"
-        },
-        models: [
+      smart: {
+        openai: [
           {
-            id: "claude-fable-5-2",
-            name: "Claude Fable 5.2",
-            contextWindow: 1e6,
-            maxTokens: 128e3,
-            cost: {
-              input: 8,
-              output: 40,
-              cacheRead: 0.2,
-              cacheWrite: 10
-            }
+            model: "gpt-6.2-sol"
+          }
+        ],
+        openrouter: [
+          {
+            model: "~deepseek/deepseek-flash-latest"
           },
           {
-            id: "claude-opus-5-5",
-            name: "Claude Opus 5.5",
-            contextWindow: 1e6,
-            maxTokens: 128e3,
-            cost: {
-              input: 4,
-              output: 20,
-              cacheRead: 0.2,
-              cacheWrite: 5
-            }
-          },
+            model: "deepseek/deepseek-v4.1-flash-1214",
+            thinking: "high",
+            providers: [
+              "deepinfra/fp8"
+            ]
+          }
+        ],
+        deepseek: [
           {
-            id: "claude-sonnet-5-5",
-            name: "Claude Sonnet 5.5",
-            contextWindow: 1e6,
-            maxTokens: 128e3,
-            cost: {
-              input: 2,
-              output: 10,
-              cacheRead: 0.1,
-              cacheWrite: 2.5
-            }
-          },
-          {
-            id: "claude-haiku-5-5",
-            name: "Claude Haiku 5.5",
-            contextWindow: 1e6,
-            maxTokens: 128e3,
-            cost: {
-              input: 0.1,
-              output: 0.5,
-              cacheRead: 0.01,
-              cacheWrite: 0.125
-            }
-          },
-          {
-            id: "claude-opus-5",
-            name: "Claude Opus 5",
-            contextWindow: 1e6,
-            maxTokens: 128e3,
-            cost: {
-              input: 5,
-              output: 25,
-              cacheRead: 0.5,
-              cacheWrite: 6.25
-            }
-          },
-          {
-            id: "claude-sonnet-5",
-            name: "Claude Sonnet 5",
-            contextWindow: 1e6,
-            maxTokens: 128e3,
-            cost: {
-              input: 2,
-              output: 10,
-              cacheRead: 0.2,
-              cacheWrite: 2.5
-            }
+            model: "deepseek-flash"
           }
         ]
       },
-      openrouter: {
-        defaults: {
-          fast: "deepseek/deepseek-v4.1-flash",
-          smart: "anthropic/claude-sonnet-5.5",
-          cheap: "deepseek/deepseek-v4.1-flash",
-          classifier: "deepseek/deepseek-v4.1-flash"
-        },
-        models: [
+      cheap: {
+        openrouter: [
           {
-            id: "anthropic/claude-fable-5.2",
-            name: "Claude Fable 5.2",
-            vendor: "Anthropic",
-            contextWindow: 1e6,
-            maxTokens: 128e3,
-            cost: {
-              input: 8,
-              output: 40,
-              cacheRead: 0.2,
-              cacheWrite: 10
-            }
-          },
-          {
-            id: "anthropic/claude-opus-5.5",
-            name: "Claude Opus 5.5",
-            vendor: "Anthropic",
-            contextWindow: 1e6,
-            maxTokens: 128e3,
-            cost: {
-              input: 4,
-              output: 20,
-              cacheRead: 0.2,
-              cacheWrite: 5
-            }
-          },
-          {
-            id: "anthropic/claude-sonnet-5.5",
-            name: "Claude Sonnet 5.5",
-            vendor: "Anthropic",
-            contextWindow: 1e6,
-            maxTokens: 128e3,
-            cost: {
-              input: 2,
-              output: 10,
-              cacheRead: 0.1,
-              cacheWrite: 2.5
-            }
-          },
-          {
-            id: "anthropic/claude-haiku-5.5",
-            name: "Claude Haiku 5.5",
-            vendor: "Anthropic",
-            contextWindow: 1e6,
-            maxTokens: 128e3,
-            cost: {
-              input: 0.1,
-              output: 0.5,
-              cacheRead: 0.01,
-              cacheWrite: 0.125
-            }
-          },
-          {
-            id: "openai/gpt-6.3-astra",
-            name: "GPT-6.3 Astra",
-            vendor: "OpenAI",
-            contextWindow: 105e4,
-            maxTokens: 128e3,
-            cost: {
-              input: 8,
-              output: 40,
-              cacheRead: 0.4,
-              cacheWrite: 10
-            }
-          },
-          {
-            id: "openai/gpt-6.2-sol",
-            name: "GPT-6.2 Sol",
-            vendor: "OpenAI",
-            contextWindow: 105e4,
-            maxTokens: 128e3,
-            cost: {
-              input: 2,
-              output: 10,
-              cacheRead: 0.1,
-              cacheWrite: 2.5
-            }
-          },
-          {
-            id: "openai/gpt-6.1-terra",
-            name: "GPT-6.1 Terra",
-            vendor: "OpenAI",
-            contextWindow: 105e4,
-            maxTokens: 128e3,
-            cost: {
-              input: 1,
-              output: 5,
-              cacheRead: 0.05,
-              cacheWrite: 1.25
-            }
-          },
-          {
-            id: "openai/gpt-6-luna",
-            name: "GPT-6 Luna",
-            vendor: "OpenAI",
-            contextWindow: 105e4,
-            maxTokens: 128e3,
-            cost: {
-              input: 0.1,
-              output: 0.5,
-              cacheRead: 0.01,
-              cacheWrite: 0.125
-            }
-          },
-          {
-            id: "google/gemini-4-carbon",
-            name: "Gemini 4 Carbon",
-            vendor: "Google",
-            contextWindow: 1048576,
-            maxTokens: 65536,
-            cost: {
-              input: 4,
-              output: 20,
-              cacheRead: 0.2,
-              cacheWrite: 0.375
-            }
-          },
-          {
-            id: "google/gemini-4-neon",
-            name: "Gemini 4 Neon",
-            vendor: "Google",
-            contextWindow: 1048576,
-            maxTokens: 65536,
-            cost: {
-              input: 3,
-              output: 15,
-              cacheRead: 0.15,
-              cacheWrite: 0.083333
-            }
-          },
-          {
-            id: "google/gemini-4-hydrogen",
-            name: "Gemini 4 Hydrogen",
-            vendor: "Google",
-            contextWindow: 1048576,
-            maxTokens: 65536,
-            cost: {
-              input: 1.5,
-              output: 7.5,
-              cacheRead: 0.075,
-              cacheWrite: 0.083333
-            }
-          },
-          {
-            id: "google/gemini-3.8-flash",
-            name: "Gemini 3.8 Flash",
-            vendor: "Google",
-            contextWindow: 1048576,
-            maxTokens: 65536,
-            cost: {
-              input: 0.75,
-              output: 3.75,
-              cacheRead: 0.075,
-              cacheWrite: 0.041667
-            }
-          },
-          {
-            id: "google/gemini-3.5-flash-lite",
-            name: "Gemini 3.5 Flash Lite",
-            vendor: "Google",
-            contextWindow: 1048576,
-            maxTokens: 65536,
-            cost: {
-              input: 0.3,
-              output: 2.5,
-              cacheRead: 0.03,
-              cacheWrite: 0.083333
-            }
-          },
-          {
-            id: "deepseek/deepseek-v4.1-flash",
-            name: "DeepSeek V4.1 Flash",
-            vendor: "DeepSeek",
-            contextWindow: 1048576,
-            maxTokens: 384e3,
-            cost: {
-              input: 0.05,
-              output: 0.48,
-              cacheRead: 0.018,
-              cacheWrite: 0
-            }
-          },
-          {
-            id: "deepseek/deepseek-v4-pro-0813",
-            name: "DeepSeek V4 Pro 0813",
-            vendor: "DeepSeek",
-            contextWindow: 1048576,
-            maxTokens: 393216,
-            cost: {
-              input: 0.66,
-              output: 1.98,
-              cacheRead: 0.022,
-              cacheWrite: 0
-            }
-          },
-          {
-            id: "x-ai/grok-4.7",
-            name: "Grok 4.7",
-            vendor: "xAI",
-            contextWindow: 5e5,
-            maxTokens: 5e5,
-            cost: {
-              input: 2,
-              output: 6,
-              cacheRead: 0.5,
-              cacheWrite: 0
-            }
-          },
-          {
-            id: "qwen/qwen4-max",
-            name: "Qwen4 Max",
-            vendor: "Qwen",
-            contextWindow: 1e6,
-            maxTokens: 131072,
-            cost: {
-              input: 1.425,
-              output: 4.275,
-              cacheRead: 0.07125,
-              cacheWrite: 1.78125
-            }
-          },
-          {
-            id: "qwen/qwen3.8-flash",
-            name: "Qwen3.8 Flash",
-            vendor: "Qwen",
-            contextWindow: 1e6,
-            maxTokens: 131072,
-            cost: {
-              input: 0.15,
-              output: 0.47,
-              cacheRead: 0.016,
-              cacheWrite: 0.2
-            }
-          },
-          {
-            id: "qwen/qwen4-35b-a3b",
-            name: "Qwen4 35B A3B",
-            vendor: "Qwen",
-            contextWindow: 1048576,
-            maxTokens: 65536,
-            cost: {
-              input: 0.02,
-              output: 0.15,
-              cacheRead: 12e-4,
-              cacheWrite: 0
-            }
-          },
-          {
-            id: "moonshotai/kimi-k3.1-pro",
-            name: "Kimi K3.1 Pro",
-            vendor: "Moonshot AI",
-            contextWindow: 1048576,
-            maxTokens: 77e4,
-            cost: {
-              input: 0.207,
-              output: 8.1,
-              cacheRead: 0.155,
-              cacheWrite: 0
-            }
-          },
-          {
-            id: "moonshotai/kimi-k3",
-            name: "Kimi K3",
-            vendor: "Moonshot AI",
-            contextWindow: 1048576,
-            maxTokens: 1048576,
-            cost: {
-              input: 0.192,
-              output: 15.9,
-              cacheRead: 0.182,
-              cacheWrite: 0
-            }
-          },
-          {
-            id: "z-ai/glm-5.4",
-            name: "GLM 5.4",
-            vendor: "Z.ai",
-            contextWindow: 1048576,
-            maxTokens: 131072,
-            cost: {
-              input: 1.4,
-              output: 4.4,
-              cacheRead: 0.26,
-              cacheWrite: 0
-            }
-          },
-          {
-            id: "z-ai/glm-5.3-flash",
-            name: "GLM 5.3 Flash",
-            vendor: "Z.ai",
-            contextWindow: 1048576,
-            maxTokens: 131072,
-            cost: {
-              input: 0.042,
-              output: 0.184,
-              cacheRead: 0.041,
-              cacheWrite: 0
-            }
-          },
-          {
-            id: "mistralai/mistral-large-4-0",
-            name: "Mistral Large 4",
-            vendor: "Mistral",
-            contextWindow: 1048576,
-            maxTokens: 262144,
-            cost: {
-              input: 0.7,
-              output: 2.1,
-              cacheRead: 0.07,
-              cacheWrite: 0
-            }
-          },
-          {
-            id: "mistralai/mistral-small-2603",
-            name: "Mistral Small 4",
-            vendor: "Mistral",
-            contextWindow: 262144,
-            maxTokens: 209715,
-            cost: {
-              input: 0.15,
-              output: 0.6,
-              cacheRead: 0.015,
-              cacheWrite: 0
-            }
-          },
-          {
-            id: "minimax/minimax-m4",
-            name: "MiniMax M4",
-            vendor: "MiniMax",
-            contextWindow: 1048576,
-            maxTokens: 524288,
-            cost: {
-              input: 0.8,
-              output: 3.1,
-              cacheRead: 0.05,
-              cacheWrite: 0
-            }
-          },
-          {
-            id: "minimax/minimax-m3.1-flash",
-            name: "MiniMax M3.1 Flash",
-            vendor: "MiniMax",
-            contextWindow: 1048576,
-            maxTokens: 524288,
-            cost: {
-              input: 0.075,
-              output: 0.3,
-              cacheRead: 75e-4,
-              cacheWrite: 0
-            }
+            model: "qwen/qwen3.5-9b"
           }
         ]
       },
-      deepseek: {
-        defaults: {
-          fast: "deepseek-flash",
-          smart: "deepseek-v4-pro",
-          cheap: "deepseek-flash",
-          classifier: "deepseek-flash"
-        },
-        models: [
-          {
-            id: "deepseek-flash",
-            name: "DeepSeek V4.1 Flash",
-            contextWindow: 1048576,
-            maxTokens: 384e3,
-            cost: {
-              input: 0.15,
-              output: 0.6,
-              cacheRead: 3e-3,
-              cacheWrite: 0
-            }
-          },
-          {
-            id: "deepseek-v4-pro",
-            name: "DeepSeek V4 Pro",
-            contextWindow: 1048576,
-            maxTokens: 384e3,
-            cost: {
-              input: 0.66,
-              output: 1.98,
-              cacheRead: 0.022,
-              cacheWrite: 0
-            }
-          }
-        ]
-      }
+      classifier: {}
     }
   };
 
   // src/agent/catalog.ts
+  var TIERS = ["fast", "smart", "cheap", "classifier"];
+  var TIER_FALLBACK = { fast: [], smart: ["fast"], cheap: ["fast"], classifier: ["cheap", "fast"] };
   var catalog = catalog_default;
   function listedModels(provider2) {
-    return catalog.providers[provider2]?.models ?? [];
+    return catalog.models[provider2] ?? [];
   }
   __name(listedModels, "listedModels");
-  function catalogDefault(provider2, tier) {
-    return catalog.providers[provider2]?.defaults[tier];
-  }
-  __name(catalogDefault, "catalogDefault");
   function catalogEntry(provider2, id) {
     return listedModels(provider2).find((m2) => m2.id === id);
   }
   __name(catalogEntry, "catalogEntry");
-  function withCatalogData(provider2, model2) {
-    const e2 = catalogEntry(provider2, model2.id);
+  function tierSetups(tier, provider2) {
+    for (const t2 of [tier, ...TIER_FALLBACK[tier]]) {
+      const setups = catalog.tiers[t2]?.[provider2];
+      if (setups?.length) return setups;
+    }
+    return [];
+  }
+  __name(tierSetups, "tierSetups");
+  function tierSetup(tier, provider2, model2) {
+    return tierSetups(tier, provider2).find((s2) => s2.model === model2);
+  }
+  __name(tierSetup, "tierSetup");
+  var ROUTE_MARK = "@";
+  var setupModelId = /* @__PURE__ */ __name((tier, setup) => setup.providers ? `${setup.model}${ROUTE_MARK}${tier}` : setup.model, "setupModelId");
+  function routedSetups(provider2) {
+    return TIERS.flatMap((tier) => tierSetups(tier, provider2).filter((s2) => s2.providers).map((setup) => ({ id: setupModelId(tier, setup), tier, setup })));
+  }
+  __name(routedSetups, "routedSetups");
+  function withCatalogData(provider2, model2, id = model2.id) {
+    const e2 = catalogEntry(provider2, id);
     if (e2 === void 0) return model2;
     return { ...model2, name: e2.name, contextWindow: e2.contextWindow, maxTokens: e2.maxTokens, cost: { ...model2.cost, ...e2.cost } };
   }
   __name(withCatalogData, "withCatalogData");
+
+  // src/agent/curated.ts
+  function curated(provider2) {
+    const known = provider2.getModels().map((model2) => withCatalogData(provider2.id, model2));
+    const byId = new Map(known.map((m2) => [m2.id, m2]));
+    const added = listedModels(provider2.id).flatMap((entry2) => {
+      const base = entry2.base === void 0 || byId.has(entry2.id) ? void 0 : byId.get(entry2.base);
+      return base === void 0 ? [] : [withCatalogData(provider2.id, { ...base, id: entry2.id }, entry2.id)];
+    });
+    for (const m2 of added) byId.set(m2.id, m2);
+    const real = /* @__PURE__ */ new Map();
+    const routed = routedSetups(provider2.id).flatMap(({ id, setup }) => {
+      const model2 = byId.get(setup.model);
+      if (model2 === void 0) return [];
+      real.set(id, setup.model);
+      const compat = { ...model2.compat, openRouterRouting: { order: setup.providers, allow_fallbacks: false } };
+      return [{ ...model2, id, compat }];
+    });
+    const chat = [...known, ...added, ...routed];
+    const all = provider2.getAllModels?.().map((model2) => "type" in model2 && model2.type !== "chat" ? model2 : withCatalogData(provider2.id, model2));
+    const callable = /* @__PURE__ */ __name((model2) => {
+      const id = real.get(model2.id);
+      return id === void 0 ? model2 : { ...model2, id };
+    }, "callable");
+    const wrapped = {
+      ...provider2,
+      getModels: /* @__PURE__ */ __name(() => chat, "getModels"),
+      ...all ? { getAllModels: /* @__PURE__ */ __name(() => [...all, ...added, ...routed], "getAllModels") } : {},
+      stream: /* @__PURE__ */ __name((model2, context2, options) => provider2.stream(callable(model2), context2, options), "stream"),
+      streamSimple: /* @__PURE__ */ __name((model2, context2, options) => provider2.streamSimple(callable(model2), context2, options), "streamSimple"),
+      ...provider2.fetchDeferred ? { fetchDeferred: /* @__PURE__ */ __name((model2, handle, options) => provider2.fetchDeferred(callable(model2), handle, options), "fetchDeferred") } : {},
+      ...provider2.cancelDeferred ? { cancelDeferred: /* @__PURE__ */ __name((model2, handle, options) => provider2.cancelDeferred(callable(model2), handle, options), "cancelDeferred") } : {}
+    };
+    return wrapped;
+  }
+  __name(curated, "curated");
 
   // src/agent/providers.ts
   var MODEL_PROVIDERS = ["openai", "anthropic", "openrouter", "deepseek"];
@@ -89901,12 +89551,6 @@ ${args.body ?? ""}`.trim() };
     OPENAI_API_KEY: "openai",
     OPENROUTER_API_KEY: "openrouter"
   };
-  function curated(provider2) {
-    const chat = provider2.getModels().map((model2) => withCatalogData(provider2.id, model2));
-    const all = provider2.getAllModels?.().map((model2) => "type" in model2 && model2.type !== "chat" ? model2 : withCatalogData(provider2.id, model2));
-    return { ...provider2, getModels: /* @__PURE__ */ __name(() => chat, "getModels"), ...all ? { getAllModels: /* @__PURE__ */ __name(() => all, "getAllModels") } : {} };
-  }
-  __name(curated, "curated");
   var placeholder = /* @__PURE__ */ __name((service) => `pi-host-key:${service}`, "placeholder");
   var TIER_THINKING = { fast: "low", smart: "medium", cheap: "off", classifier: "off" };
   var ModelSetup = class {
@@ -89933,43 +89577,65 @@ ${args.body ?? ""}`.trim() };
     keyed() {
       return MODEL_PROVIDERS.filter((provider2) => native.hasSecret(provider2));
     }
-    /** The model a tier runs on: a saved choice whose provider has a key, else the default of a keyed provider. */
-    resolve(prefs, tier) {
+    /** The provider a tier's default comes from: the welcome screen's choice while it has a key, then the other keyed
+     * providers in order, the first that offers the tier anything. */
+    defaultSetup(prefs, tier) {
       const keyed = this.keyed();
-      const saved = prefs.tiers[tier];
-      if (saved !== void 0 && keyed.includes(saved.provider)) return saved;
       const preferred = prefs.primaryProvider;
-      const provider2 = preferred !== void 0 && keyed.includes(preferred) ? preferred : keyed[0];
-      if (provider2 === void 0) return void 0;
-      const modelId = catalogDefault(provider2, tier);
-      return modelId === void 0 ? void 0 : { provider: provider2, modelId };
+      const order = preferred !== void 0 && keyed.includes(preferred) ? [preferred, ...keyed.filter((p2) => p2 !== preferred)] : keyed;
+      for (const provider2 of order) {
+        const setup = tierSetups(tier, provider2)[0];
+        if (setup !== void 0) return { provider: provider2, setup };
+      }
+      return void 0;
     }
+    /** A tier's choice as Settings shows it: the saved one while its provider has a key, else the default. The model id
+     * is the setup's model, never a routed setup's own id. */
+    choice(prefs, tier) {
+      const saved = prefs.tiers[tier];
+      if (saved !== void 0 && this.keyed().includes(saved.provider)) return { ...saved, saved: true };
+      const d2 = this.defaultSetup(prefs, tier);
+      return d2 === void 0 ? void 0 : { provider: d2.provider, modelId: d2.setup.model, saved: false };
+    }
+    /** The model a tier runs on, as the harness calls it: a routed setup under its own id. */
+    resolve(prefs, tier) {
+      const c2 = this.choice(prefs, tier);
+      if (c2 === void 0) return void 0;
+      const setup = tierSetup(tier, c2.provider, c2.modelId);
+      return { provider: c2.provider, modelId: setup === void 0 ? c2.modelId : setupModelId(tier, setup) };
+    }
+    /** The level a tier's model thinks at: its setup's, else the tier's, clamped to what the model offers. */
     thinking(model2, tier) {
+      const at2 = model2.modelId.lastIndexOf(ROUTE_MARK);
+      const id = at2 > 0 && model2.modelId.slice(at2 + 1) === tier ? model2.modelId.slice(0, at2) : model2.modelId;
+      const level = tierSetup(tier, model2.provider, id)?.thinking ?? TIER_THINKING[tier];
       const resolved = this.models.getModel(model2.provider, model2.modelId);
-      const level = TIER_THINKING[tier];
       return resolved === void 0 ? level : clampThinkingLevel(resolved, level);
     }
-    /** The catalog's models of keyed providers, in its order, for Profile and Models. A model `pi-ai` can't call is left
-     * out (the check script keeps that from happening). */
+    /** What each tier offers the keyed providers, in catalog order, for its model page. */
     available() {
-      return this.keyed().flatMap(
-        (provider2) => listedModels(provider2).flatMap((listed) => {
-          const model2 = this.models.getModel(provider2, listed.id);
+      const offers = /* @__PURE__ */ __name((tier) => this.keyed().flatMap(
+        (provider2) => tierSetups(tier, provider2).flatMap((setup) => {
+          const ref = { provider: provider2, modelId: setupModelId(tier, setup) };
+          const model2 = this.models.getModel(provider2, ref.modelId);
           if (model2 === void 0) return [];
           return [
             {
               provider: provider2,
-              id: model2.id,
+              id: setup.model,
               name: model2.name,
-              vendor: listed.vendor ?? null,
+              vendor: listedModels(provider2).find((m2) => m2.id === setup.model)?.vendor ?? null,
               reasoning: model2.reasoning,
               images: model2.input.includes("image"),
               contextWindow: model2.contextWindow,
-              cost: { input: model2.cost.input, output: model2.cost.output }
+              cost: { input: model2.cost.input, output: model2.cost.output },
+              thinking: model2.reasoning ? this.thinking(ref, tier) : "off",
+              providers: setup.providers ?? []
             }
           ];
         })
-      );
+      ), "offers");
+      return { fast: offers("fast"), smart: offers("smart"), cheap: offers("cheap"), classifier: offers("classifier") };
     }
     modelName(ref) {
       if (ref === void 0) return "";
@@ -90989,9 +90655,9 @@ ${error.stack}` : String(error)}`);
       const groups = accessGroups();
       const ctx = logicContext();
       const tiers = Object.fromEntries(["fast", "smart", "cheap", "classifier"].map((t2) => {
-        const ref = this.models.resolve(prefs, t2);
-        const fallback = this.models.resolve({ ...prefs, tiers: { ...prefs.tiers, [t2]: void 0 } }, t2);
-        return [t2, ref ? { ...ref, name: this.models.modelName(ref), saved: prefs.tiers[t2] !== void 0, defaultName: fallback ? this.models.modelName(fallback) : null } : null];
+        const choice = this.models.choice(prefs, t2);
+        const fallback = this.models.choice({ ...prefs, tiers: { ...prefs.tiers, [t2]: void 0 } }, t2);
+        return [t2, choice ? { provider: choice.provider, modelId: choice.modelId, name: this.models.modelName(choice), saved: choice.saved, defaultName: fallback ? this.models.modelName(fallback) : null } : null];
       }));
       const artifacts = Object.values(this.artifacts.artifacts).sort((a2, b2) => (a2.pin?.order ?? 999) - (b2.pin?.order ?? 999) || b2.updatedAt - a2.updatedAt).map((a2) => artifactView(a2, ctx));
       const now = Date.now();

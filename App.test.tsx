@@ -111,7 +111,7 @@ const state = {
 	handoffs: {},
 	keyed: ["deepseek"],
 	tiers: { fast: null, smart: null, cheap: null, classifier: null },
-	models: [],
+	models: { fast: [], smart: [], cheap: [], classifier: [] },
 	primaryProvider: "deepseek",
 	homeArea: null,
 	inactivityDays: 7,
@@ -394,46 +394,57 @@ test("Mac Running and Keys turns on Keep Running, which replaces Open at Login; 
 	a.close();
 });
 
+const flash1214 = { provider: "openrouter", id: "deepseek/deepseek-v4.1-flash-1214", name: "DeepSeek V4.1 Flash 1214", vendor: "DeepSeek", reasoning: true, images: true, contextWindow: 1048576, cost: { input: 0.034, output: 0.6 } };
 const modelState = {
 	...state,
 	keyed: ["openrouter", "deepseek"],
 	tiers: {
-		fast: { provider: "deepseek", modelId: "deepseek-flash", name: "DeepSeek V4.1 Flash", saved: false, defaultName: "DeepSeek V4.1 Flash" },
-		smart: { provider: "openrouter", modelId: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5", saved: true, defaultName: "DeepSeek V4 Pro" },
+		fast: { provider: "openrouter", modelId: "qwen/qwen4-35b-a3b", name: "Qwen4 35B A3B", saved: false, defaultName: "Qwen4 35B A3B" },
+		smart: { provider: "openrouter", modelId: "deepseek/deepseek-v4.1-flash-1214", name: "DeepSeek V4.1 Flash 1214", saved: true, defaultName: "DeepSeek Flash Latest" },
 		cheap: null,
 		classifier: null,
 	},
-	models: [
-		{ provider: "openrouter", id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5", vendor: "Anthropic", reasoning: true, images: true, contextWindow: 1000000, cost: { input: 2, output: 10 } },
-		{ provider: "openrouter", id: "qwen/qwen4-max", name: "Qwen4 Max", vendor: "Qwen", reasoning: true, images: true, contextWindow: 262144, cost: { input: 1.425, output: 4.275 } },
-		{ provider: "deepseek", id: "deepseek-flash", name: "DeepSeek V4.1 Flash", vendor: null, reasoning: true, images: true, contextWindow: 1048576, cost: { input: 0.15, output: 0.6 } },
-	],
+	models: {
+		fast: [
+			{ provider: "openrouter", id: "qwen/qwen4-35b-a3b", name: "Qwen4 35B A3B", vendor: "Qwen", reasoning: true, images: true, contextWindow: 1048576, cost: { input: 0.02, output: 0.15 }, thinking: "low", providers: [] },
+			{ ...flash1214, thinking: "low", providers: ["fireworks/spot", "primeintellect"] },
+		],
+		smart: [
+			{ provider: "openrouter", id: "~deepseek/deepseek-flash-latest", name: "DeepSeek Flash Latest", vendor: "DeepSeek", reasoning: true, images: true, contextWindow: 1048576, cost: { input: 0.034, output: 0.6 }, thinking: "high", providers: [] },
+			{ ...flash1214, thinking: "high", providers: ["deepinfra/fp8"] },
+			{ provider: "deepseek", id: "deepseek-flash", name: "DeepSeek V4.1 Flash", vendor: null, reasoning: true, images: true, contextWindow: 1048576, cost: { input: 0.15, output: 0.6 }, thinking: "high", providers: [] },
+		],
+		cheap: [],
+		classifier: [],
+	},
 };
 
-test("a tier's model page lists one provider's catalog at a time, searches within it, and saves a choice at once", async () => {
+test("a tier's model page lists what the tier offers from one provider at a time, searches within it, and saves a choice at once", async () => {
 	const a = agent({ deepseek: true, openrouter: true }, [{ type: "ready" }, modelState, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "preferences" ? null : undefined));
 	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
 	await app.press("id:nav-settings");
 	await app.press("Profile and Models");
-	await app.waitFor("Claude Sonnet 5.5");
+	await app.waitFor("DeepSeek V4.1 Flash 1214");
 	await app.press("id:tier-smart");
 	await app.waitFor("Smart Model");
-	// The saved model's provider opens first, its model checked, Default not.
-	await app.waitFor("Anthropic · 1M context · $2 in · $10 out per 1M");
-	expect(app.accessibility("id:model-anthropic/claude-sonnet-5.5")?.selected).toBe(true);
+	// The saved setup's provider opens first, checked, with its thinking and providers; Default is not checked.
+	await app.waitFor("DeepSeek · 1M context · $0.034 in · $0.6 out per 1M · thinks high · via deepinfra/fp8");
+	expect(app.accessibility("id:model-deepseek/deepseek-v4.1-flash-1214")?.selected).toBe(true);
 	expect(app.accessibility("id:tier-default")?.selected).toBe(false);
-	// Search narrows within the provider, by name or maker.
-	await app.type("id:model-search", "qwen");
-	await app.waitFor("id:model-anthropic/claude-sonnet-5.5", { state: "gone" });
-	await app.press("id:model-qwen/qwen4-max");
-	const chosen = a.sent.find((m) => m.includes('"type":"preferences"') && m.includes("qwen/qwen4-max"));
-	expect(chosen !== undefined && chosen.includes('"provider":"openrouter"')).toBe(true);
+	// Only this tier's setups: Fast's Qwen is not offered here.
+	await app.waitFor("id:model-qwen/qwen4-35b-a3b", { state: "gone" });
+	// Search narrows within the provider.
+	await app.type("id:model-search", "latest");
+	await app.waitFor("id:model-deepseek/deepseek-v4.1-flash-1214", { state: "gone" });
+	await app.press("id:model-~deepseek/deepseek-flash-latest");
+	const chosen = a.sent.find((m) => m.includes('"type":"preferences"') && m.includes("~deepseek/deepseek-flash-latest"));
+	expect(chosen !== undefined && chosen.includes('"smart":{"provider":"openrouter"')).toBe(true);
 	await app.type("id:model-search", "nothing like this");
 	await app.waitFor("No matching models");
-	// Another provider shows only its own models; the search starts over.
+	// Another provider shows only its own setups; the search starts over.
 	await app.press("DeepSeek");
 	await app.waitFor("id:model-deepseek-flash");
-	await app.waitFor("id:model-qwen/qwen4-max", { state: "gone" });
+	await app.waitFor("id:model-deepseek/deepseek-v4.1-flash-1214", { state: "gone" });
 	await app.press("id:tier-default");
 	expect(a.sent.some((m) => m.includes('"type":"preferences"') && m.includes('"smart":null'))).toBe(true);
 	a.close();

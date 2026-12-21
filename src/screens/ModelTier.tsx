@@ -1,5 +1,5 @@
-// Settings → Profile and Models → a tier (runtime.md "The model catalog", DESIGN.md "Model tiers"): Default, then the
-// catalog's models of one keyed provider at a time, searchable within it, the tier's model checked. A choice saves at
+// Settings → Profile and Models → a tier (runtime.md "The model catalog", DESIGN.md "Model tiers"): Default, then what
+// the catalog offers the tier from one keyed provider at a time, searchable within it, the tier's model checked. A choice saves at
 // once, as iOS Settings' list pickers do. The assistant owns the saved choice; the page only shows and sends it.
 
 import { platform, signal, View } from "nsh";
@@ -30,14 +30,23 @@ export function openTier(tier: TierName) {
 const tokens = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}K`);
 const dollars = (n: number) => `$${n < 1 ? +n.toFixed(3) : +n.toFixed(2)}`;
 
-/** What sets a model apart in its row: its maker on a gateway, its context, and its price per million tokens in and out. */
-export function modelDetail(m: Pick<AvailableModel, "vendor" | "contextWindow" | "cost">): string {
-	return [m.vendor, `${tokens(m.contextWindow)} context`, `${dollars(m.cost.input)} in · ${dollars(m.cost.output)} out per 1M`].filter(Boolean).join(" · ");
+/** What sets a setup apart in its row: its maker on a gateway, its context, its price per million tokens in and out,
+ * how much it thinks, and the OpenRouter providers it is limited to. */
+export function modelDetail(m: Pick<AvailableModel, "vendor" | "contextWindow" | "cost" | "thinking" | "providers">): string {
+	return [
+		m.vendor,
+		`${tokens(m.contextWindow)} context`,
+		`${dollars(m.cost.input)} in · ${dollars(m.cost.output)} out per 1M`,
+		m.thinking === "off" ? null : `thinks ${m.thinking}`,
+		m.providers.length > 0 ? `via ${m.providers.join(", ")}` : null,
+	]
+		.filter(Boolean)
+		.join(" · ");
 }
 
-/** Every word of the query appears in the model's name, id or maker. */
-export function matches(m: Pick<AvailableModel, "name" | "id" | "vendor">, query: string): boolean {
-	const haystack = `${m.name} ${m.id} ${m.vendor ?? ""}`.toLowerCase();
+/** Every word of the query appears in the model's name, id or maker, or a provider it is limited to. */
+export function matches(m: Pick<AvailableModel, "name" | "id" | "vendor"> & { providers?: string[] }, query: string): boolean {
+	const haystack = `${m.name} ${m.id} ${m.vendor ?? ""} ${(m.providers ?? []).join(" ")}`.toLowerCase();
 	return query.toLowerCase().split(/\s+/).filter(Boolean).every((word) => haystack.includes(word));
 }
 
@@ -49,7 +58,7 @@ export function ModelTierPage(props: { tier: TierName; onBack?: () => void }) {
 	// The provider shown: the one picked, while it still has a key.
 	const shownProvider = () => (providers().includes(provider()) ? provider() : (providers()[0] ?? ""));
 	const query = signal("");
-	const listed = () => (appState()?.models ?? []).filter((m) => m.provider === shownProvider());
+	const listed = () => (appState()?.models[props.tier] ?? []).filter((m) => m.provider === shownProvider());
 	const shown = () => listed().filter((m) => matches(m, query()));
 	// A saved model the catalog no longer lists still runs; it stays visible, checked, until something else is chosen.
 	const unlisted = () => {
@@ -86,7 +95,7 @@ export function ModelTierPage(props: { tier: TierName; onBack?: () => void }) {
 				<If when={shown().length > 0 || unlisted()} else={<Empty icon="search" title="No matching models" description={`Try a model's name${shownProvider() === "openrouter" ? " or maker" : ""}.`} />}>
 					<Group title={title()}>
 						<If when={unlisted()}>
-							<Row first title={unlisted()!.name} detail="No longer offered; it keeps working while it stays chosen" checked testID="model-unlisted" />
+							<Row first title={unlisted()!.name} detail="This tier no longer offers it; it keeps working while it stays chosen" checked testID="model-unlisted" />
 						</If>
 						<Each of={shown()} key={(m) => `${m.provider}/${m.id}`}>
 							{(m, i) => <Row first={i() === 0 && !unlisted()} title={m().name} detail={modelDetail(m())} checked={isChosen(m())} onPress={() => choose({ provider: m().provider, modelId: m().id })} testID={`model-${m().id}`} />}

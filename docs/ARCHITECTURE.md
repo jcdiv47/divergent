@@ -238,7 +238,7 @@ One line each; the link goes to the defining section.
 - **Artifact**: durable state with declarative views that the bot makes and you touch ([Artifacts](architecture/artifacts.md)).
 - **Place**: a screen beside the Thread (the Board, Tasks, Routines), opened from the Places sheet or the sidebar ([App](architecture/app.md#surfaces)).
 - **Tier**: a model slot (`fast`, `smart`, `cheap`, `local`, `classifier`, `voice`) mapped to a model in Settings ([Runtime](architecture/runtime.md#models-and-tiers)).
-- **Model catalog**: the curated file of the models Settings offers per provider, each tier's default, and their prices and limits; synced daily, changed by hand ([Runtime](architecture/runtime.md#the-model-catalog)).
+- **Model catalog**: the curated file of the models Divergent offers, their prices and limits, and each tier's setups (a model with an optional thinking level and OpenRouter providers), the first being the tier's default; synced daily, changed by hand ([Runtime](architecture/runtime.md#the-model-catalog)).
 - **Role**: a conversation preset: tier, tools, instructions, step limit ([Orchestration](architecture/orchestration.md#roles)).
 - **Step limit**: the most model steps a run may take; reaching it ends the run with **Continue** ([Runtime](architecture/runtime.md#failure-policy)).
 - **Connector**: a source of tools with one namespace and a write policy, added only in Settings ([Capabilities](architecture/capabilities.md)).
@@ -303,3 +303,4 @@ One line each; the link goes to the defining section.
 12. Who runs the default relay for people who don't run their own, and is setting one up part of first run?
 13. Should Android run its own agent soon, so a family member on Android can use a setup kit? Until then an Android device can only pair to a Mac hub.
 14. Should devices fetch a newer [model catalog](architecture/runtime.md#the-model-catalog) between releases? It would keep prices and new models current without an update, but it needs somewhere to serve the file, which goes against having no server to keep up. A file that changes what every device does must only be able to change data fields (never how a model is called), and a wrong price would move the daily cap.
+15. The catalog offers no Anthropic models, so an Anthropic key alone runs nothing, although the welcome screen and Model Keys still offer Anthropic. Should Anthropic leave the model providers, or should the catalog offer Anthropic models again?

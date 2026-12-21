@@ -1,5 +1,6 @@
 // Checks the model catalog (core/catalog.json) against the rules in docs/architecture/runtime.md "The model catalog":
-// its shape, that every listed model and tier default is one the pinned pi-ai can call, and, given CATALOG_BASE (a git
+// its shape, that every model is one the pinned pi-ai can call (itself or through its base), that the tiers offer only
+// listed models, and, given CATALOG_BASE (a git
 // ref), that "updated" moved forward when anything else in it changed. `bun run check:catalog`.
 
 import { execFileSync } from "node:child_process";
@@ -34,5 +35,6 @@ if (found.length > 0) {
 	for (const problem of found) console.error(`✗ ${problem}`);
 	process.exit(1);
 }
-const count = Object.values(catalog.providers as Record<string, { models: unknown[] }>).reduce((n, p) => n + p.models.length, 0);
-console.log(`✓ catalog.json: ${count} models across ${Object.keys(catalog.providers).length} providers, updated ${catalog.updated}`);
+const models = Object.values(catalog.models as Record<string, unknown[]>);
+const setups = Object.values(catalog.tiers as Record<string, Record<string, unknown[]>>).flatMap((t) => Object.values(t)).reduce((n, s) => n + s.length, 0);
+console.log(`✓ catalog.json: ${models.reduce((n, m) => n + m.length, 0)} models across ${models.length} providers in ${setups} tier setups, updated ${catalog.updated}`);

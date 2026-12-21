@@ -2,14 +2,15 @@
 // key on this device resolves to the placeholder `pi-host-key:<provider>`, which the host's Rust fetch swaps for the
 // Keychain key, only on requests to that provider's own hosts.
 
-import { clampThinkingLevel, createModels, type MutableModels, type Provider } from "@earendil-works/pi-ai/models";
+import { clampThinkingLevel, createModels, type MutableModels } from "@earendil-works/pi-ai/models";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { native } from "../host/native.ts";
-import { catalogDefault, listedModels, withCatalogData } from "./catalog.ts";
+import { listedModels, ROUTE_MARK, setupModelId, type Setup, tierSetup, tierSetups } from "./catalog.ts";
+import { curated } from "./curated.ts";
 import type { ModelRef, Prefs, Tier } from "./state.ts";
 
 import { MODEL_PROVIDERS, type ModelProvider } from "./providers.ts";
@@ -24,8 +25,10 @@ const keyEnvironment: Record<string, string> = {
 	OPENROUTER_API_KEY: "openrouter",
 };
 
+/** One setup a tier offers for a keyed provider, for its model page. */
 export type AvailableModel = {
 	provider: string;
+	/** The model's id: what a saved choice names. */
 	id: string;
 	name: string;
 	vendor: string | null;
@@ -34,15 +37,11 @@ export type AvailableModel = {
 	contextWindow: number;
 	/** Dollars per million tokens. */
 	cost: { input: number; output: number };
+	/** The level it thinks at, after the provider's clamp. */
+	thinking: ModelThinkingLevel;
+	/** OpenRouter's upstream providers it is limited to, in order; empty for any. */
+	providers: string[];
 };
-
-/** A `pi-ai` provider with the catalog's data fields laid over its models. Every model `pi-ai` knows stays callable,
- * so a saved choice the catalog no longer lists keeps working; Settings offers only the listed ones. */
-function curated<P extends Provider>(provider: P): P {
-	const chat = provider.getModels().map((model) => withCatalogData(provider.id, model));
-	const all = provider.getAllModels?.().map((model) => ("type" in model && model.type !== "chat" ? model : withCatalogData(provider.id, model as never)));
-	return { ...provider, getModels: () => chat, ...(all ? { getAllModels: () => all } : {}) };
-}
 
 export const placeholder = (service: string) => `pi-host-key:${service}`;
 
@@ -73,45 +72,70 @@ export class ModelSetup {
 		return MODEL_PROVIDERS.filter((provider) => native.hasSecret(provider));
 	}
 
-	/** The model a tier runs on: a saved choice whose provider has a key, else the default of a keyed provider. */
-	resolve(prefs: Prefs, tier: Tier): ModelRef | undefined {
+	/** The provider a tier's default comes from: the welcome screen's choice while it has a key, then the other keyed
+	 * providers in order, the first that offers the tier anything. */
+	private defaultSetup(prefs: Prefs, tier: Tier): { provider: ModelProvider; setup: Setup } | undefined {
 		const keyed = this.keyed();
-		const saved = prefs.tiers[tier];
-		if (saved !== undefined && keyed.includes(saved.provider as ModelProvider)) return saved;
 		const preferred = prefs.primaryProvider as ModelProvider | undefined;
-		const provider = preferred !== undefined && keyed.includes(preferred) ? preferred : keyed[0];
-		if (provider === undefined) return undefined;
-		const modelId = catalogDefault(provider, tier);
-		return modelId === undefined ? undefined : { provider, modelId };
+		const order = preferred !== undefined && keyed.includes(preferred) ? [preferred, ...keyed.filter((p) => p !== preferred)] : keyed;
+		for (const provider of order) {
+			const setup = tierSetups(tier, provider)[0];
+			if (setup !== undefined) return { provider, setup };
+		}
+		return undefined;
 	}
 
+	/** A tier's choice as Settings shows it: the saved one while its provider has a key, else the default. The model id
+	 * is the setup's model, never a routed setup's own id. */
+	choice(prefs: Prefs, tier: Tier): (ModelRef & { saved: boolean }) | undefined {
+		const saved = prefs.tiers[tier];
+		if (saved !== undefined && this.keyed().includes(saved.provider as ModelProvider)) return { ...saved, saved: true };
+		const d = this.defaultSetup(prefs, tier);
+		return d === undefined ? undefined : { provider: d.provider, modelId: d.setup.model, saved: false };
+	}
+
+	/** The model a tier runs on, as the harness calls it: a routed setup under its own id. */
+	resolve(prefs: Prefs, tier: Tier): ModelRef | undefined {
+		const c = this.choice(prefs, tier);
+		if (c === undefined) return undefined;
+		const setup = tierSetup(tier, c.provider, c.modelId);
+		return { provider: c.provider, modelId: setup === undefined ? c.modelId : setupModelId(tier, setup) };
+	}
+
+	/** The level a tier's model thinks at: its setup's, else the tier's, clamped to what the model offers. */
 	thinking(model: ModelRef, tier: Tier): ModelThinkingLevel {
+		const at = model.modelId.lastIndexOf(ROUTE_MARK);
+		const id = at > 0 && model.modelId.slice(at + 1) === tier ? model.modelId.slice(0, at) : model.modelId;
+		const level = tierSetup(tier, model.provider, id)?.thinking ?? TIER_THINKING[tier];
 		const resolved = this.models.getModel(model.provider, model.modelId);
-		const level = TIER_THINKING[tier];
 		return resolved === undefined ? level : clampThinkingLevel(resolved, level);
 	}
 
-	/** The catalog's models of keyed providers, in its order, for Profile and Models. A model `pi-ai` can't call is left
-	 * out (the check script keeps that from happening). */
-	available(): AvailableModel[] {
-		return this.keyed().flatMap((provider) =>
-			listedModels(provider).flatMap((listed) => {
-				const model = this.models.getModel(provider, listed.id);
-				if (model === undefined) return [];
-				return [
-					{
-						provider,
-						id: model.id,
-						name: model.name,
-						vendor: listed.vendor ?? null,
-						reasoning: model.reasoning,
-						images: model.input.includes("image"),
-						contextWindow: model.contextWindow,
-						cost: { input: model.cost.input, output: model.cost.output },
-					},
-				];
-			}),
-		);
+	/** What each tier offers the keyed providers, in catalog order, for its model page. */
+	available(): Record<Tier, AvailableModel[]> {
+		const offers = (tier: Tier): AvailableModel[] =>
+			this.keyed().flatMap((provider) =>
+				tierSetups(tier, provider).flatMap((setup) => {
+					const ref = { provider, modelId: setupModelId(tier, setup) };
+					const model = this.models.getModel(provider, ref.modelId);
+					if (model === undefined) return [];
+					return [
+						{
+							provider,
+							id: setup.model,
+							name: model.name,
+							vendor: listedModels(provider).find((m) => m.id === setup.model)?.vendor ?? null,
+							reasoning: model.reasoning,
+							images: model.input.includes("image"),
+							contextWindow: model.contextWindow,
+							cost: { input: model.cost.input, output: model.cost.output },
+							thinking: model.reasoning ? this.thinking(ref, tier) : "off",
+							providers: setup.providers ?? [],
+						},
+					];
+				}),
+			);
+		return { fast: offers("fast"), smart: offers("smart"), cheap: offers("cheap"), classifier: offers("classifier") };
 	}
 
 	modelName(ref: ModelRef | undefined): string {

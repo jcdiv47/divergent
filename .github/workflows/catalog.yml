@@ -8,6 +8,7 @@ on:
     paths:
       - "core/catalog.json"
       - "core/src/agent/catalog.ts"
+      - "core/src/agent/curated.ts"
       - "core/src/agent/models.ts"
       - "core/src/agent/providers.ts"
       - "core/scripts/**"

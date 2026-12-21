@@ -177,13 +177,14 @@ the `page` view when there is one, else the card.
 - **Model tiers** (in Profile and Models): one row per chat tier (Fast, Smart, Cheap, Classifier) with what it does
   and its model, which pushes the tier's page (on the Mac it takes the category's place in the Settings window, with
   Back). The page opens with **Default**, the model the tier uses with no choice saved, then the keyed providers in a
-  segmented control (only with more than one key), a search field, and the chosen provider's
-  [catalog](architecture/runtime.md#the-model-catalog) models in its order. Each row shows the model's name, then its
-  maker on OpenRouter, context and price in and out per million tokens. The chosen row has iOS Settings' check mark
-  and is selected for screen readers. A choice saves at once, as in iOS Settings' list pickers, and the page stays
-  open. Search matches every word against name, id and maker, within the shown provider only; changing the provider
-  clears it. With no match, **No matching models**. A saved model the catalog no longer lists heads its provider's
-  list, checked, saying it is no longer offered. Without a model key, the page says to add one in Running and Keys.
+  segmented control (only with more than one key), a search field, and the setups the
+  [catalog](architecture/runtime.md#the-model-catalog) offers the tier from the chosen provider, in its order. Each row
+  shows the model's name, then its maker on OpenRouter, context, price in and out per million tokens, its thinking
+  level (unless off) and the OpenRouter providers it is limited to ("via …"). The chosen row has iOS Settings' check
+  mark and is selected for screen readers. A choice saves at once, as in iOS Settings' list pickers, and the page stays
+  open. Search matches every word against name, id, maker and providers, within the shown provider only; changing the
+  provider clears it. With no match, **No matching models**. A saved model the tier no longer offers heads its
+  provider's list, checked, saying so. Without a model key, the page says to add one in Running and Keys.
 - **Appearance** (every device): Automatic, Light or Dark in a compact segmented control, as in System Settings; kept
   on the device and applied before the windows open.
 - **Running and Keys (every device)**: a status card (the assistant's initial, "Jarvis runs on this Mac", "on this

@@ -31,7 +31,7 @@ bun run check:catalog         # the model catalog's rules; CATALOG_BASE=origin/m
 bun run sync:models           # refresh prices and limits from models.dev; --report and --new write the report files
 ```
 
-The **Catalog** workflow runs the check, the type check and the tests on every pull request that touches the catalog or its code. The **Models sync** workflow runs the sync every day at 00:00 UTC (or by hand). It opens or updates one pull request on the `models-sync` branch, and keeps one issue open listing recent upstream models the catalog lacks. Adding a model, renaming one or moving a tier default is a hand edit to `core/catalog.json`: move `updated` forward, run the check, and rebuild the agent core.
+The **Catalog** workflow runs the check, the type check and the tests on every pull request that touches the catalog or its code. The **Models sync** workflow runs the sync every day at 00:00 UTC (or by hand). It opens or updates one pull request on the `models-sync` branch, and keeps one issue open listing recent upstream models the catalog lacks. Adding a model, renaming one or changing what a tier offers (a setup's model, thinking level or OpenRouter providers) is a hand edit to `core/catalog.json`: move `updated` forward, run the check, and rebuild the agent core. A model `pi-ai` doesn't know yet takes a `base`, a model it knows that it is called like.
 
 Run the agent without the UI on the Rust host (keys come from the environment into that process only):
 
