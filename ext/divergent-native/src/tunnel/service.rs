@@ -221,11 +221,19 @@ impl Service {
         let pairing = self.pairing.lock().unwrap().take();
         if let Some(pairing) = pairing {
             pairing.cancel();
+            let ended = self.pairing_keys.lock().unwrap().clone();
             // Let an accepted pairing finish its answer before the one-time key is withdrawn.
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(2));
                 drop(pairing);
-                self.pairing_keys.lock().unwrap().clear();
+                {
+                    // A pairing started meanwhile has its own keys: leave them admitted.
+                    let mut keys = self.pairing_keys.lock().unwrap();
+                    if *keys != ended {
+                        return;
+                    }
+                    keys.clear();
+                }
                 let _ = self.register();
             });
         }
