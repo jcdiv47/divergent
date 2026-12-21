@@ -202,6 +202,14 @@ pub struct Listener {
     handle: Handle,
 }
 
+// SAFETY: tailcat's handles may be used from any thread (calls on one handle are serialized by the library, and
+// closing interrupts and waits for them); servers are shared behind an Arc and closed once, when dropped.
+unsafe impl Send for Server {}
+unsafe impl Sync for Server {}
+unsafe impl Send for Listener {}
+unsafe impl Send for Client {}
+unsafe impl Sync for Client {}
+
 impl Listener {
     /// Waits for the next connection (no deadline: closing the server ends the wait).
     pub fn accept(&self) -> Result<Conn, Error> {
@@ -305,6 +313,9 @@ pub(crate) mod tests {
         if std::env::var_os("DIVERGENT_TAILCAT_CHILD").is_some() {
             return;
         }
+        // One at a time: each child runs a derper on the same loopback ports.
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let status = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", name, "--nocapture", "--test-threads=1", "--include-ignored"])
             .env("DIVERGENT_TAILCAT_CHILD", "1")

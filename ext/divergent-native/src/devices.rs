@@ -233,6 +233,11 @@ impl Session {
     /// Answers a device's first message. Resolves the notice for the device: `hello-ok`, or `version-mismatch` saying
     /// which app to update, after which the session passes nothing.
     pub fn hello(&mut self, message: &Value) -> Value {
+        // The connection came from this device's tunnel key; a hello naming another device is refused.
+        if message["type"] == "hello" && message["device"].as_str() != Some(self.device_id.as_str()) {
+            self.mismatched = true;
+            return json!({ "type": "refused", "error": Refused::Unpaired.message() });
+        }
         let theirs = message["protocol"].as_u64().unwrap_or(0);
         if message["type"] != "hello" || theirs != PROTOCOL_VERSION {
             self.mismatched = true;
@@ -401,6 +406,24 @@ impl Hub {
         }
     }
 
+    /// A device's tunnel closed: its session ends, unless a newer connection from it already took its place.
+    pub fn disconnect(&self, device_id: &str, transport: &Arc<dyn Transport>) {
+        let mut sessions = self.sessions.lock().unwrap();
+        if sessions.get(device_id).is_some_and(|(_, t)| Arc::ptr_eq(t, transport)) {
+            sessions.remove(device_id);
+        }
+    }
+
+    /// Whether a device has a session now (Settings → Devices shows it connected).
+    pub fn connected(&self, device_id: &str) -> bool {
+        self.sessions.lock().unwrap().get(device_id).is_some_and(|(s, _)| s.greeted)
+    }
+
+    /// The tunnel keys the hub's server allows: exactly the paired devices'.
+    pub fn allowlist(&self) -> Vec<String> {
+        self.paired.lock().unwrap().list().iter().map(|d| d.tunnel_key.clone()).collect()
+    }
+
     /// Unpairs a device and ends its session at once.
     pub fn unpair(&self, device_id: &str) -> Result<bool, String> {
         let removed = self.paired.lock().unwrap().remove(device_id)?;
@@ -452,7 +475,7 @@ mod tests {
         let wire = Arc::new(Wire::default());
         let id = hub.connect("tunnel-key-1", wire.clone()).unwrap();
         let mut delivered = Vec::new();
-        hub.receive(&id, &json!({ "type": "hello", "protocol": PROTOCOL_VERSION, "streamUpdates": true }).to_string(), |m| delivered.push(m));
+        hub.receive(&id, &json!({ "type": "hello", "protocol": PROTOCOL_VERSION, "device": id, "streamUpdates": true }).to_string(), |m| delivered.push(m));
         assert_eq!(wire.last()["type"], "hello-ok");
         assert!(delivered[0].contains(&format!("device:{id}")));
         (hub, id, wire, phone)
@@ -483,7 +506,7 @@ mod tests {
         let wire = Arc::new(Wire::default());
         let id = hub.connect("k", wire.clone()).unwrap();
         let mut delivered = 0;
-        hub.receive(&id, &json!({ "type": "hello", "protocol": 0 }).to_string(), |_| delivered += 1);
+        hub.receive(&id, &json!({ "type": "hello", "protocol": 0, "device": id }).to_string(), |_| delivered += 1);
         assert_eq!(wire.last()["type"], "version-mismatch");
         assert_eq!(wire.last()["update"], "this device");
         hub.receive(&id, &json!({ "type": "submit", "text": "hi", "requestId": "r1" }).to_string(), |_| delivered += 1);
@@ -492,6 +515,35 @@ mod tests {
         let before = wire.0.lock().unwrap().len();
         hub.dispatch(&json!({ "type": "thread", "items": [] }).to_string());
         assert_eq!(wire.0.lock().unwrap().len(), before);
+    }
+
+    #[test]
+    fn a_hello_must_name_the_device_whose_key_connected() {
+        let phone = key(7);
+        let mut paired = Paired::in_memory();
+        paired.add("Ana's iPhone", "ios", "k1", &public(&phone), 0).unwrap();
+        let other = paired.add("Ben's iPad", "ios", "k2", &public(&key(8)), 0).unwrap();
+        let hub = Hub::new(paired);
+        let wire = Arc::new(Wire::default());
+        let id = hub.connect("k1", wire.clone()).unwrap();
+        let mut delivered = 0;
+        hub.receive(&id, &json!({ "type": "hello", "protocol": PROTOCOL_VERSION, "device": other.id }).to_string(), |_| delivered += 1);
+        assert_eq!(wire.last()["type"], "refused");
+        hub.receive(&id, &json!({ "type": "submit", "text": "hi" }).to_string(), |_| delivered += 1);
+        assert_eq!(delivered, 0);
+    }
+
+    #[test]
+    fn a_closed_connection_doesnt_end_a_newer_one() {
+        let (hub, id, old, _) = hub();
+        let newer: Arc<dyn Transport> = Arc::new(Wire::default());
+        let tunnel_key = hub.paired.lock().unwrap().by_id(&id).unwrap().tunnel_key.clone();
+        hub.connect(&tunnel_key, newer.clone()).unwrap();
+        let old: Arc<dyn Transport> = old;
+        hub.disconnect(&id, &old);
+        assert!(hub.sessions.lock().unwrap().contains_key(&id));
+        hub.disconnect(&id, &newer);
+        assert!(!hub.sessions.lock().unwrap().contains_key(&id));
     }
 
     #[test]

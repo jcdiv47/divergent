@@ -3,3 +3,5 @@
 
 #[cfg(tailcat)]
 pub mod tailcat;
+#[cfg(tailcat)]
+pub mod hub;
