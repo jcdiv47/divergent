@@ -192,10 +192,27 @@ impl Link {
         client.send_signed(message, reason)
     }
 
-    /// Unpair from <Mac name>: closes the tunnel and forgets the link and its secrets either way. A hub that wasn't
-    /// told keeps listing the device, offline, until it is unpaired there.
-    pub fn unpair(&self) -> Result<(), String> {
-        if let Some(client) = self.client.lock().unwrap().take() {
+    /// Unpair from <Mac name>: tells the hub, opening the tunnel first when it isn't, then forgets the link and its
+    /// secrets either way. Resolves whether the hub was told; one that wasn't keeps listing the device, offline, until
+    /// it is unpaired there.
+    pub fn unpair(&self) -> Result<bool, String> {
+        let client = self.client.lock().unwrap().take();
+        let mut told = false;
+        if let Some(client) = client {
+            if client.reach() != Reach::Connected
+                && let Some(secrets) = Self::secrets()
+            {
+                let _ = client.connect(&secrets, Duration::from_secs(8), Arc::new(|_| {}));
+                for _ in 0..60 {
+                    if client.reach() != Reach::Connecting {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+            if client.reach() == Reach::Connected {
+                told = client.tell_hub_unpaired(Duration::from_secs(4));
+            }
             client.close();
         }
         crate::secrets::private_delete(SECRETS)?;
@@ -204,6 +221,6 @@ impl Link {
         if let Ok(key) = super::device::enclave::EnclaveApprover::load_or_create() {
             key.delete();
         }
-        Ok(())
+        Ok(told)
     }
 }

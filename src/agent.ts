@@ -578,9 +578,8 @@ export const hubLink = {
 	},
 	done: () => void Promise.resolve().then(() => Agent.connectDone()).catch(() => {}),
 	reconnect: () => void Promise.resolve().then(() => Agent.hubConnect()).catch(() => {}),
-	unpair: async () => {
-		await Agent.hubUnpair();
-	},
+	/** Tells the Mac when it can be reached, then forgets it either way: `told` says whether the Mac heard. */
+	unpair: async () => (await Agent.hubUnpair()) as { told: boolean },
 };
 
 /** A Mac hub's paired devices and Pair a Device. The pairing code is a secret: it is shown, never stored. */

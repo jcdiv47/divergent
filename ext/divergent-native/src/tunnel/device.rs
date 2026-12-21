@@ -160,6 +160,8 @@ pub struct DeviceClient {
     conn: Mutex<Option<(Arc<tailcat::Conn>, Arc<tailcat::Client>)>>,
     reach: Arc<Mutex<Reach>>,
     last_seen: Arc<Mutex<Option<u64>>>,
+    /// The hub answered this device's `unpair`.
+    unpaired: Arc<std::sync::atomic::AtomicBool>,
 }
 
 fn now() -> u64 {
@@ -168,7 +170,14 @@ fn now() -> u64 {
 
 impl DeviceClient {
     pub fn new(link: HubLink, approver: Arc<dyn Approver>) -> DeviceClient {
-        DeviceClient { link, approver, conn: Mutex::new(None), reach: Arc::new(Mutex::new(Reach::Connecting)), last_seen: Arc::new(Mutex::new(None)) }
+        DeviceClient {
+            link,
+            approver,
+            conn: Mutex::new(None),
+            reach: Arc::new(Mutex::new(Reach::Connecting)),
+            last_seen: Arc::new(Mutex::new(None)),
+            unpaired: Arc::default(),
+        }
     }
 
     pub fn link(&self) -> &HubLink {
@@ -194,6 +203,7 @@ impl DeviceClient {
         *self.conn.lock().unwrap() = Some((conn.clone(), client));
         let reach = self.reach.clone();
         let last_seen = self.last_seen.clone();
+        let unpaired = self.unpaired.clone();
         let hub_name = self.link.hub_name.clone();
         std::thread::Builder::new()
             .name("divergent-hub-link".into())
@@ -216,6 +226,7 @@ impl DeviceClient {
                                 let update = message["update"].as_str().unwrap_or("Divergent").to_owned();
                                 *reach.lock().unwrap() = Reach::Mismatch(format!("Update Divergent on {update} so both run the same version."));
                             }
+                            Some("unpaired") => unpaired.store(true, std::sync::atomic::Ordering::SeqCst),
                             Some("refused") => {
                                 *reach.lock().unwrap() = Reach::Unreachable(message["error"].as_str().unwrap_or("The Mac refused this device.").to_owned(), Some(now()));
                             }
@@ -267,8 +278,24 @@ impl DeviceClient {
         Ok(true)
     }
 
-    /// Unpair from the device's side: tell the hub when it can be reached (it is told by an `unpair` it ignores today,
-    /// so this only closes the tunnel), then forget the link either way.
+    /// Unpair from <Mac name>: asks the hub to unpair this device and waits up to `wait` for its answer. Resolves
+    /// whether the hub was told; the tunnel must be open.
+    pub fn tell_hub_unpaired(&self, wait: Duration) -> bool {
+        self.unpaired.store(false, std::sync::atomic::Ordering::SeqCst);
+        if self.write(&json!({ "type": "unpair" })).is_err() {
+            return false;
+        }
+        let until = std::time::Instant::now() + wait;
+        while std::time::Instant::now() < until {
+            if self.unpaired.load(std::sync::atomic::Ordering::SeqCst) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
+    }
+
+    /// Closes the tunnel: this device no longer reaches the hub.
     pub fn close(&self) {
         *self.conn.lock().unwrap() = None;
         *self.reach.lock().unwrap() = Reach::Unreachable("Not paired.".into(), None);
@@ -369,5 +396,53 @@ mod tests {
         // Unpaired on the hub: the tunnel ends and the device says the Mac can't be reached.
         tunnel.unpair(&link.device_id).unwrap();
         wait(&|| matches!(client.reach(), Reach::Unreachable(..)));
+    }
+
+    #[test]
+    fn unpairing_on_the_device_tells_the_hub() {
+        in_child("tunnel::device::tests::device_unpairs_itself");
+    }
+
+    #[test]
+    #[ignore = "runs in a child process (unpairing_on_the_device_tells_the_hub)"]
+    fn device_unpairs_itself() {
+        let _derper = derper();
+        let hub: &'static Hub = Box::leak(Box::new(Hub::new(Paired::in_memory())));
+        let tunnel = HubTunnel::start(hub, HubKeys::generate().unwrap(), region(), Arc::new(|_| {})).unwrap();
+        // The hub does what Unpair… on the Mac does: its server restarts without the device.
+        {
+            let tunnel = Arc::downgrade(&tunnel);
+            hub.set_on_unpair(Arc::new(move |id| {
+                if let Some(tunnel) = tunnel.upgrade() {
+                    tunnel.unpair(&id).unwrap();
+                }
+            }));
+        }
+        let approver: Arc<dyn Approver> = Arc::new(SoftwareApprover::new(&[6; 32], Box::new(|_| true)).unwrap());
+        let keys = tailcat::generate_keys().unwrap();
+        let device = hub.paired.lock().unwrap().add("Ana's iPhone", "ios", &keys.public_key, &approver.public_key(), 0).unwrap();
+        tunnel.allow(&keys.public_key).unwrap();
+        let link = HubLink { hub_id: hub.paired.lock().unwrap().hub_id().to_owned(), hub_name: "Studio".into(), device_id: device.id.clone(), relay: "relay.example.com".into() };
+        let secrets = LinkSecrets { tunnel_private_key: keys.private_key.clone(), address: tunnel.address().unwrap() };
+        let client = DeviceClient::new(link, approver);
+        client.connect(&secrets, Duration::from_secs(30), Arc::new(|_| {})).unwrap();
+        for _ in 0..200 {
+            if client.reach() == Reach::Connected {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(client.tell_hub_unpaired(Duration::from_secs(5)), "the hub answered");
+        for _ in 0..100 {
+            if hub.paired.lock().unwrap().list().is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(hub.paired.lock().unwrap().list().is_empty(), "the hub no longer lists the device");
+        // The device's key no longer opens a tunnel, and with nothing paired the hub runs no server.
+        assert!(tunnel.address().is_none());
+        let again = tailcat::Client::new(&secrets.address, &secrets.tunnel_private_key).unwrap();
+        assert!(again.dial_tcp(CLIENT_PORT, Duration::from_secs(6)).is_err());
     }
 }

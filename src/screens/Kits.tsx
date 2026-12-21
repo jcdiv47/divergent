@@ -277,7 +277,7 @@ function HubLinkGroup() {
 		const name = status().hubName ?? "the Mac";
 		const { action } = await AlertDialog.show({
 			title: `Unpair from ${name}?`,
-			description: `This device stops opening ${name}'s bots. If ${name} can't be reached now, unpair this device there too.`,
+			description: `This device stops opening ${name}'s bots, and ${name} is told if it can be reached.`,
 			actions: [
 				{ id: "cancel", label: "Cancel", role: "cancel" },
 				{ id: "unpair", label: "Unpair", role: "destructive" },
@@ -285,9 +285,10 @@ function HubLinkGroup() {
 		});
 		if (action !== "unpair") return;
 		try {
-			await hubLink.unpair();
+			const { told } = await hubLink.unpair();
 			refresh();
-			toast({ title: `Unpaired from ${name}` });
+			if (told) toast({ title: `Unpaired from ${name}` });
+			else toast({ title: `Unpaired from ${name}`, description: `${name} couldn't be told: unpair this device in its Settings → Devices too.` });
 		} catch (e) {
 			toastError("This device wasn't unpaired", message(e));
 		}

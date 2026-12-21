@@ -800,15 +800,21 @@ impl Agent {
         }
     }
 
-    /// Unpair from <Mac name>…, after device authentication: forgets the hub and this device's keys for it.
-    pub async fn hub_unpair() -> Result<(), String> {
+    /// Unpair from <Mac name>…, after device authentication: tells the Mac when it can be reached, then forgets the hub
+    /// and this device's keys for it either way. Resolves `{ told }`: whether the Mac was told.
+    pub async fn hub_unpair() -> Result<JsonValue, String> {
         #[cfg(all(tailcat, target_os = "ios"))]
         {
             let link = tunnel::link::get().ok_or("The agent is not running")?;
             if !Self::authenticate("Unpair from the Mac".into()).await {
                 return Err("Authentication was cancelled".into());
             }
-            return link.unpair();
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = sender.send(link.unpair());
+            });
+            let told = receiver.await.map_err(|e| e.to_string())??;
+            return Ok(serde_json::json!({ "told": told }));
         }
         #[allow(unreachable_code)]
         Err("This device isn't paired with a Mac.".into())

@@ -334,14 +334,23 @@ pub trait Transport: Send + Sync {
 }
 
 /// The hub's connected devices.
+/// What a hub does when a paired device unpairs itself (restart its server without the device, withdraw its key from
+/// the relay); without one, the device just leaves the paired list.
+pub type OnUnpair = Arc<dyn Fn(String) + Send + Sync>;
+
 pub struct Hub {
     pub paired: Mutex<Paired>,
     sessions: Mutex<HashMap<String, (Session, Arc<dyn Transport>)>>,
+    on_unpair: Mutex<Option<OnUnpair>>,
 }
 
 impl Hub {
     pub fn new(paired: Paired) -> Hub {
-        Hub { paired: Mutex::new(paired), sessions: Mutex::new(HashMap::new()) }
+        Hub { paired: Mutex::new(paired), sessions: Mutex::new(HashMap::new()), on_unpair: Mutex::new(None) }
+    }
+
+    pub fn set_on_unpair(&self, on_unpair: OnUnpair) {
+        *self.on_unpair.lock().unwrap() = Some(on_unpair);
     }
 
     /// A tunnel opened from `tunnel_key`: refused unless the key is on the paired list.
@@ -372,6 +381,28 @@ impl Hub {
                 let mut hello = hello;
                 hello["client"] = Value::String(format!("device:{device_id}"));
                 deliver(hello.to_string());
+            }
+            return;
+        }
+        // Unpair from <Mac name> on the device: it unpairs only itself, the device whose tunnel this is, whatever the
+        // message says. It authenticated on the device; the hub answers, then removes it as Unpair… on the hub does.
+        if session.greeted && serde_json::from_str::<Value>(text).ok().is_some_and(|m| m["type"] == "unpair") {
+            transport.send(json!({ "type": "unpaired" }).to_string());
+            drop(sessions);
+            drop(paired);
+            let hook = self.on_unpair.lock().unwrap().clone();
+            let id = device_id.to_owned();
+            match hook {
+                Some(hook) => {
+                    // Give the answer a moment to reach the device before its tunnel goes.
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(500));
+                        hook(id);
+                    });
+                }
+                None => {
+                    let _ = self.unpair(&id);
+                }
             }
             return;
         }
@@ -531,6 +562,31 @@ mod tests {
         assert_eq!(wire.last()["type"], "refused");
         hub.receive(&id, &json!({ "type": "submit", "text": "hi" }).to_string(), |_| delivered += 1);
         assert_eq!(delivered, 0);
+    }
+
+    #[test]
+    fn a_device_unpairs_only_itself() {
+        let phone = key(7);
+        let mut paired = Paired::in_memory();
+        let ana = paired.add("Ana's iPhone", "ios", "k1", &public(&phone), 0).unwrap();
+        let ben = paired.add("Ben's iPad", "ios", "k2", &public(&key(8)), 0).unwrap();
+        let hub = Hub::new(paired);
+        let wire = Arc::new(Wire::default());
+        let id = hub.connect("k1", wire.clone()).unwrap();
+        hub.receive(&id, &json!({ "type": "hello", "protocol": PROTOCOL_VERSION, "device": ana.id }).to_string(), |_| {});
+        let mut delivered = false;
+        // Naming another device changes nothing: the tunnel's own device is the one unpaired.
+        hub.receive(&id, &json!({ "type": "unpair", "device": ben.id, "requestId": "u1" }).to_string(), |_| delivered = true);
+        assert!(!delivered, "unpair never reaches the agent");
+        assert_eq!(wire.last()["type"], "unpaired");
+        let left: Vec<String> = hub.paired.lock().unwrap().list().iter().map(|d| d.id.clone()).collect();
+        assert_eq!(left, vec![ben.id]);
+        assert_eq!(hub.connect("k1", Arc::new(Wire::default())).unwrap_err(), Refused::Unpaired);
+        // Before its hello, a device can't unpair anything.
+        let stranger_wire = Arc::new(Wire::default());
+        let ben_id = hub.connect("k2", stranger_wire.clone()).unwrap();
+        hub.receive(&ben_id, &json!({ "type": "unpair" }).to_string(), |_| {});
+        assert_eq!(hub.paired.lock().unwrap().list().len(), 1);
     }
 
     #[test]

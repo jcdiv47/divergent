@@ -17,7 +17,7 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 	const relay = { address: null as string | null, token: false };
 	const hubState = { role: "hub", name: "Studio", tunnel: "running", error: null, paired: [{ id: "d1", name: "Old iPad", platform: "ios", pairedAt: 1, connected: true }] as { id: string; name: string; platform: string; pairedAt: number; connected: boolean }[] };
 	const pairing = { state: "none", polls: 0 };
-	const link = { paired: false, joining: "none", polls: 0 };
+	const link = { paired: false, joining: "none", polls: 0, reachable: true };
 	return {
 		sent,
 		kitCalls,
@@ -189,6 +189,7 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 				"Agent.hubUnpair": async () => {
 					kitCalls.push({ name: "hubUnpair", args: [] });
 					link.paired = false;
+					return { told: link.reachable };
 				},
 				"Agent.authenticate": async () => true,
 				"Agent.removeKey": async () => undefined,
@@ -730,5 +731,27 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 	await app.press("Bots");
 	await app.waitFor("id:hub-bots-homelab");
 	await app.waitFor("text:These bots run on Studio. Open Settings there to change a connector, a key, a bot's access or its Directions.");
+	a.close();
+});
+
+test("unpairing on a paired device tells the Mac, and says so when the Mac couldn't be told", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => ({}));
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const paired = { value: true, told: false };
+	native["Agent.hubLinkStatus"] = () => (paired.value ? { paired: true, hubName: "Studio", hubId: "h1", reach: "unreachable", lastSeen: 1, joining: null } : { paired: false, joining: null });
+	native["Agent.hubConnect"] = () => undefined;
+	native["Agent.hubUnpair"] = async () => {
+		paired.value = false;
+		return { told: paired.told };
+	};
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("Places");
+	await app.press("id:places-settings");
+	await app.press("id:settings-devices");
+	await app.waitFor("id:hub-unpair");
+	app.onDialog((dialog) => (dialog.title === "Unpair from Studio?" ? "Unpair" : null));
+	await app.press("id:hub-unpair");
+	await app.waitFor("text:Studio couldn't be told: unpair this device in its Settings → Devices too.");
+	await app.waitFor("id:connect-mac");
 	a.close();
 });

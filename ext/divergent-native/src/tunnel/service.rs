@@ -31,6 +31,14 @@ static SERVICE: OnceLock<Service> = OnceLock::new();
 
 /// Sets the service up once, with where client messages from paired devices go (the agent).
 pub fn init(hub: &'static Hub, deliver: Deliver) -> &'static Service {
+    // A device that unpairs itself is removed as Unpair… on the Mac removes one: server restarted, relay told.
+    hub.set_on_unpair(Arc::new(|id| {
+        if let Some(service) = get()
+            && let Err(error) = service.unpair(&id)
+        {
+            log::warn!("a device unpaired itself, but the hub couldn't finish: {error}");
+        }
+    }));
     SERVICE.get_or_init(|| Service {
         hub,
         deliver,
