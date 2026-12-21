@@ -27,7 +27,7 @@ Text limits count characters. Names are one line, and compare without case.
 | Field | Shape |
 | --- | --- |
 | `name` | Text, up to 80 |
-| `models` | `{ provider, tiers? }`: `provider` is `openai`, `anthropic`, `openrouter` or `deepseek`; `tiers` maps `fast`, `smart`, `cheap` or `classifier` to `{ provider, model }`, the model's ID up to 128 |
+| `models` | `{ provider, tiers? }`: `provider` is `openai`, `openrouter` or `deepseek`; `tiers` maps `fast`, `smart`, `cheap` or `classifier` to `{ provider, model }`, the model's ID up to 128 (OpenRouter aliases such as `~maker/model` included). Like a choice saved in Settings it names a model only; the recipient's [model catalog](runtime.md#the-model-catalog) supplies the tier's thinking level and providers for it |
 | `keys` | `{ <provider>: <key> }` for a model provider, `brave` or `amap`; a key is up to 512 with no spaces |
 | `jarvis` | `{ persona?, directions? }`, up to 4,000 and 16,000 |
 | `bots` | Up to 8 of `{ name, description?, persona?, directions?, tools? }`: a name up to 32 other than Jarvis, a description up to 140, persona and Directions as for Jarvis; `tools` holds `web` and `mcp:<name>` of a server in the kit |
@@ -63,7 +63,7 @@ Text limits count characters. Names are one line, and compare without case.
 On a device with no model key, the welcome screen offers **Use a Setup Link** beside **Start Jarvis** ([DESIGN](../DESIGN.md#navigation-and-settings)); **Settings → Devices → Use a Setup Link** offers it later. A scanned QR code or an opened link goes straight there.
 
 1. **Fetch and open.** The app fetches the ciphertext from the kit's relay (no token), asks for the PIN when the kit holds a key, and opens it in Rust. The Rust side writes nothing yet. JavaScript receives the kit with each key replaced by the provider's name, so the UI can say a key is included without ever holding it.
-2. **Preview.** One screen shows everything the kit sets, card by card: providers and models, which keys are included, persona and Directions in full, each bot with its tool groups, skills, routines (marked paused), tools, the Tasks provider, the home area and MCP server addresses (marked off). Anything the kit can't set on this device (a Mac-only tool group on an iPhone) is listed as skipped.
+2. **Preview.** One screen shows everything the kit sets, card by card: providers and models, which keys are included, persona and Directions in full, each bot with its tool groups, skills, routines (marked paused), tools, the Tasks provider, the home area and MCP server addresses (marked off). Anything the kit can't set on this device (a Mac-only tool group on an iPhone, or a tier's model this app can't call, which leaves the tier on its default) is listed as skipped.
 3. **Apply.** **Set Up Divergent** asks for device authentication, then applies the kit as one change: the Rust side writes the keys to the Keychain, and the agent applies the rest in one commit with the preview's digest, refusing a kit that changed since the preview. On the Mac, the vault folder is chosen first, as in a normal setup.
 4. **After.** The Thread opens with a card listing what was set up and what is waiting: paused routines to resume, MCP servers to review, Tasks provider accounts to sign in to.
 

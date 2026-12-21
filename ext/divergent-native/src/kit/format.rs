@@ -21,8 +21,8 @@ pub const VERSION: u64 = 1;
 pub const MAX_BYTES: usize = 256 * 1024;
 
 /// Providers whose key a kit may carry: the model providers and the service keys Settings takes.
-pub const KEY_PROVIDERS: &[&str] = &["openai", "anthropic", "openrouter", "deepseek", "brave", "amap"];
-pub const MODEL_PROVIDERS: &[&str] = &["openai", "anthropic", "openrouter", "deepseek"];
+pub const KEY_PROVIDERS: &[&str] = &["openai", "openrouter", "deepseek", "brave", "amap"];
+pub const MODEL_PROVIDERS: &[&str] = &["openai", "openrouter", "deepseek"];
 pub const TIERS: &[&str] = &["fast", "smart", "cheap", "classifier"];
 /// Device tool groups a kit may turn on. Weather is always on; the local shell and SSH are never in a kit.
 pub const TOOL_GROUPS: &[&str] = &["calendar", "reminders", "location", "health", "photos", "alarms", "music", "maps", "shortcuts", "messages"];
@@ -371,8 +371,10 @@ fn check_root(root: &Map<String, Value>) -> Result<(), KitError> {
     Ok(())
 }
 
+/// A model as Settings saves a tier's choice: a provider's model id, which may be an OpenRouter alias (`~maker/model`)
+/// or carry a variant (`:free`). `@` marks a catalog setup's own id, which a saved choice never names.
 fn model_id_ok(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 128 && id.chars().all(|c| c.is_ascii_alphanumeric() || "._:/-@".contains(c))
+    !id.is_empty() && id.len() <= 128 && id.chars().all(|c| c.is_ascii_alphanumeric() || "._:/-~".contains(c))
 }
 
 fn check_models(models: &Map<String, Value>) -> Result<(), KitError> {
@@ -668,6 +670,22 @@ mod tests {
         assert!(refused(json!({ "bots": [{ "name": "A", "handoffs": true }] })).contains("bots[0].handoffs"));
         assert!(refused(json!({ "routines": [{ "bot": "Jarvis", "name": "R", "schedule": { "kind": "every", "every": "1d", "at": "08:00" }, "time_zone": "UTC", "instruction": "x", "delivery": "direct", "status": "enabled" }] })).contains("doesn't know"));
         assert!(refused(json!({ "models": { "provider": "openai", "tiers": { "voice": { "provider": "openai", "model": "x" } } } })).contains("tier"));
+    }
+
+    #[test]
+    fn models_are_named_as_the_catalog_names_them() {
+        // Every model id the catalog offers, including OpenRouter's moving alias.
+        for (provider, model) in [("openai", "gpt-6.2-sol"), ("openrouter", "~deepseek/deepseek-flash-latest"), ("openrouter", "deepseek/deepseek-v4.1-flash-1214"), ("openrouter", "qwen/qwen3.5-9b"), ("deepseek", "deepseek-flash")] {
+            let models = json!({ "provider": provider, "tiers": { "smart": { "provider": provider, "model": model } } });
+            assert!(parse(&kit(json!({ "models": models }))).is_ok(), "{model}");
+        }
+        // A catalog setup's own id is not a choice.
+        assert!(refused(json!({ "models": { "provider": "openrouter", "tiers": { "fast": { "provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash-1214@fast" } } } })).contains("model name"));
+        assert!(refused(json!({ "models": { "provider": "openrouter", "tiers": { "fast": { "provider": "openrouter", "model": "a b" } } } })).contains("model name"));
+        // Anthropic is not a model provider.
+        assert!(refused(json!({ "models": { "provider": "anthropic" } })).contains("models.provider"));
+        assert!(refused(json!({ "models": { "provider": "openai", "tiers": { "fast": { "provider": "anthropic", "model": "claude" } } } })).contains("provider"));
+        assert!(refused(json!({ "keys": { "anthropic": "sk-ant-0123456789abcdef" } })).contains("key for anthropic"));
     }
 
     #[test]

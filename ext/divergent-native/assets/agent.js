@@ -89574,7 +89574,6 @@ ${args.body ?? ""}`.trim() };
   };
   var PROVIDER_TITLES = {
     openai: "OpenAI",
-    anthropic: "Anthropic",
     openrouter: "OpenRouter",
     deepseek: "DeepSeek",
     brave: "Brave Search",
@@ -89598,6 +89597,7 @@ ${args.body ?? ""}`.trim() };
     return `At ${s2.time}${days}`;
   }
   __name(scheduleText, "scheduleText");
+  var tierLabel = /* @__PURE__ */ __name((tier) => `${tier[0].toUpperCase()}${tier.slice(1)} tier`, "tierLabel");
   function planKit(kit, ctx) {
     if (kit.format !== "divergent.setup-kit" || kit.version !== 1) throw new Error("This isn't a setup kit this app can use.");
     checkCredentials(kit);
@@ -89607,7 +89607,12 @@ ${args.body ?? ""}`.trim() };
     if (kit.models) {
       const rows = [{ label: "Provider", detail: PROVIDER_TITLES[kit.models.provider] ?? kit.models.provider, state: ctx.fresh ? "set" : "skipped", reason: ctx.fresh ? void 0 : existing }];
       for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) {
-        rows.push({ label: `${tier[0].toUpperCase()}${tier.slice(1)} tier`, detail: `${PROVIDER_TITLES[ref.provider] ?? ref.provider} \xB7 ${ref.model}`, state: ctx.fresh ? "set" : "skipped", reason: ctx.fresh ? void 0 : existing });
+        const name = ctx.modelName(ref.provider, ref.model);
+        const label = tierLabel(tier);
+        const detail = `${PROVIDER_TITLES[ref.provider] ?? ref.provider} \xB7 ${name ?? ref.model}`;
+        if (!ctx.fresh) rows.push({ label, detail, state: "skipped", reason: existing });
+        else if (name === void 0) rows.push({ label, detail, state: "skipped", reason: "This app doesn't know this model, so the tier keeps its default" });
+        else rows.push({ label, detail, state: "set" });
       }
       sections.push({ id: "models", title: "Models", rows });
     }
@@ -91213,7 +91218,8 @@ ${String(m2.text ?? "").trim()}
         routines: Object.values(this.routines.routines).filter((r2) => r2.status !== "done").map((r2) => `${nameOf2(r2.botId)}/${r2.name.toLowerCase()}`),
         serverNames: mcpHub.servers().map((x2) => x2.name),
         serverLimit: MCP_LIMITS.servers,
-        keyed: [...MODEL_PROVIDERS, ...SERVICE_KEYS].filter((p2) => native.hasSecret(p2) && !written.includes(p2))
+        keyed: [...MODEL_PROVIDERS, ...SERVICE_KEYS].filter((p2) => native.hasSecret(p2) && !written.includes(p2)),
+        modelName: /* @__PURE__ */ __name((provider2, id) => MODEL_PROVIDERS.includes(provider2) ? this.models.models.getModel(provider2, id)?.name : void 0, "modelName")
       };
     }
     /** Applies a kit as one change: bots, Directions, skills, paused routines, disabled servers and settings commit
@@ -91250,7 +91256,7 @@ ${body.trim()}
         if (plan.fresh) {
           if (kit.models) {
             prefs.primaryProvider = kit.models.provider;
-            for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) prefs.tiers[tier] = { provider: ref.provider, modelId: ref.model };
+            for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) if (applies(plan, "models", tierLabel(tier))) prefs.tiers[tier] = { provider: ref.provider, modelId: ref.model };
           }
           const jarvis = prefs.bots.find((b2) => b2.id === JARVIS);
           if (jarvis && kit.jarvis?.persona) jarvis.persona = kit.jarvis.persona;

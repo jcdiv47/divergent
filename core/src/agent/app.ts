@@ -47,7 +47,7 @@ import {
 	type TasksState,
 } from "./state.ts";
 import { MCP_LIMITS, McpDoc, mcpHub, type McpServer, type McpState } from "./mcp.ts";
-import { applies, type Kit, type KitContext, planKit, summary } from "./kits.ts";
+import { applies, type Kit, type KitContext, planKit, summary, tierLabel } from "./kits.ts";
 import { SshDoc, sshHub, sshResult, type SshState } from "./ssh.ts";
 import { shellResult, shellStatus } from "./shell.ts";
 import { accessGroups, ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
@@ -1273,6 +1273,7 @@ export class App implements AppEnv {
 			serverNames: mcpHub.servers().map((x) => x.name),
 			serverLimit: MCP_LIMITS.servers,
 			keyed: [...MODEL_PROVIDERS, ...SERVICE_KEYS].filter((p) => native.hasSecret(p) && !written.includes(p)),
+			modelName: (provider, id) => ((MODEL_PROVIDERS as readonly string[]).includes(provider) ? this.models.models.getModel(provider, id)?.name : undefined),
 		};
 	}
 
@@ -1309,7 +1310,7 @@ export class App implements AppEnv {
 			if (plan.fresh) {
 				if (kit.models) {
 					prefs.primaryProvider = kit.models.provider;
-					for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) prefs.tiers[tier as Tier] = { provider: ref.provider, modelId: ref.model };
+					for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) if (applies(plan, "models", tierLabel(tier))) prefs.tiers[tier as Tier] = { provider: ref.provider, modelId: ref.model };
 				}
 				const jarvis = prefs.bots.find((b) => b.id === JARVIS);
 				if (jarvis && kit.jarvis?.persona) jarvis.persona = kit.jarvis.persona;

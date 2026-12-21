@@ -53,6 +53,8 @@ export type KitContext = {
 	serverLimit: number;
 	/** Providers with a key on this device before the kit. */
 	keyed: string[];
+	/** A model's name when this app can run it (the catalog or `pi-ai` knows it), else undefined. */
+	modelName: (provider: string, id: string) => string | undefined;
 };
 
 const GROUPS_BY_PLATFORM: Record<KitContext["platform"], string[]> = {
@@ -75,7 +77,6 @@ const GROUP_TITLES: Record<string, string> = {
 
 export const PROVIDER_TITLES: Record<string, string> = {
 	openai: "OpenAI",
-	anthropic: "Anthropic",
 	openrouter: "OpenRouter",
 	deepseek: "DeepSeek",
 	brave: "Brave Search",
@@ -103,6 +104,9 @@ function scheduleText(s: KitRoutine["schedule"]): string {
 	return `At ${s.time}${days}`;
 }
 
+/** A tier's row label in the Models card, which the apply step looks rows up by. */
+export const tierLabel = (tier: string): string => `${tier[0]!.toUpperCase()}${tier.slice(1)} tier`;
+
 /** What the kit does on this device, card by card. */
 export function planKit(kit: Kit, ctx: KitContext): KitPlan {
 	if (kit.format !== "divergent.setup-kit" || kit.version !== 1) throw new Error("This isn't a setup kit this app can use.");
@@ -114,7 +118,13 @@ export function planKit(kit: Kit, ctx: KitContext): KitPlan {
 	if (kit.models) {
 		const rows: KitRow[] = [{ label: "Provider", detail: PROVIDER_TITLES[kit.models.provider] ?? kit.models.provider, state: ctx.fresh ? "set" : "skipped", reason: ctx.fresh ? undefined : existing }];
 		for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) {
-			rows.push({ label: `${tier[0]!.toUpperCase()}${tier.slice(1)} tier`, detail: `${PROVIDER_TITLES[ref.provider] ?? ref.provider} · ${ref.model}`, state: ctx.fresh ? "set" : "skipped", reason: ctx.fresh ? undefined : existing });
+			const name = ctx.modelName(ref.provider, ref.model);
+			const label = tierLabel(tier);
+			const detail = `${PROVIDER_TITLES[ref.provider] ?? ref.provider} · ${name ?? ref.model}`;
+			if (!ctx.fresh) rows.push({ label, detail, state: "skipped", reason: existing });
+			// A model this app can't call would leave the tier unable to answer; the tier keeps its default instead.
+			else if (name === undefined) rows.push({ label, detail, state: "skipped", reason: "This app doesn't know this model, so the tier keeps its default" });
+			else rows.push({ label, detail, state: "set" });
 		}
 		sections.push({ id: "models", title: "Models", rows });
 	}

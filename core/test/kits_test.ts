@@ -2,13 +2,13 @@
 import { expect, test } from "bun:test";
 import { type Kit, type KitContext, planKit, summary } from "../src/agent/kits.ts";
 
-const fresh: KitContext = { fresh: true, platform: "ios", botNames: ["Jarvis"], botLimit: 9, skills: { jarvis: [] }, routines: [], serverNames: ["Amap"], serverLimit: 24, keyed: [] };
+const fresh: KitContext = { fresh: true, platform: "ios", botNames: ["Jarvis"], botLimit: 9, skills: { jarvis: [] }, routines: [], serverNames: ["Amap"], serverLimit: 24, keyed: [], modelName: (provider, id) => (provider === "openrouter" && id === "~deepseek/deepseek-flash-latest" ? "DeepSeek Flash Latest" : undefined) };
 
 const kit: Kit = {
 	format: "divergent.setup-kit",
 	version: 1,
 	name: "Family setup",
-	models: { provider: "openrouter", tiers: { fast: { provider: "openrouter", model: "deepseek/deepseek-chat" } } },
+	models: { provider: "openrouter", tiers: { fast: { provider: "openrouter", model: "~deepseek/deepseek-flash-latest" } } },
 	keys: { openrouter: "openrouter" },
 	jarvis: { persona: "Short answers.", directions: "Call me Mum." },
 	bots: [{ name: "Chef", description: "Cooks", tools: ["web", "mcp:Recipes"] }],
@@ -29,6 +29,7 @@ test("a fresh device takes the whole kit, with routines paused and servers off",
 	const plan = planKit(kit, fresh);
 	expect(plan.fresh).toBe(true);
 	expect(state(plan, "models")).toEqual(["Provider:set", "Fast tier:set"]);
+	expect(plan.sections[0]!.rows[1]!.detail).toBe("OpenRouter · DeepSeek Flash Latest");
 	expect(state(plan, "keys")).toEqual(["OpenRouter:included"]);
 	expect(state(plan, "bots")).toEqual(["Chef:added"]);
 	expect(state(plan, "routines")).toEqual(["Morning brief:paused"]);
@@ -65,4 +66,10 @@ test("a kit with a credential in its text is refused, but its keys aren't checke
 	expect(() => planKit({ ...kit, skills: [{ bot: "Jarvis", name: "x", steps: "ghp_abcdefghijklmnopqrstuvwxyz0123456789" }] }, fresh)).toThrow("skills[0].steps");
 	expect(() => planKit({ ...kit, keys: { openai: "sk-abcdefghijklmnopqrstuvwxyz012345" } }, fresh)).not.toThrow();
 	expect(() => planKit({ ...kit, version: 2 as never }, fresh)).toThrow();
+});
+
+test("a tier naming a model this app can't run keeps its default", () => {
+	const plan = planKit({ ...kit, models: { provider: "openrouter", tiers: { fast: { provider: "openrouter", model: "~deepseek/deepseek-flash-latest" }, smart: { provider: "openrouter", model: "maker/next-year-model" } } } }, fresh);
+	expect(state(plan, "models")).toEqual(["Provider:set", "Fast tier:set", "Smart tier:skipped"]);
+	expect(plan.sections[0]!.rows[2]!.detail).toBe("OpenRouter · maker/next-year-model");
 });
