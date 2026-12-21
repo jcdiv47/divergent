@@ -47,6 +47,10 @@ export interface AppEnv {
 	keepApproval(id: string, entry: import("./approvals.ts").PendingApproval | undefined): void;
 	/** Aborts a task by its Durable ID (stop_task, routine changes). */
 	abortTask(taskId: number): Promise<void>;
+	/** Searches the part of a bot's Thread compaction moved out of context (memory.md "Context assembly"). */
+	recallSearch(botId: string, query: string, limit: number): Promise<{ id: string; date: string; who: string; text: string }[]>;
+	/** One archived message of a bot's Thread in full, with its neighbours, as text. */
+	recallZoom(botId: string, id: string): Promise<string | undefined>;
 }
 
 let current: AppEnv | undefined;

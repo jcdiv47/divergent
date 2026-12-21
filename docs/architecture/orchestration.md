@@ -10,7 +10,7 @@ The orchestrator is the agent of the bot's **Thread** (for the default bot, **Ja
 
 | Tool | Does |
 | --- | --- |
-| `codemode` | Quick lookups in one turn: weather, calendar, location, web search or a page, the vault (`vault_search`, `vault_read`, `vault_query`), an MCP read. Scripts can call every **read-class** tool and nothing else. Only printed output enters context, capped at ~4 KiB; a bigger result errors with "delegate this". Web results taint the run ([Trust](trust.md#web-taint)). |
+| `codemode` | Quick lookups in one turn: weather, calendar, location, web search or a page, the vault (`vault_search`, `vault_read`, `vault_query`), the Thread's archive (`recall`, `recall_zoom`, [Memory](memory.md#context-assembly)), an MCP read. Scripts can call every **read-class** tool and nothing else. Only printed output enters context, capped at ~4 KiB; a bigger result errors with "delegate this". Web results taint the run ([Trust](trust.md#web-taint)). |
 | `delegate` | Start a Task with a role and brief, and return the task ID at once |
 | `await` | Join one or more tasks; parks without holding a process |
 | `steer_task` / `stop_task` | Message a task or stop it. A running task gets the message after its current tool round; a task in `needs_decision` or `blocked` resumes with it (your answer, say). |
@@ -39,7 +39,7 @@ A role is a preset applied to a conversation through `configure()`: tier, extens
 
 | Role | Tier | Tools | Default step limit | Typical work |
 | --- | --- | --- | --- | --- |
-| `orchestrator` | fast | The [offered tools](#the-orchestrator-seat) above: typed actions + read codemode, which includes `vault_search`, `vault_read` and `vault_query` | 30 | The Thread |
+| `orchestrator` | fast | The [offered tools](#the-orchestrator-seat) above: typed actions + read codemode, which includes `vault_search`, `vault_read`, `vault_query`, `recall` and `recall_zoom` | 30 | The Thread |
 | `worker` | fast→smart | `codemode` (read + draft + write per policy), `tool_search`, device tools, web, MCP, `vault_search`, `vault_read`, `vault_query`, `vault_write`, `vault_append`, `artifact_create`, `artifact_update`, `artifact_act` ([Artifacts](artifacts.md#tools)) | 30 | Errands: "find the nearest supermarket and open directions", "play my running playlist" |
 | `researcher` | smart | `codemode`, `tool_search`, web, fetch, MCP reads, `vault_search`, `vault_read`, `vault_query`, `vault_write`, `vault_append` | 30 | Multi-source research with citations |
 | `operator` | smart | `codemode`, `tool_search`, the local shell (`shell_bash`, `shell_read`, `shell_edit`), `ssh_exec`, `ssh_job`, `ssh_bash`, `ssh_read`, `ssh_edit`, `vault_search`, `vault_read`, `vault_query` | 40 | Homelab and terminal work |

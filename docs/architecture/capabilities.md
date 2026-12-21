@@ -27,7 +27,7 @@ Every tool declares one class. Trust policy works on classes, not tool names ([T
 
 | Class | Meaning | Examples |
 | --- | --- | --- |
-| `read` | Observes, no side effects | weather, calendar list, web search, `vault_search`, `vault_read`, `vault_query`, list routines, `ssh_job` status, `ssh_exec` on a `read`-policy host, MCP `readOnlyHint` tools |
+| `read` | Observes, no side effects | weather, calendar list, web search, `vault_search`, `vault_read`, `vault_query`, `recall`, `recall_zoom`, list routines, `ssh_job` status, `ssh_exec` on a `read`-policy host, MCP `readOnlyHint` tools |
 | `draft` | Prepares without sending or committing | compose a message draft, write a note (`vault_write`), add rows to a dataset (`vault_append`), plan a route, create, pause, or test a routine |
 | `write` | External side effect | create an event, send a message, `ssh_exec` on a host with a write policy, play music, run a Shortcut, MCP tools without `readOnlyHint` |
 | `admin` | Changes the assistant itself | edit Directions or persona, propose a skill, edit, enable, resume, or delete a routine, set or remove an artifact's `refresh`; in Settings only: add or change a connector, its policy, keys, webhooks, the local shell; grants come only from **Always Allow This for …** on an approval card and are revoked in Settings, define a dataset or remove its rows (`vault_define`, `vault_remove_rows`) |

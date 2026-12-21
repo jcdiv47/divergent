@@ -41,6 +41,8 @@ export const TOOL_CLASS: Record<string, ToolClass> = {
 	web_fetch: "read",
 	vault_search: "read",
 	vault_read: "read",
+	recall: "read",
+	recall_zoom: "read",
 	artifacts_get: "read",
 	vault_write: "draft",
 	remember: "draft",
@@ -407,6 +409,32 @@ const vaultWrite = defineTool({
 });
 
 // ---- memory ---------------------------------------------------------------
+
+const recall = defineTool({
+	name: "recall",
+	description: "Search the older part of this conversation, which was compacted out of your context, for what the user or you said. Returns excerpts with IDs for recall_zoom.",
+	parameters: obj({ query: str({ description: "Words the messages would contain" }) }),
+	replay: "safe",
+	async execute(args, api) {
+		const role = await roleOf(api);
+		const hits = await env().recallSearch(role.botId, args.query, 10);
+		if (hits.length === 0) return text("Nothing older in this conversation matches.");
+		return text(hits.map((h) => `- ${h.id} · ${h.date} · ${h.who}: ${h.text}`).join("\n"));
+	},
+});
+
+const recallZoom = defineTool({
+	name: "recall_zoom",
+	description: "Open one older message of this conversation in full by its ID (r…, from recall or the turn note), with the message before and after it.",
+	parameters: obj({ id: str({ description: "The excerpt's ID, like r1234" }) }),
+	replay: "safe",
+	async execute(args, api) {
+		const role = await roleOf(api);
+		const found = await env().recallZoom(role.botId, args.id);
+		if (found === undefined) return text(`No message ${args.id} in this conversation's archive.`, true);
+		return text(found);
+	},
+});
 
 const remember = defineTool({
 	name: "remember",
@@ -785,7 +813,7 @@ export const ROLES: Record<string, { tier: Tier; maxTurns: number; tools: string
 	orchestrator: {
 		tier: "fast",
 		maxTurns: 30,
-		tools: ["codemode", "tool_search", "weather", "web_search", "web_fetch", "vault_search", "vault_read", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"],
+		tools: ["codemode", "tool_search", "weather", "web_search", "web_fetch", "vault_search", "vault_read", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"],
 	},
 	worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "web_search", "web_fetch", "vault_search", "vault_read", "vault_write", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
 	researcher: { tier: "smart", maxTurns: 30, tools: ["codemode", "tool_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_write", "artifacts_get", "report"] },
@@ -1143,6 +1171,8 @@ export const ALL_TOOLS: ToolRegistration[] = [
 	vaultSearch,
 	vaultRead,
 	vaultWrite,
+	recall,
+	recallZoom,
 	remember,
 	artifactsGet,
 	artifactCreate,
@@ -1188,6 +1218,9 @@ export function stepLabel(name: string, args: Record<string, unknown>): { label:
 			return { label: `Saving “${String(args.title ?? "note").slice(0, 40)}”`, icon: "file-pen" };
 		case "remember":
 			return { label: args.kind === "direction" ? "Saving a direction" : "Remembering", icon: "brain" };
+		case "recall":
+		case "recall_zoom":
+			return { label: "Looking back in the conversation", icon: "history" };
 		case "artifacts_get":
 			return { label: "Opening an artifact", icon: "layout-grid" };
 		case "artifact_create":

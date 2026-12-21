@@ -21,7 +21,7 @@ import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-searc
 import { programEvent } from "../host/process.ts";
 import { codemodeSandbox, sandboxEvent } from "../host/sandboxes.ts";
 import { native } from "../host/native.ts";
-import { openHostSqliteDatabase } from "../host/sqlite.ts";
+import { decodeRows, encodeParams, openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
 import { artifactView, logicContext } from "./artifacts.ts";
 import { type AppEnv, type Card, setEnv } from "./env.ts";
@@ -53,6 +53,7 @@ import { SshDoc, sshHub, sshResult, type SshState } from "./ssh.ts";
 import { shellResult, shellStatus } from "./shell.ts";
 import { accessGroups, ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
 import { addUsage, applyFlush, compacted, compactionHooks, FACTS_BUDGET, type Flush, MemoryDoc, type MemoryState, OPEN_LIMIT } from "./memory.ts";
+import { Recall, RECALL_LIMIT, type RecallEntry } from "./recall.ts";
 import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId, Vault } from "./vault.ts";
 import { buildThread, failureText, type Item } from "./view.ts";
 import { EventSignal, RoutineTask, WorkerTask } from "./workers.ts";
@@ -117,6 +118,9 @@ export class App implements AppEnv {
 	private status: "starting" | "running" | "needs-key" | "failed" = "starting";
 	private failure: string | undefined;
 	private hello = false;
+	private recall: Recall | undefined;
+	/** Each Thread's indexing for recall, so two never run at once. */
+	private readonly indexing = new Map<number, Promise<void>>();
 
 	constructor() {
 		this.vault = new Vault((botId) => this.botFolder(botId));
@@ -219,6 +223,7 @@ export class App implements AppEnv {
 			},
 			context,
 		);
+		this.openRecall();
 		const prefs = await this.harness.snapshot(PrefsDoc, context);
 		if (prefs) this.prefsCache = prefs as Prefs;
 		await this.ensureJarvis();
@@ -244,6 +249,62 @@ export class App implements AppEnv {
 		await this.materialize();
 		await this.rearmAll();
 		this.changed();
+		for (const bot of this.prefsCache.bots) void this.indexRecall(bot.conversationId);
+	}
+
+	/** The recall index: its own SQLite file beside the runtime store, derived from the Threads and rebuilt from them
+	 * when it is missing or after a restore. Without it, requests simply get no recall. */
+	private openRecall(): void {
+		try {
+			const handle = native.sqliteOpen("store/recall.sqlite");
+			this.recall = new Recall({
+				exec: (sql) => native.sqliteExec(handle, sql),
+				run: (sql, params) => void native.sqliteRun(handle, sql, encodeParams(params)),
+				all: (sql, params) => decodeRows(native.sqliteAll(handle, sql, encodeParams(params))),
+			});
+			if (JSON.parse(globalThis.__hostBoot).restored === true) this.recall.reset();
+		} catch (error) {
+			native.log("warn", `recall: ${String(error)}`);
+		}
+	}
+
+	/** Brings a Thread's recall index up to date with its transcript. */
+	private indexRecall(conversationId: number): Promise<void> {
+		const running = this.indexing.get(conversationId);
+		const next = (running ?? Promise.resolve()).then(async () => {
+			const recall = this.recall;
+			const conversation = recall && (await this.harness.conversation(conversationId as never, context));
+			if (!recall || !conversation) return;
+			const from = recall.progress(conversationId).last + 1;
+			let cursor: unknown;
+			do {
+				const page = await conversation.entries({ minEntryId: from as never, order: "ascending" }, 500, cursor as never, context);
+				recall.add(conversationId, page.items as unknown as RecallEntry[]);
+				cursor = page.next;
+			} while (cursor !== undefined);
+		}).catch((error) => native.log("warn", `recall index: ${String(error)}`));
+		this.indexing.set(conversationId, next);
+		void next.finally(() => {
+			if (this.indexing.get(conversationId) === next) this.indexing.delete(conversationId);
+		});
+		return next;
+	}
+
+	async recallSearch(botId: string, query: string, limit: number) {
+		const conversationId = this.bot(botId)?.conversationId;
+		if (conversationId === undefined || this.recall === undefined) return [];
+		await this.indexRecall(conversationId);
+		return this.recall.search(conversationId, query, limit).map((h) => ({ id: h.id, date: localIso(h.at).slice(0, 10), who: h.who, text: h.text }));
+	}
+
+	async recallZoom(botId: string, id: string): Promise<string | undefined> {
+		const conversationId = this.bot(botId)?.conversationId;
+		if (conversationId === undefined || this.recall === undefined) return undefined;
+		await this.indexRecall(conversationId);
+		const found = this.recall.zoom(conversationId, id);
+		if (found === undefined) return undefined;
+		const line = (d: { entry: number; who: string; at: number; text: string }) => `r${d.entry} · ${localIso(d.at).slice(0, 16).replace("T", " ")} · ${d.who}:\n${d.text}`;
+		return [found.before && `(before)\n${line(found.before)}`, line(found.doc), found.after && `(after)\n${line(found.after)}`].filter(Boolean).join("\n\n");
 	}
 
 	private onWake(wake: Wake): void {
@@ -527,8 +588,11 @@ export class App implements AppEnv {
 						const messages = [...request.messages];
 						const last = messages[messages.length - 1] as { role: string; content: unknown } | undefined;
 						if (last === undefined || last.role !== "user") return undefined;
-						const open = role.role === "orchestrator" ? (((await this.harness.snapshot(MemoryDoc, context)) as MemoryState | undefined)?.bots[role.botId]?.open ?? []) : [];
-						const note = this.turnNote(role, open, compacted(messages as never));
+						const thread = role.role === "orchestrator" && this.bot(role.botId)?.conversationId === (api.conversationId as number);
+						const open = thread ? (((await this.harness.snapshot(MemoryDoc, context)) as MemoryState | undefined)?.bots[role.botId]?.open ?? []) : [];
+						const input = typeof last.content === "string" ? last.content : (last.content as { type: string; text?: string }[]).filter((c) => c.type === "text").map((c) => c.text ?? "").join("\n");
+						const recalled = thread ? await this.recallSearch(role.botId, input, RECALL_LIMIT) : [];
+						const note = this.turnNote(role, open, recalled, compacted(messages as never));
 						const content = typeof last.content === "string" ? [{ type: "text", text: last.content }] : [...(last.content as unknown[])];
 						content.push({ type: "text", text: note });
 						messages[messages.length - 1] = { ...last, content } as never;
@@ -597,7 +661,7 @@ export class App implements AppEnv {
 
 	/** The volatile, uncached block at the end of a request: time, open work and what waits on the user. It isn't kept in
 	 * the transcript, so each request carries the whole state; after a compaction it says to trust it over the summary. */
-	private turnNote(role: RoleState, open: readonly string[], folded: boolean): string {
+	private turnNote(role: RoleState, open: readonly string[], recalled: readonly { id: string; date: string; who: string; text: string }[], folded: boolean): string {
 		const now = Date.now();
 		const tz = native.localTimeZone();
 		const weekday = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(now);
@@ -613,6 +677,7 @@ export class App implements AppEnv {
 				.slice(0, 5);
 			if (upcoming.length) lines.push(`upcoming routines: ${upcoming.map((r) => `${r.id} "${r.name}" at ${localIso(r.nextAt!)}`).join("; ")}`);
 			if (open.length) lines.push(`open threads: ${open.join("; ")}`);
+			if (recalled.length) lines.push(`recall (older messages matching this input; recall_zoom opens one):\n${recalled.map((r) => `- ${r.id} · ${r.date} · ${r.who}: ${r.text}`).join("\n")}`);
 			const pinned = Object.values(this.artifacts.artifacts).filter((a) => a.botId === role.botId && a.pin && a.status === "active");
 			for (const artifact of pinned.slice(0, 8)) {
 				try {
