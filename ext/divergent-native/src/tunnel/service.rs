@@ -25,6 +25,8 @@ pub struct Service {
     starting: Mutex<bool>,
     error: Mutex<Option<String>>,
     pairing: Mutex<Option<Pairing>>,
+    /// A live pairing's server and one-time client keys, which the relay admits until the pairing ends.
+    pairing_keys: Mutex<Vec<String>>,
 }
 
 static SERVICE: OnceLock<Service> = OnceLock::new();
@@ -47,6 +49,7 @@ pub fn init(hub: &'static Hub, deliver: Deliver) -> &'static Service {
         starting: Mutex::new(false),
         error: Mutex::new(None),
         pairing: Mutex::new(None),
+        pairing_keys: Mutex::new(Vec::new()),
     })
 }
 
@@ -102,18 +105,19 @@ impl Service {
         *self.tunnel.lock().unwrap() = None;
         let client = relay::Client::configured()?;
         let region = block_on(client.region())?;
+        // Registered before the server starts: a relay's derper refuses a key it doesn't know yet.
+        self.register()?;
         let tunnel = HubTunnel::start(self.hub, keys()?, region.clone(), self.deliver.clone())?;
         *self.region.lock().unwrap() = Some(region);
         *self.tunnel.lock().unwrap() = Some(tunnel);
-        self.register(None)
+        Ok(())
     }
 
-    /// Tells the relay exactly which keys to admit: the hub's server, its paired devices, and a live pairing code's.
-    fn register(&self, one_time: Option<&str>) -> Result<(), String> {
-        let Some(tunnel) = self.tunnel.lock().unwrap().clone() else { return Ok(()) };
-        let mut keys = vec![tunnel.public_key().to_owned()];
+    /// Tells the relay exactly which keys to admit: the hub's server, its paired devices, and a live pairing's.
+    fn register(&self) -> Result<(), String> {
+        let mut keys = vec![keys()?.public_key];
         keys.extend(self.hub.allowlist());
-        keys.extend(one_time.map(str::to_owned));
+        keys.extend(self.pairing_keys.lock().unwrap().iter().cloned());
         block_on(relay::Client::configured()?.register_keys(&keys))
     }
 
@@ -152,8 +156,19 @@ impl Service {
             return Err("This Mac has eight paired devices, the most it keeps. Unpair one first.".into());
         }
         let relay_address = relay::address().ok_or("Add your relay first.")?;
-        let (pairing, code) = Pairing::start(&relay_address, &region, move |request: &Request| self.admit(request))?;
-        self.register(Some(&pairing.client_public_key))?;
+        let admit_keys = |keys: &[String]| {
+            *self.pairing_keys.lock().unwrap() = keys.to_vec();
+            self.register()
+        };
+        let started = Pairing::start(&relay_address, &region, admit_keys, move |request: &Request| self.admit(request));
+        let (pairing, code) = match started {
+            Ok(started) => started,
+            Err(error) => {
+                self.pairing_keys.lock().unwrap().clear();
+                let _ = self.register();
+                return Err(error);
+            }
+        };
         let link = code.link();
         let expires_in = pairing.expires_in().as_secs();
         *self.pairing.lock().unwrap() = Some(pairing);
@@ -166,7 +181,7 @@ impl Service {
         let device = self.hub.paired.lock().unwrap().add(&request.name, &request.platform, &request.tunnel_key, &request.approval_key, now)?;
         let tunnel = self.tunnel.lock().unwrap().clone().ok_or("The tunnel stopped. Try again.")?;
         tunnel.allow(&request.tunnel_key)?;
-        self.register(None)?;
+        self.register()?;
         let address = tunnel.address().ok_or("The tunnel stopped. Try again.")?;
         let hub_id = self.hub.paired.lock().unwrap().hub_id().to_owned();
         Ok(Welcome { hub_id, hub_name: mac_name(), device_id: device.id, address })
@@ -210,7 +225,8 @@ impl Service {
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(2));
                 drop(pairing);
-                let _ = self.register(None);
+                self.pairing_keys.lock().unwrap().clear();
+                let _ = self.register();
             });
         }
     }
@@ -223,7 +239,7 @@ impl Service {
             None => self.hub.unpair(device_id)?,
         };
         // The hub's own server already refuses the device; the relay catches up when it can be reached.
-        if removed && let Err(error) = self.register(None) {
+        if removed && let Err(error) = self.register() {
             log::warn!("the relay keeps admitting an unpaired key until it can be reached: {error}");
         }
         Ok(removed)

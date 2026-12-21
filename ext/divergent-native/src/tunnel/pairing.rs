@@ -104,20 +104,21 @@ struct Shared {
 pub struct Pairing {
     shared: Arc<Shared>,
     expires: Instant,
-    /// The one-time client key's public half, which the relay must admit while the code works.
-    pub client_public_key: String,
 }
 
 impl Pairing {
-    /// Starts a pairing server relaying through `region`, and returns it with its code. `accept` adds the device and
-    /// returns what it is sent.
+    /// Starts a pairing server relaying through `region`, and returns it with its code. `admit` registers the pairing
+    /// server's and the one-time client's public keys with the relay before the server starts; `accept` adds the
+    /// device and returns what it is sent.
     pub fn start(
         relay: &str,
         region: &Value,
+        admit: impl FnOnce(&[String]) -> Result<(), String>,
         accept: impl FnOnce(&Request) -> Result<Welcome, String> + Send + 'static,
     ) -> Result<(Pairing, Code), String> {
         let server_keys = tailcat::generate_keys().map_err(|e| e.to_string())?;
         let client_keys = tailcat::generate_keys().map_err(|e| e.to_string())?;
+        admit(&[server_keys.public_key.clone(), client_keys.public_key.clone()])?;
         let server = tailcat::Server::new(&json!({
             "key": server_keys.private_key.as_str(),
             "preshared_key": server_keys.preshared_key.as_str(),
@@ -130,7 +131,6 @@ impl Pairing {
         let (address, _) = server.address().map_err(|e| e.to_string())?;
         let shared = Arc::new(Shared { state: Mutex::new((State::Waiting, None)), changed: Condvar::new() });
         let expires = Instant::now() + LIFETIME;
-        let client_public_key = client_keys.public_key.clone();
         let code = Code { relay: relay.to_owned(), address: address.clone(), client_key: client_keys.private_key };
         {
             let shared = shared.clone();
@@ -208,7 +208,7 @@ impl Pairing {
                 drop(conn);
             });
         }
-        Ok((Pairing { shared, expires, client_public_key }, code))
+        Ok((Pairing { shared, expires }, code))
     }
 
     /// When the code stops working.
@@ -354,6 +354,40 @@ mod tests {
     }
 
     #[test]
+    fn a_relay_that_admits_only_registered_keys_lets_pairing_through() {
+        in_child("tunnel::pairing::tests::pairing_admitted");
+    }
+
+    #[test]
+    #[ignore = "runs in a child process (a_relay_that_admits_only_registered_keys_lets_pairing_through)"]
+    fn pairing_admitted() {
+        // divergent-relay answers derper's admission checks; the pairing server's and the code's keys are registered
+        // through `admit` before the pairing server starts.
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        let relay = Arc::new(divergent_relay::Relay::new(divergent_relay::Mailbox::in_memory(), "t0ken".into(), Box::new(divergent_relay::now)));
+        let port = runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let app = divergent_relay::router(relay.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>();
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            port
+        });
+        let url = format!("--verify-client-url=http://127.0.0.1:{port}/derp/admit");
+        let _derper = super::super::tailcat::tests::derper_with(&[&url, "--verify-client-url-fail-open=false"]);
+        let registered = relay.clone();
+        let (pairing, code) = Pairing::start("relay.example.com", &region(), move |keys| registered.tunnel.register(keys).map_err(str::to_owned), |_| {
+            Ok(Welcome { hub_id: "h".into(), hub_name: "Studio".into(), device_id: "d".into(), address: Zeroizing::new("tc1hub".into()) })
+        })
+        .unwrap();
+        let phone = tailcat::generate_keys().unwrap();
+        let joining = std::thread::spawn(move || join(&code, "Ana's iPhone", "ios", &phone.public_key, &approval_key(1), |_| {}));
+        assert!(matches!(pairing.wait_change(Duration::from_secs(40)), State::Confirm(_)));
+        pairing.accept();
+        assert_eq!(joining.join().unwrap().unwrap().hub_name, "Studio");
+        drop(runtime);
+    }
+
+    #[test]
     fn a_device_pairs_once_and_then_reaches_the_hub() {
         in_child("tunnel::pairing::tests::pairing_loopback");
     }
@@ -367,7 +401,7 @@ mod tests {
         let tunnel = HubTunnel::start(hub, HubKeys::generate().unwrap(), region(), deliver).unwrap();
         let start = || {
             let tunnel = tunnel.clone();
-            Pairing::start("relay.example.com", &region(), move |request| {
+            Pairing::start("relay.example.com", &region(), |_| Ok(()), move |request| {
                 let device = hub.paired.lock().unwrap().add(&request.name, &request.platform, &request.tunnel_key, &request.approval_key, 0)?;
                 tunnel.allow(&request.tunnel_key)?;
                 Ok(Welcome { hub_id: hub.paired.lock().unwrap().hub_id().to_owned(), hub_name: "Studio".into(), device_id: device.id, address: tunnel.address().unwrap() })

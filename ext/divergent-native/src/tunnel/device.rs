@@ -333,7 +333,7 @@ mod tests {
         let tunnel = HubTunnel::start(hub, HubKeys::generate().unwrap(), region(), deliver).unwrap();
         let (pairing, code) = {
             let tunnel = tunnel.clone();
-            Pairing::start("relay.example.com", &region(), move |request| {
+            Pairing::start("relay.example.com", &region(), |_| Ok(()), move |request| {
                 let device = hub.paired.lock().unwrap().add(&request.name, &request.platform, &request.tunnel_key, &request.approval_key, 0)?;
                 tunnel.allow(&request.tunnel_key)?;
                 Ok(Welcome { hub_id: hub.paired.lock().unwrap().hub_id().to_owned(), hub_name: "Studio".into(), device_id: device.id, address: tunnel.address().unwrap() })
