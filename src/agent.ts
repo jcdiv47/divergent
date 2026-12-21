@@ -307,6 +307,8 @@ function handle(message: { type: string; [key: string]: unknown }) {
 			return;
 		}
 		case "reply": {
+			// Replies addressed to a paired device are its own (host.md "One client per device").
+			if (typeof message.client === "string" && message.client !== "app") return;
 			const waiter = pending.get(String(message.requestId));
 			if (!waiter) return;
 			pending.delete(String(message.requestId));

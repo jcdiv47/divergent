@@ -90108,6 +90108,9 @@ ${recent.join("\n")}`
     rootId = 0;
     threads = /* @__PURE__ */ new Map();
     attended = false;
+    /** Each paired device's own `attend` flag, by client address (devices.md "Using a hub's bots"); `attended` is the
+     * app's own windows'. */
+    attendedBy = /* @__PURE__ */ new Map();
     emitTimer;
     stateDirty = true;
     wakeTimer;
@@ -90800,7 +90803,8 @@ ${error.stack}` : String(error)}`);
     }
     // ---- client protocol --------------------------------------------------
     async client(message2) {
-      const reply = /* @__PURE__ */ __name((body) => emit({ type: "reply", requestId: message2.requestId, ...body }), "reply");
+      const to2 = typeof message2.client === "string" && message2.client.startsWith("device:") ? { client: message2.client } : {};
+      const reply = /* @__PURE__ */ __name((body) => emit({ type: "reply", requestId: message2.requestId, ...to2, ...body }), "reply");
       try {
         const result = await this.handle(message2);
         if (message2.requestId !== void 0) reply({ ok: true, result: result ?? null });
@@ -90831,7 +90835,7 @@ ${error.stack}` : ""}`);
           const command = m2.command;
           if (this.bot(target) === void 0) throw new Error("There is no such bot");
           if (command === void 0 || typeof command.type !== "string" || command.type === "bot-request") throw new Error("Nothing to do");
-          return this.handle({ ...command, requestId: m2.requestId, authenticated: m2.authenticated }, target);
+          return this.handle({ ...command, requestId: m2.requestId, authenticated: m2.authenticated, client: m2.client }, target);
         }
         case "kit-preview":
           return planKit(m2.kit, this.kitContext([]));
@@ -90853,7 +90857,8 @@ ${error.stack}` : ""}`);
           return { device: JSON.parse(globalThis.__hostBoot).device };
         }
         case "attend":
-          this.attended = m2.on === true;
+          if (typeof m2.client === "string" && m2.client.startsWith("device:")) this.attendedBy.set(m2.client, m2.on === true);
+          else this.attended = m2.on === true;
           return;
         case "keys-changed": {
           this.status = this.models.keyed().length > 0 ? "running" : "needs-key";
@@ -90900,7 +90905,8 @@ ${error.stack}` : ""}`);
               content: text4,
               requestId: m2.requestId,
               whenBusy: fromBot ? "followUp" : "steer",
-              entry: { kind: "app.input", data: { origin: "user", source: String(m2.source ?? "typed"), text: text4 } }
+              // Input from a paired device is yours, marked with the device it came from (trust.md "Run origin").
+              entry: { kind: "app.input", data: { origin: "user", source: String(m2.source ?? "typed"), text: text4, ...typeof m2.pairedDevice === "string" ? { pairedDevice: m2.pairedDevice } : {} } }
             },
             context
           );
@@ -90922,6 +90928,7 @@ ${error.stack}` : ""}`);
           if (pending3 === void 0) throw new Error("That request is no longer waiting");
           const allow = m2.allow === true;
           if (allow && m2.authenticated !== true) throw new Error("Allow needs device authentication");
+          if (allow && typeof m2.client === "string" && m2.client.startsWith("device:") && m2.key !== pending3.key) throw new Error("That request is no longer waiting");
           if (allow && m2.always === true && pending3.canAlways) {
             await this.harness.commit(async (tx) => {
               const prefs = await tx.doc(PrefsDoc);

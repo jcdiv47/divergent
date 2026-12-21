@@ -106,6 +106,9 @@ export class App implements AppEnv {
 	private rootId = 0;
 	private threads = new Map<string, BotThread>();
 	private attended = false;
+	/** Each paired device's own `attend` flag, by client address (devices.md "Using a hub's bots"); `attended` is the
+	 * app's own windows'. */
+	private readonly attendedBy = new Map<string, boolean>();
 	private emitTimer: ReturnType<typeof setTimeout> | undefined;
 	private stateDirty = true;
 	private wakeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -846,7 +849,9 @@ export class App implements AppEnv {
 	// ---- client protocol --------------------------------------------------
 
 	async client(message: ClientMessage): Promise<void> {
-		const reply = (body: Record<string, unknown>) => emit({ type: "reply", requestId: message.requestId, ...body });
+		// A reply goes only to the client that asked: the native side routes one addressed to a paired device to it.
+		const to = typeof message.client === "string" && message.client.startsWith("device:") ? { client: message.client } : {};
+		const reply = (body: Record<string, unknown>) => emit({ type: "reply", requestId: message.requestId, ...to, ...body });
 		try {
 			const result = await this.handle(message);
 			if (message.requestId !== undefined) reply({ ok: true, result: result ?? null });
@@ -879,7 +884,7 @@ export class App implements AppEnv {
 				const command = m.command as ClientMessage | undefined;
 				if (this.bot(target) === undefined) throw new Error("There is no such bot");
 				if (command === undefined || typeof command.type !== "string" || command.type === "bot-request") throw new Error("Nothing to do");
-				return this.handle({ ...command, requestId: m.requestId, authenticated: m.authenticated }, target);
+				return this.handle({ ...command, requestId: m.requestId, authenticated: m.authenticated, client: m.client }, target);
 			}
 			case "kit-preview":
 				return planKit(m.kit as Kit, this.kitContext([]));
@@ -903,7 +908,8 @@ export class App implements AppEnv {
 				return { device: JSON.parse(globalThis.__hostBoot).device };
 			}
 			case "attend":
-				this.attended = m.on === true;
+				if (typeof m.client === "string" && m.client.startsWith("device:")) this.attendedBy.set(m.client, m.on === true);
+				else this.attended = m.on === true;
 				return;
 			case "keys-changed": {
 				this.status = this.models.keyed().length > 0 ? "running" : "needs-key";
@@ -953,7 +959,8 @@ export class App implements AppEnv {
 						content: text,
 						requestId: m.requestId,
 						whenBusy: fromBot ? "followUp" : "steer",
-						entry: { kind: "app.input", data: { origin: "user", source: String(m.source ?? "typed"), text } },
+						// Input from a paired device is yours, marked with the device it came from (trust.md "Run origin").
+						entry: { kind: "app.input", data: { origin: "user", source: String(m.source ?? "typed"), text, ...(typeof m.pairedDevice === "string" ? { pairedDevice: m.pairedDevice } : {}) } },
 					},
 					context,
 				);
@@ -975,6 +982,9 @@ export class App implements AppEnv {
 				if (pending === undefined) throw new Error("That request is no longer waiting");
 				const allow = m.allow === true;
 				if (allow && m.authenticated !== true) throw new Error("Allow needs device authentication");
+				// A paired device's signature covers the approval's key: it must be this call's (devices.md "Approvals
+				// from a paired device").
+				if (allow && typeof m.client === "string" && m.client.startsWith("device:") && m.key !== pending.key) throw new Error("That request is no longer waiting");
 				if (allow && m.always === true && pending.canAlways) {
 					await this.harness.commit(async (tx) => {
 						const prefs = await tx.doc(PrefsDoc);
