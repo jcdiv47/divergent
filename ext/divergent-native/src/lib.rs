@@ -149,8 +149,7 @@ fn keys_changed() {
     }
 }
 
-/// This Mac's hub: its paired devices and the sessions of those connected. The tunnel that connects them waits on
-/// Open question 11; until then no session opens.
+/// This Mac's hub: its paired devices and the sessions of those connected, which its tailcat server feeds.
 fn hub_for(tenant: &std::path::Path) -> &'static devices::Hub {
     static HUB: OnceLock<devices::Hub> = OnceLock::new();
     HUB.get_or_init(|| devices::Hub::new(devices::Paired::open(tenant.to_path_buf())))

@@ -1,5 +1,5 @@
 //! A Mac hub's side of its paired devices (docs/architecture/devices.md), independent of the tunnel that carries
-//! them (Open question 11): the paired list, the hub's ID, and the gate every message from a paired device passes
+//! them (tailcat, `tunnel`): the paired list, the hub's ID, and the gate every message from a paired device passes
 //! before it reaches the agent.
 //!
 //! The gate is where the hub stops trusting the paired app's word:
@@ -62,7 +62,7 @@ pub struct PairedDevice {
     pub id: String,
     pub name: String,
     pub platform: String,
-    /// The device's public tunnel key, in whatever form the tunnel library uses (Open question 11).
+    /// The device's public tunnel key, in tailcat's text encoding (`nodekey:…`).
     pub tunnel_key: String,
     /// The approval key's public point, SEC1 bytes in base64.
     pub approval_key: String,
@@ -323,7 +323,7 @@ pub fn route(message: &str) -> Route {
     }
 }
 
-/// What carries messages to one paired device: the tunnel, once Open question 11 is settled; a channel in tests.
+/// What carries messages to one paired device: the tailcat tunnel; a channel in tests.
 pub trait Transport: Send + Sync {
     fn send(&self, text: String);
 }

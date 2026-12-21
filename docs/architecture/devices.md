@@ -19,34 +19,35 @@ Nothing syncs. A paired device shows the hub's Threads while it is connected and
 
 ## The relay
 
-A small server you run, one per household, whose address is set in **Settings → Devices**. It never holds a key that opens what passes through it.
+A server you run, one per household, whose address is set in **Settings → Devices**. It is two programs on one host: `divergent-relay`, which keeps sealed setup kits and decides which tunnel keys may use the relay, and Tailscale's DERP server, `derper`, which carries the tunnel. It never holds a key that opens what passes through it.
 
 | Job | What the relay does | What it sees |
 | --- | --- | --- |
-| **Tunnel rendezvous and fallback** | Introduces a paired device to its hub so they can open a direct encrypted path between them, and forwards the encrypted packets when the networks allow no direct path | Both devices' public tunnel keys, their IP addresses, timing and sizes |
+| **Tunnel rendezvous and fallback** | `derper` introduces a paired device to its hub so they can open a direct encrypted path between them, and forwards the encrypted packets when the networks allow no direct path | Both devices' public tunnel keys, their IP addresses, timing and sizes |
 | **Push** | Forwards a sealed notification from a hub to a paired device's APNs or FCM token ([Notifications](#notifications)) | The token, the time and the size |
 | **Setup kits** | Holds a sealed [setup kit](setup-kits.md) until it is claimed or expires | The kit's ID, size and expiry |
 
-- **Registration.** You add the relay in **Settings → Devices** on each device that uses it, with its address and a relay token you copy from the relay. A hub registers with that token; the relay accepts tunnel traffic and push requests only from registered hubs and the devices paired to them, and kit uploads, kit status and revocation only with the token, so any device of yours can make a kit, paired or not. Claiming a kit needs no token: it is opened by the link.
+- **Registration.** You add the relay in **Settings → Devices** on each device that uses it, with its address and a relay token you copy from the relay. A hub registers with that token, and with it the tunnel keys of its own server and of each paired device; `derper` asks `divergent-relay` about every key that connects and admits only registered ones, refusing all when it can't ask. The relay accepts tunnel traffic and push requests only from registered hubs and the devices paired to them, and kit uploads, kit status and revocation only with the token, so any device of yours can make a kit, paired or not. Claiming a kit needs no token: it is opened by the link.
 - **Without a relay**, every device still runs its own bots. Pairing, push to paired devices and setup links need one.
 - **A relay that misbehaves** can delay or drop traffic, and it learns when your devices are online and from where. It cannot read or change a Thread, an approval or a kit: the tunnel is encrypted and authenticated end to end, and notifications and kits are sealed to keys the relay never has.
 
 ## The tunnel
 
-An encrypted point-to-point tunnel between a hub and one paired device, carried directly over UDP when the networks allow it and through the relay otherwise.
+An encrypted point-to-point tunnel between a hub and one paired device, carried directly over UDP when the networks allow it and through the relay otherwise. It is [tailcat](../ARCHITECTURE.md#dependencies): WireGuard with Tailscale's NAT traversal and DERP relaying, and no control plane ([decision 19](../ARCHITECTURE.md#decisions)).
 
 - Each side has a **tunnel key pair** generated on the device and kept in its Keychain (the Keystore on Android). The private key never leaves it.
-- The hub accepts a tunnel only from a device key on its paired list. Anything else is dropped before it reaches the app.
-- The tunnel carries exactly one service: the [client protocol](host.md#client-protocol). It exposes no port, no shell, no file access and no webhook. The hub's webhook listener stays on loopback.
+- **The hub runs one tailcat server.** Its key and pre-shared key stay in the Mac's Keychain, so its **tunnel address** stays the same across restarts. The address names the household relay, so a device needs nothing else to reach it; it is a secret, kept only by paired devices.
+- The hub accepts a tunnel only from a device key on its paired list: the server's allowlist holds exactly those keys, and the relay admits only registered ones. Anything else is dropped before it reaches the app. Each connection is matched to its paired device by its tunnel key, and the device's `hello` must name the same device.
+- The tunnel carries exactly one service, on one TCP port: the [client protocol](host.md#client-protocol), one JSON message per line, at most 1 MiB each. It exposes no port, no shell, no file access and no webhook. The hub's webhook listener stays on loopback.
 - The tunnel runs inside `divergent-host`, in user space: no VPN profile, no Network Extension and no system routes.
 - On iOS the tunnel lives while the app is in the foreground and for its short background time; after that a paired iPhone is reachable only through [push](#notifications). On the Mac it lives while the app runs.
 
 ## Pairing
 
-1. On the Mac, **Settings → Devices → Pair a Device** asks for device authentication, then shows a QR code and the same code as a link to copy. It holds the hub's tunnel address, the relay's address and a one-time pairing secret, and is good for ten minutes or until the sheet closes.
-2. On the other device, **Connect to a Mac** (on the welcome screen or in **Settings → Devices**) scans the code, or opens the link from the system camera or a paste. The device generates its tunnel key and its approval key ([Approvals](#approvals-from-a-paired-device)), opens a tunnel to the hub with the pairing secret, and sends its name, platform and both public keys.
-3. Both screens show the same six-digit code. On the Mac, **Pair "<name>"** asks for device authentication and adds the device to the paired list; anything else cancels. The pairing secret is spent either way, so a photographed code can't pair a second device.
-4. The device stores the hub's name, address and public key, registers its push token with the hub, and lists the hub's bots.
+1. On the Mac, **Settings → Devices → Pair a Device** asks for device authentication, then starts a one-off **pairing server**, a second tailcat server with a fresh key, and shows a QR code and the same code as a link to copy (`divergent://pair…`). The code holds the pairing server's address, which is the one-time pairing secret, a one-time client key for the device's first connection, which the hub has registered with the relay and allowed on the pairing server, and the relay's address. It is good for ten minutes, one attempt, or until the sheet closes; then the pairing server closes and its keys are dropped.
+2. On the other device, **Connect to a Mac** (on the welcome screen or in **Settings → Devices**) scans the code, or opens the link from the system camera or a paste. The device generates its tunnel key and its approval key ([Approvals](#approvals-from-a-paired-device)), opens a tunnel to the pairing server with the one-time client key, and sends its name, platform and both public keys. The hub's real tunnel address never crosses the pairing tunnel until the hub accepts.
+3. Both screens show the same six-digit code, taken from the SHA-256 of the pairing secret and the device's two public keys, so a device that swapped in other keys shows another code. On the Mac, **Pair "<name>"** asks for device authentication and adds the device to the paired list; anything else cancels. The pairing secret is spent either way, so a photographed code can't pair a second device.
+4. The hub adds the device's tunnel key to its server's allowlist and to the relay, and sends the device its name, its tunnel address and its ID. The device stores them, registers its push token with the hub, and lists the hub's bots.
 
 ## Using a hub's bots
 
@@ -74,7 +75,7 @@ An approval card for a hub bot shows on the paired device like any card, and you
 
 A hub notifies a paired device through the relay when none of its windows attend that bot's Thread.
 
-APNs and FCM accept a notification for the app only with credentials its publisher holds, so how the relay hands sealed bytes to them is Open question 15 ([Open questions](../ARCHITECTURE.md#open-questions)).
+APNs and FCM accept a notification for the app only with credentials its publisher holds, so how the relay hands sealed bytes to them is Open question 14 ([Open questions](../ARCHITECTURE.md#open-questions)).
 
 - The hub **seals** the notification (its title, its text, and the bot and item it opens) to the device's notification key, a key pair made at pairing whose private half the device keeps where its notification extension can read it (the App Group's Keychain on iPhone and iPad). The relay forwards the sealed bytes to APNs or FCM and learns nothing but the token, the time and the size.
 - The device opens the sealed bytes and shows the notification: on iPhone and iPad in a Notification Service extension, which opens them and nothing else; on Android in the app's messaging service.
@@ -84,7 +85,7 @@ APNs and FCM accept a notification for the app only with credentials its publish
 
 ## Unpairing
 
-- **From the hub**: **Settings → Devices**, choose the device, **Unpair…**, with device authentication. The hub removes its keys at once, so its next tunnel is refused and its signatures no longer count; open approvals it had not answered stay open for other clients.
+- **From the hub**: **Settings → Devices**, choose the device, **Unpair…**, with device authentication. The hub removes its keys at once, so its next tunnel is refused and its signatures no longer count; open approvals it had not answered stay open for other clients. Tailcat can't take a key off a running server's allowlist, so the hub restarts its server without it: the address stays the same, and the other paired devices reconnect within seconds. The hub also withdraws the key from the relay.
 - **From the paired device**: **Settings → Devices → Unpair from <Mac name>…**. The device tells the hub when it can reach it, then deletes its keys and the hub's address either way. A hub that wasn't told keeps listing the device, offline, until you unpair it there.
 - **A lost device**: unpair it on the hub. Its tunnel and approval keys stop working immediately; it held none of the hub's data to begin with.
 

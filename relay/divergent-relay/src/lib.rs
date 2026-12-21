@@ -7,7 +7,8 @@
 //! says the link was already used. Opening the link in a browser shows a page and never claims, so a link preview
 //! can't use the claim up.
 //!
-//! Tunnel rendezvous and fallback depend on the tunnel library (Open question 11), and push on Open question 14.
+//! Tunnel rendezvous and fallback are Tailscale's `derper`, which this relay admits keys for; push waits on Open
+//! question 13.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
