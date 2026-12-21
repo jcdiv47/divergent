@@ -4,7 +4,7 @@
 import { AlertDialog } from "nsh/base";
 import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, View } from "nsh";
 import { Application } from "nsh/desktop";
-import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmed, confirmedFor, currentBot, currentBotRecord, currentDevice, DEFAULT_BOT, deviceState, keyState, refreshKeys, removeKey, request, selectBot } from "../agent";
+import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmed, confirmedFor, currentBot, currentBotRecord, currentDevice, currentHub, currentHubReach, DEFAULT_BOT, deviceState, hubState, keyState, refreshKeys, removeKey, request, selectBot } from "../agent";
 import { botActivity } from "../components/BotMenu";
 
 const botName = () => currentBotRecord()?.name ?? "Jarvis";
@@ -522,8 +522,8 @@ function Bots() {
 							title={b().name}
 							detail={[b().description, botActivity(b())].filter(Boolean).join(" · ") || undefined}
 							icon="bot"
-							iconTone={b().id === currentBot() ? "primary" : "muted"}
-							value={b().id === currentBot() ? "Current" : b().id === DEFAULT_BOT ? "Default" : undefined}
+							iconTone={!currentHub() && b().id === currentBot() ? "primary" : "muted"}
+							value={!currentHub() && b().id === currentBot() ? "Current" : b().id === DEFAULT_BOT ? "Default" : undefined}
 							onPress={() => selectBot(b().id)}
 							testID={`bots-${b().id}`}
 						/>
@@ -531,6 +531,24 @@ function Bots() {
 				</Each>
 				<Row title="New Bot" icon="plus" iconTone="primary" onPress={() => creating.update((v) => !v)} testID="new-bot" />
 			</Group>
+			<If when={currentHubReach()?.paired && hubState()}>
+				{/* A paired Mac's bots, read-only: their settings are changed on the Mac (devices.md "Using a hub's bots"). */}
+				<Group title={`On ${currentHubReach()?.hubName ?? "the Mac"}`} note={`These bots run on ${currentHubReach()?.hubName ?? "the Mac"}. Open Settings there to change a connector, a key, a bot's access or its Directions.`}>
+					<Each of={hubState()?.bots ?? []} key={(b) => b.id}>
+						{(b, i) => (
+							<Row
+								first={i() === 0}
+								title={b().name}
+								detail={b().description || undefined}
+								icon="monitor"
+								value={currentHub() && b().id === currentBot() ? "Current" : undefined}
+								onPress={() => selectBot(b().id, currentHubReach()?.hubId ?? null)}
+								testID={`hub-bots-${b().id}`}
+							/>
+						)}
+					</Each>
+				</Group>
+			</If>
 			<Group title="Rooms" note="Two to eight of your bots discuss what you post. Each member needs Ask and Answer Other Bots on.">
 				<Each of={deviceState()?.rooms ?? []} key={(r) => r.id}>
 					{(r, i) => <Row first={i() === 0} title={r().name} detail={r().members.map((m) => m.name).join(", ")} icon="users" chevron onPress={() => openRoom(r().id)} testID={`rooms-${r().id}`} />}

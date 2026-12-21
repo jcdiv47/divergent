@@ -725,5 +725,10 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 	native["Agent.hubConnect"] = () => undefined;
 	reach.value = "unreachable";
 	await app.waitFor("Studio can't be reached", { timeout: 8000 });
+	// Settings lists the Mac's bots read-only: they are changed on the Mac.
+	await app.press("id:nav-settings");
+	await app.press("Bots");
+	await app.waitFor("id:hub-bots-homelab");
+	await app.waitFor("text:These bots run on Studio. Open Settings there to change a connector, a key, a bot's access or its Directions.");
 	a.close();
 });
