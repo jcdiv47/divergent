@@ -3,7 +3,7 @@
 // below them Use a Setup Link.
 
 import { keyboardFrame, Scroll, signal, Text, View } from "nsh";
-import { currentDevice, kitLink, refreshKeys, request } from "../agent";
+import { currentDevice, kitLink, pairLink, refreshKeys, request } from "../agent";
 import { Button, Icon, KeyField, type KeyFieldControl, pointer, Segmented } from "../ui";
 
 type Provider = "openai" | "openrouter" | "deepseek";
@@ -91,6 +91,9 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 					<Button label="Start Jarvis" variant="primary" size="lg" loading={saving()} onPress={() => void start()} class="self-stretch" testID="start-jarvis" />
 					<Button label="Open Settings" variant="ghost" size="lg" onPress={props.onOpenSettings} class="self-stretch" />
 					<Button label="Use a Setup Link" variant="ghost" size="sm" onPress={() => kitLink.set("")} class="self-center" testID="welcome-setup-link" />
+					<If when={device()?.kind !== "mac"}>
+						<Button label="Connect to a Mac" variant="ghost" size="sm" onPress={() => pairLink.set("")} class="self-center" testID="welcome-connect" />
+					</If>
 				</View>
 			</View>
 		</Scroll>

@@ -17,6 +17,7 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 	const relay = { address: null as string | null, token: false };
 	const hubState = { role: "hub", name: "Studio", tunnel: "running", error: null, paired: [{ id: "d1", name: "Old iPad", platform: "ios", pairedAt: 1, connected: true }] as { id: string; name: string; platform: string; pairedAt: number; connected: boolean }[] };
 	const pairing = { state: "none", polls: 0 };
+	const link = { paired: false, joining: "none", polls: 0 };
 	return {
 		sent,
 		kitCalls,
@@ -161,6 +162,29 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 					kitCalls.push({ name: "devicesUnpair", args: [id] });
 					hubState.paired = hubState.paired.filter((d) => d.id !== id);
 					return true;
+				},
+				"Agent.hubLinkStatus": () => {
+					link.polls += 1;
+					if (link.joining === "dialing" && link.polls >= 2) link.joining = "confirm";
+					else if (link.joining === "confirm" && link.polls >= 4) {
+						link.joining = "paired";
+						link.paired = true;
+					}
+					const joining = link.joining === "none" ? null : link.joining === "confirm" ? { state: "confirm", code: "271828" } : link.joining === "paired" ? { state: "paired", hubName: "Studio" } : { state: link.joining };
+					return link.paired ? { paired: true, hubName: "Studio", hubId: "h1", reach: "connected", joining } : { paired: false, joining };
+				},
+				"Agent.connectStart": (code: string) => {
+					kitCalls.push({ name: "connectStart", args: [code] });
+					link.joining = "dialing";
+					link.polls = 0;
+				},
+				"Agent.connectDone": () => {
+					link.joining = "none";
+				},
+				"Agent.hubConnect": () => undefined,
+				"Agent.hubUnpair": async () => {
+					kitCalls.push({ name: "hubUnpair", args: [] });
+					link.paired = false;
 				},
 				"Agent.authenticate": async () => true,
 				"Agent.removeKey": async () => undefined,
@@ -584,6 +608,8 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 	await app.press("id:relay-save");
 	await app.waitFor("Relay saved");
 	expect(a.kitCalls.find((c) => c.name === "relaySetAddress")?.args[0]).toBe("relay.example.com");
+	// The toast sits over the rows below the relay until it goes.
+	await app.waitFor("Relay saved", { state: "gone", timeout: 10000 });
 	await app.press("id:kit-make");
 	await app.waitFor("Call me Sam.");
 	await app.press("id:kit-pick-models");
@@ -624,5 +650,18 @@ test("on the Mac, Settings → Devices lists paired devices, unpairs one, and pa
 	await app.waitFor("Ana's iPhone is paired");
 	expect(a.kitCalls.some((c) => c.name === "pairAccept")).toBe(true);
 	await app.waitFor("Ana's iPhone");
+	a.close();
+});
+
+test("an iPhone connects to a Mac from the welcome screen, compares the six digits, and is paired once the Mac accepts", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }], () => undefined);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("id:welcome-connect");
+	await app.type("id:connect-code", "divergent://pair?relay=relay.example.com#c2VjcmV0");
+	await app.press("id:connect-commit");
+	await app.waitFor("id:connect-digits");
+	await app.waitFor("271828");
+	await app.waitFor("Paired with Studio");
+	expect(a.kitCalls.find((c) => c.name === "connectStart")?.args[0]).toBe("divergent://pair?relay=relay.example.com#c2VjcmV0");
 	a.close();
 });

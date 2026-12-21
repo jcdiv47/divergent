@@ -5,7 +5,7 @@
 
 import { AlertDialog } from "nsh/base";
 import { cleanup, Clipboard, effect, Image, resource, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
-import { appState, currentDevice, DEFAULT_BOT, type CreatedKit, devices, type DevicesStatus, type KitPlan, kitLink, kits, type MadeKit, type PairState, requestFor } from "../agent";
+import { appState, currentDevice, DEFAULT_BOT, type CreatedKit, devices, type DevicesStatus, hubLink, type HubLinkStatus, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, requestFor } from "../agent";
 import { Page } from "../components/Page";
 import { ago } from "../format";
 import { Badge, Button, Checkbox, Field, FormSheet, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, toast, toastError } from "../ui";
@@ -88,7 +88,7 @@ export function DevicesPage() {
 					</If>
 				</View>
 			</Group>
-			<If when={currentDevice()?.kind === "mac"}>
+			<If when={currentDevice()?.kind === "mac"} else={<HubLinkGroup />}>
 				<HubDevices />
 			</If>
 			<Group title="Setup Kits" note="A setup kit prefills a new assistant: models, Jarvis, bots, skills and routines, and keys you type for it. Send it as a link; whoever opens it first can use it, once.">
@@ -258,6 +258,145 @@ function PairSheet(props: { open: boolean; onClose: () => void }) {
 				</If>
 				<If when={s().state === "failed" || error()}>
 					<Text class="text-[13px] text-destructive" testID="pair-error">{error() ?? (s() as { error?: string }).error ?? ""}</Text>
+				</If>
+			</View>
+		</FormSheet>
+	);
+}
+
+// ---- an iPhone or iPad's Mac -----------------------------------------------------------------------------------
+
+/** On iPhone and iPad: the Mac this device is paired to, whether it can be reached, and Unpair; or Connect to a Mac. */
+function HubLinkGroup() {
+	const status = signal<HubLinkStatus>({ paired: false, joining: null });
+	const refresh = () => void hubLink.status().then((next) => status.set(next));
+	refresh();
+	const id = setInterval(refresh, 2000);
+	cleanup(() => clearInterval(id));
+	const unpair = async () => {
+		const name = status().hubName ?? "the Mac";
+		const { action } = await AlertDialog.show({
+			title: `Unpair from ${name}?`,
+			description: `This device stops opening ${name}'s bots. If ${name} can't be reached now, unpair this device there too.`,
+			actions: [
+				{ id: "cancel", label: "Cancel", role: "cancel" },
+				{ id: "unpair", label: "Unpair", role: "destructive" },
+			],
+		});
+		if (action !== "unpair") return;
+		try {
+			await hubLink.unpair();
+			refresh();
+			toast({ title: `Unpaired from ${name}` });
+		} catch (e) {
+			toastError("This device wasn't unpaired", message(e));
+		}
+	};
+	const detail = () => {
+		const s = status();
+		if (s.reach === "connected") return "Connected: its bots are in the bot menu.";
+		if (s.reach === "connecting") return "Connecting…";
+		if (s.reach === "mismatch") return s.message ?? "Update Divergent so both run the same version.";
+		const seen = s.lastSeen ? ` Last seen ${ago(s.lastSeen * 1000).toLowerCase()}.` : "";
+		return `${s.message ?? "Can't be reached."}${seen}`;
+	};
+	return (
+		<Group title="Mac" note="A Mac you pair this device with keeps its bots and runs them; this device opens them through an encrypted tunnel and keeps nothing it shows.">
+			<If
+				when={status().paired}
+				else={<Row first title="Connect to a Mac" detail="Scan the code from Settings → Devices → Pair a Device on the Mac." icon="monitor" chevron onPress={() => pairLink.set("")} testID="connect-mac" />}
+			>
+				<Row first title={status().hubName ?? "Mac"} detail={detail()} icon="monitor" iconTone={status().reach === "connected" ? "success" : status().reach === "connecting" ? "muted" : "destructive"} testID="hub-link" />
+				<Row title={`Unpair from ${status().hubName ?? "the Mac"}…`} destructive onPress={() => void unpair()} testID="hub-unpair" />
+			</If>
+		</Group>
+	);
+}
+
+/** Connect to a Mac: paste or open the Mac's pairing code, compare the six digits, and wait for Pair on the Mac. */
+export function ConnectSheet() {
+	const code = signal("");
+	const status = signal<HubLinkStatus>({ paired: false, joining: null });
+	const busy = signal(false);
+	const error = signal<string | null>(null);
+	let poll: ReturnType<typeof setInterval> | undefined;
+	const stop = () => {
+		if (poll) clearInterval(poll);
+		poll = undefined;
+	};
+	cleanup(stop);
+	const close = () => {
+		stop();
+		hubLink.done();
+		code.set("");
+		status.set({ paired: false, joining: null });
+		error.set(null);
+		pairLink.set(null);
+	};
+	const start = async (text: string) => {
+		busy.set(true);
+		error.set(null);
+		try {
+			await hubLink.connect(text.trim());
+			stop();
+			poll = setInterval(async () => {
+				const next = await hubLink.status();
+				if (!poll) return;
+				status.set(next);
+				if (next.joining?.state === "paired") {
+					stop();
+					toast({ title: `Paired with ${next.joining.hubName}`, description: "Its bots are in the bot menu." });
+					close();
+				} else if (next.joining?.state === "failed") stop();
+			}, 1000);
+		} catch (e) {
+			error.set(message(e));
+		} finally {
+			busy.set(false);
+		}
+	};
+	// A pairing link that opened the app starts at once.
+	effect(() => {
+		const incoming = pairLink();
+		if (incoming) {
+			untracked(() => {
+				code.set(incoming);
+				void start(incoming);
+			});
+		}
+	});
+	const joining = () => status().joining;
+	const started = () => joining() !== null;
+	const failed = () => (joining()?.state === "failed" ? (joining() as { error: string }).error : null);
+	return (
+		<FormSheet
+			open={pairLink() !== null}
+			onClose={close}
+			title="Connect to a Mac"
+			description={
+				joining()?.state === "confirm"
+					? "Check that the Mac shows the same six digits, then choose Pair on the Mac."
+					: started()
+						? "Connecting to the Mac…"
+						: "On the Mac, open Settings → Devices → Pair a Device, then scan its code with the camera or paste its link here."
+			}
+			commitLabel={failed() ? "Done" : started() ? "Cancel" : "Connect"}
+			commitOnly={started()}
+			busy={busy()}
+			disabled={!started() && !code().trim()}
+			onCommit={() => (started() ? close() : void start(code()))}
+			testID="connect-sheet"
+			commitTestID="connect-commit"
+		>
+			<View class="gap-4">
+				<If when={!started()}>
+					<Field label="Pairing link" value={code()} onChange={(v) => { code.set(v); error.set(null); }} placeholder="divergent://pair?…" autoCapitalize="none" autoComplete="off" testID="connect-code" />
+				</If>
+				<If when={joining()?.state === "confirm"}>
+					<Text class="select-text self-center font-mono text-3xl tracking-widest text-foreground" testID="connect-digits">{(joining() as { code: string }).code}</Text>
+				</If>
+				<If when={error() || failed()}>
+					<Text class="text-[13px] text-destructive" testID="connect-error">{error() ?? failed() ?? ""}</Text>
 				</If>
 			</View>
 		</FormSheet>

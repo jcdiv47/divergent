@@ -385,6 +385,7 @@ export function startAgent() {
 	// such a link: the native side parses it and the preview shows everything before anything applies.
 	UrlScheme.on("open", ({ url }) => {
 		if (url.startsWith("divergent://kit?")) kitLink.set(url);
+		else if (url.startsWith("divergent://pair?") && platform.os !== "macos") pairLink.set(url);
 	});
 }
 
@@ -474,6 +475,32 @@ export type PairState =
 	| { state: "confirm"; name: string; platform: string; code: string }
 	| { state: "paired"; name: string }
 	| { state: "failed"; error: string };
+
+export type HubLinkStatus = {
+	paired: boolean;
+	hubName?: string;
+	hubId?: string;
+	reach?: "connecting" | "connected" | "unreachable" | "mismatch";
+	message?: string | null;
+	lastSeen?: number | null;
+	joining: null | { state: "dialing" } | { state: "confirm"; code: string } | { state: "paired"; hubName: string } | { state: "failed"; error: string };
+};
+
+/** The Connect to a Mac sheet: `null` closed, `""` open with nothing pasted, or the pairing link that opened the app. */
+export const pairLink = signal<string | null>(null);
+
+/** An iPhone or iPad's link to its Mac hub. The pairing code is a secret: it goes to the native side, never stored. */
+export const hubLink = {
+	status: async () => (await Agent.hubLinkStatus()) as HubLinkStatus,
+	connect: async (code: string) => {
+		await Agent.connectStart(code);
+	},
+	done: () => Agent.connectDone(),
+	reconnect: () => Agent.hubConnect(),
+	unpair: async () => {
+		await Agent.hubUnpair();
+	},
+};
 
 /** A Mac hub's paired devices and Pair a Device. The pairing code is a secret: it is shown, never stored. */
 export const devices = {
