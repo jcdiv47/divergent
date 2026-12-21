@@ -4,7 +4,7 @@ The host that runs Pi Durable on each device, the TypeScript core it runs, where
 
 ## One core, one host, every device
 
-The agent code is one TypeScript core: the extensions for orchestration, routines, memory and the vault layer, approvals, codemode, MCP, web, SSH, and artifacts. It is built into **one platform-neutral bundle**, precompiled to QuickJS bytecode. It runs inside **`divergent-host`**, a Rust crate that owns a QuickJS VM on its own thread and implements the host contract ([Platforms](platforms.md#the-host-contract)). The app embeds it on every device, Mac, iPhone, and iPad, and each device runs its own agent, alone ([Host](host.md)).
+The agent code is one TypeScript core: the extensions for orchestration, routines, memory and the vault layer, approvals, codemode, MCP, web, SSH, and artifacts. It is built into **one platform-neutral bundle**, precompiled to QuickJS bytecode. It runs inside **`divergent-host`**, a Rust crate that owns a QuickJS VM on its own thread and implements the host contract ([Platforms](platforms.md#the-host-contract)). The app embeds it on every device, Mac, iPhone, and iPad, and each device runs its own agent with its own bots ([Host](host.md)); a Mac hub also serves paired devices ([Devices](devices.md)).
 
 | | Mac | iPhone, iPad | Android phone (**Later**) |
 | --- | --- | --- | --- |

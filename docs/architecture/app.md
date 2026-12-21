@@ -1,6 +1,6 @@
 # App
 
-One NSH app, packaged for iPhone, iPad, and Mac. Android is **Later**; the Android notes below are Later design notes. On every device it runs its own agent in process ([Host](host.md)) and is that agent's UI: it renders the Thread, sends what you say, serves the device's tools, and is where you answer approvals. Nothing connects one device to another. Platform specifics are in [Platforms](platforms.md); visual and motion rules are in [DESIGN](../DESIGN.md).
+One NSH app, packaged for iPhone, iPad, and Mac, and as a client for Android. On every Apple device it runs its own agent in process ([Host](host.md)) and is that agent's UI: it renders the Thread, sends what you say, serves the device's tools, and is where you answer approvals. Paired to a Mac hub, it is also a client of the Mac's bots, and on Android that is all it is ([Devices](devices.md)); the other Android notes below are Later design notes for Android's own agent. Nothing syncs between devices. Platform specifics are in [Platforms](platforms.md); visual and motion rules are in [DESIGN](../DESIGN.md).
 
 ## Surfaces
 

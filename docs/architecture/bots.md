@@ -1,6 +1,6 @@
 # Bots
 
-More than one bot, and bots asking each other. All of them live in the agent on one device.
+More than one bot, and bots asking each other. Each bot lives in the agent on its home device: Jarvis on the iPhone and Jarvis on the Mac are two bots. A device paired to a Mac hub also lists the hub's bots and opens them through the tunnel; they still live on the Mac ([Devices](devices.md)).
 
 ## Jarvis
 
@@ -11,7 +11,7 @@ The default bot. Its persona (`agent/persona.md`) is about **brevity**:
 - Voice answers are shorter still: one spoken sentence where possible.
 - Name the result, not the process ("Booked for 7 pm"), in line with the [narration rules](orchestration.md#narration-and-answers).
 
-Directions can adjust this ("explain your reasoning for money questions"). The default bot owns Talk (voice mode), the widgets, and Spotlight. Quick Ask goes to the bot selected in the main window.
+Directions can adjust this ("explain your reasoning for money questions"). Every device that runs bots has its own Jarvis. The default bot on a device owns Talk (voice mode), the widgets, and Spotlight there. Quick Ask goes to the bot selected in the main window.
 
 ## Many bots, one Harness
 
@@ -23,6 +23,7 @@ A **Bot** is a persona with its own Thread, memory, routines, and model policy. 
 - connectors are configured once per device and shared, and per-bot **access** (per-bot tool switches) narrows them. The trust gate enforces each bot's access for the bot and its workers. Turning a tool group off applies on the next call; it cannot recall work already dispatched;
 - provider keys and the daily budget belong to the device and are shared by all its bots ([Cost controls](runtime.md#cost-controls));
 - the app switches bots like chats, and each window chooses its own bot. One bot stays the default.
+- handoffs and rooms stay on one device: a bot asks and meets only bots with the same home device.
 
 **Removing a bot** (**Settings → Bots**, any bot but Jarvis, with device authentication) ends it:
 
@@ -64,4 +65,4 @@ Limits:
 
 ## Other people's bots
 
-None. Each device runs its own assistant alone, so a bot talks only to the other bots in the same app.
+None. A bot talks only to the other bots on its home device, and a hub pairs only with your own devices ([Devices](devices.md#roles)).

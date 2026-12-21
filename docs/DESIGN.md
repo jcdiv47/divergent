@@ -6,11 +6,15 @@ visible, with supporting details available on demand. Review each request in the
 
 ## Targets
 
-Every device (Mac, iPhone, iPad) runs its own assistant, in the app, alone: nothing connects a phone to a Mac or one
-person's assistant to another's. Each device has its own Thread, keys, memory and routines.
+Every Apple device (Mac, iPhone, iPad) runs its own bots, in the app: each device has its own Threads, keys, memory and
+routines. A phone or tablet paired to a Mac also opens the Mac's bots, and an Android device does only that
+([Devices](architecture/devices.md)). Nothing syncs, and one person's assistant never connects to another's.
+
+- **Android**: the client only (pairing, a hub's Threads, approvals, notifications), in the same TSX with Material
+  system controls where NSH maps them; Android's own agent is Later.
 
 - **Minimum OS: iOS 26, iPadOS 26, macOS 26.** Liquid Glass is on every target, so nothing needs a fallback material.
-- **Mobile first: iOS** (Android is Later). System headers and back, 44pt touch targets, body text 16pt, safe areas,
+- **Mobile first: iOS** (Android's own agent is Later). System headers and back, 44pt touch targets, body text 16pt, safe areas,
   the keyboard following the composer.
 - **iPad**: a compact window uses the iPhone layout (the Thread title's menu switches bots, places open in the Places sheet).
   A window of at least 760 × 540pt in the regular horizontal size class uses the sidebar layout of the Mac. The
@@ -145,7 +149,9 @@ the `page` view when there is one, else the card.
   it again. The groups and their categories, with these exact names:
   - **Assistant**: Profile and Models (persona, home area, Apple Weather, model tiers, the Inactivity pause),
     Directions, Memory (facts, Skills), Bots, Away Mode, Usage and Budgets. Notes are a place, not a setting.
-  - **This Mac / This iPhone / This iPad**: Running and Keys (through the identity card), Vault, Backups (Mac only).
+  - **This Mac / This iPhone / This iPad**: Running and Keys (through the identity card), Vault, Backups (Mac only),
+    Devices (the relay; on the Mac **Pair a Device** and the paired devices; elsewhere **Connect to a Mac** and the hub)
+    ([Devices](architecture/devices.md)). On Android, Settings holds only Devices, Notifications and Appearance.
   - **Tools**: MCP Servers, SSH Hosts (Mac), Webhooks (Mac), Tasks Provider, Always Allowed, and the device's own tools
     as one category named for it: This Mac's Tools, This iPhone's Tools or This iPad's Tools.
   - **App**: Appearance, Notifications, Talk (iPhone), Widgets (iPhone, iPad), Quick Ask and Shortcuts (Mac),
@@ -185,7 +191,9 @@ the `page` view when there is one, else the card.
   mark, one line saying it runs on this device, the model provider (OpenAI, Anthropic, OpenRouter or DeepSeek, in a
   segmented control), the key field, where the key stays, on the Mac the vault folder (**Documents → Divergent Vault**
   with Choose…, [Vault](architecture/vault.md#where-the-vault-lives)), then **Start Jarvis** (primary) and **Open
-  Settings** (ghost). No choice of where it runs and no pairing.
+  Settings** (ghost). Below them, a plain link: **Connect to a Mac** (scan the hub's pairing code,
+  [Pairing](architecture/devices.md#pairing)). A scanned or opened pairing code skips the welcome screen and goes
+  straight to its sheet. On Android the welcome screen is **Connect to a Mac** alone.
 
 ## Motion tokens
 
@@ -377,7 +385,10 @@ action, Allow re-authenticates and Deny needs no authentication.
 ### Switching bots and reading handoffs
 
 The bot menu lists the bots (the current one checked; one waiting on you or working says so in words), the rooms, then
-**Manage Bots…** (**Settings → Bots**: new bots, rooms and access). On iPhone and in a compact iPad window the Thread
+**Manage Bots…** (**Settings → Bots**: new bots, rooms and access). On a paired device the hub's bots and rooms follow
+this device's in their own section, titled **On <Mac name>**; an unreachable hub's section says so in words with when it
+was last seen, and its bots stay choosable to read the notice. A hub bot's name above the composer carries the Mac's
+name ("Jarvis · On Studio") so two Jarvises never look alike. On iPhone and in a compact iPad window the Thread
 title opens it as the system's menu; on the Mac and in a wide iPad window the assistant card at the top of the sidebar
 opens it as a popup under the card (the message icon in a Mac window too narrow for the sidebar). The Mac's Bot menu
 switches with ⌃1–⌃9. The Thread title and the assistant card show the bot's name alone, with no running or working

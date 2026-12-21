@@ -12,6 +12,8 @@ for reminders, briefs, and watches. Built on [Pi Durable](https://github.com/ear
 On first run the Thread shows **Set Up Jarvis**: choose a model provider, paste its key into the secure field and choose
 **Start Jarvis**. On the Mac, also choose where your [vault](#your-vault) goes. The key goes straight to this device's Keychain. Add or remove keys later in **Settings → Running and Keys**.
 
+To use the bots on your Mac from this device, choose **Connect to a Mac** ([Use your Mac's bots on your phone](#use-your-macs-bots-on-your-phone)). On Android, connecting to a Mac is the only setup.
+
 ### Find your way around
 
 The Thread is home, and what you do every day is a tap or two from it. On iPhone, **Places** (top left) opens one sheet: Search and Settings at the top, then **Board**, **Tasks**, **Routines** and **Notes**, then your pinned pages as live cards. Check an item or log a reading right there; tap a card's title to open its page. The search button (top right) searches the Thread. On the Mac, the sidebar keeps the same places beside the Thread; the menu bar's **Go** menu reaches them with ⌘1–⌘5 and ⌘F, and the **Bot** menu switches bots with ⌃1–⌃9. **Settings…** is ⌘,.
@@ -21,7 +23,7 @@ On an iPad in a wide window, the sidebar has your assistant, the Thread, Search,
 The card at the top of Settings shows that the assistant runs on this device and opens **Running and Keys**, which holds **Model Keys** (OpenAI, Anthropic, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for maps). Below it, Settings is grouped by what it is about:
 
 - **Assistant**: Profile and Models (persona, home area, Apple Weather, model tiers, the Inactivity pause), Directions, Memory, Bots, Away Mode, Usage and Budgets.
-- **This Mac**, **This iPhone** or **This iPad**: Running and Keys (through the card), Vault, and Backups on the Mac.
+- **This Mac**, **This iPhone** or **This iPad**: Running and Keys (through the card), Vault, Backups on the Mac, and Devices (pairing and the relay).
 - **Tools**: MCP Servers, SSH Hosts and Webhooks on the Mac, Tasks Provider, Always Allowed, and this device’s tools (**This Mac’s Tools**, **This iPhone’s Tools** or **This iPad’s Tools**).
 - **App**: Appearance, Notifications, Talk on iPhone, Widgets on iPhone and iPad, Quick Ask and Shortcuts on the Mac, Spotlight on iPhone and iPad.
 
@@ -234,6 +236,20 @@ To let Jarvis ask a bot for help, turn on **Ask and Answer Other Bots** for both
 To change access, switch to that bot, open **Settings → Bots** again and choose **Edit Current Bot Access**. Turning off a tool group applies on the next call. It cannot recall a command already sent.
 
 To remove a bot, switch to it, choose **Edit Current Bot Access**, then **Remove Bot…**, and confirm with Face ID, Touch ID or your password. Its routines and tasks end, it leaves its rooms (a room with one member left closes), and the app goes back to Jarvis. Its folder moves from the vault to the Trash: **Recently Deleted** in the Files app on iPhone and iPad, the Finder's Trash on the Mac. Put it back from there if you change your mind about the files, or let the system empty it. A new bot with the same name starts fresh. Jarvis can't be removed.
+
+### Use your Mac's bots on your phone
+
+Each bot lives on one device: Jarvis on your iPhone and Jarvis on your Mac are different bots, with their own conversations, memory and routines. Your Mac is the best home for bots that should run on time, because it stays up with **Keep Running**. Pair your iPhone, iPad or Android device to it to use those bots from anywhere.
+
+You need a relay, a small server you run that connects your devices without being able to read what passes through. Enter its address and token in **Settings → Devices** on the Mac.
+
+1. On the Mac, open **Settings → Devices → Pair a Device** and confirm with Touch ID or your password. A QR code appears.
+2. On the phone, choose **Connect to a Mac** (on the welcome screen, or in **Settings → Devices**) and scan the code.
+3. Check that both screens show the same six digits, then choose **Pair** on the Mac and confirm again.
+
+The bot menu on the phone now lists the phone's own bots, then **On** your Mac's name with the Mac's bots. Choose one to talk to it: it runs on the Mac with the Mac's keys and tools, and the phone keeps nothing of it after you leave. You can Allow or Deny its approvals on the phone with Face ID or your passcode, and its notifications reach the phone when you're not looking. Its Settings are changed on the Mac. When the Mac is asleep or offline, its bots say so and wait; the phone's own bots keep working.
+
+To unpair, choose the device in **Settings → Devices** on the Mac and **Unpair…**, or **Unpair from** the Mac on the phone. Unpair a lost phone from the Mac: it stops working at once and held none of the Mac's data.
 
 ### Rooms
 

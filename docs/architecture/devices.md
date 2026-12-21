@@ -1,0 +1,92 @@
+# Devices
+
+Every bot lives on one device, its **home device**, whose agent runs it: Jarvis on your iPhone and Jarvis on your Mac are two bots, each with its own Thread, memory, routines and keys. A Mac can also be a **hub**: you pair an iPhone, an iPad or an Android device to it, and that device opens the Mac's bots through an encrypted tunnel while the bots and everything they hold stay on the Mac. This doc covers the relay, pairing, using a hub's bots from a paired device, approvals and notifications across the tunnel, and unpairing ([decision 1](../ARCHITECTURE.md#decisions)).
+
+Nothing syncs. A paired device shows the hub's Threads while it is connected and keeps none of them; it never merges them with its own bots. One person's devices never pair with another person's.
+
+## Roles
+
+| Device | Runs its own bots | Hub | Pairs to a hub |
+| --- | --- | --- | --- |
+| Mac | ✓ | ✓ | — |
+| iPhone, iPad | ✓ | — | ✓ |
+| Android phone, tablet | **Later** | — | ✓ (its only role) |
+
+- **Only a Mac is a hub.** It is the device that stays up (Keep Running, [The Mac](host.md#the-mac)), so its routines run on time and its bots answer while the phone is in a pocket.
+- **A paired iPhone or iPad keeps its own bots.** The bot menu lists them first, then each hub's bots under the hub's name ([Using a hub's bots](#using-a-hubs-bots)).
+- **An Android device is a client only.** It runs no agent of its own, holds no model keys, and has nothing to show until it pairs ([Platforms](platforms.md#decisions)).
+- A device pairs to at most one hub, and a hub accepts up to eight paired devices.
+
+## The relay
+
+A small server you run, one per household, whose address is set in **Settings → Devices**. It never holds a key that opens what passes through it.
+
+| Job | What the relay does | What it sees |
+| --- | --- | --- |
+| **Tunnel rendezvous and fallback** | Introduces a paired device to its hub so they can open a direct encrypted path between them, and forwards the encrypted packets when the networks allow no direct path | Both devices' public tunnel keys, their IP addresses, timing and sizes |
+| **Push** | Forwards a sealed notification from a hub to a paired device's APNs or FCM token ([Notifications](#notifications)) | The token, the time and the size |
+
+- **Registration.** A hub registers with the relay using a relay token you copy from the relay when you add it; the relay accepts tunnel traffic and push requests only from registered hubs and the devices paired to them.
+- **Without a relay**, every device still runs its own bots. Pairing and push to paired devices need one.
+- **A relay that misbehaves** can delay or drop traffic, and it learns when your devices are online and from where. It cannot read or change a Thread or an approval: the tunnel is encrypted and authenticated end to end, and notifications are sealed to keys the relay never has.
+
+## The tunnel
+
+An encrypted point-to-point tunnel between a hub and one paired device, carried directly over UDP when the networks allow it and through the relay otherwise.
+
+- Each side has a **tunnel key pair** generated on the device and kept in its Keychain (the Keystore on Android). The private key never leaves it.
+- The hub accepts a tunnel only from a device key on its paired list. Anything else is dropped before it reaches the app.
+- The tunnel carries exactly one service: the [client protocol](host.md#client-protocol). It exposes no port, no shell, no file access and no webhook. The hub's webhook listener stays on loopback.
+- The tunnel runs inside `divergent-host`, in user space: no VPN profile, no Network Extension and no system routes.
+- On iOS the tunnel lives while the app is in the foreground and for its short background time; after that a paired iPhone is reachable only through [push](#notifications). On the Mac it lives while the app runs.
+
+## Pairing
+
+1. On the Mac, **Settings → Devices → Pair a Device** asks for device authentication, then shows a QR code and the same code as a link to copy. It holds the hub's tunnel address, the relay's address and a one-time pairing secret, and is good for ten minutes or until the sheet closes.
+2. On the other device, **Connect to a Mac** (on the welcome screen or in **Settings → Devices**) scans the code, or opens the link from the system camera or a paste. The device generates its tunnel key and its approval key ([Approvals](#approvals-from-a-paired-device)), opens a tunnel to the hub with the pairing secret, and sends its name, platform and both public keys.
+3. Both screens show the same six-digit code. On the Mac, **Pair "<name>"** asks for device authentication and adds the device to the paired list; anything else cancels. The pairing secret is spent either way, so a photographed code can't pair a second device.
+4. The device stores the hub's name, address and public key, registers its push token with the hub, and lists the hub's bots.
+
+## Using a hub's bots
+
+- **The bot menu** lists this device's bots, then a section per hub, **On <Mac name>**, with its bots and rooms. Choosing one makes the window a client of that hub ([DESIGN](../DESIGN.md#switching-bots-and-reading-handoffs)).
+- **The client protocol runs over the tunnel** unchanged: the same messages, request IDs and `bot-request` routing as the app's own windows. The hub treats a paired device as one more client, with its own per-window view state and its own `attend` flag; the hub notifies a paired device only while none of that device's windows attend the Thread.
+- **One version.** A paired device must speak the hub's protocol version. On a mismatch the tunnel stays up, nothing else is exchanged, and the device says which app to update ([decision 9](../ARCHITECTURE.md#decisions)).
+- **Input is attended.** A message from a paired device is admitted on the hub as `origin: user` with its usual `source` and the paired device's ID, so the Thread shows where it came from ([Trust](trust.md#run-origin)).
+- **The hub's keys, tools and budget apply.** The paired device sends no key and needs none. A hub bot calls the hub's tools; the paired device's own device tools stay with its own bots (serving them to the hub is **Later**).
+- **Nothing is kept.** The paired device holds the hub's view only in memory while it shows it. Leaving the hub's bot, closing the app or unpairing drops it. Drafts stay on the device, per bot, like any draft.
+- **Settings for a hub bot are made on the hub.** From a paired device, **Settings** shows the hub's bots read-only with **Open on <Mac name>**; changing a connector, a key, a bot's access or its Directions in Settings happens on the Mac, with the Mac's authentication.
+- **Unreachable hub.** When the tunnel can't open, the hub's bots stay in the menu, marked unreachable with when the hub was last seen, and the composer is off. The device's own bots are unaffected.
+
+## Approvals from a paired device
+
+An approval card for a hub bot shows on the paired device like any card, and you can answer it there.
+
+- **Allow is signed.** Each paired device holds an **approval key**, created at pairing in the Secure Enclave (iPhone, iPad) or the hardware-backed Keystore (Android) and usable only after Face ID, Touch ID, the passcode or device unlock. **Allow** signs the approval's key, the request ID and the hub's ID with it, and the hub checks the signature against the paired device's public approval key before it signals the parked call ([Approvals](trust.md#approvals)). A paired device that skipped authentication can't produce the signature, so the hub never trusts the paired device's word that you authenticated.
+- **Deny** needs no authentication and no signature, as on the hub.
+- **Admin confirm cards** (a Direction, a routine edit, a skill proposal) are confirmed the same way, signed with the approval key.
+- **Grants**: **Always Allow This for …** is offered on a paired device as on the hub, and signed the same way.
+- The first answer wins, from whichever client. The card closes everywhere.
+
+## Notifications
+
+A hub notifies a paired device through the relay when none of its windows attend that bot's Thread.
+
+- The hub **seals** the notification (its title, its text, and the bot and item it opens) to the device's notification key, a key pair made at pairing whose private half the device keeps where its notification extension can read it (the App Group's Keychain on iPhone and iPad). The relay forwards the sealed bytes to APNs or FCM and learns nothing but the token, the time and the size.
+- The device opens the sealed bytes and shows the notification: on iPhone and iPad in a Notification Service extension, which opens them and nothing else; on Android in the app's messaging service.
+- Tapping it opens the app on that hub bot's Thread, which opens the tunnel. An approval notification opens the review; it never Allows or Denies by itself ([Approvals from a paired device](#approvals-from-a-paired-device)).
+- Priority and read rules follow the hub's own notifications ([App](app.md#notifications)). A notification the hub posts locally on the Mac is not also pushed to a device whose window shows the Thread.
+- **Settings → Notifications** on the paired device turns a hub's notifications on or off; off, the hub stops pushing to it.
+
+## Unpairing
+
+- **From the hub**: **Settings → Devices**, choose the device, **Unpair…**, with device authentication. The hub removes its keys at once, so its next tunnel is refused and its signatures no longer count; open approvals it had not answered stay open for other clients.
+- **From the paired device**: **Settings → Devices → Unpair from <Mac name>…**. The device tells the hub when it can reach it, then deletes its keys and the hub's address either way. A hub that wasn't told keeps listing the device, offline, until you unpair it there.
+- **A lost device**: unpair it on the hub. Its tunnel and approval keys stop working immediately; it held none of the hub's data to begin with.
+
+## Later
+
+- Serving a paired device's own device tools (location, Health, photos, alarms) to its hub's bots while it is connected.
+- Changing a hub bot's Settings from a paired device.
+- Android's own agent, so an Android device can also run bots of its own.
+- More than one hub per device.

@@ -1,8 +1,9 @@
 # Host
 
-The Divergent app runs the agent in process on every device: a Mac, an iPhone, an iPad. Each device is its own host,
-alone: its own Thread, runtime store, vault, keys, routines, and memory. Nothing connects a phone to a Mac or one person's assistant to
-another's. This doc covers what a host holds, the Mac setup, the protocol between the UI and the agent, device tools,
+The Divergent app runs the agent in process on every device: a Mac, an iPhone, an iPad. Each device is its own host:
+its own bots and their Threads, runtime store, vault, keys, routines, and memory. Nothing syncs between devices. A Mac
+can also be a hub whose bots paired devices open through an encrypted tunnel; pairing, the relay and the Android
+client are in [Devices](devices.md). This doc covers what a host holds, the Mac setup, the protocol between the UI and the agent, device tools,
 reminders, notifications, backups, and what happens when something is offline ([decision 1](../ARCHITECTURE.md#decisions)).
 
 ## What it holds
@@ -55,11 +56,16 @@ The UI talks to the agent through the `divergent-native` module, in process: the
 server messages. The UI and the agent ship together in one app, so there is one protocol version, with no negotiation
 and no fallbacks for an older agent or UI ([decision 9](../ARCHITECTURE.md#decisions)).
 
-- **One client.** All of the app's windows (the main window, Settings, and Quick Ask on the Mac) share one protocol
-  client, `app`. The native side delivers replies addressed to `app` and drops any other address.
+- **One client per device.** All of the app's windows (the main window, Settings, and Quick Ask on the Mac) share one
+  protocol client, `app`. The native side delivers replies addressed to `app` and drops any other address. On a hub,
+  each paired device is one more client, reached over the tunnel, with its own address, view state and `attend` flag;
+  a reply goes only to the client that asked ([Devices](devices.md#using-a-hubs-bots)).
+- **One version.** A paired device speaks exactly the hub's protocol version; on a mismatch it exchanges nothing but
+  the notice of which app to update.
 - **Per-window view state.** Each window keeps its own UI state: which bot's Thread it shows, the selection, drafts.
-- **One attendance flag.** The app sends a single `attend` flag for whether any window shows the Thread; the agent
-  notifies only while it is off.
+- **One attendance flag per client.** The app sends a single `attend` flag for whether any window shows the Thread;
+  the agent notifies a client only while its flag is off: locally on the device itself, through sealed push for a
+  paired device ([Devices](devices.md#notifications)).
 - **Bot routing.** `bot-request` is resolved against the bot directory before the command runs. A request for an
   unknown `botId` is refused; it never falls back to the default Thread.
 
@@ -70,10 +76,10 @@ Grouped:
 | Message | Effect |
 | --- | --- |
 | `hello { streamUpdates }`, `bye` | The UI connects or goes; the agent sends the Thread view and the artifact views |
-| `submit { text, source, requestId }` | Typed or app input to the Thread (the composer, Talk's on-device transcript, Quick Ask, a reviewed share draft, a notification reply). Admits it as `origin: user`. A retry with the same request ID finds the same input. |
+| `submit { text, source, requestId }` | Typed or app input to the Thread (the composer, Talk's on-device transcript, Quick Ask, a reviewed share draft, a notification reply). Admits it as `origin: user`, with the paired device's ID when it came over the tunnel. A retry with the same request ID finds the same input. |
 | `voice-ask { text, requestId }` | A spoken Talk request from the Realtime model's `ask_pi` (Talk's **Use OpenAI Realtime** mode). Admits it as `origin: user`, `source: voice`; the answer goes back to the voice session. |
 | `attend { on }` | Whether the Thread is on screen now. The agent notifies only while it isn't |
-| `stop`, `retry`, `approval`, `decision`, `proposal` | Stop the run (the app's Stop button); try the last run again after it ended without an answer; answer an approval, a decision card, or a suggested Direction |
+| `stop`, `retry`, `approval`, `decision`, `proposal` | Stop the run (the app's Stop button); try the last run again after it ended without an answer; answer an approval, a decision card, or a suggested Direction. From a paired device, an Allow or a confirmation carries its approval-key signature ([Devices](devices.md#approvals-from-a-paired-device)) |
 | `act`, `artifact-ask`, `artifact`, `artifact-reorder`, `artifact-undo`, … | Artifact taps and Board operations, with request IDs ([Artifacts](artifacts.md)) |
 | `routine`, `routine-edit`, `directions`, `forget`, `away`, `away-end` | Routine, memory, and away-mode controls |
 | `memory-edit { revision, … }` | Adds, edits or forgets a fact from Settings, checked against the revision seen when editing began ([Memory](memory.md#layers)) |
@@ -96,8 +102,10 @@ Grouped:
 
 Input `source` values: `typed`, `voice`, `quick-ask`, `share`, `notification-reply`, `artifact`, `mcp-app`, `handoff`, `room`. `handoff` and `room` mark input another bot or a room delivers, with `origin: bot`.
 
-Keys never travel in this protocol: you type them into a native secure field that writes them to the Keychain, and the
-host's Rust fetch substitutes them ([Trust](trust.md#secrets)).
+Keys never travel in this protocol, in process or over the tunnel: you type them into a native secure field that
+writes them to the Keychain, and the host's Rust fetch substitutes them ([Trust](trust.md#secrets)).
+`connections` and the other Settings messages are refused from a paired device, which shows a hub's Settings read-only
+([Devices](devices.md#using-a-hubs-bots)).
 
 ### Live answers
 
@@ -180,7 +188,8 @@ iPhone and iPad backups are **Later**.
 | You quit the app | It stays quit, and nothing runs until you open it again or log in (Keep Running starts it at login). Routines due meanwhile run on start (`coalesce`) or are dropped (`skip`). |
 | The app crashes | On the Mac, Keep Running starts it again. Pi Durable resumes every run, worker, and parked call on start. Routines due meanwhile run on start (`coalesce`) or are dropped (`skip`). |
 | The Mac sleeps | Same as quit until it wakes. |
-| iOS suspends the app | The agent stops with it. Mirrored reminders still fire; routines catch up on the next foreground or background refresh. |
+| iOS suspends the app | The agent stops with it. Mirrored reminders still fire; routines catch up on the next foreground or background refresh. A hub's notifications still arrive through push. |
+| A paired device can't reach its hub | The hub's bots stay listed, marked unreachable with when the hub was last seen, and their composer is off; the device's own bots work as usual ([Devices](devices.md#using-a-hubs-bots)). |
 
 ## Later
 

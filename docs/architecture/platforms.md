@@ -1,12 +1,12 @@
 # Platforms
 
-How one Divergent app runs on **iOS, iPadOS and macOS** (Android is **Later**): the agent in the app on every device, what each platform provides, and what stays platform-only.
+How one Divergent app runs on **iOS, iPadOS and macOS**, and as a client on **Android**: the agent in the app on every Apple device, what each platform provides, and what stays platform-only.
 
 ## Decisions
 
 1. **Apps are built with NSH** (Native Shell): one TSX UI, rendered with native views on each platform (UIKit, Android views, AppKit).
-2. **The agent runs on every device, alone.** One Rust host, `divergent-host`, runs Pi Durable on QuickJS inside the app on the Mac, iPhone, and iPad ([Host](host.md)). The Node dev host runs the same core for development and tests only; the apps never connect to it.
-3. **Phones are not clients.** A phone runs its own agent with its own runtime store, vault and keys, and serves its device tools to it in process. Nothing connects a phone to a Mac or one person's assistant to another's.
+2. **The agent runs on every Apple device.** One Rust host, `divergent-host`, runs Pi Durable on QuickJS inside the app on the Mac, iPhone, and iPad ([Host](host.md)). The Node dev host runs the same core for development and tests only; the apps never connect to it.
+3. **A phone runs its own agent, and can also be a client of a Mac.** An iPhone or iPad runs its own bots with its own runtime store, vault and keys, and serves its device tools to them in process. Paired to a Mac hub, it also opens the Mac's bots through the tunnel ([Devices](devices.md)). An Android device is only such a client: it runs no agent until Android's own agent comes (**Later**), so the Android columns below describe that later agent. One person's assistant never connects to another's.
 4. **The Mac app adds Mac-only connectors**: a menu bar item, Keep Running, Mac services, the local shell, stdio MCP, SSH, webhooks, and backups.
 5. **Tools are platform-neutral.** Each tool has one name, one schema, and one card. Each device offers the tools it has, so the agent never needs to know the operating system.
 6. **Minimum OS: iOS 26, iPadOS 26, macOS 26.** Liquid Glass and the system APIs the app uses are there on every target, so nothing needs a fallback.
@@ -77,7 +77,7 @@ The native boundary is a small set of bindings: log, timers, clock, random, UTF-
 
 - **`nsh package`** builds the iOS and macOS apps from one project. Both embed the agent's bytecode, and packaging refuses a bytecode build older than the agent core.
 - **Xcode builds the iOS extensions** as Swift `.appex` bundles, which NSH embeds: the Save Question intent goes in `Extensions` for ExtensionKit, Share and Widgets (including the Live Activity) in `PlugIns`, then the enclosing app is signed and verified. The extensions run no agent and hold no keys.
-- **Android packaging is Later.** Gradle would build one fat `.aar` with the Kotlin glue (receivers, widgets, assistant service, device tools) and its resolved dependencies, which NSH accepts as an Android library; manifest entries come from the native modules' NSH metadata.
+- **Android packaging**: the Android client is the NSH UI with `divergent-host` built without the agent core: the tunnel, the client protocol, the Keystore and FCM. Gradle builds one fat `.aar` with the Kotlin glue (the messaging service for sealed push, the QR scanner, later receivers, widgets, the assistant service and device tools) and its resolved dependencies, which NSH accepts as an Android library; manifest entries come from the native modules' NSH metadata.
 
 **If Android packaging fails, only that platform would move to a thin native shell** (a Gradle app) that embeds the NSH UI and the agent.
 
@@ -89,11 +89,14 @@ The native boundary is a small set of bindings: log, timers, clock, random, UTF-
 | Save Question intent (ExtensionKit) | `dev.divergent.app.Intents` |
 | Share extension | `dev.divergent.app.Share` |
 | Widgets, with the Live Activity | `dev.divergent.app.Widgets` |
+| Notification Service extension (opens a hub's sealed push) | `dev.divergent.app.NotificationService` |
 
-- **App Group**: the app and all three extensions share `group.dev.divergent.app`, which holds share and Save Question drafts and the widget and Live Activity view models. Simulator builds use `group.dev.divergent.e2e`.
+- **App Group**: the app and all four extensions share `group.dev.divergent.app`, which holds share and Save Question drafts, the widget and Live Activity view models, and, in the App Group's Keychain, the notification key that opens a hub's sealed push ([Devices](devices.md#notifications)). Simulator builds use `group.dev.divergent.e2e`.
 - **HealthKit** (`com.apple.developer.healthkit`) is on the main app only; no extension has it.
 - **Time Sensitive Notifications** is enabled on the main app ID, so approvals and reminders can use time-sensitive delivery ([Notifications](app.md#notifications)).
 - **WeatherKit** is enabled on the main app ID; a build without it uses Open-Meteo ([Device tools](capabilities.md#device-tools)).
+- **Push Notifications** (`aps-environment`) is enabled on the main app ID for a hub's sealed push; nothing else uses remote notifications.
+- **URL scheme**: `divergent://` opens pairing codes (`divergent://pair…`) in the app ([Pairing](devices.md#pairing)).
 
 ## Device tools across platforms
 
@@ -192,4 +195,4 @@ A typed component vocabulary is the contract for what the agent may draw. [Artif
 
 ## Many devices
 
-A person can run Divergent on any number of devices: a Mac, an iPhone, an iPad. Each runs its own assistant with its own Thread, memory, routines, and keys. Nothing syncs between them, and switching phones starts a new assistant (the Mac can restore its own backups).
+A person can run Divergent on any number of devices: a Mac, an iPhone, an iPad, an Android device. Each Apple device runs its own bots with their own Threads, memory, routines, and keys. Nothing syncs between them, and switching phones starts a new assistant on it (the Mac can restore its own backups). Pairing a phone to a Mac hub lets it open the Mac's bots, which don't change when the phone does ([Devices](devices.md)).
