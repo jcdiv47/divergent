@@ -15,6 +15,8 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 	/** What the kit calls received, to check that no key ever reaches the UI. */
 	const kitCalls: { name: string; args: unknown[] }[] = [];
 	const relay = { address: null as string | null, token: false };
+	const hubState = { role: "hub", name: "Studio", tunnel: "running", error: null, paired: [{ id: "d1", name: "Old iPad", platform: "ios", pairedAt: 1, connected: true }] as { id: string; name: string; platform: string; pairedAt: number; connected: boolean }[] };
+	const pairing = { state: "none", polls: 0 };
 	return {
 		sent,
 		kitCalls,
@@ -131,6 +133,34 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 				},
 				"Agent.kitDiscard": () => {
 					kitCalls.push({ name: "kitDiscard", args: [] });
+				},
+				"Agent.devicesStatus": () => ({ ...hubState, paired: hubState.paired.map((d) => ({ ...d })) }),
+				"Agent.pairStart": async () => {
+					kitCalls.push({ name: "pairStart", args: [] });
+					pairing.state = "waiting";
+					return { link: "divergent://pair?relay=relay.example.com#c2VjcmV0", qr: "data:image/png;base64,iVBORw0KGgo=", expiresIn: 600 };
+				},
+				// The device arrives on the second poll.
+				"Agent.pairStatus": () => {
+					pairing.polls += 1;
+					if (pairing.state === "waiting" && pairing.polls >= 2) pairing.state = "confirm";
+					if (pairing.state === "confirm") return { state: "confirm", name: "Ana's iPhone", platform: "ios", code: "314159" };
+					if (pairing.state === "paired") return { state: "paired", name: "Ana's iPhone" };
+					return { state: pairing.state, expiresIn: 600 };
+				},
+				"Agent.pairAccept": async () => {
+					kitCalls.push({ name: "pairAccept", args: [] });
+					pairing.state = "paired";
+					hubState.paired.push({ id: "d2", name: "Ana's iPhone", platform: "ios", pairedAt: 1, connected: false });
+					return true;
+				},
+				"Agent.pairCancel": () => {
+					kitCalls.push({ name: "pairCancel", args: [] });
+				},
+				"Agent.devicesUnpair": async (id: string) => {
+					kitCalls.push({ name: "devicesUnpair", args: [id] });
+					hubState.paired = hubState.paired.filter((d) => d.id !== id);
+					return true;
 				},
 				"Agent.authenticate": async () => true,
 				"Agent.removeKey": async () => undefined,
@@ -571,5 +601,28 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 	expect(kit.jarvis).toEqual({ directions: "Call me Sam." });
 	expect(kit.routines).toEqual([{ bot: "Jarvis", name: "Morning brief", schedule: { kind: "cron", time: "07:30" }, time_zone: "Europe/London", instruction: "Brief me.", delivery: "assistant" }]);
 	expect(kit.home_area).toEqual({ name: "Home", latitude: 51.5, longitude: -0.12 });
+	a.close();
+});
+
+test("on the Mac, Settings → Devices lists paired devices, unpairs one, and pairs a new one after both codes match", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, mcp: [], ssh: [], shell: null }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => ({}), "mac");
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("Devices");
+	await app.waitFor("Ready to pair");
+	await app.waitFor("Old iPad");
+	await app.waitFor("iPhone or iPad · Connected now");
+	app.onDialog((dialog) => (dialog.title === 'Unpair "Old iPad"?' ? "Unpair" : null));
+	await app.press("id:unpair-d1");
+	await app.waitFor("Old iPad unpaired");
+	expect(a.kitCalls.find((c) => c.name === "devicesUnpair")?.args[0]).toBe("d1");
+	await app.press("id:pair-device");
+	await app.waitFor("Waiting for the device…");
+	await app.waitFor("id:pair-code");
+	await app.waitFor("314159");
+	await app.press("id:pair-commit");
+	await app.waitFor("Ana's iPhone is paired");
+	expect(a.kitCalls.some((c) => c.name === "pairAccept")).toBe(true);
+	await app.waitFor("Ana's iPhone");
 	a.close();
 });

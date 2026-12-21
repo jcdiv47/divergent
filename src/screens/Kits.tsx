@@ -1,10 +1,11 @@
-// Settings → Devices and setup kits (docs/architecture/devices.md "The relay", setup-kits.md): the relay's address and
-// token, Make Setup Kit…, the kits this device made, and Use a Setup Link with its preview. No key passes through here:
+// Settings → Devices and setup kits (docs/architecture/devices.md "The relay", "Pairing", setup-kits.md): the relay's
+// address and token, on the Mac its paired devices and Pair a Device, Make Setup Kit…, the kits this device made, and
+// Use a Setup Link with its preview. No key passes through here:
 // a key typed for a kit goes from the secure field into Rust, and a kit's keys reach the UI only as provider names.
 
 import { AlertDialog } from "nsh/base";
-import { Clipboard, effect, Image, resource, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
-import { appState, currentDevice, DEFAULT_BOT, type CreatedKit, type KitPlan, kitLink, kits, type MadeKit, requestFor } from "../agent";
+import { cleanup, Clipboard, effect, Image, resource, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
+import { appState, currentDevice, DEFAULT_BOT, type CreatedKit, devices, type DevicesStatus, type KitPlan, kitLink, kits, type MadeKit, type PairState, requestFor } from "../agent";
 import { Page } from "../components/Page";
 import { ago } from "../format";
 import { Badge, Button, Checkbox, Field, FormSheet, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, toast, toastError } from "../ui";
@@ -87,6 +88,9 @@ export function DevicesPage() {
 					</If>
 				</View>
 			</Group>
+			<If when={currentDevice()?.kind === "mac"}>
+				<HubDevices />
+			</If>
 			<Group title="Setup Kits" note="A setup kit prefills a new assistant: models, Jarvis, bots, skills and routines, and keys you type for it. Send it as a link; whoever opens it first can use it, once.">
 				<Row first title="Make Setup Kit…" icon="package" chevron onPress={() => making.set(true)} testID="kit-make" />
 				<Row title="Use a Setup Link" icon="link" chevron onPress={() => kitLink.set("")} testID="kit-use" />
@@ -103,6 +107,160 @@ export function DevicesPage() {
 			</Group>
 			<MakeKitSheet open={making()} onClose={() => { making.set(false); version.update((v) => v + 1); }} />
 		</Page>
+	);
+}
+
+// ---- the Mac hub's devices ------------------------------------------------------------------------------------
+
+const PLATFORMS: Record<string, string> = { ios: "iPhone or iPad", android: "Android" };
+
+/** On the Mac: whether it can connect devices, its paired devices with Unpair…, and Pair a Device…. */
+function HubDevices() {
+	const status = signal<DevicesStatus>({ role: "hub", tunnel: "off", paired: [] });
+	const pairing = signal(false);
+	const refresh = () => void devices.status().then((next) => status.set(next));
+	refresh();
+	const id = setInterval(refresh, 2000);
+	cleanup(() => clearInterval(id));
+	const unpair = async (device: { id: string; name: string }) => {
+		const { action } = await AlertDialog.show({
+			title: `Unpair "${device.name}"?`,
+			description: "It can't open this Mac's bots or answer its approvals any more. Pair it again to bring it back.",
+			actions: [
+				{ id: "cancel", label: "Cancel", role: "cancel" },
+				{ id: "unpair", label: "Unpair", role: "destructive" },
+			],
+		});
+		if (action !== "unpair") return;
+		try {
+			await devices.unpair(device.id);
+			refresh();
+			toast({ title: `${device.name} unpaired` });
+		} catch (e) {
+			toastError("The device wasn't unpaired", message(e));
+		}
+	};
+	const tunnelDetail = () => {
+		const s = status();
+		if (s.tunnel === "running") return "Your iPhone, iPad or Android device can open this Mac's bots from anywhere.";
+		if (s.tunnel === "starting") return "Connecting to your relay…";
+		if (s.tunnel === "error") return s.error ?? "The relay can't be reached.";
+		if (s.tunnel === "unavailable") return "This build of Divergent has no tunnel.";
+		return "Add your relay above to pair devices.";
+	};
+	return (
+		<Group title="Paired Devices" note="A paired device opens this Mac's bots through an encrypted tunnel and keeps nothing it shows. Its Allow is signed by a key only its Face ID, Touch ID or passcode unlocks.">
+			<Row first title={status().tunnel === "running" ? "Ready to pair" : status().tunnel === "error" ? "Can't connect devices" : "Not connecting devices"} detail={tunnelDetail()} icon={status().tunnel === "running" ? "circle-check" : status().tunnel === "error" ? "triangle-alert" : "circle-dot"} iconTone={status().tunnel === "error" ? "destructive" : status().tunnel === "running" ? "success" : "muted"} testID="hub-state" />
+			<Each of={status().paired} key={(d) => d.id}>
+				{(device) => (
+					<Row
+						title={device().name}
+						detail={`${PLATFORMS[device().platform] ?? device().platform} · ${device().connected ? "Connected now" : "Not connected"}`}
+						icon="smartphone"
+						action={<Button label="Unpair…" size="sm" variant="secondary" onPress={() => void unpair(device())} testID={`unpair-${device().id}`} />}
+					/>
+				)}
+			</Each>
+			<Row title="Pair a Device…" icon="plus" chevron onPress={() => status().tunnel === "running" && pairing.set(true)} testID="pair-device" />
+			<PairSheet open={pairing()} onClose={() => { pairing.set(false); refresh(); }} />
+		</Group>
+	);
+}
+
+/** Pair a Device: authenticates, shows the code until a device comes, then its six digits and Pair "<name>". */
+function PairSheet(props: { open: boolean; onClose: () => void }) {
+	const code = signal<{ link: string; qr: string } | null>(null);
+	const state = signal<PairState>({ state: "none" });
+	const busy = signal(false);
+	const error = signal<string | null>(null);
+	let poll: ReturnType<typeof setInterval> | undefined;
+	const stop = () => {
+		if (poll) clearInterval(poll);
+		poll = undefined;
+	};
+	cleanup(stop);
+	const close = () => {
+		stop();
+		if (state().state !== "paired") devices.pairCancel();
+		code.set(null);
+		state.set({ state: "none" });
+		error.set(null);
+		props.onClose();
+	};
+	effect(() => {
+		if (!props.open) return;
+		untracked(() => {
+			void (async () => {
+				try {
+					code.set(await devices.pairStart());
+					state.set({ state: "waiting", expiresIn: 600 });
+					poll = setInterval(async () => {
+						const next = await devices.pairStatus();
+						if (!poll) return;
+						state.set(next);
+						if (next.state === "paired") {
+							stop();
+							toast({ title: `${next.name} is paired` });
+							close();
+						} else if (next.state === "cancelled" || next.state === "expired" || next.state === "failed") stop();
+					}, 1000);
+				} catch (e) {
+					error.set(message(e));
+				}
+			})();
+		});
+	});
+	const accept = async () => {
+		busy.set(true);
+		try {
+			await devices.pairAccept();
+		} catch (e) {
+			error.set(message(e));
+		} finally {
+			busy.set(false);
+		}
+	};
+	const s = () => state();
+	const confirming = () => s().state === "confirm";
+	const finished = () => ["cancelled", "expired", "failed"].includes(s().state) || (error() !== null && code() === null);
+	return (
+		<FormSheet
+			open={props.open}
+			onClose={close}
+			title={confirming() ? "Pair This Device?" : "Pair a Device"}
+			description={
+				confirming()
+					? "Check that the other device shows the same six digits."
+					: "On your iPhone, iPad or Android device, choose Connect to a Mac and scan this code, or open the link. It works once, for ten minutes."
+			}
+			commitLabel={confirming() ? `Pair "${(s() as { name: string }).name}"` : finished() ? "Done" : "Cancel"}
+			commitOnly={!confirming()}
+			busy={busy()}
+			onCommit={() => (confirming() ? void accept() : close())}
+			testID="pair-sheet"
+			commitTestID="pair-commit"
+		>
+			<View class="items-center gap-4">
+				<If when={code() && s().state === "waiting"}>
+					<Image src={code()!.qr} accessibilityLabel="The pairing code as a QR code" class="size-56" />
+					<Button label="Copy Link" size="sm" onPress={() => void Clipboard.writeText(code()!.link).then(() => toast({ title: "Pairing link copied" }))} testID="pair-copy" />
+					<Text class="text-xs text-muted-foreground">Waiting for the device…</Text>
+				</If>
+				<If when={confirming()}>
+					<Text class="text-[15px] text-foreground">{`${(s() as { name: string }).name} · ${PLATFORMS[(s() as { platform: string }).platform] ?? ""}`}</Text>
+					<Text class="select-text font-mono text-3xl tracking-widest text-foreground" testID="pair-code">{(s() as { code: string }).code}</Text>
+				</If>
+				<If when={s().state === "expired"}>
+					<Text class="text-[13px] text-muted-foreground">The code expired. Start again to pair.</Text>
+				</If>
+				<If when={s().state === "cancelled"}>
+					<Text class="text-[13px] text-muted-foreground">Pairing was cancelled.</Text>
+				</If>
+				<If when={s().state === "failed" || error()}>
+					<Text class="text-[13px] text-destructive" testID="pair-error">{error() ?? (s() as { error?: string }).error ?? ""}</Text>
+				</If>
+			</View>
+		</FormSheet>
 	);
 }
 

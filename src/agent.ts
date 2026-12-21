@@ -464,6 +464,28 @@ export const kits = {
 	qr: (text: string) => Agent.kitQr(text) as string,
 };
 
+// ---- devices (devices.md) ---------------------------------------------------
+
+export type PairedDevice = { id: string; name: string; platform: string; pairedAt: number; connected: boolean };
+export type DevicesStatus = { role: "hub" | "device"; name?: string; tunnel: "off" | "starting" | "running" | "error" | "unavailable"; error?: string | null; paired: PairedDevice[] };
+export type PairState =
+	| { state: "none" | "cancelled" | "expired" }
+	| { state: "waiting"; expiresIn: number }
+	| { state: "confirm"; name: string; platform: string; code: string }
+	| { state: "paired"; name: string }
+	| { state: "failed"; error: string };
+
+/** A Mac hub's paired devices and Pair a Device. The pairing code is a secret: it is shown, never stored. */
+export const devices = {
+	status: async () => (await Agent.devicesStatus()) as DevicesStatus,
+	pairStart: async () => (await Agent.pairStart()) as { link: string; qr: string; expiresIn: number },
+	pairStatus: async () => (await Agent.pairStatus()) as PairState,
+	/** `false` when authentication was cancelled. */
+	pairAccept: async () => (await Agent.pairAccept()) as boolean,
+	pairCancel: () => Agent.pairCancel(),
+	unpair: async (id: string) => (await Agent.devicesUnpair(id)) as boolean,
+};
+
 /** Backups (Mac): `enable` authenticates and returns the recovery code once; `restore` authenticates and stages a
  * backup for the next launch. */
 export const backups = {
