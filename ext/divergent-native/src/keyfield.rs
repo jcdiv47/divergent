@@ -3,7 +3,9 @@
 //! UI only hears whether the field holds anything, that Return was pressed, and whether a save worked
 //! (docs/architecture/trust.md "Secrets").
 //!
-//! Props: `service` (the key's service), `origin` (for an MCP server's token, the address it is bound to), `placeholder`, `label` (for screen readers), `fontSize`, `returnKey`
+//! Props: `service` (the key's service), `purpose` (`kit`: the key is for the setup kit being made, held in Rust until
+//! the kit is sealed, never written to this device's Keychain; `relay`: the relay's token for Settings → Devices),
+//! `origin` (for an MCP server's token, the address it is bound to), `placeholder`, `label` (for screen readers), `fontSize`, `returnKey`
 //! (`done` or `go`, iOS). Events: `filled` `{ filled }`, `editing` `{ active }`, `submit`, `saved` `{ service }`,
 //! `failed` `{ message }`. Commands: `save` (authenticates unless it is the first key, then stores it), `clear`,
 //! `focus`.
@@ -16,9 +18,22 @@ pub use imp::make;
 
 /// Stores `value` as `service`'s key off the main thread, then reports the outcome with `emit`.
 #[cfg(any(target_os = "macos", target_os = "ios"))]
-fn save(service: String, origin: String, value: String, emit: impl Fn(&str, nsh_core::JsonValue) + Send + 'static) {
+fn save(service: String, origin: String, purpose: String, value: String, emit: impl Fn(&str, nsh_core::JsonValue) + Send + 'static) {
+    if purpose == "kit" {
+        let value = zeroize::Zeroizing::new(value);
+        match crate::kit::custody().draft_key(&service, &value) {
+            Ok(()) => emit("saved", serde_json::json!({ "service": service })),
+            Err(message) => emit("failed", serde_json::json!({ "message": message })),
+        }
+        return;
+    }
     crate::host::runtime().spawn(async move {
-        match crate::store_key(&service, &value, Some(origin.as_str()).filter(|o| !o.is_empty())).await {
+        let stored = if purpose == "relay" {
+            crate::store_relay_token(&value).await
+        } else {
+            crate::store_key(&service, &value, Some(origin.as_str()).filter(|o| !o.is_empty())).await
+        };
+        match stored {
             Ok(()) => emit("saved", serde_json::json!({ "service": service })),
             Err(message) => emit("failed", serde_json::json!({ "message": message })),
         }
@@ -108,6 +123,7 @@ mod imp {
         field: Retained<Field>,
         service: String,
         origin: String,
+        purpose: String,
         placeholder: String,
         size: Cell<f64>,
     }
@@ -165,7 +181,7 @@ mod imp {
                 let _: () = msg_send![&*cell, setUsesSingleLineMode: true];
             }
         }
-        let component = KeyField { field, service: String::new(), origin: String::new(), placeholder: String::new(), size: Cell::new(13.0) };
+        let component = KeyField { field, service: String::new(), origin: String::new(), purpose: String::new(), placeholder: String::new(), size: Cell::new(13.0) };
         component.set_font_size(13.0);
         Box::new(component)
     }
@@ -180,6 +196,7 @@ mod imp {
             match name {
                 "service" => self.service = value.and_then(|v| v.as_str()).unwrap_or_default().to_owned(),
                 "origin" => self.origin = value.and_then(|v| v.as_str()).unwrap_or_default().to_owned(),
+                "purpose" => self.purpose = value.and_then(|v| v.as_str()).unwrap_or_default().to_owned(),
                 "placeholder" => {
                     self.placeholder = value.and_then(|v| v.as_str()).unwrap_or_default().to_owned();
                     self.set_placeholder();
@@ -198,7 +215,7 @@ mod imp {
             match name {
                 "save" => {
                     let context = self.field.ivars().context.clone();
-                    super::save(self.service.clone(), self.origin.clone(), self.field.stringValue().to_string(), move |event, data| {
+                    super::save(self.service.clone(), self.origin.clone(), self.purpose.clone(), self.field.stringValue().to_string(), move |event, data| {
                         context.emit(event, data)
                     });
                 }
@@ -306,6 +323,7 @@ mod imp {
         delegate: Retained<Delegate>,
         service: String,
         origin: String,
+        purpose: String,
     }
 
     /// Makes a key field (the factory registered as [`super::NAME`]).
@@ -338,7 +356,7 @@ mod imp {
                 UIControlEvents::EditingChanged,
             );
         }
-        Box::new(KeyField { field, delegate, service: String::new(), origin: String::new() })
+        Box::new(KeyField { field, delegate, service: String::new(), origin: String::new(), purpose: String::new() })
     }
 
     impl NativeComponent for KeyField {
@@ -350,6 +368,7 @@ mod imp {
             match name {
                 "service" => self.service = value.and_then(|v| v.as_str()).unwrap_or_default().to_owned(),
                 "origin" => self.origin = value.and_then(|v| v.as_str()).unwrap_or_default().to_owned(),
+                "purpose" => self.purpose = value.and_then(|v| v.as_str()).unwrap_or_default().to_owned(),
                 "placeholder" => {
                     let text = value.and_then(|v| v.as_str()).map(NSString::from_str);
                     self.field.setPlaceholder(text.as_deref());
@@ -380,7 +399,7 @@ mod imp {
                 "save" => {
                     let value = self.field.text().map(|t| t.to_string()).unwrap_or_default();
                     let context = self.delegate.ivars().context.clone();
-                    super::save(self.service.clone(), self.origin.clone(), value, move |event, data| context.emit(event, data));
+                    super::save(self.service.clone(), self.origin.clone(), self.purpose.clone(), value, move |event, data| context.emit(event, data));
                 }
                 "clear" => {
                     self.field.setText(None);

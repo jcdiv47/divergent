@@ -48,7 +48,7 @@ flowchart TB
         UI <--> Glue
     end
 
-    H --- Providers["OpenAI · Anthropic · OpenRouter · DeepSeek<br/>Apple Foundation Models (the local tier)"]
+    H --- Providers["OpenAI · OpenRouter · DeepSeek<br/>Apple Foundation Models (the local tier)"]
     HB <-->|"encrypted tunnel: the client protocol (a Mac hub)"| Relay["Relay you run: tunnel rendezvous and fallback<br/>sealed push · sealed setup kits"]
     Relay <--> Paired["Paired iPhone, iPad or Android device<br/>opens the hub's bots"]
     HB --- Remote["HTTP MCP servers (Amap built in) · Brave or DeepSeek search · SSH hosts"]
@@ -198,6 +198,7 @@ Each decision links to where the design carries it.
 | 16 | **Files over app.** | Knowledge (Directions, Facts, notes, skills, assets) lives as plain files in a per-device vault folder, and datasets (`data/*.sqlite`) as SQLite files in the app's private storage; SQLite in `.divergent/` is only a derived index. Runtime state stays in the runtime store. Writes go through an outbox committed with the run, then a materializer writes the files; conflicts never overwrite. Edits made outside the app are adopted, except Directions, which need a review card with authentication. The vault replaces any read-only Markdown export ([Vault](architecture/vault.md)). |
 | 17 | **A relay you run connects devices, and holds only ciphertext.** | Tunnel rendezvous and fallback, sealed push to paired devices, and sealed setup kits until they are claimed. It never holds a key that opens them ([Devices](architecture/devices.md#the-relay)). |
 | 18 | **Setup kits travel as a sealed link, opened once.** | The secret rides in the link's fragment, a kit with a key also needs a PIN, the relay hands a kit out once, and applying one is an admin change with authentication ([Setup kits](architecture/setup-kits.md)). |
+| 19 | **The tunnel is tailcat, pinned per app version.** | Tailcat's wire format carries no stability promise, so each app version embeds one tailcat build, and a hub and its paired devices run the same app version anyway ([decision 9](#decisions)). The tunnel is user space inside `divergent-host`: no VPN profile and no system routes ([Devices](architecture/devices.md#the-tunnel)). |
 
 ## Dependencies
 
@@ -206,13 +207,15 @@ What the design builds on, and what each provides:
 | Dependency | Provides |
 | --- | --- |
 | **Pi Durable** | The durable agent harness: conversations, tasks, sleeps and signals, parked approvals (`beforeTool`), compaction, and usage (`pi.usage`), all in one SQLite store that survives a crash or restart |
-| **`pi-ai`** | Pi's model package: streaming model calls to OpenAI, Anthropic, OpenRouter and DeepSeek ([Providers and keys](architecture/runtime.md#providers-and-keys)) |
+| **`pi-ai`** | Pi's model package: streaming model calls to OpenAI, OpenRouter and DeepSeek ([Providers and keys](architecture/runtime.md#providers-and-keys)) |
+| **models.dev** | An open database of model prices and limits, which the daily sync reads to keep the [model catalog](architecture/runtime.md#the-model-catalog) current; the app never contacts it |
 | **`pi-mcp`** | Pi's MCP client for Streamable HTTP and stdio servers ([MCP servers](architecture/capabilities.md#mcp-servers)) |
 | **`pi-telemetry`** | Pi's telemetry package: IDs only, no content ([Runtime](architecture/runtime.md#the-app)) |
 | **`PiUI`** | Pi's typed generated-UI vocabulary, which artifact views extend ([Artifacts](architecture/artifacts.md#views-a-declarative-vocabulary)) |
 | **NSH** (Native Shell) | The UI runtime: TSX rendered with native views on each platform, its `nsh/base` elements, native modules, and `nsh package` for the apps ([Platforms](architecture/platforms.md)) |
 | **QuickJS** | The JavaScript engine `divergent-host` runs the agent core and each codemode script in ([Platforms](architecture/platforms.md#quickjs-on-every-device)) |
-| **A user-space tunnel library** | Encrypted point-to-point tunnels with NAT traversal and a relay fallback, inside `divergent-host`, for a hub and its paired devices; which one is Open question 11 ([Devices](architecture/devices.md#the-tunnel)) |
+| **tailcat** | Tailscale's WireGuard data plane without its control plane, linked into `divergent-host` through its C API: an encrypted point-to-point tunnel from a hub to each paired device, with NAT traversal and DERP relaying, in user space ([Devices](architecture/devices.md#the-tunnel)) |
+| **`derper`** | Tailscale's DERP relay server, which the household relay runs beside `divergent-relay` for tunnel rendezvous and fallback ([Devices](architecture/devices.md#the-relay)) |
 | **APNs, FCM** | Push to paired iPhones, iPads and Android devices, carrying only sealed notifications ([Devices](architecture/devices.md#notifications)) |
 | **OpenAI Realtime** | Streaming speech for Talk's opt-in **Use OpenAI Realtime** mode on the iPhone, through a short-lived session secret ([Runtime](architecture/runtime.md#models-and-tiers)) |
 
@@ -237,6 +240,7 @@ One line each; the link goes to the defining section.
 - **Artifact**: durable state with declarative views that the bot makes and you touch ([Artifacts](architecture/artifacts.md)).
 - **Place**: a screen beside the Thread (the Board, Tasks, Routines), opened from the Places sheet or the sidebar ([App](architecture/app.md#surfaces)).
 - **Tier**: a model slot (`fast`, `smart`, `cheap`, `local`, `classifier`, `voice`) mapped to a model in Settings ([Runtime](architecture/runtime.md#models-and-tiers)).
+- **Model catalog**: the curated file of the models Divergent offers, their prices and limits, and each tier's setups (a model with an optional thinking level and OpenRouter providers), the first being the tier's default; synced daily, changed by hand ([Runtime](architecture/runtime.md#the-model-catalog)).
 - **Role**: a conversation preset: tier, tools, instructions, step limit ([Orchestration](architecture/orchestration.md#roles)).
 - **Step limit**: the most model steps a run may take; reaching it ends the run with **Continue** ([Runtime](architecture/runtime.md#failure-policy)).
 - **Connector**: a source of tools with one namespace and a write policy, added only in Settings ([Capabilities](architecture/capabilities.md)).
@@ -297,6 +301,7 @@ One line each; the link goes to the defining section.
 8. Does a grant (**Always Allow This for …**) also pass that tool's calls in unattended runs, or only in attended ones?
 9. Do handoffs and room turns (`origin: bot`) count as unattended runs that the daily cap skips?
 10. A removed bot's Thread stays in the runtime store, where nothing reads it, because the store cannot delete a conversation. Should removal erase it, and how, given that Mac backups also hold it?
-11. Which tunnel library? Candidates are tailcat (Go, Tailscale's WireGuard data plane with its relay protocol, linked through its C API; experimental, with no wire-format stability promise) and iroh (Rust, QUIC with hole punching and relays, dialled by key). It must build for macOS, iOS and Android, run in user space inside `divergent-host`, and work with a relay we run.
-12. Who runs the default relay for people who don't run their own, and is setting one up part of first run?
-13. Should Android run its own agent soon, so a family member on Android can use a setup kit? Until then an Android device can only pair to a Mac hub.
+11. Who runs the default relay for people who don't run their own, and is setting one up part of first run?
+12. Should Android run its own agent soon, so a family member on Android can use a setup kit? Until then an Android device can only pair to a Mac hub.
+13. Should devices fetch a newer [model catalog](architecture/runtime.md#the-model-catalog) between releases? It would keep prices and new models current without an update, but it needs somewhere to serve the file, which goes against having no server to keep up. A file that changes what every device does must only be able to change data fields (never how a model is called), and a wrong price would move the daily cap.
+14. Who sends push for a relay you run? APNs and FCM accept a notification for the app only with credentials its publisher holds, which a household's relay doesn't have: the relay could forward the sealed bytes to a push gateway the publisher runs, or this could fold into Open question 11.

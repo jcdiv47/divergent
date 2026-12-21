@@ -89,6 +89,7 @@ Grouped:
 | `vault`, `vault-review` | **Settings → Vault** (location, size, unreadable files, unlinked assets, **Rebuild Index**, **Move Vault…** on the Mac), and the answer to a Directions review card (**Accept** after device authentication, or **Keep Current**) ([Vault](vault.md)) |
 | `voice-session` | Mints a short-lived OpenAI Realtime session secret for Talk on the iPhone; the stored key never leaves the Keychain |
 | `speak { text }` | Synthesizes an OpenAI TTS clip for Read aloud; without an OpenAI key or network the app uses the system voice |
+| `kit-preview { kit }`, `kit-apply` | What a [setup kit](setup-kits.md#applying-a-kit) would do on this device, row by row, from the kit with its keys replaced by provider names; and applying it in one commit. `kit-apply` comes only from the native side, after device authentication and its digest check: the UI can't send it |
 | `bot-request { botId, command }` | One of the above for another bot; an unknown `botId` is refused |
 
 **Agent → UI**
@@ -104,8 +105,8 @@ Input `source` values: `typed`, `voice`, `quick-ask`, `share`, `notification-rep
 
 Keys never travel in this protocol, in process or over the tunnel: you type them into a native secure field that
 writes them to the Keychain, and the host's Rust fetch substitutes them ([Trust](trust.md#secrets)).
-`connections` and the other Settings messages are refused from a paired device, which shows a hub's Settings read-only
-([Devices](devices.md#using-a-hubs-bots)).
+A paired device may send only the messages [Devices](devices.md#using-a-hubs-bots) lists; `connections` and every other
+Settings message are refused from it, and it shows a hub's Settings read-only.
 
 ### Live answers
 

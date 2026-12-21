@@ -4,38 +4,44 @@
 
 import { clampThinkingLevel, createModels, type MutableModels } from "@earendil-works/pi-ai/models";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
-import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { native } from "../host/native.ts";
+import { listedModels, ROUTE_MARK, setupModelId, type Setup, tierSetup, tierSetups } from "./catalog.ts";
+import { curated } from "./curated.ts";
 import type { ModelRef, Prefs, Tier } from "./state.ts";
 
-export const MODEL_PROVIDERS = ["openai", "anthropic", "openrouter", "deepseek"] as const;
-export type ModelProvider = (typeof MODEL_PROVIDERS)[number];
+import { MODEL_PROVIDERS, type ModelProvider } from "./providers.ts";
+
+export { MODEL_PROVIDERS, type ModelProvider };
 export const SERVICE_KEYS = ["brave", "amap"] as const;
 
 const keyEnvironment: Record<string, string> = {
-	ANTHROPIC_API_KEY: "anthropic",
 	DEEPSEEK_API_KEY: "deepseek",
 	OPENAI_API_KEY: "openai",
 	OPENROUTER_API_KEY: "openrouter",
 };
 
-export const placeholder = (service: string) => `pi-host-key:${service}`;
-
-/** Each provider's default model per tier, used while no choice is saved. */
-const DEFAULTS: Record<ModelProvider, Record<Tier, string>> = {
-	deepseek: { fast: "deepseek-flash", smart: "deepseek-v4-pro", cheap: "deepseek-flash", classifier: "deepseek-flash" },
-	openai: { fast: "gpt-6-luna", smart: "gpt-6.2-sol", cheap: "gpt-6-luna", classifier: "gpt-6-luna" },
-	anthropic: { fast: "claude-haiku-5-5", smart: "claude-sonnet-5-5", cheap: "claude-haiku-5-5", classifier: "claude-haiku-5-5" },
-	openrouter: {
-		fast: "deepseek/deepseek-v4.1-flash",
-		smart: "anthropic/claude-sonnet-5.5",
-		cheap: "deepseek/deepseek-v4.1-flash",
-		classifier: "deepseek/deepseek-v4.1-flash",
-	},
+/** One setup a tier offers for a keyed provider, for its model page. */
+export type AvailableModel = {
+	provider: string;
+	/** The model's id: what a saved choice names. */
+	id: string;
+	name: string;
+	vendor: string | null;
+	reasoning: boolean;
+	images: boolean;
+	contextWindow: number;
+	/** Dollars per million tokens. */
+	cost: { input: number; output: number };
+	/** The level it thinks at, after the provider's clamp. */
+	thinking: ModelThinkingLevel;
+	/** OpenRouter's upstream providers it is limited to, in order; empty for any. */
+	providers: string[];
 };
+
+export const placeholder = (service: string) => `pi-host-key:${service}`;
 
 /** Thinking follows the tier: `fast` thinks a little, `smart` more, the rest not at all. */
 export const TIER_THINKING: Record<Tier, ModelThinkingLevel> = { fast: "low", smart: "medium", cheap: "off", classifier: "off" };
@@ -54,48 +60,79 @@ export class ModelSetup {
 			},
 			identity: { attribution: { name: "Divergent", url: "https://divergent.dev" } },
 		});
-		this.models.setProvider(anthropicProvider());
-		this.models.setProvider(deepseekProvider());
-		this.models.setProvider(openaiProvider());
-		this.models.setProvider(openrouterProvider());
+		this.models.setProvider(curated(deepseekProvider()));
+		this.models.setProvider(curated(openaiProvider()));
+		this.models.setProvider(curated(openrouterProvider()));
 	}
 
 	keyed(): ModelProvider[] {
 		return MODEL_PROVIDERS.filter((provider) => native.hasSecret(provider));
 	}
 
-	/** The model a tier runs on: a saved choice whose provider has a key, else the default of a keyed provider. */
-	resolve(prefs: Prefs, tier: Tier): ModelRef | undefined {
+	/** The provider a tier's default comes from: the welcome screen's choice while it has a key, then the other keyed
+	 * providers in order, the first that offers the tier anything. */
+	private defaultSetup(prefs: Prefs, tier: Tier): { provider: ModelProvider; setup: Setup } | undefined {
 		const keyed = this.keyed();
-		const saved = prefs.tiers[tier];
-		if (saved !== undefined && keyed.includes(saved.provider as ModelProvider)) return saved;
 		const preferred = prefs.primaryProvider as ModelProvider | undefined;
-		const provider = preferred !== undefined && keyed.includes(preferred) ? preferred : keyed[0];
-		if (provider === undefined) return undefined;
-		return { provider, modelId: DEFAULTS[provider][tier] };
+		const order = preferred !== undefined && keyed.includes(preferred) ? [preferred, ...keyed.filter((p) => p !== preferred)] : keyed;
+		for (const provider of order) {
+			const setup = tierSetups(tier, provider)[0];
+			if (setup !== undefined) return { provider, setup };
+		}
+		return undefined;
 	}
 
+	/** A tier's choice as Settings shows it: the saved one while its provider has a key, else the default. The model id
+	 * is the setup's model, never a routed setup's own id. */
+	choice(prefs: Prefs, tier: Tier): (ModelRef & { saved: boolean }) | undefined {
+		const saved = prefs.tiers[tier];
+		if (saved !== undefined && this.keyed().includes(saved.provider as ModelProvider)) return { ...saved, saved: true };
+		const d = this.defaultSetup(prefs, tier);
+		return d === undefined ? undefined : { provider: d.provider, modelId: d.setup.model, saved: false };
+	}
+
+	/** The model a tier runs on, as the harness calls it: a routed setup under its own id. */
+	resolve(prefs: Prefs, tier: Tier): ModelRef | undefined {
+		const c = this.choice(prefs, tier);
+		if (c === undefined) return undefined;
+		const setup = tierSetup(tier, c.provider, c.modelId);
+		return { provider: c.provider, modelId: setup === undefined ? c.modelId : setupModelId(tier, setup) };
+	}
+
+	/** The level a tier's model thinks at: its setup's, else the tier's, clamped to what the model offers. */
 	thinking(model: ModelRef, tier: Tier): ModelThinkingLevel {
+		const at = model.modelId.lastIndexOf(ROUTE_MARK);
+		const id = at > 0 && model.modelId.slice(at + 1) === tier ? model.modelId.slice(0, at) : model.modelId;
+		const level = tierSetup(tier, model.provider, id)?.thinking ?? TIER_THINKING[tier];
 		const resolved = this.models.getModel(model.provider, model.modelId);
-		const level = TIER_THINKING[tier];
 		return resolved === undefined ? level : clampThinkingLevel(resolved, level);
 	}
 
-	/** Chat models of keyed providers, for Profile and Models. */
-	available(): { provider: string; id: string; name: string; reasoning: boolean; images: boolean; cost: number }[] {
-		return this.keyed().flatMap((provider) =>
-			this.models
-				.getModels(provider)
-				.filter((model) => provider !== "openrouter" || /^(openai|anthropic|deepseek|google)\//.test(model.id))
-				.map((model) => ({
-					provider,
-					id: model.id,
-					name: model.name,
-					reasoning: model.reasoning,
-					images: model.input.includes("image"),
-					cost: model.cost.output,
-				})),
-		);
+	/** What each tier offers the keyed providers, in catalog order, for its model page. */
+	available(): Record<Tier, AvailableModel[]> {
+		const offers = (tier: Tier): AvailableModel[] =>
+			this.keyed().flatMap((provider) =>
+				tierSetups(tier, provider).flatMap((setup) => {
+					const ref = { provider, modelId: setupModelId(tier, setup) };
+					const model = this.models.getModel(provider, ref.modelId);
+					if (model === undefined) return [];
+					return [
+						{
+							provider,
+							id: setup.model,
+							name: model.name,
+							vendor: listedModels(provider).find((m) => m.id === setup.model)?.vendor ?? null,
+							reasoning: model.reasoning,
+							images: model.input.includes("image"),
+							contextWindow: model.contextWindow,
+							cost: { input: model.cost.input, output: model.cost.output },
+							thinking: model.reasoning ? this.thinking(ref, tier) : "off",
+							providers: setup.providers ?? [],
+						},
+					];
+				}),
+			);
+		return { fast: offers("fast"), smart: offers("smart"), cheap: offers("cheap"), classifier: offers("classifier") };
 	}
 
 	modelName(ref: ModelRef | undefined): string {

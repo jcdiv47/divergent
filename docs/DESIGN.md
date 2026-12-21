@@ -174,13 +174,24 @@ the `page` view when there is one, else the card.
   categories in clusters by group, separated by space rather than titles, each with its colored tile (`IconTile`); the
   selection takes `sidebar-selected`. The detail shows the selected category under a toolbar of back and forward (a
   capsule) and its title, on `background`, in `muted` cards and groups, as System Settings.
+- **Model tiers** (in Profile and Models): one row per chat tier (Fast, Smart, Cheap, Classifier) with what it does
+  and its model, which pushes the tier's page (on the Mac it takes the category's place in the Settings window, with
+  Back). The page opens with **Default**, the model the tier uses with no choice saved, then the keyed providers in a
+  segmented control (only with more than one key), a search field, and the setups the
+  [catalog](architecture/runtime.md#the-model-catalog) offers the tier from the chosen provider, in its order. Each row
+  shows the model's name, then its maker on OpenRouter, context, price in and out per million tokens, its thinking
+  level (unless off) and the OpenRouter providers it is limited to ("via …"). The chosen row has iOS Settings' check
+  mark and is selected for screen readers. A choice saves at once, as in iOS Settings' list pickers, and the page stays
+  open. Search matches every word against name, id, maker and providers, within the shown provider only; changing the
+  provider clears it. With no match, **No matching models**. A saved model the tier no longer offers heads its
+  provider's list, checked, saying so. Without a model key, the page says to add one in Running and Keys.
 - **Appearance** (every device): Automatic, Light or Dark in a compact segmented control, as in System Settings; kept
   on the device and applied before the windows open.
 - **Running and Keys (every device)**: a status card (the assistant's initial, "Jarvis runs on this Mac", "on this
   iPhone" or "on this iPad" and its state: Running, Starting…, Needs a model key); on the Mac, **On This Mac** with
   **Keep Running** and **Open at Login** switches (Open at Login is dimmed while Keep Running is on, which already starts
   the app at login; turning Keep Running on first confirms that the app restarts); then **Model Keys** (OpenAI,
-  Anthropic, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP server): each
+  OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP server): each
   key's state and what it unlocks, Add… or Remove…; Add… opens a native secure field under the row, which writes the
   key to the Keychain after device authentication. Where keys stay is the groups' note. On the Mac, **Mac Status and
   Activity** follows with Open…. The pages a category opens stay in the Mac's Settings window: it has its own navigation stack, separate from the main window's, and back and
@@ -189,7 +200,7 @@ the `page` view when there is one, else the card.
   when another app holds the keystroke, the row says so and the menu bar still opens Quick Ask), then **Shortcuts in
   Divergent**, the app's own keystrokes (⌘1–⌘5, ⌘F, ⌃1–⌃9, ⌘,) for reference.
 - **The welcome screen (every device)**: before the device has a model key, the Thread shows **Set Up Jarvis**: the
-  mark, one line saying it runs on this device, the model provider (OpenAI, Anthropic, OpenRouter or DeepSeek, in a
+  mark, one line saying it runs on this device, the model provider (OpenAI, OpenRouter or DeepSeek, in a
   segmented control), the key field, where the key stays, on the Mac the vault folder (**Documents → Divergent Vault**
   with Choose…, [Vault](architecture/vault.md#where-the-vault-lives)), then **Start Jarvis** (primary) and **Open
   Settings** (ghost). Below them, two plain links: **Use a Setup Link** (scan or paste, then the kit's preview,
@@ -465,6 +476,15 @@ Keep the home area beside the weather provider in **Settings → Profile and Mod
 | Interaction | Motion | Reduce Motion |
 | --- | --- | --- |
 | Set, cancel, remove or undo | Show fields or the pending removal in place | Same |
+
+### Model tiers
+
+| Interaction | Motion | Reduce Motion |
+| --- | --- | --- |
+| Open a tier's page or go back | phones: the system's push and pop; Mac: the page swaps in place | the system's / same |
+| Choose a provider | the segment's fill springs over (`spring.snappy`); the list swaps at once | the fill jumps |
+| Type a search | the list narrows at once; **No matching models** rises in (`base`, 8pt) | appears |
+| Choose a model or Default | the check mark moves at once; a selection haptic on phones | same, with the haptic |
 
 ### Saved facts
 

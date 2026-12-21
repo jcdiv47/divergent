@@ -11,14 +11,13 @@
 const KEYCHAIN_SERVICE: &str = "dev.divergent.app.keys";
 
 /// Services a key can be saved for.
-pub const SERVICES: &[&str] = &["openai", "anthropic", "openrouter", "deepseek", "brave", "amap"];
+pub const SERVICES: &[&str] = &["openai", "openrouter", "deepseek", "brave", "amap"];
 
 /// The hosts a service's key may be sent to. A keyed request to any other
 /// host is refused before it leaves the device.
 pub fn allowed_hosts(service: &str) -> &'static [&'static str] {
     match service {
         "openai" => &["api.openai.com"],
-        "anthropic" => &["api.anthropic.com"],
         "openrouter" => &["openrouter.ai"],
         "deepseek" => &["api.deepseek.com"],
         "brave" => &["api.search.brave.com"],

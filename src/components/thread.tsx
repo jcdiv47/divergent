@@ -286,7 +286,8 @@ export function ApprovalBody(props: { approval: Approval }) {
 		busy.set(allow ? (always ? "always" : "allow") : "deny");
 		try {
 			if (allow) {
-				const sent = await confirmed("approval", { id: props.approval.id, allow: true, always }, props.approval.admin ? `Confirm: ${props.approval.title}` : `Allow: ${props.approval.title}`);
+				// The key names the exact call; a hub checks it against the signature a paired device sends.
+				const sent = await confirmed("approval", { id: props.approval.id, key: props.approval.key, allow: true, always }, props.approval.admin ? `Confirm: ${props.approval.title}` : `Allow: ${props.approval.title}`);
 				if (!sent) busy.set(null);
 			} else await request("approval", { id: props.approval.id, allow: false });
 		} catch (error) {
@@ -450,6 +451,17 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }> }) {
 							<CardFrame>
 								<CardHeader icon="triangle-alert" title="A file changed while saving" tone="warning" />
 								<Text class="text-[13px] text-muted-foreground">{`Nothing was overwritten. Compare ${c.path} with ${c.copy} and keep what you want.`}</Text>
+							</CardFrame>
+						);
+					case "kit-applied":
+						return (
+							<CardFrame testID="kit-applied-card">
+								<CardHeader icon="package" title={`Set up with ${c.name}`} />
+								<Each of={c.set}>{(line) => <Text class="text-[13px] text-foreground">{line()}</Text>}</Each>
+								<If when={c.waiting.length > 0}>
+									<Text class="pt-1 text-xs font-medium text-muted-foreground">Waiting on you</Text>
+									<Each of={c.waiting}>{(line) => <Text class="text-[13px] text-muted-foreground">{line()}</Text>}</Each>
+								</If>
 							</CardFrame>
 						);
 					case "handoff":

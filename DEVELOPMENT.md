@@ -7,8 +7,10 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | Path | What it is |
 | --- | --- |
 | `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is the styled component layer, `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the agent |
+| `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target; and Tailscale's `derper`, for tests |
 | `ext/divergent-native/` | The native module (Rust): `divergent-host` runs the agent core on its own QuickJS VM and thread (`src/host/`: fetch with key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes), the secure key field (a native `NSSecureTextField` / secure `UITextField` that writes what is typed straight to the Keychain, so keys never reach JavaScript), device authentication |
-| `core/` | The agent core (TypeScript on Pi Durable), bundled into `ext/divergent-native/assets/agent.js` |
+| `core/` | The agent core (TypeScript on Pi Durable), bundled into `ext/divergent-native/assets/agent.js`; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
+| `relay/divergent-relay/` | The relay a household runs (Rust): the setup-kit mailbox and, beside Tailscale's `derper`, admission of tunnel keys; push comes with Open question 14 |
 | `theme.json` | The design tokens of [docs/DESIGN.md](docs/DESIGN.md) |
 
 ## Build and run
@@ -21,6 +23,22 @@ nsh run                                           # the Mac app
 nsh run --target ios                              # the iOS Simulator
 nsh package --target macos                        # Divergent.app
 ```
+
+The agent core's own checks, from `core/`:
+
+```sh
+bun run check                 # type check the core, its scripts and tests
+bun test                      # the core's tests (core/test/*_test.ts, so nsh test leaves them to Bun)
+bun run check:catalog         # the model catalog's rules; CATALOG_BASE=origin/main also checks "updated" moved forward
+bun run sync:models           # refresh prices and limits from models.dev; --report and --new write the report files
+```
+
+The **Catalog** workflow runs the check, the type check and the tests on every pull request that touches the catalog or its code. The **Models sync** workflow runs the sync every day at 00:00 UTC (or by hand). It opens or updates one pull request on the `models-sync` branch, and keeps one issue open listing recent upstream models the catalog lacks. Adding a model, renaming one or changing what a tier offers (a setup's model, thinking level or OpenRouter providers) is a hand edit to `core/catalog.json`: move `updated` forward, run the check, and rebuild the agent core. A model `pi-ai` doesn't know yet takes a `base`, a model it knows that it is called like.
+
+The native module links tailcat, built with Go: install the Go toolchain (`go` fetches the version `tailcat/go.mod`
+names). Without Go, build with `cargo build --no-default-features`, which leaves the tunnel out, or point
+`DIVERGENT_TAILCAT_ARCHIVE` at a folder holding a prebuilt `libtailcat.a` for the target. The tunnel's tests start
+`derper -dev` on loopback ports 3340 and 3478.
 
 Run the agent without the UI on the Rust host (keys come from the environment into that process only):
 
@@ -43,6 +61,31 @@ Messages go in order; `sleep:<seconds>` waits between them. The example also tak
 | `EXAMPLE_BACKUP_FOLDER`, `EXAMPLE_BACKUP_CODE_FILE` | Turns backups on in that folder, writes the recovery code to that file and backs up at once |
 | `EXAMPLE_RESTORE` | `<file>|<recovery code>|<vault folder>`: restores that backup, applied on the next run |
 
+The relay is its own crate. It serves plain HTTP; put it behind a server that terminates TLS for its host name:
+
+```sh
+cd relay/divergent-relay && cargo test && cargo run -- --listen 127.0.0.1:8470 --data ./data
+cargo run -- --data ./data token                  # the relay token for Settings → Devices
+```
+
+To connect devices, run Tailscale's DERP server beside it with its own TLS and port, and tell the relay where it is.
+`derper` asks the relay about every key that connects; only callers on the same machine get an answer:
+
+```sh
+cd ext/divergent-native/tailcat && go build -o derper tailscale.com/cmd/derper && cd -   # the pinned derper
+./derper --hostname=relay.example.com -a :8443 \
+  --verify-client-url=http://127.0.0.1:8470/derp/admit --verify-client-url-fail-open=false
+cargo run -- --listen 127.0.0.1:8470 --data ./data --derp-host relay.example.com --derp-port 8443
+```
+
+To connect devices without running `derper`, borrow one of Tailscale's public DERP regions and run the relay on the
+hub Mac, where the app reaches `localhost:8470` over plain HTTP (it can't make setup links then):
+
+```sh
+curl -s https://login.tailscale.com/derpmap/default | jq '.Regions["20"]' > derp-region.json   # 20 is Hong Kong
+cargo run --release -- --listen 127.0.0.1:8470 --data ./data --derp-region derp-region.json
+```
+
 The local shell's helper is its own crate. Build it and run it in the dedicated account:
 
 ```sh
@@ -60,6 +103,7 @@ Debug builds only; packaged builds ignore them.
 | `DIVERGENT_DEV_KEYFILE=1` | Keys go to a file in the app's data folder instead of the Keychain, so a rebuilt, ad hoc signed host doesn't prompt |
 | `DIVERGENT_DEV_VAULT=<folder>` | The vault folder, for a host that can't be granted access to Documents |
 | `DIVERGENT_DEV_SSH_CONFIG=<file>` | SSH uses this configuration file (`ssh -F`) instead of the login's, so a test host's keys and known hosts stay apart |
+| `DIVERGENT_DEV_RELAY_HTTP=1` | The relay is reached over plain HTTP, for a `divergent-relay` on this machine without TLS |
 | `DIVERGENT_DEV_SHELL_SAME_USER=1` | The local shell accepts the app's own account, and its helper runs in it (set it for both); for testing without a second account |
 
 The iOS Simulator always keeps keys in that file: its ad hoc builds have no Keychain entitlement.

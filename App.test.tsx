@@ -12,8 +12,19 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 	const backup: Record<string, unknown> = { enabled: false, folder: null, lastAt: null, lastFile: null, lastError: null, running: false, restoreStaged: false };
 	const loginState = { available: true, keepRunning: false, managed: true };
 	let closed = false;
+	/** What the kit calls received, to check that no key ever reaches the UI. */
+	const kitCalls: { name: string; args: unknown[] }[] = [];
+	const relay = { address: null as string | null, token: false };
+	const hubState = { role: "hub", name: "Studio", tunnel: "running", error: null, paired: [{ id: "d1", name: "Old iPad", platform: "ios", pairedAt: 1, connected: true }] as { id: string; name: string; platform: string; pairedAt: number; connected: boolean }[] };
+	const pairing = { state: "none", polls: 0 };
+	const link = { paired: false, joining: "none", polls: 0, reachable: true };
 	return {
 		sent,
+		kitCalls,
+		/** Delivers a message as if the native side sent it. */
+		push(message: unknown) {
+			queue.push(JSON.stringify(message));
+		},
 		/** Lets the test end: the channel stops waiting for replies. */
 		close() {
 			closed = true;
@@ -96,6 +107,90 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 					loginState.keepRunning = false;
 				},
 				"Agent.bringToFront": () => undefined,
+				"Agent.relayStatus": () => ({ ...relay }),
+				"Agent.relaySetAddress": async (address: string) => {
+					kitCalls.push({ name: "relaySetAddress", args: [address] });
+					relay.address = address || null;
+					return { ...relay };
+				},
+				"Agent.kitDraftedKeys": () => [],
+				"Agent.kitForgetDraft": () => undefined,
+				"Agent.kitsMade": async () => [],
+				"Agent.kitQr": () => "data:image/png;base64,iVBORw0KGgo=",
+				"Agent.kitCreate": async (kit: string, days: number) => {
+					kitCalls.push({ name: "kitCreate", args: [kit, days] });
+					return { id: "AAAAAAAAAAAAAAAAAAAAAA", link: "https://relay.example.com/k/AAAAAAAAAAAAAAAAAAAAAA#c2VjcmV0", appLink: "divergent://kit?relay=relay.example.com&id=AAAAAAAAAAAAAAAAAAAAAA#c2VjcmV0", pin: "042917", expiresAt: 1_900_000_000, name: "Family setup" };
+				},
+				"Agent.kitClaim": async (link: string) => {
+					kitCalls.push({ name: "kitClaim", args: [link] });
+					return { needsPin: true };
+				},
+				// The native side returns the kit with its key replaced by the provider's name.
+				"Agent.kitOpen": async (pin: string) => {
+					kitCalls.push({ name: "kitOpen", args: [pin] });
+					if (pin !== "042917") throw new Error("This setup link and PIN don't open the kit. Check the PIN, or ask for a new link.");
+					return { kit: { format: "divergent.setup-kit", version: 1, name: "Family setup", models: { provider: "openrouter" }, keys: { openrouter: "openrouter" } }, digest: "d1g3st", keys: ["openrouter"] };
+				},
+				"Agent.kitApply": async (digest: string, id: string) => {
+					kitCalls.push({ name: "kitApply", args: [digest, id] });
+					queue.push(JSON.stringify({ type: "reply", requestId: id, ok: true, result: { set: ["Models", "Keys: OpenRouter"], waiting: [] } }));
+					return { written: ["openrouter"], skipped: [] };
+				},
+				"Agent.kitDiscard": () => {
+					kitCalls.push({ name: "kitDiscard", args: [] });
+				},
+				"Agent.devicesStatus": () => ({ ...hubState, paired: hubState.paired.map((d) => ({ ...d })) }),
+				"Agent.pairStart": async () => {
+					kitCalls.push({ name: "pairStart", args: [] });
+					pairing.state = "waiting";
+					return { link: "divergent://pair?relay=relay.example.com#c2VjcmV0", qr: "data:image/png;base64,iVBORw0KGgo=", expiresIn: 600 };
+				},
+				// The device arrives on the second poll.
+				"Agent.pairStatus": () => {
+					pairing.polls += 1;
+					if (pairing.state === "waiting" && pairing.polls >= 2) pairing.state = "confirm";
+					if (pairing.state === "confirm") return { state: "confirm", name: "Ana's iPhone", platform: "ios", code: "314159" };
+					if (pairing.state === "paired") return { state: "paired", name: "Ana's iPhone" };
+					return { state: pairing.state, expiresIn: 600 };
+				},
+				"Agent.pairAccept": async () => {
+					kitCalls.push({ name: "pairAccept", args: [] });
+					pairing.state = "paired";
+					hubState.paired.push({ id: "d2", name: "Ana's iPhone", platform: "ios", pairedAt: 1, connected: false });
+					return true;
+				},
+				"Agent.pairCancel": () => {
+					kitCalls.push({ name: "pairCancel", args: [] });
+				},
+				"Agent.devicesUnpair": async (id: string) => {
+					kitCalls.push({ name: "devicesUnpair", args: [id] });
+					hubState.paired = hubState.paired.filter((d) => d.id !== id);
+					return true;
+				},
+				"Agent.hubLinkStatus": () => {
+					link.polls += 1;
+					if (link.joining === "dialing" && link.polls >= 2) link.joining = "confirm";
+					else if (link.joining === "confirm" && link.polls >= 4) {
+						link.joining = "paired";
+						link.paired = true;
+					}
+					const joining = link.joining === "none" ? null : link.joining === "confirm" ? { state: "confirm", code: "271828" } : link.joining === "paired" ? { state: "paired", hubName: "Studio" } : { state: link.joining };
+					return link.paired ? { paired: true, hubName: "Studio", hubId: "h1", reach: "connected", joining } : { paired: false, joining };
+				},
+				"Agent.connectStart": (code: string) => {
+					kitCalls.push({ name: "connectStart", args: [code] });
+					link.joining = "dialing";
+					link.polls = 0;
+				},
+				"Agent.connectDone": () => {
+					link.joining = "none";
+				},
+				"Agent.hubConnect": () => undefined,
+				"Agent.hubUnpair": async () => {
+					kitCalls.push({ name: "hubUnpair", args: [] });
+					link.paired = false;
+					return { told: link.reachable };
+				},
 				"Agent.authenticate": async () => true,
 				"Agent.removeKey": async () => undefined,
 			},
@@ -111,7 +206,7 @@ const state = {
 	handoffs: {},
 	keyed: ["deepseek"],
 	tiers: { fast: null, smart: null, cheap: null, classifier: null },
-	models: [],
+	models: { fast: [], smart: [], cheap: [], classifier: [] },
 	primaryProvider: "deepseek",
 	homeArea: null,
 	inactivityDays: 7,
@@ -391,5 +486,297 @@ test("Mac Running and Keys turns on Keep Running, which replaces Open at Login; 
 	await app.press("id:quick-ask-send");
 	await app.waitUntil(() => a.sent.some((m) => m.includes('"type":"submit"') && m.includes('"source":"quick-ask"') && m.includes("What's on today?")));
 	await app.waitUntil(() => !app.windowIds().includes("quick-ask"));
+	a.close();
+});
+
+const flash1214 = { provider: "openrouter", id: "deepseek/deepseek-v4.1-flash-1214", name: "DeepSeek V4.1 Flash 1214", vendor: "DeepSeek", reasoning: true, images: true, contextWindow: 1048576, cost: { input: 0.034, output: 0.6 } };
+const modelState = {
+	...state,
+	keyed: ["openrouter", "deepseek"],
+	tiers: {
+		fast: { provider: "openrouter", modelId: "qwen/qwen4-35b-a3b", name: "Qwen4 35B A3B", saved: false, defaultName: "Qwen4 35B A3B" },
+		smart: { provider: "openrouter", modelId: "deepseek/deepseek-v4.1-flash-1214", name: "DeepSeek V4.1 Flash 1214", saved: true, defaultName: "DeepSeek Flash Latest" },
+		cheap: null,
+		classifier: null,
+	},
+	models: {
+		fast: [
+			{ provider: "openrouter", id: "qwen/qwen4-35b-a3b", name: "Qwen4 35B A3B", vendor: "Qwen", reasoning: true, images: true, contextWindow: 1048576, cost: { input: 0.02, output: 0.15 }, thinking: "low", providers: [] },
+			{ ...flash1214, thinking: "low", providers: ["fireworks/spot", "primeintellect"] },
+		],
+		smart: [
+			{ provider: "openrouter", id: "~deepseek/deepseek-flash-latest", name: "DeepSeek Flash Latest", vendor: "DeepSeek", reasoning: true, images: true, contextWindow: 1048576, cost: { input: 0.034, output: 0.6 }, thinking: "high", providers: [] },
+			{ ...flash1214, thinking: "high", providers: ["deepinfra/fp8"] },
+			{ provider: "deepseek", id: "deepseek-flash", name: "DeepSeek V4.1 Flash", vendor: null, reasoning: true, images: true, contextWindow: 1048576, cost: { input: 0.15, output: 0.6 }, thinking: "high", providers: [] },
+		],
+		cheap: [],
+		classifier: [],
+	},
+};
+
+test("a tier's model page lists what the tier offers from one provider at a time, searches within it, and saves a choice at once", async () => {
+	const a = agent({ deepseek: true, openrouter: true }, [{ type: "ready" }, modelState, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "preferences" ? null : undefined));
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("Profile and Models");
+	await app.waitFor("DeepSeek V4.1 Flash 1214");
+	await app.press("id:tier-smart");
+	await app.waitFor("Smart Model");
+	// The saved setup's provider opens first, checked, with its thinking and providers; Default is not checked.
+	await app.waitFor("DeepSeek · 1M context · $0.034 in · $0.6 out per 1M · thinks high · via deepinfra/fp8");
+	expect(app.accessibility("id:model-deepseek/deepseek-v4.1-flash-1214")?.selected).toBe(true);
+	expect(app.accessibility("id:tier-default")?.selected).toBe(false);
+	// Only this tier's setups: Fast's Qwen is not offered here.
+	await app.waitFor("id:model-qwen/qwen4-35b-a3b", { state: "gone" });
+	// Search narrows within the provider.
+	await app.type("id:model-search", "latest");
+	await app.waitFor("id:model-deepseek/deepseek-v4.1-flash-1214", { state: "gone" });
+	await app.press("id:model-~deepseek/deepseek-flash-latest");
+	const chosen = a.sent.find((m) => m.includes('"type":"preferences"') && m.includes("~deepseek/deepseek-flash-latest"));
+	expect(chosen !== undefined && chosen.includes('"smart":{"provider":"openrouter"')).toBe(true);
+	await app.type("id:model-search", "nothing like this");
+	await app.waitFor("No matching models");
+	// Another provider shows only its own setups; the search starts over.
+	await app.press("DeepSeek");
+	await app.waitFor("id:model-deepseek-flash");
+	await app.waitFor("id:model-deepseek/deepseek-v4.1-flash-1214", { state: "gone" });
+	await app.press("id:tier-default");
+	expect(a.sent.some((m) => m.includes('"type":"preferences"') && m.includes('"smart":null'))).toBe(true);
+	a.close();
+});
+
+const kitPlan = {
+	name: "Family setup",
+	fresh: true,
+	sections: [
+		{ id: "models", title: "Models", rows: [{ label: "Provider", detail: "OpenRouter", state: "set" }] },
+		{ id: "keys", title: "Keys", rows: [{ label: "OpenRouter", detail: "Key included", state: "included" }] },
+		{ id: "routines", title: "Routines", rows: [{ label: "Morning brief", detail: "Jarvis · At 07:30 daily", text: "Brief me.", state: "paused" }] },
+	],
+	waiting: ["Resume the routines you want in Routines"],
+};
+
+test("a setup link from the welcome screen asks for its PIN, previews the kit and applies it; no key reaches the UI", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }], (m) => (m.type === "kit-preview" ? kitPlan : undefined));
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("id:welcome-setup-link");
+	await app.type("id:setup-link-field", "https://relay.example.com/k/AAAAAAAAAAAAAAAAAAAAAA#c2VjcmV0");
+	await app.press("id:setup-link-commit");
+	await app.waitFor("This kit holds a key, so it needs the six-digit PIN that came with the link.");
+	await app.type("id:setup-link-pin", "111111");
+	await app.press("id:setup-link-commit");
+	await app.waitFor("text:This setup link and PIN don't open the kit. Check the PIN, or ask for a new link.");
+	await app.type("id:setup-link-pin", "042917");
+	await app.press("id:setup-link-commit");
+	await app.waitFor("Morning brief");
+	await app.waitFor("Included");
+	await app.waitFor("Paused");
+	// The agent was asked for the plan with the redacted kit only.
+	const preview = a.sent.find((m) => m.includes('"type":"kit-preview"'))!;
+	expect(preview.includes('"keys":{"openrouter":"openrouter"}')).toBe(true);
+	await app.press("id:setup-link-commit");
+	await app.waitFor("Divergent is set up");
+	expect(a.kitCalls.find((c) => c.name === "kitApply")?.args[0]).toBe("d1g3st");
+	// Nothing the UI sent or received through the kit calls carries a key; the UI never sends kit-apply itself.
+	expect(a.sent.some((m) => m.includes("kit-apply"))).toBe(false);
+	expect(JSON.stringify(a.kitCalls).includes("sk-")).toBe(false);
+	a.close();
+});
+
+test("a divergent://kit link opens its sheet and claims the kit at once", async () => {
+	const url = "divergent://kit?relay=relay.example.com&id=AAAAAAAAAAAAAAAAAAAAAA#c2VjcmV0";
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined);
+	const app = await open("./App.tsx", { modules: a.modules, urlScheme: url });
+	await app.waitFor("This kit holds a key, so it needs the six-digit PIN that came with the link.");
+	expect(a.kitCalls.find((c) => c.name === "kitClaim")?.args[0]).toBe(url);
+	// Closing without applying drops the claimed kit.
+	await app.press("Cancel");
+	await app.waitUntil(() => a.kitCalls.some((c) => c.name === "kitDiscard"));
+	a.close();
+});
+
+test("Settings → Devices saves the relay and makes a setup kit whose JSON carries no keys", async () => {
+	const withData = {
+		...state,
+		mcp: [],
+		ssh: [],
+		shell: null,
+		homeArea: { name: "Home", latitude: 51.5, longitude: -0.12 },
+		routines: [{ id: "r1", botId: "jarvis", name: "Morning brief", schedule: "Daily at 7:30 AM", status: "enabled", action: { kind: "run", instruction: "Brief me." }, delivery: "assistant", runs: 3, trigger: { kind: "cron", time: "07:30" }, tz: "Europe/London" }],
+	};
+	const a = agent({ deepseek: true }, [{ type: "ready" }, withData, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "memory" ? { facts: [], directions: "# Directions\n\nCall me Sam.", revision: "x", skills: [] } : ({} as unknown)));
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("Places");
+	await app.press("id:places-settings");
+	await app.press("id:settings-devices");
+	await app.type("id:relay-address", "relay.example.com");
+	await app.press("id:relay-save");
+	await app.waitFor("Relay saved");
+	expect(a.kitCalls.find((c) => c.name === "relaySetAddress")?.args[0]).toBe("relay.example.com");
+	// The toast sits over the rows below the relay until it goes.
+	await app.waitFor("Relay saved", { state: "gone", timeout: 10000 });
+	await app.press("id:kit-make");
+	await app.waitFor("Call me Sam.");
+	await app.press("id:kit-pick-models");
+	await app.press("id:kit-pick-jarvis:directions");
+	await app.press("id:kit-pick-routine:r1");
+	await app.press("id:kit-pick-home");
+	await app.press("id:kit-create");
+	await app.waitFor("id:kit-pin");
+	await app.waitFor("042917");
+	const [json, days] = a.kitCalls.find((c) => c.name === "kitCreate")!.args as [string, number];
+	const kit = JSON.parse(json) as Record<string, unknown>;
+	expect(days).toBe(3);
+	expect("keys" in kit).toBe(false);
+	expect(kit.models).toEqual({ provider: "deepseek" });
+	expect(kit.jarvis).toEqual({ directions: "Call me Sam." });
+	expect(kit.routines).toEqual([{ bot: "Jarvis", name: "Morning brief", schedule: { kind: "cron", time: "07:30" }, time_zone: "Europe/London", instruction: "Brief me.", delivery: "assistant" }]);
+	expect(kit.home_area).toEqual({ name: "Home", latitude: 51.5, longitude: -0.12 });
+	a.close();
+});
+
+test("on the Mac, Settings → Devices lists paired devices, unpairs one, and pairs a new one after both codes match", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, mcp: [], ssh: [], shell: null }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => ({}), "mac");
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("Devices");
+	await app.waitFor("Ready to pair");
+	await app.waitFor("Old iPad");
+	await app.waitFor("iPhone or iPad · Connected now");
+	app.onDialog((dialog) => (dialog.title === 'Unpair "Old iPad"?' ? "Unpair" : null));
+	await app.press("id:unpair-d1");
+	await app.waitFor("Old iPad unpaired");
+	expect(a.kitCalls.find((c) => c.name === "devicesUnpair")?.args[0]).toBe("d1");
+	await app.press("id:pair-device");
+	await app.waitFor("Waiting for the device…");
+	await app.waitFor("id:pair-code");
+	await app.waitFor("314159");
+	await app.press("id:pair-commit");
+	await app.waitFor("Ana's iPhone is paired");
+	expect(a.kitCalls.some((c) => c.name === "pairAccept")).toBe(true);
+	await app.waitFor("Ana's iPhone");
+	a.close();
+});
+
+test("an iPhone connects to a Mac from the welcome screen, compares the six digits, and is paired once the Mac accepts", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }], () => undefined);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("id:welcome-connect");
+	await app.type("id:connect-code", "divergent://pair?relay=relay.example.com#c2VjcmV0");
+	await app.press("id:connect-commit");
+	await app.waitFor("id:connect-digits");
+	await app.waitFor("271828");
+	await app.waitFor("Paired with Studio");
+	expect(a.kitCalls.find((c) => c.name === "connectStart")?.args[0]).toBe("divergent://pair?relay=relay.example.com#c2VjcmV0");
+	a.close();
+});
+
+test("a paired device opens the Mac's bots: its Thread, a message and a signed Allow go to the hub, and an unreachable Mac turns the composer off", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined);
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const reach = { value: "connecting" as string };
+	const hubSent: Record<string, unknown>[] = [];
+	const hubSigned: { message: Record<string, unknown>; reason: string }[] = [];
+	const hubView = {
+		...state,
+		bots: [{ id: "homelab", name: "Homelab", description: "", persona: "", handoffs: false, access: {}, busy: false, folder: "Homelab" }],
+		approvals: [{ id: "p9", key: "k-digest", botId: "homelab", tool: "ssh_exec", title: "Restart the server", detail: "ssh studio reboot", admin: false, canAlways: false, origin: "user", until: Date.now() + 60000, createdAt: Date.now() }],
+	};
+	const fromHub = (message: unknown) => a.push({ type: "hub-message", hubId: "h1", message });
+	native["Agent.hubLinkStatus"] = () => ({ paired: true, hubName: "Studio", hubId: "h1", reach: reach.value, lastSeen: 1, joining: null });
+	native["Agent.hubConnect"] = () => {
+		if (reach.value === "connected") return;
+		reach.value = "connected";
+		fromHub(hubView);
+		fromHub({ type: "thread", botId: "homelab", items: [{ kind: "answer", id: "h-a1", steps: [], text: "The server is up." }, { kind: "card", id: "h-c1", card: { type: "approval", approvalId: "p9" } }], hasEarlier: false });
+	};
+	native["Agent.hubSend"] = (message: string) => {
+		const m = JSON.parse(message) as Record<string, unknown>;
+		hubSent.push(m);
+		if (m.requestId) fromHub({ type: "reply", client: "device:d1", requestId: m.requestId, ok: true, result: null });
+	};
+	native["Agent.hubConfirm"] = async (message: string, reason: string) => {
+		hubSigned.push({ message: JSON.parse(message), reason });
+		return true;
+	};
+	// The sidebar's bot card (an iPad in a wide window, here the desktop layout headless) opens the bot menu.
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.waitUntil(() => reach.value === "connected");
+	await app.press("id:bot-card");
+	await app.waitFor("On Studio");
+	await app.press("id:hub-bot-homelab");
+	await app.waitFor("The server is up.");
+	await app.type("id:composer-input", "Check the disk");
+	await app.press("id:send");
+	await app.waitUntil(() => hubSent.some((m) => m.type === "bot-request" || m.type === "submit"));
+	const submitted = hubSent.find((m) => (m.type === "bot-request" ? (m.command as { type: string }).type : m.type) === "submit")!;
+	expect(JSON.stringify(submitted).includes("Check the disk")).toBe(true);
+	// Nothing for the hub's bot went to this device's own agent.
+	expect(a.sent.some((m) => m.includes("Check the disk"))).toBe(false);
+	// Allow on the hub's approval is signed through the approval key, naming the call's key.
+	await app.press("id:approval-allow");
+	await app.waitUntil(() => hubSigned.length > 0);
+	const allow = hubSigned[0]!.message;
+	const command = (allow.type === "bot-request" ? allow.command : allow) as Record<string, unknown>;
+	expect(command.type).toBe("approval");
+	expect(command.key).toBe("k-digest");
+	expect(command.allow).toBe(true);
+	expect(a.sent.some((m) => m.includes('"approval"'))).toBe(false);
+	// The Mac goes away: the composer is off and says so. (The poll would reconnect; this Mac stays away.)
+	native["Agent.hubConnect"] = () => undefined;
+	reach.value = "unreachable";
+	await app.waitFor("Studio can't be reached", { timeout: 8000 });
+	// Settings lists the Mac's bots read-only: they are changed on the Mac.
+	await app.press("id:nav-settings");
+	await app.press("Bots");
+	await app.waitFor("id:hub-bots-homelab");
+	await app.waitFor("text:These bots run on Studio. Open Settings there to change a connector, a key, a bot's access or its Directions.");
+	// The Mac's bot's own pages are read-only, and ask neither the Mac nor this device for its Directions.
+	await app.press("Directions");
+	await app.waitFor("id:hub-bot-settings");
+	await app.waitFor("text:Homelab runs on Studio, which keeps its models, Directions, memory, usage and grants. Open Settings on Studio to see or change them.");
+	expect(hubSent.some((m) => ["memory", "directions"].includes(String(m.type === "bot-request" ? (m.command as { type: string }).type : m.type)))).toBe(false);
+	expect(a.sent.some((m) => m.includes('"directions"') || m.includes('"type":"memory"') || m.includes("homelab"))).toBe(false);
+	a.close();
+});
+
+test("unpairing on a paired device tells the Mac, and says so when the Mac couldn't be told", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => ({}));
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const paired = { value: true, told: false };
+	native["Agent.hubLinkStatus"] = () => (paired.value ? { paired: true, hubName: "Studio", hubId: "h1", reach: "unreachable", lastSeen: 1, joining: null } : { paired: false, joining: null });
+	native["Agent.hubConnect"] = () => undefined;
+	native["Agent.hubUnpair"] = async () => {
+		paired.value = false;
+		return { told: paired.told };
+	};
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("Places");
+	await app.press("id:places-settings");
+	await app.press("id:settings-devices");
+	await app.waitFor("id:hub-unpair");
+	app.onDialog((dialog) => (dialog.title === "Unpair from Studio?" ? "Unpair" : null));
+	await app.press("id:hub-unpair");
+	await app.waitFor("text:Studio couldn't be told: unpair this device in its Settings → Devices too.");
+	await app.waitFor("id:connect-mac");
+	a.close();
+});
+
+test("a paired device without a model key of its own opens on the Mac's Jarvis", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }], () => undefined);
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const connected = { value: false };
+	const fromHub = (message: unknown) => a.push({ type: "hub-message", hubId: "h1", message });
+	native["Agent.hubLinkStatus"] = () => ({ paired: true, hubName: "Studio", hubId: "h1", reach: connected.value ? "connected" : "connecting", joining: null });
+	native["Agent.hubConnect"] = () => {
+		if (connected.value) return;
+		connected.value = true;
+		fromHub({ ...state, bots: [{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: false, access: {}, busy: false, folder: "Jarvis" }] });
+		fromHub({ type: "thread", botId: "jarvis", items: [{ kind: "answer", id: "h1", steps: [], text: "Hello from the Mac." }], hasEarlier: false });
+	};
+	native["Agent.hubSend"] = () => undefined;
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.waitFor("Hello from the Mac.", { timeout: 10000 });
+	await app.waitFor("Set Up Jarvis", { state: "gone" });
 	a.close();
 });

@@ -4,11 +4,14 @@
 //! process (docs/architecture/host.md "Client protocol").
 
 mod auth;
+pub mod devices;
 pub mod host;
 mod keyfield;
+pub mod kit;
 mod login;
 mod reminders;
 pub mod secrets;
+pub mod tunnel;
 
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
@@ -94,6 +97,34 @@ pub(crate) async fn store_key(service: &str, value: &str, origin: Option<&str>) 
     Ok(())
 }
 
+/// Saves the relay's token, typed into the secure key field in Settings → Devices, after device authentication.
+pub(crate) async fn store_relay_token(value: &str) -> Result<(), String> {
+    let value = value.trim();
+    if value.is_empty() || value.len() > 256 || value.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("Paste the token the relay shows (divergent-relay token).".into());
+    }
+    if !auth::authenticate_recent("Save the relay's token".into(), std::time::Duration::from_secs(60)).await {
+        return Err("Authentication was cancelled".into());
+    }
+    secrets::private_set(kit::relay::TOKEN, value)?;
+    relay_changed();
+    Ok(())
+}
+
+/// The relay's address or token changed: a hub starts its server again through it.
+fn relay_changed() {
+    #[cfg(all(tailcat, target_os = "macos"))]
+    if let Some(service) = tunnel::service::get() {
+        service.start();
+    }
+}
+
+/// The hub service, or why there is none on this device.
+#[cfg(all(tailcat, target_os = "macos"))]
+fn hub_service() -> Result<&'static tunnel::service::Service, String> {
+    tunnel::service::get().ok_or_else(|| "The agent is not running".into())
+}
+
 /// An MCP server's Authorization token: a bare token is sent as `Bearer <token>`; one with a scheme (`Token …`)
 /// as typed.
 async fn store_token(service: &str, value: &str, origin: Option<&str>) -> Result<(), String> {
@@ -135,6 +166,12 @@ fn keys_changed() {
     }
 }
 
+/// This Mac's hub: its paired devices and the sessions of those connected, which its tailcat server feeds.
+fn hub_for(tenant: &std::path::Path) -> &'static devices::Hub {
+    static HUB: OnceLock<devices::Hub> = OnceLock::new();
+    HUB.get_or_init(|| devices::Hub::new(devices::Paired::open(tenant.to_path_buf())))
+}
+
 /// The agent that runs in this app, on this device.
 #[module]
 pub struct Agent;
@@ -158,6 +195,7 @@ impl Agent {
         let tenant = data_dir.join("tenants").join("me");
         std::fs::create_dir_all(&tenant).map_err(|e| e.to_string())?;
         secrets::set_fallback_dir(tenant.clone());
+        kit::relay::set_dir(tenant.clone());
         let datasets_dir = tenant.join("datasets");
         // A restore staged for this launch replaces the store and datasets before the agent opens them.
         let restored_vault = if cfg!(target_os = "macos") { host::backup::apply_staged(&tenant, &datasets_dir) } else { None };
@@ -196,12 +234,32 @@ impl Agent {
             boot: serde_json::json!({ "device": device.clone(), "options": options, "restored": restored }),
         };
         let sender = events().0.clone();
+        // A Mac is a hub: a message the agent addresses to a paired device goes only to it, and the views every
+        // client shows go to each connected device as well (devices.md "Using a hub's bots").
+        let hub = cfg!(target_os = "macos").then(|| hub_for(&tenant_dir));
         let host = host::start(config, move |message| {
-            let _ = sender.send(message);
+            if hub.is_none_or(|hub| hub.dispatch(&message)) {
+                let _ = sender.send(message);
+            }
         });
         if cfg!(target_os = "macos") {
             host::webhook::start(tenant_dir.clone(), host.clone());
-            host::backup::start(host::backup::Paths { tenant: tenant_dir, vault: PathBuf::from(device["vaultDir"].as_str().unwrap_or_default()), datasets: PathBuf::from(device["datasetsDir"].as_str().unwrap_or_default()) });
+            host::backup::start(host::backup::Paths { tenant: tenant_dir.clone(), vault: PathBuf::from(device["vaultDir"].as_str().unwrap_or_default()), datasets: PathBuf::from(device["datasetsDir"].as_str().unwrap_or_default()) });
+        }
+        #[cfg(all(tailcat, target_os = "macos"))]
+        {
+            // The Mac is a hub: paired devices' messages reach the agent as any client's do, once the gate let them.
+            let to_agent = host.clone();
+            tunnel::service::init(hub.expect("the Mac's hub"), std::sync::Arc::new(move |message| to_agent.client(message))).start();
+        }
+        #[cfg(all(tailcat, target_os = "ios"))]
+        {
+            // An iPhone or iPad paired to a Mac opens the Mac's bots: the hub's messages go to the UI as they come.
+            let sender = events().0.clone();
+            tunnel::link::init(tenant_dir.clone(), std::sync::Arc::new(move |message| {
+                let _ = sender.send(message);
+            }))
+            .connect();
         }
         let _ = RUNNING.set(Running { host, device: device.clone() });
         Ok(device)
@@ -212,6 +270,9 @@ impl Agent {
     pub fn send(message: String) -> Result<(), String> {
         let running = RUNNING.get().ok_or("The agent is not running")?;
         let mut value: JsonValue = serde_json::from_str(&message).map_err(|e| e.to_string())?;
+        if kit::custody::reserved(&value) {
+            return Err("Apply a setup kit from its preview.".into());
+        }
         if let Some(object) = value.as_object_mut() {
             object.remove("authenticated");
         }
@@ -247,6 +308,9 @@ impl Agent {
     pub async fn confirm(message: String, reason: String) -> Result<bool, String> {
         let running = RUNNING.get().ok_or("The agent is not running")?;
         let mut value: JsonValue = serde_json::from_str(&message).map_err(|e| e.to_string())?;
+        if kit::custody::reserved(&value) {
+            return Err("Apply a setup kit from its preview.".into());
+        }
         if !Self::authenticate(reason).await {
             return Ok(false);
         }
@@ -446,6 +510,334 @@ impl Agent {
         host::shell::disable()?;
         keys_changed_like("shell-changed");
         Ok(())
+    }
+
+    /// This device's relay for Settings → Devices: `{ address, token }` (whether a token is saved, never the token).
+    pub fn relay_status() -> JsonValue {
+        kit::relay::status()
+    }
+
+    /// Saves the relay's address, after device authentication. An empty address removes the relay and its token.
+    pub async fn relay_set_address(address: String) -> Result<JsonValue, String> {
+        let checked = if address.trim().is_empty() { None } else { Some(kit::relay::check_address(&address)?) };
+        let reason = if checked.is_some() { "Use this relay" } else { "Remove the relay" };
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let reason = reason.to_owned();
+        host::runtime().spawn(async move {
+            let _ = sender.send(auth::authenticate_recent(reason, std::time::Duration::from_secs(60)).await);
+        });
+        if !receiver.await.unwrap_or(false) {
+            return Err("Authentication was cancelled".into());
+        }
+        kit::relay::set_address(checked.as_deref())?;
+        if checked.is_none() {
+            secrets::private_delete(kit::relay::TOKEN)?;
+        }
+        relay_changed();
+        Ok(kit::relay::status())
+    }
+
+    /// Create Link, after device authentication: seals the kit the UI built (`kit`, JSON without keys) with the keys
+    /// typed for it, and puts it on the relay for `days` (1, 3 or 7). Resolves `{ id, link, appLink, pin, expiresAt,
+    /// name }`, which the sheet shows once.
+    pub async fn kit_create(kit: String, days: u32) -> Result<JsonValue, String> {
+        let client = kit::relay::Client::configured()?;
+        let address = kit::relay::address().unwrap_or_default();
+        if !Self::authenticate("Create a setup link".into()).await {
+            return Err("Authentication was cancelled".into());
+        }
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn(async move {
+            let _ = sender.send(kit::create(&client, &address, &kit, days).await);
+        });
+        receiver.await.map_err(|e| e.to_string())?
+    }
+
+    /// Setup Kits: the kits this device made that are still on the relay, `[{ id, name, expiresAt, state, claimedAt }]`.
+    /// One that expired or was revoked drops off the list.
+    pub async fn kits_made() -> Result<JsonValue, String> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn(async move {
+            let token = secrets::private_get(kit::relay::TOKEN);
+            let mut kept = Vec::new();
+            let mut shown = Vec::new();
+            for made in kit::relay::made() {
+                let relay = made["relay"].as_str().unwrap_or_default().to_owned();
+                let id = made["id"].as_str().unwrap_or_default().to_owned();
+                let client = kit::relay::Client::for_relay(&relay, token.clone());
+                match client.status(&id).await {
+                    Ok(None) => continue,
+                    Ok(Some(state)) => {
+                        let mut row = made.clone();
+                        row["state"] = state["state"].clone();
+                        row["claimedAt"] = state.get("claimedAt").cloned().unwrap_or(JsonValue::Null);
+                        shown.push(row);
+                    }
+                    // The relay can't be reached: the kit still shows, its state unknown.
+                    Err(_) => {
+                        let mut row = made.clone();
+                        row["state"] = "unknown".into();
+                        shown.push(row);
+                    }
+                }
+                kept.push(made);
+            }
+            let _ = kit::relay::save_made(&kept);
+            let _ = sender.send(JsonValue::Array(shown));
+        });
+        receiver.await.map_err(|e| e.to_string())
+    }
+
+    /// Revoke…: deletes a kit this device made from the relay.
+    pub async fn kit_revoke(id: String) -> Result<(), String> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn(async move {
+            let result = async {
+                let mut list = kit::relay::made();
+                let made = list.iter().find(|k| k["id"] == id.as_str()).cloned().ok_or("That kit is no longer on the relay.")?;
+                let client = kit::relay::Client::for_relay(made["relay"].as_str().unwrap_or_default(), secrets::private_get(kit::relay::TOKEN));
+                client.revoke(&id).await?;
+                list.retain(|k| k["id"] != id.as_str());
+                kit::relay::save_made(&list)
+            }
+            .await;
+            let _ = sender.send(result);
+        });
+        receiver.await.map_err(|e| e.to_string())?
+    }
+
+    /// Use a Setup Link: fetches the kit `link` names from its relay, once, and keeps it here. Resolves
+    /// `{ needsPin }`.
+    pub async fn kit_claim(link: String) -> Result<JsonValue, String> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn(async move {
+            let _ = sender.send(kit::claim(&link, None).await);
+        });
+        receiver.await.map_err(|e| e.to_string())?
+    }
+
+    /// Opens the claimed kit with its PIN (empty when it needs none). Resolves the preview, `{ kit, digest, keys }`:
+    /// the kit with each key replaced by its provider's name. Nothing is written.
+    pub async fn kit_open(pin: String) -> Result<JsonValue, String> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn_blocking(move || {
+            let pin = zeroize::Zeroizing::new(pin);
+            let _ = sender.send(kit::custody().open(Some(pin.as_str()).filter(|p| !p.is_empty())));
+        });
+        receiver.await.map_err(|e| e.to_string())?
+    }
+
+    /// Set Up Divergent, after device authentication: applies the previewed kit (`digest` from its preview). Rust
+    /// writes the keys for providers that have none to the Keychain; the agent applies the rest in one commit.
+    /// Resolves `{ written, skipped }`; the agent replies to `request_id` once the rest is applied.
+    pub async fn kit_apply(digest: String, request_id: String) -> Result<JsonValue, String> {
+        let running = RUNNING.get().ok_or("The agent is not running")?;
+        if !Self::authenticate("Set up Divergent with this kit".into()).await {
+            return Err("Authentication was cancelled".into());
+        }
+        let mut applied = kit::custody().apply(&digest, secrets::has, |provider, key| secrets::set(provider, key))?;
+        if !request_id.is_empty() {
+            applied.message["requestId"] = JsonValue::String(request_id);
+        }
+        running.host.client(applied.message.to_string());
+        Ok(serde_json::json!({ "written": applied.written, "skipped": applied.skipped }))
+    }
+
+    /// Settings → Devices: on a Mac hub, `{ role: "hub", name, tunnel, error, paired: [{ id, name, platform,
+    /// pairedAt, connected }] }`; elsewhere `{ role: "device" }` (this device's own hub comes with the client).
+    pub fn devices_status() -> JsonValue {
+        #[cfg(all(tailcat, target_os = "macos"))]
+        if let Ok(service) = hub_service() {
+            return service.status();
+        }
+        serde_json::json!({ "role": if cfg!(target_os = "macos") { "hub" } else { "device" }, "tunnel": "unavailable", "paired": [] })
+    }
+
+    /// Pair a Device, after device authentication: a one-off pairing server and its code, `{ link, qr, expiresIn }`.
+    pub async fn pair_start() -> Result<JsonValue, String> {
+        #[cfg(all(tailcat, target_os = "macos"))]
+        {
+            let service = hub_service()?;
+            if !Self::authenticate("Pair a device with this Mac".into()).await {
+                return Err("Authentication was cancelled".into());
+            }
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = sender.send(service.pair_start());
+            });
+            return receiver.await.map_err(|e| e.to_string())?;
+        }
+        #[allow(unreachable_code)]
+        Err("Only a Mac can be a hub.".into())
+    }
+
+    /// The pairing sheet's state: `{ state: "waiting" | "confirm" | "paired" | "cancelled" | "expired" | "failed",
+    /// name?, platform?, code?, error? }`.
+    pub fn pair_status() -> JsonValue {
+        #[cfg(all(tailcat, target_os = "macos"))]
+        if let Ok(service) = hub_service() {
+            return service.pair_status();
+        }
+        serde_json::json!({ "state": "none" })
+    }
+
+    /// Pair "<name>", after device authentication; anything else cancels.
+    pub async fn pair_accept() -> Result<bool, String> {
+        #[cfg(all(tailcat, target_os = "macos"))]
+        {
+            let service = hub_service()?;
+            let name = service.pair_waiting_name().ok_or("No device is waiting to pair.")?;
+            if !Self::authenticate(format!("Pair \"{name}\" with this Mac")).await {
+                return Ok(false);
+            }
+            service.pair_accept();
+            return Ok(true);
+        }
+        #[allow(unreachable_code)]
+        Err("Only a Mac can be a hub.".into())
+    }
+
+    /// Cancel, or the pairing sheet closed.
+    pub fn pair_cancel() {
+        #[cfg(all(tailcat, target_os = "macos"))]
+        if let Ok(service) = hub_service() {
+            service.pair_cancel();
+        }
+    }
+
+    /// Unpair…, after device authentication: the device's tunnel and approval keys stop working at once.
+    pub async fn devices_unpair(id: String) -> Result<bool, String> {
+        #[cfg(all(tailcat, target_os = "macos"))]
+        {
+            let service = hub_service()?;
+            if !Self::authenticate("Unpair a device from this Mac".into()).await {
+                return Err("Authentication was cancelled".into());
+            }
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = sender.send(service.unpair(&id));
+            });
+            return receiver.await.map_err(|e| e.to_string())?;
+        }
+        #[allow(unreachable_code)]
+        {
+            let _ = id;
+            Err("Only a Mac can be a hub.".into())
+        }
+    }
+
+    /// This device's link to its Mac hub, for Settings → Devices and the bot menu: `{ paired, hubName?, hubId?, reach:
+    /// "connecting" | "connected" | "unreachable" | "mismatch", message?, lastSeen?, joining }`.
+    pub fn hub_link_status() -> JsonValue {
+        #[cfg(all(tailcat, target_os = "ios"))]
+        if let Some(link) = tunnel::link::get() {
+            return link.status();
+        }
+        serde_json::json!({ "paired": false, "joining": null })
+    }
+
+    /// Connect to a Mac with a scanned or pasted pairing code; `hub_link_status().joining` follows it (the six digits
+    /// to compare, then paired or failed).
+    pub fn connect_start(code: String) -> Result<(), String> {
+        #[cfg(all(tailcat, target_os = "ios"))]
+        {
+            return tunnel::link::get().ok_or("The agent is not running")?.join(&code);
+        }
+        #[allow(unreachable_code)]
+        {
+            let _ = code;
+            Err("Only an iPhone or iPad connects to a Mac.".into())
+        }
+    }
+
+    /// The Connect to a Mac sheet closed.
+    pub fn connect_done() {
+        #[cfg(all(tailcat, target_os = "ios"))]
+        if let Some(link) = tunnel::link::get() {
+            link.join_done();
+        }
+    }
+
+    /// Opens the tunnel to the hub again (back in the foreground, or choosing a hub bot).
+    pub fn hub_connect() {
+        #[cfg(all(tailcat, target_os = "ios"))]
+        if let Some(link) = tunnel::link::get() {
+            link.connect();
+        }
+    }
+
+    /// Sends one client message to the hub. A claimed authentication is dropped: use `hub_confirm`.
+    pub fn hub_send(message: String) -> Result<(), String> {
+        let value: JsonValue = serde_json::from_str(&message).map_err(|e| e.to_string())?;
+        #[cfg(all(tailcat, target_os = "ios"))]
+        {
+            return tunnel::link::get().ok_or("The agent is not running")?.send(value);
+        }
+        #[allow(unreachable_code)]
+        {
+            let _ = value;
+            Err("This device isn't paired with a Mac.".into())
+        }
+    }
+
+    /// Allow on a hub bot's approval: the approval key signs it once the owner authenticated. Resolves whether it was
+    /// sent; cancelling leaves the request pending.
+    pub async fn hub_confirm(message: String, reason: String) -> Result<bool, String> {
+        let value: JsonValue = serde_json::from_str(&message).map_err(|e| e.to_string())?;
+        #[cfg(all(tailcat, target_os = "ios"))]
+        {
+            let link = tunnel::link::get().ok_or("The agent is not running")?;
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = sender.send(link.send_signed(value, &reason));
+            });
+            return receiver.await.map_err(|e| e.to_string())?;
+        }
+        #[allow(unreachable_code)]
+        {
+            let _ = (value, reason);
+            Err("This device isn't paired with a Mac.".into())
+        }
+    }
+
+    /// Unpair from <Mac name>…, after device authentication: tells the Mac when it can be reached, then forgets the hub
+    /// and this device's keys for it either way. Resolves `{ told }`: whether the Mac was told.
+    pub async fn hub_unpair() -> Result<JsonValue, String> {
+        #[cfg(all(tailcat, target_os = "ios"))]
+        {
+            let link = tunnel::link::get().ok_or("The agent is not running")?;
+            if !Self::authenticate("Unpair from the Mac".into()).await {
+                return Err("Authentication was cancelled".into());
+            }
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = sender.send(link.unpair());
+            });
+            let told = receiver.await.map_err(|e| e.to_string())??;
+            return Ok(serde_json::json!({ "told": told }));
+        }
+        #[allow(unreachable_code)]
+        Err("This device isn't paired with a Mac.".into())
+    }
+
+    /// A QR code of `text` (a setup link's `divergent://kit` address) as a PNG `data:` URI for an `Image`.
+    pub fn kit_qr(text: String) -> Result<String, String> {
+        kit::qr::data_uri(&text)
+    }
+
+    /// Drops the claimed kit (the preview closed without applying).
+    pub fn kit_discard() {
+        kit::custody().discard();
+    }
+
+    /// The providers that have a key typed for the setup kit being made (never the keys).
+    pub fn kit_drafted_keys() -> Vec<String> {
+        kit::custody().drafted()
+    }
+
+    /// Drops a key typed for the kit being made (`provider`), or all of them (an empty string: the sheet closed).
+    pub fn kit_forget_draft(provider: String) {
+        kit::custody().forget_draft(Some(provider.as_str()).filter(|p| !p.is_empty()));
     }
 
     /// Which services have a key on this device: `{ openai: true, … }`.

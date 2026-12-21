@@ -20,7 +20,7 @@ The Thread is home, and what you do every day is a tap or two from it. On iPhone
 
 On an iPad in a wide window, the sidebar has your assistant, the Thread, Search, Board, Tasks, Routines, Notes, up to eight pinned pages in Board order, and Settings. Tap a title to open the page, then choose Thread to continue your draft. Narrow the window to reach the same places from **Places** in the navigation bar, as on iPhone.
 
-The card at the top of Settings shows that the assistant runs on this device and opens **Running and Keys**, which holds **Model Keys** (OpenAI, Anthropic, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for maps). Below it, Settings is grouped by what it is about:
+The card at the top of Settings shows that the assistant runs on this device and opens **Running and Keys**, which holds **Model Keys** (OpenAI, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for maps). Below it, Settings is grouped by what it is about:
 
 - **Assistant**: Profile and Models (persona, home area, Apple Weather, model tiers, the Inactivity pause), Directions, Memory, Bots, Away Mode, Usage and Budgets.
 - **This Mac**, **This iPhone** or **This iPad**: Running and Keys (through the card), Vault, Backups on the Mac, and Devices (pairing, the relay and setup kits).
@@ -94,6 +94,8 @@ Tables of your data are **datasets**: SQLite files, each described by a Markdown
 Open **Notes** from Places (or the sidebar on the Mac and iPad, ⌘5) and search titles, text or tags. Choose **New Note** or edit an existing note. Back keeps unsaved edits in memory until you switch assistants or quit. If the assistant changes your note meanwhile, copy your edits before reopening it.
 
 On iPhone, **Review Draft → Copy to a New Note** brings shared text or a Shortcuts question into the editor. This keeps the original in the inbox. You can also start from a blank note. Choose **Suggest Title and Tag** to see a proposed title and category. Review the source and choose **Use Suggestion** or **Dismiss**. Only **Save Note** writes the note to your assistant.
+
+To choose a tier's model, open **Settings → Profile and Models** and choose the tier. **Default** follows the keys you have. Below it, pick a provider when you have more than one key, then a model, or search by name, maker or provider. Each tier has its own short list, chosen for Divergent and kept current with each release; under each model's name you see how much it thinks and, on OpenRouter, which providers serve it. A model you chose keeps working after it leaves the list.
 
 These suggestions and summaries of long answer notifications use the `local` model tier: the device’s on-device model where available (Apple Foundation Models on the Mac, and on an iPhone or iPad with Apple Intelligence). Otherwise they use the `cheap` tier, which sends the text to that tier’s provider. The full answer stays in the Thread. Model tiers are in **Settings → Profile and Models**.
 

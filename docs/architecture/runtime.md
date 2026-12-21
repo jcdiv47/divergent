@@ -56,7 +56,7 @@ app's native module and NSH.
 
 ## Models and tiers
 
-Model providers: **OpenAI, Anthropic, OpenRouter and DeepSeek** through `pi-ai`, plus the device's **on-device model** (Apple Foundation Models on the Mac, and on an iPhone or iPad with Apple Intelligence) for the `local` tier ([Platforms](platforms.md#the-local-model-tier)). Every call is made by the agent on the device.
+Model providers: **OpenAI, OpenRouter and DeepSeek** through `pi-ai`, plus the device's **on-device model** (Apple Foundation Models on the Mac, and on an iPhone or iPad with Apple Intelligence) for the `local` tier ([Platforms](platforms.md#the-local-model-tier)). Every call is made by the agent on the device.
 
 Roles pick a **tier**; **Settings → Profile and Models** maps each tier to a model. Routing is a fixed table over the shape of the work, never a judgment from the task text. No tier is hard-wired to a provider.
 
@@ -69,18 +69,35 @@ Roles pick a **tier**; **Settings → Profile and Models** maps each tier to a m
 | `classifier` | Routine screening and auto-approval review. A "worth telling the user?" screen on the report path is deferred ([Report routing](orchestration.md#report-routing)). | A small, fast model from any configured provider, mapped like the others |
 | `voice` | Talk's opt-in **Use OpenAI Realtime** mode on the iPhone only (audio goes from the device to OpenAI with a short-lived session secret the agent mints). Talk's default mode uses on-device speech recognition and the tier of an ordinary message. | `gpt-realtime-2.1` (OpenAI Realtime) |
 
-**Thinking follows the tier.** The `fast` tier thinks at a low level and `smart` at a medium one; `cheap`, `classifier` and `local` don't think. The provider clamps the level to what its model offers, and a model that cannot think answers without it. The Thread shows the thinking as **Thought process** steps ([Narration and answers](orchestration.md#narration-and-answers)).
+**Thinking follows the tier.** The `fast` tier thinks at a low level and `smart` at a medium one; `cheap`, `classifier` and `local` don't think. A setup in the [model catalog](#the-model-catalog) can set its own level instead. The provider clamps the level to what its model offers, and a model that cannot think answers without it. The Thread shows the thinking as **Thought process** steps ([Narration and answers](orchestration.md#narration-and-answers)).
 
-**Defaults follow the keys you have.** With one model key, every chat tier (`fast`, `smart`, `cheap`, `classifier`) maps to a model from that provider. A tier choice you save always wins. A message whose tier has no usable key is not admitted: the Thread explains which key to add instead of starting a run that cannot answer.
+**Defaults follow the keys you have.** A chat tier (`fast`, `smart`, `cheap`, `classifier`) with no saved choice runs on the first setup the [model catalog](#the-model-catalog) offers it from the provider chosen on the welcome screen, or, when that provider has no key or offers the tier nothing, from the next keyed provider that does. A tier choice you save always wins. A message whose tier has no usable key is not admitted: the Thread explains which key to add instead of starting a run that cannot answer.
+
+### The model catalog
+
+The **model catalog** is a curated file the app carries. It has two parts, headed by a version number and an `updated` time (UTC, to the second):
+
+- **Models**, per provider: each model's name as Settings shows it, its maker when the provider is a gateway (OpenRouter), its context window, its output cap and its price per million tokens (input, output, cache read and cache write).
+- **Tiers**: for each chat tier and provider, the **setups** the tier offers, in order, the first being its default. A setup is one of the provider's models, optionally with its own thinking level and, on OpenRouter, the upstream **providers** that may serve it. One model can appear in several tiers with different setups, for example thinking low on two fast providers in `fast` and thinking high on another in `smart`.
+
+The rules:
+
+- **`pi-ai` calls the models; the catalog chooses them.** `pi-ai` knows how to reach every model it lists: its API, endpoint, thinking levels and compatibility rules. The catalog never describes any of that. A model `pi-ai` doesn't know yet names a **base**, a model `pi-ai` knows that it is called like, so a model a provider has just released can be offered before `pi-ai` lists it. The catalog's prices, limits and names take the place of `pi-ai`'s. A long-context price step stays `pi-ai`'s. Prices feed usage and the [budgets](#cost-controls), so a price fixed in the catalog is fixed in the daily cap too.
+- **A setup's providers are a strict route.** OpenRouter tries them in the order given and no others; if none can serve the request, the request fails rather than moving to a provider with another price or quality. A setup without providers leaves the choice to OpenRouter. A provider name can carry OpenRouter's variant suffix (for example a quantization or a spot pool).
+- **A tier with nothing from a provider falls back.** `classifier` falls back to `cheap`, then `fast`; `cheap` and `smart` fall back to `fast`, all within the same provider. Every provider the catalog lists models for offers `fast` something, so every tier reaches a model. A provider the catalog lists no models for offers nothing.
+- **Settings offers only the tier's setups.** A tier's page in **Settings → Profile and Models** shows **Default**, then what the tier offers from one keyed provider at a time, each with its thinking level and providers, with a search over names, ids, makers and providers ([Design](../DESIGN.md#navigation-and-settings)). A saved choice is a model, and it runs with the tier's setup for that model. A saved choice the tier stops offering keeps working with the tier's own thinking level and no route, because `pi-ai` still knows it. Its page shows it, checked, until you choose something else.
+- **OpenRouter is curated like the others.** It serves several hundred models. The catalog offers a few, chosen by hand, and leaves out free and confidential-compute copies, routers whose price is unknown in advance, and image or audio models. A moving alias (an id that OpenRouter points at a maker's latest model) can be offered; its price is the current target's and changes when the target does.
+- **A daily sync keeps the data current; people keep the choices.** A scheduled job reads [models.dev](https://models.dev) and updates each listed model's prices, context window and output cap. A short list of fields stays as written where the provider's own documentation disagrees (DeepSeek documents its output cap as 384K). Which models are listed, their names and makers, and what each tier offers change only by hand. When anything changes, the job moves `updated` forward and opens one pull request whose description lists every change. Recent upstream models the catalog lacks, and listed models upstream no longer has, go into the report. The new ones also go into one open issue that the job keeps current and closes once nothing is missing. It reports OpenRouter models only from makers the catalog already lists there, and marks a model `pi-ai` doesn't know yet as needing a base.
+- **A check guards every change.** Every pull request that touches the catalog runs a check: the file reads, no model is listed twice, every model has a name, limits and a complete price, the pinned `pi-ai` knows every model or its base, every setup names one of its provider's models at most once per tier with a known thinking level, only OpenRouter setups name providers, every listed model is offered by some tier, and every provider with models offers `fast` something. If anything else in the file changed, `updated` must be later than before.
+- **Later**: devices fetch a newer catalog without an app release ([Open questions](../ARCHITECTURE.md#open-questions)).
 
 ### Providers and keys
 
-Every key is entered on the device in **Settings → Running and Keys**, which has two groups, **Model Keys** and **Service Keys**, and goes straight to the Keychain ([Secrets](trust.md#secrets)). The welcome screen offers the four model providers.
+Every key is entered on the device in **Settings → Running and Keys**, which has two groups, **Model Keys** and **Service Keys**, and goes straight to the Keychain ([Secrets](trust.md#secrets)). The welcome screen offers the three model providers.
 
 | Provider | Group | Unlocks |
 | --- | --- | --- |
 | OpenAI | Model Keys | Chat tiers; the `voice` tier (Talk's **Use OpenAI Realtime** mode); OpenAI TTS for Read aloud |
-| Anthropic | Model Keys | Chat tiers |
 | OpenRouter | Model Keys | Chat tiers |
 | DeepSeek | Model Keys | Chat tiers; DeepSeek search for `web_search` and DeepSeek Fetch for `web_fetch` |
 | Brave | Service Keys | Brave search for `web_search` |

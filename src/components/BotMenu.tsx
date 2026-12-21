@@ -1,9 +1,11 @@
 // The bot menu (docs/DESIGN.md "Switching bots and reading handoffs"): the bots, the current one checked, one waiting
-// on you or working says so in words, then Manage Bots…. On phones the Thread title opens it as the system's menu; on
-// the desktops the assistant card at the top of the sidebar opens it as a popup under the card.
+// on you or working says so in words, then, on a device paired to a Mac, the Mac's bots under On <Mac name> (an
+// unreachable Mac says so, with when it was last seen), then Manage Bots…. On phones the Thread title opens it as the
+// system's menu; on the desktops the assistant card at the top of the sidebar opens it as a popup under the card.
 
 import { Text, View } from "nsh";
-import { type Bot, currentBot, currentBotRecord, deviceState, selectBot } from "../agent";
+import { type Bot, currentBot, currentBotTitle, currentHub, currentHubReach, deviceState, hubState, selectBot } from "../agent";
+import { ago } from "../format";
 import { openRoom } from "../nav";
 import { Icon, Menu, MenuItem, MenuSeparator, pointer, TitleMenu } from "../ui";
 
@@ -15,6 +17,17 @@ export function botActivity(bot: Bot): string | undefined {
 	return undefined;
 }
 
+/** The paired Mac's section: its name, and in words when it can't be reached. */
+function hubSection(): { id: string; title: string; bots: Bot[] } | null {
+	const reach = currentHubReach();
+	if (!reach?.paired || !reach.hubId) return null;
+	const name = reach.hubName ?? "Mac";
+	const away = reach.reach === "connected" || reach.reach === "connecting" ? "" : ` · can't be reached${reach.lastSeen ? `, last seen ${ago(reach.lastSeen * 1000).toLowerCase()}` : ""}`;
+	// Nothing is kept: before the Mac was reached this session, its default bot stands for it.
+	const bots = hubState()?.bots ?? [{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: false, access: {}, busy: false, folder: "Jarvis" }];
+	return { id: reach.hubId, title: `On ${name}${away}`, bots };
+}
+
 function botLabel(bot: Bot): string {
 	const activity = botActivity(bot);
 	return activity ? `${bot.name} · ${activity}` : bot.name;
@@ -24,18 +37,24 @@ function botLabel(bot: Bot): string {
 export function BotTitleMenu(props: { onManage: () => void }) {
 	const bots = () => deviceState()?.bots ?? [];
 	const rooms = () => deviceState()?.rooms ?? [];
+	const hub = () => hubSection();
 	return (
 		<TitleMenu
-			title={currentBotRecord()?.name ?? "Jarvis"}
-			label={`${currentBotRecord()?.name ?? "Jarvis"}, switch bot`}
+			title={currentBotTitle()}
+			label={`${currentBotTitle()}, switch bot`}
 			items={[
-				{ id: "bots", label: "", inline: true, items: bots().map((b) => ({ id: `bot:${b.id}`, label: botLabel(b), checked: b.id === currentBot() })) },
+				{ id: "bots", label: "", inline: true, items: bots().map((b) => ({ id: `bot:${b.id}`, label: botLabel(b), checked: !currentHub() && b.id === currentBot() })) },
 				...(rooms().length ? [{ id: "rooms", label: "Rooms", inline: true, items: rooms().map((r) => ({ id: `room:${r.id}`, label: r.name, icon: "person.3" })) }] : []),
+				...(hub() ? [{ id: "hub", label: hub()!.title, inline: true, items: hub()!.bots.map((b) => ({ id: `hub:${hub()!.id}:${b.id}`, label: b.name, checked: currentHub() === hub()!.id && b.id === currentBot() })) }] : []),
 				{ id: "manage", label: "Manage Bots…", icon: "gearshape" },
 			]}
 			onSelect={(id) => {
 				if (id === "manage") props.onManage();
 				else if (id.startsWith("bot:")) selectBot(id.slice(4));
+				else if (id.startsWith("hub:")) {
+					const [, hubId, botId] = id.split(":");
+					if (hubId && botId) selectBot(botId, hubId);
+				}
 				else if (id.startsWith("room:")) openRoom(id.slice(5));
 			}}
 			testID="bot-menu"
@@ -47,7 +66,8 @@ export function BotTitleMenu(props: { onManage: () => void }) {
 export function BotCard(props: { onManage: () => void }) {
 	const bots = () => deviceState()?.bots ?? [];
 	const rooms = () => deviceState()?.rooms ?? [];
-	const name = () => currentBotRecord()?.name ?? "Jarvis";
+	const name = () => currentBotTitle();
+	const hub = () => hubSection();
 	return (
 		<Menu
 			align="start"
@@ -69,8 +89,15 @@ export function BotCard(props: { onManage: () => void }) {
 			}
 		>
 			<Each of={bots()} key={(b) => b.id}>
-				{(b, i) => <MenuItem label={botLabel(b())} checked={b().id === currentBot()} shortcut={i() < 9 ? `⌃${i() + 1}` : undefined} onSelect={() => selectBot(b().id)} testID={`bot-${b().id}`} />}
+				{(b, i) => <MenuItem label={botLabel(b())} checked={!currentHub() && b().id === currentBot()} shortcut={i() < 9 ? `⌃${i() + 1}` : undefined} onSelect={() => selectBot(b().id)} testID={`bot-${b().id}`} />}
 			</Each>
+			<If when={hub()}>
+				<MenuSeparator />
+				<Text class="px-2 py-1 text-xs text-muted-foreground">{hub()!.title}</Text>
+				<Each of={hub()!.bots} key={(b) => b.id}>
+					{(b) => <MenuItem label={b().name} checked={currentHub() === hub()!.id && b().id === currentBot()} onSelect={() => selectBot(b().id, hub()!.id)} testID={`hub-bot-${b().id}`} />}
+				</Each>
+			</If>
 			<If when={rooms().length > 0}>
 				<MenuSeparator />
 				<Each of={rooms()} key={(r) => r.id}>

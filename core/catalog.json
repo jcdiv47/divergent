@@ -1,0 +1,163 @@
+{
+	"version": 2,
+	"updated": "2026-12-21T08:07:41Z",
+	"models": {
+		"openai": [
+			{
+				"id": "gpt-6-luna",
+				"name": "GPT-6 Luna",
+				"contextWindow": 1050000,
+				"maxTokens": 128000,
+				"cost": {
+					"input": 0.1,
+					"output": 0.5,
+					"cacheRead": 0.01,
+					"cacheWrite": 0.125
+				}
+			},
+			{
+				"id": "gpt-6.2-sol",
+				"name": "GPT-6.2 Sol",
+				"contextWindow": 1050000,
+				"maxTokens": 128000,
+				"cost": {
+					"input": 2,
+					"output": 10,
+					"cacheRead": 0.1,
+					"cacheWrite": 2.5
+				}
+			}
+		],
+		"openrouter": [
+			{
+				"id": "qwen/qwen4-35b-a3b",
+				"name": "Qwen4 35B A3B",
+				"vendor": "Qwen",
+				"contextWindow": 1048576,
+				"maxTokens": 65536,
+				"cost": {
+					"input": 0.02,
+					"output": 0.15,
+					"cacheRead": 0.0012,
+					"cacheWrite": 0
+				}
+			},
+			{
+				"id": "~deepseek/deepseek-flash-latest",
+				"name": "DeepSeek Flash Latest",
+				"vendor": "DeepSeek",
+				"contextWindow": 1048576,
+				"maxTokens": 384000,
+				"cost": {
+					"input": 0.034,
+					"output": 0.6,
+					"cacheRead": 0.0165,
+					"cacheWrite": 0
+				}
+			},
+			{
+				"id": "deepseek/deepseek-v4.1-flash-1214",
+				"name": "DeepSeek V4.1 Flash 1214",
+				"vendor": "DeepSeek",
+				"base": "deepseek/deepseek-v4.1-flash",
+				"contextWindow": 1048576,
+				"maxTokens": 384000,
+				"cost": {
+					"input": 0.034,
+					"output": 0.6,
+					"cacheRead": 0.0165,
+					"cacheWrite": 0
+				}
+			},
+			{
+				"id": "qwen/qwen3.5-9b",
+				"name": "Qwen3.5 9B",
+				"vendor": "Qwen",
+				"contextWindow": 262144,
+				"maxTokens": 40960,
+				"cost": {
+					"input": 0.085,
+					"output": 0.125,
+					"cacheRead": 0.0765,
+					"cacheWrite": 0
+				}
+			}
+		],
+		"deepseek": [
+			{
+				"id": "deepseek-flash",
+				"name": "DeepSeek V4.1 Flash",
+				"contextWindow": 1048576,
+				"maxTokens": 384000,
+				"cost": {
+					"input": 0.15,
+					"output": 0.6,
+					"cacheRead": 0.003,
+					"cacheWrite": 0
+				}
+			}
+		]
+	},
+	"tiers": {
+		"fast": {
+			"openai": [
+				{
+					"model": "gpt-6-luna"
+				}
+			],
+			"openrouter": [
+				{
+					"model": "qwen/qwen4-35b-a3b"
+				},
+				{
+					"model": "~deepseek/deepseek-flash-latest"
+				},
+				{
+					"model": "deepseek/deepseek-v4.1-flash-1214",
+					"thinking": "low",
+					"providers": [
+						"fireworks/spot",
+						"primeintellect"
+					]
+				}
+			],
+			"deepseek": [
+				{
+					"model": "deepseek-flash"
+				}
+			]
+		},
+		"smart": {
+			"openai": [
+				{
+					"model": "gpt-6.2-sol"
+				}
+			],
+			"openrouter": [
+				{
+					"model": "~deepseek/deepseek-flash-latest"
+				},
+				{
+					"model": "deepseek/deepseek-v4.1-flash-1214",
+					"thinking": "high",
+					"providers": [
+						"deepinfra/fp8"
+					]
+				}
+			],
+			"deepseek": [
+				{
+					"model": "deepseek-flash"
+				}
+			]
+		},
+		"cheap": {
+			"openrouter": [
+				{
+					"model": "qwen/qwen3.5-9b"
+				}
+			]
+		},
+		"classifier": {}
+	}
+}

@@ -54,7 +54,7 @@ Connectors are added only in Settings, never by a tool, and adding one is its fi
 
 Every connector's page (each MCP server, each SSH host, and each group in This Mac's Tools, This iPhone's Tools or This iPad's Tools) has a write policy: **Allow**, **Ask** or **Review**; an SSH host also offers `read` (**Read Only**, [SSH hosts](capabilities.md#ssh-hosts)). Device tools default to Allow, except the always-ask ones ([Trust](trust.md#always-ask)); MCP servers and SSH hosts default to Ask. Grants made from an approval card are per tool and listed in **Settings → Always Allowed**.
 
-**Running and Keys** holds two groups: **Model Keys** (OpenAI, Anthropic, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP server); what each unlocks is in [Providers and keys](runtime.md#providers-and-keys). Keys go to this device's Keychain and are never readable back.
+**Running and Keys** holds two groups: **Model Keys** (OpenAI, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP server); what each unlocks is in [Providers and keys](runtime.md#providers-and-keys). Keys go to this device's Keychain and are never readable back.
 
 ### Vault settings
 
@@ -81,6 +81,7 @@ The one list of card types. Each has one component, the same on every device; ot
 | **Handoff items** | A request from or an answer to another of your bots, collapsed to its label; expanding shows plain text with no links or action buttons. An item from a room also opens that room ([Bots](bots.md)). |
 | **Vault conflict** | A file changed on disk underneath an app write or a Settings edit: names the file and its conflict copy, which you compare and merge in any editor; **Show in Finder** on the Mac reveals both. Nothing was overwritten ([Vault](vault.md#the-vault-layer)). |
 | **Directions review** | `Directions.md` was changed outside the app: the difference from the last accepted Directions, with **Accept** (device authentication) and **Keep Current**. Until you accept, the bot keeps the last accepted Directions ([Vault](vault.md#changes-made-outside-the-app)). |
+| **Setup kit** | A [setup kit](setup-kits.md#applying-a-kit) was applied: what it set up, and what is waiting (paused routines to resume, MCP servers to review, Tasks provider accounts to sign in to). |
 | **Vault secret** | A file adopted from outside the app matches a credential pattern: it is indexed by name only and withheld from the model until you remove the secret ([Trust](trust.md#secrets)). |
 
 ## Tasks screen

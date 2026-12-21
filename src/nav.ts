@@ -20,6 +20,7 @@ export type SettingsPage =
 	| "ssh"
 	| "webhooks"
 	| "backups"
+	| "devices"
 	| "tasks-provider"
 	| "appearance"
 	| "quickask"
@@ -40,7 +41,8 @@ export type Route =
 	| { name: "settings-page"; page: SettingsPage }
 	| { name: "room"; id: string }
 	| { name: "mcp-server"; id?: string; kind: "http" | "stdio" }
-	| { name: "ssh-host"; id?: string };
+	| { name: "ssh-host"; id?: string }
+	| { name: "model-tier"; tier: "fast" | "smart" | "cheap" | "classifier" };
 
 export type Place = "thread" | "search" | "board" | "tasks" | "routines" | "notes" | `artifact:${string}`;
 

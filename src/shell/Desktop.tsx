@@ -12,6 +12,7 @@ import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchP
 import { categories, deviceName, IdentityCard, SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
+import { ModelTierPage, tierEditing } from "../screens/ModelTier";
 import { RoomPage } from "../screens/Room";
 import { ThreadView } from "../screens/Thread";
 import { Icon, type IconName, IconTile, pointer, SearchField } from "../ui";
@@ -129,6 +130,8 @@ function PlacePage(props: { route: Route }) {
 			return <McpEditor id={r.id} kind={r.kind} />;
 		case "ssh-host":
 			return <SshEditor id={r.id} />;
+		case "model-tier":
+			return <ModelTierPage tier={r.tier} />;
 		case "settings":
 			return <SettingsIndex open={(page) => push({ name: "settings-page", page })} />;
 		default:
@@ -235,6 +238,7 @@ function SettingsWindow() {
 												onPress={() => {
 													mcpEditing.set(null);
 													sshEditing.set(null);
+													tierEditing.set(null);
 													settingsPage.set(c().page);
 												}}
 												class={`h-8 flex-row items-center gap-2.5 rounded-(--radius-sm) px-2 ${settingsPage() === c().page ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}`}

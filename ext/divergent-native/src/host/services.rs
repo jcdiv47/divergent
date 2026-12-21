@@ -15,6 +15,11 @@ pub fn zone_offset_minutes(zone: String, epoch_ms: f64) -> f64 {
     apple::zone_offset_seconds(&zone, epoch_ms).map(|s| s as f64 / 60.0).unwrap_or(0.0)
 }
 
+/// Whether this device knows the IANA time zone `zone`.
+pub fn zone_known(zone: &str) -> bool {
+    !zone.is_empty() && apple::zone_offset_seconds(zone, 0.0).is_some()
+}
+
 /// The device's IANA time zone name.
 pub fn local_time_zone() -> String {
     apple::local_zone().unwrap_or_else(|| "UTC".into())

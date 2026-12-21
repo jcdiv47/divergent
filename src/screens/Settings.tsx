@@ -2,21 +2,33 @@
 // which opens Running and Keys. Phones push each category; the Mac shows them in its own Settings window.
 
 import { AlertDialog } from "nsh/base";
-import { Notifications, resource, setColorScheme, signal, Storage, Text, View } from "nsh";
+import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, untracked, View } from "nsh";
 import { Application } from "nsh/desktop";
-import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmed, confirmedFor, currentBot, currentBotRecord, currentDevice, DEFAULT_BOT, deviceState, keyState, refreshKeys, removeKey, request, selectBot } from "../agent";
+import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmedFor, currentBot, currentBotRecord, currentDevice, currentHub, currentHubReach, DEFAULT_BOT, deviceState, hubState, keyState, refreshKeys, removeKey, requestFor, selectBot } from "../agent";
 import { botActivity } from "../components/BotMenu";
 
 const botName = () => currentBotRecord()?.name ?? "Jarvis";
+
+/** Settings always talk to this device's own agent: a paired Mac's bots are changed on the Mac, and its gate refuses
+ * Settings messages anyway (devices.md "Using a hub's bots"). With a Mac's bot showing, a bot page is read-only. */
+const localBot = () => (currentHub() ? DEFAULT_BOT : currentBot());
+function request<T = unknown>(type: string, body: Record<string, unknown> = {}): Promise<T> {
+	return requestFor<T>(untracked(localBot), type, body);
+}
+
+/** The pages about the bot the window shows, rather than this device. */
+const BOT_PAGES = new Set<SettingsPage>(["profile", "directions", "memory", "usage", "always"]);
 import { Page } from "../components/Page";
 import { McpPage } from "./McpServers";
 import { BackupsPage } from "./Backups";
+import { DevicesPage } from "./Kits";
 import { SshPage } from "./SshHosts";
 import { WebhooksPage } from "./Webhooks";
+import { ModelTierPage, openTier, TIER_INFO, tierEditing } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
 import { bytes } from "../format";
 import { openRoom, type SettingsPage, settingsPage } from "../nav";
-import { Badge, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, Segmented, Select, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
+import { Badge, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, Segmented, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
 import type { IconName } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -37,6 +49,7 @@ export function categories(): Category[] {
 		{ page: "usage", title: "Usage and Budgets", icon: "gauge", color: "green", group: "Assistant" },
 		{ page: "vault", title: "Vault", icon: "folder", color: "cyan", group: "Device" },
 		...(currentDevice()?.kind === "mac" ? [{ page: "backups" as const, title: "Backups", icon: "archive" as const, color: "orange" as const, group: "Device" as const }] : []),
+		{ page: "devices", title: "Devices", icon: "smartphone", color: "blue", group: "Device" },
 		{ page: "mcp", title: "MCP Servers", icon: "plug", color: "blue", group: "Tools" },
 		...(currentDevice()?.kind === "mac"
 			? [
@@ -53,7 +66,7 @@ export function categories(): Category[] {
 }
 
 export function statusText(): { label: string; tone: "success" | "warning" | "muted" } {
-	const s = appState();
+	const s = deviceState();
 	if (!s) return { label: "Starting…", tone: "muted" };
 	if (s.keyed.length === 0) return { label: "Needs a model key", tone: "warning" };
 	return { label: "Running", tone: "success" };
@@ -62,7 +75,7 @@ export function statusText(): { label: string; tone: "success" | "warning" | "mu
 /** The assistant's identity card: where it runs and, only when it isn't running, a dot on the avatar and the state
  * beside it. Opens Running and Keys. */
 export function IdentityCard(props: { onPress: () => void; compact?: boolean }) {
-	const name = () => appState()?.bots[0]?.name ?? "Jarvis";
+	const name = () => deviceState()?.bots[0]?.name ?? "Jarvis";
 	const running = () => statusText().tone === "success";
 	const dot = () => (statusText().tone === "warning" ? "bg-warning" : "bg-faint");
 	return (
@@ -115,8 +128,52 @@ export function SettingsContent(props: { page: SettingsPage }) {
 	if (props.page === "ssh") return <SshPage />;
 	if (props.page === "webhooks") return <WebhooksPage />;
 	if (props.page === "backups") return <BackupsPage />;
+	if (props.page === "devices") return <DevicesPage />;
+	// A tier's model page takes Profile and Models' place in the Mac's Settings window, which has no page stack.
+	if (props.page === "profile")
+		return (
+			<If when={platform.desktop && tierEditing()} else={<CategoryPage page="profile" />}>
+				<ModelTierPage tier={tierEditing()!} onBack={() => tierEditing.set(null)} />
+			</If>
+		);
+	return <CategoryPage page={props.page} />;
+}
+
+function CategoryPage(props: { page: SettingsPage }) {
 	return (
 		<Page title={titleOf(props.page)} grouped>
+			<If when={currentHub() !== null && BOT_PAGES.has(props.page)} else={<BotOrDevicePage page={props.page} />}>
+				<HubBotSettings />
+			</If>
+		</Page>
+	);
+}
+
+/** A paired Mac's bot, read-only: where it runs, what it is, and where its settings are changed. */
+function HubBotSettings() {
+	const bot = () => currentBotRecord();
+	const mac = () => currentHubReach()?.hubName ?? "the Mac";
+	return (
+		<Group
+			title={bot()?.name ?? "Bot"}
+			note={`${bot()?.name ?? "This bot"} runs on ${mac()}, which keeps its models, Directions, memory, usage and grants. Open Settings on ${mac()} to see or change them.`}
+			testID="hub-bot-settings"
+		>
+			<Row first title="Runs on" value={mac()} icon="monitor" />
+			<If when={bot()?.description}>
+				<Row title="Description" detail={bot()!.description} icon="text-quote" />
+			</If>
+			<If when={bot()?.persona}>
+				<Row title="Persona" detail={bot()!.persona} icon="user-round" />
+			</If>
+		</Group>
+	);
+}
+
+/** One page's content, for this device's own bot or this device. */
+function BotOrDevicePage(props: { page: SettingsPage }) {
+	return (
+		<>
 			{(() => {
 				switch (props.page) {
 					case "running":
@@ -147,7 +204,7 @@ export function SettingsContent(props: { page: SettingsPage }) {
 						return <Empty icon="settings" title="Coming later" />;
 				}
 			})()}
-		</Page>
+		</>
 	);
 }
 
@@ -155,7 +212,6 @@ export function SettingsContent(props: { page: SettingsPage }) {
 
 const MODEL_KEYS: { service: string; title: string; unlocks: string }[] = [
 	{ service: "openai", title: "OpenAI", unlocks: "Chat models, Read Aloud voices and Talk's Realtime mode" },
-	{ service: "anthropic", title: "Anthropic", unlocks: "Claude models" },
 	{ service: "openrouter", title: "OpenRouter", unlocks: "Models from many providers" },
 	{ service: "deepseek", title: "DeepSeek", unlocks: "DeepSeek models, web search and page reading" },
 ];
@@ -247,10 +303,10 @@ function RunningAndKeys() {
 		<>
 			<View class={`flex-row items-center gap-3 rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"}`} style={continuous}>
 				<View class="size-11 items-center justify-center rounded-full bg-primary">
-					<Text class="text-lg font-semibold text-primary-foreground">{(appState()?.bots[0]?.name ?? "J").slice(0, 1)}</Text>
+					<Text class="text-lg font-semibold text-primary-foreground">{(deviceState()?.bots[0]?.name ?? "J").slice(0, 1)}</Text>
 				</View>
 				<View class="flex-1 gap-1">
-					<Text class="text-[15px] font-semibold text-foreground">{`${appState()?.bots[0]?.name ?? "Jarvis"} runs on ${deviceName().replace("This", "this")}`}</Text>
+					<Text class="text-[15px] font-semibold text-foreground">{`${deviceState()?.bots[0]?.name ?? "Jarvis"} runs on ${deviceName().replace("This", "this")}`}</Text>
 					<StatusDot tone={statusText().tone} label={statusText().label} />
 				</View>
 			</View>
@@ -339,13 +395,6 @@ function OnThisMac() {
 
 // ---- Profile and Models -----------------------------------------------------
 
-const TIER_INFO: { tier: "fast" | "smart" | "cheap" | "classifier"; title: string; detail: string }[] = [
-	{ tier: "fast", title: "Fast", detail: "Jarvis itself, quick lookups, routines" },
-	{ tier: "smart", title: "Smart", detail: "Research and bigger tasks" },
-	{ tier: "cheap", title: "Cheap", detail: "Summaries and memory upkeep" },
-	{ tier: "classifier", title: "Classifier", detail: "Yes-or-no checks" },
-];
-
 function ProfileAndModels() {
 	const bot = () => currentBotRecord();
 	const persona = signal(bot()?.persona ?? "");
@@ -364,10 +413,6 @@ function ProfileAndModels() {
 		await request("preferences", { persona: persona(), homeArea: home });
 		saved.set(true);
 		setTimeout(() => saved.set(false), 1500);
-	};
-	const options = (tier: string) => {
-		const models = appState()?.models ?? [];
-		return [{ value: "", label: "Default" }, ...models.map((m) => ({ value: `${m.provider}/${m.id}`, label: `${m.name} (${m.provider})` }))].slice(0, 80) as { value: string; label: string }[];
 	};
 	return (
 		<>
@@ -390,24 +435,7 @@ function ProfileAndModels() {
 				<Each of={TIER_INFO}>
 					{(t, i) => {
 						const current = () => appState()?.tiers[t().tier];
-						return (
-							<Row
-								first={i() === 0}
-								title={t().title}
-								detail={`${t().detail}${current() ? ` · ${current()!.name}` : ""}`}
-								action={
-									<Select
-										label={`${t().title} model`}
-										value={current()?.saved ? `${current()!.provider}/${current()!.modelId}` : ""}
-										options={options(t().tier)}
-										onChange={(value) => {
-											const [provider, ...rest] = value.split("/");
-											void request("preferences", { tiers: { [t().tier]: value ? { provider, modelId: rest.join("/") } : null } });
-										}}
-									/>
-								}
-							/>
-						);
+						return <Row first={i() === 0} title={t().title} detail={t().detail} value={current()?.name} chevron onPress={() => openTier(t().tier)} testID={`tier-${t().tier}`} />;
 					}}
 				</Each>
 			</Group>
@@ -429,7 +457,7 @@ function Directions() {
 	const save = async () => {
 		saving.set(true);
 		try {
-			const sent = await confirmed("directions", { text: value() }, `Change ${botName()}'s Directions`);
+			const sent = (await confirmedFor(untracked(localBot), "directions", { text: value() }, `Change ${botName()}'s Directions`)) !== undefined;
 			if (sent) {
 				toast({ title: "Directions saved" });
 				text.set(null);
@@ -536,8 +564,8 @@ function Bots() {
 							title={b().name}
 							detail={[b().description, botActivity(b())].filter(Boolean).join(" · ") || undefined}
 							icon="bot"
-							iconTone={b().id === currentBot() ? "primary" : "muted"}
-							value={b().id === currentBot() ? "Current" : b().id === DEFAULT_BOT ? "Default" : undefined}
+							iconTone={!currentHub() && b().id === currentBot() ? "primary" : "muted"}
+							value={!currentHub() && b().id === currentBot() ? "Current" : b().id === DEFAULT_BOT ? "Default" : undefined}
 							onPress={() => selectBot(b().id)}
 							testID={`bots-${b().id}`}
 						/>
@@ -545,6 +573,24 @@ function Bots() {
 				</Each>
 				<Row title="New Bot" icon="plus" iconTone="primary" onPress={() => creating.update((v) => !v)} testID="new-bot" />
 			</Group>
+			<If when={currentHubReach()?.paired && hubState()}>
+				{/* A paired Mac's bots, read-only: their settings are changed on the Mac (devices.md "Using a hub's bots"). */}
+				<Group title={`On ${currentHubReach()?.hubName ?? "the Mac"}`} note={`These bots run on ${currentHubReach()?.hubName ?? "the Mac"}. Open Settings there to change a connector, a key, a bot's access or its Directions.`}>
+					<Each of={hubState()?.bots ?? []} key={(b) => b.id}>
+						{(b, i) => (
+							<Row
+								first={i() === 0}
+								title={b().name}
+								detail={b().description || undefined}
+								icon="monitor"
+								value={currentHub() && b().id === currentBot() ? "Current" : undefined}
+								onPress={() => selectBot(b().id, currentHubReach()?.hubId ?? null)}
+								testID={`hub-bots-${b().id}`}
+							/>
+						)}
+					</Each>
+				</Group>
+			</If>
 			<Group title="Rooms" note="Two to eight of your bots discuss what you post. Each member needs Ask and Answer Other Bots on.">
 				<Each of={deviceState()?.rooms ?? []} key={(r) => r.id}>
 					{(r, i) => <Row first={i() === 0} title={r().name} detail={r().members.map((m) => m.name).join(", ")} icon="users" chevron onPress={() => openRoom(r().id)} testID={`rooms-${r().id}`} />}
@@ -566,7 +612,7 @@ function Bots() {
 					}}
 				/>
 			</If>
-			<If when={currentBotRecord()}>
+			<If when={!currentHub() && currentBotRecord()}>
 				<BotAccess
 					bot={currentBotRecord()!}
 					groups={groups()}

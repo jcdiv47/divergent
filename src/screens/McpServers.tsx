@@ -4,7 +4,7 @@
 
 import { AlertDialog } from "nsh/base";
 import { platform, signal, Text, View } from "nsh";
-import { approveProgram, confirmedFor, currentDevice, DEFAULT_BOT, deviceState, type McpServer, request } from "../agent";
+import { approveProgram, confirmedFor, currentDevice, DEFAULT_BOT, deviceState, type McpServer, requestFor } from "../agent";
 import { Page } from "../components/Page";
 import { back, push } from "../nav";
 import { Badge, Button, Disclosure, Field, Group, KeyField, type KeyFieldControl, Menu, MenuItem, pointer, Row, Segmented, StatusDot, Switch, TextArea, toast, toastError } from "../ui";
@@ -62,7 +62,7 @@ function McpList() {
 	const reconnect = async () => {
 		reconnecting.set(true);
 		try {
-			await request("mcp-reconnect", {});
+			await requestFor(DEFAULT_BOT, "mcp-reconnect", {});
 		} catch (e) {
 			toastError("Couldn't reconnect", e instanceof Error ? e.message : String(e));
 		} finally {
