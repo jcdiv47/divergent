@@ -21,6 +21,10 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 	return {
 		sent,
 		kitCalls,
+		/** Delivers a message as if the native side sent it. */
+		push(message: unknown) {
+			queue.push(JSON.stringify(message));
+		},
 		/** Lets the test end: the channel stops waiting for replies. */
 		close() {
 			closed = true;
@@ -663,5 +667,63 @@ test("an iPhone connects to a Mac from the welcome screen, compares the six digi
 	await app.waitFor("271828");
 	await app.waitFor("Paired with Studio");
 	expect(a.kitCalls.find((c) => c.name === "connectStart")?.args[0]).toBe("divergent://pair?relay=relay.example.com#c2VjcmV0");
+	a.close();
+});
+
+test("a paired device opens the Mac's bots: its Thread, a message and a signed Allow go to the hub, and an unreachable Mac turns the composer off", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined);
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const reach = { value: "connecting" as string };
+	const hubSent: Record<string, unknown>[] = [];
+	const hubSigned: { message: Record<string, unknown>; reason: string }[] = [];
+	const hubView = {
+		...state,
+		bots: [{ id: "homelab", name: "Homelab", description: "", persona: "", handoffs: false, access: {}, busy: false, folder: "Homelab" }],
+		approvals: [{ id: "p9", key: "k-digest", botId: "homelab", tool: "ssh_exec", title: "Restart the server", detail: "ssh studio reboot", admin: false, canAlways: false, origin: "user", until: Date.now() + 60000, createdAt: Date.now() }],
+	};
+	const fromHub = (message: unknown) => a.push({ type: "hub-message", hubId: "h1", message });
+	native["Agent.hubLinkStatus"] = () => ({ paired: true, hubName: "Studio", hubId: "h1", reach: reach.value, lastSeen: 1, joining: null });
+	native["Agent.hubConnect"] = () => {
+		if (reach.value === "connected") return;
+		reach.value = "connected";
+		fromHub(hubView);
+		fromHub({ type: "thread", botId: "homelab", items: [{ kind: "answer", id: "h-a1", steps: [], text: "The server is up." }, { kind: "card", id: "h-c1", card: { type: "approval", approvalId: "p9" } }], hasEarlier: false });
+	};
+	native["Agent.hubSend"] = (message: string) => {
+		const m = JSON.parse(message) as Record<string, unknown>;
+		hubSent.push(m);
+		if (m.requestId) fromHub({ type: "reply", client: "device:d1", requestId: m.requestId, ok: true, result: null });
+	};
+	native["Agent.hubConfirm"] = async (message: string, reason: string) => {
+		hubSigned.push({ message: JSON.parse(message), reason });
+		return true;
+	};
+	// The sidebar's bot card (an iPad in a wide window, here the desktop layout headless) opens the bot menu.
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.waitUntil(() => reach.value === "connected");
+	await app.press("id:bot-card");
+	await app.waitFor("On Studio");
+	await app.press("id:hub-bot-homelab");
+	await app.waitFor("The server is up.");
+	await app.type("id:composer-input", "Check the disk");
+	await app.press("id:send");
+	await app.waitUntil(() => hubSent.some((m) => m.type === "bot-request" || m.type === "submit"));
+	const submitted = hubSent.find((m) => (m.type === "bot-request" ? (m.command as { type: string }).type : m.type) === "submit")!;
+	expect(JSON.stringify(submitted).includes("Check the disk")).toBe(true);
+	// Nothing for the hub's bot went to this device's own agent.
+	expect(a.sent.some((m) => m.includes("Check the disk"))).toBe(false);
+	// Allow on the hub's approval is signed through the approval key, naming the call's key.
+	await app.press("id:approval-allow");
+	await app.waitUntil(() => hubSigned.length > 0);
+	const allow = hubSigned[0]!.message;
+	const command = (allow.type === "bot-request" ? allow.command : allow) as Record<string, unknown>;
+	expect(command.type).toBe("approval");
+	expect(command.key).toBe("k-digest");
+	expect(command.allow).toBe(true);
+	expect(a.sent.some((m) => m.includes('"approval"'))).toBe(false);
+	// The Mac goes away: the composer is off and says so. (The poll would reconnect; this Mac stays away.)
+	native["Agent.hubConnect"] = () => undefined;
+	reach.value = "unreachable";
+	await app.waitFor("Studio can't be reached", { timeout: 8000 });
 	a.close();
 });

@@ -33,13 +33,15 @@ pub struct Link {
     emit: Arc<dyn Fn(String) + Send + Sync>,
     client: Mutex<Option<Arc<DeviceClient>>>,
     joining: Arc<Mutex<Joining>>,
+    // One dial at a time: the UI asks again while the Mac can't be reached.
+    dialing: Arc<std::sync::atomic::AtomicBool>,
 }
 
 static LINK: OnceLock<Link> = OnceLock::new();
 
 pub fn init(dir: PathBuf, emit: Arc<dyn Fn(String) + Send + Sync>) -> &'static Link {
     LINK.get_or_init(|| {
-        let link = Link { dir, emit, client: Mutex::new(None), joining: Arc::new(Mutex::new(Joining::None)) };
+        let link = Link { dir, emit, client: Mutex::new(None), joining: Arc::new(Mutex::new(Joining::None)), dialing: Arc::default() };
         if let Some(stored) = link.stored() {
             if let Ok(approver) = approver() {
                 *link.client.lock().unwrap() = Some(Arc::new(DeviceClient::new(stored, approver)));
@@ -111,11 +113,16 @@ impl Link {
             return;
         }
         let Some(secrets) = Self::secrets() else { return };
+        if self.dialing.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
         let emit = self.emit.clone();
         let hub_id = client.link().hub_id.clone();
+        let dialing = self.dialing.clone();
         std::thread::spawn(move || {
             let on_message: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(move |message| emit(json!({ "type": "hub-message", "hubId": hub_id, "message": message }).to_string()));
             let _ = client.connect(&secrets, Duration::from_secs(30), on_message);
+            dialing.store(false, std::sync::atomic::Ordering::SeqCst);
         });
     }
 

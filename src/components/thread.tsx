@@ -286,7 +286,8 @@ export function ApprovalBody(props: { approval: Approval }) {
 		busy.set(allow ? (always ? "always" : "allow") : "deny");
 		try {
 			if (allow) {
-				const sent = await confirmed("approval", { id: props.approval.id, allow: true, always }, props.approval.admin ? `Confirm: ${props.approval.title}` : `Allow: ${props.approval.title}`);
+				// The key names the exact call; a hub checks it against the signature a paired device sends.
+				const sent = await confirmed("approval", { id: props.approval.id, key: props.approval.key, allow: true, always }, props.approval.admin ? `Confirm: ${props.approval.title}` : `Allow: ${props.approval.title}`);
 				if (!sent) busy.set(null);
 			} else await request("approval", { id: props.approval.id, allow: false });
 		} catch (error) {

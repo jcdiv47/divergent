@@ -3,7 +3,7 @@
 
 import { cleanup, effect, type InputRef, keyboardFrame, List, type ListRef, platform, safeArea, signal, Text, untracked, View } from "nsh";
 import { Input } from "nsh/base";
-import { appState, currentBot, currentBotRecord, deviceState, hasModelKey, type Item, liveState, request, selectBot, submit, threadItems } from "../agent";
+import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, request, selectBot, submit, threadItems } from "../agent";
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
 import { composerSeed, openPlace } from "../nav";
 import { Arrive, Button, glass, glassFill, Icon, IconButton, liquidGlass, pointer, toastError } from "../ui";
@@ -123,10 +123,12 @@ export function Composer(props: { onSent?: () => void }) {
 		});
 	});
 	const busy = () => liveState().busy;
+	// A hub bot's composer is off while the Mac can't be reached (devices.md "Using a hub's bots").
+	const away = () => currentHub() !== null && currentHubReach()?.reach !== "connected";
 	const send = async () => {
 		const text = draft().trim();
-		if (!text || sending()) return;
-		if (!hasModelKey()) {
+		if (!text || sending() || away()) return;
+		if (!currentHub() && !hasModelKey()) {
 			toastError("Add a model key first", "Open Settings → Running and Keys.");
 			return;
 		}
@@ -157,7 +159,8 @@ export function Composer(props: { onSent?: () => void }) {
 				onSubmit={() => void send()}
 				multiline
 				submitBehavior={pointer ? "submit" : "newline"}
-				placeholder={busy() ? "Add or redirect…" : `Message ${currentBotRecord()?.name ?? "Jarvis"}`}
+				placeholder={away() ? `${currentHubReach()?.hubName ?? "The Mac"} can't be reached` : busy() ? "Add or redirect…" : `Message ${currentBotTitle()}`}
+				disabled={away()}
 				accessibilityLabel="Message"
 				testID="composer-input"
 				class={`flex-1 bg-transparent px-3 text-foreground ${pointer ? "min-h-9 py-2 text-[14px]" : "min-h-10 py-2.5 text-base"} max-h-40`}
@@ -171,7 +174,7 @@ export function Composer(props: { onSent?: () => void }) {
 					label="Send"
 					variant="primary"
 					shape="round"
-					disabled={!draft().trim()}
+					disabled={!draft().trim() || away()}
 					loading={sending()}
 					onPress={() => void send()}
 					testID="send"
