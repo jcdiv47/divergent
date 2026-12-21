@@ -1,9 +1,10 @@
 //! Runs the relay: `divergent-relay [--listen <address>] [--data <folder>] [--derp-host <host> [--derp-port <port>]
-//! [--stun-port <port>]]`, and `divergent-relay token` to show the relay token you copy into **Settings → Devices** on
+//! [--stun-port <port>] | --derp-region <file>]`, and `divergent-relay token` to show the relay token you copy into **Settings → Devices** on
 //! each device. It serves plain HTTP; put it behind a server that terminates TLS for its host name, since links are
 //! `https://<relay>/k/<id>`. `--derp-host` names where Tailscale's `derper` runs beside it, which this relay admits
 //! keys for: start `derper` with `--verify-client-url=http://127.0.0.1:<port>/derp/admit
-//! --verify-client-url-fail-open=false`.
+//! --verify-client-url-fail-open=false`. `--derp-region` instead names a DERP region this relay doesn't run, one region
+//! of Tailscale's DERP map in its JSON form; that server's operator decides which keys it admits.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,7 +13,7 @@ use base64::Engine;
 use divergent_relay::{Mailbox, Relay, now, router};
 
 fn usage() -> ! {
-    eprintln!("usage: divergent-relay [--listen 127.0.0.1:8470] [--data <folder>] [--derp-host <host>] [--derp-port 443] [--stun-port 3478|0] [token]");
+    eprintln!("usage: divergent-relay [--listen 127.0.0.1:8470] [--data <folder>] [--derp-host <host>] [--derp-port 443] [--stun-port 3478|0] [--derp-region <file>] [token]");
     std::process::exit(2)
 }
 
@@ -46,6 +47,7 @@ async fn main() -> std::io::Result<()> {
     let mut derp_host: Option<String> = None;
     let mut derp_port: u16 = 443;
     let mut stun_port: Option<u16> = Some(3478);
+    let mut derp_region: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -54,6 +56,7 @@ async fn main() -> std::io::Result<()> {
             "--derp-host" => derp_host = Some(args.next().unwrap_or_else(|| usage())),
             "--derp-port" => derp_port = args.next().and_then(|p| p.parse().ok()).unwrap_or_else(|| usage()),
             "--stun-port" => stun_port = args.next().and_then(|p| p.parse::<u16>().ok()).map(|p| Some(p).filter(|p| *p != 0)).unwrap_or_else(|| usage()),
+            "--derp-region" => derp_region = Some(PathBuf::from(args.next().unwrap_or_else(|| usage()))),
             "token" => show_token = true,
             _ => usage(),
         }
@@ -64,7 +67,17 @@ async fn main() -> std::io::Result<()> {
         return Ok(());
     }
     let mailbox = Mailbox::open(data.join("kits"))?;
-    let derp = derp_host.map(|host| divergent_relay::tunnel::Derp { host, port: derp_port, stun_port });
+    let derp = match (derp_host, derp_region) {
+        (Some(_), Some(_)) => usage(),
+        (Some(host), None) => Some(divergent_relay::tunnel::Derp::Own { host, port: derp_port, stun_port }),
+        (None, Some(file)) => {
+            let region = std::fs::read_to_string(&file).and_then(|text| serde_json::from_str(&text).map_err(std::io::Error::other))?;
+            let derp = divergent_relay::tunnel::Derp::borrowed(region).map_err(std::io::Error::other)?;
+            log::warn!("devices connect through a DERP region this relay doesn't run; its operator decides which keys it admits");
+            Some(derp)
+        }
+        (None, None) => None,
+    };
     let tunnel = divergent_relay::tunnel::Tunnel::new(derp, Some(data.join("tunnel-keys.json")));
     let relay = Arc::new(Relay { tunnel, ..Relay::new(mailbox, token, Box::new(now)) });
     {

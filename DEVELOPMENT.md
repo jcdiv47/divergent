@@ -78,6 +78,14 @@ cd ext/divergent-native/tailcat && go build -o derper tailscale.com/cmd/derper &
 cargo run -- --listen 127.0.0.1:8470 --data ./data --derp-host relay.example.com --derp-port 8443
 ```
 
+To connect devices without running `derper`, borrow one of Tailscale's public DERP regions and run the relay on the
+hub Mac, where the app reaches `localhost:8470` over plain HTTP (it can't make setup links then):
+
+```sh
+curl -s https://login.tailscale.com/derpmap/default | jq '.Regions["20"]' > derp-region.json   # 20 is Hong Kong
+cargo run --release -- --listen 127.0.0.1:8470 --data ./data --derp-region derp-region.json
+```
+
 The local shell's helper is its own crate. Build it and run it in the dedicated account:
 
 ```sh

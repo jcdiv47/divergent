@@ -24,30 +24,47 @@ pub const ADMIT_PATH: &str = "/derp/admit";
 /// The most keys a household registers: a hub, eight paired devices and a pairing code's one-time key, with room.
 pub const MAX_KEYS: usize = 32;
 
-/// Where this relay's `derper` listens.
+/// The DERP server the hub's tunnel goes through.
 #[derive(Debug, Clone)]
-pub struct Derp {
-    pub host: String,
-    pub port: u16,
-    /// STUN's port, or `None` for none.
-    pub stun_port: Option<u16>,
+pub enum Derp {
+    /// This relay's own `derper`, which admits only registered keys.
+    Own {
+        host: String,
+        port: u16,
+        /// STUN's port, or `None` for none.
+        stun_port: Option<u16>,
+    },
+    /// A DERP region the relay doesn't run (one of Tailscale's public ones), in tailcat's JSON. Its operator decides
+    /// which keys it admits; Tailscale's admit any.
+    Borrowed(Value),
 }
 
 impl Derp {
+    /// A borrowed region as Tailscale's DERP map writes one: a `RegionID` and at least one node with a `HostName`.
+    pub fn borrowed(region: Value) -> Result<Derp, &'static str> {
+        let id_ok = region.get("RegionID").and_then(Value::as_i64).is_some_and(|id| id > 0);
+        let nodes = region.get("Nodes").and_then(Value::as_array);
+        let nodes_ok = nodes.is_some_and(|n| !n.is_empty() && n.iter().all(|node| node.get("HostName").and_then(Value::as_str).is_some_and(|h| !h.is_empty())));
+        if id_ok && nodes_ok { Ok(Derp::Borrowed(region)) } else { Err("A DERP region needs a RegionID and Nodes, each with a HostName.") }
+    }
+
     /// The DERP region, in tailcat's JSON (Tailscale's DERPRegion with Go field names).
     pub fn region(&self) -> Value {
-        json!({
-            "RegionID": 900,
-            "RegionCode": "home",
-            "RegionName": "Household relay",
-            "Nodes": [{
-                "Name": "900a",
+        match self {
+            Derp::Own { host, port, stun_port } => json!({
                 "RegionID": 900,
-                "HostName": self.host,
-                "DERPPort": self.port,
-                "STUNPort": self.stun_port.map_or(-1, i32::from),
-            }]
-        })
+                "RegionCode": "home",
+                "RegionName": "Household relay",
+                "Nodes": [{
+                    "Name": "900a",
+                    "RegionID": 900,
+                    "HostName": host,
+                    "DERPPort": port,
+                    "STUNPort": stun_port.map_or(-1, i32::from),
+                }]
+            }),
+            Derp::Borrowed(region) => region.clone(),
+        }
     }
 }
 
@@ -110,7 +127,7 @@ pub async fn region(State(relay): State<Arc<Relay>>, headers: HeaderMap) -> Resp
     }
     match &relay.tunnel.derp {
         Some(derp) => Json(derp.region()).into_response(),
-        None => error(StatusCode::NOT_FOUND, "This relay runs no DERP server, so it can't connect devices. Start it with --derp-host."),
+        None => error(StatusCode::NOT_FOUND, "This relay names no DERP server, so it can't connect devices. Start it with --derp-host or --derp-region."),
     }
 }
 

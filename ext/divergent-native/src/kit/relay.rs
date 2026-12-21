@@ -47,6 +47,15 @@ pub fn check_address(text: &str) -> Result<String, String> {
     super::seal::Link::new(&text, "AAAAAAAAAAAAAAAAAAAAAA", &[0; 32]).map(|link| link.relay)
 }
 
+/// A relay on this device itself (`localhost`, `127.0.0.1` or `[::1]`, any port). The app reaches it over plain HTTP,
+/// since nothing leaves the device; it can connect devices but can't carry setup links, which others must reach.
+pub fn on_this_device(relay: &str) -> bool {
+    let Some(host) = reqwest::Url::parse(&format!("http://{relay}/")).ok().and_then(|u| u.host_str().map(str::to_owned)) else {
+        return false;
+    };
+    host.eq_ignore_ascii_case("localhost") || host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
 pub fn status() -> Value {
     json!({ "address": address(), "token": crate::secrets::private_get(TOKEN).is_some() })
 }
@@ -80,6 +89,9 @@ impl Client {
     pub fn configured() -> Result<Client, String> {
         let address = address().ok_or("Add your relay in Settings → Devices first.")?;
         let token = crate::secrets::private_get(TOKEN).ok_or("Add the relay's token in Settings → Devices first.")?;
+        if on_this_device(&address) {
+            return Ok(Client::with_base(format!("http://{address}"), Some(token)));
+        }
         Ok(Client::for_relay(&address, Some(token)))
     }
 
@@ -185,4 +197,19 @@ pub fn remember(id: &str, relay: &str, name: &str, expires_at: u64) -> Result<()
     list.retain(|k| k["id"] != id);
     list.push(json!({ "id": id, "relay": relay, "name": name, "expiresAt": expires_at }));
     save_made(&list)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::on_this_device;
+
+    #[test]
+    fn only_loopback_relays_are_on_this_device() {
+        for local in ["localhost", "localhost:8470", "127.0.0.1:8470", "[::1]:8470", "LOCALHOST"] {
+            assert!(on_this_device(local), "{local}");
+        }
+        for remote in ["relay.example.com", "localhost.example.com", "10.0.0.2:8470", "127.0.0.1.example.com", "[fd7a::1]"] {
+            assert!(!on_this_device(remote), "{remote}");
+        }
+    }
 }

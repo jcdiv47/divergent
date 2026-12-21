@@ -23,6 +23,9 @@ pub async fn create(client: &relay::Client, relay_address: &str, kit_json: &str,
     if !EXPIRIES.contains(&days) {
         return Err("A setup link expires after one, three or seven days.".into());
     }
+    if relay::on_this_device(relay_address) {
+        return Err("Your relay runs on this Mac, so other devices can't open a setup link from it. Use a relay they can reach.".into());
+    }
     let (sealed, redacted) = custody().seal(kit_json)?;
     let link = seal::Link::new(relay_address, &sealed.id, &sealed.secret)?;
     let expires_at = client.upload(&sealed.id, sealed.blob, u64::from(days) * 86_400).await?;

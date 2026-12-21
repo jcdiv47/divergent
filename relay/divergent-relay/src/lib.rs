@@ -433,10 +433,19 @@ mod tests {
         assert!(String::from_utf8(state).unwrap().contains("claimed"));
     }
 
+    #[test]
+    fn a_borrowed_derp_region_is_handed_out_as_written() {
+        let region = serde_json::json!({ "RegionID": 7, "RegionCode": "tok", "Nodes": [{ "Name": "7e", "RegionID": 7, "HostName": "derp7e.tailscale.com" }] });
+        assert_eq!(tunnel::Derp::borrowed(region.clone()).unwrap().region(), region);
+        assert!(tunnel::Derp::borrowed(serde_json::json!({ "RegionID": 7, "Nodes": [] })).is_err());
+        assert!(tunnel::Derp::borrowed(serde_json::json!({ "Nodes": [{ "HostName": "derp.example.com" }] })).is_err());
+        assert!(tunnel::Derp::borrowed(serde_json::json!({ "RegionID": 7, "Nodes": [{ "Name": "7e" }] })).is_err());
+    }
+
     #[tokio::test]
     async fn derper_admits_only_registered_keys_and_only_asks_from_this_machine() {
         use axum::extract::connect_info::MockConnectInfo;
-        let derp = tunnel::Derp { host: "relay.example.com".into(), port: 8443, stun_port: Some(3478) };
+        let derp = tunnel::Derp::Own { host: "relay.example.com".into(), port: 8443, stun_port: Some(3478) };
         let state = Arc::new(Relay { tunnel: tunnel::Tunnel::new(Some(derp), None), ..Relay::new(Mailbox::in_memory(), "household-token".into(), Box::new(|| 0)) });
         let local = router(state.clone()).layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 5000))));
         let remote = router(state.clone()).layer(MockConnectInfo(SocketAddr::from(([203, 0, 113, 9], 5000))));
