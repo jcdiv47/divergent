@@ -9,6 +9,7 @@ pub fn custody() -> std::sync::MutexGuard<'static, custody::Custody> {
     static CUSTODY: std::sync::OnceLock<std::sync::Mutex<custody::Custody>> = std::sync::OnceLock::new();
     CUSTODY.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
 }
+pub mod qr;
 pub mod relay;
 
 use serde_json::{Value, json};

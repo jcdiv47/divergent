@@ -598,6 +598,11 @@ impl Agent {
         Ok(serde_json::json!({ "written": applied.written, "skipped": applied.skipped }))
     }
 
+    /// A QR code of `text` (a setup link's `divergent://kit` address) as a PNG `data:` URI for an `Image`.
+    pub fn kit_qr(text: String) -> Result<String, String> {
+        kit::qr::data_uri(&text)
+    }
+
     /// Drops the claimed kit (the preview closed without applying).
     pub fn kit_discard() {
         kit::custody().discard();
