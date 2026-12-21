@@ -8,10 +8,14 @@ import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai/provid
 import { CompactionEntry, createRegistry, defineExtension, Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import {
 	applyFlush,
+	applyStow,
 	compacted,
 	compactionHooks,
+	dropExpired,
 	type Flush,
+	newSuggestions,
 	parseFlush,
+	parseStow,
 	serializeTranscript,
 	SUMMARY_MARK,
 } from "../src/agent/memory.ts";
@@ -71,6 +75,38 @@ test("applying a flush fixes by id, skips what is saved, expired or secret", () 
 	expect(result.facts.map((f) => f.text)).toEqual(["The user's daughter is called Mei", "The user now works at Globex", "The user is in Tokyo until December", "The user is learning the cello"]);
 	expect(result.facts[1]).toMatchObject({ id: "b2", date: today });
 	expect(applyFlush(facts, { facts: [], fixes: [] }, today, newId).changed).toBe(false);
+});
+
+test("stow drops expired facts in code, then applies merges, edits and drops", () => {
+	expect(dropExpired(facts, today).map((f) => f.id)).toEqual(["a1", "b2"]);
+	const list: Fact[] = [
+		{ id: "a1", tag: "aging", date: "2026-01-02", text: "The user likes jazz" },
+		{ id: "b2", tag: "aging", date: "2026-05-01", text: "The user likes Coltrane" },
+		{ id: "c3", tag: "aging", date: "2026-02-01", text: "The user drives a Golf" },
+		{ id: "d4", tag: "aging", date: "2026-02-01", text: "Old fact" },
+	];
+	const stow = parseStow(
+		[
+			"MERGE ^a1, ^b2 aging The user likes jazz, Coltrane above all",
+			"EDIT ^c3 perishable 2027-01-31 The user drives a Golf until they sell it in January",
+			"DROP ^d4",
+			"DROP ^nope",
+			"SUGGEST Always answer in metric units.",
+			"SUGGEST Always answer in metric units.",
+		].join("\n"),
+	);
+	expect(stow.suggestions).toEqual(["Always answer in metric units."]);
+	const result = applyStow(list, stow, today);
+	expect(result.changed).toBe(true);
+	expect(result.facts).toEqual([
+		{ id: "a1", tag: "aging", until: undefined, date: "2026-05-01", text: "The user likes jazz, Coltrane above all" },
+		{ id: "c3", tag: "perishable", until: "2027-01-31", date: "2026-02-01", text: "The user drives a Golf until they sell it in January" },
+	]);
+	expect(applyStow(list, parseStow("NONE"), today).changed).toBe(false);
+});
+
+test("suggestions the Directions already hold are left out", () => {
+	expect(newSuggestions(["Use metric units.", "Never email my boss without asking"], "# Directions\n\n- use metric units\n")).toEqual(["Never email my boss without asking"]);
 });
 
 test("the transcript leaves out thinking and shortens tool results", () => {

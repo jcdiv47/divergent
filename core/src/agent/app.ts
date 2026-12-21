@@ -54,6 +54,7 @@ import { shellResult, shellStatus } from "./shell.ts";
 import { accessGroups, ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
 import { addUsage, applyFlush, compacted, compactionHooks, FACTS_BUDGET, type Flush, MemoryDoc, type MemoryState, OPEN_LIMIT } from "./memory.ts";
 import { Recall, RECALL_LIMIT, type RecallEntry } from "./recall.ts";
+import { StowTask } from "./stow.ts";
 import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId, Vault } from "./vault.ts";
 import { buildThread, failureText, type Item } from "./view.ts";
 import { EventSignal, RoutineTask, WorkerTask } from "./workers.ts";
@@ -106,6 +107,7 @@ export class App implements AppEnv {
 	private artifacts: ArtifactsState = { next: 1, artifacts: {} };
 	private handoffs: HandoffsState = { next: 1, hops: 0, handoffs: {} };
 	private rooms: RoomsState = { next: 1, rooms: {} };
+	private memory: MemoryState = MemoryDoc.definition.initial() as MemoryState;
 	private rootId = 0;
 	private threads = new Map<string, BotThread>();
 	private attended = false;
@@ -195,7 +197,7 @@ export class App implements AppEnv {
 	async open(): Promise<void> {
 		setEnv(this);
 		const registry = createRegistry();
-		registry.install(defineExtension({ name: "divergent.tools", tools: ALL_TOOLS as never, tasks: [WorkerTask, RoutineTask, DiscussionTask] as never }));
+		registry.install(defineExtension({ name: "divergent.tools", tools: ALL_TOOLS as never, tasks: [WorkerTask, RoutineTask, DiscussionTask, StowTask] as never }));
 		(globalThis as { __sandboxEvent?: unknown }).__sandboxEvent = sandboxEvent;
 		registry.install(createCodemodeExtension({ sandbox: codemodeSandbox, models: false }));
 		registry.install(createToolSearchExtension());
@@ -248,8 +250,30 @@ export class App implements AppEnv {
 		this.onWake(this.harness.wake());
 		await this.materialize();
 		await this.rearmAll();
+		await this.armStow();
 		this.changed();
 		for (const bot of this.prefsCache.bots) void this.indexRecall(bot.conversationId);
+	}
+
+	/** At open: the nightly `stow` pass has a live sleeper, in this device's time zone. */
+	private async armStow(): Promise<void> {
+		const tz = native.localTimeZone();
+		const id = this.memory.stowTaskId;
+		const task = id === undefined ? undefined : await this.harness.getTask(id as never, context);
+		if (task !== undefined && task.state.status !== "terminal" && (task.input as { tz?: string }).tz === tz) return;
+		if (task !== undefined && task.state.status !== "terminal") await this.harness.abortTask(id as never, context).catch(() => {});
+		await this.harness.commit(async (tx) => {
+			const created = await tx.createTask(StowTask, { tz }, { ownership: { kind: "conversation" }, conversationId: this.rootId as never, background: true });
+			((await tx.doc(MemoryDoc)) as MemoryState).stowTaskId = created as number;
+		}, context);
+	}
+
+	directions(botId: string): string {
+		return this.directionsText(botId);
+	}
+
+	log(message: string): void {
+		native.log("warn", message);
 	}
 
 	/** The recall index: its own SQLite file beside the runtime store, derived from the Threads and rebuilt from them
@@ -354,6 +378,7 @@ export class App implements AppEnv {
 		this.artifacts = ((await this.harness.snapshot(ArtifactsDoc, context)) as ArtifactsState | undefined) ?? this.artifacts;
 		this.handoffs = ((await this.harness.snapshot(HandoffsDoc, context)) as HandoffsState | undefined) ?? this.handoffs;
 		this.rooms = ((await this.harness.snapshot(RoomsDoc, this.rootId as never, context)) as RoomsState | undefined) ?? this.rooms;
+		this.memory = ((await this.harness.snapshot(MemoryDoc, context)) as MemoryState | undefined) ?? this.memory;
 	}
 
 	/** The first open of a restored store (host.md "Backups") resets what shouldn't carry over unreviewed: tool grants,
@@ -385,6 +410,7 @@ export class App implements AppEnv {
 			[RoutinesDoc, (v) => (this.routines = v)],
 			[ArtifactsDoc, (v) => (this.artifacts = v)],
 			[HandoffsDoc, (v) => (this.handoffs = v)],
+			[MemoryDoc, (v) => (this.memory = v)],
 			[McpDoc, (v) => (mcpHub.state = v)],
 			[SshDoc, (v) => (sshHub.state = v)],
 		];
@@ -964,6 +990,7 @@ export class App implements AppEnv {
 			answeredApprovals: Object.fromEntries(answeredApprovals),
 			decisions: [...pendingDecisions.values()],
 			answeredDecisions: Object.fromEntries(answeredDecisions),
+			proposals: Object.fromEntries(Object.entries(this.memory.proposals).map(([id, p]) => [id, p.status])),
 			reminders,
 			vault: { location: this.vault.location() },
 			blueprints: BLUEPRINTS.map((b) => ({ name: b.name, description: b.description, title: b.definition.title, icon: b.definition.icon })),
@@ -1128,6 +1155,31 @@ export class App implements AppEnv {
 				pendingApprovals.delete(pending.id);
 				this.keepApproval(pending.id, undefined);
 				answeredApprovals.set(pending.id, { title: pending.title, detail: pending.detail, allowed: allow });
+				this.changed();
+				return;
+			}
+			case "proposal": {
+				// A Direction stow suggested (memory.md "Curation"): Add saves it like a Directions edit in Settings, so
+				// it needs device authentication; from a paired device, the approval key's signature.
+				const id = String(m.id ?? "");
+				const proposal = this.memory.proposals[id];
+				if (proposal === undefined || proposal.status !== "open") throw new Error("That suggestion was already answered");
+				const accept = m.accept === true;
+				if (accept && m.authenticated !== true) throw new Error("Adding a Direction needs device authentication");
+				await this.harness.commit(async (tx) => {
+					const memory = (await tx.doc(MemoryDoc)) as MemoryState;
+					const p = memory.proposals[id];
+					if (p === undefined || p.status !== "open") throw new Error("That suggestion was already answered");
+					p.status = accept ? "added" : "dismissed";
+					if (!accept) return;
+					const outbox = await tx.doc(OutboxDoc);
+					const path = this.vault.directionsPath(p.botId);
+					const current = this.vault.read(path, outbox.entries as OutboxEntry[]) ?? "# Directions\n\n";
+					const next = `${current.trimEnd()}\n- ${p.text}\n`;
+					await this.vault.queue(tx, p.botId, path, next, hash(current));
+					outbox.directions[p.botId] = { hash: hash(next)!, text: next };
+				}, context);
+				await this.materialize();
 				this.changed();
 				return;
 			}

@@ -19,7 +19,7 @@ export type Card =
 	| { type: "routine-result"; routineId: string; name: string; text: string; at: number }
 	| { type: "decision"; decisionId: string }
 	| { type: "approval"; approvalId: string }
-	| { type: "direction-suggested"; text: string }
+	| { type: "direction-suggested"; proposalId: string; text: string }
 	| { type: "vault-conflict"; path: string; copy: string }
 	| { type: "kit-applied"; name: string; set: string[]; waiting: string[] }
 	| { type: "notice"; title: string; text: string; tone?: "warning" | "danger" | "neutral" }
@@ -109,6 +109,8 @@ export type AppState = {
 	answeredApprovals: Record<string, { title: string; detail: string; allowed: boolean }>;
 	decisions: Decision[];
 	answeredDecisions: Record<string, { question: string; options: { id: string; label: string }[]; chosen?: string }>;
+	/** Directions stow suggested, by ID: still open, or how you answered. */
+	proposals: Record<string, "open" | "added" | "dismissed">;
 	reminders: { id: string; at: number; title: string; body: string }[];
 	vault: { location: string };
 	blueprints: { name: string; description: string; title: string; icon?: string }[];

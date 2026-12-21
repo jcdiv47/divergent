@@ -359,6 +359,40 @@ function DecisionCard(props: { decisionId: string }) {
 	);
 }
 
+/** A Direction the bot suggests (memory.md "Curation"): Add saves it after device authentication; Dismiss drops it. */
+function SuggestedDirectionCard(props: { card: Extract<Card, { type: "direction-suggested" }> }) {
+	const status = () => appState()?.proposals?.[props.card.proposalId];
+	const busy = signal<"add" | "dismiss" | null>(null);
+	const answer = async (accept: boolean) => {
+		busy.set(accept ? "add" : "dismiss");
+		try {
+			if (accept) {
+				const sent = await confirmed("proposal", { id: props.card.proposalId, accept: true }, "Add a Direction");
+				if (!sent) busy.set(null);
+			} else await request("proposal", { id: props.card.proposalId, accept: false });
+		} catch (error) {
+			busy.set(null);
+			toastError("That suggestion was already answered", error instanceof Error ? error.message : String(error));
+		}
+	};
+	return (
+		<CardFrame testID="direction-suggested-card">
+			<CardHeader
+				icon="shield-check"
+				title="Suggested direction"
+				trailing={<If when={status() !== undefined && status() !== "open"}><Badge label="Answered" /></If>}
+			/>
+			<Text class="select-text text-[15px] text-foreground">{props.card.text}</Text>
+			<If when={status() === "open"}>
+				<View class="flex-row gap-2">
+					<Button label="Dismiss" variant="secondary" size="sm" loading={busy() === "dismiss"} disabled={busy() !== null && busy() !== "dismiss"} onPress={() => void answer(false)} />
+					<Button label="Add" variant="primary" size="sm" loading={busy() === "add"} disabled={busy() !== null && busy() !== "add"} onPress={() => void answer(true)} testID="direction-add" />
+				</View>
+			</If>
+		</CardFrame>
+	);
+}
+
 function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-created" }> }) {
 	const routine = () => appState()?.routines.find((r) => r.id === props.card.routineId);
 	return (
@@ -425,6 +459,8 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }> }) {
 						return <DecisionCard decisionId={c.decisionId} />;
 					case "routine-created":
 						return <RoutineCreatedCard card={c} />;
+					case "direction-suggested":
+						return <SuggestedDirectionCard card={c} />;
 					case "reminder":
 						return (
 							<CardFrame testID="reminder-card">

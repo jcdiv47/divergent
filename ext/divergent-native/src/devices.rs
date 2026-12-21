@@ -38,6 +38,7 @@ pub const ALLOWED: &[&str] = &[
     "retry",
     "approval",
     "decision",
+    "proposal",
     "act",
     "artifact-ask",
     "artifact",
@@ -189,9 +190,10 @@ pub fn signed_bytes(hub_id: &str, request_id: &str, command: &Value) -> Vec<u8> 
     format!("{SIGN_DOMAIN}\n{hub_id}\n{request_id}\n{}", crate::kit::format::digest(&unsigned)).into_bytes()
 }
 
-/// Whether a command needs the approval key's signature: Allow on an approval, with or without Always Allow.
+/// Whether a command needs the approval key's signature: Allow on an approval, with or without Always Allow, and Add
+/// on a suggested Direction.
 fn needs_signature(command: &Value) -> bool {
-    command["type"] == "approval" && command["allow"] == true
+    (command["type"] == "approval" && command["allow"] == true) || (command["type"] == "proposal" && command["accept"] == true)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -664,6 +666,23 @@ mod tests {
         let mut wrapped = json!({ "type": "bot-request", "botId": "b1", "requestId": "r5", "command": allow });
         wrapped["signature"] = sign(&phone, &hub_id, "r5", &allow).into();
         assert_eq!(pass(&hub, &id, &wire, wrapped).unwrap()["authenticated"], true);
+    }
+
+    #[test]
+    fn adding_a_suggested_direction_needs_the_signature_and_dismissing_doesnt() {
+        let (hub, id, wire, phone) = hub();
+        let hub_id = hub.paired.lock().unwrap().hub_id().to_owned();
+        let dismiss = pass(&hub, &id, &wire, json!({ "type": "proposal", "id": "d1", "accept": false, "requestId": "r1" })).unwrap();
+        assert!(dismiss.get("authenticated").is_none());
+        let add = json!({ "type": "proposal", "id": "d1", "accept": true });
+        let mut claimed = add.clone();
+        claimed["requestId"] = "r2".into();
+        claimed["authenticated"] = true.into();
+        assert!(pass(&hub, &id, &wire, claimed).is_err());
+        let mut signed = add.clone();
+        signed["requestId"] = "r3".into();
+        signed["signature"] = sign(&phone, &hub_id, "r3", &add).into();
+        assert_eq!(pass(&hub, &id, &wire, signed).unwrap()["authenticated"], true);
     }
 
     #[test]

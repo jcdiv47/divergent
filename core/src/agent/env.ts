@@ -14,7 +14,7 @@ export type Card =
 	| { type: "routine-result"; routineId: string; name: string; text: string; at: number }
 	| { type: "decision"; decisionId: string }
 	| { type: "approval"; approvalId: string }
-	| { type: "direction-suggested"; text: string }
+	| { type: "direction-suggested"; proposalId: string; text: string }
 	| { type: "vault-conflict"; path: string; copy: string }
 	| { type: "kit-applied"; name: string; set: string[]; waiting: string[] }
 	| { type: "notice"; title: string; text: string; tone?: "warning" | "danger" | "neutral" }
@@ -51,6 +51,9 @@ export interface AppEnv {
 	recallSearch(botId: string, query: string, limit: number): Promise<{ id: string; date: string; who: string; text: string }[]>;
 	/** One archived message of a bot's Thread in full, with its neighbours, as text. */
 	recallZoom(botId: string, id: string): Promise<string | undefined>;
+	/** A bot's last accepted Directions, as the prompt carries them. */
+	directions(botId: string): string;
+	log(message: string): void;
 }
 
 let current: AppEnv | undefined;

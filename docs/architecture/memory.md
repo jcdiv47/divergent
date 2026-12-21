@@ -93,11 +93,11 @@ Suggested Thread settings: `keepRecentTokens` ~20k, `backgroundTokens` ~32k belo
 
 ## Curation (`stow`)
 
-A daily built-in routine, `stow`, runs with `delivery: direct` and is usually silent:
+A daily built-in routine, `stow`, runs at 04:00 in the device's time zone with `delivery: direct`, for each bot in turn, and is usually silent:
 
 - drops `perishable` facts past their expiry in code, with no model call;
-- only when facts changed since its last pass, runs a `cheap`-tier pass that merges duplicate facts, resolves contradictions (newest from you wins), re-checks or demotes `aging` facts, and keeps Facts under budget;
-- proposes Direction changes as suggested-direction cards, never writes them.
+- only when facts changed since its last pass, runs a `cheap`-tier pass that merges duplicate facts, resolves contradictions (newest from you wins), re-checks or demotes `aging` facts, and keeps Facts under budget. Its spend counts in the bot's Thread. If `Facts.md` changed while the pass ran, the pass leaves it alone and the next one sees the change;
+- proposes Direction changes as suggested-direction cards, never writes them. A suggestion the Directions already hold, or one still waiting on a card, isn't posted again. **Add** saves it with device authentication, like a Directions edit in Settings; from a paired device it carries the approval-key signature ([Devices](devices.md#approvals-from-a-paired-device)). **Dismiss** drops it.
 
 ## Workers' context
 

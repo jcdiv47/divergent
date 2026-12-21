@@ -70,7 +70,7 @@ An approval card for a hub bot shows on the paired device like any card, and you
 
 - **Allow is signed.** Each paired device holds an **approval key**, created at pairing in the Secure Enclave (iPhone, iPad) or the hardware-backed Keystore (Android) and usable only after Face ID, Touch ID, the passcode or device unlock. **Allow** signs the approval's key, the request ID and the hub's ID with it, and the hub checks the signature against the paired device's public approval key before it signals the parked call ([Approvals](trust.md#approvals)). The signature is ECDSA P-256 with SHA-256, the one kind both the Secure Enclave and the Keystore make, over four lines: `divergent-sign/1`, the hub's ID (16 random bytes the hub makes once and the pairing code carries), the request ID, and the SHA-256 of the command's canonical JSON (keys sorted, no whitespace) without its signature. An approval's command holds the approval's ID, its key, `allow` and `always`, so a signed Allow can't answer another call or become a grant. The hub accepts each signed request ID once. A paired device that skipped authentication can't produce the signature, so the hub never trusts the paired device's word that you authenticated.
 - **Deny** needs no authentication and no signature, as on the hub.
-- **Admin confirm cards** (a Direction, a routine edit, a skill proposal) are confirmed the same way, signed with the approval key.
+- **Admin confirm cards** (a Direction, a routine edit, a skill proposal) and **Add** on a suggested Direction are confirmed the same way, signed with the approval key.
 - **Grants**: **Always Allow This for …** is offered on a paired device as on the hub, and signed the same way.
 - The first answer wins, from whichever client. The card closes everywhere.
 

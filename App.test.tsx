@@ -268,6 +268,23 @@ test("an approval waiting on the user floats above the composer", async () => {
 	expect(a.sent.some((m) => m.includes('"type":"approval"') && m.includes('"allow":false'))).toBe(true);
 });
 
+test("a suggested Direction is added only after authentication, and then shows it was answered", async () => {
+	const a = agent({ deepseek: true }, [
+		{ type: "ready" },
+		{ ...state, proposals: { d1: "open" } },
+		{ type: "thread", items: [{ kind: "card", id: "c1", card: { type: "direction-suggested", proposalId: "d1", text: "Use metric units." } }], hasEarlier: false },
+		{ type: "live", live: null, busy: false, failure: null },
+	], (m) => (m.type === "proposal" ? null : undefined));
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.waitFor("Use metric units.");
+	await app.press("id:direction-add");
+	expect(a.sent.some((m) => m.includes('"type":"proposal"') && m.includes('"accept":true') && m.includes('"authenticated":true'))).toBe(true);
+	a.push({ ...state, proposals: { d1: "added" } });
+	await app.waitFor("Answered");
+	await app.waitFor("id:direction-add", { state: "gone" });
+	a.close();
+});
+
 test("on the Mac, Settings opens in its own window with the categories", async () => {
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
 	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });

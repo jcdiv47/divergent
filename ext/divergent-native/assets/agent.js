@@ -89758,7 +89758,7 @@ ${args.body ?? ""}`.trim() };
     kind: "app.memory",
     version: 1,
     scope: "session",
-    initial: /* @__PURE__ */ __name(() => ({ bots: {} }), "initial"),
+    initial: /* @__PURE__ */ __name(() => ({ bots: {}, proposals: {}, next: 1 }), "initial"),
     checkpointWhen: /* @__PURE__ */ __name(() => false, "checkpointWhen")
   });
   var OPEN_LIMIT = 10;
@@ -89930,6 +89930,112 @@ Use aging for most facts, pinned only for what always matters (names, family, al
     return { facts: next3, changed };
   }
   __name(applyFlush, "applyFlush");
+  function dropExpired(facts, today2) {
+    return facts.filter((f2) => f2.tag !== "perishable" || (f2.until ?? today2) >= today2);
+  }
+  __name(dropExpired, "dropExpired");
+  function factsSize(facts) {
+    return facts.reduce((n2, f2) => n2 + f2.text.length + 32, 0);
+  }
+  __name(factsSize, "factsSize");
+  function stowPrompt(facts, directions, today2) {
+    const list = facts.map((f2) => `^${f2.id} ${f2.date} ${f2.tag === "perishable" ? `perishable ${f2.until ?? today2}` : f2.tag} ${f2.text}`).join("\n");
+    const size = factsSize(facts);
+    const budget = size > FACTS_BUDGET ? `
+The Facts are over their budget (${size} of ${FACTS_BUDGET} characters): merge and drop until they fit, least useful first.` : "";
+    return `Today is ${today2}. These are the Facts a personal assistant keeps about the person it works for, each with its id, the date it was saved and its kind:
+
+<facts>
+${list}
+</facts>
+
+Their standing Directions, which only the person changes:
+<directions>
+${directions.trim() || "(none)"}
+</directions>
+
+Curate the Facts:
+- Merge facts that say the same thing, or parts of one thing, into one.
+- Resolve contradictions: the newer fact wins.
+- Re-check aging facts: one that has likely stopped being true becomes perishable with a date soon, or is dropped when it is clearly stale.
+- Keep every fact that may still matter; when unsure, keep it as it is.${budget}
+- If a fact reads as a standing rule the person set for the assistant (how to answer, what never to do), suggest it as a Direction, worded as the rule, unless the Directions already say it. Suggest nothing else.
+
+Write one line for each change, nothing else:
+MERGE <^id>,<^id>[,\u2026] <pinned|aging|perishable> [YYYY-MM-DD] <the merged fact>
+EDIT <^id> <pinned|aging|perishable> [YYYY-MM-DD] <the corrected fact>
+DROP <^id>
+SUGGEST <a Direction, one sentence>
+
+Facts you don't name stay as they are. Write NONE when nothing needs to change.`;
+  }
+  __name(stowPrompt, "stowPrompt");
+  function parseStow(reply) {
+    const out = { merges: [], edits: [], drops: [], suggestions: [] };
+    for (const raw of reply.split("\n")) {
+      const line = strip2(raw);
+      const m2 = /^(MERGE|EDIT|DROP|SUGGEST)\b:?\s*(.*)$/i.exec(line);
+      if (m2 === null) continue;
+      const kind = m2[1].toUpperCase();
+      const rest = m2[2].trim();
+      if (kind === "SUGGEST") {
+        if (rest && !looksSecret(rest)) out.suggestions.push(rest.replace(/\s+/g, " "));
+      } else if (kind === "DROP") {
+        for (const id of rest.split(/[\s,]+/)) if (/^\^?[a-z0-9]+$/i.test(id)) out.drops.push(id.replace(/^\^/, ""));
+      } else if (kind === "EDIT") {
+        const e2 = /^\^?([a-z0-9]+)\s+(.*)$/i.exec(rest);
+        const fact = e2 === null ? void 0 : factLine(e2[2]);
+        if (e2 !== null && fact !== void 0) out.edits.push({ id: e2[1], ...fact });
+      } else {
+        const g4 = /^((?:\^?[a-z0-9]+\s*,\s*)+\^?[a-z0-9]+)\s+(.*)$/i.exec(rest);
+        const fact = g4 === null ? void 0 : factLine(g4[2]);
+        if (g4 !== null && fact !== void 0) out.merges.push({ ids: g4[1].split(",").map((id) => id.trim().replace(/^\^/, "")), ...fact });
+      }
+    }
+    out.suggestions = [...new Set(out.suggestions)].slice(0, 3);
+    return out;
+  }
+  __name(parseStow, "parseStow");
+  function applyStow(facts, stow, today2) {
+    let next3 = facts.map((f2) => ({ ...f2 }));
+    let changed = false;
+    const byId = /* @__PURE__ */ __name((id) => next3.find((f2) => f2.id === id), "byId");
+    for (const merge3 of stow.merges) {
+      const parts = [...new Set(merge3.ids)].map(byId).filter((f2) => f2 !== void 0);
+      if (parts.length < 2 || !usable(merge3, today2)) continue;
+      const date = parts.map((f2) => f2.date).sort().pop();
+      const gone = new Set(parts.map((f2) => f2.id));
+      const at2 = next3.findIndex((f2) => gone.has(f2.id));
+      const merged = { id: parts[0].id, tag: merge3.tag, until: merge3.until, date, text: merge3.text };
+      next3 = next3.filter((f2) => !gone.has(f2.id));
+      next3.splice(at2, 0, merged);
+      changed = true;
+    }
+    for (const edit of stow.edits) {
+      const at2 = next3.findIndex((f2) => f2.id === edit.id);
+      if (at2 < 0 || !usable(edit, today2)) continue;
+      const before = next3[at2];
+      if (before.text === edit.text && before.tag === edit.tag && before.until === edit.until) continue;
+      next3[at2] = { id: before.id, tag: edit.tag, until: edit.until, date: before.date, text: edit.text };
+      changed = true;
+    }
+    if (stow.drops.length) {
+      const drop = new Set(stow.drops);
+      const kept = next3.filter((f2) => !drop.has(f2.id));
+      if (kept.length !== next3.length) changed = true;
+      next3 = kept;
+    }
+    return { facts: next3, changed };
+  }
+  __name(applyStow, "applyStow");
+  function newSuggestions(suggestions, directions) {
+    const have = normal(directions);
+    return suggestions.filter((s2) => {
+      const key = normal(s2);
+      return key.length > 0 && !have.includes(key);
+    });
+  }
+  __name(newSuggestions, "newSuggestions");
   async function cheapCall(models, ref, thinking, prompt, options) {
     const model2 = models.getModel(ref.provider, ref.modelId);
     if (model2 === void 0) throw new Error(`Model ${ref.provider}/${ref.modelId} is not available`);
@@ -90133,6 +90239,104 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
       return { before, doc, after };
     }
   };
+
+  // src/agent/stow.ts
+  var STOW_TIME = "04:00";
+  function localDay(at2, tz) {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(at2);
+  }
+  __name(localDay, "localDay");
+  var StowTask = defineTask({
+    name: "app.stow",
+    version: 1,
+    initial: /* @__PURE__ */ __name(() => ({ phase: "sleep" }), "initial"),
+    phases: {
+      sleep: /* @__PURE__ */ __name(async (task, runtime, context2) => {
+        const at2 = nextDue({ kind: "cron", time: STOW_TIME }, task.input.tz, Date.now()) ?? Date.now() + 864e5;
+        await runtime.sleepUntil(at2, { phase: "run", at: at2, done: [] }, context2);
+      }, "sleep"),
+      run: /* @__PURE__ */ __name(async (task, runtime, context2) => {
+        const checkpoint = task.state.checkpoint;
+        if (checkpoint.at > Date.now()) {
+          await runtime.sleepUntil(checkpoint.at, checkpoint, context2);
+          return;
+        }
+        const e2 = env();
+        const bot = e2.prefs().bots.find((b2) => !checkpoint.done.includes(b2.id));
+        if (bot === void 0) {
+          await runtime.commit(() => ({ status: "running", checkpoint: { phase: "sleep" } }), context2);
+          return;
+        }
+        try {
+          await stowBot(bot.id, localDay(Date.now(), task.input.tz));
+        } catch (error) {
+          e2.log(`stow ${bot.id}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        await runtime.commit(() => ({ status: "running", checkpoint: { ...checkpoint, done: [...checkpoint.done, bot.id] } }), context2);
+        e2.afterCommit();
+      }, "run")
+    },
+    abort: /* @__PURE__ */ __name(async (_task, runtime, context2) => {
+      await runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context2);
+    }, "abort")
+  });
+  async function stowBot(botId, today2) {
+    const e2 = env();
+    const commit = /* @__PURE__ */ __name((change) => e2.harness.commit(change, e2.context), "commit");
+    const path4 = e2.vault.factsPath(botId);
+    const read2 = await commit(async (tx) => {
+      const outbox = await tx.doc(OutboxDoc);
+      const current2 = e2.vault.read(path4, outbox.entries) ?? "";
+      const facts = parseFacts(current2);
+      const kept = dropExpired(facts, today2);
+      if (kept.length === facts.length) return { text: current2, facts };
+      const text4 = serializeFacts(kept);
+      await e2.vault.queue(tx, botId, path4, text4, hash(current2));
+      return { text: text4, facts: kept };
+    });
+    const memory = await e2.harness.snapshot(MemoryDoc, e2.context);
+    const seen = hash(read2.text) ?? "";
+    if (read2.facts.length === 0 || memory?.bots[botId]?.stowHash === seen) return;
+    const ref = e2.models.resolve(e2.prefs(), "cheap");
+    if (ref === void 0) return;
+    const directions = e2.directions(botId);
+    const { text: reply, message: message2 } = await cheapCall(e2.models.models, ref, e2.models.thinking(ref, "cheap"), stowPrompt(read2.facts, directions, today2), {
+      maxTokens: MEMORY_REPLY_TOKENS,
+      sessionId: `stow:${botId}`
+    });
+    const stow = parseStow(reply);
+    const suggestions = newSuggestions(stow.suggestions, directions);
+    const proposals = await commit(async (tx) => {
+      const usage = await tx.doc(UsageDoc, e2.threadOf(botId));
+      const key = `${message2.provider}/${message2.model}`;
+      const total = { ...usage.models[key] ?? {} };
+      addUsage2(total, message2.usage);
+      usage.models[key] = total;
+      const outbox = await tx.doc(OutboxDoc);
+      const current2 = e2.vault.read(path4, outbox.entries) ?? "";
+      const doc = await tx.doc(MemoryDoc);
+      let text4 = current2;
+      if (current2 === read2.text) {
+        const result = applyStow(read2.facts, stow, today2);
+        if (result.changed) {
+          text4 = serializeFacts(result.facts);
+          await e2.vault.queue(tx, botId, path4, text4, hash(current2));
+        }
+      }
+      doc.bots[botId] = { ...doc.bots[botId], stowHash: hash(text4) ?? "" };
+      const open = new Set(Object.values(doc.proposals).filter((p2) => p2.botId === botId && p2.status === "open").map((p2) => p2.text));
+      const made = [];
+      for (const suggestion of suggestions) {
+        if (open.has(suggestion)) continue;
+        const id = `d${doc.next++}`;
+        doc.proposals[id] = { botId, text: suggestion, at: Date.now(), status: "open" };
+        made.push({ id, text: suggestion });
+      }
+      return made;
+    });
+    for (const p2 of proposals) await e2.postCard(botId, { type: "direction-suggested", proposalId: p2.id, text: p2.text }, `proposal:${p2.id}`);
+  }
+  __name(stowBot, "stowBot");
 
   // src/agent/view.ts
   function textOf3(content) {
@@ -90522,6 +90726,7 @@ ${recent.join("\n")}`
     artifacts = { next: 1, artifacts: {} };
     handoffs = { next: 1, hops: 0, handoffs: {} };
     rooms = { next: 1, rooms: {} };
+    memory = MemoryDoc.definition.initial();
     rootId = 0;
     threads = /* @__PURE__ */ new Map();
     attended = false;
@@ -90594,7 +90799,7 @@ ${recent.join("\n")}`
     async open() {
       setEnv(this);
       const registry2 = createRegistry();
-      registry2.install(defineExtension({ name: "divergent.tools", tools: ALL_TOOLS, tasks: [WorkerTask, RoutineTask, DiscussionTask] }));
+      registry2.install(defineExtension({ name: "divergent.tools", tools: ALL_TOOLS, tasks: [WorkerTask, RoutineTask, DiscussionTask, StowTask] }));
       globalThis.__sandboxEvent = sandboxEvent;
       registry2.install(createCodemodeExtension({ sandbox: codemodeSandbox, models: false }));
       registry2.install(createToolSearchExtension());
@@ -90647,8 +90852,28 @@ ${recent.join("\n")}`
       this.onWake(this.harness.wake());
       await this.materialize();
       await this.rearmAll();
+      await this.armStow();
       this.changed();
       for (const bot of this.prefsCache.bots) void this.indexRecall(bot.conversationId);
+    }
+    /** At open: the nightly `stow` pass has a live sleeper, in this device's time zone. */
+    async armStow() {
+      const tz = native.localTimeZone();
+      const id = this.memory.stowTaskId;
+      const task = id === void 0 ? void 0 : await this.harness.getTask(id, context);
+      if (task !== void 0 && task.state.status !== "terminal" && task.input.tz === tz) return;
+      if (task !== void 0 && task.state.status !== "terminal") await this.harness.abortTask(id, context).catch(() => {
+      });
+      await this.harness.commit(async (tx) => {
+        const created = await tx.createTask(StowTask, { tz }, { ownership: { kind: "conversation" }, conversationId: this.rootId, background: true });
+        (await tx.doc(MemoryDoc)).stowTaskId = created;
+      }, context);
+    }
+    directions(botId) {
+      return this.directionsText(botId);
+    }
+    log(message2) {
+      native.log("warn", message2);
     }
     /** The recall index: its own SQLite file beside the runtime store, derived from the Threads and rebuilt from them
      * when it is missing or after a restore. Without it, requests simply get no recall. */
@@ -90747,6 +90972,7 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
       this.artifacts = await this.harness.snapshot(ArtifactsDoc, context) ?? this.artifacts;
       this.handoffs = await this.harness.snapshot(HandoffsDoc, context) ?? this.handoffs;
       this.rooms = await this.harness.snapshot(RoomsDoc, this.rootId, context) ?? this.rooms;
+      this.memory = await this.harness.snapshot(MemoryDoc, context) ?? this.memory;
     }
     /** The first open of a restored store (host.md "Backups") resets what shouldn't carry over unreviewed: tool grants,
      * SSH policies (back to Ask), MCP servers (off, their saved tool index cleared). The host already turned webhooks
@@ -90776,6 +91002,7 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
         [RoutinesDoc, (v2) => this.routines = v2],
         [ArtifactsDoc, (v2) => this.artifacts = v2],
         [HandoffsDoc, (v2) => this.handoffs = v2],
+        [MemoryDoc, (v2) => this.memory = v2],
         [McpDoc, (v2) => mcpHub.state = v2],
         [SshDoc, (v2) => sshHub.state = v2]
       ];
@@ -91332,6 +91559,7 @@ ${error.stack}` : String(error)}`);
         answeredApprovals: Object.fromEntries(answeredApprovals),
         decisions: [...pendingDecisions.values()],
         answeredDecisions: Object.fromEntries(answeredDecisions),
+        proposals: Object.fromEntries(Object.entries(this.memory.proposals).map(([id, p2]) => [id, p2.status])),
         reminders,
         vault: { location: this.vault.location() },
         blueprints: BLUEPRINTS.map((b2) => ({ name: b2.name, description: b2.description, title: b2.definition.title, icon: b2.definition.icon }))
@@ -91482,6 +91710,31 @@ ${error.stack}` : ""}`);
           pendingApprovals.delete(pending3.id);
           this.keepApproval(pending3.id, void 0);
           answeredApprovals.set(pending3.id, { title: pending3.title, detail: pending3.detail, allowed: allow });
+          this.changed();
+          return;
+        }
+        case "proposal": {
+          const id = String(m2.id ?? "");
+          const proposal = this.memory.proposals[id];
+          if (proposal === void 0 || proposal.status !== "open") throw new Error("That suggestion was already answered");
+          const accept = m2.accept === true;
+          if (accept && m2.authenticated !== true) throw new Error("Adding a Direction needs device authentication");
+          await this.harness.commit(async (tx) => {
+            const memory = await tx.doc(MemoryDoc);
+            const p2 = memory.proposals[id];
+            if (p2 === void 0 || p2.status !== "open") throw new Error("That suggestion was already answered");
+            p2.status = accept ? "added" : "dismissed";
+            if (!accept) return;
+            const outbox = await tx.doc(OutboxDoc);
+            const path4 = this.vault.directionsPath(p2.botId);
+            const current2 = this.vault.read(path4, outbox.entries) ?? "# Directions\n\n";
+            const next3 = `${current2.trimEnd()}
+- ${p2.text}
+`;
+            await this.vault.queue(tx, p2.botId, path4, next3, hash(current2));
+            outbox.directions[p2.botId] = { hash: hash(next3), text: next3 };
+          }, context);
+          await this.materialize();
           this.changed();
           return;
         }

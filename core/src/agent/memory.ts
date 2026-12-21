@@ -10,7 +10,13 @@ import { type Fact, looksSecret } from "./vault.ts";
 
 /** What memory keeps per bot beside its files: the flush's open threads and stow's last pass. */
 export type MemoryState = {
-	bots: Record<string, { open?: string[]; stowHash?: string | null; stowDay?: string; stowTaskId?: number }>;
+	/** Per bot: the flush's open threads, and the Facts text stow last curated (its hash), so it runs only on a change. */
+	bots: Record<string, { open?: string[]; stowHash?: string }>;
+	/** Directions stow suggested, by ID, until you answer their card. */
+	proposals: Record<string, { botId: string; text: string; at: number; status: "open" | "added" | "dismissed" }>;
+	next: number;
+	/** The sleeping task that runs stow every night. */
+	stowTaskId?: number;
 	[key: string]: any;
 };
 
@@ -18,7 +24,7 @@ export const MemoryDoc = defineDoc<MemoryState>({
 	kind: "app.memory",
 	version: 1,
 	scope: "session",
-	initial: () => ({ bots: {} }),
+	initial: () => ({ bots: {}, proposals: {}, next: 1 }),
 	checkpointWhen: () => false,
 });
 
@@ -210,6 +216,125 @@ export function applyFlush(facts: readonly Fact[], flush: Pick<Flush, "facts" | 
 		changed = true;
 	}
 	return { facts: next, changed };
+}
+
+// ---- stow ---------------------------------------------------------------------
+
+/** Facts without the perishable ones past their date: stow's first step, in code. */
+export function dropExpired(facts: readonly Fact[], today: string): Fact[] {
+	return facts.filter((f) => f.tag !== "perishable" || (f.until ?? today) >= today);
+}
+
+/** The size Facts take in the prompt prefix. */
+export function factsSize(facts: readonly Fact[]): number {
+	return facts.reduce((n, f) => n + f.text.length + 32, 0);
+}
+
+export function stowPrompt(facts: readonly Fact[], directions: string, today: string): string {
+	const list = facts.map((f) => `^${f.id} ${f.date} ${f.tag === "perishable" ? `perishable ${f.until ?? today}` : f.tag} ${f.text}`).join("\n");
+	const size = factsSize(facts);
+	const budget = size > FACTS_BUDGET ? `\nThe Facts are over their budget (${size} of ${FACTS_BUDGET} characters): merge and drop until they fit, least useful first.` : "";
+	return `Today is ${today}. These are the Facts a personal assistant keeps about the person it works for, each with its id, the date it was saved and its kind:
+
+<facts>
+${list}
+</facts>
+
+Their standing Directions, which only the person changes:
+<directions>
+${directions.trim() || "(none)"}
+</directions>
+
+Curate the Facts:
+- Merge facts that say the same thing, or parts of one thing, into one.
+- Resolve contradictions: the newer fact wins.
+- Re-check aging facts: one that has likely stopped being true becomes perishable with a date soon, or is dropped when it is clearly stale.
+- Keep every fact that may still matter; when unsure, keep it as it is.${budget}
+- If a fact reads as a standing rule the person set for the assistant (how to answer, what never to do), suggest it as a Direction, worded as the rule, unless the Directions already say it. Suggest nothing else.
+
+Write one line for each change, nothing else:
+MERGE <^id>,<^id>[,…] <pinned|aging|perishable> [YYYY-MM-DD] <the merged fact>
+EDIT <^id> <pinned|aging|perishable> [YYYY-MM-DD] <the corrected fact>
+DROP <^id>
+SUGGEST <a Direction, one sentence>
+
+Facts you don't name stay as they are. Write NONE when nothing needs to change.`;
+}
+
+export type Stow = {
+	merges: (FactLine & { ids: string[] })[];
+	edits: (FactLine & { id: string })[];
+	drops: string[];
+	suggestions: string[];
+};
+
+export function parseStow(reply: string): Stow {
+	const out: Stow = { merges: [], edits: [], drops: [], suggestions: [] };
+	for (const raw of reply.split("\n")) {
+		const line = strip(raw);
+		const m = /^(MERGE|EDIT|DROP|SUGGEST)\b:?\s*(.*)$/i.exec(line);
+		if (m === null) continue;
+		const kind = m[1]!.toUpperCase();
+		const rest = m[2]!.trim();
+		if (kind === "SUGGEST") {
+			if (rest && !looksSecret(rest)) out.suggestions.push(rest.replace(/\s+/g, " "));
+		} else if (kind === "DROP") {
+			for (const id of rest.split(/[\s,]+/)) if (/^\^?[a-z0-9]+$/i.test(id)) out.drops.push(id.replace(/^\^/, ""));
+		} else if (kind === "EDIT") {
+			const e = /^\^?([a-z0-9]+)\s+(.*)$/i.exec(rest);
+			const fact = e === null ? undefined : factLine(e[2]!);
+			if (e !== null && fact !== undefined) out.edits.push({ id: e[1]!, ...fact });
+		} else {
+			const g = /^((?:\^?[a-z0-9]+\s*,\s*)+\^?[a-z0-9]+)\s+(.*)$/i.exec(rest);
+			const fact = g === null ? undefined : factLine(g[2]!);
+			if (g !== null && fact !== undefined) out.merges.push({ ids: g[1]!.split(",").map((id) => id.trim().replace(/^\^/, "")), ...fact });
+		}
+	}
+	out.suggestions = [...new Set(out.suggestions)].slice(0, 3);
+	return out;
+}
+
+/** Applies stow's changes. Ids it doesn't know are ignored; a merge keeps the first id and the newest date of the
+ * facts it joins, an edit keeps its fact's id and date. */
+export function applyStow(facts: readonly Fact[], stow: Stow, today: string): { facts: Fact[]; changed: boolean } {
+	let next = facts.map((f) => ({ ...f }));
+	let changed = false;
+	const byId = (id: string) => next.find((f) => f.id === id);
+	for (const merge of stow.merges) {
+		const parts = [...new Set(merge.ids)].map(byId).filter((f): f is Fact => f !== undefined);
+		if (parts.length < 2 || !usable(merge, today)) continue;
+		const date = parts.map((f) => f.date).sort().pop()!;
+		const gone = new Set(parts.map((f) => f.id));
+		const at = next.findIndex((f) => gone.has(f.id));
+		const merged: Fact = { id: parts[0]!.id, tag: merge.tag, until: merge.until, date, text: merge.text };
+		next = next.filter((f) => !gone.has(f.id));
+		next.splice(at, 0, merged);
+		changed = true;
+	}
+	for (const edit of stow.edits) {
+		const at = next.findIndex((f) => f.id === edit.id);
+		if (at < 0 || !usable(edit, today)) continue;
+		const before = next[at]!;
+		if (before.text === edit.text && before.tag === edit.tag && before.until === edit.until) continue;
+		next[at] = { id: before.id, tag: edit.tag, until: edit.until, date: before.date, text: edit.text };
+		changed = true;
+	}
+	if (stow.drops.length) {
+		const drop = new Set(stow.drops);
+		const kept = next.filter((f) => !drop.has(f.id));
+		if (kept.length !== next.length) changed = true;
+		next = kept;
+	}
+	return { facts: next, changed };
+}
+
+/** A suggested Direction the Directions don't already hold. */
+export function newSuggestions(suggestions: readonly string[], directions: string): string[] {
+	const have = normal(directions);
+	return suggestions.filter((s) => {
+		const key = normal(s);
+		return key.length > 0 && !have.includes(key);
+	});
 }
 
 // ---- the model call ---------------------------------------------------------------
