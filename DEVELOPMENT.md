@@ -69,6 +69,16 @@ cd relay/divergent-relay && cargo test && cargo run -- --listen 127.0.0.1:8470 -
 cargo run -- --data ./data token                  # the relay token for Settings → Devices
 ```
 
+To connect devices, run Tailscale's DERP server beside it with its own TLS and port, and tell the relay where it is.
+`derper` asks the relay about every key that connects; only callers on the same machine get an answer:
+
+```sh
+cd ext/divergent-native/tailcat && go build -o derper tailscale.com/cmd/derper && cd -   # the pinned derper
+./derper --hostname=relay.example.com -a :8443 \
+  --verify-client-url=http://127.0.0.1:8470/derp/admit --verify-client-url-fail-open=false
+cargo run -- --listen 127.0.0.1:8470 --data ./data --derp-host relay.example.com --derp-port 8443
+```
+
 The local shell's helper is its own crate. Build it and run it in the dedicated account:
 
 ```sh

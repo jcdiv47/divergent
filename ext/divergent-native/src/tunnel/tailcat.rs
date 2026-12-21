@@ -336,11 +336,16 @@ pub(crate) mod tests {
     }
 
     pub fn derper() -> Derper {
+        derper_with(&[])
+    }
+
+    /// `derper -dev` with more flags (an admission URL).
+    pub fn derper_with(flags: &[&str]) -> Derper {
         let module = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tailcat");
         let binary = std::env::temp_dir().join("divergent-test-derper");
         let built = Command::new("go").current_dir(&module).args(["build", "-o"]).arg(&binary).arg("tailscale.com/cmd/derper").status().unwrap();
         assert!(built.success(), "building derper");
-        let child = Command::new(&binary).args(["-dev"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+        let child = Command::new(&binary).args(["-dev"]).args(flags).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
         for _ in 0..100 {
             if std::net::TcpStream::connect("127.0.0.1:3340").is_ok() {
                 return Derper(child);
@@ -358,6 +363,52 @@ pub(crate) mod tests {
             "RegionName": "Loopback",
             "Nodes": [{ "Name": "900a", "RegionID": 900, "HostName": "127.0.0.1", "IPv4": "127.0.0.1", "IPv6": "none", "DERPPort": 3340, "STUNPort": 3478 }]
         })
+    }
+
+    #[test]
+    fn the_relay_admits_only_registered_keys() {
+        in_child("tunnel::tailcat::tests::admission");
+    }
+
+    #[test]
+    #[ignore = "runs in a child process (the_relay_admits_only_registered_keys)"]
+    fn admission() {
+        // divergent-relay on a loopback port answers derper's admission checks.
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        let relay = std::sync::Arc::new(divergent_relay::Relay::new(divergent_relay::Mailbox::in_memory(), "t0ken".into(), Box::new(divergent_relay::now)));
+        let port = runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let app = divergent_relay::router(relay.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>();
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            port
+        });
+        let server_keys = generate_keys().unwrap();
+        let device = generate_keys().unwrap();
+        let unregistered = generate_keys().unwrap();
+        relay.tunnel.register(&[server_keys.public_key.clone(), device.public_key.clone()]).unwrap();
+        let url = format!("--verify-client-url=http://127.0.0.1:{port}/derp/admit");
+        let _derper = derper_with(&[&url, "--verify-client-url-fail-open=false"]);
+        let both = serde_json::json!([device.public_key, unregistered.public_key]);
+        let server = Server::new(&serde_json::json!({ "key": server_keys.private_key.as_str(), "preshared_key": server_keys.preshared_key.as_str(), "region": region(), "allowed_clients": both })).unwrap();
+        server.start(Duration::from_secs(20)).unwrap();
+        let listener = server.listen_tcp(4748, Duration::from_secs(10)).unwrap();
+        let (address, _) = server.address().unwrap();
+        std::thread::spawn(move || {
+            while let Ok(conn) = listener.accept() {
+                let _ = conn.write_all(b"hi\n");
+                std::mem::forget(conn);
+            }
+        });
+        // Registered: through.
+        let client = Client::new(&address, &device.private_key).unwrap();
+        let conn = client.dial_tcp(4748, Duration::from_secs(30)).unwrap();
+        let mut buffer = [0u8; 8];
+        assert_eq!(conn.read(&mut buffer).unwrap(), 3);
+        // On the server's allowlist but not registered with the relay: derper turns it away.
+        let other = Client::new(&address, &unregistered.private_key).unwrap();
+        assert!(other.dial_tcp(4748, Duration::from_secs(8)).is_err());
+        drop(runtime);
     }
 
     #[test]

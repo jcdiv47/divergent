@@ -1,15 +1,18 @@
-//! Runs the relay: `divergent-relay [--listen <address>] [--data <folder>]`, and `divergent-relay token` to show the
-//! relay token you copy into **Settings → Devices** on each device. It serves plain HTTP; put it behind a server that
-//! terminates TLS for its host name, since links are `https://<relay>/k/<id>`.
+//! Runs the relay: `divergent-relay [--listen <address>] [--data <folder>] [--derp-host <host> [--derp-port <port>]
+//! [--stun-port <port>]]`, and `divergent-relay token` to show the relay token you copy into **Settings → Devices** on
+//! each device. It serves plain HTTP; put it behind a server that terminates TLS for its host name, since links are
+//! `https://<relay>/k/<id>`. `--derp-host` names where Tailscale's `derper` runs beside it, which this relay admits
+//! keys for: start `derper` with `--verify-client-url=http://127.0.0.1:<port>/derp/admit
+//! --verify-client-url-fail-open=false`.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use base64::Engine;
 use divergent_relay::{Mailbox, Relay, now, router};
 
 fn usage() -> ! {
-    eprintln!("usage: divergent-relay [--listen 127.0.0.1:8470] [--data <folder>] [token]");
+    eprintln!("usage: divergent-relay [--listen 127.0.0.1:8470] [--data <folder>] [--derp-host <host>] [--derp-port 443] [--stun-port 3478|0] [token]");
     std::process::exit(2)
 }
 
@@ -40,11 +43,17 @@ async fn main() -> std::io::Result<()> {
     let mut listen = "127.0.0.1:8470".to_owned();
     let mut data = PathBuf::from("divergent-relay-data");
     let mut show_token = false;
+    let mut derp_host: Option<String> = None;
+    let mut derp_port: u16 = 443;
+    let mut stun_port: Option<u16> = Some(3478);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--listen" => listen = args.next().unwrap_or_else(|| usage()),
             "--data" => data = PathBuf::from(args.next().unwrap_or_else(|| usage())),
+            "--derp-host" => derp_host = Some(args.next().unwrap_or_else(|| usage())),
+            "--derp-port" => derp_port = args.next().and_then(|p| p.parse().ok()).unwrap_or_else(|| usage()),
+            "--stun-port" => stun_port = args.next().and_then(|p| p.parse::<u16>().ok()).map(|p| Some(p).filter(|p| *p != 0)).unwrap_or_else(|| usage()),
             "token" => show_token = true,
             _ => usage(),
         }
@@ -55,7 +64,9 @@ async fn main() -> std::io::Result<()> {
         return Ok(());
     }
     let mailbox = Mailbox::open(data.join("kits"))?;
-    let relay = Arc::new(Relay { mailbox: Mutex::new(mailbox), token, clock: Box::new(now) });
+    let derp = derp_host.map(|host| divergent_relay::tunnel::Derp { host, port: derp_port, stun_port });
+    let tunnel = divergent_relay::tunnel::Tunnel::new(derp, Some(data.join("tunnel-keys.json")));
+    let relay = Arc::new(Relay { tunnel, ..Relay::new(mailbox, token, Box::new(now)) });
     {
         let relay = relay.clone();
         tokio::spawn(async move {
@@ -67,7 +78,7 @@ async fn main() -> std::io::Result<()> {
     }
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     log::info!("divergent-relay listening on {listen}; `divergent-relay --data {} token` shows the relay token", data.display());
-    axum::serve(listener, router(relay)).with_graceful_shutdown(async {
+    axum::serve(listener, router(relay).into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(async {
         let _ = tokio::signal::ctrl_c().await;
     })
     .await

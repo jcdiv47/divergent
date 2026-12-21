@@ -58,11 +58,7 @@ mod tests {
 
     /// A real relay on a loopback port.
     async fn relay() -> (String, std::sync::Arc<divergent_relay::Relay>) {
-        let state = std::sync::Arc::new(divergent_relay::Relay {
-            mailbox: std::sync::Mutex::new(divergent_relay::Mailbox::in_memory()),
-            token: "t0ken".into(),
-            clock: Box::new(divergent_relay::now),
-        });
+        let state = std::sync::Arc::new(divergent_relay::Relay::new(divergent_relay::Mailbox::in_memory(), "t0ken".into(), Box::new(divergent_relay::now)));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let app = divergent_relay::router(state.clone());
