@@ -1,0 +1,48 @@
+{
+	"title": "Habits",
+	"icon": "flame",
+	"schema": {
+		"type": "object",
+		"properties": {
+			"habits": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "name": { "type": "string" } }, "required": ["id", "name"] } },
+			"log": { "type": "array", "items": { "type": "object", "properties": { "habit": { "type": "string" }, "date": { "type": "string" } }, "required": ["habit", "date"] } }
+		},
+		"required": ["habits", "log"]
+	},
+	"data": { "habits": [], "log": [] },
+	"logic": "export function derive(d, { today }) {\n  const habits = d.habits.map((h) => {\n    const days = d.log.filter((l) => l.habit === h.id).map((l) => l.date);\n    const streak = std.streak(days, today);\n    return {\n      ...h,\n      doneToday: days.includes(today),\n      streak,\n      streakText: streak > 0 ? `${streak} day${streak === 1 ? \"\" : \"s\"}` : \"\",\n      last7: std.dates.lastDays(7, today).map((day) => days.includes(day)),\n    };\n  });\n  const done = habits.filter((h) => h.doneToday).length;\n  return { habits, done, total: habits.length, summary: habits.length === 0 ? \"No habits yet\" : `${done}/${habits.length} habits done today` };\n}\n\nexport const actions = {\n  toggle: (d, { habit, date }, { today }) => {\n    if (!d.habits.some((h) => h.id === habit)) throw new Error(`No habit ${habit}`);\n    const day = date ?? today;\n    return { ...d, log: std.toggle(d.log, (l) => l.habit === habit && l.date === day, { habit, date: day }) };\n  },\n  add: (d, { name, value }) => {\n    const text = String(name ?? value ?? \"\").trim();\n    if (text === \"\") throw new Error(\"The habit needs a name\");\n    return { ...d, habits: [...d.habits, { id: std.id(), name: text }] };\n  },\n  remove: (d, { habit }) => ({ ...d, habits: std.remove(d.habits, habit), log: d.log.filter((l) => l.habit !== habit) }),\n};\n",
+	"views": {
+		"card": {
+			"List": {
+				"each": "$.habits",
+				"empty": "No habits yet",
+				"row": {
+					"Row": [
+						{ "Check": { "value": "$.doneToday", "label": "$.name", "action": { "run": "toggle", "args": { "habit": "$.id" } } } },
+						{ "Chart": { "kind": "dots", "values": "$.last7" } },
+						{ "Badge": { "text": "$.streakText", "tone": "accent", "when": "$.streak" } }
+					]
+				}
+			}
+		},
+		"page": {
+			"Stack": [
+				{ "Metric": { "value": "{$.done}/{$.total}", "label": "Done today" } },
+				{
+					"List": {
+						"each": "$.habits",
+						"empty": "No habits yet",
+						"row": {
+							"Row": [
+								{ "Check": { "value": "$.doneToday", "label": "$.name", "action": { "run": "toggle", "args": { "habit": "$.id" } } } },
+								{ "Chart": { "kind": "dots", "values": "$.last7" } },
+								{ "Badge": { "text": "$.streakText", "tone": "accent", "when": "$.streak" } }
+							]
+						}
+					}
+				},
+				{ "TextField": { "placeholder": "Add a habit", "action": { "run": "add" } } }
+			]
+		}
+	}
+}

@@ -1,0 +1,5 @@
+.env.local
+.nsh/
+core/dist/
+core/node_modules/
+target/

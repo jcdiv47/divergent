@@ -1,0 +1,263 @@
+// The Mac (and wide iPad) workspace: a glass sidebar with the assistant, the places and the pinned pages, the Thread in
+// a centred column beside it, and Settings in a window of its own (docs/DESIGN.md "Targets").
+
+import { effect, keymap, Scroll, signal, Text, untracked, View } from "nsh";
+import { currentWindow, isAvailable as desktopAvailable, Menu as AppMenu, Window } from "nsh/desktop";
+import { NavStack } from "nsh/base";
+import { appState, currentBotRecord, deviceState, selectBot } from "../agent";
+import { BotCard } from "../components/BotMenu";
+import { PageHeader } from "../components/Page";
+import { openPlace, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage } from "../nav";
+import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
+import { categories, deviceName, IdentityCard, SettingsContent, SettingsIndex } from "../screens/Settings";
+import { McpEditor, mcpEditing } from "../screens/McpServers";
+import { SshEditor, sshEditing } from "../screens/SshHosts";
+import { RoomPage } from "../screens/Room";
+import { ThreadView } from "../screens/Thread";
+import { Icon, type IconName, IconTile, pointer, SearchField } from "../ui";
+
+const PLACES: { place: Place; label: string; icon: IconName; key?: string }[] = [
+	{ place: "thread", label: "Thread", icon: "message-circle", key: "mod+1" },
+	{ place: "search", label: "Search", icon: "search", key: "mod+f" },
+	{ place: "board", label: "Board", icon: "layout-grid", key: "mod+2" },
+	{ place: "tasks", label: "Tasks", icon: "send", key: "mod+3" },
+	{ place: "routines", label: "Routines", icon: "alarm-clock", key: "mod+4" },
+	{ place: "notes", label: "Notes", icon: "notebook", key: "mod+5" },
+];
+
+function SidebarRow(props: { label: string; icon: IconName; selected: boolean; detail?: string; onPress: () => void; testID?: string }) {
+	return (
+		<View
+			role="button"
+			accessibilityLabel={props.label}
+			accessibilityState={{ selected: props.selected }}
+			onPress={props.onPress}
+			testID={props.testID}
+			class={`flex-row items-center gap-2.5 rounded-(--radius-sm) px-2.5 ${pointer ? "h-8" : "h-11"} transition-colors duration-120 motion-reduce:transition-none ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}`}
+		>
+			<Icon name={props.icon} size={pointer ? 15 : 18} tone={props.selected ? "primary" : "muted"} />
+			<Text class={`flex-1 truncate ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{props.label}</Text>
+			<If when={props.detail}>
+				<Text class="text-xs tabular-nums text-muted-foreground">{props.detail}</Text>
+			</If>
+		</View>
+	);
+}
+
+export function openSettings(page: SettingsPage = "running") {
+	settingsPage.set(page);
+	if (!desktopAvailable) {
+		push({ name: "settings-page", page });
+		return;
+	}
+	Window.open(() => <SettingsWindow />, {
+		id: "settings",
+		title: "Settings",
+		defaultSize: { width: 820, height: 620 },
+		minSize: { width: 680, height: 460 },
+		defaultPosition: "center",
+		restoreBounds: true,
+		titleBar: { style: "hidden", height: 52, controlsOffset: { x: 20, y: 19 } },
+	} as never);
+}
+
+function Sidebar() {
+	const win = desktopAvailable ? currentWindow() : null;
+	const running = () => (appState()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
+	const pinned = () => (appState()?.artifacts ?? []).filter((a) => a.pin && a.status === "active").sort((a, b) => a.pin!.order - b.pin!.order).slice(0, 8);
+	return (
+		<View class="w-60 border-r border-sidebar-border bg-sidebar" accessibilityLabel="Sidebar" testID="sidebar">
+			<View desktop={{ windowDrag: true }} style={{ minHeight: win?.titleBar().height || 52 }} />
+			<View class="px-2.5 pb-2">
+				<BotCard onManage={() => openSettings("bots")} />
+			</View>
+			<Scroll class="flex-1" contentClass="gap-5 px-2.5 pb-3">
+				<View class="gap-0.5">
+					<Each of={PLACES}>
+						{(p) => (
+							<SidebarRow
+								label={p().label}
+								icon={p().icon}
+								selected={place() === p().place}
+								detail={p().place === "tasks" && running() > 0 ? String(running()) : undefined}
+								onPress={() => openPlace(p().place)}
+								testID={`nav-${p().place}`}
+							/>
+						)}
+					</Each>
+				</View>
+				<If when={pinned().length > 0}>
+					<View class="gap-0.5">
+						<Text class="px-2.5 pb-1 text-[11px] font-semibold text-muted-foreground">Pinned</Text>
+						<Each of={pinned()} key={(a) => a.id}>
+							{(a) => <SidebarRow label={a().title} icon={artifactIcon(a().icon)} selected={place() === `artifact:${a().id}`} onPress={() => openPlace(`artifact:${a().id}`)} />}
+						</Each>
+					</View>
+				</If>
+			</Scroll>
+			<View class="px-2.5 pb-3">
+				<SidebarRow label="Settings" icon="settings" selected={false} onPress={() => openSettings()} testID="nav-settings" />
+			</View>
+		</View>
+	);
+}
+
+function PlacePage(props: { route: Route }) {
+	const r = props.route;
+	switch (r.name) {
+		case "search":
+			return <SearchPage />;
+		case "board":
+			return <Board />;
+		case "artifact":
+			return <ArtifactPage id={r.id} />;
+		case "tasks":
+			return <Tasks />;
+		case "task":
+			return <TaskDetail id={r.id} />;
+		case "routines":
+			return <Routines />;
+		case "notes":
+			return <Notes />;
+		case "note":
+			return <NoteEditor id={r.id} />;
+		case "settings-page":
+			return <SettingsContent page={r.page} />;
+		case "room":
+			return <RoomPage id={r.id} />;
+		case "mcp-server":
+			return <McpEditor id={r.id} kind={r.kind} />;
+		case "ssh-host":
+			return <SshEditor id={r.id} />;
+		case "settings":
+			return <SettingsIndex open={(page) => push({ name: "settings-page", page })} />;
+		default:
+			return <ThreadPane />;
+	}
+}
+
+function ThreadPane() {
+	return (
+		<View class="flex-1 bg-background">
+			<PageHeader title={currentBotRecord()?.name ?? "Jarvis"} />
+			<ThreadView />
+		</View>
+	);
+}
+
+const menuKey = signal("");
+
+function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: string; name: string }[]) {
+	if (!desktopAvailable) return;
+	AppMenu.setApplicationMenu([
+		{
+			label: "Divergent",
+			submenu: [
+				{ role: "about" },
+				{ type: "separator" },
+				{ label: "Settings…", shortcut: "mod+,", onSelect: () => openSettings() },
+				{ type: "separator" },
+				{ role: "hide" },
+				{ role: "hideOthers" },
+				{ role: "showAll" },
+				{ type: "separator" },
+				{ role: "quit" },
+			],
+		},
+		{ label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
+		{
+			label: "Go",
+			submenu: [
+				...PLACES.map((p) => ({ label: p.label, shortcut: p.key, onSelect: () => openPlace(p.place) })),
+			],
+		},
+		{
+			label: "Bot",
+			submenu: [
+				...bots.slice(0, 9).map((b, i) => ({ label: b.name, shortcut: `ctrl+${i + 1}`, onSelect: () => selectBot(b.id) })),
+				...(rooms.length ? [{ type: "separator" }, ...rooms.map((r) => ({ label: r.name, onSelect: () => openRoom(r.id) }))] : []),
+				{ type: "separator" },
+				{ label: "Manage Bots…", onSelect: () => openSettings("bots") },
+			],
+		},
+		{ label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }] },
+	] as never);
+}
+
+export function DesktopShell() {
+	// The Bot menu lists the bots by their place in the list (⌃1–⌃9), so it follows the list.
+	effect(() => {
+		const bots = (deviceState()?.bots ?? [{ id: "jarvis", name: "Jarvis" }]).map((b) => ({ id: b.id, name: b.name }));
+		const rooms = (deviceState()?.rooms ?? []).map((r) => ({ id: r.id, name: r.name }));
+		const key = JSON.stringify([bots, rooms]);
+		if (key === untracked(menuKey)) return;
+		menuKey.set(key);
+		setApplicationMenu(bots, rooms);
+	});
+	return (
+		<View class="flex-1 flex-row bg-background">
+			<View focusable accessibilityElementsHidden class="absolute top-0 left-0 size-px opacity-0" />
+			<Sidebar />
+			<View class="flex-1">
+				<NavStack state={placeNav} class="flex-1">
+					{(route) => <PlacePage route={route} />}
+				</NavStack>
+			</View>
+		</View>
+	);
+}
+
+// ---- the Mac Settings window --------------------------------------------------
+
+function SettingsWindow() {
+	const query = signal("");
+	const win = desktopAvailable ? currentWindow() : null;
+	const shown = () => categories().filter((c) => !query() || c.title.toLowerCase().includes(query().toLowerCase()));
+	const groups = ["Assistant", "Device", "Tools", "App"] as const;
+	return (
+		<View class="flex-1 flex-row bg-background" testID="settings-window">
+			<View class="w-56 border-r border-sidebar-border bg-sidebar">
+				<View desktop={{ windowDrag: true }} style={{ minHeight: win?.titleBar().height || 52 }} />
+				<View class="gap-3 px-2.5 pb-2">
+					<SearchField value={query()} onChange={query.set} placeholder="Search Settings" label="Search Settings" />
+					<IdentityCard compact onPress={() => settingsPage.set("running")} />
+				</View>
+				<Scroll class="flex-1" contentClass="gap-4 px-2.5 pb-4">
+					<If when={shown().length > 0} else={<Text class="px-2 text-xs text-muted-foreground">No results</Text>}>
+						<Each of={[...groups]}>
+							{(group) => (
+								<View class="gap-0.5">
+									<Each of={shown().filter((c) => c.group === group())} key={(c) => c.page}>
+										{(c) => (
+											<View
+												role="button"
+												accessibilityLabel={c().title}
+												onPress={() => {
+													mcpEditing.set(null);
+													sshEditing.set(null);
+													settingsPage.set(c().page);
+												}}
+												class={`h-8 flex-row items-center gap-2.5 rounded-(--radius-sm) px-2 ${settingsPage() === c().page ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}`}
+											>
+												<IconTile icon={c().icon} color={c().color} size="sm" />
+												<Text class="flex-1 truncate text-[13px] text-foreground">{c().title}</Text>
+											</View>
+										)}
+									</Each>
+								</View>
+							)}
+						</Each>
+					</If>
+				</Scroll>
+			</View>
+			<View class="flex-1">
+				{(() => {
+					const page = settingsPage();
+					return <SettingsContent page={page} />;
+				})()}
+			</View>
+		</View>
+	);
+}
+
+export { keymap };

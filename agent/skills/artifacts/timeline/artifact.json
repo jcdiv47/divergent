@@ -1,0 +1,38 @@
+{
+	"title": "Plan",
+	"icon": "calendar",
+	"schema": {
+		"type": "object",
+		"properties": {
+			"items": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"properties": {
+						"id": { "type": "string" },
+						"date": { "type": "string" },
+						"time": { "type": "string" },
+						"title": { "type": "string" },
+						"detail": { "type": "string" },
+						"done": { "type": "boolean" }
+					},
+					"required": ["id", "date", "title"]
+				}
+			}
+		},
+		"required": ["items"]
+	},
+	"data": { "items": [] },
+	"logic": "export function derive(d, { today }) {\n  const key = (i) => `${i.date}T${i.time ?? \"99:99\"}`;\n  const sorted = [...d.items].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));\n  const items = sorted.map((i) => ({\n    ...i,\n    done: i.done === true,\n    when: `${std.fmt.date(i.date)}${i.time ? ` · ${std.fmt.time(i.time)}` : \"\"}`,\n    past: i.date < today,\n  }));\n  const upcoming = items.filter((i) => !i.past || !i.done);\n  const next = items.find((i) => !i.done && i.date >= today);\n  const summary = next\n    ? `Next: ${next.title}, ${std.fmt.relative(next.date, today)}${next.time ? ` at ${std.fmt.time(next.time)}` : \"\"}`\n    : items.length === 0 ? \"Nothing planned\" : \"Everything is done\";\n  return { items, upcoming: upcoming.slice(0, 4), more: Math.max(0, upcoming.length - 4), count: items.length, summary };\n}\n\nexport const actions = {\n  add: (d, { title, date, time, detail }) => {\n    if (!title || !date) throw new Error(\"A step needs a title and a date\");\n    return { ...d, items: [...d.items, { id: std.id(), title, date, ...(time ? { time } : {}), ...(detail ? { detail } : {}) }] };\n  },\n  update: (d, { id, ...fields }) => {\n    if (!d.items.some((i) => i.id === id)) throw new Error(`No step ${id}`);\n    return { ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...fields } : i)) };\n  },\n  toggle: (d, { id }) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, done: !i.done } : i)) }),\n  remove: (d, { id }) => ({ ...d, items: std.remove(d.items, id) }),\n};\n",
+	"views": {
+		"card": {
+			"Stack": [
+				{ "Timeline": { "each": "$.upcoming", "title": "$.title", "time": "$.when", "detail": "$.detail", "done": "$.done", "action": { "run": "toggle", "args": { "id": "$.id" } }, "empty": "Nothing planned" } },
+				{ "Text": { "text": "+{$.more} more", "style": "caption", "when": "$.more" } }
+			]
+		},
+		"page": {
+			"Timeline": { "each": "$.items", "title": "$.title", "time": "$.when", "detail": "$.detail", "done": "$.done", "action": { "run": "toggle", "args": { "id": "$.id" } }, "empty": "Nothing planned" }
+		}
+	}
+}

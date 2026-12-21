@@ -1,0 +1,81 @@
+{
+  "name": "Divergent",
+  "id": "dev.divergent.app",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "divergent-native": {
+      "path": "ext/divergent-native"
+    }
+  },
+  "appearance": "system",
+  "theme": "theme.json",
+  "schemes": [
+    "divergent"
+  ],
+  "window": {
+    "title": "Divergent",
+    "defaultSize": {
+      "width": 1180,
+      "height": 800
+    },
+    "minSize": {
+      "width": 720,
+      "height": 520
+    },
+    "titleBar": {
+      "style": "hidden",
+      "height": 52,
+      "controlsOffset": {
+        "x": 20,
+        "y": 19
+      }
+    }
+  },
+  "tailwind": {
+    "ease": {
+      "settle": [
+        0.22,
+        1,
+        0.36,
+        1
+      ],
+      "enter": [
+        0.16,
+        1,
+        0.3,
+        1
+      ],
+      "exit": [
+        0.32,
+        0,
+        0.67,
+        0
+      ],
+      "move": [
+        0.4,
+        0,
+        0.2,
+        1
+      ]
+    }
+  },
+  "ios": {
+    "infoPlist": {
+      "ITSAppUsesNonExemptEncryption": false,
+      "NSFaceIDUsageDescription": "Divergent asks for Face ID before it allows an action or saves a change to your keys.",
+      "NSLocationWhenInUseUsageDescription": "Your assistant uses your location for weather and nearby places when you ask.",
+      "NSMicrophoneUsageDescription": "Dictation turns what you say into a message.",
+      "NSSpeechRecognitionUsageDescription": "Dictation turns what you say into a message.",
+      "UIFileSharingEnabled": true,
+      "LSSupportsOpeningDocumentsInPlace": true
+    }
+  },
+  "macos": {
+    "infoPlist": {
+      "LSApplicationCategoryType": "public.app-category.productivity",
+      "NSMicrophoneUsageDescription": "Dictation turns what you say into a message.",
+      "NSSpeechRecognitionUsageDescription": "Dictation turns what you say into a message."
+    }
+  }
+}

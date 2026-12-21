@@ -1,0 +1,192 @@
+{
+	"title": "Project board",
+	"icon": "grid",
+	"schema": {
+		"type": "object",
+		"properties": {
+			"columns": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"id",
+						"title"
+					],
+					"additionalProperties": false
+				}
+			},
+			"cards": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						},
+						"column": {
+							"type": "string"
+						},
+						"note": {
+							"type": "string"
+						},
+						"tag": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"id",
+						"title",
+						"column"
+					],
+					"additionalProperties": false
+				}
+			}
+		},
+		"required": [
+			"columns",
+			"cards"
+		]
+	},
+	"data": {
+		"columns": [
+			{
+				"id": "todo",
+				"title": "To do"
+			},
+			{
+				"id": "doing",
+				"title": "In progress"
+			},
+			{
+				"id": "done",
+				"title": "Done"
+			}
+		],
+		"cards": []
+	},
+	"logic": "export function derive(d) {\n  const columnIds = new Set(d.columns.map(c => c.id));\n  if (!columnIds.size || columnIds.size !== d.columns.length || columnIds.has(\"\")) throw new Error(\"Give each column a unique ID\");\n  if (new Set(d.cards.map(c => c.id)).size !== d.cards.length) throw new Error(\"Give each card a unique ID\");\n  if (d.cards.some(c => !columnIds.has(c.column))) throw new Error(\"A card has an unknown column\");\n  const options = d.columns.map(c => ({ label: c.title, value: c.id }));\n  const columns = d.columns.map(c => {\n    const cards = d.cards.filter(item => item.column === c.id);\n    return { ...c, cards, count: cards.length, heading: c.title + \" · \" + cards.length };\n  });\n  return { columns, options, summary: columns.map(c => c.heading).join(\"  \") };\n}\n\nexport const actions = {\n  add: (d, { title, value, column, note, tag }) => {\n    const text = String(title ?? value ?? \"\").trim();\n    if (!text) throw new Error(\"Enter a card title\");\n    const to = column ?? d.columns[0].id;\n    if (!d.columns.some(c => c.id === to)) throw new Error(\"Choose a column\");\n    const card = { id: std.id(), title: text, column: to };\n    if (typeof note === \"string\" && note.trim()) card.note = note.trim();\n    if (typeof tag === \"string\" && tag.trim()) card.tag = tag.trim();\n    return { ...d, cards: [...d.cards, card] };\n  },\n  // A drag passes to (the column) and index (its place among that column's cards); a menu passes column or value.\n  move: (d, { id, column, value, to, index }) => {\n    const card = d.cards.find(c => c.id === id);\n    if (!card) throw new Error(\"Card no longer available\");\n    const target = to ?? column ?? value;\n    if (!d.columns.some(c => c.id === target)) throw new Error(\"Choose a column\");\n    const rest = d.cards.filter(c => c.id !== id);\n    const moved = { ...card, column: target };\n    const others = rest.filter(c => c.column === target);\n    const place = Number.isInteger(index) ? Math.max(0, Math.min(index, others.length)) : others.length;\n    if (place >= others.length) {\n      const last = others[others.length - 1];\n      const at = last ? rest.indexOf(last) + 1 : rest.length;\n      return { ...d, cards: [...rest.slice(0, at), moved, ...rest.slice(at)] };\n    }\n    const at = rest.indexOf(others[place]);\n    return { ...d, cards: [...rest.slice(0, at), moved, ...rest.slice(at)] };\n  },\n  remove: (d, { id }) => ({ ...d, cards: std.remove(d.cards, id) }),\n};\n",
+	"views": {
+		"components": {
+			"Task": {
+				"Stack": {
+					"gap": "sm",
+					"children": [
+						{
+							"Text": {
+								"text": "$.title",
+								"style": "headline"
+							}
+						},
+						{
+							"Text": {
+								"text": "$.note",
+								"style": "caption",
+								"lines": 3,
+								"when": "$.note"
+							}
+						},
+						{
+							"Badge": {
+								"text": "$.tag",
+								"tone": "accent"
+							}
+						}
+					]
+				}
+			}
+		},
+		"card": {
+			"List": {
+				"each": "$.columns",
+				"columns": 3,
+				"empty": "No columns",
+				"row": {
+					"Metric": {
+						"label": "$.title",
+						"value": "$.count"
+					}
+				}
+			}
+		},
+		"page": {
+			"Stack": [
+				{
+					"Lanes": {
+						"each": "$.columns",
+						"title": "$.title",
+						"detail": "{$.count}",
+						"cards": "$.cards",
+						"empty": "No cards",
+						"card": {
+							"Use": "Task"
+						},
+						"move": {
+							"run": "move",
+							"args": {
+								"id": "$.id"
+							}
+						},
+						"menu": [
+							{
+								"label": "Delete",
+								"action": {
+									"run": "remove",
+									"args": {
+										"id": "$.id"
+									}
+								},
+								"destructive": true
+							}
+						]
+					}
+				},
+				{
+					"Disclosure": {
+						"title": "Add a card",
+						"children": [
+							{
+								"Form": {
+									"fields": [
+										{
+											"name": "title",
+											"label": "Title",
+											"kind": "text",
+											"placeholder": "What needs doing",
+											"required": true
+										},
+										{
+											"name": "note",
+											"label": "Note",
+											"kind": "longtext"
+										},
+										{
+											"name": "column",
+											"label": "Column",
+											"kind": "choice",
+											"options": "$root.options"
+										}
+									],
+									"submit": "Add Card",
+									"action": {
+										"run": "add"
+									}
+								}
+							}
+						]
+					}
+				}
+			]
+		}
+	}
+}

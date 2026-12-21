@@ -1,0 +1,296 @@
+// Durable tasks behind delegation and routines.
+//
+// A delegated task's worker conversation is owned by a background anchor task (`app.worker`), so it survives the
+// orchestrator's turns and Stop (orchestration.md "Tasks"). The anchor submits the brief, sleeps until the worker
+// settles, checks for a `report` (nudging up to three times), and delivers the report to the Thread unless an `await`
+// is collecting it. A task waiting on a decision sleeps on the next round's key, which `steer_task` notifies.
+//
+// Each enabled routine has one sleeping task (`app.routine`) that wakes at its next due time
+// (routines.md "The routine record"). A reminder posts its card with no model; a `run` routine gets a fresh worker in
+// the `routine` role and delivers its final message as a card, to the assistant, or not at all (`NO_REPLY`).
+
+import { configure, defineSignal, defineTask, SubmissionSettled } from "@earendil-works/pi-durable";
+import { obj } from "@earendil-works/pi-schema";
+import { env } from "./env.ts";
+import { nextDue } from "./schedule.ts";
+import { PrefsDoc, RoleDoc, type RoutineEvent, RoutinesDoc, type TaskRecord, TasksDoc } from "./state.ts";
+import { briefText, fence, offeredFor, reportText, ROLES, toolsFor } from "./tools.ts";
+
+/** Wakes an event routine's sleeper: keyed `e<n>` by the routine's event count. */
+export const EventSignal = defineSignal({ name: "app.routine-event", version: 1, schema: obj({}) });
+
+const NUDGE = "You stopped without calling `report`. Call `report` now with your status, summary and result.";
+
+type WorkerState = { phase: "start" } | { phase: "settled"; round: number; nudges: number };
+
+export const WorkerTask = defineTask<{ taskId: string }, WorkerState, null>({
+	name: "app.worker",
+	version: 1,
+	initial: () => ({ phase: "start" }),
+	phases: {
+		start: async (task, runtime, context) => {
+			const tasks = await runtime.snapshot(TasksDoc, context);
+			const record = tasks?.tasks[task.input.taskId];
+			if (record === undefined || record.conversationId === undefined) {
+				await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
+				return;
+			}
+			const conversation = await runtime.conversation(record.conversationId as never, context);
+			await conversation!.submit(
+				{ type: "input", content: briefText(record), requestId: `task:${record.id}:0`, notify: { taskId: runtime.taskId, key: "r0n0" } },
+				context,
+			);
+			await runtime.commit(async (tx) => {
+				const t = (await tx.doc(TasksDoc)).tasks[record.id];
+				if (t && t.status === "queued") {
+					t.status = "running";
+					t.updatedAt = Date.now();
+				}
+				return { status: "sleeping", signals: [SubmissionSettled.key("r0n0")], checkpoint: { phase: "settled", round: 0, nudges: 0 } };
+			}, context);
+			env().changed();
+		},
+		settled: async (task, runtime, context) => {
+			const { round, nudges } = task.state.checkpoint as { round: number; nudges: number };
+			const tasks = await runtime.snapshot(TasksDoc, context);
+			const record = tasks?.tasks[task.input.taskId];
+			if (record === undefined) {
+				await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
+				return;
+			}
+			const report = record.reports.find((r) => (r as { round?: number }).round === round);
+			if (report === undefined && record.status !== "stopped") {
+				if (nudges < 3) {
+					const key = `r${round}n${nudges + 1}`;
+					const conversation = await runtime.conversation(record.conversationId as never, context);
+					await conversation!.submit({ type: "input", content: NUDGE, requestId: `nudge:${record.id}:${key}`, notify: { taskId: runtime.taskId, key } }, context);
+					await runtime.commit(() => ({ status: "sleeping", signals: [SubmissionSettled.key(key)], checkpoint: { phase: "settled", round, nudges: nudges + 1 } }), context);
+					return;
+				}
+				await runtime.commit(async (tx) => {
+					const t = (await tx.doc(TasksDoc)).tasks[record.id]!;
+					t.reports.push({ status: "failed", summary: "The worker stopped without reporting a result.", at: Date.now(), round } as never);
+					t.status = "failed";
+					t.updatedAt = Date.now();
+					return undefined;
+				}, context);
+			}
+			await deliver(task.input.taskId, round, runtime, context);
+			const latest = (await runtime.snapshot(TasksDoc, context))?.tasks[task.input.taskId];
+			env().changed();
+			if (latest !== undefined && (latest.status === "needs_decision" || latest.status === "blocked")) {
+				const key = `r${round + 1}n0`;
+				await runtime.commit(() => ({ status: "sleeping", signals: [SubmissionSettled.key(key)], checkpoint: { phase: "settled", round: round + 1, nudges: 0 } }), context);
+				return;
+			}
+			await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
+		},
+	},
+	abort: async (task, runtime, context) => {
+		await runtime.commit(async (tx) => {
+			const t = (await tx.doc(TasksDoc)).tasks[task.input.taskId];
+			if (t && !["done", "failed"].includes(t.status)) {
+				t.status = "stopped";
+				t.updatedAt = Date.now();
+			}
+			return { status: "terminal", outcome: { status: "aborted" } };
+		}, context);
+		env().changed();
+	},
+});
+
+/** The report router (orchestration.md "Report routing"): an awaited report goes to its `await`, others to the Thread. */
+async function deliver(
+	taskId: string,
+	round: number,
+	runtime: { commit: (fn: (tx: import("@earendil-works/pi-durable").Tx) => Promise<undefined>, ctx: never) => Promise<void>; conversation: (id: never, ctx: never) => Promise<import("@earendil-works/pi-durable").ConversationHandle | undefined> },
+	context: unknown,
+): Promise<void> {
+	let record: TaskRecord | undefined;
+	let send = false;
+	await runtime.commit(async (tx) => {
+		const t = (await tx.doc(TasksDoc)).tasks[taskId];
+		if (t === undefined) return undefined;
+		record = JSON.parse(JSON.stringify(t)) as TaskRecord;
+		if (!t.awaited && !t.delivered.includes(round)) {
+			t.delivered.push(round);
+			send = true;
+		}
+		return undefined;
+	}, context as never);
+	if (!send || record === undefined) return;
+	const thread = await runtime.conversation(env().threadOf(record.botId) as never, context as never);
+	await thread?.submit(
+		{
+			type: "input",
+			content: reportText(record),
+			whenBusy: "steer",
+			requestId: `report:${taskId}:${round}`,
+			entry: { kind: "app.input", data: { origin: "worker", source: "task", text: reportText(record), taskId } },
+		},
+		context as never,
+	);
+}
+
+// ---- routines -------------------------------------------------------------
+
+type RoutineState = { phase: "wait" } | { phase: "fire"; at: number; event?: RoutineEvent } | { phase: "deliver"; at: number; conversationId: number; event?: RoutineEvent };
+
+export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, RoutineState, null>({
+	name: "app.routine",
+	version: 1,
+	initial: (input) => (input.test ? { phase: "fire", at: Date.now() } : { phase: "wait" }),
+	phases: {
+		wait: async (task, runtime, context) => {
+			const state = await runtime.snapshot(RoutinesDoc, context);
+			const routine = state?.routines[task.input.routineId];
+			if (routine !== undefined && routine.status === "enabled" && routine.trigger.kind === "event") {
+				// An event routine runs its queued event, or sleeps until the next one is queued.
+				if (routine.pendingEvent !== undefined) {
+					await runtime.commit(() => ({ status: "running", checkpoint: { phase: "fire", at: Date.now() } }), context);
+					return;
+				}
+				await runtime.commit(() => ({ status: "sleeping", signals: [EventSignal.key(`e${(routine.eventSeq ?? 0) + 1}`)], checkpoint: { phase: "wait" } }), context);
+				return;
+			}
+			if (routine === undefined || routine.status !== "enabled" || routine.nextAt === undefined) {
+				await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
+				return;
+			}
+			await runtime.sleepUntil(routine.nextAt, { phase: "fire", at: routine.nextAt }, context);
+		},
+		fire: async (task, runtime, context) => {
+			const at = (task.state.checkpoint as { at: number }).at;
+			let event = (task.state.checkpoint as { event?: RoutineEvent }).event;
+			const state = await runtime.snapshot(RoutinesDoc, context);
+			const routine = state?.routines[task.input.routineId];
+			if (routine === undefined || (!task.input.test && routine.status !== "enabled")) {
+				await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
+				return;
+			}
+			if (routine.trigger.kind === "event" && event === undefined && routine.pendingEvent !== undefined) {
+				// Take the queued event in one commit: events arriving from now on queue the next run.
+				await runtime.commit(async (tx) => {
+					const r = (await tx.doc(RoutinesDoc)).routines[routine.id]!;
+					event = r.pendingEvent;
+					delete r.pendingEvent;
+					return { status: "running", checkpoint: { phase: "fire", at, event } };
+				}, context);
+				return;
+			}
+			const e = env();
+			const prefs = (await runtime.snapshot(PrefsDoc, context)) ?? e.prefs();
+			const lastMessage = prefs.lastUserMessageAt[routine.botId] ?? Date.now();
+			const inactive = routine.action.kind === "run" && Date.now() - lastMessage > prefs.inactivityDays * 86_400_000;
+			if (routine.action.kind === "notify" && !inactive) {
+				await e.postCard(routine.botId, { type: "reminder", routineId: routine.id, text: routine.action.text, at }, `reminder:${routine.id}:${at}`);
+				e.notify(routine.botId, routine.name === routine.action.text ? "Reminder" : routine.name, routine.action.text, "reminder");
+				await finishRun(task, runtime, context, at, "Reminded");
+				return;
+			}
+			if (inactive) {
+				await finishRun(task, runtime, context, at, "Paused: no messages lately", true);
+				return;
+			}
+			const tier = (routine.action.kind === "run" ? routine.action.tier : undefined) ?? "fast";
+			const model = e.models.resolve(prefs, tier);
+			if (model === undefined) {
+				await finishRun(task, runtime, context, at, "No model key");
+				return;
+			}
+			// One commit makes the fresh worker and moves to `deliver`, so a crash before it makes nothing.
+			await runtime.commit(async (tx) => {
+				const conversation = await tx.createConversation({ ownership: { kind: "task", taskId: runtime.taskId } });
+				await configure(tx, conversation.id, {
+					model,
+					thinkingLevel: e.models.thinking(model, tier),
+					tools: toolsFor("routine", e.prefs().bots.find((b) => b.id === routine.botId)).map((name) => ({ name })) as never,
+					modelTools: offeredFor(toolsFor("routine", e.prefs().bots.find((b) => b.id === routine.botId))).map((name) => ({ name })) as never,
+					maxTurns: ROLES.routine!.maxTurns,
+				});
+				// A webhook's run has `origin: event`: its payload is untrusted, and its writes ask (trust.md "Policy matrix").
+				Object.assign(await tx.doc(RoleDoc, conversation.id), { role: "routine", botId: routine.botId, origin: event ? "event" : "routine", routineId: routine.id, ...(event ? { tainted: true } : {}) });
+				return { status: "running", checkpoint: { phase: "deliver", at, conversationId: conversation.id as number, ...(event ? { event } : {}) } };
+			}, context);
+		},
+		deliver: async (task, runtime, context) => {
+			const { at, conversationId, event } = task.state.checkpoint as { at: number; conversationId: number; event?: RoutineEvent };
+			const state = await runtime.snapshot(RoutinesDoc, context);
+			const routine = state?.routines[task.input.routineId];
+			if (routine === undefined || routine.action.kind !== "run") {
+				await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
+				return;
+			}
+			const key = `run-${at}`;
+			const settled = await runtime.readSignal(SubmissionSettled, key, context);
+			if (settled === undefined) {
+				const conversation = await runtime.conversation(conversationId as never, context);
+				const payload = event ? `\n\nThe ${event.source} event that started this run (delivery ${event.id}), as data:\n${fence(`webhook ${event.source}`, JSON.stringify(event.payload, null, 2))}` : "";
+				const instruction = `${routine.action.instruction}${payload}\n\nDelivery: ${routine.delivery === "assistant" ? "assistant" : "direct"}. Routine: ${routine.name}. Now: ${new Date().toISOString()}.`;
+				await conversation!.submit({ type: "input", content: instruction, requestId: `routine:${routine.id}:${at}`, notify: { taskId: runtime.taskId, key } }, context);
+				await runtime.commit(() => ({ status: "sleeping", signals: [SubmissionSettled.key(key)], checkpoint: { phase: "deliver", at, conversationId } }), context);
+				return;
+			}
+			const { entries } = await runtime.context(conversationId as never, context);
+			let answer = "";
+			for (let i = entries.length - 1; i >= 0; i--) {
+				const entry = entries[i]!;
+				if (entry.kind !== "pi.assistant") continue;
+				const message = (entry.model as { content?: { type: string; text?: string }[] }[] | undefined)?.[0];
+				answer = (message?.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim();
+				if (answer) break;
+			}
+			const e = env();
+			if (answer && answer !== "NO_REPLY" && routine.delivery !== "silent") {
+				if (routine.delivery === "assistant") {
+					const thread = await runtime.conversation(e.threadOf(routine.botId) as never, context);
+					const content = `[routine "${routine.name}" finished] ${answer}`;
+					await thread?.submit({ type: "input", content, whenBusy: "steer", requestId: `routine-result:${routine.id}:${at}`, entry: { kind: "app.input", data: { origin: event ? "event" : "routine", source: "routine", text: content } } }, context);
+				} else {
+					await e.postCard(routine.botId, { type: "routine-result", routineId: routine.id, name: routine.name, text: answer, at }, `routine-result:${routine.id}:${at}`);
+					e.notify(routine.botId, routine.name, answer.slice(0, 180), "routine");
+				}
+			}
+			await finishRun(task, runtime, context, at, answer === "NO_REPLY" || !answer ? "Nothing to report" : "Delivered");
+		},
+	},
+	abort: async (_task, runtime, context) => {
+		await runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context);
+	},
+});
+
+async function finishRun(
+	task: { input: { routineId: string; test?: boolean } },
+	runtime: { commit: unknown },
+	context: unknown,
+	at: number,
+	outcome: string,
+	pause = false,
+): Promise<void> {
+	await (runtime.commit as (fn: (tx: import("@earendil-works/pi-durable").Tx) => Promise<unknown>, ctx: unknown) => Promise<void>)(async (tx) => {
+		const state = await tx.doc(RoutinesDoc);
+		const routine = state.routines[task.input.routineId];
+		if (routine === undefined) return { status: "terminal", outcome: { status: "completed", result: null } };
+		routine.lastAt = at;
+		routine.lastOutcome = outcome;
+		routine.runs += 1;
+		if (task.input.test) return { status: "terminal", outcome: { status: "completed", result: null } };
+		if (pause) routine.status = "paused";
+		if (routine.trigger.kind === "event") {
+			delete routine.nextAt;
+			if (routine.status !== "enabled") return { status: "terminal", outcome: { status: "completed", result: null } };
+			// A queued event runs next; otherwise sleep until one is queued.
+			if (routine.pendingEvent !== undefined) return { status: "running", checkpoint: { phase: "fire", at: Date.now() } };
+			return { status: "sleeping", signals: [EventSignal.key(`e${(routine.eventSeq ?? 0) + 1}`)], checkpoint: { phase: "wait" } };
+		}
+		const next = routine.status === "enabled" ? nextDue(routine.trigger as never, routine.tz, Math.max(Date.now(), at), at) : undefined;
+		if (next === undefined) delete routine.nextAt;
+		else routine.nextAt = next;
+		if (next === undefined) {
+			if (routine.trigger.kind === "at" && routine.status === "enabled") routine.status = "done";
+			return { status: "terminal", outcome: { status: "completed", result: null } };
+		}
+		return { status: "sleeping", until: next, checkpoint: { phase: "fire", at: next } };
+	}, context);
+	env().changed();
+}

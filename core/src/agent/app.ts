@@ -1,0 +1,1429 @@
+// The agent on this device: one Harness over the runtime store, the bots' Threads, and the client protocol the UI
+// speaks in process (docs/architecture/host.md "Client protocol").
+
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type { WatchHandle } from "@earendil-works/chord/watch";
+import {
+	type Conversation,
+	createRegistry,
+	defineExtension,
+	GenerationTask,
+	Harness,
+	hook,
+	type LiveState,
+	section,
+	type Wake,
+} from "@earendil-works/pi-durable";
+import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
+import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
+import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-search";
+import { programEvent } from "../host/process.ts";
+import { codemodeSandbox, sandboxEvent } from "../host/sandboxes.ts";
+import { native } from "../host/native.ts";
+import { openHostSqliteDatabase } from "../host/sqlite.ts";
+import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
+import { artifactView, logicContext } from "./artifacts.ts";
+import { type AppEnv, type Card, setEnv } from "./env.ts";
+import { MODEL_PROVIDERS, ModelSetup } from "./models.ts";
+import { BLUEPRINTS, personaText, ROLE_PROMPTS } from "./prompts.ts";
+import { describeTrigger, matchesEvent, nextDue, parseTrigger } from "./schedule.ts";
+import {
+	ArtifactsDoc,
+	type ArtifactsState,
+	DeliveriesDoc,
+	type BotRecord,
+	HandoffsDoc,
+	type HandoffsState,
+	type Prefs,
+	PrefsDoc,
+	ReceiptsDoc,
+	RoleDoc,
+	type RoleState,
+	RoutinesDoc,
+	type RoutinesState,
+	type Tier,
+	TasksDoc,
+	type TasksState,
+} from "./state.ts";
+import { McpDoc, mcpHub, type McpState } from "./mcp.ts";
+import { SshDoc, sshHub, sshResult, type SshState } from "./ssh.ts";
+import { shellResult, shellStatus } from "./shell.ts";
+import { accessGroups, ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
+import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId, Vault } from "./vault.ts";
+import { buildThread, failureText, type Item } from "./view.ts";
+import { EventSignal, RoutineTask, WorkerTask } from "./workers.ts";
+import { DiscussionTask, PAGE, POST_LIMIT, type RoomLog, RoomLogDoc, type RoomMessage, ROOM_MAX, ROOM_MIN, RoomsDoc, type RoomsState, route } from "./rooms.ts";
+
+const context = BACKGROUND_CONTEXT;
+const JARVIS = "jarvis";
+
+type ClientMessage = { type: string; requestId?: string; [key: string]: unknown };
+
+type ThreadValue = { entries: unknown[]; docs: Record<string, unknown>; before?: unknown };
+
+/** One bot's Thread as the app follows it: the conversation, its watch, and what was last sent to the UI. */
+type BotThread = {
+	conversation: Conversation;
+	watch?: WatchHandle<unknown>;
+	value?: ThreadValue;
+	lastItemsJson: string;
+	dirty: boolean;
+	busy: boolean;
+	runStartedAt?: number;
+};
+
+function emit(message: Record<string, unknown>): void {
+	native.emit(JSON.stringify(message));
+}
+
+function localIso(now: number): string {
+	const tz = native.localTimeZone();
+	const offset = native.zoneOffset(tz, now);
+	const local = new Date(now + offset * 60_000).toISOString().slice(0, 19);
+	const sign = offset >= 0 ? "+" : "-";
+	const abs = Math.abs(offset);
+	return `${local}${sign}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
+}
+
+/** A bot's folder name in the vault: its name without the characters file systems refuse. */
+function folderName(name: string): string {
+	return name.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+export class App implements AppEnv {
+	harness!: Harness;
+	readonly models = new ModelSetup();
+	readonly vault: Vault;
+	readonly context = context;
+	private prefsCache: Prefs = PrefsDoc.definition.initial() as Prefs;
+	private tasks: TasksState = { next: 1, tasks: {} };
+	private routines: RoutinesState = { next: 1, routines: {} };
+	private artifacts: ArtifactsState = { next: 1, artifacts: {} };
+	private handoffs: HandoffsState = { next: 1, hops: 0, handoffs: {} };
+	private rooms: RoomsState = { next: 1, rooms: {} };
+	private rootId = 0;
+	private threads = new Map<string, BotThread>();
+	private attended = false;
+	private emitTimer: ReturnType<typeof setTimeout> | undefined;
+	private stateDirty = true;
+	private wakeTimer: ReturnType<typeof setTimeout> | undefined;
+	private status: "starting" | "running" | "needs-key" | "failed" = "starting";
+	private failure: string | undefined;
+	private hello = false;
+
+	constructor() {
+		this.vault = new Vault((botId) => this.botFolder(botId));
+	}
+
+	private botFolder(botId: string): string {
+		const bot = this.prefsCache.bots.find((b) => b.id === botId);
+		return bot?.folder ?? (folderName(bot?.name ?? "Jarvis") || botId);
+	}
+
+	private bot(botId: string): BotRecord | undefined {
+		return this.prefsCache.bots.find((b) => b.id === botId);
+	}
+
+	isBusy(botId: string): boolean {
+		const live = this.threads.get(botId)?.value?.docs["pi.live"] as LiveState | undefined;
+		return live?.run !== undefined;
+	}
+
+	prefs(): Prefs {
+		return this.prefsCache;
+	}
+
+	async role(conversationId: number): Promise<RoleState> {
+		const role = await this.harness.snapshot(RoleDoc, conversationId as never, context);
+		return (role ?? { role: "orchestrator", botId: JARVIS, origin: "user" }) as RoleState;
+	}
+
+	threadOf(botId: string): number {
+		const bot = this.prefsCache.bots.find((b) => b.id === botId) ?? this.prefsCache.bots[0];
+		if (bot === undefined) throw new Error("No bot");
+		return bot.conversationId;
+	}
+
+	async postCard(botId: string, card: Card, requestId: string): Promise<void> {
+		const conversation = await this.harness.conversation(this.threadOf(botId) as never, context);
+		await conversation?.submit({ type: "write", entry: { kind: "app.card", data: card as never }, requestId }, context);
+	}
+
+	notify(botId: string, title: string, body: string, kind: string): void {
+		if (this.attended && kind !== "reminder") return;
+		emit({ type: "notify", botId, title, body, kind });
+	}
+
+	changed(): void {
+		this.stateDirty = true;
+		this.schedule();
+	}
+
+	afterCommit(): void {
+		void this.materialize();
+		this.changed();
+	}
+
+	keepApproval(id: string, entry: PendingApproval | undefined): void {
+		void this.harness
+			.commit(async (tx) => {
+				const doc = (await tx.doc(ApprovalsDoc)) as ApprovalsState;
+				if (entry === undefined) delete doc.pending[id];
+				else doc.pending[id] = entry;
+				for (const [key, value] of Object.entries(doc.pending)) if (value.until < Date.now()) delete doc.pending[key];
+			}, context)
+			.catch((error) => native.log("warn", `approvals: ${String(error)}`));
+	}
+
+	async abortTask(taskId: number): Promise<void> {
+		await this.harness.abortTask(taskId as never, context);
+	}
+
+	// ---- open ---------------------------------------------------------------
+
+	async open(): Promise<void> {
+		setEnv(this);
+		const registry = createRegistry();
+		registry.install(defineExtension({ name: "divergent.tools", tools: ALL_TOOLS as never, tasks: [WorkerTask, RoutineTask, DiscussionTask] as never }));
+		(globalThis as { __sandboxEvent?: unknown }).__sandboxEvent = sandboxEvent;
+		registry.install(createCodemodeExtension({ sandbox: codemodeSandbox, models: false }));
+		registry.install(createToolSearchExtension());
+		(globalThis as { __programEvent?: unknown }).__programEvent = programEvent;
+		(globalThis as { __sshResult?: unknown }).__sshResult = sshResult;
+		(globalThis as { __shellResult?: unknown }).__shellResult = shellResult;
+		(globalThis as { __webhookEvent?: unknown }).__webhookEvent = (handle: number, json: string) => void this.webhookEvent(handle, json);
+		registry.install(this.promptExtension());
+		registry.install(ApprovalGate);
+		const storage = await SqliteStorage.open(openHostSqliteDatabase("store/runtime.sqlite"), { prefix: "pi_" });
+		this.harness = await Harness.open(
+			storage,
+			{
+				models: this.models.models,
+				registry,
+				onWake: (wake) => this.onWake(wake),
+				onReport: ({ error, ...info }) => native.log("warn", `report ${JSON.stringify(info)} ${error instanceof Error ? error.message : String(error)}`),
+				settings: {
+					toolExecution: "parallel",
+					afterFailedRun: "continue",
+					retry: { maxRetries: 6 },
+				},
+				identity: { attribution: { name: "Divergent", url: "https://divergent.dev" } },
+			},
+			context,
+		);
+		const prefs = await this.harness.snapshot(PrefsDoc, context);
+		if (prefs) this.prefsCache = prefs as Prefs;
+		await this.ensureJarvis();
+		await this.loadDocs();
+		mcpHub.attach({
+			registry,
+			platform: JSON.parse(globalThis.__hostBoot).device.platform,
+			commit: (change) => this.harness.commit(async (tx) => change((await tx.doc(McpDoc)) as McpState), context),
+			changed: () => this.changed(),
+			toolsChanged: () => void this.configureBots(),
+		});
+		sshHub.attach({
+			platform: JSON.parse(globalThis.__hostBoot).device.platform,
+			commit: (change) => this.harness.commit(async (tx) => change((await tx.doc(SshDoc)) as SshState), context),
+			changed: () => this.changed(),
+		});
+		await this.watch();
+		await this.configureBots();
+		void mcpHub.refresh();
+		this.status = this.models.keyed().length > 0 ? "running" : "needs-key";
+		this.harness.resume();
+		this.onWake(this.harness.wake());
+		await this.materialize();
+		await this.rearmAll();
+		this.changed();
+	}
+
+	private onWake(wake: Wake): void {
+		clearTimeout(this.wakeTimer);
+		if (wake.at !== undefined) this.wakeTimer = setTimeout(() => this.harness.resume(), Math.max(0, wake.at - Date.now()) + 50);
+		emit({ type: "wake", at: wake.at ?? null, active: wake.active });
+	}
+
+	private async ensureJarvis(): Promise<void> {
+		const root = await this.harness.root(context);
+		this.rootId = root.id as number;
+		if (!this.prefsCache.bots.some((b) => b.id === JARVIS)) {
+			await this.harness.commit(async (tx) => {
+				const prefs = await tx.doc(PrefsDoc);
+				prefs.bots.push({ id: JARVIS, name: "Jarvis", description: "Your assistant", persona: "", conversationId: root.id as number, createdAt: Date.now(), folder: "Jarvis" });
+				Object.assign(await tx.doc(RoleDoc, root.id), { role: "orchestrator", botId: JARVIS, origin: "user" });
+			}, context);
+			this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
+		}
+		for (const bot of this.prefsCache.bots) this.vault.ensureBot(bot.id, bot.name);
+	}
+
+	private async loadDocs(): Promise<void> {
+		// Watches attach only to documents that exist, so every one is created at open.
+		await this.harness.commit(async (tx) => {
+			await tx.doc(TasksDoc);
+			await tx.doc(RoutinesDoc);
+			await tx.doc(ArtifactsDoc);
+			await tx.doc(OutboxDoc);
+			await tx.doc(ReceiptsDoc);
+			await tx.doc(HandoffsDoc);
+			await tx.doc(McpDoc);
+			await tx.doc(SshDoc);
+			await tx.doc(DeliveriesDoc);
+			await tx.doc(ApprovalsDoc);
+			await tx.doc(RoomsDoc, this.rootId as never);
+		}, context);
+		// Approvals still waiting when the app last stopped: their calls stay parked until answered.
+		const saved = (await this.harness.snapshot(ApprovalsDoc, context)) as ApprovalsState | undefined;
+		for (const entry of Object.values(saved?.pending ?? {})) if (entry.until > Date.now()) pendingApprovals.set(entry.id, entry);
+		if (JSON.parse(globalThis.__hostBoot).restored === true) await this.resetAfterRestore();
+		mcpHub.state = ((await this.harness.snapshot(McpDoc, context)) as McpState | undefined) ?? mcpHub.state;
+		sshHub.state = ((await this.harness.snapshot(SshDoc, context)) as SshState | undefined) ?? sshHub.state;
+		this.tasks = ((await this.harness.snapshot(TasksDoc, context)) as TasksState | undefined) ?? this.tasks;
+		this.routines = ((await this.harness.snapshot(RoutinesDoc, context)) as RoutinesState | undefined) ?? this.routines;
+		this.artifacts = ((await this.harness.snapshot(ArtifactsDoc, context)) as ArtifactsState | undefined) ?? this.artifacts;
+		this.handoffs = ((await this.harness.snapshot(HandoffsDoc, context)) as HandoffsState | undefined) ?? this.handoffs;
+		this.rooms = ((await this.harness.snapshot(RoomsDoc, this.rootId as never, context)) as RoomsState | undefined) ?? this.rooms;
+	}
+
+	/** The first open of a restored store (host.md "Backups") resets what shouldn't carry over unreviewed: tool grants,
+	 * SSH policies (back to Ask), MCP servers (off, their saved tool index cleared). The host already turned webhooks
+	 * off, deleted their key and withdrew local program approvals. */
+	private async resetAfterRestore(): Promise<void> {
+		await this.harness.commit(async (tx) => {
+			const prefs = await tx.doc(PrefsDoc);
+			prefs.grants = [];
+			const ssh = (await tx.doc(SshDoc)) as SshState;
+			for (const host of ssh.hosts) {
+				host.policy = "ask";
+				host.rev += 1;
+			}
+			const mcp = (await tx.doc(McpDoc)) as McpState;
+			for (const server of mcp.servers) server.enabled = false;
+			if (!mcp.servers.some((s) => s.builtin === "amap") && native.hasSecret("amap"))
+				mcp.servers.unshift({ id: "amap", name: "Amap", kind: "http", policy: "ask", enabled: false, builtin: "amap", createdAt: 0 });
+			mcp.index = {};
+		}, context);
+		this.prefsCache = ((await this.harness.snapshot(PrefsDoc, context)) as Prefs | undefined) ?? this.prefsCache;
+		native.log("info", "restored store: grants cleared, SSH hosts set to Ask, MCP servers turned off");
+	}
+
+	private async watch(): Promise<void> {
+		const docs: [unknown, (value: never) => void][] = [
+			[PrefsDoc, (v) => (this.prefsCache = v)],
+			[TasksDoc, (v) => (this.tasks = v)],
+			[RoutinesDoc, (v) => (this.routines = v)],
+			[ArtifactsDoc, (v) => (this.artifacts = v)],
+			[HandoffsDoc, (v) => (this.handoffs = v)],
+			[McpDoc, (v) => (mcpHub.state = v)],
+			[SshDoc, (v) => (sshHub.state = v)],
+		];
+		for (const [token, set] of docs) {
+			const watch = await this.harness.watchDoc(token as never, context);
+			if (watch === undefined) continue;
+			if (watch.value !== undefined) set(watch.value as never);
+			watch.start(async (call) => {
+				if (call.kind !== "value") return;
+				set(call.value as never);
+				if (token === PrefsDoc) {
+					await this.followBots();
+					void this.configureBots();
+				}
+				if (token === McpDoc) mcpHub.install();
+				this.changed();
+			});
+		}
+		const rooms = await this.harness.watchDoc(RoomsDoc, this.rootId as never, context);
+		if (rooms !== undefined) {
+			if (rooms.value !== undefined) this.rooms = rooms.value as RoomsState;
+			rooms.start(async (call) => {
+				if (call.kind !== "value") return;
+				this.rooms = call.value as RoomsState;
+				this.changed();
+			});
+		}
+		await this.followBots();
+	}
+
+	/** Follows every bot's Thread, and stops following removed ones. */
+	private following = false;
+	private async followBots(): Promise<void> {
+		if (this.following) return;
+		this.following = true;
+		try {
+			const ids = new Set(this.prefsCache.bots.map((b) => b.id));
+			for (const [id, thread] of this.threads) {
+				if (ids.has(id)) continue;
+				this.threads.delete(id);
+				void thread.watch?.stop();
+			}
+			for (const bot of this.prefsCache.bots) {
+				if (this.threads.has(bot.id)) continue;
+				const conversation = bot.id === JARVIS ? await this.harness.root(context) : await this.harness.conversation(bot.conversationId as never, context);
+				if (conversation === undefined) continue;
+				const thread: BotThread = { conversation, lastItemsJson: "", dirty: true, busy: false };
+				this.threads.set(bot.id, thread);
+				const watch = await conversation.watch(context, { min: 120, max: 240 });
+				thread.watch = watch as never;
+				thread.value = watch.value as unknown as ThreadValue;
+				thread.busy = (thread.value?.docs["pi.live"] as LiveState | undefined)?.run !== undefined;
+				watch.start(async (call) => {
+					if (call.kind !== "value") return;
+					thread.value = call.value as never;
+					thread.dirty = true;
+					this.schedule();
+				});
+			}
+		} finally {
+			this.following = false;
+		}
+	}
+
+	/** Applies the orchestrator role to each bot's Thread: its tier's model, tools and step limit. */
+	private configuring = false;
+	private configs = new Map<string, string>();
+	private reconfigure = false;
+	async configureBots(): Promise<void> {
+		if (this.harness === undefined) return;
+		if (this.configuring) {
+			this.reconfigure = true;
+			return;
+		}
+		this.configuring = true;
+		this.reconfigure = false;
+		try {
+			for (const bot of this.prefsCache.bots) {
+				const model = this.models.resolve(this.prefsCache, "fast");
+				const tools = toolsFor("orchestrator", bot);
+				const offered = ORCHESTRATOR_OFFERED.filter((name) => tools.includes(name));
+				const config = JSON.stringify({ model, tools, offered });
+				if (config === this.configs.get(bot.id)) continue;
+				const root = this.threads.get(bot.id)?.conversation ?? (await this.harness.conversation(bot.conversationId as never, context));
+				if (root === undefined) continue;
+				await root.configure(
+					{
+						model: model ?? null,
+						thinkingLevel: model ? this.models.thinking(model, "fast") : null,
+						tools: tools.map((name) => ({ name })) as never,
+						modelTools: offered.map((name) => ({ name })) as never,
+						maxTurns: ROLES.orchestrator!.maxTurns,
+					} as never,
+					context,
+				);
+				this.configs.set(bot.id, config);
+			}
+		} finally {
+			this.configuring = false;
+		}
+		if (this.reconfigure) await this.configureBots();
+	}
+
+	// ---- prompt -------------------------------------------------------------
+
+	private promptExtension() {
+		const roleOf = async (input: { conversationId: number; read: { snapshot: (...args: never[]) => Promise<unknown> } }) =>
+			((await (input.read.snapshot as (t: unknown, id: unknown, c: unknown) => Promise<RoleState | undefined>)(RoleDoc, input.conversationId, context)) ?? {
+				role: "orchestrator",
+				botId: JARVIS,
+				origin: "user",
+			}) as RoleState;
+		const bot = (botId: string) => this.prefsCache.bots.find((b) => b.id === botId);
+		return defineExtension({
+			name: "divergent.prompt",
+			sections: [
+				section(
+					"persona",
+					async (input) => {
+						const role = await roleOf(input as never);
+						if (role.role !== "orchestrator" && role.role !== "routine") return undefined;
+						const b = bot(role.botId);
+						return personaText(b?.name ?? "Jarvis", b?.persona ?? "");
+					},
+					{ tag: false },
+				),
+				section("role", async (input) => ROLE_PROMPTS[(await roleOf(input as never)).role] ?? ROLE_PROMPTS.worker, { tag: false }),
+				section("directions", async (input) => {
+					const role = await roleOf(input as never);
+					if (role.role === "reader") return undefined;
+					const text = this.directionsText(role.botId);
+					return text ? text : undefined;
+				}),
+				section("facts", async (input) => {
+					const role = await roleOf(input as never);
+					if (role.role === "reader") return undefined;
+					const facts = this.vault.facts(role.botId);
+					if (facts.length === 0) return undefined;
+					let out = "";
+					for (const f of facts) {
+						const line = `- ${f.text} (${f.tag === "perishable" ? `until ${f.until}` : f.tag}, ${f.date}) ^${f.id}\n`;
+						if (out.length + line.length > 8192) break;
+						out += line;
+					}
+					return out.trim();
+				}),
+				section("bots", async (input) => {
+					const role = await roleOf(input as never);
+					if (role.role !== "orchestrator") return undefined;
+					const self = bot(role.botId);
+					const others = this.prefsCache.bots.filter((b) => b.id !== role.botId);
+					if (others.length === 0) return undefined;
+					const lines = others.map((b) => `- ${b.name}: ${b.description || "no description"}${b.handoffs === true ? "" : " (doesn't take handoffs)"}`);
+					const note = self?.handoffs === true ? "Use message_bot to hand one of them a request that belongs there." : "Handoffs are off for you, so you can't ask them; the user can turn on Ask and Answer Other Bots in Settings → Bots.";
+					return `You are ${self?.name ?? "Jarvis"}. The user's other bots on this device:\n${lines.join("\n")}\n${note}`;
+				}),
+				section("ssh_hosts", async (input) => {
+					const role = await roleOf(input as never);
+					if (!sshHub.enabled || !["orchestrator", "operator", "coder"].includes(role.role)) return undefined;
+					const b = bot(role.botId);
+					const hosts = sshHub.state.hosts.filter((h) => b !== undefined && (b.access?.[`ssh:${h.id}`] ?? b.id === JARVIS));
+					if (hosts.length === 0) return undefined;
+					const policy = { read: "read-only account, commands run without asking", allow: "runs without asking in requests the user starts", ask: "asks each time", review: "asks unless the call clearly matches the request" };
+					const lines = hosts.map((h) => `- ${h.alias}${h.user ? ` (as ${h.user})` : ""}: ${policy[h.policy]}`);
+					const note = role.role === "orchestrator" ? "Delegate work on them to an operator (homelab and terminal work) or a coder (code changes), with the host." : role.host ? `This task works on ${role.host}.` : "";
+					return `SSH hosts on this Mac:\n${lines.join("\n")}${note ? `\n${note}` : ""}`;
+				}),
+				section("local_shell", async (input) => {
+					const role = await roleOf(input as never);
+					if (!sshHub.enabled || (role.role !== "operator" && role.role !== "coder")) return undefined;
+					const shell = shellStatus();
+					if (!shell.enabled) return "The local Mac shell is off; shell_* tools are refused.";
+					return `The local Mac shell is on: shell_* tools work as the dedicated account ${shell.user}, in its ~/Divergent workspace.`;
+				}),
+				section("home", async (input) => {
+					const role = await roleOf(input as never);
+					const home = this.prefsCache.homeArea;
+					if (role.role === "reader" || home === undefined) return undefined;
+					return `The user's home area is ${home.name}. The weather tool uses it when no place is named.`;
+				}),
+				section("skills", async (input) => {
+					const role = await roleOf(input as never);
+					if (role.role === "reader") return undefined;
+					const skills = this.vault.skills(role.botId);
+					if (skills.length === 0) return undefined;
+					return skills.map((s) => `- ${s.name}: ${s.description}`).join("\n");
+				}),
+				section("artifacts", async (input) => {
+					const role = await roleOf(input as never);
+					if (role.role === "reader" || role.role === "researcher") return undefined;
+					const list = Object.values(this.artifacts.artifacts).filter((a) => a.botId === role.botId && a.status === "active");
+					const index = list.length ? list.map((a) => `${a.id} · ${a.title} · ${a.blueprint ?? "custom"}`).join("\n") : "(none yet)";
+					const blueprints = BLUEPRINTS.map((b) => `## ${b.name}: ${b.description}\n${b.skill}`).join("\n\n");
+					return `Existing artifacts:\n${index}\n\nBlueprints for artifact_create:\n\n${blueprints}`;
+				}),
+			],
+			hooks: [
+				hook(GenerationTask, {
+					beforeRequest: async (request, api) => {
+						const role = await this.role(api.conversationId as number);
+						const messages = [...request.messages];
+						const last = messages[messages.length - 1] as { role: string; content: unknown } | undefined;
+						if (last === undefined || last.role !== "user") return undefined;
+						const note = this.turnNote(role);
+						const content = typeof last.content === "string" ? [{ type: "text", text: last.content }] : [...(last.content as unknown[])];
+						content.push({ type: "text", text: note });
+						messages[messages.length - 1] = { ...last, content } as never;
+						return { messages };
+					},
+				}),
+			],
+		});
+	}
+
+	private directionsText(botId: string): string {
+		const text = this.vault.read(this.vault.directionsPath(botId)) ?? "";
+		return text.replace(/^#\s*Directions\s*/i, "").trim();
+	}
+
+	/** The volatile, uncached block at the end of a request: time, open work and what waits on the user. */
+	private turnNote(role: RoleState): string {
+		const now = Date.now();
+		const tz = native.localTimeZone();
+		const weekday = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(now);
+		const lines = [`now: ${localIso(now)} (${weekday}, ${tz})`];
+		if (role.role === "orchestrator") {
+			const open = Object.values(this.tasks.tasks).filter((t) => t.botId === role.botId && !["done", "failed", "stopped"].includes(t.status));
+			if (open.length) lines.push(`open tasks: ${open.map((t) => `${t.id} "${t.title}" ${t.status}`).join("; ")}`);
+			const approvals = [...pendingApprovals.values()].filter((a) => a.botId === role.botId);
+			if (approvals.length) lines.push(`waiting for the user's approval: ${approvals.map((a) => a.title).join("; ")}`);
+			const upcoming = Object.values(this.routines.routines)
+				.filter((r) => r.botId === role.botId && r.status === "enabled" && r.nextAt !== undefined)
+				.sort((a, b) => a.nextAt! - b.nextAt!)
+				.slice(0, 5);
+			if (upcoming.length) lines.push(`upcoming routines: ${upcoming.map((r) => `${r.id} "${r.name}" at ${localIso(r.nextAt!)}`).join("; ")}`);
+			const pinned = Object.values(this.artifacts.artifacts).filter((a) => a.botId === role.botId && a.pin && a.status === "active");
+			for (const artifact of pinned.slice(0, 8)) {
+				try {
+					lines.push(`${artifact.id} ${artifact.title}: ${artifactView(artifact).summary}`);
+				} catch {}
+			}
+		}
+		return `<turn-note>\n${lines.join("\n")}\n</turn-note>`;
+	}
+
+	// ---- vault --------------------------------------------------------------
+
+	private materializing = false;
+	async materialize(): Promise<void> {
+		if (this.materializing || this.harness === undefined) return;
+		this.materializing = true;
+		try {
+			const outbox = await this.harness.snapshot(OutboxDoc, context);
+			const entries = (outbox?.entries ?? []) as OutboxEntry[];
+			if (entries.length === 0) return;
+			const conflicts = this.vault.materialize(entries);
+			const done = new Set(entries.map((e) => e.id));
+			await this.harness.commit(async (tx) => {
+				const doc = await tx.doc(OutboxDoc);
+				doc.entries = (doc.entries as OutboxEntry[]).filter((e) => !done.has(e.id)) as never;
+			}, context);
+			for (const c of conflicts) await this.postCard(c.botId, { type: "vault-conflict", path: c.path, copy: c.copy }, `conflict:${c.copy}`);
+			emit({ type: "memory-changed" });
+		} catch (error) {
+			native.log("error", `materialize: ${String(error)}`);
+		} finally {
+			this.materializing = false;
+		}
+	}
+
+	private async pendingOutbox(): Promise<OutboxEntry[]> {
+		return (((await this.harness.snapshot(OutboxDoc, context))?.entries ?? []) as OutboxEntry[]);
+	}
+
+	// ---- routines -----------------------------------------------------------
+
+	async rearmRoutine(id: string): Promise<void> {
+		const test = id.endsWith("!test");
+		const routineId = test ? id.slice(0, -5) : id;
+		const record = this.routines.routines[routineId] ?? ((await this.harness.snapshot(RoutinesDoc, context)) as RoutinesState | undefined)?.routines[routineId];
+		if (record === undefined) return;
+		const thread = this.threadOf(record.botId);
+		if (test) {
+			await this.harness.commit((tx) => tx.createTask(RoutineTask, { routineId, test: true }, { ownership: { kind: "conversation" }, conversationId: thread as never, background: true }), context);
+			return;
+		}
+		if (record.sleeperTaskId !== undefined) {
+			try {
+				await this.harness.abortTask(record.sleeperTaskId as never, context);
+			} catch {}
+		}
+		await this.harness.commit(async (tx) => {
+			const state = await tx.doc(RoutinesDoc);
+			const r = state.routines[routineId];
+			if (r === undefined) return;
+			r.sleeperTaskId = undefined;
+			if (r.status === "enabled" && r.trigger.kind === "event") {
+				delete r.nextAt;
+				const task = await tx.createTask(RoutineTask, { routineId }, { ownership: { kind: "conversation" }, conversationId: thread as never, background: true });
+				r.sleeperTaskId = task as number;
+			} else if (r.status === "enabled") {
+				if (r.nextAt === undefined || r.nextAt < Date.now() - 60_000) r.nextAt = nextDue(r.trigger as never, r.tz, Date.now(), r.lastAt);
+				if (r.nextAt !== undefined) {
+					const task = await tx.createTask(RoutineTask, { routineId }, { ownership: { kind: "conversation" }, conversationId: thread as never, background: true });
+					r.sleeperTaskId = task as number;
+				} else if (r.trigger.kind === "at") r.status = "done";
+			}
+		}, context);
+		this.changed();
+	}
+
+	/** A signed webhook delivery the host verified (routines.md "Event sources"): deduped by source and delivery ID,
+	 * then queued on every enabled event routine it matches, all in one commit with its receipt. */
+	async webhookEvent(handle: number, json: string): Promise<void> {
+		const reply = (status: number, body: unknown) => native.webhookReply(handle, JSON.stringify({ status, body }));
+		try {
+			const event = JSON.parse(json) as { source: string; id: string; body: string; hash: string };
+			const payload = JSON.parse(event.body) as Record<string, unknown>;
+			const key = `${event.source}\n${event.id}`;
+			const result = await this.harness.commit(async (tx) => {
+				const receipts = await tx.doc(DeliveriesDoc);
+				const seen = receipts.deliveries.find((d) => d.key === key);
+				if (seen !== undefined) return seen.hash === event.hash ? { status: 200, routines: [...seen.routines] } : { status: 409, routines: [] as string[] };
+				const state = await tx.doc(RoutinesDoc);
+				const matched: string[] = [];
+				for (const r of Object.values(state.routines)) {
+					if (r.status !== "enabled" || !matchesEvent(r.trigger as never, event.source, payload)) continue;
+					matched.push(r.id);
+					const queued = { source: event.source, id: event.id, payload, at: Date.now() };
+					if (r.pendingEvent !== undefined) {
+						// Already queued: later events coalesce into the one queued run.
+						r.pendingEvent = queued;
+						continue;
+					}
+					r.pendingEvent = queued;
+					r.eventSeq = (r.eventSeq ?? 0) + 1;
+					if (r.sleeperTaskId !== undefined) await tx.signal(r.sleeperTaskId as never, EventSignal, `e${r.eventSeq}`, {});
+				}
+				receipts.deliveries.push({ key, hash: event.hash, routines: [...matched], at: Date.now() });
+				if (receipts.deliveries.length > 512) receipts.deliveries.splice(0, receipts.deliveries.length - 512);
+				return { status: 200, routines: matched };
+			}, context);
+			if (result.status === 409) reply(409, { error: "This delivery ID was already used with a different body." });
+			else reply(200, { routines: result.routines });
+			this.changed();
+		} catch (error) {
+			native.log("warn", `webhook: ${error instanceof Error ? error.message : String(error)}`);
+			reply(400, { error: "The event couldn't be read." });
+		}
+	}
+
+	/** At open: every enabled routine has a live sleeper. */
+	private async rearmAll(): Promise<void> {
+		for (const routine of Object.values(this.routines.routines)) {
+			if (routine.status !== "enabled") continue;
+			const task = routine.sleeperTaskId === undefined ? undefined : await this.harness.getTask(routine.sleeperTaskId as never, context);
+			if (task === undefined || task.state.status === "terminal") await this.rearmRoutine(routine.id);
+		}
+	}
+
+	// ---- views --------------------------------------------------------------
+
+	private schedule(): void {
+		if (!this.hello || this.emitTimer !== undefined) return;
+		this.emitTimer = setTimeout(() => {
+			this.emitTimer = undefined;
+			try {
+				this.flush();
+			} catch (error) {
+				native.log("error", `view: ${error instanceof Error ? `${error.message}\n${error.stack}` : String(error)}`);
+			}
+		}, 60);
+	}
+
+	private flush(): void {
+		for (const [botId, state] of this.threads) {
+			if (!state.dirty) continue;
+			state.dirty = false;
+			const value = state.value;
+			const live = value?.docs["pi.live"] as LiveState | undefined;
+			const busy = live?.run !== undefined;
+			if (busy && !state.busy) state.runStartedAt = Date.now();
+			const thread = buildThread((value?.entries ?? []) as never, live, value?.before !== undefined, state.runStartedAt, (id) => this.bot(id)?.name ?? "another bot");
+			const ended = !busy && state.busy;
+			if (busy !== state.busy) this.stateDirty = true;
+			state.busy = busy;
+			if (ended) void this.onRunEnded(botId, thread.items);
+			const itemsJson = JSON.stringify(thread.items);
+			if (itemsJson !== state.lastItemsJson) {
+				state.lastItemsJson = itemsJson;
+				emit({ type: "thread", botId, items: thread.items, hasEarlier: thread.hasEarlier });
+			}
+			emit({
+				type: "live",
+				botId,
+				live: thread.live ?? null,
+				busy: thread.busy,
+				failure: thread.failure ? { ...thread.failure, text: failureText(thread.failure.reason) } : null,
+			});
+		}
+		if (this.stateDirty) {
+			this.stateDirty = false;
+			emit({ type: "state", ...this.stateView() });
+		}
+	}
+
+	private async onRunEnded(botId: string, items: Item[]): Promise<void> {
+		const last = items[items.length - 1];
+		let fromBot = false;
+		for (let i = items.length - 1; i >= 0; i--) {
+			const item = items[i]!;
+			if (item.kind === "user") break;
+			if (item.kind === "handoff") {
+				fromBot = true;
+				break;
+			}
+		}
+		if (last?.kind === "answer" && last.text && !this.attended && !fromBot) {
+			const body = last.text.length > 180 ? `${last.text.slice(0, 177)}…` : last.text;
+			emit({ type: "notify", botId, title: this.bot(botId)?.name ?? "Jarvis", body, kind: "answer" });
+		}
+		// A run another bot started is over: the Thread is the user's again.
+		const conversationId = this.bot(botId)?.conversationId;
+		if (conversationId === undefined) return;
+		const role = await this.role(conversationId);
+		if (role.origin === "bot" && !this.isBusy(botId)) {
+			await this.harness.commit(async (tx) => {
+				Object.assign(await tx.doc(RoleDoc, conversationId as never), { origin: "user" });
+			}, context);
+		}
+	}
+
+	private stateView() {
+		const prefs = this.prefsCache;
+		const groups = accessGroups();
+		const ctx = logicContext();
+		const tiers = Object.fromEntries((["fast", "smart", "cheap", "classifier"] as Tier[]).map((t) => {
+			const ref = this.models.resolve(prefs, t);
+			return [t, ref ? { ...ref, name: this.models.modelName(ref), saved: prefs.tiers[t] !== undefined } : null];
+		}));
+		const artifacts = Object.values(this.artifacts.artifacts)
+			.sort((a, b) => (a.pin?.order ?? 999) - (b.pin?.order ?? 999) || b.updatedAt - a.updatedAt)
+			.map((a) => artifactView(a, ctx));
+		const now = Date.now();
+		const reminders: { id: string; at: number; title: string; body: string }[] = [];
+		for (const r of Object.values(this.routines.routines)) {
+			if (r.status !== "enabled" || r.action.kind !== "notify") continue;
+			let at = r.nextAt;
+			let n = 0;
+			while (at !== undefined && at < now + 7 * 86_400_000 && reminders.length < 48 && n < 48) {
+				reminders.push({ id: `${r.id}@${at}`, at, title: r.name === r.action.text ? "Reminder" : r.name, body: r.action.text });
+				at = nextDue(r.trigger as never, r.tz, at, at);
+				n++;
+			}
+		}
+		return {
+			status: this.status === "running" && this.models.keyed().length === 0 ? "needs-key" : this.models.keyed().length > 0 && this.status === "needs-key" ? "running" : this.status,
+			failure: this.failure,
+			bots: prefs.bots.map((b) => ({
+				id: b.id,
+				name: b.name,
+				description: b.description,
+				persona: b.persona,
+				handoffs: b.handoffs === true,
+				access: Object.fromEntries(groups.map((g) => [g.id, b.access?.[g.id] ?? b.id === JARVIS])),
+				busy: this.isBusy(b.id),
+				folder: b.folder ?? folderName(b.name),
+			})),
+			accessGroups: groups.map(({ id, title, detail }) => ({ id, title, detail })),
+			mcp: mcpHub.view(),
+			ssh: sshHub.enabled ? sshHub.view() : null,
+			shell: sshHub.enabled ? { enabled: shellStatus().enabled, user: shellStatus().user } : null,
+			rooms: Object.values(this.rooms.rooms)
+				.filter((r) => r.status === "open")
+				.map((r) => ({
+					id: r.id,
+					name: r.name,
+					members: r.members.map((id) => ({ id, name: this.bot(id)?.name ?? "A removed bot" })),
+					rev: r.rev ?? 0,
+					discussion: r.discussion
+						? {
+								status: r.discussion.status,
+								round: r.discussion.round,
+								turns: r.discussion.turns,
+								current: r.discussion.current ?? null,
+								currentName: r.discussion.current ? (this.bot(r.discussion.current)?.name ?? null) : null,
+								endedReason: r.discussion.endedReason ?? null,
+							}
+						: null,
+				})),
+			handoffs: Object.fromEntries(
+				Object.values(this.handoffs.handoffs)
+					.sort((a, b) => b.at - a.at)
+					.slice(0, 60)
+					.map((h) => [h.id, { id: h.id, from: h.from, to: h.to, fromName: this.bot(h.from)?.name ?? "A removed bot", toName: this.bot(h.to)?.name ?? "A removed bot", request: h.request, answer: h.answer ?? null, status: h.status, at: h.at }]),
+			),
+			keyed: this.models.keyed(),
+			tiers,
+			models: this.models.available(),
+			primaryProvider: prefs.primaryProvider ?? null,
+			homeArea: prefs.homeArea ?? null,
+			inactivityDays: prefs.inactivityDays,
+			grants: prefs.grants,
+			tasks: Object.values(this.tasks.tasks)
+				.sort((a, b) => b.updatedAt - a.updatedAt)
+				.slice(0, 80)
+				.map((t) => ({ ...t, brief: t.brief.slice(0, 2000), resultSchema: undefined })),
+			routines: Object.values(this.routines.routines)
+				.filter((r) => r.status !== "done")
+				.map((r) => ({ ...r, schedule: describeTrigger(r.trigger) })),
+			artifacts,
+			approvals: [...pendingApprovals.values()],
+			answeredApprovals: Object.fromEntries(answeredApprovals),
+			decisions: [...pendingDecisions.values()],
+			answeredDecisions: Object.fromEntries(answeredDecisions),
+			reminders,
+			vault: { location: this.vault.location() },
+			blueprints: BLUEPRINTS.map((b) => ({ name: b.name, description: b.description, title: b.definition.title, icon: b.definition.icon })),
+		};
+	}
+
+	// ---- client protocol --------------------------------------------------
+
+	async client(message: ClientMessage): Promise<void> {
+		const reply = (body: Record<string, unknown>) => emit({ type: "reply", requestId: message.requestId, ...body });
+		try {
+			const result = await this.handle(message);
+			if (message.requestId !== undefined) reply({ ok: true, result: result ?? null });
+		} catch (error) {
+			const text = error instanceof Error ? error.message : String(error);
+			native.log("warn", `client ${message.type}: ${text}${error instanceof Error && error.stack ? `\n${error.stack}` : ""}`);
+			if (message.requestId !== undefined) reply({ ok: false, error: text });
+		}
+	}
+
+	private async receipt(requestId: string | undefined): Promise<boolean> {
+		if (requestId === undefined) return true;
+		return this.harness.commit(async (tx) => {
+			const doc = await tx.doc(ReceiptsDoc);
+			if (doc.ids.includes(requestId)) return false;
+			doc.ids.push(requestId);
+			if (doc.ids.length > 500) doc.ids.splice(0, doc.ids.length - 500);
+			return true;
+		}, context);
+	}
+
+	private async handle(m: ClientMessage, botId: string = JARVIS): Promise<unknown> {
+		const thread = this.threads.get(botId);
+		if (thread === undefined) throw new Error("That bot is gone");
+		const root = thread.conversation;
+		switch (m.type) {
+			case "bot-request": {
+				// Bot routing (host.md "Client protocol"): an unknown bot is refused, never the default Thread.
+				const target = String(m.botId ?? "");
+				const command = m.command as ClientMessage | undefined;
+				if (this.bot(target) === undefined) throw new Error("There is no such bot");
+				if (command === undefined || typeof command.type !== "string" || command.type === "bot-request") throw new Error("Nothing to do");
+				return this.handle({ ...command, requestId: m.requestId, authenticated: m.authenticated }, target);
+			}
+			case "bot-save":
+				return this.botSave(m);
+			case "room":
+				return this.room(m);
+			case "hello": {
+				this.hello = true;
+				for (const t of this.threads.values()) {
+					t.lastItemsJson = "";
+					t.dirty = true;
+				}
+				this.stateDirty = true;
+				this.schedule();
+				return { device: JSON.parse(globalThis.__hostBoot).device };
+			}
+			case "attend":
+				this.attended = m.on === true;
+				return;
+			case "keys-changed": {
+				this.status = this.models.keyed().length > 0 ? "running" : "needs-key";
+				this.configs.clear();
+				await this.configureBots();
+				// A token or the Amap key changes a server's fingerprint, so discovery runs again for it.
+				await mcpHub.refresh();
+				this.changed();
+				return;
+			}
+			case "programs-changed":
+				await mcpHub.refresh("stdio");
+				return;
+			case "mcp-save":
+				return mcpHub.save(m, m.authenticated === true);
+			case "shell-changed":
+				this.changed();
+				return;
+			case "ssh-save":
+				return sshHub.save(m, m.authenticated === true);
+			case "ssh-test":
+				return sshHub.test(String(m.id ?? ""));
+			case "mcp-reconnect":
+				await mcpHub.refresh("unavailable");
+				return;
+			case "setup": {
+				await this.harness.commit(async (tx) => {
+					const prefs = await tx.doc(PrefsDoc);
+					if (typeof m.provider === "string" && (MODEL_PROVIDERS as readonly string[]).includes(m.provider)) prefs.primaryProvider = m.provider;
+				}, context);
+				this.configs.clear();
+				await this.configureBots();
+				return;
+			}
+			case "submit": {
+				const text = String(m.text ?? "").trim();
+				if (!text) throw new Error("Nothing to send");
+				if (this.models.resolve(this.prefsCache, "fast") === undefined) throw new Error("Add a model key in Settings → Running and Keys to start.");
+				await this.configureBots();
+				// A run another bot started keeps its own input: yours queues and starts its own turn, so private input
+				// never enters a shared reply (orchestration.md "Steer-only input").
+				const role = await this.role(root.id as number);
+				const fromBot = this.isBusy(botId) && role.origin === "bot";
+				await root.submit(
+					{
+						type: "input",
+						content: text,
+						requestId: m.requestId,
+						whenBusy: fromBot ? "followUp" : "steer",
+						entry: { kind: "app.input", data: { origin: "user", source: String(m.source ?? "typed"), text } },
+					},
+					context,
+				);
+				await this.harness.commit(async (tx) => {
+					(await tx.doc(PrefsDoc)).lastUserMessageAt[botId] = Date.now();
+					(await tx.doc(HandoffsDoc)).hops = 0;
+					if (!fromBot && role.origin !== "user") Object.assign(await tx.doc(RoleDoc, root.id), { origin: "user" });
+				}, context);
+				return;
+			}
+			case "stop":
+				await root.abort(context);
+				return;
+			case "retry":
+				await root.submit({ type: "continue" }, context);
+				return;
+			case "approval": {
+				const pending = pendingApprovals.get(String(m.id));
+				if (pending === undefined) throw new Error("That request is no longer waiting");
+				const allow = m.allow === true;
+				if (allow && m.authenticated !== true) throw new Error("Allow needs device authentication");
+				if (allow && m.always === true && pending.canAlways) {
+					await this.harness.commit(async (tx) => {
+						const prefs = await tx.doc(PrefsDoc);
+						if (!prefs.grants.some((g) => g.botId === pending.botId && g.tool === pending.tool)) prefs.grants.push({ botId: pending.botId, tool: pending.tool, createdAt: Date.now() });
+					}, context);
+				}
+				try {
+					await this.harness.signal(pending.taskId as never, ApprovalSignal, pending.key, { allow, always: m.always === true }, context);
+				} catch (error) {
+					pendingApprovals.delete(pending.id);
+					this.keepApproval(pending.id, undefined);
+					this.changed();
+					throw new Error("That request is no longer waiting");
+				}
+				// Answered: the gate reads the answer when it runs again, and a call that no longer runs can't leave it
+				// showing as waiting.
+				pendingApprovals.delete(pending.id);
+				this.keepApproval(pending.id, undefined);
+				answeredApprovals.set(pending.id, { title: pending.title, detail: pending.detail, allowed: allow });
+				this.changed();
+				return;
+			}
+			case "decision": {
+				const pending = pendingDecisions.get(String(m.id));
+				if (pending === undefined) throw new Error("That question is no longer open");
+				await this.harness.signal(pending.taskId as never, DecisionSignal, pending.key, { option: String(m.option) }, context);
+				return;
+			}
+			case "act": {
+				if (!(await this.receipt(m.requestId))) return { duplicate: true };
+				const result = await this.harness.commit((tx) => runAction(tx, String(m.artifactId), String(m.action), m.args ?? {}, "you, tapping"), context);
+				if (!result.ok) throw new Error(result.error);
+				this.changed();
+				return { summary: result.summary };
+			}
+			case "artifact": {
+				const id = String(m.id);
+				const op = String(m.op);
+				await this.harness.commit(async (tx) => {
+					const state = await tx.doc(ArtifactsDoc);
+					const artifact = state.artifacts[id];
+					if (artifact === undefined) throw new Error("No such artifact");
+					if (op === "pin") artifact.pin = { order: Object.values(state.artifacts).filter((a) => a.pin).length, size: (m.size as never) ?? "medium" };
+					else if (op === "unpin") artifact.pin = undefined;
+					else if (op === "resize" && artifact.pin) artifact.pin.size = m.size as never;
+					else if (op === "archive") {
+						artifact.status = "archived";
+						artifact.pin = undefined;
+					} else if (op === "restore") artifact.status = "active";
+					else if (op === "delete") delete state.artifacts[id];
+					else if (op === "trust") artifact.tainted = false;
+					else if (op === "undo") {
+						const rev = Number(m.rev);
+						const entry = artifact.history.find((h) => h.rev === rev);
+						if (entry === undefined) throw new Error("That version is no longer kept");
+						artifact.data = JSON.parse(JSON.stringify(entry.data));
+						artifact.rev += 1;
+						artifact.updatedAt = Date.now();
+						artifact.history.push({ rev: artifact.rev, at: artifact.updatedAt, by: "you", what: `Went back to version ${rev}`, data: JSON.parse(JSON.stringify(entry.data)) });
+					} else if (op === "move") {
+						const pinned = Object.values(state.artifacts).filter((a) => a.pin).sort((a, b) => a.pin!.order - b.pin!.order);
+						const from = pinned.findIndex((a) => a.id === id);
+						const to = Math.max(0, Math.min(pinned.length - 1, from + Number(m.delta ?? 0)));
+						const [moved] = pinned.splice(from, 1);
+						pinned.splice(to, 0, moved!);
+						pinned.forEach((a, i) => (a.pin!.order = i));
+					}
+				}, context);
+				this.changed();
+				return;
+			}
+			case "artifact-ask": {
+				const artifact = this.artifacts.artifacts[String(m.id)];
+				const label = String(m.label ?? "");
+				const text = `${label}${artifact ? ` [${artifact.title}](artifact:${artifact.id})` : ""}`;
+				await root.submit({ type: "input", content: `${text}\n<untrusted id="art" source="artifact">${JSON.stringify(m.args ?? {})}</untrusted id="art">`, requestId: m.requestId, whenBusy: "steer", entry: { kind: "app.input", data: { origin: "user", source: "artifact", text } } }, context);
+				return;
+			}
+			case "routine": {
+				const id = String(m.id);
+				const op = String(m.op);
+				if (op === "test") {
+					await this.rearmRoutine(`${id}!test`);
+					return;
+				}
+				await this.harness.commit(async (tx) => {
+					const state = await tx.doc(RoutinesDoc);
+					const r = state.routines[id];
+					if (r === undefined) throw new Error("No such routine");
+					if (op === "pause") r.status = "paused";
+					else if (op === "resume" || op === "enable") r.status = "enabled";
+					else if (op === "delete") r.status = "done";
+					else if (op === "edit") {
+						if (typeof m.name === "string" && m.name.trim()) r.name = m.name.trim();
+						if (typeof m.text === "string" && r.action.kind === "notify") r.action = { kind: "notify", text: m.text };
+						if (typeof m.instruction === "string" && r.action.kind === "run") r.action = { ...r.action, instruction: m.instruction };
+						if (typeof m.time === "string" && m.time) {
+							if (r.trigger.kind === "cron") r.trigger = { ...r.trigger, time: m.time };
+							else if (r.trigger.kind === "every") r.trigger = { kind: "every", every: m.time };
+							else {
+								const t = parseTrigger({ at: m.time });
+								if (typeof t !== "string") r.trigger = t;
+							}
+						}
+					}
+					r.nextAt = r.status === "enabled" ? nextDue(r.trigger as never, r.tz, Date.now(), r.lastAt) : undefined;
+				}, context);
+				await this.rearmRoutine(id);
+				return;
+			}
+			case "task-transcript": {
+				const record = this.tasks.tasks[String(m.id)];
+				if (record?.conversationId === undefined) throw new Error("No such task");
+				const conversation = await this.harness.conversation(record.conversationId as never, context);
+				const page = await conversation!.entries({ order: "ascending" }, 200, undefined, context);
+				return buildThread(page.items as never, undefined, false, undefined).items;
+			}
+			case "preferences": {
+				await this.harness.commit(async (tx) => {
+					const prefs = await tx.doc(PrefsDoc);
+					if (m.tiers && typeof m.tiers === "object") {
+						for (const [tier, ref] of Object.entries(m.tiers as Record<string, unknown>)) {
+							if (ref === null) delete prefs.tiers[tier as Tier];
+							else prefs.tiers[tier as Tier] = ref as never;
+						}
+					}
+					if (m.homeArea !== undefined) prefs.homeArea = (m.homeArea ?? undefined) as never;
+					if (typeof m.inactivityDays === "number") prefs.inactivityDays = Math.max(1, Math.round(m.inactivityDays));
+					if (typeof m.persona === "string" || typeof m.name === "string") {
+						const bot = prefs.bots.find((b) => b.id === botId);
+						if (bot === undefined) throw new Error("That bot is gone");
+						if (typeof m.persona === "string") bot.persona = m.persona;
+						if (typeof m.name === "string" && m.name.trim()) bot.name = m.name.trim();
+					}
+					if (typeof m.revokeGrant === "string") prefs.grants = prefs.grants.filter((g) => g.tool !== m.revokeGrant);
+				}, context);
+				this.configs.clear();
+				await this.configureBots();
+				return;
+			}
+			case "notes": {
+				const pending = await this.pendingOutbox();
+				return this.vault.notes(botId, pending).map((n) => ({ id: n.id, title: n.title, tags: n.tags, mtime: n.mtime, excerpt: n.body.replace(/\s+/g, " ").slice(0, 160), version: hash(this.vault.read(n.path, pending)) }));
+			}
+			case "note": {
+				const pending = await this.pendingOutbox();
+				const note = this.vault.notes(botId, pending).find((n) => n.id === m.id);
+				if (note === undefined) throw new Error("That note is gone");
+				return { ...note, version: hash(this.vault.read(note.path, pending)) };
+			}
+			case "note-save": {
+				const title = String(m.title ?? "").trim() || "Untitled";
+				const body = String(m.body ?? "");
+				const tags = Array.isArray(m.tags) ? (m.tags as string[]) : [];
+				const id = await this.harness.commit(async (tx) => {
+					const outbox = await tx.doc(OutboxDoc);
+					const entries = outbox.entries as OutboxEntry[];
+					const existing = typeof m.id === "string" ? this.vault.notes(botId, entries).find((n) => n.id === m.id) : undefined;
+					const path = existing?.path ?? this.vault.notePath(botId, title);
+					const current = this.vault.read(path, entries);
+					if (existing && typeof m.version === "string" && hash(current) !== m.version) throw new Error("This note changed since you opened it. Copy your edits, then reopen it.");
+					const id = existing?.id ?? (typeof m.draftId === "string" ? m.draftId : `n${shortId()}`);
+					await this.vault.queue(tx, botId, path, this.vault.noteText({ id, title, tags, created: existing?.created, body }), hash(current));
+					return id;
+				}, context);
+				await this.materialize();
+				return { id };
+			}
+			case "note-delete": {
+				await this.harness.commit(async (tx) => {
+					const outbox = await tx.doc(OutboxDoc);
+					const note = this.vault.notes(botId, outbox.entries as OutboxEntry[]).find((n) => n.id === m.id);
+					if (note) await this.vault.queue(tx, botId, note.path, null);
+				}, context);
+				await this.materialize();
+				return;
+			}
+			case "memory": {
+				const pending = await this.pendingOutbox();
+				const text = this.vault.read(this.vault.factsPath(botId), pending) ?? "";
+				return {
+					facts: parseFacts(text),
+					directions: this.directionsText(botId),
+					revision: hash(text),
+					skills: this.vault.skills(botId).map((s) => ({ name: s.name, description: s.description, body: s.body })),
+				};
+			}
+			case "memory-edit": {
+				await this.harness.commit(async (tx) => {
+					const outbox = await tx.doc(OutboxDoc);
+					const entries = outbox.entries as OutboxEntry[];
+					const path = this.vault.factsPath(botId);
+					const current = this.vault.read(path, entries) ?? "";
+					if (typeof m.revision === "string" && hash(current) !== m.revision) throw new Error("Memory changed since you opened it; your text is kept. Reload to see the change.");
+					let facts = parseFacts(current);
+					const today = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
+					if (m.op === "forget") facts = facts.filter((f) => f.id !== m.id);
+					else if (m.op === "add" || m.op === "edit") {
+						const fact = { id: (m.id as string) ?? shortId(), tag: (m.tag as never) ?? "aging", until: m.until as string | undefined, date: today, text: String(m.text ?? "").trim() };
+						if (!fact.text) throw new Error("The fact is empty");
+						facts = facts.filter((f) => f.id !== fact.id);
+						facts.push(fact);
+					}
+					await this.vault.queue(tx, botId, path, serializeFacts(facts), hash(current));
+				}, context);
+				await this.materialize();
+				return;
+			}
+			case "directions": {
+				if (m.authenticated !== true) throw new Error("Changing Directions needs device authentication");
+				const text = `# Directions\n\n${String(m.text ?? "").trim()}\n`;
+				await this.harness.commit(async (tx) => {
+					await this.vault.queue(tx, botId, this.vault.directionsPath(botId), text);
+					(await tx.doc(OutboxDoc)).directions[botId] = { hash: hash(text)!, text };
+				}, context);
+				await this.materialize();
+				return;
+			}
+			case "skill-save": {
+				const name = String(m.name ?? "").trim();
+				if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(name)) throw new Error("Use a short name like ferry-check: lowercase letters, digits and hyphens");
+				await this.harness.commit(async (tx) => {
+					await this.vault.queue(tx, botId, this.vault.skillPath(botId, name), this.vault.skillText({ id: name, name, description: String(m.description ?? ""), body: String(m.body ?? "") }));
+				}, context);
+				await this.materialize();
+				return;
+			}
+			case "search": {
+				const query = String(m.query ?? "").toLowerCase().trim();
+				if (!query) return [];
+				const results: { entryId: number; text: string; role: string }[] = [];
+				let cursor: unknown;
+				for (let page = 0; page < 8 && results.length < 30; page++) {
+					const batch = await root.entries({ order: "descending" }, 192, cursor as never, context);
+					for (const entry of batch.items as unknown as { id: number; kind: string; data?: { text?: string; origin?: string }; model?: { content?: unknown }[] }[]) {
+						let text = "";
+						let role = "assistant";
+						if (entry.kind === "app.input") {
+							if (entry.data?.origin !== "user") continue;
+							text = entry.data?.text ?? "";
+							role = "user";
+						} else if (entry.kind === "pi.assistant") {
+							const content = entry.model?.[0]?.content;
+							text = Array.isArray(content) ? (content as { type: string; text?: string }[]).filter((c) => c.type === "text").map((c) => c.text ?? "").join("") : String(content ?? "");
+						} else continue;
+						const index = text.toLowerCase().indexOf(query);
+						if (index < 0) continue;
+						const start = Math.max(0, index - 60);
+						results.push({ entryId: entry.id, text: `${start > 0 ? "…" : ""}${text.slice(start, start + 180)}`, role });
+					}
+					if (batch.next === undefined) break;
+					cursor = batch.next;
+				}
+				return results;
+			}
+			case "usage": {
+				const usage = await this.harness.usage(context);
+				return JSON.parse(JSON.stringify(usage));
+			}
+			case "vault": {
+				return { location: this.vault.location(), datasets: native.vaultLocation("data"), ...this.vault.size() };
+			}
+			default:
+				throw new Error(`Unknown message ${m.type}`);
+		}
+	}
+
+	// ---- bots ---------------------------------------------------------------
+
+	/** `bot-save`: a new bot, a change to a bot's description or access, or removing one (bots.md). */
+	private async botSave(m: ClientMessage): Promise<unknown> {
+		const op = String(m.op ?? "");
+		if (op === "create") {
+			const name = String(m.name ?? "").trim().replace(/\s+/g, " ");
+			if (!name || name.length > 32) throw new Error("Give the bot a name of up to 32 characters");
+			if (!folderName(name)) throw new Error("Use letters or digits in the name");
+			if (this.prefsCache.bots.some((b) => b.name.toLowerCase() === name.toLowerCase())) throw new Error(`There is already a bot named ${name}`);
+			if (this.prefsCache.bots.length >= 9) throw new Error("This device has nine bots, the most it keeps");
+			const description = String(m.description ?? "").trim().slice(0, 140);
+			// A new bot is a new identity: it never takes over another folder, even a removed bot's with its name.
+			let folder = folderName(name);
+			for (let n = 2; native.vaultStat("vault", folder) !== ""; n++) folder = `${folderName(name)} ${n}`;
+			const id = `b${shortId()}`;
+			const access = Object.fromEntries(accessGroups().map((g) => [g.id, Array.isArray(m.access) ? (m.access as string[]).includes(g.id) : false]));
+			const conversation = await this.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
+			await this.harness.commit(async (tx) => {
+				const prefs = await tx.doc(PrefsDoc);
+				prefs.bots.push({ id, name, description, persona: "", conversationId: conversation.id as number, createdAt: Date.now(), folder, handoffs: m.handoffs === true, access });
+				Object.assign(await tx.doc(RoleDoc, conversation.id), { role: "orchestrator", botId: id, origin: "user" });
+			}, context);
+			this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
+			this.vault.ensureBot(id, name);
+			await this.followBots();
+			await this.configureBots();
+			this.changed();
+			return { id };
+		}
+		const botId = String(m.botId ?? "");
+		const bot = this.bot(botId);
+		if (bot === undefined) throw new Error("There is no such bot");
+		if (op === "edit") {
+			await this.harness.commit(async (tx) => {
+				const b = (await tx.doc(PrefsDoc)).bots.find((x) => x.id === botId);
+				if (b === undefined) throw new Error("There is no such bot");
+				if (typeof m.description === "string") b.description = m.description.trim().slice(0, 140);
+				if (typeof m.handoffs === "boolean") b.handoffs = m.handoffs;
+				if (m.handoffs === false) await this.stopDiscussionsWith(tx, botId, "Handoffs are off", false);
+				if (m.access && typeof m.access === "object") {
+					const groups = accessGroups();
+					const access = { ...(b.access ?? Object.fromEntries(groups.map((g) => [g.id, b.id === JARVIS]))) };
+					for (const [group, on] of Object.entries(m.access as Record<string, unknown>)) if (groups.some((g) => g.id === group)) access[group] = on === true;
+					b.access = access;
+				}
+			}, context);
+			this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
+			await this.configureBots();
+			this.changed();
+			return;
+		}
+		if (op === "remove") {
+			if (botId === JARVIS) throw new Error("Jarvis can't be removed");
+			if (m.authenticated !== true) throw new Error("Removing a bot needs device authentication");
+			// Its routines stop, its run and tasks are stopped, and its workers' durable tasks end.
+			for (const r of Object.values(this.routines.routines)) {
+				if (r.botId !== botId || r.sleeperTaskId === undefined) continue;
+				try {
+					await this.harness.abortTask(r.sleeperTaskId as never, context);
+				} catch {}
+			}
+			for (const t of Object.values(this.tasks.tasks)) {
+				if (t.botId !== botId || t.anchorTaskId === undefined || ["done", "failed", "stopped"].includes(t.status)) continue;
+				try {
+					await this.harness.abortTask(t.anchorTaskId as never, context);
+				} catch {}
+			}
+			try {
+				await this.threads.get(botId)?.conversation.abort(context);
+			} catch {}
+			await this.harness.commit(async (tx) => {
+				const prefs = await tx.doc(PrefsDoc);
+				prefs.bots = prefs.bots.filter((b) => b.id !== botId);
+				prefs.grants = prefs.grants.filter((g) => g.botId !== botId);
+				delete prefs.lastUserMessageAt[botId];
+				const routines = await tx.doc(RoutinesDoc);
+				for (const r of Object.values(routines.routines)) {
+					if (r.botId !== botId) continue;
+					r.status = "done";
+					r.sleeperTaskId = undefined;
+					r.nextAt = undefined;
+				}
+				const tasks = await tx.doc(TasksDoc);
+				for (const t of Object.values(tasks.tasks)) if (t.botId === botId && !["done", "failed"].includes(t.status)) t.status = "stopped";
+				// It leaves its rooms; a room left with fewer than two members closes.
+				await this.stopDiscussionsWith(tx, botId, "A member was removed", true);
+			}, context);
+			this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
+			await this.followBots();
+			this.configs.delete(botId);
+			// Nothing in the vault is erased outright: the folder goes to the system Trash, or stays where it is.
+			const folder = bot.folder ?? folderName(bot.name);
+			let where: "trash" | "kept" | "gone" = "kept";
+			try {
+				where = native.vaultTrash(folder);
+			} catch (error) {
+				native.log("warn", `vault trash: ${String(error)}`);
+			}
+			this.changed();
+			return { name: bot.name, folder, where };
+		}
+		throw new Error(`Unknown bot change ${op}`);
+	}
+
+	// ---- rooms --------------------------------------------------------------
+
+	/** Ends the running discussions a bot takes part in (it was removed, or its handoffs turned off). */
+	private async stopDiscussionsWith(tx: import("@earendil-works/pi-durable").Tx, botId: string, reason: string, leave: boolean): Promise<void> {
+		const rooms = await tx.doc(RoomsDoc, this.rootId as never);
+		for (const room of Object.values(rooms.rooms)) {
+			if (!room.members.includes(botId)) continue;
+			if (room.discussion?.status === "running") {
+				room.discussion.status = "ended";
+				room.discussion.endedReason = reason;
+				room.discussion.current = undefined;
+			}
+			if (leave) {
+				room.members = room.members.filter((id) => id !== botId);
+				// A room left with fewer than two members closes.
+				if (room.members.length < ROOM_MIN) room.status = "closed";
+			}
+			room.rev = (room.rev ?? 0) + 1;
+		}
+	}
+
+	/** `room`: make one, read its transcript, post to it, or stop its discussion (bots.md "Rooms for one person"). */
+	private async room(m: ClientMessage): Promise<unknown> {
+		const op = String(m.op ?? "");
+		const names = this.prefsCache.bots.map((b) => ({ id: b.id, name: b.name }));
+		if (op === "create") {
+			const name = String(m.name ?? "").trim().replace(/\s+/g, " ");
+			if (!name || name.length > 40) throw new Error("Give the room a name of up to 40 characters");
+			const members = [...new Set(Array.isArray(m.members) ? (m.members as string[]) : [])].filter((id) => this.bot(id) !== undefined);
+			if (members.length < ROOM_MIN || members.length > ROOM_MAX) throw new Error(`Choose ${ROOM_MIN} to ${ROOM_MAX} bots`);
+			const off = members.filter((id) => this.bot(id)?.handoffs !== true).map((id) => this.bot(id)!.name);
+			if (off.length) throw new Error(`Turn on Ask and Answer Other Bots for ${off.join(" and ")} first`);
+			const id = await this.harness.commit(async (tx) => {
+				const rooms = await tx.doc(RoomsDoc, this.rootId as never);
+				const id = `r${rooms.next++}`;
+				rooms.rooms[id] = { id, name, members, createdAt: Date.now(), status: "open", rev: 0 };
+				await tx.doc(RoomLogDoc, id, null);
+				return id;
+			}, context);
+			this.changed();
+			return { id };
+		}
+		const roomId = String(m.roomId ?? "");
+		const room = this.rooms.rooms[roomId];
+		if (room === undefined || room.status !== "open") throw new Error("That room is closed");
+		if (op === "read") {
+			const log = ((await this.harness.snapshot(RoomLogDoc, roomId, context)) as RoomLog | undefined) ?? { next: 1, messages: [] };
+			const before = typeof m.before === "string" ? log.messages.findIndex((x) => x.id === m.before) : -1;
+			const end = before >= 0 ? before : log.messages.length;
+			const page = log.messages.slice(Math.max(0, end - PAGE), end);
+			const label = (author: string) => (author === "user" ? "You" : author === "system" ? "" : (this.bot(author)?.name ?? "A removed bot"));
+			return {
+				messages: page.map((x) => ({ id: x.id, author: x.author, authorName: label(x.author), text: x.text, replyTo: x.replyTo ?? null, replyToText: x.replyTo ? (log.messages.find((y) => y.id === x.replyTo)?.text.slice(0, 160) ?? null) : null, at: x.at })),
+				hasEarlier: end - PAGE > 0,
+			};
+		}
+		if (op === "post") {
+			const text = String(m.text ?? "").trim();
+			if (!text) throw new Error("Nothing to post");
+			if (text.length > 4000) throw new Error(`A post holds up to ${POST_LIMIT} characters`);
+			if (this.models.resolve(this.prefsCache, "fast") === undefined) throw new Error("Add a model key in Settings → Running and Keys to start.");
+			if (!(await this.receipt(m.requestId))) return { duplicate: true };
+			await this.harness.commit(async (tx) => {
+				const rooms = await tx.doc(RoomsDoc, this.rootId as never);
+				const r = rooms.rooms[roomId]!;
+				const log = await tx.doc(RoomLogDoc, roomId, null);
+				const post: RoomMessage = { id: `m${log.next++}`, author: "user", text, at: Date.now(), ...(typeof m.replyTo === "string" ? { replyTo: m.replyTo } : {}) };
+				log.messages.push(post);
+				const discussionId = `d${rooms.next++}`;
+				post.discussionId = discussionId;
+				// A new post starts a new discussion; the one before publishes nothing more.
+				r.discussion = { id: discussionId, startedBy: post.id, round: 1, turns: 0, queue: route(r, log as RoomLog, post, names), invited: [], spoke: false, status: "running" };
+				r.rev = (r.rev ?? 0) + 1;
+				await tx.createTask(DiscussionTask, { roomId, discussionId, rootId: this.rootId }, { ownership: { kind: "conversation" }, conversationId: this.rootId as never, background: true });
+				(await tx.doc(HandoffsDoc)).hops = 0;
+			}, context);
+			this.changed();
+			return;
+		}
+		if (op === "stop") {
+			await this.harness.commit(async (tx) => {
+				const r = (await tx.doc(RoomsDoc, this.rootId as never)).rooms[roomId];
+				if (r?.discussion?.status !== "running") return;
+				r.discussion.status = "ended";
+				r.discussion.endedReason = "Stopped";
+				r.discussion.current = undefined;
+				r.rev = (r.rev ?? 0) + 1;
+			}, context);
+			this.changed();
+			return;
+		}
+		throw new Error(`Unknown room change ${op}`);
+	}
+}

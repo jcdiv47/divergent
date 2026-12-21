@@ -1,0 +1,395 @@
+// The app's main flows headless, with the native module replaced by a scripted agent.
+import { expect, open, test } from "nsh/test";
+
+const device = { kind: "phone", platform: "ios", simulator: true, dataDir: "/tmp", vaultDir: "/tmp/vault", defaultVault: "/tmp/vault" };
+
+function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (message: { type: string; [key: string]: unknown }) => unknown, kind = "phone") {
+	const queue: string[] = messages.map((m) => JSON.stringify(m));
+
+	const sent: string[] = [];
+	const shell: { enabled: boolean; user: string | null; uid: number | null } = { enabled: false, user: null, uid: null };
+	const hooks: { enabled: boolean; port: number | null; listening: boolean; error: string | null } = { enabled: false, port: null, listening: false, error: null };
+	const backup: Record<string, unknown> = { enabled: false, folder: null, lastAt: null, lastFile: null, lastError: null, running: false, restoreStaged: false };
+	const loginState = { available: true, keepRunning: false, managed: true };
+	let closed = false;
+	return {
+		sent,
+		/** Lets the test end: the channel stops waiting for replies. */
+		close() {
+			closed = true;
+		},
+		modules: {
+			"divergent-native": {
+				"Agent.start": { ...device, kind, platform: kind === "mac" ? "macos" : "ios" },
+				"Agent.keys": keys,
+				"Agent.send": (message: string) => {
+					sent.push(message);
+					const m = JSON.parse(message) as { type: string; requestId?: string; command?: { type: string }; [key: string]: unknown };
+					const result = replies?.(m.type === "bot-request" ? (m.command as never) : m);
+					if (result !== undefined && m.requestId) {
+						queue.push(JSON.stringify({ type: "reply", requestId: m.requestId, ok: true, result }));
+					}
+					return undefined;
+				},
+				"Agent.next": () => {
+					if (queue.length > 0) return queue.splice(0);
+					if (replies === undefined || closed) return new Promise(() => {});
+					// Replies may still come: look again shortly (empty batches are fine).
+					return new Promise<string[]>((resolve) => setTimeout(() => resolve(queue.splice(0)), 40));
+				},
+				// Authentication passes; the message goes as `send` would, marked authenticated.
+				"Agent.confirm": async (message: string) => {
+					const m = JSON.parse(message) as { type: string; requestId?: string; [key: string]: unknown };
+					sent.push(JSON.stringify({ ...m, authenticated: true }));
+					const result = replies?.(m.type === "bot-request" ? (m.command as never) : m);
+					if (result !== undefined && m.requestId) queue.push(JSON.stringify({ type: "reply", requestId: m.requestId, ok: true, result }));
+					return true;
+				},
+				"Agent.approveProgram": async () => undefined,
+				"Agent.shellStatus": () => ({ ...shell }),
+				"Agent.webhooksStatus": () => ({ ...hooks }),
+				"Agent.webhooksEnable": async (port: number) => {
+					Object.assign(hooks, { enabled: true, port, listening: true });
+					return { key: "a".repeat(64), port };
+				},
+				"Agent.webhooksDisable": () => {
+					Object.assign(hooks, { enabled: false, listening: false });
+				},
+				"Agent.backupsStatus": () => ({ ...backup }),
+				"Agent.backupsEnable": async (folder: string) => {
+					Object.assign(backup, { enabled: true, folder });
+					return { code: "ABCD-EFGH-JKMN-PQRS", folder };
+				},
+				"Agent.backupsRun": async () => {
+					Object.assign(backup, { lastAt: Date.now(), lastFile: "/tmp/b/Divergent 2026-12-20 0300.divergentbackup" });
+					return "/tmp/b/Divergent 2026-12-20 0300.divergentbackup";
+				},
+				"Agent.backupsDisable": () => {
+					backup.enabled = false;
+				},
+				"Agent.backupsRestore": async () => {
+					backup.restoreStaged = true;
+					return { vaultFiles: 12, datasets: 1 };
+				},
+				"Agent.shellSetup": (user: string) => {
+					sent.push(JSON.stringify({ type: "shell-setup", user }));
+					shell.user = user;
+					return { user, uid: 502, appUid: 501 };
+				},
+				"Agent.shellEnable": async () => {
+					shell.enabled = true;
+					return { user: shell.user, workspace: null };
+				},
+				"Agent.shellDisable": () => {
+					shell.enabled = false;
+				},
+				"Agent.approveSshHost": async (id: string, host: unknown) => {
+					sent.push(JSON.stringify({ type: "approve-ssh-host", id, host }));
+				},
+				"Agent.loginStatus": () => ({ ...loginState }),
+				// Launched by the job already, so turning Keep Running on needs no restart.
+				"Agent.keepRunningEnable": () => {
+					loginState.keepRunning = true;
+					return false;
+				},
+				"Agent.keepRunningDisable": () => {
+					loginState.keepRunning = false;
+				},
+				"Agent.bringToFront": () => undefined,
+				"Agent.authenticate": async () => true,
+				"Agent.removeKey": async () => undefined,
+			},
+		},
+	};
+}
+
+const state = {
+	type: "state",
+	status: "running",
+	bots: [{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: false, access: { web: true }, busy: false, folder: "Jarvis" }],
+	accessGroups: [{ id: "web", title: "Web Search and Pages", detail: "Search the web and read pages" }],
+	handoffs: {},
+	keyed: ["deepseek"],
+	tiers: { fast: null, smart: null, cheap: null, classifier: null },
+	models: [],
+	primaryProvider: "deepseek",
+	homeArea: null,
+	inactivityDays: 7,
+	grants: [],
+	tasks: [],
+	routines: [],
+	artifacts: [],
+	approvals: [],
+	answeredApprovals: {},
+	decisions: [],
+	answeredDecisions: {},
+	reminders: [],
+	vault: { location: "/tmp/vault" },
+	blueprints: [],
+};
+
+test("without a model key, the Thread offers Set Up Jarvis", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }]);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.waitFor("Set Up Jarvis");
+	await app.waitFor("Start Jarvis");
+	await app.press("Start Jarvis");
+	await app.waitFor("Paste your API key to start.");
+});
+
+test("with a key, the Thread shows its rows and the composer sends", async () => {
+	const a = agent({ deepseek: true }, [
+		{ type: "ready" },
+		state,
+		{
+			type: "thread",
+			items: [
+				{ kind: "user", id: "u1", text: "Hello there", source: "typed" },
+				{ kind: "answer", id: "a1", steps: [{ id: "s1", kind: "tool", label: "Checking the weather", icon: "cloud-sun", status: "done" }], text: "It's sunny." },
+			],
+			hasEarlier: false,
+		},
+		{ type: "live", live: null, busy: false, failure: null },
+	]);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.waitFor("Hello there");
+	await app.waitFor("It's sunny.");
+	await app.waitFor("1 step");
+	await app.type("id:composer-input", "What's next?");
+	await app.press("id:send");
+	expect(a.sent.some((m) => m.includes('"type":"submit"') && m.includes("What's next?"))).toBe(true);
+});
+
+test("an approval waiting on the user floats above the composer", async () => {
+	const a = agent({ deepseek: true }, [
+		{ type: "ready" },
+		{ ...state, approvals: [{ id: "p1", botId: "jarvis", tool: "remember", title: "Save a standing direction", detail: "Use metric units.", admin: true, canAlways: false, origin: "user", until: Date.now() + 1000, createdAt: Date.now() }] },
+		{ type: "thread", items: [{ kind: "card", id: "c1", card: { type: "approval", approvalId: "p1" } }], hasEarlier: false },
+		{ type: "live", live: null, busy: true, failure: null },
+	]);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.waitFor("Confirm a change");
+	await app.press("id:approval-deny");
+	expect(a.sent.some((m) => m.includes('"type":"approval"') && m.includes('"allow":false'))).toBe(true);
+});
+
+test("on the Mac, Settings opens in its own window with the categories", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.waitFor("id:sidebar");
+	await app.press("id:nav-settings");
+	await app.waitFor("id:settings-window");
+	expect(app.windowIds()).toContain("settings");
+	await app.waitFor("Running and Keys");
+	await app.press("Appearance");
+	await app.waitFor("Automatic");
+});
+
+test("a key is added in a secure field that saves it itself", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("id:identity-card");
+	await app.press("id:add-brave");
+	await app.waitFor("Brave key");
+	// Headless runs have no native views, so the field stays empty: Save Key asks for the key instead of saving.
+	await app.press("Save Key");
+	await app.waitFor("Paste the key first.");
+	await app.press("Cancel");
+	await app.waitFor("Brave key", { state: "gone" });
+	expect(a.sent.some((m) => m.includes("key"))).toBe(false);
+});
+
+const twoBots = {
+	...state,
+	bots: [
+		{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: true, access: { web: true }, busy: false, folder: "Jarvis" },
+		{ id: "homelab", name: "Homelab", description: "Looks after the home server", persona: "", handoffs: true, access: { web: false }, busy: false, folder: "Homelab" },
+	],
+	handoffs: { h1: { id: "h1", from: "jarvis", to: "homelab", fromName: "Jarvis", toName: "Homelab", request: "How full is the disk?", answer: "The disk is 62% full.", status: "answered", at: 1 } },
+};
+
+test("bots switch like chats, and a handoff opens to plain text", async () => {
+	const a = agent({ deepseek: true }, [
+		{ type: "ready" },
+		twoBots,
+		{ type: "thread", botId: "jarvis", items: [{ kind: "card", id: "c1", card: { type: "handoff", handoffId: "h1", direction: "reply" } }], hasEarlier: false },
+		{ type: "thread", botId: "homelab", items: [{ kind: "handoff", id: "h9", from: "jarvis", fromName: "Jarvis", text: "How full is the disk?" }, { kind: "answer", id: "a9", steps: [], text: "Disk check done." }], hasEarlier: false },
+		{ type: "live", botId: "jarvis", live: null, busy: false, failure: null },
+	]);
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.waitFor("Reply from Homelab");
+	await app.press("Reply from Homelab");
+	await app.waitFor("The disk is 62% full.");
+	await app.press("id:bot-card");
+	await app.press("id:bot-homelab");
+	await app.waitFor("Request from Jarvis");
+	await app.waitFor("Disk check done.");
+	await app.type("label:Message", "Check the backups");
+	await app.press("id:send");
+	await app.waitUntil(() => a.sent.some((m) => m.includes('"type":"bot-request"') && m.includes('"botId":"homelab"') && m.includes("Check the backups")));
+});
+
+test("another bot waiting on you shows Review above the composer", async () => {
+	const waiting = { ...twoBots, approvals: [{ id: "p1", botId: "homelab", tool: "ssh_exec", title: "Restart nginx", detail: "", admin: false, canAlways: false, origin: "bot", until: Date.now() + 60_000, createdAt: Date.now() }] };
+	const a = agent({ deepseek: true }, [{ type: "ready" }, waiting, { type: "thread", botId: "jarvis", items: [], hasEarlier: false }]);
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.waitFor("Homelab is waiting on you");
+	await app.press("id:review-other-bot");
+	await app.waitFor("Restart nginx");
+	await app.waitFor("Homelab is waiting on you", { state: "gone" });
+});
+
+test("a room shows its members and messages, and a post goes to the room", async () => {
+	const withRoom = { ...twoBots, rooms: [{ id: "r1", name: "House", members: [{ id: "jarvis", name: "Jarvis" }, { id: "homelab", name: "Homelab" }], rev: 1, discussion: { status: "running", round: 1, turns: 1, current: "homelab", currentName: "Homelab", endedReason: null } }] };
+	const a = agent({ deepseek: true }, [{ type: "ready" }, withRoom, { type: "thread", botId: "jarvis", items: [], hasEarlier: false }], (m) => {
+		if (m.type === "room" && m.op === "read")
+			return {
+				messages: [
+					{ id: "m1", author: "user", authorName: "You", text: "Upgrade the router tonight?", replyTo: null, replyToText: null, at: 1 },
+					{ id: "m2", author: "jarvis", authorName: "Jarvis", text: "Only with a config backup. @Homelab?", replyTo: null, replyToText: null, at: 2 },
+				],
+				hasEarlier: false,
+			};
+		if (m.type === "room") return null;
+		return undefined;
+	});
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:bot-card");
+	await app.press("id:room-r1");
+	await app.waitFor("Round 1 · Homelab is answering");
+	await app.waitFor("Only with a config backup. @Homelab?");
+	await app.press("id:reply-m2");
+	await app.waitFor("id:room-reply-quote");
+	await app.type("id:room-input", "Do we have a backup?");
+	await app.press("id:room-send");
+	await app.waitUntil(() => a.sent.some((m) => m.includes('"op":"post"') && m.includes('"replyTo":"m2"') && !m.includes("bot-request")));
+	await app.press("id:stop-discussion");
+	await app.waitUntil(() => a.sent.some((m) => m.includes('"op":"stop"')));
+	a.close();
+});
+
+const mcpState = {
+	...state,
+	mcp: [
+		{ id: "memos01", name: "Memos", kind: "http", url: "http://192.168.1.2:9030/mcp", command: null, args: [], env: {}, description: "", policy: "ask", enabled: true, builtin: null, status: "online", error: null, toolCount: 2, tools: [{ name: "memo_list_memos", title: "List memos", readOnly: true }, { name: "memo_create_memo", title: null, readOnly: false }], hasToken: true, plainHttp: true },
+		{ id: "files0001", name: "Files", kind: "stdio", url: null, command: "/opt/homebrew/bin/files-mcp", args: [], env: {}, description: "", policy: "ask", enabled: true, builtin: null, status: "offline", error: "The connection closed.", toolCount: 3, tools: [], hasToken: false, plainHttp: false },
+	],
+};
+
+test("MCP Servers lists servers with their state, and an editor saves a policy with authentication", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, mcpState, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "mcp-save" ? { id: "memos01" } : m.type === "mcp-reconnect" ? null : undefined));
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("MCP Servers");
+	await app.waitFor("Memos");
+	await app.waitFor("Offline");
+	await app.press("id:mcp-reconnect");
+	expect(a.sent.some((m) => m.includes('"type":"mcp-reconnect"'))).toBe(true);
+	await app.press("id:mcp-memos01");
+	await app.waitFor("Connected · 2 tools");
+	await app.waitFor("Plain HTTP: the token travels unencrypted on your network.");
+	await app.press("id:mcp-tools");
+	await app.waitFor("List memos");
+	await app.waitFor("Write");
+	await app.press("Allow");
+	await app.press("id:mcp-save");
+	await app.waitFor("id:mcp-editor", { state: "gone" });
+	const save = a.sent.find((m) => m.includes('"type":"mcp-save"'));
+	expect(save !== undefined && save.includes('"policy":"allow"') && save.includes('"authenticated":true')).toBe(true);
+	// The stand-in device is an iPhone, which adds remote servers only (a Mac offers Local Program too).
+	await app.press("id:add-mcp");
+	await app.waitFor("New MCP Server");
+	await app.press("id:mcp-save");
+	await app.waitFor("Give the server a name.");
+	a.close();
+});
+
+test("SSH Hosts on the Mac: a pasted destination splits into fields, Save authenticates, Test Connection reports", async () => {
+	const host = { id: "nas0000001", alias: "nas", user: "sam", port: 2222, policy: "read", rev: 1 };
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, mcp: [], ssh: [host] }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) =>
+		m.type === "ssh-save" ? { id: "x" } : m.type === "ssh-test" ? { ok: false, message: "The Mac doesn't trust nas's host key.", rev: 1 } : undefined, "mac");
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("SSH Hosts");
+	await app.waitFor("sam@nas:2222 · Read Only");
+	await app.press("id:ssh-nas0000001");
+	await app.press("id:ssh-test");
+	await app.waitFor("The Mac doesn't trust nas's host key.");
+	await app.press("Done");
+	await app.press("id:add-ssh");
+	await app.waitFor("New SSH Host");
+	await app.type("id:ssh-alias", "pi@studio.local:2200");
+	await app.press("id:ssh-save");
+	await app.waitFor("Split the host into SSH fields first, then review them.");
+	await app.press("id:ssh-split");
+	await app.press("Allow");
+	await app.press("id:ssh-save");
+	await app.waitFor("id:ssh-editor", { state: "gone" });
+	const save = a.sent.find((m) => m.includes('"type":"ssh-save"'));
+	expect(save !== undefined && save.includes('"alias":"studio.local"') && save.includes('"user":"pi"') && save.includes('"port":"2200"') && save.includes('"policy":"allow"') && save.includes('"authenticated":true')).toBe(true);
+	expect(a.sent.some((m) => m.includes('"type":"approve-ssh-host"') && m.includes('"port":2200'))).toBe(true);
+	a.close();
+});
+
+test("the Mac's local shell is set up with a dedicated account, shown the helper's command, then enabled and disabled", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, mcp: [], ssh: [], shell: { enabled: false, user: null } }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined, "mac");
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("This Mac's Tools");
+	await app.type("id:shell-user", "divergent");
+	await app.press("id:shell-setup");
+	await app.waitFor("./divergent-shell --app-uid 501");
+	await app.press("id:shell-enable");
+	await app.waitFor("On · divergent");
+	await app.press("id:shell-disable");
+	await app.waitFor("id:shell-setup");
+	expect(a.sent.some((m) => m.includes('"type":"shell-setup"') && m.includes("divergent"))).toBe(true);
+	a.close();
+});
+
+test("Mac webhooks show the signing key once; backups show the recovery code once, back up now, and stage a restore", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, mcp: [], ssh: [], shell: null }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined, "mac");
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("Webhooks");
+	await app.press("id:webhooks-enable");
+	await app.waitFor("a".repeat(64));
+	await app.waitFor("text:http://127.0.0.1:8790/hooks/<source>");
+	await app.press("Backups");
+	await app.press("id:backups-enable");
+	await app.waitFor("ABCD-EFGH-JKMN-PQRS");
+	await app.press("id:backups-saved");
+	await app.waitFor("ABCD-EFGH-JKMN-PQRS", { state: "gone" });
+	await app.press("id:backups-now");
+	await app.waitFor("Last backup just now");
+	await app.type("id:restore-file", "/tmp/b/x.divergentbackup");
+	await app.type("id:restore-code", "ABCD-EFGH");
+	await app.type("id:restore-vault", "/tmp/restored");
+	app.onDialog((dialog) => (dialog.title === "Restore this backup?" ? "Restore" : null));
+	await app.press("id:restore");
+	await app.waitFor("A restore is ready");
+	a.close();
+});
+
+test("Mac Running and Keys turns on Keep Running, which replaces Open at Login; Quick Ask asks the selected bot", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, mcp: [], ssh: [], shell: null }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => ({}), "mac");
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.waitFor("id:on-this-mac");
+	await app.waitFor("Opens Divergent when you log in.");
+	app.onDialog((dialog) => (dialog.title === "Turn on Keep Running?" ? "Turn On and Restart" : null));
+	await app.press("id:keep-running");
+	await app.waitFor("Keep Running already starts Divergent at login.");
+	expect(app.quit()).toBe(false);
+	await app.press("Quick Ask and Shortcuts");
+	await app.waitFor("⌥⌘J opens Quick Ask from any app.");
+	await app.press("id:open-quick-ask");
+	await app.waitUntil(() => app.windowIds().includes("quick-ask"));
+	await app.waitFor("Ask Jarvis");
+	await app.type("id:quick-ask-input", "What's on today?");
+	await app.press("id:quick-ask-send");
+	await app.waitUntil(() => a.sent.some((m) => m.includes('"type":"submit"') && m.includes('"source":"quick-ask"') && m.includes("What's on today?")));
+	await app.waitUntil(() => !app.windowIds().includes("quick-ask"));
+	a.close();
+});

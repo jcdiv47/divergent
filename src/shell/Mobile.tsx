@@ -1,0 +1,153 @@
+// The phone (and compact iPad) shell: the Thread at the root of the stack, Places in a sheet from the header, every
+// place and page pushed with the system's transition (docs/DESIGN.md "Navigation and Settings").
+
+import { safeArea, Scroll, Text, View } from "nsh";
+import { NavPage, NavStack, Sheet } from "nsh/base";
+import { appState, currentBotRecord, liveState } from "../agent";
+import { BotTitleMenu } from "../components/BotMenu";
+import { ArtifactBody } from "../components/ArtifactView";
+import { openPlace, phoneNav, type Place, placesOpen, push, type Route } from "../nav";
+import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
+import { SettingsContent, SettingsIndex } from "../screens/Settings";
+import { McpEditor } from "../screens/McpServers";
+import { SshEditor } from "../screens/SshHosts";
+import { RoomPage } from "../screens/Room";
+import { ThreadView } from "../screens/Thread";
+import { topClearance } from "../components/Page";
+import { Icon, type IconName, IconButton, liquidGlass } from "../ui";
+
+const continuous = { borderCurve: "continuous" } as const;
+
+function go(p: Place) {
+	placesOpen.set(false);
+	setTimeout(() => openPlace(p), 250);
+}
+
+function PlaceTile(props: { label: string; icon: IconName; detail: string; onPress: () => void; testID?: string }) {
+	return (
+		<View role="button" accessibilityLabel={`${props.label}, ${props.detail}`} onPress={props.onPress} testID={props.testID} class="min-w-[45%] flex-1 gap-2 rounded-(--radius-xl) bg-card dark:bg-raised p-4 active:opacity-80" style={continuous}>
+			<Icon name={props.icon} size={22} tone="primary" />
+			<View class="gap-0.5">
+				<Text class="text-base font-semibold text-foreground">{props.label}</Text>
+				<Text class="text-[13px] text-muted-foreground">{props.detail}</Text>
+			</View>
+		</View>
+	);
+}
+
+function PlacesSheet() {
+	const s = () => appState();
+	const running = () => (s()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
+	const pinned = () => (s()?.artifacts ?? []).filter((a) => a.pin && a.status === "active").sort((a, b) => a.pin!.order - b.pin!.order).slice(0, 8);
+	const routines = () => (s()?.routines ?? []).filter((r) => r.status === "enabled").length;
+	return (
+		<Sheet
+			open={placesOpen()}
+			onOpenChange={({ open }) => placesOpen.set(open)}
+			side="bottom"
+			detents={pinned().length > 0 ? ["medium", "large"] : ["medium"]}
+			grabber
+			accessibilityLabel="Places"
+			popupClass="rounded-t-(--radius-xl) bg-grouped dark:bg-card"
+			backdropClass="bg-scrim"
+		>
+			<Scroll class="flex-1" contentClass="gap-4 px-4 pt-4" contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 20) }}>
+				<View class="flex-row gap-3">
+					<View role="button" accessibilityLabel="Search" onPress={() => go("search")} class="h-11 flex-1 flex-row items-center gap-2 rounded-full bg-fill dark:bg-raised px-4" testID="places-search">
+						<Icon name="search" size={17} tone="muted" />
+						<Text class="text-base text-muted-foreground">Search</Text>
+					</View>
+					<IconButton icon="settings" label="Settings" variant="secondary" shape="round" onPress={() => { placesOpen.set(false); setTimeout(() => push({ name: "settings" }), 250); }} testID="places-settings" />
+				</View>
+				<View class="flex-row flex-wrap gap-3">
+					<PlaceTile label="Board" icon="layout-grid" detail={`${pinned().length} pinned`} onPress={() => go("board")} testID="place-board" />
+					<PlaceTile label="Tasks" icon="send" detail={running() > 0 ? `${running()} running` : "None running"} onPress={() => go("tasks")} testID="place-tasks" />
+					<PlaceTile label="Routines" icon="alarm-clock" detail={`${routines()} on`} onPress={() => go("routines")} testID="place-routines" />
+					<PlaceTile label="Notes" icon="notebook" detail="In your vault" onPress={() => go("notes")} testID="place-notes" />
+				</View>
+				<Each of={pinned()} key={(a) => a.id}>
+					{(a) => (
+						<View class="gap-2.5 rounded-(--radius-xl) bg-card dark:bg-raised p-4" style={continuous}>
+							<View role="button" accessibilityLabel={`Open ${a().title}`} onPress={() => go(`artifact:${a().id}`)} class="flex-row items-center gap-2">
+								<Icon name={artifactIcon(a().icon)} size={17} tone="primary" />
+								<Text class="flex-1 text-base font-semibold text-foreground">{a().title}</Text>
+								<Text class="text-[13px] text-muted-foreground">{a().summary}</Text>
+							</View>
+							<ArtifactBody artifact={a()} view="card" compact />
+						</View>
+					)}
+				</Each>
+			</Scroll>
+		</Sheet>
+	);
+}
+
+function ThreadPage() {
+	const running = () => (appState()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
+	return (
+		<NavPage
+			title={currentBotRecord()?.name ?? "Jarvis"}
+			headerTitle={<BotTitleMenu onManage={() => push({ name: "settings-page", page: "bots" })} />}
+			headerClass="bg-background text-foreground tint-primary"
+			headerShadowVisible={false}
+			headerTransparent={liquidGlass}
+			ios={{
+				headerLeftItems: [{ key: "places", symbol: running() > 0 ? "square.grid.2x2.fill" : "square.grid.2x2", label: running() > 0 ? `Places, ${running()} running` : "Places", onPress: () => placesOpen.set(true) }],
+				headerRightItems: [{ key: "search", symbol: "magnifyingglass", label: "Search", onPress: () => openPlace("search") }],
+			}}
+			headerLeft={<IconButton icon="layout-grid" label="Places" onPress={() => placesOpen.set(true)} testID="open-places" />}
+			headerRight={<IconButton icon="search" label="Search" onPress={() => openPlace("search")} testID="open-search" />}
+			testID="thread-page"
+		>
+			<View class="flex-1 bg-background">
+				<ThreadView topInset={topClearance()} />
+			</View>
+		</NavPage>
+	);
+}
+
+function page(route: Route) {
+	switch (route.name) {
+		case "thread":
+			return <ThreadPage />;
+		case "search":
+			return <SearchPage />;
+		case "board":
+			return <Board />;
+		case "artifact":
+			return <ArtifactPage id={route.id} />;
+		case "tasks":
+			return <Tasks />;
+		case "task":
+			return <TaskDetail id={route.id} />;
+		case "routines":
+			return <Routines />;
+		case "notes":
+			return <Notes />;
+		case "note":
+			return <NoteEditor id={route.id} />;
+		case "settings":
+			return <SettingsIndex open={(p) => push({ name: "settings-page", page: p })} />;
+		case "settings-page":
+			return <SettingsContent page={route.page} />;
+		case "room":
+			return <RoomPage id={route.id} />;
+		case "mcp-server":
+			return <McpEditor id={route.id} kind={route.kind} />;
+		case "ssh-host":
+			return <SshEditor id={route.id} />;
+	}
+}
+
+export function MobileShell() {
+	return (
+		<View class="flex-1 bg-background">
+			<NavStack state={phoneNav} class="flex-1">
+				{(route) => page(route)}
+			</NavStack>
+			<PlacesSheet />
+		</View>
+	);
+}
+
+export { liveState };

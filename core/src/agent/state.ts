@@ -1,0 +1,255 @@
+// The app's own runtime state, stored as Durable documents beside the Thread so every change is one atomic commit
+// with the run that made it (docs/ARCHITECTURE.md, constraint 5). Knowledge lives in the vault, not here.
+
+import { defineDoc } from "@earendil-works/pi-durable";
+
+const never = () => false;
+
+export type Tier = "fast" | "smart" | "cheap" | "classifier";
+export type ModelRef = { provider: string; modelId: string };
+export type Origin = "user" | "worker" | "routine" | "event" | "bot";
+export type Policy = "allow" | "ask" | "review";
+
+export type BotRecord = {
+	id: string;
+	name: string;
+	/** A one-line "how other bots see me", used to choose whom to ask. */
+	description: string;
+	/** Extra persona text the user wrote in Profile and Models. */
+	persona: string;
+	conversationId: number;
+	createdAt: number;
+	/** Its vault folder, found by the stable ID in its `Bot.md`; never reused by another bot. */
+	folder?: string;
+	/** Ask and Answer Other Bots: needed on both sides of a handoff (bots.md "Bot-to-bot"). */
+	handoffs?: boolean;
+	/** Per-bot tool access: which switchable tool groups this bot may use (absent: the default bot's are on, a new
+	 * bot's off). */
+	access?: Record<string, boolean>;
+	[key: string]: any;
+};
+
+export type Prefs = {
+	bots: BotRecord[];
+	/** The provider chosen on the welcome screen; tiers default to its models. */
+	primaryProvider?: string;
+	/** Saved tier choices; a saved choice always wins over the default. */
+	tiers: Partial<Record<Tier, ModelRef>>;
+	homeArea?: { name: string; latitude: number; longitude: number };
+	/** Non-reminder routines pause after this many days without a message. */
+	inactivityDays: number;
+	/** Write policy per device tool group. */
+	toolPolicies: Record<string, Policy>;
+	/** Device tool groups turned on. */
+	toolGroups: Record<string, boolean>;
+	/** Grants made with "Always Allow This for …": tool names, per bot. */
+	grants: { botId: string; tool: string; createdAt: number }[];
+	/** The last time the user wrote, per bot (the Inactivity pause). */
+	lastUserMessageAt: Record<string, number>;
+	dailyCapUsd?: number;
+	[key: string]: any;
+};
+
+export const PrefsDoc = defineDoc<Prefs>({
+	kind: "app.prefs",
+	version: 1,
+	scope: "session",
+	initial: () => ({
+		bots: [],
+		tiers: {},
+		inactivityDays: 7,
+		toolPolicies: {},
+		toolGroups: { weather: true, location: true, maps: true },
+		grants: [],
+		lastUserMessageAt: {},
+	}),
+	checkpointWhen: never,
+});
+
+export type TaskStatus = "queued" | "running" | "needs_decision" | "blocked" | "done" | "failed" | "stopped";
+export type Report = {
+	status: "done" | "blocked" | "needs_decision" | "failed";
+	summary: string;
+	result?: any;
+	artifacts?: string[];
+	at: number;
+};
+export type TaskRecord = {
+	id: string;
+	botId: string;
+	role: string;
+	title: string;
+	brief: string;
+	resultSchema?: any;
+	origin: Origin;
+	status: TaskStatus;
+	tier: Tier;
+	conversationId?: number;
+	anchorTaskId?: number;
+	/** The worker's current round; a steer starts the next. */
+	round: number;
+	reports: Report[];
+	createdAt: number;
+	updatedAt: number;
+	/** Set while an `await` tool call waits on this task, so the report goes to it instead of a follow-up. */
+	awaited?: boolean;
+	/** Reports already delivered to the Thread, by round. */
+	delivered: number[];
+	latestStep?: string;
+	tainted?: boolean;
+	costUsd?: number;
+};
+
+export type TasksState = { next: number; tasks: Record<string, TaskRecord>; [key: string]: any };
+
+export const TasksDoc = defineDoc<TasksState>({
+	kind: "app.tasks",
+	version: 1,
+	scope: "session",
+	initial: () => ({ next: 1, tasks: {} }),
+	checkpointWhen: never,
+});
+
+/** What a conversation is for: its role, bot, origin and task. Read by sections, tools and the gate. */
+export type RoleState = {
+	role: string;
+	botId: string;
+	origin: Origin;
+	taskId?: string;
+	routineId?: string;
+	/** An operator's or coder's SSH host, by alias: its SSH tools work only there (absent: a coder works locally). */
+	host?: string;
+	/** Set once web or other untrusted content entered this conversation (trust.md "Web taint"). */
+	tainted?: boolean;
+	[key: string]: any;
+};
+
+export const RoleDoc = defineDoc<RoleState>({
+	kind: "app.role",
+	version: 1,
+	scope: "conversation",
+	history: "latest",
+	fork: "initial",
+	initial: () => ({ role: "orchestrator", botId: "jarvis", origin: "user" }),
+	checkpointWhen: never,
+});
+
+export type Trigger =
+	| { kind: "at"; at: string }
+	| { kind: "every"; every: string; at?: string; days?: number[] }
+	| { kind: "cron"; time: string; days?: number[] }
+	/** A signed webhook to `/hooks/<source>` on the Mac whose top-level fields equal `filter`'s text values. */
+	| { kind: "event"; source: string; filter?: Record<string, string> };
+
+export type RoutineRecord = {
+	id: string;
+	botId: string;
+	name: string;
+	trigger: Trigger;
+	tz: string;
+	/** `notify` posts the text with no model; `run` has a routine worker follow the instruction. */
+	action: { kind: "notify"; text: string } | { kind: "run"; instruction: string; tier?: Tier };
+	delivery: "direct" | "assistant" | "silent";
+	status: "enabled" | "paused" | "draft" | "done";
+	createdBy: Origin;
+	createdAt: number;
+	nextAt?: number;
+	lastAt?: number;
+	lastOutcome?: string;
+	runs: number;
+	sleeperTaskId?: number;
+	costUsd?: number;
+	/** An event routine's one queued event: later ones coalesce into it until it starts. */
+	pendingEvent?: RoutineEvent;
+	/** Counts queued events; the sleeper waits on the next one's signal. */
+	eventSeq?: number;
+};
+
+export type RoutineEvent = { source: string; id: string; payload: Record<string, unknown>; at: number };
+
+/** Recent webhook deliveries (the 512 newest survive restarts), so a redelivery never fires a routine twice. */
+export type DeliveriesState = { deliveries: { key: string; hash: string; routines: string[]; at: number }[]; [key: string]: any };
+export const DeliveriesDoc = defineDoc<DeliveriesState>({
+	kind: "app.webhook-deliveries",
+	version: 1,
+	scope: "session",
+	initial: () => ({ deliveries: [] }),
+	checkpointWhen: never,
+});
+
+export type RoutinesState = { next: number; routines: Record<string, RoutineRecord>; [key: string]: any };
+
+export const RoutinesDoc = defineDoc<RoutinesState>({
+	kind: "app.routines",
+	version: 1,
+	scope: "session",
+	initial: () => ({ next: 1, routines: {} }),
+	checkpointWhen: never,
+});
+
+export type ArtifactRecord = {
+	id: string;
+	botId: string;
+	title: string;
+	icon?: string;
+	blueprint?: string;
+	status: "active" | "archived";
+	pin?: { order: number; size: "small" | "medium" | "large" };
+	schema: any;
+	data: any;
+	logic?: string;
+	views: { card: any; page?: any; widget?: any; components?: Record<string, any> };
+	tainted?: boolean;
+	rev: number;
+	createdAt: number;
+	updatedAt: number;
+	createdBy: Origin;
+	history: { rev: number; at: number; by: string; what: string; data: any }[];
+};
+
+export type ArtifactsState = { next: number; artifacts: Record<string, ArtifactRecord>; [key: string]: any };
+
+export const ArtifactsDoc = defineDoc<ArtifactsState>({
+	kind: "app.artifacts",
+	version: 1,
+	scope: "session",
+	initial: () => ({ next: 1, artifacts: {} }),
+	checkpointWhen: never,
+});
+
+/** Request IDs the agent already answered, so a retried UI request never doubles (constraint 4). */
+export type ReceiptsState = { ids: string[]; [key: string]: any };
+export const ReceiptsDoc = defineDoc<ReceiptsState>({
+	kind: "app.receipts",
+	version: 1,
+	scope: "session",
+	initial: () => ({ ids: [] }),
+	checkpointWhen: never,
+});
+
+/** A handoff between two of the user's bots (bots.md "Bot-to-bot"): the asker's run sleeps until the asked bot's
+ * submission settles and reads only its answer. */
+export type HandoffRecord = {
+	id: string;
+	from: string;
+	to: string;
+	request: string;
+	expectedOutput?: string;
+	acceptance?: string;
+	status: "waiting" | "answered" | "unanswered";
+	answer?: string;
+	at: number;
+	answeredAt?: number;
+	[key: string]: any;
+};
+
+/** Handoffs, and the hop count since the user last wrote (at most 8). */
+export type HandoffsState = { next: number; hops: number; handoffs: Record<string, HandoffRecord>; [key: string]: any };
+
+export const HandoffsDoc = defineDoc<HandoffsState>({
+	kind: "app.handoffs",
+	version: 1,
+	scope: "session",
+	initial: () => ({ next: 1, hops: 0, handoffs: {} }),
+	checkpointWhen: never,
+});

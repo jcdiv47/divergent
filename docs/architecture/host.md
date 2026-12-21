@@ -1,0 +1,189 @@
+# Host
+
+The Divergent app runs the agent in process on every device: a Mac, an iPhone, an iPad. Each device is its own host,
+alone: its own Thread, runtime store, vault, keys, routines, and memory. Nothing connects a phone to a Mac or one person's assistant to
+another's. This doc covers what a host holds, the Mac setup, the protocol between the UI and the agent, device tools,
+reminders, notifications, backups, and what happens when something is offline ([decision 1](../ARCHITECTURE.md#decisions)).
+
+## What it holds
+
+Everything, on the device:
+
+| | Mac | iPhone, iPad |
+| --- | --- | --- |
+| Thread, orchestrator runs, worker conversations, tasks, routines, approvals, artifacts (the runtime store) | ✓ | ✓ |
+| The vault: Directions, Facts, notes, skills, assets ([Vault](vault.md)) | A folder you choose | The app's Documents folder |
+| Datasets, the vault's private `data/` ([Private datasets](vault.md#private-datasets)) | The app's App Group container | The app's private Application Support folder |
+| Provider and service keys | Keychain | Keychain |
+| Connectors: web, HTTP MCP, Tasks provider | ✓ | ✓ |
+| Connectors: SSH (system OpenSSH), local shell, stdio MCP, webhooks, Mac services | ✓ | — |
+| Device tools (location, calendar, reminders, music, Health, photos, alarms, maps) | What the Mac has ([Device tools](#device-tools)) | What the iPhone or iPad has |
+| Usage, budgets | ✓ | ✓ |
+| Nightly sealed backups | ✓ ([Backups](#backups)) | **Later** |
+| Reminders due soon | The agent's timer | The agent's timer, and a mirror as local notifications ([Reminders](#reminders)) |
+
+The runtime store is one SQLite file in the app's data directory, written by one Harness in one VM. The vault is a folder of plain files the app writes through its vault layer ([Vault](vault.md#the-vault-layer)). `divergent-host` keeps its
+tenancy model and runs a single tenant, `"me"` ([Platforms](platforms.md#the-host-contract)).
+
+## The Mac
+
+- **One app**, packaged with `nsh package --target macos`: a menu bar item plus a window that shows the Thread. The agent
+  runs in it on `divergent-host` ([Runtime](runtime.md#the-app)). The app never uses or connects to the Node dev host,
+  which exists for development and tests only ([Runtime](runtime.md#the-node-dev-host)).
+- **A real signed app**, so macOS privacy prompts (Calendar, Reminders, Full Disk Access, Automation, Music) attach to it.
+  A bare daemon couldn't hold them.
+- **Closing the window never quits.** The app stays in the menu bar, so routines and tasks keep working; **Open Divergent**
+  in the menu or the Dock brings the window back. Only a deliberate Quit stops it.
+- **Keep Running** (in the packaged app): a LaunchAgent starts the app at login and starts it again after a crash (at
+  most once every ten seconds, so a crash at launch doesn't loop), while a deliberate Quit stays quit. launchd watches
+  only a process it started, so turning Keep Running on quits the app and a small helper hands it to launchd, which
+  starts it again once the old process is gone (or restarts the job if it is still loaded from earlier in the login).
+  A copy opened from the Dock or Finder while it is on hands itself over the same way before it opens the store. Two
+  copies never share the store. While it is on,
+  it replaces Open at Login, since a login item too would start a second copy. Turning it off removes the LaunchAgent
+  and leaves the running app running: unloading the job would stop the app with it, so launchd forgets the job at
+  logout, and nothing starts the app at the next login. Both live in **Settings → Running and Keys** under **On This
+  Mac**; in a development host, which isn't the packaged app, they are unavailable.
+- A Mac that stays awake (a Mac mini, "Prevent automatic sleeping", "Start up automatically after a power failure") runs
+  routines on time. A MacBook runs them while it's awake.
+- **Status** is visible: the menu bar and the **Mac Status and Activity** window show running tasks, pending approvals, enabled routines, today's
+  spend, and recent status changes.
+
+## Client protocol
+
+The UI talks to the agent through the `divergent-native` module, in process: the UI sends client messages and receives
+server messages. The UI and the agent ship together in one app, so there is one protocol version, with no negotiation
+and no fallbacks for an older agent or UI ([decision 9](../ARCHITECTURE.md#decisions)).
+
+- **One client.** All of the app's windows (the main window, Settings, and Quick Ask on the Mac) share one protocol
+  client, `app`. The native side delivers replies addressed to `app` and drops any other address.
+- **Per-window view state.** Each window keeps its own UI state: which bot's Thread it shows, the selection, drafts.
+- **One attendance flag.** The app sends a single `attend` flag for whether any window shows the Thread; the agent
+  notifies only while it is off.
+- **Bot routing.** `bot-request` is resolved against the bot directory before the command runs. A request for an
+  unknown `botId` is refused; it never falls back to the default Thread.
+
+Grouped:
+
+**UI → agent**
+
+| Message | Effect |
+| --- | --- |
+| `hello { streamUpdates }`, `bye` | The UI connects or goes; the agent sends the Thread view and the artifact views |
+| `submit { text, source, requestId }` | Typed or app input to the Thread (the composer, Talk's on-device transcript, Quick Ask, a reviewed share draft, a notification reply). Admits it as `origin: user`. A retry with the same request ID finds the same input. |
+| `voice-ask { text, requestId }` | A spoken Talk request from the Realtime model's `ask_pi` (Talk's **Use OpenAI Realtime** mode). Admits it as `origin: user`, `source: voice`; the answer goes back to the voice session. |
+| `attend { on }` | Whether the Thread is on screen now. The agent notifies only while it isn't |
+| `stop`, `retry`, `approval`, `decision`, `proposal` | Stop the run (the app's Stop button); try the last run again after it ended without an answer; answer an approval, a decision card, or a suggested Direction |
+| `act`, `artifact-ask`, `artifact`, `artifact-reorder`, `artifact-undo`, … | Artifact taps and Board operations, with request IDs ([Artifacts](artifacts.md)) |
+| `routine`, `routine-edit`, `directions`, `forget`, `away`, `away-end` | Routine, memory, and away-mode controls |
+| `memory-edit { revision, … }` | Adds, edits or forgets a fact from Settings, checked against the revision seen when editing began ([Memory](memory.md#layers)) |
+| `thread-history` | Searches visible text in the selected bot's Thread. Each find scans up to 192 records for up to 20 excerpts. A context read returns the selected message and its neighbors. |
+| `earlier`, `transcript`, `memory`, `artifact-history`, `artifact-revision` | Reads for the screens |
+| `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `notes`, `bot-save`, `room` | Settings, bots, and rooms |
+| `vault`, `vault-review` | **Settings → Vault** (location, size, unreadable files, unlinked assets, **Rebuild Index**, **Move Vault…** on the Mac), and the answer to a Directions review card (**Accept** after device authentication, or **Keep Current**) ([Vault](vault.md)) |
+| `voice-session` | Mints a short-lived OpenAI Realtime session secret for Talk on the iPhone; the stored key never leaves the Keychain |
+| `speak { text }` | Synthesizes an OpenAI TTS clip for Read aloud; without an OpenAI key or network the app uses the system voice |
+| `bot-request { botId, command }` | One of the above for another bot; an unknown `botId` is refused |
+
+**Agent → UI**
+
+| Message | Effect |
+| --- | --- |
+| `view`, `bot-state`, `stream { text, botId? }` | Thread snapshots with upcoming reminder times, and live answer replacements |
+| `artifacts` | Artifact view models on every change and on a new day |
+| `memory-changed` | A content-free notice that a bot's memory changed; open Settings pages ask for a fresh snapshot |
+| `answer`, `acted`, `submitted`, replies to reads | Request-scoped replies, sent only to the client that asked |
+
+Input `source` values: `typed`, `voice`, `quick-ask`, `share`, `notification-reply`, `artifact`, `mcp-app`, `handoff`, `room`. `handoff` and `room` mark input another bot or a room delivers, with `origin: bot`.
+
+Keys never travel in this protocol: you type them into a native secure field that writes them to the Keychain, and the
+host's Rust fetch substitutes them ([Trust](trust.md#secrets)).
+
+### Live answers
+
+The UI opts in with `streamUpdates: true` on `hello`. The first partial, every change outside the live text, and the
+final answer use a snapshot. In between, `stream` carries the entire current partial answer. A correction can replace
+earlier words or shorten the answer. The temporary text has its own UI subscription and never triggers a write.
+
+## Device tools
+
+Some tools come from the device itself: `location_current`, `calendar_*` and `reminders_*` (EventKit), `music_*`,
+`health_query`, `maps_open`, `photos_search`, `alarms_*` ([Platforms](platforms.md#device-tools-across-platforms)).
+The agent calls them like any tool. The core sends them to the app's native services as a `hostCall`; the device runs
+them under its own OS permissions and returns a typed result.
+
+- A device offers a tool only while its group is on under **Settings → This Mac's Tools** (**This iPhone's Tools**,
+  **This iPad's Tools**) and the app declares the usage text the system asks with. A tool this device doesn't have is
+  not offered. The iPad has the same device tools as the iPhone; `maps_open` is on every device, the Mac included.
+- Turning a group off removes its tools from the next call on, and the native side refuses any call to them that still
+  arrives. OS privacy permissions apply separately.
+- Approval happens before the call, on the agent's `beforeTool` gate, so the native code never decides policy.
+- Unattended runs (routines, events) get the same tools. A tool whose OS permission is missing or still unanswered
+  returns `unavailable`, and the routine carries on without it.
+
+## Reminders
+
+A reminder (`action: notify`, [Routines](routines.md#reminders-and-todos)) needs no model.
+
+- **The agent fires it**: a sleeping task that posts the reminder card and a notification at the due time, while the app
+  runs.
+- **On iOS the app is suspended** most of the time, so it mirrors reminders as local notifications. Repeating reminders
+  expand into their occurrences, computed in the routine's time zone. The first 48 alerts due within seven days are
+  scheduled with iOS, and the app checks the system's pending list. A
+  request accepted by iOS but missing from that list before its due time keeps the agent's own delivery available.
+- If iOS accepts only part of the schedule, the app retries after 1, 4 and 15 seconds, with the same IDs. A change of bot
+  or schedule cancels the old retry. **Retry Offline Reminders** retries the current schedule.
+- Each view replaces the whole mirror, so a changed reminder is rescheduled and a deleted one cancelled. The agent's own
+  notification for a firing that was mirrored is not shown again. The card in the Thread is the record.
+
+## Notifications
+
+The agent decides what is worth a notification: answers you didn't wait for, approvals, decision cards, routine results,
+reminders. The app posts it as a local notification while the Thread isn't on screen (`attend`). A press opens the
+Thread. An approval notification opens the review in the app; it never allows or denies by itself. There, Deny needs no
+authentication and Allow needs Face ID, Touch ID, or the passcode ([App](app.md#notifications)). Long answers can use
+the [`local` tier](platforms.md#the-local-model-tier) for the alert, where the device has an on-device model.
+
+On iOS the agent runs only while iOS lets the app run: in the foreground, for a short background task while a run is busy
+(about 30 s), and on Background App Refresh, when routines that came due catch up. The app asks for the next refresh no
+sooner than 30 minutes later; iOS decides whether and when it runs.
+
+## Backups
+
+The Mac backs up its own vault and runtime store nightly (**Settings → Backups**, Mac only).
+
+- **When**: the Mac checks every ten minutes and backs up once a night, after 03:00 local time. A missed night runs at
+  the first check after the Mac wakes.
+- **What**: the vault folder without `.divergent/` (the index is derived and rebuilt), plus a consistent snapshot of
+  the runtime store (SQLite `VACUUM INTO`) that passes an integrity check, sealed together into one archive
+  ([Vault](vault.md#backups-and-restore)). Every secret, including provider keys and MCP server tokens, lives in the
+  Keychain rather than the store or the vault, so no backup contains one.
+- **Sealed** with AES-256-GCM, under a key derived from a backup key held in the Mac's Keychain and shown once as a
+  recovery code. Copies elsewhere (Time Machine, an external disk, a synced folder) are unreadable on their own, so they
+  can go anywhere.
+- **Kept**: 7 daily + 4 weekly, in a folder you choose.
+- **Restore** needs authentication and the recovery code, on the same or a new Mac. You choose a folder for the
+  restored vault; the app checks the snapshot and stages it for the next launch, writes the vault there and rebuilds
+  its index; the previous store and its SQLite side files move to a private recovery folder. When the
+  restored store opens, the agent resets what should not carry over unreviewed: it clears tool grants and away mode,
+  sets every SSH host to Ask, disables MCP servers (local programs need review again), clears the saved MCP tool index,
+  and disables webhooks and deletes their key (turning webhooks on again makes a new key). Keys stay in the Keychain, so add them
+  again on a new Mac.
+
+iPhone and iPad backups are **Later**.
+
+## Offline
+
+| Situation | Behaviour |
+| --- | --- |
+| No network | The Thread, Board, history, and vault stay readable, and search works on the local store and index. A run waits for the model and says so. Notifications already scheduled and mirrored reminders still fire. |
+| You quit the app | It stays quit, and nothing runs until you open it again or log in (Keep Running starts it at login). Routines due meanwhile run on start (`coalesce`) or are dropped (`skip`). |
+| The app crashes | On the Mac, Keep Running starts it again. Pi Durable resumes every run, worker, and parked call on start. Routines due meanwhile run on start (`coalesce`) or are dropped (`skip`). |
+| The Mac sleeps | Same as quit until it wakes. |
+| iOS suspends the app | The agent stops with it. Mirrored reminders still fire; routines catch up on the next foreground or background refresh. |
+
+## Later
+
+- A Linux box or VPS could run the same host headless (`divergent-host` without the NSH UI). It would lack the Mac
+  connectors.
+- Backups on iPhone and iPad.

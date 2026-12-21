@@ -1,0 +1,110 @@
+// Where the user is: the place beside the Thread (the sidebar on the Mac and a wide iPad, the Places sheet on phones)
+// and the pages pushed from it.
+
+import { computed, platform, signal, windowSize, horizontalSizeClass } from "nsh";
+import { createNavStack } from "nsh/base";
+
+export type SettingsPage =
+	| "running"
+	| "profile"
+	| "directions"
+	| "memory"
+	| "skills"
+	| "bots"
+	| "away"
+	| "usage"
+	| "vault"
+	| "tools"
+	| "always"
+	| "mcp"
+	| "ssh"
+	| "webhooks"
+	| "backups"
+	| "tasks-provider"
+	| "appearance"
+	| "quickask"
+	| "notifications"
+	| "about";
+
+export type Route =
+	| { name: "thread" }
+	| { name: "search" }
+	| { name: "board" }
+	| { name: "artifact"; id: string }
+	| { name: "tasks" }
+	| { name: "task"; id: string }
+	| { name: "routines" }
+	| { name: "notes" }
+	| { name: "note"; id?: string }
+	| { name: "settings" }
+	| { name: "settings-page"; page: SettingsPage }
+	| { name: "room"; id: string }
+	| { name: "mcp-server"; id?: string; kind: "http" | "stdio" }
+	| { name: "ssh-host"; id?: string };
+
+export type Place = "thread" | "search" | "board" | "tasks" | "routines" | "notes" | `artifact:${string}`;
+
+/** The sidebar layout: the Mac, and an iPad window of at least 760 × 540 in the regular size class. */
+export const wide = computed(() => {
+	if (platform.desktop) return true;
+	const size = windowSize();
+	return platform.idiom === "pad" && horizontalSizeClass() === "regular" && size.width >= 760 && size.height >= 540;
+});
+
+/** The phone stack (and a compact iPad window): the Thread at its root. */
+export const phoneNav = createNavStack<Route>([{ name: "thread" }]);
+
+/** The desktop's place, and the stack of pages above it. */
+export const place = signal<Place>("thread");
+export const placeNav = createNavStack<Route>([{ name: "thread" }]);
+
+function rootOf(p: Place): Route {
+	if (p.startsWith("artifact:")) return { name: "artifact", id: p.slice("artifact:".length) };
+	return { name: p } as Route;
+}
+
+/** Opens a place: in the sidebar layout it replaces what shows beside the Thread; on phones it pushes. */
+export function openPlace(p: Place) {
+	if (wide()) {
+		place.set(p);
+		placeNav.setRoutes([rootOf(p)]);
+	} else {
+		if (p === "thread") phoneNav.popToRoot();
+		else phoneNav.setRoutes([{ name: "thread" }, rootOf(p)]);
+	}
+}
+
+/** Pushes a page above the current place. */
+export function push(route: Route) {
+	if (wide()) placeNav.push(route);
+	else phoneNav.push(route);
+}
+
+export function back() {
+	if (wide()) {
+		if (placeNav.routes().length > 1) placeNav.pop();
+		else openPlace("thread");
+	} else phoneNav.pop();
+}
+
+/** Opens a room above the Thread: rooms are not places (DESIGN.md "Navigation"). */
+export function openRoom(id: string) {
+	if (wide()) {
+		place.set("thread");
+		placeNav.setRoutes([{ name: "thread" }, { name: "room", id }]);
+	} else phoneNav.setRoutes([{ name: "thread" }, { name: "room", id }]);
+}
+
+export function openArtifact(id: string) {
+	push({ name: "artifact", id });
+}
+
+/** A draft to put in the composer (Ask About This). */
+export const composerSeed = signal<{ text: string; at: number } | null>(null);
+
+/** The phone's Places sheet. */
+export const placesOpen = signal(false);
+
+/** The Mac Settings window's page stack. */
+export const settingsNav = createNavStack<Route>([{ name: "settings-page", page: "running" }]);
+export const settingsPage = signal<SettingsPage>("running");

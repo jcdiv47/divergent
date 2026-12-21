@@ -1,0 +1,292 @@
+# Divergent
+
+A personal assistant in the spirit of Jarvis: one long conversation with an orchestrator that answers quick things
+itself, hands bigger work to workers that return typed results, asks before risky actions, and wakes up on its own
+for reminders, briefs, and watches. Built on [Pi Durable](https://github.com/earendil-works/pi).
+
+- Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- UI design: [docs/DESIGN.md](docs/DESIGN.md)
+
+## Get Started
+
+On first run the Thread shows **Set Up Jarvis**: choose a model provider, paste its key into the secure field and choose
+**Start Jarvis**. On the Mac, also choose where your [vault](#your-vault) goes. The key goes straight to this device's Keychain. Add or remove keys later in **Settings → Running and Keys**.
+
+### Find your way around
+
+The Thread is home, and what you do every day is a tap or two from it. On iPhone, **Places** (top left) opens one sheet: Search and Settings at the top, then **Board**, **Tasks**, **Routines** and **Notes**, then your pinned pages as live cards. Check an item or log a reading right there; tap a card's title to open its page. The search button (top right) searches the Thread. On the Mac, the sidebar keeps the same places beside the Thread; the menu bar's **Go** menu reaches them with ⌘1–⌘5 and ⌘F, and the **Bot** menu switches bots with ⌃1–⌃9. **Settings…** is ⌘,.
+
+On an iPad in a wide window, the sidebar has your assistant, the Thread, Search, Board, Tasks, Routines, Notes, up to eight pinned pages in Board order, and Settings. Tap a title to open the page, then choose Thread to continue your draft. Narrow the window to reach the same places from **Places** in the navigation bar, as on iPhone.
+
+The card at the top of Settings shows that the assistant runs on this device and opens **Running and Keys**, which holds **Model Keys** (OpenAI, Anthropic, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for maps). Below it, Settings is grouped by what it is about:
+
+- **Assistant**: Profile and Models (persona, home area, Apple Weather, model tiers, the Inactivity pause), Directions, Memory, Bots, Away Mode, Usage and Budgets.
+- **This Mac**, **This iPhone** or **This iPad**: Running and Keys (through the card), Vault, and Backups on the Mac.
+- **Tools**: MCP Servers, SSH Hosts and Webhooks on the Mac, Tasks Provider, Always Allowed, and this device’s tools (**This Mac’s Tools**, **This iPhone’s Tools** or **This iPad’s Tools**).
+- **App**: Appearance, Notifications, Talk on iPhone, Widgets on iPhone and iPad, Quick Ask and Shortcuts on the Mac, Spotlight on iPhone and iPad.
+
+Paths in this guide name the category and then the item, such as **Settings → This iPhone’s Tools → Health**. On the Mac, choose a category on the left to edit it beside the list.
+
+Connectors are added here, never by the assistant. Adding or changing a connector or its policy, a key, webhooks, the local shell or Directions asks for Face ID, Touch ID, your passcode or your Mac account password first. Adding a connector is also its first approval. Each connector’s page (every MCP server, SSH host and group of this device’s tools) has a write policy: **Allow**, **Ask** or **Review**. **Review** lets a change go ahead only when it clearly matches what you asked in that conversation; otherwise it asks. This device’s tools start at **Allow**, except those that always ask; MCP servers and SSH hosts start at **Ask**. **Settings → Always Allowed** lists the tools you allowed from an approval card, one grant per tool.
+
+### Ask from the Mac menu bar
+
+Open the sparkle menu and choose **Quick Ask**. You can also open it from **Settings → Quick Ask and Shortcuts** and enable **⌥⌘J** (Option-Command-J) to ask from any app. The shortcut starts off. If another app has claimed it, the menu and Settings still work.
+
+The window names the selected bot. Return sends, Shift-Return adds a line, and Escape keeps the unsent question in memory for that bot. Switching assistants or quitting clears these drafts. Replies and approvals appear in the Thread. A separate message or edit in the main window stays intact.
+
+To keep the assistant up on the Mac, turn on **Keep Running** in **Settings → Running and Keys**. Divergent restarts once, then starts at login and again after a crash; choosing **Quit** still stops it. **Open at Login** only opens it when you log in, and is dimmed while Keep Running is on.
+
+**Mac Status and Activity** shows running tasks, pending approvals, enabled routines and today’s estimated spend. Its activity log keeps up to 60 status changes in memory. Select **Permissions** for local tools.
+
+### Read a live answer
+
+Type a follow-up while the assistant works. **Stop** ends the current run and keeps the draft. **Send** submits the draft. Open an answer’s steps to read them while the next answer grows. Choose **Jump to Latest** (the down arrow above the composer) to resume following the conversation. Every answer has **Read Aloud** and **Copy**.
+
+### Use a dedicated Mac workspace
+
+Local shell is optional and starts off. It needs a **separate standard macOS account** with no administrator privileges, personal files or personal credentials. Use an account reserved for this purpose. Leave this feature off if you don’t have one.
+
+1. In the Mac app, open **Settings → This Mac’s Tools → Local Shell** and choose **Set Up Local Shell**. Enter the dedicated account’s short name.
+2. The Mac ZIP includes a separate executable named `divergent-shell`. In the dedicated account, open Terminal in its folder and run the command shown by Settings. Leave it running and switch back to your own account. No password goes into Divergent.
+3. Choose **Verify and Enable** and confirm with Touch ID or your password. The shell tools are available on the next request. Put work files in the dedicated account’s **Divergent** home folder.
+4. Ask your assistant to inspect a file or run a test. Review the exact account and action on the Mac. Every operation asks, including a read. Approving shares the result with the model provider.
+5. **Disable Local Shell** blocks subsequent app requests immediately. Stop the helper in the dedicated account with Control-C. A command already dispatched may continue.
+
+For code changes, put a trusted Git repository in a subfolder such as `Divergent/projects/Atlas`. Ask “In a new worktree for projects/Atlas, update the README and show me the diff.” The coder asks before creating a separate checkout of the latest local commit. Uncommitted files stay in the original folder. The two checkouts share Git history. The assistant reports the new `worktree-…` folder so you can review and keep or discard changes yourself. Git must be installed on the Mac.
+
+Bash starts in the workspace with a clean environment. The account’s operating system permissions determine which files and network resources it can use. The workspace is the starting folder, not a sandbox. Other software running as the Mac app’s user can also talk to the helper. The helper accepts only that user over a local Unix socket. Do not run it on a Mac where that login is untrusted.
+
+### Find a message
+
+On iPhone or in a narrow iPad window, choose the magnifying glass at the top right of the Thread. On the Mac or in a wide iPad window, choose **Search** in the sidebar. Type a word or phrase to search this bot’s messages, file names and card text. The newest matches appear first. Choose **Search Older Messages** to keep looking further back.
+
+Open a match to read it in context. **Earlier Messages** and **Later Messages** extend the conversation in either direction. Use the magnifying glass again to return to the match. Back returns to your search, and **Back to Thread** returns to the live conversation with your draft intact.
+
+Search is read-only. It does not call a model or open attachments. It works offline. Unsent messages, other bots, private tool arguments and worker logs stay out of results.
+
+### Reusable instructions and Board templates
+
+In **Settings → Memory → Skills**, choose **New Skill**. Give it a short name such as `ferry-check`, describe when to use it and write the steps in Markdown. Choose **Save Skill**. The current bot can see the name and description and load the instructions when needed. Keep passwords and keys out of all three fields. Your model provider may receive this text.
+
+You can also ask in the Thread to save a procedure. Read the proposed instructions before approving. **Deny** leaves the library unchanged. Saving a skill grants no permissions.
+
+To reuse a Board page, open **More → Save as Template** on a trusted native page. Check the contents first. The template includes current data, even checked items, and page actions. History and automatic refresh schedules stay with the original. Open the template in **Settings → Memory → Skills**, give the copy a title and choose **Create Board Page**. Deleting the skill leaves existing pages intact. **Copy SKILL.md** copies only the procedure and its description.
+
+Back keeps unfinished edits in memory for this session. If the saved skill changes elsewhere, use **Copy Draft** before choosing **Discard Edits** and reopening it.
+
+### Your vault
+
+Your directions, facts, notes, skills and the files you attach are plain files in a folder on this device, the **vault**. On the Mac you choose the folder during setup (by default **Documents → Divergent Vault**); **Settings → Vault → Show in Finder** opens it. On iPhone and iPad it is in the Files app under **On My iPhone → Divergent** (**On My iPad** on iPad). Each bot has its own folder; `data/` holds tables the bots share.
+
+Open and edit the files in any app. Divergent notices and uses your changes to notes, facts and skills. A change to **Directions.md** made outside Divergent is not used until you review it: the bot keeps your previous directions and shows the difference in the Thread. Choose **Accept** and authenticate, or **Keep Current**. Keep passwords and keys out of the vault: a file that contains one is withheld from the assistant until you remove it.
+
+If a file changes while Divergent is also saving it, nothing is overwritten. Divergent saves its version beside yours as `<name> (conflict <date>).md` and points to both in the Thread. Compare them and keep what you want.
+
+Each device has its own vault, and Divergent never syncs it. Keep the vault out of iCloud Drive and other synced folders; the Mac warns you if it is in one. If search seems out of date, choose **Settings → Vault → Rebuild Index**. Removing a bot moves its folder to the Trash ([Separate bots](#separate-bots)).
+
+Tables of your data are **datasets**: SQLite files, each described by a Markdown file. They are kept in the app's private storage rather than your vault folder, so other apps can't read them. To open one in another tool, choose **Settings → Vault → Datasets → Export Copy…**; **Replace from File…** brings an edited copy back. Ask the assistant to log something ("log ¥80 for lunch") and it adds a row. To bring in a spreadsheet, drop a CSV, JSON or SQLite file into the vault's `Import` folder or share it to Divergent, then confirm the columns the assistant proposes. Under **Settings → Vault → Datasets** you can turn on collectors that copy your Health, Calendar or assistant activity into datasets every day. They start off. On iPhone and iPad, deleting the app deletes your datasets, so export any you want to keep first.
+
+### Notes and connections
+
+Open **Notes** from Places (or the sidebar on the Mac and iPad, ⌘5) and search titles, text or tags. Choose **New Note** or edit an existing note. Back keeps unsaved edits in memory until you switch assistants or quit. If the assistant changes your note meanwhile, copy your edits before reopening it.
+
+On iPhone, **Review Draft → Copy to a New Note** brings shared text or a Shortcuts question into the editor. This keeps the original in the inbox. You can also start from a blank note. Choose **Suggest Title and Tag** to see a proposed title and category. Review the source and choose **Use Suggestion** or **Dismiss**. Only **Save Note** writes the note to your assistant.
+
+These suggestions and summaries of long answer notifications use the `local` model tier: the device’s on-device model where available (Apple Foundation Models on the Mac, and on an iPhone or iPad with Apple Intelligence). Otherwise they use the `cheap` tier, which sends the text to that tier’s provider. The full answer stays in the Thread. Model tiers are in **Settings → Profile and Models**.
+
+Use **Share Markdown Copy…** on iPhone or **Save Markdown Copy…** on Mac to share a note’s current title, tags and text, including your unsaved edits. The copy is unencrypted. Choose a private destination if the text is sensitive.
+
+SSH runs on the Mac only. Under **Settings → SSH Hosts**, add the alias or address, optional user and port. You can paste `sam@studio.local:2222` or `sam@[2001:db8::1]:2222` in **Host** and tap **Split into SSH Fields**. Review the values, tap **Save** and authenticate. Use brackets around IPv6 addresses when including a port. The Mac uses the system SSH client and already trusted hosts. A host’s policy starts at **Ask**. Choose **Read Only** only if the remote account already restricts writes; commands then run without asking.
+
+Reopen the saved host and tap **Test Connection** to check the login. The Mac runs a fixed `printf` command and checks the reply. This creates no background job. Tap **Done** to close the editor. If the host key is unknown or has changed, verify the fingerprint with the server owner before updating `known_hosts` on the Mac. If sign-in fails, check the saved user and which SSH key that account accepts.
+
+For remote coding, use a dedicated account on a trusted Unix host. Put a project such as `Atlas` under `~/Divergent` on that host. Install Python 3.8 or later, Bash and Git there. Ask “On studio, make a worktree for Atlas and run its tests.” Check the host and destination on each approval. Worktrees, edits and workspace Bash require a writable host. The workspace tools (files, worktrees and Bash) work only in a request you start; routines, webhook events and other bots can’t use them. The file tools handle regular UTF-8 files up to 16 KiB. Bash has the remote account’s full access. The SSH job directory stores commands and output, so keep secrets out of requests.
+
+Under **Settings → MCP Servers**, enter a Streamable HTTP endpoint. Paste the server's token into the secure **Authorization** field. A bare token is sent as `Bearer <token>`; include a scheme yourself (`Token …`) if the server wants another. The token is saved in this device's Keychain and never shown again; to change the URL, enter it again. For the built-in services you can instead reference the assistant's key, such as `Bearer pi-host-key:amap`, which the host only sends to that service's own addresses. Keep credentials out of addresses and descriptions. This device’s tools category (**This Mac’s Tools**, **This iPhone’s Tools** or **This iPad’s Tools**) controls which tools this device offers. Adding, changing or removing a server applies on the next call.
+
+When a server is unreachable after the app starts, **MCP Servers** shows its saved tool count and an **Offline** badge. Select **Reconnect Unavailable Servers** to try discovery again. Saved tools stay unavailable until the server confirms its current list.
+
+To run an MCP server on the Mac, open **Settings → MCP Servers**, choose **Add MCP Server** and then **Local Program**. Enter the absolute path to the executable and one literal argument per line. Keep secrets out of arguments. Set key references on the Mac as `NAME=pi-host-key:service`. Review the path, arguments and key access before saving and authenticating. Approved servers run with your Mac account’s permissions. Remove a server to withdraw that permission.
+
+Under **Settings → This Mac’s Tools → Shortcuts** on the Mac, allow individual Shortcuts. The change applies on the next call. Each run asks for approval and returns plain text. Music on Mac needs permission to automate Music. An album or artist query plays one matching track.
+
+Under an answer, tap its step count to see each action in order. Repeated steps and failures stay visible. Tap again to collapse the list.
+
+After a successful Music request in a Thread, a card records the playback action and any available song, artist and playlist. Search for the artist or track to revisit it. Opening the result won’t play anything.
+
+Messages starts off. Enable it on the Mac under **Settings → This Mac’s Tools → Messages**; it applies on the next request. Searching requires Full Disk Access and looks at up to 20,000 recent messages. Sending requires Automation access and a separate approval for the exact recipient and text. It works only with existing one-to-one chats.
+
+**Settings → Backups** on the Mac offers encrypted nightly backups. Save the recovery code when it appears and keep it separate from the files. Backups include your vault, conversation history and settings. They exclude keys and MCP server tokens, which stay in the Keychain, and the vault’s search index, which is rebuilt. To recover on another Mac, choose the backup file, enter the code, choose a folder for the restored vault, authenticate and restart Divergent. Restore keeps a copy of the previous store. It clears Always Allowed grants and Away Mode, sets every SSH host to **Ask**, disables MCP servers, and disables webhooks and deletes their signing key; enable webhooks again for a new key. Add your keys again on a new Mac and review MCP servers and SSH policies after recovery.
+
+Backups are on the Mac only.
+
+### Attach a document or photo
+
+Tap **+** beside the composer and choose **Photo** or **Document** (with a model that can't see images, + opens documents at once), or drag a file onto the Mac composer. Tap the attachment to preview it. You can remove it before sending or while editing a waiting message. Your assistant and its model provider can see the attached content when you send.
+
+- **PDF** — Choose a PDF up to 8 MiB, 100 pages and 512 KiB of extracted text. Select the pages to include and choose **Attach Text**. Each selection can contain up to 32 KiB, including the page numbers. The original PDF, cover preview and omitted pages stay on the device. Review the extracted text for hidden content and recognition mistakes. For documents without selectable text, the app tries on-device recognition on up to ten textless pages. It skips unreadable pages and shows which ones were skipped. Password-protected and copy-restricted PDFs are unavailable.
+- **Word, Excel and PowerPoint** — Choose a DOCX, XLSX or PPTX file up to 8 MiB. Select Word sections, Excel sheets or slides and tap **Attach Text**. Long sections are split into smaller parts. Expand long previews to check the full text before sending. Only the file name, selected labels and text are shared, up to 32 KiB in total for the labels and text. Review for private or off-page content. Excel shows saved values, so dates can appear as numbers and formula results may be stale. The reader accepts up to 100 parts and 512 KiB of text. For encrypted, macro-enabled, older or very complex documents, export a smaller plain copy or PDF.
+- **Text** — Attach one UTF-8 document up to 32 KiB. Supported extensions include TXT, Markdown, CSV, TSV, JSON, XML, YAML and LOG.
+- **Photo** — With an image-capable conversation model, pick or paste a JPEG or PNG up to 1 MiB after resizing.
+
+### Choose where to keep to-dos
+
+Open **Settings → Tasks Provider** on the device. Each device chooses its own. Keep **Reminders** enabled in this device’s tools, such as **Settings → This iPhone’s Tools → Reminders**. Apple Reminders is the default.
+
+- **Google Tasks** requires your own OAuth client and refresh token. Leave the list ID empty to use your default list. Due dates have no time of day.
+- **CalDAV** needs the HTTPS address of a calendar that supports to-dos, its account name and app password. Choose a display name you’ll recognize when reviewing changes.
+
+Divergent verifies the new account before saving it in Keychain. Switching back to Apple Reminders removes the saved connection. Your existing items stay with their original provider. See [setup and limits](docs/architecture/routines.md#tasks-providers) for account requirements.
+
+After connecting Google Tasks or CalDAV, tap **Preview List** to check the count and up to three open titles. Tap **Refresh Preview** to reread the list or **Hide Preview** to clear it. The preview opens only on request. The device must trust the CalDAV server’s HTTPS certificate.
+
+If someone edits a to-do while you’re reviewing a completion, ask the assistant to list it again. Entries without a usable revision can be read here and completed in their original app.
+
+For an alert at a specific time, ask for a timed reminder. To see work the assistant has delegated, open **Tasks**. Select **Details** to read a result or **Review in Thread** to respond to a request.
+
+### Edit a Calendar event
+
+Turn on **Calendar** in this device’s tools, such as **Settings → This Mac’s Tools → Calendar**. Ask the assistant to find an event, then ask for a change, such as “Move my museum visit to Friday at 2 pm for 45 minutes.” Check the calendar, current title and time, and the proposed changes before choosing **Allow**. **Deny** leaves the event alone.
+
+You can rename an event, change its dates or times, or replace or clear its location or notes. Edits always ask. If the event has changed since it was listed, ask the assistant to find it again. Recurring events, detached occurrences, events with attendees and read-only calendars are excluded.
+
+### iPhone and iPad fitness and sleep
+
+In the packaged iPhone or iPad app, turn on **Settings → This iPhone’s Tools → Health** (**This iPad’s Tools** on iPad). Ask for one metric at a time for up to 31 days. For example, “How far did I walk or run each day last week?”
+
+Review the metric and dates before approving. Keep Divergent open for the first request so iOS can ask for access to that metric. Daily values go to the assistant and its model provider and may remain in conversation history. Divergent cannot write to Apple Health. A missing reading means there was no readable data. [Apple keeps read permission private](https://developer.apple.com/documentation/healthkit/protecting-user-privacy), so a missing reading can also mean access was declined.
+
+Turn off **Health** in Divergent to stop new requests. Manage individual permissions in **Health → your profile → Apps → Divergent**.
+
+### iPhone and iPad photo search
+
+In the packaged app, enable **Settings → This iPhone’s Tools → Photo Search** (**This iPad’s Tools** on iPad) and tap **Open Photo Search**. Keep the app open on Wi-Fi while it downloads [Apple’s MobileCLIP-S2 encoders](https://huggingface.co/apple/coreml-mobileclip) and a tokenizer from Hugging Face (about 200 MiB). Choose specific photos or allow library access. You can change the selection later.
+
+Try a short description like “a blue car”. The device ranks nearby visual matches, so a result may appear even if there is no exact match. You can open each preview on the device. Hidden photos are excluded and the indexer uses only images available locally.
+
+Local searches stay on the device. Your assistant can also search from the Thread. Each request asks before sending ranked dates and search coverage to the model provider. Photos and their identifiers stay on the device.
+
+Turning off **Photo Search** removes the index. Use **Manage Model** to delete the download too. Manage the system permission separately in the system Settings app under **Apps → Divergent → Photos**.
+
+### iPhone and iPad alarms
+
+Enable **Settings → This iPhone’s Tools → Alarms** (**This iPad’s Tools** on iPad). Keep Divergent open for the first permission prompt. If access is off, open the system Settings app and choose **Apps → Divergent → Alarms**. You can ask for a one-time alarm up to a year ahead. Setting or canceling one requires approval. Listing and canceling cover only alarms scheduled through Divergent. Turning access off blocks new requests and leaves existing alarms in place.
+
+### Interactive Board pages
+
+Ask your assistant to add a control, for example “Show my open Garden reminders on the Board and let me check them off.” Review the action and argument template when adding it. A reminder check waits for the service to confirm completion. A newer version of the list replaces that local confirmation.
+
+On a Board page, you can approve or deny the tapped action without leaving the page. A button for an MCP tool asks every time and shows the server, tool and values to send. If the connection changes while you review it, open the current page and try again. The button reports completion. To display data from a service, ask for a read-only refresh.
+
+Open an artifact from the Board or Thread to use its interactive page. **Show Card** returns to the native view. If a page requests a change, choose **Review Change** to inspect the action and arguments before applying them. Dismiss skips the change. Archived, historical and offline pages are read-only.
+
+Some MCP tools include an app with their result. Open it from the Thread or Board. If the original server is connected, the app can ask to run another tool on that server. When several requests arrive together, the panel shows how many are waiting. Review them one at a time. Check the server, tool and arguments in each request. Choose **Deny** or **Allow Once** and confirm an approval on your device. The app receives the result. The saved copy stays unchanged.
+
+An MCP app can also suggest a message for your assistant. Review the server name and the full text. Choose **Deny** to discard it, or **Send to Thread** and confirm on your device. **View in Thread** opens the conversation with the source shown under the message. If you leave a review open for two minutes, it expires. The app learns whether you sent the message. Your conversation and the assistant’s reply stay private. Sending the message gives the app no permission to perform other actions.
+
+You can still read the original result offline. Apps cannot load external resources or open links. Use **Show Card** if a page requires a live website. Use **More → Delete…** to remove the saved app and its history.
+
+### Share a Board page
+
+To share in Divergent, open a page and choose **More → Share with Bots…**. Select a room. Check the destination, version and visible content, then choose **Share This Copy… → Share Page**. A shortened copy is marked in the preview. Sharing uses text and checklist states. It leaves images, interactive controls, private data fields and page code out of the copy.
+
+Open **Shared Board** from a room, or use the people icon on your Board. The bots can use shared content in subsequent discussions, which can send it to their model providers. Publishing alone starts no discussion.
+
+Changes to your original stay private. Open your shared copy to **Update from Board…** or **Remove Shared Copy…**. Archiving or deleting the original does not remove a published copy. Removal cannot recall earlier discussions, saved copies or backups.
+
+On iPhone, open an artifact and choose **More → Share HTML Copy…**. On Mac, choose **More → Save HTML Copy…**. On a version in History, use the share button in the title bar. The file is a read-only snapshot. For an interactive page, it contains the native card and omits the page code. It can include visible text and embedded images, so choose the recipient carefully. Remote images stay offline and buttons cannot run actions. Large copies may be shortened and marked as such.
+
+### Share to the iPhone
+
+The full iOS package includes a Share extension and the **Save a Question in Divergent** action for Shortcuts. Share a selection, link, small UTF-8 document, PDF, Office document or photo, or save a question in Shortcuts. If an app shares a photo with text or a link, use the selector above the preview to choose one attachment. Tap **Add a Note** for your own instructions. Use **Review Pages**, **Review Sections**, **Review Sheets** or **Review Slides** to choose what to include. Save up to 32 KiB of text, including the labels. For scans, use **+** in Divergent's composer. The extension writes a local draft and keeps the shared content separate from your own instructions. Open Divergent, tap **Review Draft**, then send or discard. A saved draft is never delivered automatically. Neither extension holds model keys or runs the assistant.
+
+### Find a Board page in Spotlight
+
+In the packaged iPhone or iPad app, open an active page. Choose **More → Add to Spotlight** and review the title. Only that title and an opaque link are offered to the device’s Search. The page body stays in Divergent. The system decides when and where to show the result.
+
+Use **More → Remove from Spotlight** for one page or **Settings → Spotlight → Remove All from Spotlight** for all titles. Renaming, archiving or deleting a page withdraws the old title. Changing assistants clears the selection. A result may linger in Search while the system updates its index. The app ignores links for titles you no longer share.
+
+### Talk on iPhone
+
+Talk is a hands-free conversation with the default bot. It is on the iPhone only; on the Mac and iPad, use dictation in the composer and **Read Aloud** on an answer. Talk on the Mac and iPad is **Later**.
+
+Tap the waveform in the empty composer to start, and tap **End** to finish. By default Talk uses Apple speech recognition on the iPhone: when you finish speaking, your words go to the assistant as a message, and the answer is spoken with **Read Aloud**. Listening stops when you leave the app.
+
+For streaming voice, add an OpenAI key in **Settings → Running and Keys** on the iPhone, then turn on **Settings → Talk → Use OpenAI Realtime**. You can speak over an answer. With **Settings → Widgets → Live Activities** enabled, Realtime Talk can continue while the phone is locked. OpenAI receives microphone audio and the assistant’s replies. Usage charges apply. The provider key stays in the Keychain; the session uses a short-lived key. After two minutes of inactivity the session closes.
+
+In both modes your spoken request and the answer appear in the Thread, and the assistant asks for approval as usual. Ordinary dictation always uses Apple speech recognition.
+
+### iPhone and iPad widgets
+
+Widgets show the default bot. Add Divergent’s **Status** widget to your Home or Lock Screen for running task and approval counts. Add **Board** to the Home Screen and choose **Settings → Widgets → Choose Artifact** in Divergent. The widget shows the artifact’s widget view if it has one; otherwise the device shares its title, summary, up to three detail lines and any progress, including future changes. Anyone looking at the Home Screen can read them. **Remove from Widget** stops sharing. Tap the title to open the artifact. The widgets are read-only. iOS controls when they refresh.
+
+On iPhone, **Settings → Widgets → Live Activities** can also show work, voice and approval status on the Lock Screen and Dynamic Island. This starts off. The activity shows counts and an elapsed timer. While exactly one approval is pending, a fresh Status widget or Live Activity can open the matching request for review in the app; it never allows or denies by itself. **Allow** asks for Face ID, Touch ID or your passcode after you review the action. **Deny** needs no authentication. Apple speech recognition stops listening when you leave the app. Realtime can continue with Live Activities on. Turn Live Activities off to end the current display.
+
+### Separate bots
+
+Open **Settings → Bots → New Bot**. Give the bot a name and a short description. Enable just the tools it needs. After switching, use **Settings → Profile and Models** to set its persona and model choices, and **Settings → Directions** for its standing instructions.
+
+To switch, tap the Thread title on iPhone or in a narrow iPad window, or the assistant card at the top of the sidebar on the Mac or in a wide iPad window, and choose a bot or a room from the menu; on the Mac, ⌃1–⌃9 also switch. When another bot is waiting for your approval, a line above the composer names it: tap **Review** to switch to it, then Allow or Deny there. Your selection is local to that window. Each bot has its own Board, notes, memory, tasks, routines and approvals. All use this device’s provider keys and budget. The default bot handles Talk, widgets and Spotlight. Quick Ask goes to the bot selected in the main window.
+
+To let Jarvis ask a bot for help, turn on **Ask and Answer Other Bots** for both Jarvis and that bot. For example, ask Jarvis to have Homelab check free disk space. Open **Asked Homelab** or **Reply from Homelab** to read what was shared. A busy bot declines a handoff until its Thread is free. During a handoff, writes require approval.
+
+To change access, switch to that bot, open **Settings → Bots** again and choose **Edit Current Bot Access**. Turning off a tool group applies on the next call. It cannot recall a command already sent.
+
+To remove a bot, switch to it, choose **Edit Current Bot Access**, then **Remove Bot…**, and confirm with Face ID, Touch ID or your password. Its routines and tasks end, it leaves its rooms (a room with one member left closes), and the app goes back to Jarvis. Its folder moves from the vault to the Trash: **Recently Deleted** in the Files app on iPhone and iPad, the Finder's Trash on the Mac. Put it back from there if you change your mind about the files, or let the system empty it. A new bot with the same name starts fresh. Jarvis can't be removed.
+
+### Rooms
+
+To work with multiple bots, open **Settings → Bots → New Room**. Choose a name and two to eight bots. Each member must have **Ask and Answer Other Bots** turned on. Rooms hold your own bots on this device. Open a room again from **Settings → Bots**, or from a handoff item in the Thread.
+
+Ask a question to start a discussion. Type `@Homelab` to choose who goes first, or use **Reply** beside a message. A mention overrides the reply target. Without either, the bot that just asked a question goes first. Otherwise every member gets a turn. A mention chooses a speaker. All members may see the discussion.
+
+A bot can pass silently. A discussion ends after a silent round, four rounds or eight turns. **Stop Discussion** keeps subsequent replies out of the room. A task already in progress can still finish in its bot’s Thread. Open that Thread to review an approval, make a decision or stop the task. Turning off a member’s handoffs also stops the discussion.
+
+Messages are saved on this device with the conversation, not in the vault. A draft stays while the app is open.
+
+### Signed webhook routines
+
+On the Mac, open **Settings → Webhooks**. Choose an unused port from 1024 to 65535, press **Enable Webhooks** and authenticate. Save the signing key when shown. The listener binds to `127.0.0.1` only. It starts again with the assistant. **Disable Webhooks and Delete Key** stops the listener. Enable it again for a new key.
+
+Ask the assistant to create an event routine, for example “When a ci event has status failed, notify me that the build failed.” The event source goes in the URL. A filter compares top-level fields with text values. Payloads are untrusted and follow routine budgets and approvals. A webhook can reach only matching routines on this Mac.
+
+Send a UTF-8 JSON body up to 64 KiB. Set `X-Delivery-ID` to a unique value and reuse it with the identical body for retries. Sign the event source, a line feed, the delivery ID, a line feed and the exact body bytes with HMAC-SHA256. Use the key as displayed, without hex decoding it. The following Node example expects the key in the sender’s `HOOK_SECRET` environment variable.
+
+```js
+import { createHmac, randomUUID } from "node:crypto";
+
+const source = "ci";
+const id = randomUUID();
+const body = JSON.stringify({ status: "failed" });
+const signature = createHmac("sha256", process.env.HOOK_SECRET)
+    .update(source + "\n" + id + "\n" + body).digest("hex");
+const response = await fetch("http://127.0.0.1:8790/hooks/" + source, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Delivery-ID": id, "X-Signature": "sha256=" + signature },
+    body,
+});
+console.log(response.status, await response.json());
+```
+
+Sources use 1–64 letters, digits, underscores or hyphens. IDs allow those characters and dots, up to 128 characters. The assistant remembers the last 512 deliveries across restarts. Reusing a source and ID with a different body returns HTTP 409. A successful reply lists the routine IDs that accepted the event; an empty list means no routine matched. A busy routine queues the event and runs it when free; more events for it arriving meanwhile are coalesced into that one queued run.
+
+### Edit Routines
+
+In **Routines**, choose **Edit** to change the name, reminder text or instructions. For a single regular schedule you can change the time or interval. The days and time zone stay the same. Paused routines stay paused. The iPhone and iPad schedule the first 48 reminder alerts due within seven days, including repeats, so they can fire while the app is suspended. Opening the app refreshes the schedule. Other routines on iPhone and iPad run while the app runs: in the foreground, briefly after you leave it, and when iOS grants a background refresh. A Mac with **Keep Running** runs them on time. If you don’t write to a bot for seven days, its routines other than reminders pause; change the number of days in **Settings → Profile and Models**.
+
+### Weather sources
+
+Weather is always available. Open-Meteo is the default. Ask for a city to avoid using your device location. Without a named place, the assistant uses this device’s location when **Location** is on in this device’s tools, and falls back to your saved home area if the device cannot provide a fix. With no place at all, it tells you so rather than guessing. The forecast card shows the place, local time, source and up to seven days.
+
+To set the fallback, open **Settings → Profile and Models → Home Area**. Choose **Set Home Area** and enter a nearby town’s latitude and longitude, or choose **Use This Device’s Location** for a one-time lookup rounded to two decimal places. Review the name and coordinates, then choose **Save Preferences**. Your assistant sees the name in its instructions and can use the coordinates for nearby places or send them to the selected forecast service. Use a general label such as Home. Each bot has its own setting.
+
+A fallback forecast says **Saved home**. To clear it, choose **Remove Home Area** and save preferences. If you change your mind before saving, choose **Undo Removal**.
+
+With [WeatherKit](https://developer.apple.com/weatherkit/), choose **Settings → Profile and Models → Apple Weather**. Apple receives the place or coordinates for the lookup. If that source becomes unavailable, the assistant asks you to choose a provider before sending the request elsewhere.
+
+### Notifications
+
+The app posts answers you didn't wait for, approvals, decision questions, reminders and routine results as local notifications while the Thread isn't on screen. On iPhone and iPad, allow notifications when the Thread or **Settings → Notifications** offers it. Timed reminders are scheduled with iOS ahead of time, so they fire while the app is suspended.
+
+If a bot needs you to choose between options, the alert shows the question. Tap to open the bot’s Thread and review the choices. The question stays open until you pick an option or it expires. Once the assistant confirms the choice, the card shows the option it accepted.

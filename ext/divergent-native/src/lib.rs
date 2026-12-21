@@ -1,0 +1,469 @@
+//! `divergent-native`: the app's native module. It embeds the agent
+//! (`divergent-host`, its own QuickJS VM on its own thread), holds Keychain
+//! access, and is the UI's only door to the agent: the client protocol, in
+//! process (docs/architecture/host.md "Client protocol").
+
+mod auth;
+pub mod host;
+mod keyfield;
+mod login;
+mod reminders;
+pub mod secrets;
+
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+
+use nsh_core::JsonValue;
+use nsh_core::prelude::*;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+
+/// What the nshm exports to TSX, imported from `divergent-native`.
+#[native_module("divergent-native")]
+fn native(registry: &mut Registry) {
+    registry.module::<Agent>();
+}
+
+/// The secure key field on the Mac (`nativeComponent("divergent.key-field")` in TSX).
+#[native_components(macos)]
+fn components(components: &nsh_platform_macos::Components) {
+    components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
+}
+
+/// The secure key field on iPhone and iPad.
+#[native_components(ios)]
+fn components(components: &nsh_platform_ios::Components) {
+    components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
+}
+
+/// The agent's bundle, built from `core/` by `bun core/build.ts`.
+const BUNDLE: &str = include_str!("../assets/agent.js");
+
+struct Running {
+    host: host::Host,
+    device: JsonValue,
+}
+
+static RUNNING: OnceLock<Running> = OnceLock::new();
+
+fn events() -> &'static (UnboundedSender<String>, tokio::sync::Mutex<UnboundedReceiver<String>>) {
+    static EVENTS: OnceLock<(UnboundedSender<String>, tokio::sync::Mutex<UnboundedReceiver<String>>)> = OnceLock::new();
+    EVENTS.get_or_init(|| {
+        let (sender, receiver) = unbounded_channel();
+        (sender, tokio::sync::Mutex::new(receiver))
+    })
+}
+
+static START_LOCK: Mutex<()> = Mutex::new(());
+
+fn home() -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// The default vault folder: Documents → Divergent Vault on the Mac, the
+/// app's Documents folder on iPhone and iPad.
+fn default_vault() -> PathBuf {
+    if cfg!(target_os = "ios") { home().join("Documents") } else { home().join("Documents").join("Divergent Vault") }
+}
+
+/// Saves a provider or service key, typed into the secure key field, to this device's Keychain. The key goes
+/// nowhere else: the agent only learns that the service has one. There is deliberately no way to call this from
+/// JavaScript (docs/architecture/trust.md "Secrets").
+///
+/// The first key (setup) needs no authentication; adding or replacing one later asks for it, as every key change in
+/// Settings does. An MCP server's token (`mcp-<id>`) is bound to `origin`, the address the field was shown for.
+pub(crate) async fn store_key(service: &str, value: &str, origin: Option<&str>) -> Result<(), String> {
+    if secrets::is_mcp(service) {
+        return store_token(service, value, origin).await;
+    }
+    if !secrets::is_service(service) {
+        return Err(format!("Unknown service {service}"));
+    }
+    let value = value.trim();
+    if value.is_empty() {
+        return Err("Paste the key first.".into());
+    }
+    if value.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("That doesn't look like a key: it has spaces or line breaks in it.".into());
+    }
+    let first = secrets::SERVICES.iter().all(|s| !secrets::has(s));
+    if !first && !auth::authenticate(format!("Save the {service} key")).await {
+        return Err("Authentication was cancelled".into());
+    }
+    secrets::set(service, value)?;
+    keys_changed();
+    Ok(())
+}
+
+/// An MCP server's Authorization token: a bare token is sent as `Bearer <token>`; one with a scheme (`Token …`)
+/// as typed.
+async fn store_token(service: &str, value: &str, origin: Option<&str>) -> Result<(), String> {
+    let url = origin
+        .and_then(|o| reqwest::Url::parse(o).ok())
+        .filter(|u| (u.scheme() == "https" || u.scheme() == "http") && u.host_str().is_some())
+        .ok_or("Enter the server's address first.")?;
+    let value = value.trim();
+    if value.is_empty() {
+        return Err("Paste the token first.".into());
+    }
+    if value.chars().any(|c| c.is_control()) {
+        return Err("That doesn't look like a token: it has line breaks in it.".into());
+    }
+    let parts: Vec<&str> = value.split_whitespace().collect();
+    let header = match parts.as_slice() {
+        [token] => format!("Bearer {token}"),
+        [scheme, token] => format!("{scheme} {token}"),
+        _ => return Err("That doesn't look like a token: enter it alone, or a scheme and the token.".into()),
+    };
+    let host = url.host_str().unwrap_or_default().to_owned();
+    if !auth::authenticate_recent(format!("Save the token for {host}"), std::time::Duration::from_secs(60)).await {
+        return Err("Authentication was cancelled".into());
+    }
+    secrets::set_mcp_token(service, &secrets::origin_of(&url), &header)?;
+    keys_changed();
+    Ok(())
+}
+
+fn keys_changed_like(kind: &str) {
+    if let Some(running) = RUNNING.get() {
+        running.host.client(serde_json::json!({ "type": kind }).to_string());
+    }
+}
+
+fn keys_changed() {
+    if let Some(running) = RUNNING.get() {
+        running.host.client(serde_json::json!({ "type": "keys-changed" }).to_string());
+    }
+}
+
+/// The agent that runs in this app, on this device.
+#[module]
+pub struct Agent;
+
+#[module]
+impl Agent {
+    /// Starts the agent on this device (once; later calls return the same
+    /// device). `options`: `{ kind: "phone" | "tablet" | "mac", vaultDir?,
+    /// deviceName? }`. Resolves the device: kind, platform, data and vault
+    /// folders.
+    pub fn start(options: JsonValue) -> Result<JsonValue, String> {
+        let _guard = START_LOCK.lock().map_err(|e| e.to_string())?;
+        if let Some(running) = RUNNING.get() {
+            return Ok(running.device.clone());
+        }
+        // With Keep Running on, a copy opened from the Dock or Finder hands itself to launchd before it opens the store.
+        if cfg!(target_os = "macos") && login::adopt() {
+            std::process::exit(0);
+        }
+        let data_dir = nsh_core::data_dir().unwrap_or_else(|| home().join(".divergent"));
+        let tenant = data_dir.join("tenants").join("me");
+        std::fs::create_dir_all(&tenant).map_err(|e| e.to_string())?;
+        secrets::set_fallback_dir(tenant.clone());
+        let datasets_dir = tenant.join("datasets");
+        // A restore staged for this launch replaces the store and datasets before the agent opens them.
+        let restored_vault = if cfg!(target_os = "macos") { host::backup::apply_staged(&tenant, &datasets_dir) } else { None };
+        let restored = std::fs::remove_file(tenant.join("restored")).is_ok();
+        let saved_vault = std::fs::read_to_string(tenant.join("vault-location")).ok().map(|s| PathBuf::from(s.trim())).filter(|p| p.is_absolute());
+        let vault_dir = options
+            .get("vaultDir")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .or(restored_vault)
+            .or(saved_vault)
+            .or_else(|| {
+                // Development runs whose host can't be granted Documents access (an unattended Mac) point the vault
+                // elsewhere; packaged builds always use the folder the user chose.
+                if cfg!(debug_assertions) { std::env::var_os("DIVERGENT_DEV_VAULT").map(PathBuf::from) } else { None }
+            })
+            .unwrap_or_else(default_vault);
+        let platform = if cfg!(target_os = "ios") { "ios" } else { "macos" };
+        let kind = options.get("kind").and_then(|v| v.as_str()).unwrap_or(if cfg!(target_os = "ios") { "phone" } else { "mac" });
+        let device = serde_json::json!({
+            "kind": kind,
+            "platform": platform,
+            "simulator": cfg!(all(target_os = "ios", target_abi = "sim")),
+            "dataDir": tenant.display().to_string(),
+            "vaultDir": vault_dir.display().to_string(),
+            "datasetsDir": datasets_dir.display().to_string(),
+            "defaultVault": default_vault().display().to_string(),
+        });
+        let tenant_dir = tenant.clone();
+        let config = host::HostConfig {
+            data_dir: tenant,
+            vault_dir,
+            datasets_dir,
+            bundle: BUNDLE.to_owned(),
+            boot: serde_json::json!({ "device": device.clone(), "options": options, "restored": restored }),
+        };
+        let sender = events().0.clone();
+        let host = host::start(config, move |message| {
+            let _ = sender.send(message);
+        });
+        if cfg!(target_os = "macos") {
+            host::webhook::start(tenant_dir.clone(), host.clone());
+            host::backup::start(host::backup::Paths { tenant: tenant_dir, vault: PathBuf::from(device["vaultDir"].as_str().unwrap_or_default()), datasets: PathBuf::from(device["datasetsDir"].as_str().unwrap_or_default()) });
+        }
+        let _ = RUNNING.set(Running { host, device: device.clone() });
+        Ok(device)
+    }
+
+    /// Sends one client message (JSON text) to the agent. A message can't
+    /// claim device authentication: use `confirm` for that.
+    pub fn send(message: String) -> Result<(), String> {
+        let running = RUNNING.get().ok_or("The agent is not running")?;
+        let mut value: JsonValue = serde_json::from_str(&message).map_err(|e| e.to_string())?;
+        if let Some(object) = value.as_object_mut() {
+            object.remove("authenticated");
+        }
+        running.host.client(value.to_string());
+        Ok(())
+    }
+
+    /// Replaces the reminder mirror: schedules the upcoming reminders (`{ id, at, title, body }[]`, at most 48) as
+    /// local notifications on iPhone and iPad, so they fire while the app is suspended. Resolves how many it
+    /// scheduled; 0 on the Mac, whose agent fires reminders itself.
+    pub fn mirror_reminders(reminders: JsonValue) -> u32 {
+        let alerts = reminders
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|r| {
+                        Some(reminders::Alert {
+                            id: r.get("id")?.as_str()?.to_owned(),
+                            at: r.get("at")?.as_f64()?,
+                            title: r.get("title").and_then(|v| v.as_str()).unwrap_or("Reminder").to_owned(),
+                            body: r.get("body").and_then(|v| v.as_str()).unwrap_or("").to_owned(),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        reminders::mirror(alerts) as u32
+    }
+
+    /// Asks the device owner to authenticate, then sends `message` marked as
+    /// authenticated (Allow on an approval, a Directions change). Resolves
+    /// whether it was sent; cancelling leaves the request pending.
+    pub async fn confirm(message: String, reason: String) -> Result<bool, String> {
+        let running = RUNNING.get().ok_or("The agent is not running")?;
+        let mut value: JsonValue = serde_json::from_str(&message).map_err(|e| e.to_string())?;
+        if !Self::authenticate(reason).await {
+            return Ok(false);
+        }
+        if let Some(object) = value.as_object_mut() {
+            object.insert("authenticated".into(), JsonValue::Bool(true));
+        }
+        running.host.client(value.to_string());
+        Ok(true)
+    }
+
+    /// Waits for the agent's next server messages (JSON text each); resolves
+    /// with every message queued at that moment.
+    pub async fn next() -> Vec<String> {
+        let mut receiver = events().1.lock().await;
+        let mut out = Vec::new();
+        if let Some(first) = receiver.recv().await {
+            out.push(first);
+        }
+        while let Ok(more) = receiver.try_recv() {
+            out.push(more);
+            if out.len() >= 256 {
+                break;
+            }
+        }
+        out
+    }
+
+    /// Removes a service's key from this device's Keychain.
+    pub async fn remove_key(service: String) -> Result<(), String> {
+        if !Self::authenticate(format!("Remove the {service} key")).await {
+            return Err("Authentication was cancelled".into());
+        }
+        secrets::delete(&service)?;
+        if let Some(running) = RUNNING.get() {
+            running.host.client(serde_json::json!({ "type": "keys-changed" }).to_string());
+        }
+        Ok(())
+    }
+
+    /// Approves a local MCP program for server `id` on the Mac (`{ command, args, env }`), after device
+    /// authentication; the agent can start only programs approved here, exactly as approved.
+    pub async fn approve_program(id: String, program: JsonValue) -> Result<(), String> {
+        if !cfg!(target_os = "macos") {
+            return Err("Local programs run only on the Mac.".into());
+        }
+        let shown = program.get("command").and_then(|v| v.as_str()).unwrap_or_default().to_owned();
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn(async move {
+            let _ = sender.send(auth::authenticate_recent(format!("Run {shown} as an MCP server"), std::time::Duration::from_secs(60)).await);
+        });
+        if !receiver.await.unwrap_or(false) {
+            return Err("Authentication was cancelled".into());
+        }
+        host::program::approve(&id, &program)?;
+        if let Some(running) = RUNNING.get() {
+            running.host.client(serde_json::json!({ "type": "programs-changed" }).to_string());
+        }
+        Ok(())
+    }
+
+    /// Approves an SSH host on the Mac (`{ alias, user?, port? }`) after device authentication; the agent can reach
+    /// only hosts approved here, exactly as approved.
+    pub async fn approve_ssh_host(id: String, host: JsonValue) -> Result<(), String> {
+        if !cfg!(target_os = "macos") {
+            return Err("SSH runs only on the Mac.".into());
+        }
+        let shown = host.get("alias").and_then(|v| v.as_str()).unwrap_or_default().to_owned();
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn(async move {
+            let _ = sender.send(auth::authenticate_recent(format!("Let your assistant use {shown} over SSH"), std::time::Duration::from_secs(60)).await);
+        });
+        if !receiver.await.unwrap_or(false) {
+            return Err("Authentication was cancelled".into());
+        }
+        host::ssh::approve(&id, &host)
+    }
+
+    /// Backups for Settings: `{ enabled, folder, lastAt, lastFile, lastError, running, restoreStaged }`.
+    pub fn backups_status() -> JsonValue {
+        host::backup::status()
+    }
+
+    /// Turn On Backups, after device authentication: a new backup key, returned once as `{ code, folder }`.
+    pub async fn backups_enable(folder: String) -> Result<JsonValue, String> {
+        if !cfg!(target_os = "macos") {
+            return Err("Backups run only on the Mac.".into());
+        }
+        if !Self::authenticate("Turn on backups".into()).await {
+            return Err("Authentication was cancelled".into());
+        }
+        host::backup::enable(&folder)
+    }
+
+    /// Turn Off Backups (existing backups and their key stay).
+    pub fn backups_disable() -> Result<(), String> {
+        host::backup::disable()
+    }
+
+    /// Back Up Now. Resolves the new file's path.
+    pub async fn backups_run() -> Result<String, String> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn_blocking(move || {
+            let _ = sender.send(host::backup::back_up_now());
+        });
+        receiver.await.map_err(|e| e.to_string())?
+    }
+
+    /// Restore, after device authentication: checks the backup with the recovery code, writes the vault into a new or
+    /// empty folder, and stages the store and datasets for the next launch.
+    pub async fn backups_restore(file: String, code: String, vault_dir: String) -> Result<JsonValue, String> {
+        if !Self::authenticate("Restore a backup".into()).await {
+            return Err("Authentication was cancelled".into());
+        }
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn_blocking(move || {
+            let _ = sender.send(host::backup::restore(&file, &code, &vault_dir));
+        });
+        receiver.await.map_err(|e| e.to_string())?
+    }
+
+    /// Webhooks for Settings: `{ enabled, port, listening, error }`.
+    pub fn webhooks_status() -> JsonValue {
+        host::webhook::status()
+    }
+
+    /// Enable Webhooks, after device authentication: a new signing key, shown once (`{ key, port }`), and the listener
+    /// on `127.0.0.1:<port>`.
+    pub async fn webhooks_enable(port: u32) -> Result<JsonValue, String> {
+        if !cfg!(target_os = "macos") {
+            return Err("Webhooks run only on the Mac.".into());
+        }
+        if !(1024..=65535).contains(&port) {
+            return Err("Choose a port from 1024 to 65535.".into());
+        }
+        if !Self::authenticate("Turn on webhooks".into()).await {
+            return Err("Authentication was cancelled".into());
+        }
+        let result = host::webhook::enable(port as u16)?;
+        keys_changed_like("webhooks-changed");
+        Ok(result)
+    }
+
+    /// Disable Webhooks and Delete Key.
+    pub fn webhooks_disable() -> Result<(), String> {
+        host::webhook::disable()?;
+        keys_changed_like("webhooks-changed");
+        Ok(())
+    }
+
+    /// Keep Running (Mac): `{ available, keepRunning, managed }`. `available` is false in a development host.
+    pub fn login_status() -> JsonValue {
+        login::status()
+    }
+
+    /// Turns Keep Running on. Resolves `true` when the app must quit now so launchd starts it again.
+    pub fn keep_running_enable() -> Result<bool, String> {
+        login::enable()
+    }
+
+    /// Turns Keep Running off; the app keeps running.
+    pub fn keep_running_disable() -> Result<(), String> {
+        login::disable()
+    }
+
+    /// Makes Divergent the active app (Quick Ask from its global shortcut, while another app has the keyboard).
+    pub fn bring_to_front() {
+        login::bring_to_front();
+    }
+
+    /// The local shell's state for Settings: `{ enabled, user, uid, revision }`.
+    pub fn shell_status() -> JsonValue {
+        host::shell::status()
+    }
+
+    /// Set Up Local Shell: checks the dedicated account (not this one, not a system or admin account) and saves it,
+    /// off. Resolves `{ user, uid, appUid }` for the command Settings shows.
+    pub fn shell_setup(user: String) -> Result<JsonValue, String> {
+        host::shell::setup(&user)
+    }
+
+    /// Verify and Enable, after device authentication: the helper must answer as the dedicated account.
+    pub async fn shell_enable() -> Result<JsonValue, String> {
+        if !Self::authenticate("Turn on the local shell".into()).await {
+            return Err("Authentication was cancelled".into());
+        }
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn_blocking(move || {
+            let _ = sender.send(host::shell::enable());
+        });
+        let result = receiver.await.map_err(|e| e.to_string())??;
+        keys_changed_like("shell-changed");
+        Ok(result)
+    }
+
+    /// Disable Local Shell: blocks the next requests at once.
+    pub fn shell_disable() -> Result<(), String> {
+        host::shell::disable()?;
+        keys_changed_like("shell-changed");
+        Ok(())
+    }
+
+    /// Which services have a key on this device: `{ openai: true, … }`.
+    pub fn keys() -> JsonValue {
+        let mut map = serde_json::Map::new();
+        for service in secrets::SERVICES {
+            map.insert((*service).to_owned(), JsonValue::Bool(secrets::has(service)));
+        }
+        JsonValue::Object(map)
+    }
+
+    /// Asks the device owner to authenticate (Face ID, Touch ID, passcode or
+    /// account password); resolves whether they did.
+    pub async fn authenticate(reason: String) -> bool {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn(async move {
+            let _ = sender.send(auth::authenticate(reason).await);
+        });
+        receiver.await.unwrap_or(false)
+    }
+}

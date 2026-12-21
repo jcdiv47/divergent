@@ -1,0 +1,259 @@
+// The vault layer: knowledge as plain files in the device's vault folder (docs/architecture/vault.md). Every write is
+// an outbox entry committed with the run that made it; the materializer then writes the file atomically, and a file
+// that changed underneath an edit is never overwritten: the app's version is saved beside it as a conflict copy.
+
+import { defineDoc, type Tx } from "@earendil-works/pi-durable";
+import { native as host } from "../host/native.ts";
+
+/** The host returns `undefined` for a missing file; the vault layer says `null`. */
+const native = { ...host, vaultRead: (root: "vault" | "data", path: string): string | null => host.vaultRead(root, path) ?? null };
+
+export type OutboxEntry = { id: string; path: string; baseHash: string | null; content: string | null; botId: string; at: number };
+export type OutboxState = { next: number; entries: OutboxEntry[]; directions: Record<string, { hash: string; text: string }>; [key: string]: any };
+
+export const OutboxDoc = defineDoc<OutboxState>({
+	kind: "app.outbox",
+	version: 1,
+	scope: "session",
+	initial: () => ({ next: 1, entries: [], directions: {} }),
+	checkpointWhen: () => false,
+});
+
+/** FNV-1a over UTF-16 units: the content hash the outbox checks a file against. */
+export function hash(text: string | null | undefined): string | null {
+	if (text === null || text === undefined) return null;
+	let h = 0x811c9dc5;
+	for (let i = 0; i < text.length; i++) {
+		h ^= text.charCodeAt(i);
+		h = Math.imul(h, 0x01000193);
+	}
+	return (h >>> 0).toString(16).padStart(8, "0") + text.length.toString(16);
+}
+
+const SECRET_PATTERNS = [
+	/\bsk-[A-Za-z0-9_-]{20,}/,
+	/\bsk-ant-[A-Za-z0-9_-]{20,}/,
+	/\bAKIA[0-9A-Z]{16}\b/,
+	/\bgh[pousr]_[A-Za-z0-9]{30,}/,
+	/\bxox[abposr]-[A-Za-z0-9-]{10,}/,
+	/-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+	/\bAIza[0-9A-Za-z_-]{35}\b/,
+];
+
+/** Whether text holds something that looks like a credential; such text never enters the vault. */
+export function looksSecret(text: string): boolean {
+	return SECRET_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+export type Fact = { id: string; tag: "pinned" | "aging" | "perishable"; until?: string; date: string; text: string };
+export type Note = { id: string; path: string; title: string; tags: string[]; created: string; source?: string; body: string; mtime: number };
+export type Skill = { id: string; name: string; description: string; body: string; path: string };
+
+function parseFrontmatter(text: string): { meta: Record<string, string>; body: string } {
+	const match = /^---\n([\s\S]*?)\n---\n?/.exec(text);
+	if (match === null) return { meta: {}, body: text };
+	const meta: Record<string, string> = {};
+	for (const line of match[1]!.split("\n")) {
+		const m = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
+		if (m) meta[m[1]!] = m[2]!.trim().replace(/^"(.*)"$/, "$1");
+	}
+	return { meta, body: text.slice(match[0].length) };
+}
+
+function frontmatter(meta: Record<string, string | undefined>, body: string): string {
+	const lines = Object.entries(meta)
+		.filter(([, v]) => v !== undefined && v !== "")
+		.map(([k, v]) => `${k}: ${/[:#\n"]/.test(v!) ? JSON.stringify(v) : v}`);
+	return `---\n${lines.join("\n")}\n---\n\n${body.trim()}\n`;
+}
+
+export function shortId(): string {
+	return Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(36).padStart(2, "0")).join("").slice(0, 6);
+}
+
+function today(): string {
+	return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
+}
+
+export function parseFacts(text: string): Fact[] {
+	const facts: Fact[] = [];
+	for (const line of text.split("\n")) {
+		const m = /^- \[(pinned|aging|perishable(?: until (\d{4}-\d{2}-\d{2}))?)\]\s+(\d{4}-\d{2}-\d{2})\s+(.*?)(?:\s+\^([a-z0-9]+))?\s*$/.exec(line);
+		if (m === null) continue;
+		const tag = m[1]!.startsWith("perishable") ? "perishable" : (m[1] as "pinned" | "aging");
+		facts.push({ id: m[5] ?? shortId(), tag, until: m[2], date: m[3]!, text: m[4]! });
+	}
+	return facts;
+}
+
+export function serializeFacts(facts: Fact[]): string {
+	const order = { pinned: 0, aging: 1, perishable: 2 } as const;
+	const sorted = [...facts].sort((a, b) => order[a.tag] - order[b.tag] || (a.date < b.date ? 1 : -1));
+	const lines = sorted.map((f) => `- [${f.tag === "perishable" ? `perishable until ${f.until ?? today()}` : f.tag}] ${f.date} ${f.text.replace(/\n/g, " ")} ^${f.id}`);
+	return `# Facts\n\n${lines.join("\n")}\n`;
+}
+
+export class Vault {
+	constructor(private readonly folderOf: (botId: string) => string) {}
+
+	location(): string {
+		return native.vaultLocation("vault");
+	}
+
+	/** The file as the agent should see it: a pending outbox write wins over the disk. */
+	read(path: string, pending: OutboxEntry[] = []): string | null {
+		for (let i = pending.length - 1; i >= 0; i--) if (pending[i]!.path === path) return pending[i]!.content;
+		return native.vaultRead("vault", path);
+	}
+
+	ensureBot(botId: string, name: string): void {
+		const folder = this.folderOf(botId);
+		if (native.vaultStat("vault", `${folder}/Bot.md`) === "") {
+			native.vaultWrite("vault", `${folder}/Bot.md`, frontmatter({ id: botId, name }, `# ${name}\n\nThis folder is ${name}'s part of your Divergent vault.`));
+		}
+		if (native.vaultStat("vault", `${folder}/Directions.md`) === "") {
+			native.vaultWrite("vault", `${folder}/Directions.md`, "# Directions\n\n");
+		}
+		if (native.vaultStat("vault", `${folder}/Facts.md`) === "") native.vaultWrite("vault", `${folder}/Facts.md`, serializeFacts([]));
+		if (native.vaultStat("vault", "Import") === "") native.vaultWrite("vault", "Import/README.md", "Drop CSV, JSON or SQLite files here to import them as datasets.\n");
+	}
+
+	/** Queues a write in the caller's commit; `materialize()` writes it after the commit is stored. */
+	async queue(tx: Tx, botId: string, path: string, content: string | null, baseHash?: string | null): Promise<void> {
+		if (content !== null && looksSecret(content)) throw new Error("That text looks like it contains a password or key; the vault never stores those");
+		const outbox = await tx.doc(OutboxDoc);
+		const base = baseHash !== undefined ? baseHash : hash(this.read(path, outbox.entries as OutboxEntry[]));
+		outbox.entries.push({ id: `w${outbox.next++}`, path, baseHash: base, content, botId, at: Date.now() });
+	}
+
+	/**
+	 * Writes pending entries to their files. A file whose hash no longer matches the base keeps its content; the app's
+	 * version goes beside it as `<name> (conflict <date>).md`. Returns the conflicts, for cards.
+	 */
+	materialize(entries: readonly OutboxEntry[]): { path: string; copy: string; botId: string }[] {
+		const conflicts: { path: string; copy: string; botId: string }[] = [];
+		for (const entry of entries) {
+			const current = native.vaultRead("vault", entry.path);
+			const currentHash = hash(current);
+			if (entry.content !== null && currentHash === hash(entry.content)) continue;
+			if (current !== null && entry.baseHash !== null && currentHash !== entry.baseHash) {
+				if (entry.content === null) continue;
+				const copy = entry.path.replace(/(\.[a-z]+)?$/i, (ext) => ` (conflict ${today()})${ext || ".md"}`);
+				native.vaultWrite("vault", copy, entry.content);
+				conflicts.push({ path: entry.path, copy, botId: entry.botId });
+				continue;
+			}
+			if (entry.content === null) native.vaultRemove("vault", entry.path);
+			else native.vaultWrite("vault", entry.path, entry.content);
+		}
+		return conflicts;
+	}
+
+	directionsPath(botId: string): string {
+		return `${this.folderOf(botId)}/Directions.md`;
+	}
+
+	factsPath(botId: string): string {
+		return `${this.folderOf(botId)}/Facts.md`;
+	}
+
+	facts(botId: string, pending: OutboxEntry[] = []): Fact[] {
+		const text = this.read(this.factsPath(botId), pending) ?? "";
+		const now = today();
+		return parseFacts(text).filter((f) => f.tag !== "perishable" || (f.until ?? now) >= now);
+	}
+
+	notes(botId: string, pending: OutboxEntry[] = []): Note[] {
+		const folder = `${this.folderOf(botId)}/notes`;
+		const listing = JSON.parse(native.vaultList("vault", folder, true) || "[]") as { path: string; dir: boolean; mtime: number }[];
+		const notes: Note[] = [];
+		const seen = new Set<string>();
+		for (const entry of listing) {
+			if (entry.dir || !entry.path.endsWith(".md") || /\(conflict /.test(entry.path)) continue;
+			const text = this.read(entry.path, pending);
+			if (text === null) continue;
+			seen.add(entry.path);
+			notes.push(this.parseNote(entry.path, text, entry.mtime));
+		}
+		for (const entry of pending) {
+			if (entry.botId === botId && entry.path.startsWith(`${folder}/`) && !seen.has(entry.path) && entry.content !== null) {
+				notes.push(this.parseNote(entry.path, entry.content, entry.at));
+			}
+		}
+		return notes.sort((a, b) => b.mtime - a.mtime);
+	}
+
+	parseNote(path: string, text: string, mtime: number): Note {
+		const { meta, body } = parseFrontmatter(text);
+		const fileTitle = path.split("/").pop()!.replace(/\.md$/, "").replace(/^\d{4}-\d{2} /, "");
+		const heading = /^#\s+(.+)$/m.exec(body)?.[1];
+		return {
+			id: meta.id ?? `p:${path}`,
+			path,
+			title: meta.title || heading || fileTitle,
+			tags: (meta.tags ?? "").split(/[,\s]+/).map((t) => t.replace(/^#/, "")).filter(Boolean),
+			created: meta.created ?? "",
+			source: meta.source,
+			body: body.trim(),
+			mtime,
+		};
+	}
+
+	notePath(botId: string, title: string): string {
+		const clean = title.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
+		return `${this.folderOf(botId)}/notes/${today().slice(0, 7)} ${clean}.md`;
+	}
+
+	noteText(note: { id: string; title: string; tags: string[]; created?: string; source?: string; body: string }): string {
+		return frontmatter({ id: note.id, title: note.title, tags: note.tags.join(", "), created: note.created || today(), source: note.source }, note.body);
+	}
+
+	skills(botId: string): Skill[] {
+		const folder = `${this.folderOf(botId)}/skills`;
+		const listing = JSON.parse(native.vaultList("vault", folder, false) || "[]") as { path: string; dir: boolean }[];
+		return listing
+			.filter((e) => !e.dir && e.path.endsWith(".md"))
+			.map((e) => {
+				const { meta, body } = parseFrontmatter(native.vaultRead("vault", e.path) ?? "");
+				const name = meta.name ?? e.path.split("/").pop()!.replace(/\.md$/, "");
+				return { id: meta.id ?? name, name, description: meta.description ?? "", body: body.trim(), path: e.path };
+			});
+	}
+
+	skillText(skill: { id: string; name: string; description: string; body: string }): string {
+		return frontmatter({ id: skill.id, name: skill.name, description: skill.description }, skill.body);
+	}
+
+	skillPath(botId: string, name: string): string {
+		return `${this.folderOf(botId)}/skills/${name.replace(/[^a-z0-9-]/gi, "-").toLowerCase()}.md`;
+	}
+
+	/** Literal, case-insensitive search over the bot's notes and skills: titles, tags and text. */
+	search(botId: string, query: string, limit = 50, pending: OutboxEntry[] = []): { id: string; path: string; title: string; snippet: string; tags: string[] }[] {
+		const q = query.toLowerCase().trim();
+		const words = q.split(/\s+/).filter(Boolean);
+		const results: { id: string; path: string; title: string; snippet: string; tags: string[]; score: number }[] = [];
+		for (const note of this.notes(botId, pending)) {
+			const hay = `${note.title}\n${note.tags.join(" ")}\n${note.body}`.toLowerCase();
+			const score = words.reduce((s, w) => s + (hay.includes(w) ? (note.title.toLowerCase().includes(w) ? 3 : 1) : 0), 0);
+			if (words.length > 0 && score === 0) continue;
+			const index = words.length > 0 ? hay.indexOf(words[0]!) : 0;
+			const body = note.body.replace(/\s+/g, " ");
+			const start = Math.max(0, index - 60);
+			results.push({ id: note.id, path: note.path, title: note.title, tags: note.tags, snippet: body.slice(start, start + 200), score });
+		}
+		return results.sort((a, b) => b.score - a.score).slice(0, limit).map(({ score: _s, ...r }) => r);
+	}
+
+	size(): { files: number; bytes: number } {
+		const listing = JSON.parse(native.vaultList("vault", ".", true) || "[]") as { path: string; dir: boolean; size: number }[];
+		let files = 0;
+		let bytes = 0;
+		for (const entry of listing) {
+			if (entry.dir || entry.path.split("/").some((part) => part.startsWith("."))) continue;
+			files++;
+			bytes += entry.size;
+		}
+		return { files, bytes };
+	}
+}

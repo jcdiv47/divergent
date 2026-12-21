@@ -1,0 +1,61 @@
+// What the models read: the persona, one contract per role, and the built-in Board blueprints, bundled from agent/.
+
+import persona from "../../../agent/persona.md";
+import coder from "../../../agent/roles/coder.md";
+import operator from "../../../agent/roles/operator.md";
+import orchestrator from "../../../agent/roles/orchestrator.md";
+import reader from "../../../agent/roles/reader.md";
+import researcher from "../../../agent/roles/researcher.md";
+import routine from "../../../agent/roles/routine.md";
+import worker from "../../../agent/roles/worker.md";
+import boardJson from "../../../agent/skills/artifacts/board/artifact.json";
+import boardSkill from "../../../agent/skills/artifacts/board/SKILL.md";
+import checklistJson from "../../../agent/skills/artifacts/checklist/artifact.json";
+import checklistSkill from "../../../agent/skills/artifacts/checklist/SKILL.md";
+import dashboardJson from "../../../agent/skills/artifacts/dashboard/artifact.json";
+import dashboardSkill from "../../../agent/skills/artifacts/dashboard/SKILL.md";
+import logJson from "../../../agent/skills/artifacts/log/artifact.json";
+import logSkill from "../../../agent/skills/artifacts/log/SKILL.md";
+import timelineJson from "../../../agent/skills/artifacts/timeline/artifact.json";
+import timelineSkill from "../../../agent/skills/artifacts/timeline/SKILL.md";
+import trackerJson from "../../../agent/skills/artifacts/tracker/artifact.json";
+import trackerSkill from "../../../agent/skills/artifacts/tracker/SKILL.md";
+
+export const PERSONA = persona;
+
+export const ROLE_PROMPTS: Record<string, string> = { orchestrator, worker, researcher, operator, coder, reader, routine };
+
+export type Blueprint = {
+	name: string;
+	description: string;
+	skill: string;
+	definition: {
+		title: string;
+		icon?: string;
+		schema: unknown;
+		data: unknown;
+		logic?: string;
+		views: { card: unknown; page?: unknown; widget?: unknown; components?: Record<string, unknown> };
+	};
+};
+
+function blueprint(skill: string, definition: unknown): Blueprint {
+	const name = /^name:\s*(.+)$/m.exec(skill)?.[1]?.trim() ?? "artifact";
+	const description = /^description:\s*(.+)$/m.exec(skill)?.[1]?.trim() ?? "";
+	const body = skill.replace(/^---[\s\S]*?---\s*/, "").trim();
+	return { name, description, skill: body, definition: definition as Blueprint["definition"] };
+}
+
+export const BLUEPRINTS: Blueprint[] = [
+	blueprint(checklistSkill, checklistJson),
+	blueprint(trackerSkill, trackerJson),
+	blueprint(logSkill, logJson),
+	blueprint(timelineSkill, timelineJson),
+	blueprint(boardSkill, boardJson),
+	blueprint(dashboardSkill, dashboardJson),
+];
+
+export function personaText(name: string, extra: string): string {
+	const text = PERSONA.replaceAll("{{name}}", name).trim();
+	return extra.trim() ? `${text}\n\n${extra.trim()}` : text;
+}

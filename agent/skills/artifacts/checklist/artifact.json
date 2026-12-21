@@ -1,0 +1,36 @@
+{
+	"title": "Checklist",
+	"icon": "list",
+	"schema": {
+		"type": "object",
+		"properties": {
+			"items": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"properties": { "id": { "type": "string" }, "text": { "type": "string" }, "done": { "type": "boolean" }, "section": { "type": "string" } },
+					"required": ["id", "text", "done"]
+				}
+			}
+		},
+		"required": ["items"]
+	},
+	"data": { "items": [] },
+	"logic": "export function derive(d) {\n  const open = d.items.filter((i) => !i.done);\n  const done = d.items.filter((i) => i.done);\n  const items = [...open, ...done];\n  const summary = d.items.length === 0 ? \"Empty\" : open.length === 0 ? `All ${d.items.length} done` : `${open.length} of ${d.items.length} left`;\n  return { items, preview: items.slice(0, 6), more: Math.max(0, items.length - 6), left: open.length, total: d.items.length, hasDone: done.length > 0, summary };\n}\n\nexport const actions = {\n  add: (d, { text, value, items, section }) => {\n    const texts = (items ?? [text ?? value]).map((t) => String(t ?? \"\").trim()).filter(Boolean);\n    if (texts.length === 0) throw new Error(\"Nothing to add\");\n    return { ...d, items: [...d.items, ...texts.map((t) => ({ id: std.id(), text: t, done: false, ...(section ? { section } : {}) }))] };\n  },\n  toggle: (d, { id }) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, done: !i.done } : i)) }),\n  remove: (d, { id }) => ({ ...d, items: std.remove(d.items, id) }),\n  clearDone: (d) => ({ ...d, items: d.items.filter((i) => !i.done) }),\n};\n",
+	"views": {
+		"widget": { "List": { "each": "$.preview", "empty": "Nothing on the list", "row": { "Check": { "value": "$.done", "label": "$.text", "action": { "run": "toggle", "args": { "id": "$.id" } } } } } },
+		"card": {
+			"Stack": [
+				{ "List": { "each": "$.preview", "empty": "Nothing on the list", "row": { "Check": { "value": "$.done", "label": "$.text", "action": { "run": "toggle", "args": { "id": "$.id" } } } } } },
+				{ "Text": { "text": "+{$.more} more", "style": "caption", "when": "$.more" } }
+			]
+		},
+		"page": {
+			"Stack": [
+				{ "TextField": { "placeholder": "Add an item", "action": { "run": "add" } } },
+				{ "List": { "each": "$.items", "empty": "Nothing on the list", "row": { "Check": { "value": "$.done", "label": "$.text", "action": { "run": "toggle", "args": { "id": "$.id" } } } } } },
+				{ "Button": { "label": "Clear ticked items", "variant": "ghost", "icon": "x", "action": { "run": "clearDone" }, "when": "$.hasDone" } }
+			]
+		}
+	}
+}

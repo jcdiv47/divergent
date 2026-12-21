@@ -1,0 +1,477 @@
+# Divergent app: design standards
+
+Jarvis is the default assistant. Each bot has a private Thread. Rooms show what members say
+to the group. Keep [answers](architecture/orchestration.md#narration-and-answers)
+visible, with supporting details available on demand. Review each request in the Thread where it started.
+
+## Targets
+
+Every device (Mac, iPhone, iPad) runs its own assistant, in the app, alone: nothing connects a phone to a Mac or one
+person's assistant to another's. Each device has its own Thread, keys, memory and routines.
+
+- **Minimum OS: iOS 26, iPadOS 26, macOS 26.** Liquid Glass is on every target, so nothing needs a fallback material.
+- **Mobile first: iOS** (Android is Later). System headers and back, 44pt touch targets, body text 16pt, safe areas,
+  the keyboard following the composer.
+- **iPad**: a compact window uses the iPhone layout (the Thread title's menu switches bots, places open in the Places sheet).
+  A window of at least 760 × 540pt in the regular horizontal size class uses the sidebar layout of the Mac. The
+  device is named This iPad whatever the window size.
+- **macOS**: a sidebar workspace: the title bar is hidden, a glass
+  sidebar (the traffic lights at its top) holds the assistant, the places (Thread, Search, Board, Tasks, Routines, Notes),
+  pinned pages and Settings, and the stack shows beside it. The Thread reads in a centred column of at most 768pt.
+  The menu bar has Settings… (⌘,), a Go menu (⌘1–⌘5, ⌘F) and a Bot menu (each bot by its place in the list, ⌃1–⌃9).
+  Keep the current Thread selection local to each window.
+  Settings is its own window (⌘, or the sidebar's Settings), floating over the main one, never a place in its stack.
+- Web and TUI: not targets.
+
+## Reach
+
+How deep an action sits follows how often it is done. From the Thread:
+
+- **One tap** (one click or one key on the Mac): send, stop, dictate, Talk, attach, Allow or Deny the approval in this
+  Thread, answer a decision, Copy or Read Aloud an answer, Try Again, Jump to Latest, Search. On the Mac and a wide
+  iPad, every place in the sidebar too, and on the Mac a shortcut for each place (⌘1–⌘5, ⌘F, ⌘,) and each bot (⌃1–⌃9).
+- **Two taps**: every place (Board, Tasks, Routines, Notes) and Settings through Places; a control on a pinned page
+  (check an item, log a reading) in its live card in Places; switching bots or opening a room from the bot menu; the
+  approval another bot waits on (**Review** above the composer, then Allow or Deny); a photo or a document from the
+  attach menu.
+- Deeper: setting things up and changing them (Settings categories and their pages), history, archives.
+
+A frequent action never hides behind a page whose only job is choosing (a list pushed to pick one name is a menu); a
+rare one never takes a frequent one's place. Any change to where something lives keeps this table true.
+
+## Visual language
+
+- Secondary buttons take `fill`, a translucent gray (6% black, 12% white in dark), so they show on white and gray cards alike.
+- Native Apple: content first on Apple's neutral system grays (`#F2F2F7` grouped, `#1C1C1E` dark cards, true black),
+  one accent for the principal action and the user's own messages (`primary`, `bubble`). The accent is exactly Apple's
+  `systemBlue`: `#0088FF` light, `#0091FF` dark. It keeps white text on fills as
+  Apple's own apps do. Text that is the accent on a tint uses `accent-foreground`: Apple's link blue `#0068DA` in
+  light, its Increase Contrast blue `#5CB8FF` in dark. Widgets, the share sheet and the Live Activity use
+  `UIColor.systemBlue` itself. Status colors only for their meaning: `destructive` (errors, Deny), `warning`
+  (`warning-surface`) for approvals waiting on you, `success` for done tasks.
+- One place names things by color: the Mac Settings categories, as in macOS System Settings. Each category has a
+  filled tile in an Apple system color (blue, orange, pink, green, indigo, gray, cyan, purple) with a white glyph,
+  fixed per category so it can be found by color. These colors identify; they never signal state, and they appear
+  nowhere else.
+- Liquid Glass only for what floats over content: the Thread's header buttons (the system's glass bar items), the
+  composer, the approval waiting on you, and the Mac sidebar. `Glass` and `IconButton variant="glass"` draw Apple's
+  Liquid Glass material. Never glass on lists, settings rows or cards in the flow.
+- Surfaces: `background` for the Thread and plain pages, `grouped` behind settings and lists on phones, `card` for the
+  cards on it. With a pointer every page is plain, as macOS System Settings is (the grouped ground is `background`
+  there): cards take `muted`, with no hairline. On a plain page (the Thread) cards take `muted`. The system header takes
+  the page's ground, never the system's black or white.
+- Lists are inset grouped, as in iOS Settings: consecutive `Row`s go in one `Group`, never loose on the page. A
+  `Surface` inside a `Group` becomes one more item of its card (no card in a card). Destructive row actions sit apart
+  at the trailing edge and confirm with `AlertDialog`.
+- Radii from the theme: `radius-sm` (8pt) icon tiles and sidebar rows, `radius` (12pt) controls, `radius-md` (14pt)
+  Mac cards and groups, `radius-lg` (22pt) bubbles and the composer field, `radius-xl` (26pt) phone cards, groups and sheets. The composer capsule
+  is `radius-lg` + its 4pt ring, so field and buttons stay concentric. Pills (`rounded-full`) for status dots, icon
+  buttons, badges and buttons on glass (`Button pill`).
+- Spacing on the Tailwind scale: 4 inside a control, 8 between related controls, 12 inside a card, 16 page inset,
+  24 between sections.
+- Type: `text-base` body (answers, messages), `text-sm` metadata and card bodies, `text-xs` badges,
+  `text-lg font-semibold` page titles on phones. The Mac is denser, as System Settings: `text-base font-semibold`
+  titles, `text-sm` row titles and section titles (in the foreground color), `text-xs` row details and group notes.
+- Copy: titles, buttons, menu items, section and category titles, segment labels and alert actions take title case,
+  as Apple writes them (Start Jarvis, Save Key, Running and Keys, Profile and Models): every word capitalized except
+  articles, coordinating conjunctions and short prepositions, unless first or last ("Set Up", "Turn On" keep their
+  particle). Sentences take sentence case: descriptions, notes, errors, status badges and labels ("Asks first",
+  "Needs a model key"), input field labels and checklist statements.
+- Mac rows (`Row` with `action`): an icon alone in a narrow lane (muted, or a state's color: a saved key's check), the
+  title and its detail, and one small pill button in a fixed trailing lane (Add…, Remove…, Open…), as System Settings.
+  An ellipsis means the button asks or opens something more.
+- Let status messages wrap beside the dot at accessibility sizes. Keep the full message
+  in the card even when the Thread header uses a compact label.
+- At the largest accessibility text size every screen still works: the welcome screen scrolls to the key field,
+  **Start Jarvis** and **Open Settings**; labels and icons fit their controls; the Running and Keys status card wraps;
+  with the software keyboard up, Send stays above the input; expanded answer steps fit above the composer; during a
+  live answer Stop and Send stay separate, and stopping leaves the draft editable.
+- Icons: one family (Lucide outlines, 24-unit box, stroke 2) through `Icon`, tinted from tokens (white on the Mac
+  Settings category tiles). Never glyph characters.
+
+## The `ui` layer
+
+`Icon`, `Glass`, `Button` (primary, secondary, ghost, outline, danger; sm, md; `pill`), `IconButton` (ghost, primary,
+floating, glass; sm, md, bar), `Field` (label, input, help, error), `Surface` (card), `Badge` (neutral, accent,
+success, warning, danger), `Row` (pressable list row: icon tile, title and detail, trailing `value`, chevron, in fixed
+lanes), `ActionRow` (one centered action alone in a `Group`, as Sign Out), `ChoiceCard` (a large choice among a few:
+icon tile, title with a badge, one line), `Group` (an inset grouped section: title, one card of rows divided by inset hairlines, note), `Spinner`,
+`Empty`, `SectionTitle`, `IconTile` (a Mac Settings category's colored tile), `SearchField` (a sidebar's search),
+`Page` (every pushed page: the system header on the page's ground, `PageHeader` on the
+desktops; `grouped` for settings and lists; inside a `Pane` only its content), `PageHeader` (the Mac's title bar: it
+drags the window), `Pane` (hosts a page without its header, for the Mac's Settings window), `Segmented` (one of a few
+options, over `ToggleGroup`; `sm` is the Mac's compact control beside a card's title), `Modal` (a centred card on a scrim, over `Dialog`), and for artifacts: `Checkbox` (a box and its
+label, over `Checkbox`), `Switch` (its label and an optional detail leading, the switch trailing, as Apple's), `Slider`, `Picker` (over `Select`), `Stepper`, `InlineField` (one line with a
+submit button), `Progress`, `MenuButton` (the system's menu from an icon button), `ActionMenu` (a menu its content opens: the
+system's menu on phones, a popup anchored under the trigger on the desktops; triggers `title`, `card`, `icon`, `glass`),
+`PlaceTile` and `SearchTrigger` (a place's tile with its live state, and the field that opens a search page, in Places), `Chip` (an artifact reference: icon
+and title in a pill), `Panel` (a hairline panel inside a card, with an optional icon, title and detail: an artifact's
+`Card`), `TabBar` (tabs over NSH's `Tabs` and `Tab`, with a `primary` underline that springs to the chosen tab)
+and `Disclosure` (a titled trigger over `Collapsible`, whose reveal springs the height; the chevron turns), `Lane` and
+`LaneCard` (a kanban's lane on the translucent `fill`, which shows on any card in light and dark, and a card on `card`
+with a hairline and its trailing handle and menu), `DataGrid` (text rows over `DataTable`: hairline rows, muted titles that
+are named sort buttons, numbers in tabular figures at the end; as tall as its rows up to ten), `Avatar` (a picture or
+initials on the accent fill, over NSH's `Avatar`), `DateField` (its label, then a trigger like a Picker's that
+opens `DatePicker`: months and weekdays by name, today in the accent, the chosen day on the accent fill, the months
+around muted; aligned to the trigger's end) and `Progress` (a bar, or a ring or gauge of `Plot` arcs over a
+track on the translucent `fill`, in a tone). Charts take the categorical `chart-1` … `chart-5` in order (validated for
+color vision in light and dark; never cycled, the rest is Other); status colors stay for status. Features never style
+controls themselves.
+
+## Artifacts
+
+An artifact's views are data ([Artifacts](architecture/artifacts.md#views-a-declarative-vocabulary)); the app
+draws each node from the `ui` layer, so a bot-made view looks like the rest of the app and cannot bring colors, fonts or
+radii of its own. Tones map to the status tokens (`accent` → `primary`, `success`, `warning`, `danger` → `destructive`,
+`muted` → `muted-foreground`). Embeds are `Surface` cards with the artifact's icon and title on top. On the Board a
+small tile is half the width and medium and large the full width; small and medium show the `card` view, large shows
+the `page` view when there is one, else the card.
+
+## Navigation and Settings
+
+- **Places.** The Thread is home. On a phone (and a compact iPad window) its header has two glass buttons: Places (a
+  sheet: Search and Settings on its top row, the four places Board, Tasks, Routines and Notes as tiles with their live
+  state, then up to eight pinned pages as their live cards, whose controls work in the sheet and whose title opens the
+  page; with pinned pages it rests at half height and drags to full; a badge on the button counts running tasks) and
+  Search. The Mac and a wide iPad keep the same places, with the same up to eight pinned pages, in the
+  sidebar; a place replaces the one above the Thread. The Board is a place like Tasks and Routines, never pushed from the
+  Thread header.
+- **Rooms** are not places. A room opens from **Settings → Bots** (choose the room) and from the handoff items in the
+  Thread that came from it.
+- **Returning to the Thread** from a place keeps the Thread where you left it: at the latest message if you were there,
+  at your reading position if you had scrolled up. A tap on the status bar never scrolls the Thread to its top.
+- **Settings** is one catalog in four groups under the assistant's identity card. The identity card at the top opens
+  **Running and Keys** (every device), as an Apple Account opens from the top of iOS Settings, so the index doesn't list
+  it again. The groups and their categories, with these exact names:
+  - **Assistant**: Profile and Models (persona, home area, Apple Weather, model tiers, the Inactivity pause),
+    Directions, Memory (facts, Skills), Bots, Away Mode, Usage and Budgets. Notes are a place, not a setting.
+  - **This Mac / This iPhone / This iPad**: Running and Keys (through the identity card), Vault, Backups (Mac only).
+  - **Tools**: MCP Servers, SSH Hosts (Mac), Webhooks (Mac), Tasks Provider, Always Allowed, and the device's own tools
+    as one category named for it: This Mac's Tools, This iPhone's Tools or This iPad's Tools.
+  - **App**: Appearance, Notifications, Talk (iPhone), Widgets (iPhone, iPad), Quick Ask and Shortcuts (Mac),
+    Spotlight (iPhone, iPad).
+
+  A category is visible only where it applies. Phones list the categories and push each. Paths are written
+  **Settings → Category → Item**, as **Settings → This iPhone's Tools → Health**. **Always Allowed** lists the grants
+  made with **Always Allow This for …** on an approval card, per bot and per tool, each revocable.
+- **Connectors and admin changes.** Connectors are added only in Settings, never by a tool; adding one is its first-use
+  approval. Every admin change made in Settings (adding or changing a connector or its policy, keys, webhooks, the
+  local shell, Directions) asks for device authentication (Face ID, Touch ID, passcode or account password) when saved.
+  Every connector's page (each MCP server, each SSH host, each group in This Mac's Tools, This iPhone's Tools or This
+  iPad's Tools) has a write policy picker, **Allow**, **Ask** or **Review**, as a segmented control; an SSH host also
+  offers **Read Only**. Device tools default to Allow, except the always-ask ones
+  ([Trust](architecture/trust.md#always-ask)); MCP servers and SSH hosts default to Ask.
+- **Mac Settings window**. Its sidebar is a column of the window, flush to its edges on
+  `sidebar` with a hairline beside it, as System Settings (traffic lights at the top). It holds Search Settings, the
+  assistant's identity card (where it runs; only when it isn't running, a dot on the avatar and the state beside it; it opens Running and Keys) and the
+  categories in clusters by group, separated by space rather than titles, each with its colored tile (`IconTile`); the
+  selection takes `sidebar-selected`. The detail shows the selected category under a toolbar of back and forward (a
+  capsule) and its title, on `background`, in `muted` cards and groups, as System Settings.
+- **Appearance** (every device): Automatic, Light or Dark in a compact segmented control, as in System Settings; kept
+  on the device and applied before the windows open.
+- **Running and Keys (every device)**: a status card (the assistant's initial, "Jarvis runs on this Mac", "on this
+  iPhone" or "on this iPad" and its state: Running, Starting…, Needs a model key); on the Mac, **On This Mac** with
+  **Keep Running** and **Open at Login** switches (Open at Login is dimmed while Keep Running is on, which already starts
+  the app at login; turning Keep Running on first confirms that the app restarts); then **Model Keys** (OpenAI,
+  Anthropic, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP server): each
+  key's state and what it unlocks, Add… or Remove…; Add… opens a native secure field under the row, which writes the
+  key to the Keychain after device authentication. Where keys stay is the groups' note. On the Mac, **Mac Status and
+  Activity** follows with Open…. The pages a category opens stay in the Mac's Settings window: it has its own navigation stack, separate from the main window's, and back and
+  forward walk everything it showed.
+- **Quick Ask and Shortcuts (Mac)**: **Quick Ask** (Open…, and the **Global Shortcut** switch for ⌥⌘J, off at first;
+  when another app holds the keystroke, the row says so and the menu bar still opens Quick Ask), then **Shortcuts in
+  Divergent**, the app's own keystrokes (⌘1–⌘5, ⌘F, ⌃1–⌃9, ⌘,) for reference.
+- **The welcome screen (every device)**: before the device has a model key, the Thread shows **Set Up Jarvis**: the
+  mark, one line saying it runs on this device, the model provider (OpenAI, Anthropic, OpenRouter or DeepSeek, in a
+  segmented control), the key field, where the key stays, on the Mac the vault folder (**Documents → Divergent Vault**
+  with Choose…, [Vault](architecture/vault.md#where-the-vault-lives)), then **Start Jarvis** (primary) and **Open
+  Settings** (ghost). No choice of where it runs and no pairing.
+
+## Motion tokens
+
+| Token | Value | For |
+|---|---|---|
+| `instant` | 120ms | hover wash |
+| `fast` | 180ms | press, state color |
+| `base` | 240ms | glyph swap, selection |
+| `slow` | 360ms | a message or card arriving |
+| Distances | 4 / 8 / 16pt | label rise / message rise / card rise |
+| Scales | press 0.97 (`--press-scale`), icon 0.95 | |
+
+Easing: ease-out entering, ease-in leaving, ease-in-out between places. Reduced motion: everything instant.
+
+## Motion inventory
+
+### Thread
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Send / icon buttons pressed | scale 0.95, `fast`, ease-out | no scale; wash only |
+| Buttons and rows hovered (desktop) | `hover` wash in, `instant` | same |
+| Send ↔ Stop while a run works | The primary glyph changes over `base`. When a draft makes Send active, keep a separate Stop next to it. | Instant swap |
+| Your message sent | rises 8pt and fades in, `slow`, ease-out (only rows that arrive while the screen is open; a recycled cell plays nothing) | appears |
+| Answer arrives | fades in rising 4pt, `slow` | appears |
+| Show or hide steps | An answer's "N steps" sits above its text, where the live trace folded while it streamed. The disclosure chevron turns a quarter (`fast`, ease-out, as every `Disclosure` does; snaps with reduced motion) and the list reflows immediately. Open one answer at a time. Scroll just enough to reveal the steps while keeping their toggle in view. Pause following until the reader closes the steps, jumps to the latest or sends. | Same |
+| Answer streaming | text grows in place, drawn as the landed answer is (Markdown with `streaming`: an open `**` shows as if closed; a table waits until its `| --- |` row is complete, never showing its `|`s) | dot rests |
+| The answer lands | it takes the streamed text's place exactly: "N steps" above at the trace header's height (a reply with no steps streamed with no header), the room of its Read Aloud and Copy row already kept below the streaming text, and the empty working footer takes no height, so a Thread following its end does not scroll; no entrance fade | same |
+| The live header's label changes | label fades in rising 4pt, `fast` | instant |
+| Live progress (a run is going) | a breathing dot leads what it is doing and the elapsed seconds, which tick in place; the running step's icon is a turning spinner and its own seconds tick beside its label; a new step rises 4pt and fades in, `slow` (rows there when the trace opened just show; a row the run drops and brings back, as after the agent restarts, is new again, with a new clock); older ones fold into "N more steps"; the header opens and closes the rest, reflowing at once | dot rests; static spinner icon; steps appear |
+| The model's thinking streams | a short card keeps its newest words bottom-aligned; once it overflows, its older lines fade out at the top (a mask), so it reads what it is thinking now | same |
+| The answer starts streaming | the trace folds to its "N steps" header above the text, at once | same |
+| Copy answer, Copy table, Copy code pressed | the glyph becomes a check for 1.5 s (code blocks use the text view's own copy control). Tables copy as tab-separated rows and scroll sideways when wider than the column | same |
+| A run fails | the explanation and Try Again replace the trace; Try Again shows a spinner until the run starts | static spinner icon |
+| Card arrives (any [card type](architecture/app.md#cards)) | rises 8pt and fades, `slow` | appears |
+| Task card status changes | badge color crossfade, `fast` | instant |
+| Approval card appears / leaves | slides up 16pt and fades in, `slow`; leaves `base` | appears / disappears |
+| Decision answered | options fade to disabled, `fast` | instant |
+| Read Aloud ↔ Stop Reading | glyph swap like Send ↔ Stop, `base`; a spinner turns beside it while the audio loads | instant swap; static spinner icon |
+| Suggested direction answered | Add / Dismiss give way to "Answered" | same |
+| Keyboard opens | the composer follows the keyboard (system) | same |
+| Search query changes | Replace results after a brief pause in typing. Highlight the matching phrase in bold blue. | Same |
+| Open a search result | Use page navigation and center the matching passage immediately. Keep a border and a Match label on it. | No animated scrolling |
+| List grows at the end | the list stays at the end while you are there; the Thread also returns it to the end after any change while you read there (an approval card leaving as rows arrive) | same |
+| You send a message | the list scrolls to it (animated), then follows the answer | jumps |
+| Jump to Latest appears (scrolled more than 80pt from the end) / leaves | a down-arrow icon button, named Jump to Latest (Follow Reply while reviewing a live answer) for screen readers, in a separate row of the dock above the composer keeps messages unobscured. While reviewing a live answer, reserve this row with Follow Reply before the end scrolls away. The button rises 4pt and fades in, `slow`, ease-out; leaves at once as you reach the end | appears / disappears |
+| Jump to Latest pressed | press scale 0.95, `fast`; the list scrolls to the end (animated) | no scale; jumps |
+
+### Places, sidebar and Settings
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Places opens / closes | the system bottom sheet; a downward swipe or the backdrop closes it | the system's |
+| Place chosen in the sheet | the sheet closes, then the page pushes (system) | the system's |
+| Places dragged between half and full height | the sheet follows the finger and springs to the nearer height (system detents) | the system's |
+| A control on a pinned card in Places | as on the Board: optimistic, box fill crossfade `fast`; the sheet stays open | instant |
+| Sidebar place chosen | selection fill moves and the page swaps at once, no slide; hover wash `instant` | same |
+| Mac Settings window opens / closes (⌘,, the sidebar's Settings, ⌘W) | the system's window animation | the system's |
+| Mac Settings category chosen, Back or Forward | selection fill and detail swap at once (the content is already there) | same |
+| Mac Settings search typed | the categories narrow at once; No results when none match | same |
+| Appearance chosen | segment crossfade, `fast`; every window takes the new appearance at once | instant |
+| A modal card opens / closes (Done, Escape, a press beside it) | fades with its scrim (`Modal`) | appears / disappears |
+| Composer grows with a long draft | the glass capsule grows; the list's bottom inset follows it | same |
+| Back to the Thread from a place | the Thread shows where you left it, with no scroll of its own | same |
+
+### Tasks, task detail, routines, settings
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Rows pressed | wash + scale 0.97, `fast`; rows in a `Group` wash only (they are flush with the card) | wash only |
+| Page push / pop | phones: the system's navigation transition (the swipe back follows it); Mac: the page swaps in place, no slide | the system's / same |
+| Routine paused / resumed | badge crossfade, `fast` | instant |
+| Routine deleted | `AlertDialog` (system), then the row leaves with `LayoutAnimation` `base` | jumps |
+| Settings saved | button label swap "Save" → "Saved", rising 4pt, `fast` | instant |
+| Away mode started / ended | the form and the "Away until" card swap with `LayoutAnimation` `base` | instant |
+| Away length chosen | segment background crossfades, `fast`; press scale 0.97 | no scale |
+| A key saved or removed | its field and its "Saved" row swap with `LayoutAnimation` `base` | instant |
+| Starting | spinner rotates; stops when the assistant runs | static icon |
+
+### Artifacts: embeds, Board, artifact page, references, `@`
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Embed card arrives in an answer | rises 8pt and fades, `slow` (as other cards) | appears |
+| Check / Toggle tapped | the control shows its new state at once (optimistic), box fill crossfade `fast`; a failure puts it back and its message fades in under the card, `fast` | instant |
+| A value changes after a tap (count, summary, chart) | text swaps in place; the chart eases to its new values (`Plot` motion, `base`) | instant |
+| Row added / removed in a List, Timeline | `LayoutAnimation` `base` (ease-in-out) | jumps |
+| TextField submitted | the field clears; the new row arrives with the list's layout animation | jumps |
+| Stepper / Slider changed | thumb or number follows the finger; the value commits on release | same |
+| Board tile pressed | wash + scale 0.97, `fast` | wash only |
+| Board: pinned, unpinned, resized, moved | the grid reflows with `LayoutAnimation` `base` | jumps |
+| Interactive page | Only on the full page. Keep Back, More, Show Card and change review in native controls outside the page. | same |
+| Artifact page push / pop | as every page: the system push on phones, an in-place swap on the Mac | the system's / same |
+| More menu (its items are listed once in [Artifacts](architecture/artifacts.md#the-more-menu)) and a tile's menu (size, move, unpin, archive) | the system's menu (`MenuButton`) | the system's |
+| Delete | `AlertDialog` (system), then the page pops | same |
+| History: Undo | the row's "Undo" gives way to the new top row with `LayoutAnimation` `base` | jumps |
+| Reference chip pressed | wash + scale 0.97, `fast` | wash only |
+| `@` typed in the composer | the suggestions panel rises 4pt and fades in above the composer, `fast`; leaves `instant` | appears / disappears |
+| Reference added / removed in the composer | the chip row grows or shrinks with `LayoutAnimation` `base` | jumps |
+| Ask About This | the page pops; the composer shows the chip | the system's pop |
+| Tab chosen in an artifact's `Tabs` | the underline springs to the tab (`Tabs` indicator); the page reflows to the new content with `LayoutAnimation` `base` | the underline moves, content jumps |
+| `Disclosure` opened / closed | its height springs open or shut (`Collapsible` reveal), what follows moves with it; the chevron turns 90°, `fast` | instant |
+| `Columns` or tiles reflow (window resized, rotated) | the layout follows the width; no animation of its own | same |
+| Kanban card dragged by its handle | follows the finger on the UI thread, lifts to 1.03 with a shadow, `fast`; its lane draws over the others | follows, no lift |
+| Kanban card dropped in a new place, or moved from its menu or keys | drawn where it lands at once; the lanes reflow with `LayoutAnimation` `base` | jumps |
+| Kanban card dropped where it was | springs back to its place (320 / 32) | jumps back |
+| Form sent | the fields clear; a new row arrives with the layout animation | jumps |
+| Choice switches a view or a filter | the selection slides (`Segmented`); rows come and go with `LayoutAnimation` `base` | jumps |
+| Date field opened | the calendar fades in and rises 4pt from its trigger, `fast` (a sheet on phones, the system's slide) | appears |
+| Kanban card moved to a lane out of view | the lanes scroll it into view, animated | jumps |
+| Search typed | rows narrow as each letter arrives, without animation, so typing never waits | same |
+| Table sorted by a title | the rows take their new order at once; the title's chevron turns for descending | same |
+| Ring or gauge value changes | the arc eases to the new share (`Plot` update, `base`, ease-out) | jumps |
+
+### Setup and editing tools
+
+The Thread offers setup until sending is possible. Settings shows the current assistant and opens separate SSH Hosts
+and MCP Servers lists. Each editor owns a draft. The assistant owns the saved list. Back discards a draft, Save asks for device authentication and waits for the assistant,
+and removal names the affected connection. On mobile the keyboard follows focus through the fields. On desktop Tab
+moves between fields, arrows select policy, and Enter or Space activates buttons.
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Open a list or edit a connection, save and return | Native stack push and pop | System setting |
+| Load, save, or retry | Spinner while awaiting the reply, status text in place | Static icon |
+| Choose a write policy (Allow, Ask, Review), toggle a tool group | Segment crossfade or switch thumb moves, fast | Instant |
+| Add, update or remove | Native confirmation for removal, updated row visible on return | System setting |
+| Rows and buttons | Shared hover wash, pressed wash and scale, fast | Wash only |
+| First key added | The welcome screen gives way to the Thread when the assistant's first view arrives | Instant |
+| Open or close a key in Settings → Running and Keys | Its field opens under the row with the layout eased (`LayoutAnimation`) | Instant |
+
+### Composing, approvals and routines
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Open the attach menu (+) | With a model that takes images, the system's menu on phones (its title says what sending shares), a popup on the Mac: Photo or Document. Without, the document picker opens at once | The system's |
+| Attach or remove a text file | The filename row grows or shrinks above the input | Instant |
+| Start or stop dictating | The microphone crossfades to a stop control | Instant |
+| Start or end Talk (iPhone) | The listening controls take the place of the composer | Instant |
+| Confirm an approval | Keep the card visible and both buttons disabled until system authentication ends; once answered, the card says Allowed or Denied · sending… until the assistant takes it away | System setting |
+| Edit a routine | Fields replace that routine’s action row, keeping the saved schedule in view | Instant |
+| Save a routine | The editor stays open while waiting for the assistant. An error leaves the draft in place | Instant |
+
+### Forecasts
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Forecast arrives | Use the Thread card arrival once. Place, observation time and daily values appear together. | Immediate |
+| Choose the weather service | The existing segmented control highlights the choice. Guidance changes in place. | Immediate |
+| Open the source | Use the standard pressed and hover wash and system link handoff. | Wash only |
+| Service disappears between saves | Leave the choice visible, show recovery text and offer Open-Meteo explicitly. | Immediate |
+
+### Music in the Thread
+
+A playback result is historical. Use the action in the past tense, followed by the track and artist.
+Wrap long names. Keep playlist details secondary and omit missing fields. Never animate a playback
+indicator or show controls on an old result. The existing Thread arrival is the only movement.
+
+### Weather in the Thread
+
+Lead with the place and its local time, then current conditions. Each day has a short date and temperature
+range, with conditions below. Let the range wrap on narrow screens. Omit missing rain chances so zero
+remains meaningful. Keep the provider link underlined in both themes, with the source named for VoiceOver.
+A new forecast respects an active draft and the Thread’s existing scroll position. Dragging down dismisses
+the iPhone keyboard interactively to reveal more of the card.
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Select a provider | Shared segment selection, disclosure updates in place | Instant selection |
+| Saved provider becomes unavailable | Inline explanation and a button to change providers | Same |
+| Forecast arrives | Standard Thread insertion and end following | Standard reduced Thread behavior |
+| Provider link | Hover or pressed background, visible keyboard focus | Same, no scale |
+| Link fails to open | Show the URL below the link | Same |
+
+### Live Activities
+
+Live Activities are opt-in and updated by the app on this iPhone; nothing pushes them from elsewhere. They carry only
+counts and a review link. Leave titles, messages and tool details inside the app. A single approval opens review. Two
+or more requests direct the user to the Thread. A review link never Allows or Denies by itself: the app shows the exact
+action, Allow re-authenticates and Deny needs no authentication.
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Opt in | Standard switch and saved state | System switch behavior |
+| Running, waiting or stale | ActivityKit updates the status, elapsed time and review links | System setting |
+| Review a request | Open the app and use the existing confirmation dialog | System setting |
+| Work finishes or display turns off | Immediate dismissal through ActivityKit | Same |
+
+### Switching bots and reading handoffs
+
+The bot menu lists the bots (the current one checked; one waiting on you or working says so in words), the rooms, then
+**Manage Bots…** (**Settings → Bots**: new bots, rooms and access). On iPhone and in a compact iPad window the Thread
+title opens it as the system's menu; on the Mac and in a wide iPad window the assistant card at the top of the sidebar
+opens it as a popup under the card (the message icon in a Mac window too narrow for the sidebar). The Mac's Bot menu
+switches with ⌃1–⌃9. The Thread title and the assistant card show the bot's name alone, with no running or working
+state under it: what the assistant is doing shows in the Thread itself (live progress, the composer, and the line below).
+When another bot waits on your approval, one line above the composer names it with **Review**,
+which switches to that bot's Thread and never answers anything itself. Keep the current name
+visible above the composer. The list identifies the current bot with text and indicates any outstanding
+review in a different Thread. New bots start with tools and handoffs off. Leave the default assistant
+in charge of voice mode, widgets and Spotlight. A handoff expands to plain text, with no links or action buttons.
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Open the bot menu | The system's menu on phones; on the desktops the popup fades in under its trigger, `instant` | Appears |
+| Another bot waits on you | The Review line rises 4pt and fades in above the composer, `slow`; leaves at once once it no longer waits | Appears / disappears |
+| Remove a bot (**Remove Bot…**, apart below the access form, `danger`) | `AlertDialog` says what ends and that the folder goes to the Trash, then device authentication; the button shows its spinner until the assistant answers, then the bot list says where the folder went and the window shows Jarvis | System dialog; static spinner icon |
+| Change access | Shared switch feedback | System switch behavior |
+| Switch Thread | Replace history, draft and Board together | Same |
+| Open an exchange | Reveal text below its label and point the chevron down | Same, no animation |
+| Handoff arrives with empty composer | Dismiss the iOS keyboard to make room | System keyboard behavior |
+
+### Bot rooms
+
+Keep the member list visible above the messages. A name and a Reply button identify each
+bot response. The user’s own messages sit on the right. The composer stays reachable
+when history grows, with the selected reply and a clear way to cancel it above the field.
+Keep errors and unsent text together. Members share the room, so describe mentions as
+choosing who speaks first.
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Open room or choose members | Standard navigation and shared controls | System navigation, no press scale |
+| Send or receive a reply | Follow the end of the list when already near it | Immediate scroll |
+| Reply to a line | Show the quote above the composer and focus the message field | Same, system keyboard |
+| Stop Discussion | Replace round status with the result in place | Same |
+
+### Reviewing a note suggestion
+
+Keep the note text visible and editable. Show beside the request whether it runs on the device's own model or on the `cheap` tier. Show the source, title and tag together before acceptance. Preserve the original shared item and keep the note unsaved until explicitly saved.
+
+| Event | Feedback | Motion |
+| --- | --- | --- |
+| Copy text from a shared draft | Open the standard note editor or explain an existing draft | Standard navigation |
+| Request title and tag | Busy button, then inline suggestion or error | Standard busy indicator |
+| Edit during generation | Ignore the old result | No transition |
+| Accept or dismiss | Update fields only on acceptance, then remove the review | No animation or focus jump |
+
+### Shared Board
+
+Keep the room name above every preview. The publisher and recipient see the same plain text, section labels and checklist states. The footer identifies a read-only version and flags shortened pages. Place update and removal actions on the publisher’s detail screen only. A removed page disappears from an open view and the reason is announced.
+
+| Event | Feedback | Motion |
+| --- | --- | --- |
+| Open a shared Board or choose a destination | Named header and grouped page lists | Standard navigation |
+| Review or open a page | Plain rows and read-only states | No custom transition |
+| Publish or withdraw | Confirm the destination, then show the result inline | System dialog and standard busy indicator |
+| A page is withdrawn while open | Close the detail and announce removal | No animation or focus jump |
+
+### Mac utility windows
+
+Quick Ask keeps the selected bot’s name and a single focused question field together. Its draft is separate from the main composer. Mac Status and Activity puts the local activity log first, then this Mac's permissions. The activity log contains status changes and counts, with no message text or error details.
+
+| Interaction | Motion | Reduce Motion |
+| --- | --- | --- |
+| Invoke Quick Ask or Mac Status and Activity | Focus the existing window or use the system window opening behavior | System behavior |
+| Switch status tabs | Standard segmented control feedback, immediate content switch | Immediate |
+| Clear the log or submit a question | Immediate update or system window close | Same |
+
+### Home area
+
+Keep the home area beside the weather provider in **Settings → Profile and Models**; weather uses it when no place is named. Coordinates are typed. Show the name the assistant will receive and leave saving to the user. Accept signed coordinates with a decimal point or comma.
+
+| Interaction | Motion | Reduce Motion |
+| --- | --- | --- |
+| Set, cancel, remove or undo | Show fields or the pending removal in place | Same |
+
+### Saved facts
+
+In **Settings → Memory**, keep Skills and Add Fact together under the named bot. Show the retention choice or last applicable date on each fact. Use a native push for the editor, the existing segmented control for retention and an inline date field only for temporary facts. The assistant’s day governs expiry.
+
+Keep drafts visible on validation errors, an agent restart or a conflicting edit. Show a changed value alongside the draft and let the person load it explicitly. Confirm removal and explain what happens to the original conversation. Changes to status and errors appear immediately with no additional motion.
+
+### Vault
+
+**Settings → Vault** (every device, in the This Mac / This iPhone / This iPad group) leads with where the vault is: the
+path on the Mac with **Show in Finder** and **Move Vault…**, or **On My iPhone → Divergent** (**On My iPad** on iPad) in the Files app,
+then its size. **Rebuild Index** is a plain button that shows progress in place; the vault stays usable meanwhile.
+Below, files the vault layer couldn't read and assets nothing links to, each with its path, never a delete button: the
+person removes files in Finder or the Files app. On the Mac, warn in the group note when the folder is in iCloud Drive
+or another synced folder. A **Datasets** group lists each dataset (title, size, row count; a mismatch with its
+declaration in `warning`), each with **Export Copy…** and **Replace from File…** (which authenticates), then the
+collectors as switches; turning one on authenticates and says in the group note what it collects. The group note says
+datasets are kept in private storage, and on iPhone and iPad that deleting the app deletes them.
+
+The vault conflict and Directions review cards follow the card rules ([App](architecture/app.md#cards)). The
+Directions review shows the difference as removed and added lines; **Keep Current** is the default and **Accept**
+asks for device authentication. Status, progress and the index count update in place without extra motion, including
+with Reduce Motion.

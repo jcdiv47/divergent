@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "divergent-native",
+      "version": "0.1.0",
+      "path": "ext/divergent-native",
+      "module": "divergent-native"
+    }
+  ]
+}

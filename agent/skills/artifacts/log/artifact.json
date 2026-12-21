@@ -1,0 +1,49 @@
+{
+	"title": "Log",
+	"icon": "chart",
+	"schema": {
+		"type": "object",
+		"properties": {
+			"unit": { "type": "string" },
+			"label": { "type": "string" },
+			"mode": { "enum": ["last", "sum"] },
+			"entries": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"properties": { "id": { "type": "string" }, "date": { "type": "string" }, "value": { "type": "number" }, "note": { "type": "string" } },
+					"required": ["id", "date", "value"]
+				}
+			}
+		},
+		"required": ["entries"]
+	},
+	"data": { "unit": "", "label": "Value", "mode": "last", "entries": [] },
+	"logic": "export function derive(d, { today }) {\n  const unit = d.unit ? ` ${d.unit}` : \"\";\n  const sum = d.mode === \"sum\";\n  const byDay = std.groupBy(d.entries, \"date\");\n  const dayValue = (day) => (byDay[day] ? (sum ? std.sum(byDay[day], \"value\") : byDay[day][byDay[day].length - 1].value) : undefined);\n  // Newest first: by date, and within a day the latest logged first (the sort keeps the reversed order on ties).\n  const sorted = [...d.entries].reverse().sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));\n  const days = std.dates.lastDays(30, today);\n  const chart = sum ? days.map((day) => dayValue(day) ?? 0) : days.map(dayValue).filter((v) => v !== undefined);\n  const label = d.label ?? \"Value\";\n  let latest = \"–\";\n  let delta = \"\";\n  let summary = \"No entries yet\";\n  if (sum) {\n    const week = std.sum(std.dates.lastDays(7, today).map((day) => dayValue(day) ?? 0));\n    latest = std.fmt.number(dayValue(today) ?? 0) + unit;\n    delta = `${std.fmt.number(week)}${unit} this week`;\n    if (d.entries.length > 0) summary = `${label}: ${latest} today, ${std.fmt.number(week)}${unit} this week`;\n  } else if (sorted.length > 0) {\n    const last = sorted[0];\n    const before = sorted.find((e) => e.date < last.date);\n    latest = std.fmt.number(last.value) + unit;\n    if (before) delta = `${std.fmt.delta(last.value - before.value)} since ${std.fmt.date(before.date, \"short\")}`;\n    summary = `${label}: ${latest} ${std.fmt.relative(last.date, today)}${delta ? `, ${delta}` : \"\"}`;\n  }\n  const rows = sorted.slice(0, 60).map((e) => ({ id: e.id, date: std.fmt.date(e.date), value: std.fmt.number(e.value) + unit, note: e.note ?? \"\" }));\n  return { label, latest, delta, chart, rows, count: d.entries.length, summary };\n}\n\nexport const actions = {\n  // One reading, or several at once with `entries` (a backfill).\n  add: (d, { value, note, date, entries }, { today }) => {\n    const reading = ({ value, note, date }) => {\n      const n = typeof value === \"number\" ? value : Number(String(value ?? \"\").replace(\",\", \".\").trim());\n      if (!Number.isFinite(n) || String(value ?? \"\").trim() === \"\") throw new Error(\"Enter a number\");\n      if (date !== undefined && !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date))) throw new Error(\"Give dates as YYYY-MM-DD\");\n      return { id: std.id(), date: date ?? today, value: n, ...(note ? { note: String(note) } : {}) };\n    };\n    const added = Array.isArray(entries) ? entries.map(reading) : [reading({ value, note, date })];\n    if (added.length === 0) throw new Error(\"Enter a number\");\n    return { ...d, entries: [...d.entries, ...added] };\n  },\n  remove: (d, { id }) => ({ ...d, entries: std.remove(d.entries, id) }),\n};\n",
+	"views": {
+		"card": {
+			"Stack": [
+				{ "Metric": { "value": "$.latest", "delta": "$.delta" } },
+				{ "Chart": { "kind": "line", "values": "$.chart", "when": "$.count" } }
+			]
+		},
+		"page": {
+			"Stack": [
+				{ "Metric": { "value": "$.latest", "label": "$.label", "delta": "$.delta" } },
+				{ "Chart": { "kind": "line", "values": "$.chart", "label": "Last 30 days", "when": "$.count" } },
+				{ "TextField": { "placeholder": "Log a number", "keyboard": "number", "action": { "run": "add" } } },
+				{
+					"Table": {
+						"each": "$.rows",
+						"empty": "No entries yet",
+						"columns": [
+							{ "label": "Date", "value": "$.date" },
+							{ "label": "Value", "value": "$.value", "align": "end" },
+							{ "label": "Note", "value": "$.note" }
+						]
+					}
+				}
+			]
+		}
+	}
+}

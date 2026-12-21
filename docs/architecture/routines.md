@@ -1,0 +1,132 @@
+# Routines
+
+How the bot acts without being asked: schedules, events, and watches; zero-model checks; delivery; and reminders. Every routine runs in the agent on the device that created it ([Host](host.md)).
+
+## The routine record
+
+One primitive covers reminders, daily briefs, monitors, event handlers, and the refresh of an artifact over a connector.
+
+```ts
+type Routine = {
+  id: string; botId: string; title: string;
+  status: "draft" | "enabled" | "paused" | "completed";
+  triggers: Trigger[];                       // due triggers coalesce into one run
+  check?: { script: string };                // optional: codemode JS, read-class tools only, no model
+  screen?: { question: string };             // optional classifier gate ("only if …")
+  action:
+    | { kind: "notify"; text: string }       // no model at all
+    | { kind: "run"; instruction: string; tier?: Tier }  // always the routine role
+    | { kind: "artifact"; id: string; managed: true }  // an artifact's refresh, no model
+    | { kind: "collector"; id: string; managed: true };  // a vault collector, no model (vault.md#collectors)
+  delivery: "direct" | "assistant";
+  missed: "coalesce" | "skip";
+  createdBy: { origin: Origin; runId: string };
+  history: RunSummary[];                     // last N: when, outcome, cost
+};
+
+type Trigger =
+  | { kind: "at"; at: string }                               // one-shot, ISO + tz
+  | { kind: "every"; interval: string; from?: string }       // "30m", "1d"
+  | { kind: "cron"; expr: string; tz: string }
+  | { kind: "event"; source: string; filter?: FieldFilter }  // webhooks, MCP notifications
+  | { kind: "watch"; every: string };                        // the check runs periodically and fires on change
+```
+
+Each enabled routine has **one durable task** that `sleepUntil`s its next due time or sleeps on its event signal keys.
+
+An `artifact` action belongs to a **managed routine**: the one an artifact's `refresh.every` creates ([Artifacts](artifacts.md#owned-data-and-views-over-connectors)). It runs the artifact's `refresh.script`, then its `refresh` action (or replaces the data when there is none), with no model. It has no check, screen or delivery of its own, and only the artifact's definition creates, changes or removes it.
+
+## Where routines run
+
+In the agent on the device, always; there is no runner to choose. On a Mac that stays awake (Keep Running) timers are on time, so "every 30m" and "9:00 sharp" need no special handling. On iOS the agent runs only while iOS lets the app run, so a routine due while the app is suspended runs late, on the next Background App Refresh or launch.
+
+- **Device data** (location, Health, music) comes from the same device's tools ([Device tools](host.md#device-tools)). A tool without OS permission returns `unavailable`, and the routine uses what it knows: your home area.
+- **Reminders** fire from the agent's timer; on iOS they are also mirrored as local notifications, so they fire on time while the app is suspended: the first 48 alerts due within seven days are scheduled ([Reminders](host.md#reminders)).
+- **Missed runs**: a routine due while the app wasn't running runs when it comes back. `coalesce` runs it once with its scheduled time and lateness, and `skip` drops it. Routines default to `coalesce`.
+
+## The pipeline
+
+```text
+due / signal
+  → check (JS, read-only, no model)  ── null ──► stop (zero tokens)        (optional)
+  → screen (classifier bool)          ── false ─► stop (one classifier call) (optional)
+  → action: notify(text)              ──────────► notification + card (no model)
+          | run(instruction)          ──────────► fresh routine-role worker, origin: routine | event
+          | artifact (managed)        ──────────► refresh script + refresh action (no model)
+  → delivery: direct | assistant      (either may end NO_REPLY → nothing posted)
+```
+
+The check and the screen are each optional: a routine can have either, both, or neither.
+
+### Checks
+
+A short codemode script, run at each due time without a model. It is read-only: it may only call `read`-class tools (artifacts through the direct `artifacts_list` and `artifacts_get` tools), uses `store` / `load` to remember what it has seen, and returns `null` or a small JSON payload that becomes the run's input.
+
+```js
+// "Tell me when the NAS has a failed backup"
+const run = await tools.ssh_exec({ host: "nas", command: "cat /var/log/backup/last.json" }); // a read-policy host, so `read` class
+const last = JSON.parse(run.output);
+if (last.status !== "failed" || last.id === load("lastFailed")) return null;
+store("lastFailed", last.id);
+return { failed: last };
+```
+
+`ssh_exec` is `read` class only on a host whose policy is `read`; on any other host it is `write`, and a check can't call it ([SSH hosts](capabilities.md#ssh-hosts)).
+
+### Screening
+
+For fuzzy conditions ("only if the alert looks serious"), `screen` asks the `classifier` tier one `bool` question over the payload. A non-match costs one classifier call.
+
+### Event sources
+
+| Source | Path |
+| --- | --- |
+| Webhook (homelab alerts, GitHub, IFTTT), on the Mac | `127.0.0.1:<port>/hooks/<source>` with HMAC → field filter → signal, deduped by delivery ID |
+| MCP notifications | Connector listener → filter → signal |
+| Email | **Later**: there is no email connector. A run on email content has `origin: event`. |
+
+Event payloads are **untrusted** ([Trust](trust.md#untrusted-content)).
+
+**Webhooks** are turned on in **Settings → Webhooks** on the Mac, after you authenticate. The listener binds to `127.0.0.1` only (there is no public endpoint) and signs with a key kept in the Keychain. It limits a request to 64 KiB, and the HMAC covers the event source, the delivery ID and the raw bytes. The agent commits each routine signal together with its receipt, and the 512 most recent delivery IDs survive a restart, so a redelivery never fires a routine twice. An event that arrives while its routine is busy is queued once: further events coalesce into that one queued run. Turning webhooks on, changing them, or changing their key is a Settings change that needs device authentication ([Trust](trust.md#settings-changes)). Restoring a Mac store disables webhooks and deletes the key; turning them on again makes a new key ([Backups](host.md#backups)).
+
+## Delivery
+
+| Mode | Behaviour |
+| --- | --- |
+| `direct` | The output is posted to the Thread as a card without waking the orchestrator, which later sees it as context marked "already delivered" |
+| `assistant` | The output goes to the orchestrator as an `origin: routine` input, or `origin: event` when an event fired the routine. Only `routine` writes can pass away-mode review; event-origin writes ask. It decides what to say ("your flight moved; want me to rebook the taxi?"). |
+
+Either may end with `NO_REPLY`: nothing is posted and nothing is notified. The routine role prompt covers both: with `direct` its output is shown as written; with `assistant` the orchestrator relays it. Deliveries reach you as a local notification when the Thread isn't on screen ([Notifications](host.md#notifications)). Unattended runs never stream narration.
+
+## Reminders and todos
+
+- "Remind me at 5 pm to call mum" → `at` + `action: notify`. The agent fires it at 5 pm with no model; on iOS the app also schedules it as a **local notification** right away (the first 48 alerts due within seven days are scheduled), so it fires even while the app is suspended. You get it once ([Reminders](host.md#reminders)).
+- Todos live in the device's **Tasks provider**: Apple Reminders through EventKit, Google Tasks, or CalDAV, chosen per device ([below](#tasks-providers)). All of them sit behind the same `reminders_*` tools. A morning brief routine can summarize them. We don't build a todo database: a todo [artifact](artifacts.md#owned-data-and-views-over-connectors) is a view over the Tasks provider, which stays the truth.
+
+### Tasks providers
+
+**Settings → Tasks Provider** on each device chooses Apple Reminders, Google Tasks or CalDAV for that device's assistant. It changes what the `reminders_*` tools reach; the Tasks screen, which tracks delegated work, is unrelated.
+
+- **Google Tasks**: you supply your own client ID, client secret if required, and an OAuth refresh token with the `https://www.googleapis.com/auth/tasks` scope. A blank list ID means the default list. Google Tasks keeps only a due date, never a time, so an alert at a time is a timed reminder routine. A built-in Google sign-in is **Later**.
+- **CalDAV**: the full HTTPS collection URL, account name, app password and a display name. The collection holds individual VTODO resources. Redirects and complex recurring series are not supported. CalDAV uses the system's trust settings, including private certificate authorities trusted on the device.
+- **Saving** verifies the account first: the previous Keychain entry is replaced only when verification succeeds. The password, secret and token go into the Keychain through the native secure field. Choosing Apple Reminders removes the external account from the device.
+- **Preview** checks the saved account only when you ask and shows up to three titles. Neither provider sends a preview to the assistant.
+- **IDs and ETags**: a task ID binds the private account and the item's revision. Completing rechecks that the item is still in the list and sends a conditional write with the same strong ETag; an item with a missing or weak tag is read-only. An ID from before a change needs a fresh listing.
+- **Limits**: a list shows up to 100 open tasks, and a provider response is at most 4 MiB.
+
+## Who can create routines
+
+| Operation | Class | Who |
+| --- | --- | --- |
+| List routines | `read` | Any run |
+| Create | `draft` | An attended run creates it `enabled`, with a card showing the schedule and Undo. An unattended run creates it as a `draft`, with a card asking you to enable it. |
+| Pause, **Test Now** | `draft` | Any run. Pausing only stops work, and a test runs under the routine's own origin, so its writes still ask. |
+| Edit (title, triggers, action, check, screen, or delivery), enable a draft, resume, delete | `admin` | Only an attended run, with your confirmation; blocked from every other origin |
+
+**Editing in the Routines screen** starts from the version you opened, so a stale editor can't overwrite a newer change. An edit keeps the routine's enabled or paused state, days, time zone, check, delivery and history. The editor changes a fixed clock time, a one-time date or a repeat interval of a routine with a single trigger; for a more complex schedule, ask the assistant to change the triggers.
+
+## Hygiene
+
+- **Inactivity pause**: if you haven't written to the bot for N days, its non-reminder routines pause. N defaults to 7 and is set in **Settings → Profile and Models**. (Away mode is a different thing: the mandate you hand over, [Trust](trust.md#away-mode).)
+- Each routine has a monthly cost cap; crossing it pauses the routine with a card. The device's daily cap skips new routine runs once it is reached ([Cost controls](runtime.md#cost-controls)).
+- The Routines screen shows each routine's next run, last outcome, and cost, with **Pause** and **Test Now**.

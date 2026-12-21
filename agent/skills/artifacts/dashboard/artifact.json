@@ -1,0 +1,133 @@
+{
+	"title": "Dashboard",
+	"icon": "grid",
+	"schema": {
+		"type": "object",
+		"properties": {
+			"metrics": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"properties": {
+						"label": {
+							"type": "string"
+						},
+						"value": {
+							"type": "string"
+						},
+						"delta": {
+							"type": "string"
+						},
+						"group": {
+							"type": "string"
+						},
+						"tone": {
+							"type": "string",
+							"enum": [
+								"neutral",
+								"accent",
+								"success",
+								"warning",
+								"danger",
+								"muted"
+							]
+						},
+						"trend": {
+							"type": "array",
+							"maxItems": 60,
+							"items": {
+								"type": "number"
+							}
+						}
+					},
+					"required": [
+						"label",
+						"value"
+					]
+				}
+			}
+		},
+		"required": [
+			"metrics"
+		]
+	},
+	"data": {
+		"metrics": []
+	},
+	"logic": "export function derive(d) {\n  const metrics = d.metrics.map((m, i) => ({\n    ...m,\n    id: m.id ?? String(i),\n    change: m.delta ?? \"\",\n    trend: Array.isArray(m.trend) ? m.trend : [],\n  }));\n  const groups = [];\n  for (const m of metrics) {\n    const name = (m.group ?? \"\").trim();\n    let group = groups.find(g => g.name === name);\n    if (!group) groups.push(group = { id: \"g\" + groups.length, name, metrics: [] });\n    group.metrics.push(m);\n  }\n  return {\n    metrics,\n    groups,\n    preview: metrics.slice(0, 4),\n    summary: metrics.slice(0, 3).map(m => m.label + \" \" + m.value).join(\" · \") || \"No readings yet\",\n  };\n}\n\nexport const actions = {\n  refresh: (d, { metrics }) => {\n    if (!Array.isArray(metrics)) throw new Error(\"Expected a list of metrics\");\n    return { ...d, metrics };\n  },\n};\n",
+	"views": {
+		"components": {
+			"Tile": {
+				"Card": {
+					"title": "$.label",
+					"children": [
+						{
+							"Metric": {
+								"value": "$.value",
+								"delta": "$.change",
+								"tone": "$.tone"
+							}
+						},
+						{
+							"Chart": {
+								"kind": "line",
+								"values": "$.trend",
+								"tone": "$.tone",
+								"when": "$.trend"
+							}
+						}
+					]
+				}
+			}
+		},
+		"card": {
+			"List": {
+				"each": "$.preview",
+				"columns": 2,
+				"empty": "No readings yet",
+				"row": {
+					"Use": "Tile"
+				}
+			}
+		},
+		"page": {
+			"Stack": [
+				{
+					"Text": {
+						"text": "No readings yet",
+						"style": "caption",
+						"unless": "$.metrics"
+					}
+				},
+				{
+					"List": {
+						"each": "$.groups",
+						"row": {
+							"Stack": {
+								"gap": "sm",
+								"children": [
+									{
+										"Text": {
+											"text": "$.name",
+											"style": "headline",
+											"when": "$.name"
+										}
+									},
+									{
+										"List": {
+											"each": "$.metrics",
+											"columns": 3,
+											"row": {
+												"Use": "Tile"
+											}
+										}
+									}
+								]
+							}
+						}
+					}
+				}
+			]
+		}
+	}
+}

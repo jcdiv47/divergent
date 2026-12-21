@@ -1,0 +1,60 @@
+// What tools, tasks and hooks reach of the app: one object the App fills in at open.
+
+import type { Context } from "@earendil-works/chord/context";
+import type { Harness } from "@earendil-works/pi-durable";
+import type { ModelSetup } from "./models.ts";
+import type { Prefs, RoleState } from "./state.ts";
+import type { Vault } from "./vault.ts";
+
+export type Card =
+	| { type: "weather"; place: string; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[]; saved?: boolean }
+	| { type: "task"; taskId: string }
+	| { type: "routine-created"; routineId: string; name: string; schedule: string; draft: boolean }
+	| { type: "reminder"; routineId: string; text: string; at: number }
+	| { type: "routine-result"; routineId: string; name: string; text: string; at: number }
+	| { type: "decision"; decisionId: string }
+	| { type: "approval"; approvalId: string }
+	| { type: "direction-suggested"; text: string }
+	| { type: "vault-conflict"; path: string; copy: string }
+	| { type: "notice"; title: string; text: string; tone?: "warning" | "danger" | "neutral" }
+	| { type: "memory"; text: string; kind: "fact" | "direction" }
+	| { type: "handoff"; handoffId: string; direction: "asked" | "reply" };
+
+export interface AppEnv {
+	readonly harness: Harness;
+	readonly models: ModelSetup;
+	readonly vault: Vault;
+	readonly context: Context;
+	prefs(): Prefs;
+	/** The conversation's role record (orchestrator when none). */
+	role(conversationId: number): Promise<RoleState>;
+	/** The Thread conversation of a bot. */
+	threadOf(botId: string): number;
+	/** Appends a card to a bot's Thread; `requestId` keeps a retry from posting twice. */
+	postCard(botId: string, card: Card, requestId: string): Promise<void>;
+	/** Writes pending vault entries and refreshes what the UI shows. */
+	afterCommit(): void;
+	/** Something the UI shows changed; send fresh views soon. */
+	changed(): void;
+	/** Asks the device to post a local notification, when no window shows the Thread. */
+	notify(botId: string, title: string, body: string, kind: "answer" | "approval" | "decision" | "reminder" | "routine"): void;
+	/** (Re)arms a routine's sleeping task after its record changed. */
+	rearmRoutine(routineId: string): Promise<void>;
+	/** Whether a bot's Thread has a run now (busy bots refuse handoffs). */
+	isBusy(botId: string): boolean;
+	/** Saves (or, without an entry, drops) an approval that waits on the user, so it survives a restart. */
+	keepApproval(id: string, entry: import("./approvals.ts").PendingApproval | undefined): void;
+	/** Aborts a task by its Durable ID (stop_task, routine changes). */
+	abortTask(taskId: number): Promise<void>;
+}
+
+let current: AppEnv | undefined;
+
+export function setEnv(env: AppEnv): void {
+	current = env;
+}
+
+export function env(): AppEnv {
+	if (current === undefined) throw new Error("The agent is not open");
+	return current;
+}

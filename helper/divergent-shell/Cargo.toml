@@ -1,0 +1,12 @@
+[package]
+name = "divergent-shell"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The local shell helper: runs in a dedicated macOS account and serves the Divergent app over a Unix socket."
+
+[workspace]
+
+[dependencies]
+serde_json = "1"
+libc = "0.2"

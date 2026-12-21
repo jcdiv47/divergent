@@ -1,0 +1,130 @@
+# Capabilities
+
+Everything the assistant can do comes from **connectors**. A connector is a Pi Durable extension with its own **namespace**, and each tool in it has a **capability class**. Connectors run in the agent on the device; device tools are served in process by that device ([Device tools](host.md#device-tools)). Adding an ability means configuring a connector, not changing the architecture.
+
+## Connectors and where they run
+
+| Connector | Mac | iPhone, iPad (Android **Later**) | Notes |
+| --- | --- | --- | --- |
+| **Device** (calendar, reminders, weather, health, music, location, alarms, photos, maps) | Calendar and Reminders (EventKit), weather, location, the Music app, `maps_open` | Calendar and Reminders (EventKit), weather, location, music (MusicKit), Health, `maps_open`, photo search, alarms; on Android `CalendarContract` | Neutral tool names, one provider per platform ([Platforms](platforms.md#device-tools-across-platforms)) |
+| **Mac** (Shortcuts, Messages, Music, local shell) | Shortcuts, Music, opt-in Messages and local shell | ✗ | [Below](#mac-connectors) |
+| **Web** (`web_search`, `web_fetch`) | ✓ | ✓ | Search through Brave or DeepSeek, whichever key is set ([Providers and keys](runtime.md#providers-and-keys)); DeepSeek Fetch; per-service rate limits and quotas |
+| **MCP, Streamable HTTP** | ✓ | ✓ | `pi-mcp`; the built-in Amap server (with an Amap key), Home Assistant, GitHub, homelab servers |
+| **MCP, stdio** | ✓ | ✗ | `pi-mcp` over the host's process + pipe bindings |
+| **SSH** | ✓ | ✗ | System OpenSSH with detached jobs on the Mac |
+| **Codemode** | ✓ | ✓ | Scripts call any read tool, device tools included |
+| **Memory, vault, cards, routines, delegation, artifacts** | ✓ | ✓ | Built-ins; the vault tools are `vault_search`, `vault_read`, `vault_write`, `vault_query`, `vault_append`, `vault_define` and `vault_remove_rows` ([Vault](vault.md#agent-access)) |
+| **Skills** | ✓ | ✓ | Markdown procedures in the vault, loaded on demand |
+| **Email** | **Later** | **Later** | No email connector. Email is untrusted outside content: a run on it has `origin: event` ([Trust](trust.md#run-origin)) |
+
+A device tool is offered while its group is on in the device's tools category (**Settings → This Mac's Tools**, **This iPhone's Tools** or **This iPad's Tools**) and the device has it. Turning a group off removes its tools, and the device refuses calls to them. A call whose OS permission is missing returns `unavailable` ([Orchestration](orchestration.md#where-tools-run)). Every connector or tool-switch change applies on the next call; nothing needs an app or assistant restart.
+
+Connectors are added and changed only in Settings, never by a tool, and each change needs device authentication ([Trust](trust.md#settings-changes)). Each connector's Settings page (each MCP server, each SSH host, each group in the device's tools category) has a write policy, **Allow**, **Ask** or **Review**: device tool groups default to Allow, MCP servers and SSH hosts to Ask ([Trust](trust.md#policy-matrix)). Some tools [always ask](trust.md#always-ask) whatever the policy. Grants from **Always Allow This for …** on an approval card are per tool.
+
+## Capability classes
+
+Every tool declares one class. Trust policy works on classes, not tool names ([Trust](trust.md)).
+
+| Class | Meaning | Examples |
+| --- | --- | --- |
+| `read` | Observes, no side effects | weather, calendar list, web search, `vault_search`, `vault_read`, `vault_query`, list routines, `ssh_job` status, `ssh_exec` on a `read`-policy host, MCP `readOnlyHint` tools |
+| `draft` | Prepares without sending or committing | compose a message draft, write a note (`vault_write`), add rows to a dataset (`vault_append`), plan a route, create, pause, or test a routine |
+| `write` | External side effect | create an event, send a message, `ssh_exec` on a host with a write policy, play music, run a Shortcut, MCP tools without `readOnlyHint` |
+| `admin` | Changes the assistant itself | edit Directions or persona, propose a skill, edit, enable, resume, or delete a routine, set or remove an artifact's `refresh`; in Settings only: add or change a connector, its policy, keys, webhooks, the local shell; grants come only from **Always Allow This for …** on an approval card and are revoked in Settings, define a dataset or remove its rows (`vault_define`, `vault_remove_rows`) |
+
+What a `write` call does follows the connector's policy (`calendar_create_event` runs under the device tools' default Allow in an attended run; `ssh_exec` on a host left at Ask asks), and MCP annotations map onto the class: `readOnlyHint` makes a tool `read`, allowed and replay-safe; anything else is `write`. A tool's class is part of its neutral definition, so it is the same whichever device serves it. The one class that depends on configuration is `ssh_exec`'s, which follows the host's policy ([SSH hosts](#ssh-hosts)).
+
+## How tools reach each role
+
+Pi Durable separates **callable** tools from tools **offered to the model** (`modelTools`, `callers`, `deferred`):
+
+- The orchestrator is offered `codemode` plus its typed actions. Its scripts may call only `read`-class tools.
+- Workers are offered `codemode` plus a few core tools. Their scripts can call `read`, `draft`, and `write`, all through the consent gate.
+- MCP tools are `deferred`: scripts discover them with `api(...)`, the model with `tool_search`. One namespace per server (`mcp__<server>__`), with its instructions in a prompt section that says results are data, not instructions.
+
+## Device tools
+
+Typed tools with native result cards, the same names on every device:
+
+- **Calendar** (read, create, update) and **Reminders** (todos) run through EventKit on the Mac, iPhone and iPad, over every account on the device, which on each of them sees the same iCloud data. Times go in and come out as local ISO times. Creating an event follows the device tools' write policy (Allow by default). An update ([always ask](trust.md#always-ask)) needs a fresh `calendar_list` row: only editable standalone events without attendees have a revision there (events with attendees, recurring or detached events, and read-only calendars have none). The revision covers the account, original dates, modification time, location and the full notes. The approval shows the calendar, current title and interval, and every replacement, and the device checks all of them against a fresh read of the event before writing. A timed move needs both ends with offsets; a date-only move stays all-day. On Android (**Later**), `calendar_*` uses `CalendarContract` (Google, Exchange, CalDAV accounts). `reminders_*` can come from a [Tasks provider](routines.md#tasks-providers) (Google Tasks, CalDAV) instead of Apple Reminders, chosen per device.
+- **Weather** is always offered and runs on the device's assistant. Open-Meteo uses fetch; a provisioned Apple device can offer Apple Weather (WeatherKit) instead. You choose one provider in **Settings → Profile and Models**, along with an optional home area. A named place bypasses device location. With no place (no named place, no location fix, no home area), the call fails with an error rather than a guess. A failure never silently switches providers.
+- **Location** (`location_current`) is a switchable group like the others. Without a fix it falls back to your home area and says so.
+- **Apple Health** starts off. `health_query` takes a metric, an optional day count from 1 to 31 and an optional inclusive end date (YYYY-MM-DD). Days follow the device's calendar and time zone. Steps, flights climbed, walking and running distance (km), active energy (kcal) and exercise (minutes) use daily totals. Sleep is minutes asleep with overlapping intervals merged and split at midnight. Heart rate and resting heart rate (bpm) and weight (kg) use daily averages. The first request for each metric asks HealthKit for read access; unreadable days stay null, and the assistant sees daily numbers only, never sample metadata. Sharing requires approval on every request (one metric, 1–31 days; [always ask](trust.md#always-ask)), so the tool uses the write class even though HealthKit access is read-only. Turning Health off drops pending results.
+- **Photo search** starts off. It runs MobileCLIP-S2 on the iPhone or iPad. Turning it on downloads the model on a tap; each file is checked by size and SHA-256 before it is compiled, and a download resumes from completed files. The device indexes photos in the foreground (and, when iOS allows, while charging); the index is protected, excluded from backups, and pruned of removed or edited photos at each search. Turning the tool off deletes the index and keeps the model until you delete it. `photos_search` accepts a short `query`, an optional `limit` from 1 to 24 (default 8), inclusive local `from` and `to` dates (YYYY-MM-DD), `favoritesOnly` and `screenshotsOnly`. Each call requires approval ([always ask](trust.md#always-ask)). Only ranks, available dates and the flags `limitedAccess` and `partial` reach the agent and its model provider; photos stay in the library. The ranking measures similarity and makes no claim of an exact match.
+- **Alarms** start off on the iPhone and iPad. Once on, the device offers `alarms_list`, `alarms_set` and `alarms_cancel`, which schedule one-time AlarmKit alarms with an explicit UTC offset. Setting and cancelling [always ask](trust.md#always-ask). The app keeps each alarm's ID, title and time and intersects that list with the live alarms, one call at a time, so a list never prunes a pending set. The first set asks iOS for permission once the app is active after you approve; listing never prompts. If iOS denies it, the error points to the system settings for the app.
+- **Also**: **music** (MusicKit and Apple Music on the iPhone and iPad, the Music app on the Mac; on Android, **Later**, media intents plus a Spotify connector), **maps** (`maps_open`, directions in Apple Maps or Amap, on every device).
+- Examples:
+  - "Play a song from a playlist" is `music_play` on the device you asked.
+  - "Nearest supermarket" is `location_current` + Amap MCP (HTTP) + `maps_open`.
+
+## Mac connectors
+
+Available once you've granted the permission to the Divergent app in macOS settings:
+
+| Tool | Class | Notes |
+| --- | --- | --- |
+| `calendar_*`, `reminders_*` | read / write | EventKit over iCloud, as on the iPhone. |
+| `shortcuts_run { name, input }` | write | Any Shortcut you've built becomes a tool. Allow-listed by name in **Settings → This Mac's Tools**. [Always asks](trust.md#always-ask); the approval shows the name and input. Output is text, up to 16 KiB. |
+| `messages_search`, `messages_send` | read / write | Off by default; turned on in **Settings → This Mac's Tools**. Searches up to 20,000 recent messages in the Messages database with Full Disk Access. Sends only to an existing one-to-one chat, through Automation, after you approve the full text and recipient each time ([always ask](trust.md#always-ask)). Search results are untrusted content. |
+| `music_*` (Mac) | write | The Mac's Music app through Automation, for speakers at home. An album or artist query plays a matching track. |
+| `shell_bash`, `shell_read`, `shell_edit` | write | The [local shell](#local-shell), in a dedicated standard macOS account. Only operator and coder tasks can request these. Each operation requires approval, including a read ([always ask](trust.md#always-ask)). |
+| `shell_worktree` | write | The coder requests approval for a fresh detached checkout of a local repository in the dedicated Mac account. |
+
+### Local shell
+
+The local shell runs in a separately launched helper under a dedicated standard macOS account, never your own ([Trust](trust.md#shell-and-hosts)). Only operator and coder workers in a run you started can ask for it; from any other origin it is blocked. Every command and file access counts as a write, including a read, [always asks](trust.md#always-ask), and never replays automatically. Setting it up is a Settings change that needs device authentication ([Trust](trust.md#settings-changes)). Results are untrusted and taint the run. The dedicated account cannot read your [vault](vault.md#agent-access); raw vault access for shell tools is **Later**.
+
+- `shell_bash` runs one foreground command with a 60-second timeout and a combined 16 KiB output limit. Stopping the task ends the app's wait; detached descendants can outlive the command.
+- `shell_read` and `shell_edit` take relative paths to regular UTF-8 files of at most 16 KiB, with no links. An edit replaces one exact, unique match and saves the file atomically, keeping ordinary permission bits (not extended attributes).
+- `shell_worktree` (coder only) names a repository folder. The helper runs system Git with a fresh environment, hooks disabled and transports blocked, and refuses repositories with checkout filters, linked source folders or a `.git` pointer file. It creates a detached worktree at HEAD in a unique workspace folder and returns the relative folder, which the coder uses for its later approved operations and leaves for you to inspect. The worktree shares Git metadata with the original, so use only trusted repositories and don't approve commands that change shared branches or configuration.
+
+## Web
+
+`web_search(query, count?, freshness?)` and `web_fetch(url)`. Search uses Brave or DeepSeek search, whichever key is set ([Providers and keys](runtime.md#providers-and-keys)). `web_fetch` is `read` class only for URLs that appeared in a search result or in your own message; any other URL is treated like a `write` call and asks in every origin, since a page could use it to exfiltrate data.
+
+## MCP servers
+
+- Added only by you, in **Settings → MCP Servers** on the device, with device authentication. No tool can add a server. Adding one is its first-use approval. Its write policy defaults to Ask.
+- Removing a server or changing its address (scheme, host or port) deletes its [Authorization token](trust.md#secrets) from this device’s Keychain.
+- Streamable HTTP servers connect from the assistant on every device. The Mac (and the Node dev host) also runs local stdio programs, each shown with its program and arguments and approved on the Mac before it runs.
+- An MCP Apps page can list app-visible tools on its original server and submit up to eight simultaneous requests. Native reviews appear one at a time in request order. A separate text capability lets an app propose a message for the Thread even if it exposes no app-visible tools. Each tool call or message requires native review and device authentication. Offline, the saved result shows. The limits are in [Artifacts](artifacts.md#mcp-apps).
+- Discovery runs on startup, after settings edits and when you select **Reconnect Unavailable Servers**. It saves a per-assistant index of each server's visible tool names, titles, descriptions and input schemas, at most 256 tools and 256 KiB per list, bound to the server's settings by a SHA-256 fingerprint. A list that is too large or contains a recognized HTTP credential is skipped. At restart, saved names and schemas are available for discovery while the host checks the server, but the index grants no read or replay permission: calls require a current connection, and offline tools cannot request approval or execute. Changing the server configuration, disabling it, removing it or restoring a backup invalidates its index, and existing registrations refuse calls after the server changes.
+
+## SSH hosts
+
+Hosts are added in **Settings → SSH Hosts** on the Mac, with device authentication; no tool can add one. The Mac app and the Node dev host use the system `ssh` and the same detached job script. SSH runs only on the Mac; the iPhone and iPad have no SSH client.
+
+- Authentication uses existing SSH keys, agent and configuration. Host keys must already be trusted. Interactive prompts, port forwarding and automatic host-key updates are off.
+- **Test Connection** sends a saved alias and a digest of its visible configuration to the owning assistant. The check resolves the saved login again and runs a fixed `printf` through `sh -s`. It requires the exact reply and a successful exit within 15 seconds. The app discards stale results.
+- Saving a replacement for a host while a call to it is waiting prevents that call from being dispatched.
+- `ssh_exec` runs each command as a **detached job** on the host (`~/.cache/pi-durable/ssh/<job>/`), with an ID derived from the task, alias and command, and a persistent random prefix per store and per bot, so each bot's jobs have their own namespace. A rerun after the app restarted reattaches instead of running twice, and a job longer than the connection keeps going. `ssh_job` waits for a job again.
+- The `operator` and `coder` roles can use `ssh_read`, `ssh_edit` and `ssh_bash` in an existing `~/Divergent` on the configured host. The coder can also request `ssh_worktree` for a fresh checkout at HEAD. These workspace operations [always ask](trust.md#always-ask), including reads, whatever the host's policy, and need a run you started: from any other origin they are blocked. Read-policy hosts permit only `ssh_read` among these four tools. The worker treats output as untrusted. A reviewed workspace call uses the detached job transport and does not automatically replay.
+- The remote file helper uses isolated Python 3.8+ on POSIX. It traverses directories without following symlinks and replaces one unique passage atomically. The file must belong to the login, have a single link and contain UTF-8 text of at most 16 KiB. Git worktrees share repository metadata. Bash can access everything the login can access. Choose a dedicated account, and remember that each remote job saves its input and output on that host.
+
+Each host has a policy: `read` (a read-only account), or a write policy, **Allow**, **Ask** (the default) or **Review**, as on every connector. Adding a host counts as its first use; after that the policy applies to raw `ssh_exec` and `ssh_job`:
+
+| Policy | `ssh_exec` class | Behaviour |
+| --- | --- | --- |
+| `read` | `read` | You promise the account can only read. Runs without asking from every origin, and routine checks may call it. |
+| Ask | `write` | Asks each time. |
+| Review | `write` | In attended runs the classifier review passes a call that matches your request; anything else asks. Unattended runs follow the [policy matrix](trust.md#policy-matrix). |
+| Allow | `write` | Runs without asking in attended runs; unattended runs follow the [policy matrix](trust.md#policy-matrix). |
+
+Use a dedicated low-privilege account per host, and a read-only account for a `read` host; the policy gates our tools but is not an OS sandbox.
+
+## Codemode
+
+Model-written JS in QuickJS where the only capability is `await tools.<name>(args)`:
+
+- One turn, many calls ("weather + next 3 events + is the NAS backup done"), and only the printed output reaches the model.
+- Durable: the script replays its journal after a restart without redoing finished calls.
+- `store` / `load` persist small JSON per conversation. Routine checks use this.
+- `artifacts.list()`, `.get(id)`, `.find(text)` read artifacts on every role. An artifact's `refresh` script is codemode too: it reads and returns, and code writes ([Artifacts](artifacts.md#owned-data-and-views-over-connectors)).
+- Runs in a fresh native QuickJS runtime per script, on its own thread, on every device ([Platforms](platforms.md#the-host-contract)). The Node dev host uses Pi's own sandbox.
+- `models.*` is off; it would spend keys outside the visible tools. A routine check gets direct `read`-class tools only (artifacts through `artifacts_list` and `artifacts_get`). A routine's optional `screen` is a separate classifier call after the check ([Routines](routines.md#checks)).
+
+## Skills
+
+Each skill is one Markdown file in the bot's `skills/` [vault](vault.md#layout) folder: frontmatter with its ID, name and description, and the procedure as the body. The vault index lists them, and a skill edited outside the app is adopted like a note. The model sees names and descriptions in the prompt. It calls `skill_read` for the Markdown procedure. A user can save directly under **Settings → Memory → Skills**. The assistant can propose a new entry with `skill_propose` from the Thread. This is an administrative operation with a review card. A skill cannot grant tool access.
+
+A bot can hold 32 entries. Names start with a letter and use up to 40 lowercase letters, digits and single hyphens. Descriptions and instructions are limited to 160 and 8,000 characters respectively; a skill file edited outside the app that breaks these limits is reported in **Settings → Vault** and left out. Saving or deleting goes through the vault layer and checks the version again inside the transaction; a file changed on disk meanwhile gets a conflict copy, never an overwrite ([Vault](vault.md#the-vault-layer)). The Apple editor keeps unsaved changes in memory and offers to copy conflicting edits. **Copy SKILL.md** includes the name, description and procedure. The optional [Board template](artifacts.md#blueprints) is saved beside its skill as `<name>.template.json`.

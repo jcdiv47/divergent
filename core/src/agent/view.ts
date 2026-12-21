@@ -1,0 +1,202 @@
+// The Thread view model the UI renders (app.md "Surfaces", orchestration.md "Narration and answers"): one answer per
+// run, placed by where the model wrote it. Text before the first tool call is the preamble; thinking and text between
+// tool calls fold into the steps; text after the last tool call is the answer. Cards are their own rows.
+
+import type { LiveState } from "@earendil-works/pi-durable";
+import { stepLabel } from "./tools.ts";
+
+type Block = { type: string; text?: string; thinking?: string; id?: string; name?: string; arguments?: Record<string, unknown> };
+type Entry = { id: number; kind: string; data?: unknown; model?: { role: string; content?: string | Block[]; toolCallId?: string; toolName?: string; isError?: boolean; stopReason?: string; errorMessage?: string }[] };
+
+export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: string; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
+
+export type Item =
+	| { kind: "user"; id: string; text: string; source: string }
+	/** A request another of the user's bots handed to this one: read-only, collapsed. */
+	| { kind: "handoff"; id: string; from: string; fromName: string; text: string; roomId?: string }
+	| { kind: "answer"; id: string; preamble?: string; steps: Step[]; text: string; failed?: { reason: string; detail?: string } }
+	| { kind: "card"; id: string; card: unknown };
+
+export type Live = {
+	startedAt: number;
+	label: string;
+	steps: Step[];
+	thinking?: string;
+	text?: string;
+	preamble?: string;
+	waiting?: string;
+};
+
+export type ThreadView = { items: Item[]; live?: Live; busy: boolean; failure?: { reason: string; detail?: string }; hasEarlier: boolean };
+
+function textOf(content: string | Block[] | undefined): string {
+	if (typeof content === "string") return content;
+	return (content ?? [])
+		.filter((b) => b.type === "text")
+		.map((b) => b.text ?? "")
+		.join("");
+}
+
+function resultText(content: string | Block[] | undefined): string {
+	const t = textOf(content).replace(/<untrusted[^>]*>|<\/untrusted[^>]*>/g, "").trim();
+	return t.length > 600 ? `${t.slice(0, 600)}…` : t;
+}
+
+const FAILURES: Record<string, string> = {
+	model_error: "The model couldn't answer",
+	no_model: "No model is set up for this",
+	aborted: "Stopped",
+	interrupted: "The answer was interrupted",
+	restart_limit: "The run kept failing and was stopped",
+	turn_limit: "This reached its step limit",
+	faulted: "Something went wrong in the assistant",
+	orphaned: "The run was lost",
+	nothing_to_answer: "There was nothing to continue",
+	reset: "The conversation was reset",
+};
+
+export function failureText(reason: string): string {
+	return FAILURES[reason] ?? "The run ended without an answer";
+}
+
+type Group = { id: string; preamble?: string; steps: Step[]; text: string; sawTool: boolean; firstEntry: number; hidden: boolean };
+
+/** Merges identical steps in a row that have nothing of their own to say ("Searching notes ×3"). */
+function mergeSteps(steps: Step[]): Step[] {
+	const out: Step[] = [];
+	for (const step of steps) {
+		const last = out[out.length - 1];
+		if (last && last.kind === "tool" && step.kind === "tool" && last.label === step.label && last.status === step.status && !last.detail && !step.detail) {
+			last.count = (last.count ?? 1) + 1;
+		} else out.push({ ...step });
+	}
+	return out;
+}
+
+export function buildThread(
+	entries: readonly Entry[],
+	live: LiveState | undefined,
+	hasEarlier: boolean,
+	runStartedAt: number | undefined,
+	botName: (botId: string) => string = () => "another bot",
+): ThreadView {
+	const items: Item[] = [];
+	let group: Group | undefined;
+	const stepsByCall = new Map<string, Step>();
+	const flush = () => {
+		if (group === undefined) return;
+		const text = group.text.trim();
+		if (!group.hidden && (text !== "" || group.steps.length > 0 || group.preamble)) {
+			if (text === "NO_REPLY" && !group.preamble) {
+				// A silent reply posts nothing.
+			} else {
+				items.push({ kind: "answer", id: group.id, preamble: group.preamble, steps: mergeSteps(group.steps), text: text === "NO_REPLY" ? "" : text });
+			}
+		}
+		group = undefined;
+	};
+	const start = (entry: Entry, hidden = false) => {
+		flush();
+		group = { id: `a${entry.id}`, steps: [], text: "", sawTool: false, firstEntry: entry.id, hidden };
+	};
+
+	for (const entry of entries) {
+		const message = entry.model?.[0];
+		if (entry.kind === "app.input" || entry.kind === "pi.user") {
+			const data = (entry.data ?? {}) as { origin?: string; source?: string; text?: string; from?: string; roomId?: string; roomName?: string };
+			const origin = data.origin ?? "user";
+			start(entry);
+			if (origin === "user") {
+				const text = data.text ?? textOf(message?.content);
+				items.push({ kind: "user", id: `u${entry.id}`, text, source: data.source ?? "typed" });
+			} else if (origin === "bot" && data.roomId !== undefined) {
+				items.push({ kind: "handoff", id: `h${entry.id}`, from: "room", fromName: data.roomName ?? "a room", text: data.text ?? "", roomId: data.roomId });
+			} else if (origin === "bot" && data.from !== undefined) {
+				items.push({ kind: "handoff", id: `h${entry.id}`, from: data.from, fromName: botName(data.from), text: data.text ?? "" });
+			}
+			continue;
+		}
+		if (entry.kind === "app.card") {
+			items.push({ kind: "card", id: `c${entry.id}`, card: entry.data });
+			continue;
+		}
+		if (entry.kind === "pi.assistant" && message) {
+			if (group === undefined) start(entry);
+			const g = group!;
+			const blocks = typeof message.content === "string" ? [{ type: "text", text: message.content }] : (message.content ?? []);
+			const calls = blocks.filter((b) => b.type === "toolCall");
+			for (const block of blocks) {
+				if (block.type === "thinking" && (block.thinking ?? "").trim()) {
+					g.steps.push({ id: `${entry.id}:think:${g.steps.length}`, kind: "thinking", label: "Thought process", icon: "sparkles", status: "done", detail: block.thinking!.trim() });
+				} else if (block.type === "text" && (block.text ?? "").trim()) {
+					if (calls.length > 0) {
+						if (!g.sawTool && g.preamble === undefined) g.preamble = block.text!.trim();
+						else g.steps.push({ id: `${entry.id}:note:${g.steps.length}`, kind: "note", label: block.text!.trim(), icon: "message-square", status: "done" });
+					} else {
+						g.text = block.text!;
+					}
+				} else if (block.type === "toolCall") {
+					g.sawTool = true;
+					const { label, icon } = stepLabel(block.name ?? "", block.arguments ?? {});
+					const step: Step = { id: block.id ?? `${entry.id}:${g.steps.length}`, kind: "tool", label, icon, status: "running" };
+					g.steps.push(step);
+					if (block.id) stepsByCall.set(block.id, step);
+				}
+			}
+			if (message.stopReason === "error" && message.errorMessage && calls.length === 0 && !g.text) {
+				g.text = "";
+			}
+			continue;
+		}
+		if (entry.kind === "pi.tool-result" && message) {
+			const step = message.toolCallId ? stepsByCall.get(message.toolCallId) : undefined;
+			if (step) {
+				const detail = resultText(message.content);
+				const declined = message.isError && /declined|not approved|No answer in time|Only the user can confirm/.test(detail);
+				step.status = declined ? "declined" : message.isError ? "error" : "done";
+				if (message.isError) step.detail = detail;
+			}
+		}
+	}
+
+	// The live run: its group shows as progress instead of an answer row.
+	let liveView: Live | undefined;
+	if (live?.run !== undefined && group !== undefined) {
+		const g = group as Group;
+		const running = new Set((live.tools ?? []).filter((slot) => slot.status !== "done").map((slot) => slot.callId));
+		for (const step of g.steps) if (step.kind === "tool" && running.has(step.id)) step.status = "running";
+		for (const step of g.steps) if (step.kind === "tool" && step.status === "running" && !running.has(step.id)) step.status = "done";
+		const message = live.generation?.message as { content?: Block[] } | undefined;
+		const blocks = message?.content ?? [];
+		const thinking = blocks.filter((b) => b.type === "thinking").map((b) => b.thinking ?? "").join("");
+		const streamText = blocks.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+		const streamingCalls = blocks.some((b) => b.type === "toolCall");
+		const runningStep = [...g.steps].reverse().find((s) => s.status === "running");
+		let preamble = g.preamble;
+		let text: string | undefined;
+		if (streamText.trim()) {
+			if (!g.sawTool && !streamingCalls && preamble === undefined) text = streamText;
+			else if (!g.sawTool && streamingCalls) preamble = streamText;
+			else if (!streamingCalls) text = streamText;
+		}
+		const retry = live.generation?.retry;
+		liveView = {
+			startedAt: runStartedAt ?? Date.now(),
+			label: retry ? "Waiting for model" : runningStep ? runningStep.label : thinking && !text ? "Thinking" : text ? "Answering" : "Working",
+			steps: mergeSteps(g.steps),
+			thinking: thinking ? thinking.slice(-280) : undefined,
+			text: text === "NO_REPLY" ? undefined : text,
+			preamble,
+			waiting: retry ? retry.error : undefined,
+		};
+		group = undefined;
+	} else {
+		flush();
+	}
+
+	let failure: ThreadView["failure"];
+	if (live?.run === undefined && live?.runFailure !== undefined && live.runFailure.reason !== "aborted") {
+		failure = { reason: live.runFailure.reason, detail: live.runFailure.detail };
+	}
+	return { items, live: liveView, busy: live?.run !== undefined, failure, hasEarlier };
+}

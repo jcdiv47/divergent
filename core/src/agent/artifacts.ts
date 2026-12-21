@@ -1,0 +1,236 @@
+// Artifacts: schema + data + pure JS logic + declarative views (docs/architecture/artifacts.md). Logic runs only in
+// divergent-host, in a fresh native QuickJS runtime per call with an injected `std`; renderers bind a plain JSON view
+// model and evaluate nothing.
+
+import { native } from "../host/native.ts";
+import { BLUEPRINTS } from "./prompts.ts";
+import { firstError } from "./schema.ts";
+import type { ArtifactRecord } from "./state.ts";
+
+/** The injected library, as source: evaluated in the logic sandbox before the artifact's own logic. */
+const STD_SOURCE = String.raw`
+const __pad = (n) => String(n).padStart(2, "0");
+const __parse = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number); return Date.UTC(y, m - 1, d); };
+const __iso = (ms) => { const d = new Date(ms); return d.getUTCFullYear() + "-" + __pad(d.getUTCMonth() + 1) + "-" + __pad(d.getUTCDate()); };
+const __months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const __days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+let __seq = 0;
+const std = Object.freeze({
+  id: () => Math.random().toString(36).slice(2, 8) + (++__seq).toString(36),
+  remove: (list, id) => list.filter((x) => x.id !== id),
+  toggle: (list, match, item) => (list.some(match) ? list.filter((x) => !match(x)) : [...list, item]),
+  upsert: (list, item, key = "id") => (list.some((x) => x[key] === item[key]) ? list.map((x) => (x[key] === item[key] ? { ...x, ...item } : x)) : [...list, item]),
+  groupBy: (list, key) => list.reduce((acc, x) => { const k = typeof key === "function" ? key(x) : x[key]; (acc[k] ??= []).push(x); return acc; }, {}),
+  sum: (list, key) => list.reduce((acc, x) => acc + (key === undefined ? Number(x) || 0 : Number(x[key]) || 0), 0),
+  streak: (days, today) => {
+    const set = new Set(days);
+    let day = set.has(today) ? today : __iso(__parse(today) - 86400000);
+    let n = 0;
+    while (set.has(day)) { n++; day = __iso(__parse(day) - 86400000); }
+    return n;
+  },
+  dates: Object.freeze({
+    today: () => __ctx.today,
+    addDays: (iso, n) => __iso(__parse(iso) + n * 86400000),
+    lastDays: (n, today) => Array.from({ length: n }, (_, i) => __iso(__parse(today ?? __ctx.today) - (n - 1 - i) * 86400000)),
+    week: (today) => { const t = __parse(today ?? __ctx.today); const dow = (new Date(t).getUTCDay() + 6) % 7; return Array.from({ length: 7 }, (_, i) => __iso(t - (dow - i) * 86400000)); },
+  }),
+  fmt: Object.freeze({
+    number: (n, digits = 2) => { if (typeof n !== "number" || !Number.isFinite(n)) return String(n ?? ""); const f = Math.round(n * 10 ** digits) / 10 ** digits; const [i, d] = String(Math.abs(f)).split("."); return (f < 0 ? "-" : "") + i.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (d ? "." + d : ""); },
+    delta: (n) => (n > 0 ? "+" : n < 0 ? "−" : "±") + std.fmt.number(Math.abs(n)),
+    date: (iso, style) => { if (!iso) return ""; const t = __parse(iso); const d = new Date(t); const base = __months[d.getUTCMonth()] + " " + d.getUTCDate(); const year = d.getUTCFullYear() !== Number(__ctx.today.slice(0, 4)) ? ", " + d.getUTCFullYear() : ""; return style === "short" ? base + year : __days[d.getUTCDay()] + ", " + base + year; },
+    time: (hhmm) => { const [h, m] = String(hhmm).split(":").map(Number); if (!Number.isFinite(h)) return String(hhmm); return (h % 12 || 12) + ":" + __pad(m || 0) + " " + (h < 12 ? "AM" : "PM"); },
+    relative: (iso, today) => { const days = Math.round((__parse(iso) - __parse(today ?? __ctx.today)) / 86400000); if (days === 0) return "today"; if (days === 1) return "tomorrow"; if (days === -1) return "yesterday"; return days > 0 ? "in " + days + " days" : -days + " days ago"; },
+    money: (n, currency = "") => currency + std.fmt.number(n, 2),
+  }),
+});
+`;
+
+/** Turns `export function`/`export const` into plain declarations so a module body runs as a script. */
+function moduleBody(logic: string): string {
+	return logic.replace(/\bexport\s+(function|const|let|async\s+function)\s/g, "$1 ");
+}
+
+type Ctx = { now: number; today: string; tz: string; locale: string };
+
+export function logicContext(now = Date.now()): Ctx {
+	const tz = native.localTimeZone();
+	const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+	return { now, today, tz, locale: "en-US" };
+}
+
+function runLogic(logic: string, call: { kind: "derive" | "action" | "migrate"; name?: string; data: unknown; args?: unknown }, ctx: Ctx): unknown {
+	const seed = ctx.now % 2147483647;
+	const program = `
+const __ctx = ${JSON.stringify(ctx)};
+(() => { let s = ${seed} || 1; Math.random = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; const N = __ctx.now; Date.now = () => N; })();
+${STD_SOURCE}
+${moduleBody(logic)}
+;(() => {
+  const call = ${JSON.stringify(call)};
+  let value;
+  if (call.kind === "derive") value = typeof derive === "function" ? derive(call.data, __ctx) : call.data;
+  else if (call.kind === "migrate") value = typeof migrate === "function" ? migrate(call.data, call.args) : call.data;
+  else {
+    const table = typeof actions === "object" && actions !== null ? actions : {};
+    const action = table[call.name];
+    if (typeof action !== "function") throw new Error("No action " + call.name);
+    value = action(call.data, call.args ?? {}, __ctx);
+  }
+  return JSON.stringify(value === undefined ? null : value);
+})()`;
+	return JSON.parse(native.logicRun(program));
+}
+
+export type ViewModel = { summary: string; [key: string]: unknown };
+
+/** The view model: `derive(data)`, or the data itself for an artifact without logic. */
+export function derive(artifact: Pick<ArtifactRecord, "logic" | "data">, ctx = logicContext()): ViewModel {
+	if (artifact.logic === undefined || artifact.logic.trim() === "") {
+		const data = artifact.data as Record<string, unknown>;
+		return { summary: typeof data?.summary === "string" ? data.summary : "", ...(data ?? {}) };
+	}
+	const value = runLogic(artifact.logic, { kind: "derive", data: artifact.data }, ctx) as ViewModel;
+	return { ...value, summary: typeof value?.summary === "string" ? value.summary : "" };
+}
+
+export function act(artifact: ArtifactRecord, action: string, args: unknown, ctx = logicContext()): unknown {
+	if (artifact.logic === undefined) throw new Error("This artifact has no actions");
+	const next = runLogic(artifact.logic, { kind: "action", name: action, data: artifact.data, args }, ctx);
+	const error = firstError(artifact.schema, next);
+	if (error !== undefined) throw new Error(`The result doesn't fit the artifact's schema: ${error}`);
+	return next;
+}
+
+const NODES = new Set([
+	"Stack", "Row", "Grid", "Section", "Divider", "Card", "Columns", "Tabs", "Disclosure",
+	"Text", "Markdown", "Image", "Icon", "Badge", "Avatar", "KeyValue",
+	"List", "Table", "Metric", "Progress", "Chart", "Timeline", "Map", "Lanes",
+	"Check", "Toggle", "Button", "Stepper", "TextField", "Picker", "Slider", "Menu", "Form",
+	"Search", "Choice", "Use",
+]);
+
+/** Expands every `Use` so renderers see plain trees (artifacts.md "Components"). */
+export function expand(node: unknown, components: Record<string, unknown> = {}, depth = 0): unknown {
+	if (depth > 6) throw new Error("Components nest more than six deep");
+	if (Array.isArray(node)) return node.map((child) => expand(child, components, depth));
+	if (node === null || typeof node !== "object") return node;
+	const entries = Object.entries(node as Record<string, unknown>);
+	if (entries.length >= 1 && entries[0]![0] === "Use") {
+		const use = entries[0]![1];
+		const name = typeof use === "string" ? use : (use as { name?: string })?.name;
+		const component = name === undefined ? undefined : components[name];
+		if (component === undefined) throw new Error(`Unknown component ${name}`);
+		const expanded = expand(component, components, depth + 1) as Record<string, unknown>;
+		const extra = Object.fromEntries(entries.slice(1));
+		const [kind, props] = Object.entries(expanded)[0] ?? [];
+		if (kind !== undefined && (extra.when !== undefined || extra.unless !== undefined)) {
+			return { [kind]: { ...(typeof props === "object" && props !== null && !Array.isArray(props) ? props : { children: props }), ...extra } };
+		}
+		return expanded;
+	}
+	return Object.fromEntries(entries.map(([key, value]) => [key, expand(value, components, depth)]));
+}
+
+/** The first problem in a view tree, by path. */
+export function viewError(node: unknown, path: string): string | undefined {
+	if (Array.isArray(node)) {
+		for (let index = 0; index < node.length; index++) {
+			const error = viewError(node[index], `${path}[${index}]`);
+			if (error !== undefined) return error;
+		}
+		return undefined;
+	}
+	if (node === null || typeof node !== "object") return undefined;
+	const keys = Object.keys(node as object);
+	const kind = keys.find((key) => /^[A-Z]/.test(key));
+	if (kind !== undefined && !NODES.has(kind)) return `${path}: unknown view node ${kind}`;
+	for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+		if (typeof value === "object") {
+			const error = viewError(value, `${path}.${key}`);
+			if (error !== undefined) return error;
+		}
+	}
+	return undefined;
+}
+
+export type ArtifactDefinition = Pick<ArtifactRecord, "title" | "icon" | "schema" | "data" | "logic" | "views"> & { blueprint?: string };
+
+/** Builds a definition from a blueprint plus the caller's overrides, validated with a dry run of `derive`. */
+export function prepare(input: {
+	title?: string;
+	blueprint?: string;
+	schema?: unknown;
+	data?: unknown;
+	logic?: string;
+	views?: ArtifactRecord["views"];
+	icon?: string;
+}): ArtifactDefinition {
+	const base = input.blueprint === undefined ? undefined : BLUEPRINTS.find((b) => b.name === input.blueprint);
+	if (input.blueprint !== undefined && base === undefined) {
+		throw new Error(`Unknown blueprint ${input.blueprint}; use one of ${BLUEPRINTS.map((b) => b.name).join(", ")}`);
+	}
+	const definition: ArtifactDefinition = {
+		title: input.title ?? base?.definition.title ?? "Untitled",
+		icon: input.icon ?? base?.definition.icon,
+		schema: input.schema ?? base?.definition.schema ?? { type: "object" },
+		data: input.data ?? structuredClone(base?.definition.data ?? {}),
+		logic: input.logic ?? base?.definition.logic,
+		views: input.views ?? (base?.definition.views as ArtifactRecord["views"]),
+		blueprint: base?.name,
+	};
+	validate(definition);
+	return definition;
+}
+
+export function validate(definition: ArtifactDefinition): void {
+	if (definition.views === undefined || definition.views.card === undefined) throw new Error("views.card is required");
+	const dataError = firstError(definition.schema, definition.data, "data");
+	if (dataError !== undefined) throw new Error(dataError);
+	for (const name of ["card", "page", "widget"] as const) {
+		const view = definition.views[name];
+		if (view === undefined) continue;
+		const error = viewError(expand(view, definition.views.components), `views.${name}`);
+		if (error !== undefined) throw new Error(error);
+	}
+	if (JSON.stringify(definition.data).length > 1024 * 1024) throw new Error("data is over 1 MiB");
+	if ((definition.logic?.length ?? 0) > 64 * 1024) throw new Error("logic is over 64 KiB");
+	try {
+		derive(definition);
+	} catch (error) {
+		throw new Error(`derive failed on the data: ${error instanceof Error ? error.message : String(error)}`);
+	}
+}
+
+/** What the UI renders for one artifact: views with components expanded, and the view model. */
+export function artifactView(artifact: ArtifactRecord, ctx = logicContext()) {
+	let model: ViewModel;
+	let error: string | undefined;
+	try {
+		model = derive(artifact, ctx);
+	} catch (e) {
+		model = { summary: "" };
+		error = e instanceof Error ? e.message : String(e);
+	}
+	const components = artifact.views.components;
+	return {
+		id: artifact.id,
+		botId: artifact.botId,
+		title: artifact.title,
+		icon: artifact.icon ?? "file",
+		status: artifact.status,
+		pin: artifact.pin,
+		rev: artifact.rev,
+		tainted: artifact.tainted === true,
+		updatedAt: artifact.updatedAt,
+		blueprint: artifact.blueprint,
+		summary: model.summary,
+		model,
+		error,
+		views: {
+			card: expand(artifact.views.card, components),
+			page: artifact.views.page === undefined ? undefined : expand(artifact.views.page, components),
+		},
+		history: artifact.history.slice(-30).map((h) => ({ rev: h.rev, at: h.at, by: h.by, what: h.what })),
+	};
+}

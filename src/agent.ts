@@ -1,0 +1,457 @@
+// The UI's client of the agent in this app (docs/architecture/host.md "Client protocol"). Signals here are the only
+// copy of agent state the UI keeps; it changes them only from the agent's messages. Writes go through `send`/`request`.
+
+import { batch, computed, Notifications, platform, signal, untracked } from "nsh";
+import { Agent } from "divergent-native";
+
+export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: string; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
+export type Item =
+	| { kind: "user"; id: string; text: string; source: string }
+	| { kind: "handoff"; id: string; from: string; fromName: string; text: string; roomId?: string }
+	| { kind: "answer"; id: string; preamble?: string; steps: Step[]; text: string }
+	| { kind: "card"; id: string; card: Card };
+
+export type Card =
+	| { type: "weather"; place: string; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[]; saved?: boolean }
+	| { type: "task"; taskId: string }
+	| { type: "routine-created"; routineId: string; name: string; schedule: string; draft: boolean }
+	| { type: "reminder"; routineId: string; text: string; at: number }
+	| { type: "routine-result"; routineId: string; name: string; text: string; at: number }
+	| { type: "decision"; decisionId: string }
+	| { type: "approval"; approvalId: string }
+	| { type: "direction-suggested"; text: string }
+	| { type: "vault-conflict"; path: string; copy: string }
+	| { type: "notice"; title: string; text: string; tone?: "warning" | "danger" | "neutral" }
+	| { type: "memory"; text: string; kind: "fact" | "direction" }
+	| { type: "handoff"; handoffId: string; direction: "asked" | "reply" };
+
+export type Live = { startedAt: number; label: string; steps: Step[]; thinking?: string; text?: string; preamble?: string; waiting?: string };
+export type LiveState = { live: Live | null; busy: boolean; failure: { reason: string; detail?: string; text: string } | null };
+
+export type Task = {
+	id: string;
+	botId: string;
+	role: string;
+	title: string;
+	brief: string;
+	status: "queued" | "running" | "needs_decision" | "blocked" | "done" | "failed" | "stopped";
+	tier: string;
+	reports: { status: string; summary: string; result?: unknown; artifacts?: string[]; at: number }[];
+	createdAt: number;
+	updatedAt: number;
+};
+export type Routine = {
+	id: string;
+	botId: string;
+	name: string;
+	schedule: string;
+	status: "enabled" | "paused" | "draft" | "done";
+	action: { kind: "notify"; text: string } | { kind: "run"; instruction: string };
+	delivery: string;
+	nextAt?: number;
+	lastAt?: number;
+	lastOutcome?: string;
+	runs: number;
+	trigger: { kind: string; at?: string; every?: string; time?: string; days?: number[] };
+};
+export type ViewNode = unknown;
+export type Artifact = {
+	id: string;
+	botId: string;
+	title: string;
+	icon: string;
+	status: "active" | "archived";
+	pin?: { order: number; size: "small" | "medium" | "large" };
+	rev: number;
+	tainted: boolean;
+	updatedAt: number;
+	blueprint?: string;
+	summary: string;
+	model: Record<string, unknown>;
+	error?: string;
+	views: { card: ViewNode; page?: ViewNode };
+	history: { rev: number; at: number; by: string; what: string }[];
+};
+export type Approval = { id: string; botId: string; tool: string; title: string; detail: string; admin: boolean; canAlways: boolean; origin: string; until: number; createdAt: number };
+export type Decision = { id: string; botId: string; question: string; options: { id: string; label: string }[]; default: string; until: number };
+export type ModelRef = { provider: string; modelId: string; name: string; saved: boolean };
+export type AppState = {
+	status: "starting" | "running" | "needs-key" | "failed";
+	bots: Bot[];
+	accessGroups: { id: string; title: string; detail: string }[];
+	mcp: McpServer[];
+	/** The Mac's SSH hosts; null on iPhone and iPad. */
+	ssh: SshHost[] | null;
+	/** The Mac's local shell; null on iPhone and iPad. */
+	shell: { enabled: boolean; user: string | null } | null;
+	handoffs: Record<string, Handoff>;
+	rooms: Room[];
+	keyed: string[];
+	tiers: Record<"fast" | "smart" | "cheap" | "classifier", ModelRef | null>;
+	models: { provider: string; id: string; name: string; reasoning: boolean; images: boolean; cost: number }[];
+	primaryProvider: string | null;
+	homeArea: { name: string; latitude: number; longitude: number } | null;
+	inactivityDays: number;
+	grants: { botId: string; tool: string; createdAt: number }[];
+	tasks: Task[];
+	routines: Routine[];
+	artifacts: Artifact[];
+	approvals: Approval[];
+	answeredApprovals: Record<string, { title: string; detail: string; allowed: boolean }>;
+	decisions: Decision[];
+	answeredDecisions: Record<string, { question: string; options: { id: string; label: string }[]; chosen?: string }>;
+	reminders: { id: string; at: number; title: string; body: string }[];
+	vault: { location: string };
+	blueprints: { name: string; description: string; title: string; icon?: string }[];
+};
+export type McpStatus = "connecting" | "online" | "offline" | "refused" | "off" | "needs-key" | "skipped" | "not-here";
+/** One MCP server as Settings shows it. Its token never appears, only whether one is saved. */
+export type McpServer = {
+	id: string;
+	name: string;
+	kind: "http" | "stdio";
+	url: string | null;
+	command: string | null;
+	args: string[];
+	env: Record<string, string>;
+	description: string;
+	policy: "allow" | "ask" | "review";
+	enabled: boolean;
+	builtin: "amap" | null;
+	status: McpStatus;
+	error: string | null;
+	toolCount: number;
+	tools: { name: string; title: string | null; readOnly: boolean }[];
+	hasToken: boolean;
+	plainHttp: boolean;
+};
+export type SshHost = { id: string; alias: string; user: string | null; port: number | null; policy: "read" | "allow" | "ask" | "review"; rev: number };
+export type Bot = { id: string; name: string; description: string; persona: string; handoffs: boolean; access: Record<string, boolean>; busy: boolean; folder: string };
+export type Room = {
+	id: string;
+	name: string;
+	members: { id: string; name: string }[];
+	rev: number;
+	discussion: { status: "running" | "ended"; round: number; turns: number; current: string | null; currentName: string | null; endedReason: string | null } | null;
+};
+export type RoomMessage = { id: string; author: string; authorName: string; text: string; replyTo: string | null; replyToText: string | null; at: number };
+export type Handoff = { id: string; from: string; to: string; fromName: string; toName: string; request: string; answer: string | null; status: "waiting" | "answered" | "unanswered"; at: number };
+export type Device = { kind: "phone" | "tablet" | "mac"; platform: string; simulator: boolean; dataDir: string; vaultDir: string; defaultVault: string };
+
+export const DEFAULT_BOT = "jarvis";
+const IDLE: LiveState = { live: null, busy: false, failure: null };
+const NO_ITEMS: Item[] = [];
+
+const device = signal<Device | null>(null);
+/** The bot this window shows (bots.md: the app switches bots like chats). */
+const selectedBot = signal(DEFAULT_BOT);
+const itemsByBot = signal<Record<string, Item[]>>({});
+const earlierByBot = signal<Record<string, boolean>>({});
+const liveByBot = signal<Record<string, LiveState>>({});
+const state = signal<AppState | null>(null);
+const keys = signal<Record<string, boolean>>({});
+const fatal = signal<string | null>(null);
+const ready = signal(false);
+
+/** This device, once the agent started. */
+export const currentDevice = () => device();
+/** The bot this window shows. */
+export const currentBot = () => selectedBot();
+/** Its record, once the agent sent the bots. */
+export const currentBotRecord = () => state()?.bots.find((b) => b.id === selectedBot());
+/** Shows another bot's Thread, Board, tasks, routines and memory in this window. */
+export function selectBot(botId: string) {
+	selectedBot.set(botId);
+}
+/** The Thread's rows, oldest first. */
+export const threadItems = () => itemsByBot()[selectedBot()] ?? NO_ITEMS;
+export const threadHasEarlier = () => earlierByBot()[selectedBot()] === true;
+/** The live run: progress, streaming text, a failure. */
+export const liveState = () => liveByBot()[selectedBot()] ?? IDLE;
+/** Every bot's state on this device (the menu bar, the bot menu). */
+export const deviceState = () => state();
+/** What the screens show: the device's state with the per-bot lists narrowed to the bot this window shows. */
+const botView = computed(() => {
+	const s = state();
+	if (s === null) return null;
+	const id = selectedBot();
+	return {
+		...s,
+		tasks: s.tasks.filter((t) => t.botId === id),
+		routines: s.routines.filter((r) => r.botId === id),
+		artifacts: s.artifacts.filter((a) => a.botId === id),
+		approvals: s.approvals.filter((a) => a.botId === id),
+		decisions: s.decisions.filter((d) => d.botId === id),
+	};
+});
+export const appState = () => botView();
+/** Which services have a key on this device. */
+export const keyState = () => keys();
+export const agentFatal = () => fatal();
+export const agentReady = () => ready();
+
+export const hasModelKey = () => ["openai", "anthropic", "openrouter", "deepseek"].some((s) => keys()[s]);
+
+let counter = 0;
+export function requestId(prefix = "ui"): string {
+	counter += 1;
+	return `${prefix}-${Date.now().toString(36)}-${counter.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+const pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+
+/** Messages about the device rather than one bot; everything else goes to the bot this window shows. */
+const DEVICE_MESSAGES = new Set(["hello", "attend", "keys-changed", "setup", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-test"]);
+
+/** The message as sent: addressed to a bot other than the default one through `bot-request` (host.md "Bot routing"). */
+function addressed(type: string, body: Record<string, unknown>, id: string, botId: string): string {
+	if (botId === DEFAULT_BOT || DEVICE_MESSAGES.has(type)) return JSON.stringify({ ...body, type, requestId: id });
+	return JSON.stringify({ type: "bot-request", botId, requestId: id, command: { ...body, type } });
+}
+
+/** Sends a client message for the bot this window shows and waits for its reply. */
+export function request<T = unknown>(type: string, body: Record<string, unknown> = {}): Promise<T> {
+	return requestFor<T>(untracked(selectedBot), type, body);
+}
+
+/** Sends a client message for one bot and waits for its reply. */
+export function requestFor<T = unknown>(botId: string, type: string, body: Record<string, unknown> = {}): Promise<T> {
+	const id = (body.requestId as string | undefined) ?? requestId(type);
+	return new Promise<T>((resolve, reject) => {
+		pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
+		try {
+			Agent.send(addressed(type, body, id, botId));
+		} catch (error) {
+			pending.delete(id);
+			reject(error instanceof Error ? error : new Error(String(error)));
+		}
+	});
+}
+
+/** Sends a client message that needs device authentication first (Allow, a Directions change). Resolves whether it
+ * went: cancelling authentication leaves the request pending. */
+export async function confirmed(type: string, body: Record<string, unknown>, reason: string): Promise<boolean> {
+	return Agent.confirm(addressed(type, body, requestId(type), untracked(selectedBot)), reason);
+}
+
+/** As `confirmed`, for one bot, and waits for the agent's reply: `undefined` when authentication was cancelled. */
+export async function confirmedFor<T = unknown>(botId: string, type: string, body: Record<string, unknown>, reason: string): Promise<{ result: T } | undefined> {
+	const id = requestId(type);
+	const reply = new Promise<T>((resolve, reject) => pending.set(id, { resolve: resolve as (value: unknown) => void, reject }));
+	const sent = await Agent.confirm(addressed(type, body, id, botId), reason);
+	if (!sent) {
+		pending.delete(id);
+		return undefined;
+	}
+	return { result: await reply };
+}
+
+/** Reuses each row object whose JSON didn't change, so list cells keep their bindings quiet. */
+function share(botId: string, next: Item[]): Item[] {
+	const current = untracked(itemsByBot)[botId] ?? NO_ITEMS;
+	const before = new Map(current.map((item) => [item.id, item]));
+	const json = new Map(current.map((item) => [item.id, JSON.stringify(item)]));
+	return next.map((item) => {
+		const prev = before.get(item.id);
+		return prev && json.get(item.id) === JSON.stringify(item) ? prev : item;
+	});
+}
+
+let attended = false;
+let mirrored = "";
+
+/** Keeps iOS's scheduled reminder alerts equal to the agent's upcoming reminders. */
+function mirror(reminders: AppState["reminders"]) {
+	if (platform.os !== "ios") return;
+	const json = JSON.stringify(reminders);
+	if (json === mirrored) return;
+	mirrored = json;
+	try {
+		Agent.mirrorReminders(reminders);
+	} catch (error) {
+		console.error("reminder mirror", error);
+	}
+}
+
+function handle(message: { type: string; [key: string]: unknown }) {
+	switch (message.type) {
+		case "thread": {
+			const botId = String(message.botId ?? DEFAULT_BOT);
+			batch(() => {
+				itemsByBot.update((all) => ({ ...all, [botId]: share(botId, message.items as Item[]) }));
+				earlierByBot.update((all) => ({ ...all, [botId]: message.hasEarlier === true }));
+			});
+			return;
+		}
+		case "live": {
+			const botId = String(message.botId ?? DEFAULT_BOT);
+			liveByBot.update((all) => ({ ...all, [botId]: { live: (message.live as Live | null) ?? null, busy: message.busy === true, failure: (message.failure as LiveState["failure"]) ?? null } }));
+			return;
+		}
+		case "state": {
+			const next = message as unknown as AppState;
+			// A removed bot's window goes back to Jarvis.
+			if (!next.bots.some((b) => b.id === untracked(selectedBot))) selectedBot.set(DEFAULT_BOT);
+			state.set(next);
+			refreshKeys();
+			mirror(next.reminders ?? []);
+			return;
+		}
+		case "reply": {
+			const waiter = pending.get(String(message.requestId));
+			if (!waiter) return;
+			pending.delete(String(message.requestId));
+			if (message.ok) waiter.resolve(message.result);
+			else waiter.reject(new Error(String(message.error ?? "The request failed")));
+			return;
+		}
+		case "notify":
+			void notify(String(message.title ?? "Jarvis"), String(message.body ?? ""), String(message.kind ?? "answer"));
+			return;
+		case "ready":
+			ready.set(true);
+			return;
+		case "fatal":
+			fatal.set(String(message.message ?? "The assistant failed to start"));
+			return;
+		default:
+			return;
+	}
+}
+
+async function notify(title: string, body: string, kind: string) {
+	if (attended && kind !== "reminder") return;
+	// On iPhone and iPad, reminders are already scheduled with iOS (the mirror), which shows them.
+	if (kind === "reminder" && platform.os === "ios") return;
+	try {
+		if ((await Notifications.permission()) !== "granted") return;
+		await Notifications.show({ id: `${kind}-${Date.now()}`, title, body, silent: kind === "routine" });
+	} catch {}
+}
+
+export function refreshKeys() {
+	keys.set(Agent.keys() as Record<string, boolean>);
+}
+
+async function pump() {
+	for (;;) {
+		let batchOf: string[];
+		try {
+			batchOf = await Agent.next();
+		} catch (error) {
+			if (String(error).includes("JS stopped")) return;
+			console.error("agent channel", error);
+			await new Promise((r) => setTimeout(r, 500));
+			continue;
+		}
+		for (const json of batchOf) {
+			try {
+				handle(JSON.parse(json));
+			} catch (error) {
+				console.error("agent message", error);
+			}
+		}
+	}
+}
+
+let started = false;
+
+/** Starts the agent in this app and connects to it (once). */
+export function startAgent() {
+	if (started) return;
+	started = true;
+	const kind = platform.idiom === "pad" ? "tablet" : platform.idiom === "phone" ? "phone" : "mac";
+	try {
+		device.set(Agent.start({ kind }) as unknown as Device);
+	} catch (error) {
+		fatal.set(error instanceof Error ? error.message : String(error));
+		return;
+	}
+	refreshKeys();
+	void pump();
+	Agent.send(JSON.stringify({ type: "hello", streamUpdates: true }));
+}
+
+/** Whether a window shows the Thread now; the agent notifies only while none does. */
+export function setAttended(on: boolean) {
+	if (attended === on) return;
+	attended = on;
+	try {
+		Agent.send(JSON.stringify({ type: "attend", on }));
+	} catch {}
+}
+
+export async function removeKey(service: string) {
+	await Agent.removeKey(service);
+	refreshKeys();
+}
+
+/** Approves a local MCP program on the Mac, exactly as given; the host runs nothing else for that server. */
+export async function approveProgram(id: string, program: { command: string; args: string[]; env: Record<string, string> }) {
+	await Agent.approveProgram(id, program);
+}
+
+/** Approves an SSH host on the Mac, exactly as given; the host reaches no other. */
+export async function approveSshHost(id: string, host: { alias: string; user?: string; port?: number }) {
+	await Agent.approveSshHost(id, host);
+}
+
+/** Backups (Mac): `enable` authenticates and returns the recovery code once; `restore` authenticates and stages a
+ * backup for the next launch. */
+export const backups = {
+	status: async () =>
+		(await Agent.backupsStatus()) as { enabled: boolean; folder: string | null; lastAt: number | null; lastFile: string | null; lastError: string | null; running: boolean; restoreStaged: boolean },
+	enable: async (folder: string) => (await Agent.backupsEnable(folder)) as { code: string; folder: string },
+	disable: async () => {
+		await Agent.backupsDisable();
+	},
+	run: async () => (await Agent.backupsRun()) as string,
+	restore: async (file: string, code: string, vaultDir: string) => (await Agent.backupsRestore(file, code, vaultDir)) as { vaultFiles: number; datasets: number },
+};
+
+/** Webhooks (Mac): `enable` authenticates and returns the new signing key once. */
+export const webhooks = {
+	status: async () => (await Agent.webhooksStatus()) as { enabled: boolean; port: number | null; listening: boolean; error: string | null },
+	enable: async (port: number) => (await Agent.webhooksEnable(port)) as { key: string; port: number },
+	disable: async () => {
+		await Agent.webhooksDisable();
+	},
+};
+
+/** The local shell (Mac): set up a dedicated account, verify and enable (authenticates), or disable. */
+export const localShell = {
+	status: async () => (await Agent.shellStatus()) as { enabled: boolean; user: string | null; uid: number | null },
+	setup: async (user: string) => (await Agent.shellSetup(user)) as { user: string; uid: number; appUid: number },
+	enable: async () => (await Agent.shellEnable()) as { user: string; workspace: string | null },
+	disable: async () => {
+		await Agent.shellDisable();
+	},
+};
+
+export type LoginStatus = { available: boolean; keepRunning: boolean; managed: boolean };
+
+/** Keep Running (Mac). `keepRunning(true)` resolves whether the app must quit now so launchd starts it again. */
+export const login = {
+	status: async () => (await Agent.loginStatus()) as LoginStatus,
+	keepRunning: async (on: boolean) => {
+		if (on) return Boolean(await Agent.keepRunningEnable());
+		await Agent.keepRunningDisable();
+		return false;
+	},
+};
+
+/** Makes Divergent the active app over the one that has the keyboard (Mac). */
+export function bringToFront() {
+	try {
+		void Agent.bringToFront();
+	} catch {}
+}
+
+export function authenticate(reason: string) {
+	return Agent.authenticate(reason);
+}
+
+/** A typed message to the Thread. */
+export function submit(text: string, source = "typed") {
+	return request("submit", { text, source });
+}

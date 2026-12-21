@@ -1,0 +1,20 @@
+<!-- Drawn for this app in the style of lucide-static v1.61.0 (ISC): a keyboard over a chevron, "put the keyboard away" -->
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#000000"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="20" height="13" x="2" y="2" rx="2" />
+  <path d="M6 6h.01" />
+  <path d="M10 6h.01" />
+  <path d="M14 6h.01" />
+  <path d="M18 6h.01" />
+  <path d="M8 11h8" />
+  <path d="m9 19 3 3 3-3" />
+</svg>
