@@ -24,7 +24,7 @@ import { openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
 import { artifactView, logicContext } from "./artifacts.ts";
 import { type AppEnv, type Card, setEnv } from "./env.ts";
-import { MODEL_PROVIDERS, ModelSetup } from "./models.ts";
+import { MODEL_PROVIDERS, ModelSetup, SERVICE_KEYS } from "./models.ts";
 import { BLUEPRINTS, personaText, ROLE_PROMPTS } from "./prompts.ts";
 import { describeTrigger, matchesEvent, nextDue, parseTrigger } from "./schedule.ts";
 import {
@@ -39,13 +39,15 @@ import {
 	ReceiptsDoc,
 	RoleDoc,
 	type RoleState,
+	type RoutineRecord,
 	RoutinesDoc,
 	type RoutinesState,
 	type Tier,
 	TasksDoc,
 	type TasksState,
 } from "./state.ts";
-import { McpDoc, mcpHub, type McpState } from "./mcp.ts";
+import { MCP_LIMITS, McpDoc, mcpHub, type McpServer, type McpState } from "./mcp.ts";
+import { applies, type Kit, type KitContext, planKit, summary } from "./kits.ts";
 import { SshDoc, sshHub, sshResult, type SshState } from "./ssh.ts";
 import { shellResult, shellStatus } from "./shell.ts";
 import { accessGroups, ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
@@ -876,6 +878,13 @@ export class App implements AppEnv {
 				if (command === undefined || typeof command.type !== "string" || command.type === "bot-request") throw new Error("Nothing to do");
 				return this.handle({ ...command, requestId: m.requestId, authenticated: m.authenticated }, target);
 			}
+			case "kit-preview":
+				return planKit(m.kit as Kit, this.kitContext([]));
+			case "kit-apply":
+				// Sent only by the native side, after device authentication, with the kit it parsed and previewed
+				// (setup-kits.md "Applying a kit"); the UI can't send it.
+				if (m.authenticated !== true) throw new Error("Applying a setup kit needs device authentication");
+				return this.applyKit(m.kit as Kit, ((m.keys as { written?: string[] } | undefined)?.written ?? []).map(String), String(m.digest ?? ""));
 			case "bot-save":
 				return this.botSave(m);
 			case "room":
@@ -1233,6 +1242,121 @@ export class App implements AppEnv {
 	// ---- bots ---------------------------------------------------------------
 
 	/** `bot-save`: a new bot, a change to a bot's description or access, or removing one (bots.md). */
+	// ---- setup kits ---------------------------------------------------------
+
+	/** What this device has, for a kit's plan. `written`: keys the kit just wrote, which don't make it set up. */
+	private kitContext(written: string[]): KitContext {
+		const bots = this.prefsCache.bots;
+		const nameOf = (id: string) => bots.find((b) => b.id === id)?.name.toLowerCase() ?? "";
+		return {
+			fresh: this.models.keyed().filter((p) => !written.includes(p)).length === 0,
+			platform: JSON.parse(globalThis.__hostBoot).device.platform === "macos" ? "macos" : "ios",
+			botNames: bots.map((b) => b.name),
+			botLimit: 9,
+			skills: Object.fromEntries(bots.map((b) => [b.name.toLowerCase(), this.vault.skills(b.id).map((k) => k.name)])),
+			routines: Object.values(this.routines.routines)
+				.filter((r) => r.status !== "done")
+				.map((r) => `${nameOf(r.botId)}/${r.name.toLowerCase()}`),
+			serverNames: mcpHub.servers().map((x) => x.name),
+			serverLimit: MCP_LIMITS.servers,
+			keyed: [...MODEL_PROVIDERS, ...SERVICE_KEYS].filter((p) => native.hasSecret(p) && !written.includes(p)),
+		};
+	}
+
+	/** Applies a kit as one change: bots, Directions, skills, paused routines, disabled servers and settings commit
+	 * together. A new bot's conversation is made first, ownerless and unreferenced until the commit names it. */
+	private async applyKit(kit: Kit, written: string[], digest: string): Promise<{ set: string[]; waiting: string[] }> {
+		const plan = planKit(kit, this.kitContext(written));
+		const lower = (x: string) => x.trim().toLowerCase();
+		const servers = (kit.mcp_servers ?? [])
+			.filter((x) => applies(plan, "mcp", x.name))
+			.map((x) => ({ ...x, id: `k${shortId()}${shortId()}`.slice(0, 12) }));
+		const serverId = new Map(servers.map((x) => [lower(x.name), x.id]));
+		const created: { kit: NonNullable<Kit["bots"]>[number]; id: string; folder: string; conversationId: number }[] = [];
+		for (const bot of (kit.bots ?? []).filter((b) => applies(plan, "bots", b.name))) {
+			const name = bot.name.trim().replace(/\s+/g, " ");
+			let folder = folderName(name) || `Bot ${created.length + 1}`;
+			for (let n = 2; native.vaultStat("vault", folder) !== "" || created.some((c) => c.folder === folder); n++) folder = `${folderName(name)} ${n}`;
+			const conversation = await this.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
+			created.push({ kit: { ...bot, name }, id: `b${shortId()}`, folder, conversationId: conversation.id as number });
+		}
+		const botOf = (name: string): { id: string; folder: string } | undefined => {
+			if (lower(name) === "jarvis") return { id: JARVIS, folder: this.botFolder(JARVIS) };
+			const c = created.find((x) => lower(x.kit.name) === lower(name));
+			return c && { id: c.id, folder: c.folder };
+		};
+		const directions = async (tx: Parameters<Parameters<Harness["commit"]>[0]>[0], botId: string, path: string, body: string) => {
+			const text = `# Directions\n\n${body.trim()}\n`;
+			await this.vault.queue(tx, botId, path, text);
+			(await tx.doc(OutboxDoc)).directions[botId] = { hash: hash(text)!, text };
+		};
+		const tz = native.localTimeZone();
+		await this.harness.commit(async (tx) => {
+			const prefs = await tx.doc(PrefsDoc);
+			if (plan.fresh) {
+				if (kit.models) {
+					prefs.primaryProvider = kit.models.provider;
+					for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) prefs.tiers[tier as Tier] = { provider: ref.provider, modelId: ref.model };
+				}
+				const jarvis = prefs.bots.find((b) => b.id === JARVIS);
+				if (jarvis && kit.jarvis?.persona) jarvis.persona = kit.jarvis.persona;
+				if (kit.jarvis?.directions) await directions(tx, JARVIS, this.vault.directionsPath(JARVIS), kit.jarvis.directions);
+				const toolRows = plan.sections.find((x) => x.id === "tools")?.rows ?? [];
+				for (const [i, group] of (kit.tools?.groups ?? []).entries()) {
+					if (toolRows[i]?.state !== "set") continue;
+					prefs.toolGroups[group] = true;
+					const policy = kit.tools?.write_policy?.[group];
+					if (policy) prefs.toolPolicies[group] = policy;
+				}
+				if (kit.tasks_provider) prefs.tasksProvider = kit.tasks_provider;
+				if (kit.home_area) prefs.homeArea = { name: kit.home_area.name, latitude: kit.home_area.latitude, longitude: kit.home_area.longitude };
+			}
+			for (const c of created) {
+				const access: Record<string, boolean> = Object.fromEntries(accessGroups().map((g) => [g.id, false]));
+				for (const tool of c.kit.tools ?? []) {
+					if (tool === "web") access.web = true;
+					const id = tool.startsWith("mcp:") ? serverId.get(lower(tool.slice(4))) : undefined;
+					if (id !== undefined) access[`mcp:${id}`] = true;
+				}
+				prefs.bots.push({ id: c.id, name: c.kit.name, description: c.kit.description ?? "", persona: c.kit.persona ?? "", conversationId: c.conversationId, createdAt: Date.now(), folder: c.folder, handoffs: false, access });
+				Object.assign(await tx.doc(RoleDoc, c.conversationId as never), { role: "orchestrator", botId: c.id, origin: "user" });
+				if (c.kit.directions) await directions(tx, c.id, `${c.folder}/Directions.md`, c.kit.directions);
+			}
+			for (const skill of kit.skills ?? []) {
+				const bot = botOf(skill.bot);
+				const row = plan.sections.find((x) => x.id === "skills")?.rows[(kit.skills ?? []).indexOf(skill)];
+				if (bot === undefined || row?.state !== "added") continue;
+				await this.vault.queue(tx, bot.id, `${bot.folder}/skills/${skill.name}.md`, this.vault.skillText({ id: skill.name, name: skill.name, description: skill.description ?? "", body: skill.steps }));
+			}
+			const routines = await tx.doc(RoutinesDoc);
+			for (const [i, r] of (kit.routines ?? []).entries()) {
+				const bot = botOf(r.bot);
+				if (bot === undefined || plan.sections.find((x) => x.id === "routines")?.rows[i]?.state !== "paused") continue;
+				const trigger = r.schedule.kind === "every" ? parseTrigger({ every: r.schedule.every }) : parseTrigger({ time: r.schedule.time, days: r.schedule.days });
+				if (typeof trigger === "string") throw new Error(`${r.name}: ${trigger}`);
+				const id = `r${routines.next++}`;
+				const record: RoutineRecord = { id, botId: bot.id, name: r.name, trigger, tz: r.time_zone || tz, action: { kind: "run", instruction: r.instruction }, delivery: r.delivery, status: "paused", createdBy: "user", createdAt: Date.now(), runs: 0 };
+				routines.routines[id] = record;
+			}
+			if (servers.length > 0) {
+				const mcp = (await tx.doc(McpDoc)) as McpState;
+				for (const x of servers) mcp.servers.push({ id: x.id, name: x.name, kind: "http", url: x.url, policy: "ask", enabled: false, createdAt: Date.now() } satisfies McpServer);
+			}
+		}, context);
+		this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
+		await this.materialize();
+		for (const c of created) this.vault.ensureBot(c.id, c.kit.name);
+		await this.followBots();
+		this.status = this.models.keyed().length > 0 ? "running" : "needs-key";
+		this.configs.clear();
+		await this.configureBots();
+		await mcpHub.refresh();
+		const done = summary(plan);
+		await this.postCard(JARVIS, { type: "kit-applied", name: plan.name, set: done.set, waiting: done.waiting }, `kit:${digest}`);
+		this.changed();
+		return done;
+	}
+
 	private async botSave(m: ClientMessage): Promise<unknown> {
 		const op = String(m.op ?? "");
 		if (op === "create") {

@@ -18,6 +18,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 cd core && bun install && bun build.ts && cd ..   # bundle the agent core (rerun after changing core/)
 nsh check && nsh build                            # type check and bundle the UI
 nsh test                                          # cargo tests, then the headless UI tests
+cd core && bun test && cd ..                      # the agent core's tests
 nsh run                                           # the Mac app
 nsh run --target ios                              # the iOS Simulator
 nsh package --target macos                        # Divergent.app

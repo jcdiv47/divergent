@@ -16,6 +16,7 @@ export type Card =
 	| { type: "approval"; approvalId: string }
 	| { type: "direction-suggested"; text: string }
 	| { type: "vault-conflict"; path: string; copy: string }
+	| { type: "kit-applied"; name: string; set: string[]; waiting: string[] }
 	| { type: "notice"; title: string; text: string; tone?: "warning" | "danger" | "neutral" }
 	| { type: "memory"; text: string; kind: "fact" | "direction" }
 	| { type: "handoff"; handoffId: string; direction: "asked" | "reply" };

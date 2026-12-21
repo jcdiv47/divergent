@@ -584,13 +584,16 @@ impl Agent {
 
     /// Set Up Divergent, after device authentication: applies the previewed kit (`digest` from its preview). Rust
     /// writes the keys for providers that have none to the Keychain; the agent applies the rest in one commit.
-    /// Resolves `{ written, skipped }`.
-    pub async fn kit_apply(digest: String) -> Result<JsonValue, String> {
+    /// Resolves `{ written, skipped }`; the agent replies to `request_id` once the rest is applied.
+    pub async fn kit_apply(digest: String, request_id: String) -> Result<JsonValue, String> {
         let running = RUNNING.get().ok_or("The agent is not running")?;
         if !Self::authenticate("Set up Divergent with this kit".into()).await {
             return Err("Authentication was cancelled".into());
         }
-        let applied = kit::custody().apply(&digest, secrets::has, |provider, key| secrets::set(provider, key))?;
+        let mut applied = kit::custody().apply(&digest, secrets::has, |provider, key| secrets::set(provider, key))?;
+        if !request_id.is_empty() {
+            applied.message["requestId"] = JsonValue::String(request_id);
+        }
         running.host.client(applied.message.to_string());
         Ok(serde_json::json!({ "written": applied.written, "skipped": applied.skipped }))
     }
