@@ -25,10 +25,11 @@ A small server you run, one per household, whose address is set in **Settings â†
 | --- | --- | --- |
 | **Tunnel rendezvous and fallback** | Introduces a paired device to its hub so they can open a direct encrypted path between them, and forwards the encrypted packets when the networks allow no direct path | Both devices' public tunnel keys, their IP addresses, timing and sizes |
 | **Push** | Forwards a sealed notification from a hub to a paired device's APNs or FCM token ([Notifications](#notifications)) | The token, the time and the size |
+| **Setup kits** | Holds a sealed [setup kit](setup-kits.md) until it is claimed or expires | The kit's ID, size and expiry |
 
-- **Registration.** A hub registers with the relay using a relay token you copy from the relay when you add it; the relay accepts tunnel traffic and push requests only from registered hubs and the devices paired to them.
-- **Without a relay**, every device still runs its own bots. Pairing and push to paired devices need one.
-- **A relay that misbehaves** can delay or drop traffic, and it learns when your devices are online and from where. It cannot read or change a Thread or an approval: the tunnel is encrypted and authenticated end to end, and notifications are sealed to keys the relay never has.
+- **Registration.** A hub registers with the relay using a relay token you copy from the relay when you add it; the relay accepts tunnel traffic, push requests and kit uploads only from registered hubs and the devices paired to them. Claiming a kit needs no token: it is opened by the link.
+- **Without a relay**, every device still runs its own bots. Pairing, push to paired devices and setup links need one.
+- **A relay that misbehaves** can delay or drop traffic, and it learns when your devices are online and from where. It cannot read or change a Thread, an approval or a kit: the tunnel is encrypted and authenticated end to end, and notifications and kits are sealed to keys the relay never has.
 
 ## The tunnel
 

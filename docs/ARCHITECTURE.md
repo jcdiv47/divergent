@@ -21,7 +21,7 @@ The model runs remotely either way, so the agent loop is cheap and can live anyw
 6. **Code owns facts and mechanics; agents own judgment.** Schedules, trust rules, consent, result validation, and delivery are code. The model decides what to do within them.
 7. **The transcript is a lossy index, not the truth.** Open tasks, pending decisions, and routines are read from the runtime store, and memory from the vault, and re-injected, so compaction or a restart never loses them.
 8. **Typed at every boundary.** Tool parameters, worker results (`result_schema`), cards and their actions, artifacts (schema, views, actions), the client protocol, and device tools are all schemas.
-9. **Keys never enter JavaScript and never leave the device.** You type a key or token into a native secure field that writes it straight to the device's Keychain. The host's Rust fetch substitutes it only for that service's allow-listed hosts; JavaScript sees only a placeholder. Keys never reach a model or the UI; a paired device sends none and holds none. Talk uses a short-lived Realtime session secret, never a stored key ([Secrets](architecture/trust.md#secrets)).
+9. **Keys never enter JavaScript, and leave a device only sealed in a setup kit.** You type a key or token into a native secure field that writes it straight to the device's Keychain. The host's Rust fetch substitutes it only for that service's allow-listed hosts; JavaScript sees only a placeholder. Keys never reach a model or the UI, and a stored key is never read back. The one way a key travels is a key typed for a [setup kit](architecture/setup-kits.md#keys-in-a-kit), sealed in Rust and written straight to the recipient's Keychain. Talk uses a short-lived Realtime session secret, never a stored key ([Secrets](architecture/trust.md#secrets)).
 10. **Safety lives in code, not prose.** Run origin decides trust. A `beforeTool` gate enforces consent on every call. Approvals are answered by you on the bot's device or a device paired to it, and Allow needs biometrics or the passcode; from a paired device the hub checks a signature only that authentication unlocks.
 11. **Few primitives, generic capabilities.** New abilities come from configuring connectors in Settings (device tools, Mac services, MCP servers, SSH hosts, web, skills), not from new architecture. No tool can add a connector. Tools are platform-neutral, and each device offers the ones it has.
 12. **Honest about the platform.** On the Mac, Keep Running keeps the app (and the agent) up. On iOS, a run gets a short background task, routines catch up on Background App Refresh, and reminders are mirrored as local notifications so they fire on time.
@@ -49,7 +49,7 @@ flowchart TB
     end
 
     H --- Providers["OpenAI · Anthropic · OpenRouter · DeepSeek<br/>Apple Foundation Models (the local tier)"]
-    HB <-->|"encrypted tunnel: the client protocol (a Mac hub)"| Relay["Relay you run: tunnel rendezvous and fallback<br/>sealed push"]
+    HB <-->|"encrypted tunnel: the client protocol (a Mac hub)"| Relay["Relay you run: tunnel rendezvous and fallback<br/>sealed push · sealed setup kits"]
     Relay <--> Paired["Paired iPhone, iPad or Android device<br/>opens the hub's bots"]
     HB --- Remote["HTTP MCP servers (Amap built in) · Brave or DeepSeek search · SSH hosts"]
     UI -.->|"Talk's Realtime mode on iPhone (short-lived session secret from the agent)"| Realtime["OpenAI Realtime"]
@@ -154,6 +154,7 @@ erDiagram
 | [Trust and safety](architecture/trust.md) | Run origins, capability classes, connector policy, the always-ask list, Settings changes, approvals on the device and from a paired one, untrusted content, secrets, away mode |
 | [Bots](architecture/bots.md) | Multiple bots, bot-to-bot messages, rooms |
 | [Devices](architecture/devices.md) | Home devices, the Mac hub, the relay, the tunnel, pairing, a hub's bots on a paired device, signed approvals, sealed push, unpairing; the Android client |
+| [Setup kits](architecture/setup-kits.md) | Prefilled setups sent as a link or QR code: what a kit holds, making one, sealed links with a PIN, applying one, keys in a kit |
 
 ## Build phases
 
@@ -168,7 +169,7 @@ The phases order the work; each builds on the ones before it.
 | **3 · Proactive** | It acts on its own | Routines with checks, screening, and delivery modes on the agent's timers; webhooks on the Mac; the Inactivity pause; away mode |
 | **4 · Memory** | It knows you | The vault and its layer, Directions, Facts with decay, notes, recall, compaction hooks, memory flush, `stow` routine |
 | **5 · Social** | Bots talk | Private bot Threads, handoffs, and rooms of one person's bots |
-| **D · Devices** | Your Mac's bots on every device | After Phase 2: the relay, the tunnel, pairing, a hub's bots on a paired device, signed approvals, sealed push, the Android client ([Devices](architecture/devices.md)) |
+| **D · Devices** | Your Mac's bots on every device, and a one-step start for others | After Phase 2: the relay, the tunnel, pairing, a hub's bots on a paired device, signed approvals, sealed push, the Android client; then setup kits ([Devices](architecture/devices.md), [Setup kits](architecture/setup-kits.md)) |
 | **A · Artifacts** | It makes things you keep | v1 after Phase 1: artifact docs, logic sandbox, view vocabulary in NSH, actions, references in chat, the Board, blueprints. v2 (widgets, `refresh`) after Phase 3; v3 (HTML pages, MCP Apps, artifacts shared in rooms) with Phase 5 ([Artifacts](architecture/artifacts.md#build-order)) |
 
 Platform-only work (Mac Messages, the local shell; on Android, **Later**, the assistant role and Live Updates) lands in whichever phase needs it, not as its own phase.
@@ -183,7 +184,7 @@ Each decision links to where the design carries it.
 | 2 | **`nsh package` builds the apps; Xcode and Gradle build only pieces.** | Both apps embed the agent's bytecode. Xcode: the `.appex` extensions (Share, Widgets with the Live Activity, Save Question), which run no agent and only write drafts or read the App Group. Gradle (Android, **Later**): one fat `.aar` of Kotlin glue ([Platforms](architecture/platforms.md#packaging)). |
 | 3 | **The app runs the core on `divergent-host` (QuickJS), in process, on every device.** | macOS and iOS privacy grants attach to the one app, and secrets stay in Rust. A Node dev host runs the same core for development and tests only; the apps never connect to it ([Runtime](architecture/runtime.md#the-node-dev-host)). |
 | 4 | **The Tasks provider is chosen per device.** | Apple Reminders through EventKit, Google Tasks, or CalDAV, all behind `reminders_*` ([Routines](architecture/routines.md#reminders-and-todos)). |
-| 5 | **Each device starts empty: there is no data import.** | A new install begins with an empty Thread and vault; a Mac can restore a backup of a Mac's vault and runtime store ([Host](architecture/host.md#backups)). |
+| 5 | **Each device starts empty, except for a setup kit: there is no data import.** | A new install begins with an empty Thread and vault; a Mac can restore a backup of a Mac's vault and runtime store ([Host](architecture/host.md#backups)). A [setup kit](architecture/setup-kits.md) can prefill settings, bots, Directions, skills and keys, never a Thread, Facts, notes or datasets. |
 | 6 | **The Mac backs up its own vault and runtime store nightly, sealed.** | 7 daily + 4 weekly, to a folder you choose (another disk, a synced drive); restoring onto a new Mac moves everything. iPhone and iPad backups are **Later** ([Host](architecture/host.md#backups)). |
 | 7 | **Jarvis gets read-only codemode with every read tool.** | ~4 KiB cap on printed output. Delegation is for cost and size. Safety is on actions: runs that read the web are **web-tainted**, and their writes go through `review`, else `ask` ([Trust](architecture/trust.md#web-taint)). |
 | 8 | **No supervision brain.** | A code report router; System One classifiers where a yes/no fits (`screen`, `review`). A classifier on the router is deferred until the Thread gets noisy ([Orchestration](architecture/orchestration.md#report-routing)). |
@@ -195,7 +196,8 @@ Each decision links to where the design carries it.
 | 14 | **Chat references artifacts with markdown `artifact:` links and embeds, checked by code at commit.** | [Artifacts](architecture/artifacts.md#referencing-artifacts-in-chat) |
 | 15 | **A device tool runs on the device the agent runs on.** | A device offers only the tools it has and you enabled; a call without OS permission returns `unavailable`, and the run must cope ([Host](architecture/host.md#device-tools)). |
 | 16 | **Files over app.** | Knowledge (Directions, Facts, notes, skills, assets) lives as plain files in a per-device vault folder, and datasets (`data/*.sqlite`) as SQLite files in the app's private storage; SQLite in `.divergent/` is only a derived index. Runtime state stays in the runtime store. Writes go through an outbox committed with the run, then a materializer writes the files; conflicts never overwrite. Edits made outside the app are adopted, except Directions, which need a review card with authentication. The vault replaces any read-only Markdown export ([Vault](architecture/vault.md)). |
-| 17 | **A relay you run connects devices, and holds only ciphertext.** | Tunnel rendezvous and fallback, and sealed push to paired devices. It never holds a key that opens them ([Devices](architecture/devices.md#the-relay)). |
+| 17 | **A relay you run connects devices, and holds only ciphertext.** | Tunnel rendezvous and fallback, sealed push to paired devices, and sealed setup kits until they are claimed. It never holds a key that opens them ([Devices](architecture/devices.md#the-relay)). |
+| 18 | **Setup kits travel as a sealed link, opened once.** | The secret rides in the link's fragment, a kit with a key also needs a PIN, the relay hands a kit out once, and applying one is an admin change with authentication ([Setup kits](architecture/setup-kits.md)). |
 
 ## Dependencies
 
@@ -222,9 +224,10 @@ One line each; the link goes to the defining section.
 - **Home device**: the device whose agent runs a bot; every bot has exactly one ([Devices](architecture/devices.md)).
 - **Hub**: a Mac whose bots its paired devices open through the tunnel ([Devices](architecture/devices.md#roles)).
 - **Paired device**: an iPhone, iPad or Android device paired to a hub; a client of its bots that keeps nothing ([Devices](architecture/devices.md#pairing)).
-- **Relay**: the server you run for tunnel rendezvous and fallback and sealed push; it holds only ciphertext ([Devices](architecture/devices.md#the-relay)).
+- **Relay**: the server you run for tunnel rendezvous and fallback, sealed push and sealed setup kits; it holds only ciphertext ([Devices](architecture/devices.md#the-relay)).
 - **Tunnel**: the encrypted point-to-point link between a hub and one paired device, carrying only the client protocol ([Devices](architecture/devices.md#the-tunnel)).
 - **Approval key**: a paired device's hardware-held key that signs Allow after device authentication ([Devices](architecture/devices.md#approvals-from-a-paired-device)).
+- **Setup kit**: a sealed, prefilled setup sent as a link or QR code and applied once ([Setup kits](architecture/setup-kits.md)).
 - **Run**: the work from one input to its answer, under one origin ([Domain model](#domain-model)).
 - **Origin**: who started a run (`user`, `worker`, `routine`, `event`, `bot`), set by code; it decides trust ([Trust](architecture/trust.md#run-origin)).
 - **Source**: how a `user` input arrived (`typed`, `voice`, `quick-ask`, …) ([Client protocol](architecture/host.md#client-protocol)).
@@ -296,4 +299,4 @@ One line each; the link goes to the defining section.
 10. A removed bot's Thread stays in the runtime store, where nothing reads it, because the store cannot delete a conversation. Should removal erase it, and how, given that Mac backups also hold it?
 11. Which tunnel library? Candidates are tailcat (Go, Tailscale's WireGuard data plane with its relay protocol, linked through its C API; experimental, with no wire-format stability promise) and iroh (Rust, QUIC with hole punching and relays, dialled by key). It must build for macOS, iOS and Android, run in user space inside `divergent-host`, and work with a relay we run.
 12. Who runs the default relay for people who don't run their own, and is setting one up part of first run?
-13. Should Android run its own agent soon? Until then an Android device can only pair to a Mac hub.
+13. Should Android run its own agent soon, so a family member on Android can use a setup kit? Until then an Android device can only pair to a Mac hub.

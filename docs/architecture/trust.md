@@ -68,10 +68,11 @@ The agent and the gate run in the app on each device, and nothing outside it can
 - **A tool's `admin` call needs an attended run and you**: its confirm card is confirmed with Face ID, Touch ID, or the passcode (the account password on the Mac).
 - Talk submits as `user` with `source: voice`: it's you talking.
 - **A paired device is you, on a leash.** A Mac hub accepts a tunnel only from a device on its paired list, and the tunnel carries only the client protocol. Input from it is `user`, marked with the device. It can't change Settings on the hub. Its Allow and admin confirmations count only with a signature from its approval key, which the device's hardware releases only after Face ID, Touch ID, the passcode or device unlock, so the hub never relies on the paired app's word ([Devices](devices.md#approvals-from-a-paired-device)). Unpairing on the hub revokes both at once.
+- **A setup kit is untrusted until you apply it.** Its text is shown in full, applying it needs device authentication, and it can never carry grants, away mode, webhooks, SSH hosts, the local shell or an enabled MCP server ([Setup kits](setup-kits.md#trust)).
 
 ### Settings changes
 
-Connectors are added only in Settings, never by a tool, and only on the device that holds them: a paired device can't change its hub's Settings. Every `admin` change made in Settings (adding or changing a connector or its policy, keys, webhooks, the local shell, vault collectors, Directions, removing a bot, pairing or unpairing a device) needs device authentication: Face ID, Touch ID, the passcode, or the account password on the Mac. Adding a connector this way is its first-use approval. A change applies on the next call.
+Connectors are added only in Settings, never by a tool, and only on the device that holds them: a paired device can't change its hub's Settings. Every `admin` change made in Settings (adding or changing a connector or its policy, keys, webhooks, the local shell, vault collectors, Directions, removing a bot, pairing or unpairing a device, making or applying a setup kit) needs device authentication: Face ID, Touch ID, the passcode, or the account password on the Mac. Adding a connector this way is its first-use approval. A change applies on the next call.
 
 Admin confirm cards in the Thread are only for what tools can change: Directions (`remember` of a direction), routine edit, enable, resume and delete, skill proposals, the persona, an artifact's `refresh`, and a dataset's declaration or row removal (`vault_define`, `vault_remove_rows`).
 
@@ -100,11 +101,12 @@ Web pages, emails, webhook payloads, MCP results from third-party servers, attac
 
 ## Secrets
 
-- Each device stores its provider and service credentials in its own Keychain, entered in **Settings → Running and Keys** and never readable back. Settings shows only that a key is set. System OpenSSH on the Mac uses the login’s existing SSH configuration, identity files, key agent and known hosts.
+- Each device stores its provider and service credentials in its own Keychain, entered in **Settings → Running and Keys** or brought by a [setup kit](setup-kits.md#keys-in-a-kit), and never readable back. Settings shows only that a key is set. System OpenSSH on the Mac uses the login’s existing SSH configuration, identity files, key agent and known hosts.
 - **One enforcement point**: `divergent-host`'s Rust fetch. JS sends a placeholder (`pi-host-key:<service>`) in a header or URL, and the host substitutes the key **only for that service's allow-listed hosts**. Redirects to other hosts never carry it, and responses never echo it.
 - SSH settings contain no password or private key field. The host can resolve service key references for the environment of an approved stdio MCP server.
 - Talk's **Use OpenAI Realtime** mode (iPhone) gets a **short-lived** Realtime session secret minted by the agent, never the provider key.
 - The UI's VM never sees a stored key. Keys and MCP server tokens are typed into a native secure field that writes them straight to the Keychain ([Platforms](platforms.md#layers)).
+- **A key leaves a device only inside a setup kit**, and only a key typed for that kit: it goes from the secure field into the kit sealed in Rust, under a key derived from the link's secret and a PIN, and from the recipient's Rust straight into their Keychain. A stored key is never read back to put in a kit. Use a separate, spending-capped key per recipient ([Setup kits](setup-kits.md#keys-in-a-kit)).
 - **Paired devices hold no model keys.** A hub's bots use the hub's keys; nothing over the tunnel carries one. The only credential the app handles is Talk's short-lived Realtime session secret, which expires with the session. Backups contain no secrets.
 - A provider or service key goes only over HTTPS, on its service's standard port.
 - An MCP server's **Authorization** token is a Keychain secret like any other: the connection stores only its placeholder, the host substitutes it only for that server's own address (the scheme, host and port you entered), and [backups](host.md#backups) never contain it. A server on your own network may use plain HTTP; Settings then notes that its token travels unencrypted.

@@ -12,7 +12,7 @@ for reminders, briefs, and watches. Built on [Pi Durable](https://github.com/ear
 On first run the Thread shows **Set Up Jarvis**: choose a model provider, paste its key into the secure field and choose
 **Start Jarvis**. On the Mac, also choose where your [vault](#your-vault) goes. The key goes straight to this device's Keychain. Add or remove keys later in **Settings → Running and Keys**.
 
-To use the bots on your Mac from this device, choose **Connect to a Mac** ([Use your Mac's bots on your phone](#use-your-macs-bots-on-your-phone)). On Android, connecting to a Mac is the only setup.
+Someone may have sent you a setup link or QR code instead: choose **Use a Setup Link**, or just open the link or scan the code ([Set up someone else](#set-up-someone-else)). To use the bots on your Mac from this device, choose **Connect to a Mac** ([Use your Mac's bots on your phone](#use-your-macs-bots-on-your-phone)). On Android, connecting to a Mac is the only setup.
 
 ### Find your way around
 
@@ -23,7 +23,7 @@ On an iPad in a wide window, the sidebar has your assistant, the Thread, Search,
 The card at the top of Settings shows that the assistant runs on this device and opens **Running and Keys**, which holds **Model Keys** (OpenAI, Anthropic, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for maps). Below it, Settings is grouped by what it is about:
 
 - **Assistant**: Profile and Models (persona, home area, Apple Weather, model tiers, the Inactivity pause), Directions, Memory, Bots, Away Mode, Usage and Budgets.
-- **This Mac**, **This iPhone** or **This iPad**: Running and Keys (through the card), Vault, Backups on the Mac, and Devices (pairing and the relay).
+- **This Mac**, **This iPhone** or **This iPad**: Running and Keys (through the card), Vault, Backups on the Mac, and Devices (pairing, the relay and setup kits).
 - **Tools**: MCP Servers, SSH Hosts and Webhooks on the Mac, Tasks Provider, Always Allowed, and this device’s tools (**This Mac’s Tools**, **This iPhone’s Tools** or **This iPad’s Tools**).
 - **App**: Appearance, Notifications, Talk on iPhone, Widgets on iPhone and iPad, Quick Ask and Shortcuts on the Mac, Spotlight on iPhone and iPad.
 
@@ -250,6 +250,14 @@ You need a relay, a small server you run that connects your devices without bein
 The bot menu on the phone now lists the phone's own bots, then **On** your Mac's name with the Mac's bots. Choose one to talk to it: it runs on the Mac with the Mac's keys and tools, and the phone keeps nothing of it after you leave. You can Allow or Deny its approvals on the phone with Face ID or your passcode, and its notifications reach the phone when you're not looking. Its Settings are changed on the Mac. When the Mac is asleep or offline, its bots say so and wait; the phone's own bots keep working.
 
 To unpair, choose the device in **Settings → Devices** on the Mac and **Unpair…**, or **Unpair from** the Mac on the phone. Unpair a lost phone from the Mac: it stops working at once and held none of the Mac's data.
+
+### Set up someone else
+
+To give a family member a ready-made start, open **Settings → Devices → Make Setup Kit…**. Check what to include: the model provider and models, Jarvis's persona and directions, bots, skills, routines, tools, a to-do provider, a home area and MCP server addresses. To include a model key, choose **Add Key for This Kit…** and paste a key you made for that person, with a spending limit (an OpenRouter key with a credit limit, for example). Your own saved keys are never copied. Choose **Create Link** and confirm.
+
+Send the link, or show the QR code. A kit with a key also has a six-digit PIN: tell it to them separately, for example on a call. The link works once and expires after the days you chose; **Settings → Devices → Setup Kits** lists your open kits and can revoke one.
+
+They open the link or scan the code, enter the PIN, read everything the kit sets up, and choose **Set Up Divergent**. Routines arrive paused and MCP servers off until they turn them on. Everything is theirs to change afterwards, and nothing connects their assistant to yours. If a link says it was already used, someone else opened it: make a new kit and revoke the old key at its provider.
 
 ### Rooms
 

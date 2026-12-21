@@ -150,8 +150,9 @@ the `page` view when there is one, else the card.
   - **Assistant**: Profile and Models (persona, home area, Apple Weather, model tiers, the Inactivity pause),
     Directions, Memory (facts, Skills), Bots, Away Mode, Usage and Budgets. Notes are a place, not a setting.
   - **This Mac / This iPhone / This iPad**: Running and Keys (through the identity card), Vault, Backups (Mac only),
-    Devices (the relay; on the Mac **Pair a Device** and the paired devices; elsewhere **Connect to a Mac** and the hub)
-    ([Devices](architecture/devices.md)). On Android, Settings holds only Devices, Notifications and Appearance.
+    Devices (the relay; on the Mac **Pair a Device** and the paired devices; elsewhere **Connect to a Mac** and the hub;
+    everywhere **Make Setup Kit…**, **Setup Kits** and **Use a Setup Link**) ([Devices](architecture/devices.md),
+    [Setup kits](architecture/setup-kits.md)). On Android, Settings holds only Devices, Notifications and Appearance.
   - **Tools**: MCP Servers, SSH Hosts (Mac), Webhooks (Mac), Tasks Provider, Always Allowed, and the device's own tools
     as one category named for it: This Mac's Tools, This iPhone's Tools or This iPad's Tools.
   - **App**: Appearance, Notifications, Talk (iPhone), Widgets (iPhone, iPad), Quick Ask and Shortcuts (Mac),
@@ -191,9 +192,10 @@ the `page` view when there is one, else the card.
   mark, one line saying it runs on this device, the model provider (OpenAI, Anthropic, OpenRouter or DeepSeek, in a
   segmented control), the key field, where the key stays, on the Mac the vault folder (**Documents → Divergent Vault**
   with Choose…, [Vault](architecture/vault.md#where-the-vault-lives)), then **Start Jarvis** (primary) and **Open
-  Settings** (ghost). Below them, a plain link: **Connect to a Mac** (scan the hub's pairing code,
-  [Pairing](architecture/devices.md#pairing)). A scanned or opened pairing code skips the welcome screen and goes
-  straight to its sheet. On Android the welcome screen is **Connect to a Mac** alone.
+  Settings** (ghost). Below them, two plain links: **Use a Setup Link** (scan or paste, then the kit's preview,
+  [Setup kits](architecture/setup-kits.md#applying-a-kit)) and **Connect to a Mac** (scan the hub's pairing code,
+  [Pairing](architecture/devices.md#pairing)). A scanned or opened link skips the welcome screen and goes straight to
+  its sheet. On Android the welcome screen is **Connect to a Mac** alone.
 
 ## Motion tokens
 

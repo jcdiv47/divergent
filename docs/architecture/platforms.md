@@ -96,7 +96,7 @@ The native boundary is a small set of bindings: log, timers, clock, random, UTF-
 - **Time Sensitive Notifications** is enabled on the main app ID, so approvals and reminders can use time-sensitive delivery ([Notifications](app.md#notifications)).
 - **WeatherKit** is enabled on the main app ID; a build without it uses Open-Meteo ([Device tools](capabilities.md#device-tools)).
 - **Push Notifications** (`aps-environment`) is enabled on the main app ID for a hub's sealed push; nothing else uses remote notifications.
-- **URL scheme**: `divergent://` opens pairing codes (`divergent://pair…`) in the app ([Pairing](devices.md#pairing)).
+- **URL scheme**: `divergent://` opens pairing codes and setup links (`divergent://pair…`, `divergent://kit…`) in the app ([Pairing](devices.md#pairing), [Links](setup-kits.md#links)).
 
 ## Device tools across platforms
 
@@ -195,4 +195,4 @@ A typed component vocabulary is the contract for what the agent may draw. [Artif
 
 ## Many devices
 
-A person can run Divergent on any number of devices: a Mac, an iPhone, an iPad, an Android device. Each Apple device runs its own bots with their own Threads, memory, routines, and keys. Nothing syncs between them, and switching phones starts a new assistant on it (the Mac can restore its own backups). Pairing a phone to a Mac hub lets it open the Mac's bots, which don't change when the phone does ([Devices](devices.md)).
+A person can run Divergent on any number of devices: a Mac, an iPhone, an iPad, an Android device. Each Apple device runs its own bots with their own Threads, memory, routines, and keys. Nothing syncs between them, and switching phones starts a new assistant on it (the Mac can restore its own backups; a [setup kit](setup-kits.md) prefills the new one). Pairing a phone to a Mac hub lets it open the Mac's bots, which don't change when the phone does ([Devices](devices.md)).
