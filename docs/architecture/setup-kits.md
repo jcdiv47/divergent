@@ -53,9 +53,9 @@ Text limits count characters. Names are one line, and compare without case.
 
 ## Links
 
-- **Sealing.** The kit is encrypted with XChaCha20-Poly1305 under a random 32-byte key, with `setup-kit` as associated data and the nonce before the ciphertext, and uploaded to the relay under a random ID ([The relay](devices.md#the-relay)).
+- **Sealing.** The kit is encrypted with XChaCha20-Poly1305 under a 32-byte kit key, with `setup-kit` as associated data, and uploaded to the relay under a random 16-byte ID ([The relay](devices.md#the-relay)). The sealed kit is one header byte, the 24-byte nonce, then the ciphertext. The header says where the kit key comes from: `01`, it is the link's random 32-byte secret; `02`, it needs a PIN as well.
 - **The link** is `https://<relay>/k/<id>#<secret>`. The secret is base64url after the `#`, which no browser sends, so the relay holds the ciphertext and never what opens it. The relay's page for the link says what Divergent is, links to the App Store, and offers **Open in Divergent**: `divergent://kit?relay=<relay>&id=<id>#<secret>`, which the app registers. The QR code encodes that same `divergent://` address.
-- **A kit with a key needs a PIN.** The kit key is then derived with Argon2id from the link's secret and a six-digit PIN the sheet shows once. Send the link and tell the PIN separately: a screenshot of the link alone opens nothing.
+- **A kit with a key needs a PIN.** The kit key is then derived with Argon2id (64 MiB, three passes, one lane) from a six-digit PIN the sheet shows once, with the link's secret as salt. Send the link and tell the PIN separately: a screenshot of the link alone opens nothing.
 - **One claim.** The relay hands a kit out once and then deletes it. A kit nobody claims is deleted when it expires. If someone else claims a link first, the real recipient's claim fails with "This setup link was already used"; revoke any key it held at its provider.
 
 ## Applying a kit
