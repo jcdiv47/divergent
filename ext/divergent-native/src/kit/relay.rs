@@ -136,6 +136,26 @@ impl Client {
         json_of(response).await.map(Some)
     }
 
+    /// Where the relay's `derper` listens, as the DERP region a hub names in its tunnel address.
+    pub async fn region(&self) -> Result<Value, String> {
+        let response = self.authorized(self.http.get(format!("{}/derp/region", self.base))).send().await.map_err(Self::unreachable)?;
+        if !response.status().is_success() {
+            return Err(Self::failed(response).await);
+        }
+        json_of(response).await
+    }
+
+    /// Replaces the tunnel keys the relay's `derper` admits.
+    pub async fn register_keys(&self, keys: &[String]) -> Result<(), String> {
+        let body = json!({ "keys": keys }).to_string();
+        let request = self.http.put(format!("{}/tunnel/keys", self.base)).header("content-type", "application/json").body(body);
+        let response = self.authorized(request).send().await.map_err(Self::unreachable)?;
+        if !response.status().is_success() {
+            return Err(Self::failed(response).await);
+        }
+        Ok(())
+    }
+
     pub async fn revoke(&self, id: &str) -> Result<(), String> {
         let response = self.authorized(self.http.delete(format!("{}/k/{id}", self.base))).send().await.map_err(Self::unreachable)?;
         if !response.status().is_success() {

@@ -104,11 +104,13 @@ struct Shared {
 pub struct Pairing {
     shared: Arc<Shared>,
     expires: Instant,
+    /// The one-time client key's public half, which the relay must admit while the code works.
+    pub client_public_key: String,
 }
 
 impl Pairing {
-    /// Starts a pairing server relaying through `region`, and returns it with its code. `admit` registers the
-    /// one-time client key with the relay; `accept` adds the device and returns what it is sent.
+    /// Starts a pairing server relaying through `region`, and returns it with its code. `accept` adds the device and
+    /// returns what it is sent.
     pub fn start(
         relay: &str,
         region: &Value,
@@ -128,6 +130,7 @@ impl Pairing {
         let (address, _) = server.address().map_err(|e| e.to_string())?;
         let shared = Arc::new(Shared { state: Mutex::new((State::Waiting, None)), changed: Condvar::new() });
         let expires = Instant::now() + LIFETIME;
+        let client_public_key = client_keys.public_key.clone();
         let code = Code { relay: relay.to_owned(), address: address.clone(), client_key: client_keys.private_key };
         {
             let shared = shared.clone();
@@ -205,7 +208,12 @@ impl Pairing {
                 drop(conn);
             });
         }
-        Ok((Pairing { shared, expires }, code))
+        Ok((Pairing { shared, expires, client_public_key }, code))
+    }
+
+    /// When the code stops working.
+    pub fn expires_in(&self) -> Duration {
+        self.expires.saturating_duration_since(Instant::now())
     }
 
     pub fn state(&self) -> State {

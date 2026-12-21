@@ -106,7 +106,23 @@ pub(crate) async fn store_relay_token(value: &str) -> Result<(), String> {
     if !auth::authenticate_recent("Save the relay's token".into(), std::time::Duration::from_secs(60)).await {
         return Err("Authentication was cancelled".into());
     }
-    secrets::private_set(kit::relay::TOKEN, value)
+    secrets::private_set(kit::relay::TOKEN, value)?;
+    relay_changed();
+    Ok(())
+}
+
+/// The relay's address or token changed: a hub starts its server again through it.
+fn relay_changed() {
+    #[cfg(all(tailcat, target_os = "macos"))]
+    if let Some(service) = tunnel::service::get() {
+        service.start();
+    }
+}
+
+/// The hub service, or why there is none on this device.
+#[cfg(all(tailcat, target_os = "macos"))]
+fn hub_service() -> Result<&'static tunnel::service::Service, String> {
+    tunnel::service::get().ok_or_else(|| "The agent is not running".into())
 }
 
 /// An MCP server's Authorization token: a bare token is sent as `Bearer <token>`; one with a scheme (`Token …`)
@@ -229,6 +245,12 @@ impl Agent {
         if cfg!(target_os = "macos") {
             host::webhook::start(tenant_dir.clone(), host.clone());
             host::backup::start(host::backup::Paths { tenant: tenant_dir, vault: PathBuf::from(device["vaultDir"].as_str().unwrap_or_default()), datasets: PathBuf::from(device["datasetsDir"].as_str().unwrap_or_default()) });
+        }
+        #[cfg(all(tailcat, target_os = "macos"))]
+        {
+            // The Mac is a hub: paired devices' messages reach the agent as any client's do, once the gate let them.
+            let to_agent = host.clone();
+            tunnel::service::init(hub.expect("the Mac's hub"), std::sync::Arc::new(move |message| to_agent.client(message))).start();
         }
         let _ = RUNNING.set(Running { host, device: device.clone() });
         Ok(device)
@@ -502,6 +524,7 @@ impl Agent {
         if checked.is_none() {
             secrets::private_delete(kit::relay::TOKEN)?;
         }
+        relay_changed();
         Ok(kit::relay::status())
     }
 
@@ -609,6 +632,89 @@ impl Agent {
         }
         running.host.client(applied.message.to_string());
         Ok(serde_json::json!({ "written": applied.written, "skipped": applied.skipped }))
+    }
+
+    /// Settings → Devices: on a Mac hub, `{ role: "hub", name, tunnel, error, paired: [{ id, name, platform,
+    /// pairedAt, connected }] }`; elsewhere `{ role: "device" }` (this device's own hub comes with the client).
+    pub fn devices_status() -> JsonValue {
+        #[cfg(all(tailcat, target_os = "macos"))]
+        if let Ok(service) = hub_service() {
+            return service.status();
+        }
+        serde_json::json!({ "role": if cfg!(target_os = "macos") { "hub" } else { "device" }, "tunnel": "unavailable", "paired": [] })
+    }
+
+    /// Pair a Device, after device authentication: a one-off pairing server and its code, `{ link, qr, expiresIn }`.
+    pub async fn pair_start() -> Result<JsonValue, String> {
+        #[cfg(all(tailcat, target_os = "macos"))]
+        {
+            let service = hub_service()?;
+            if !Self::authenticate("Pair a device with this Mac".into()).await {
+                return Err("Authentication was cancelled".into());
+            }
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = sender.send(service.pair_start());
+            });
+            return receiver.await.map_err(|e| e.to_string())?;
+        }
+        #[allow(unreachable_code)]
+        Err("Only a Mac can be a hub.".into())
+    }
+
+    /// The pairing sheet's state: `{ state: "waiting" | "confirm" | "paired" | "cancelled" | "expired" | "failed",
+    /// name?, platform?, code?, error? }`.
+    pub fn pair_status() -> JsonValue {
+        #[cfg(all(tailcat, target_os = "macos"))]
+        if let Ok(service) = hub_service() {
+            return service.pair_status();
+        }
+        serde_json::json!({ "state": "none" })
+    }
+
+    /// Pair "<name>", after device authentication; anything else cancels.
+    pub async fn pair_accept() -> Result<bool, String> {
+        #[cfg(all(tailcat, target_os = "macos"))]
+        {
+            let service = hub_service()?;
+            let name = service.pair_waiting_name().ok_or("No device is waiting to pair.")?;
+            if !Self::authenticate(format!("Pair \"{name}\" with this Mac")).await {
+                return Ok(false);
+            }
+            service.pair_accept();
+            return Ok(true);
+        }
+        #[allow(unreachable_code)]
+        Err("Only a Mac can be a hub.".into())
+    }
+
+    /// Cancel, or the pairing sheet closed.
+    pub fn pair_cancel() {
+        #[cfg(all(tailcat, target_os = "macos"))]
+        if let Ok(service) = hub_service() {
+            service.pair_cancel();
+        }
+    }
+
+    /// Unpair…, after device authentication: the device's tunnel and approval keys stop working at once.
+    pub async fn devices_unpair(id: String) -> Result<bool, String> {
+        #[cfg(all(tailcat, target_os = "macos"))]
+        {
+            let service = hub_service()?;
+            if !Self::authenticate("Unpair a device from this Mac".into()).await {
+                return Err("Authentication was cancelled".into());
+            }
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = sender.send(service.unpair(&id));
+            });
+            return receiver.await.map_err(|e| e.to_string())?;
+        }
+        #[allow(unreachable_code)]
+        {
+            let _ = id;
+            Err("Only a Mac can be a hub.".into())
+        }
     }
 
     /// A QR code of `text` (a setup link's `divergent://kit` address) as a PNG `data:` URI for an `Image`.

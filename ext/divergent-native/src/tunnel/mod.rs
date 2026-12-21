@@ -7,3 +7,5 @@ pub mod tailcat;
 pub mod hub;
 #[cfg(tailcat)]
 pub mod pairing;
+#[cfg(all(tailcat, target_os = "macos"))]
+pub mod service;
