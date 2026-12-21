@@ -7,7 +7,7 @@
     "check": "tsc -p . && tsc -p tsconfig.tools.json",
     "check:catalog": "bun scripts/check-catalog.ts",
     "sync:models": "bun scripts/sync-models.ts",
-    "test": "bun test test"
+    "test": "bun test"
   },
   "dependencies": {
     "@earendil-works/chord": "1.10.0",
