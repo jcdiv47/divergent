@@ -95,6 +95,18 @@ pub(crate) async fn store_key(service: &str, value: &str, origin: Option<&str>) 
     Ok(())
 }
 
+/// Saves the relay's token, typed into the secure key field in Settings → Devices, after device authentication.
+pub(crate) async fn store_relay_token(value: &str) -> Result<(), String> {
+    let value = value.trim();
+    if value.is_empty() || value.len() > 256 || value.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("Paste the token the relay shows (divergent-relay token).".into());
+    }
+    if !auth::authenticate_recent("Save the relay's token".into(), std::time::Duration::from_secs(60)).await {
+        return Err("Authentication was cancelled".into());
+    }
+    secrets::private_set(kit::relay::TOKEN, value)
+}
+
 /// An MCP server's Authorization token: a bare token is sent as `Bearer <token>`; one with a scheme (`Token …`)
 /// as typed.
 async fn store_token(service: &str, value: &str, origin: Option<&str>) -> Result<(), String> {
@@ -159,6 +171,7 @@ impl Agent {
         let tenant = data_dir.join("tenants").join("me");
         std::fs::create_dir_all(&tenant).map_err(|e| e.to_string())?;
         secrets::set_fallback_dir(tenant.clone());
+        kit::relay::set_dir(tenant.clone());
         let datasets_dir = tenant.join("datasets");
         // A restore staged for this launch replaces the store and datasets before the agent opens them.
         let restored_vault = if cfg!(target_os = "macos") { host::backup::apply_staged(&tenant, &datasets_dir) } else { None };
@@ -453,6 +466,138 @@ impl Agent {
         host::shell::disable()?;
         keys_changed_like("shell-changed");
         Ok(())
+    }
+
+    /// This device's relay for Settings → Devices: `{ address, token }` (whether a token is saved, never the token).
+    pub fn relay_status() -> JsonValue {
+        kit::relay::status()
+    }
+
+    /// Saves the relay's address, after device authentication. An empty address removes the relay and its token.
+    pub async fn relay_set_address(address: String) -> Result<JsonValue, String> {
+        let checked = if address.trim().is_empty() { None } else { Some(kit::relay::check_address(&address)?) };
+        let reason = if checked.is_some() { "Use this relay" } else { "Remove the relay" };
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let reason = reason.to_owned();
+        host::runtime().spawn(async move {
+            let _ = sender.send(auth::authenticate_recent(reason, std::time::Duration::from_secs(60)).await);
+        });
+        if !receiver.await.unwrap_or(false) {
+            return Err("Authentication was cancelled".into());
+        }
+        kit::relay::set_address(checked.as_deref())?;
+        if checked.is_none() {
+            secrets::private_delete(kit::relay::TOKEN)?;
+        }
+        Ok(kit::relay::status())
+    }
+
+    /// Create Link, after device authentication: seals the kit the UI built (`kit`, JSON without keys) with the keys
+    /// typed for it, and puts it on the relay for `days` (1, 3 or 7). Resolves `{ id, link, appLink, pin, expiresAt,
+    /// name }`, which the sheet shows once.
+    pub async fn kit_create(kit: String, days: u32) -> Result<JsonValue, String> {
+        let client = kit::relay::Client::configured()?;
+        let address = kit::relay::address().unwrap_or_default();
+        if !Self::authenticate("Create a setup link".into()).await {
+            return Err("Authentication was cancelled".into());
+        }
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn(async move {
+            let _ = sender.send(kit::create(&client, &address, &kit, days).await);
+        });
+        receiver.await.map_err(|e| e.to_string())?
+    }
+
+    /// Setup Kits: the kits this device made that are still on the relay, `[{ id, name, expiresAt, state, claimedAt }]`.
+    /// One that expired or was revoked drops off the list.
+    pub async fn kits_made() -> Result<JsonValue, String> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn(async move {
+            let token = secrets::private_get(kit::relay::TOKEN);
+            let mut kept = Vec::new();
+            let mut shown = Vec::new();
+            for made in kit::relay::made() {
+                let relay = made["relay"].as_str().unwrap_or_default().to_owned();
+                let id = made["id"].as_str().unwrap_or_default().to_owned();
+                let client = kit::relay::Client::for_relay(&relay, token.clone());
+                match client.status(&id).await {
+                    Ok(None) => continue,
+                    Ok(Some(state)) => {
+                        let mut row = made.clone();
+                        row["state"] = state["state"].clone();
+                        row["claimedAt"] = state.get("claimedAt").cloned().unwrap_or(JsonValue::Null);
+                        shown.push(row);
+                    }
+                    // The relay can't be reached: the kit still shows, its state unknown.
+                    Err(_) => {
+                        let mut row = made.clone();
+                        row["state"] = "unknown".into();
+                        shown.push(row);
+                    }
+                }
+                kept.push(made);
+            }
+            let _ = kit::relay::save_made(&kept);
+            let _ = sender.send(JsonValue::Array(shown));
+        });
+        receiver.await.map_err(|e| e.to_string())
+    }
+
+    /// Revoke…: deletes a kit this device made from the relay.
+    pub async fn kit_revoke(id: String) -> Result<(), String> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn(async move {
+            let result = async {
+                let mut list = kit::relay::made();
+                let made = list.iter().find(|k| k["id"] == id.as_str()).cloned().ok_or("That kit is no longer on the relay.")?;
+                let client = kit::relay::Client::for_relay(made["relay"].as_str().unwrap_or_default(), secrets::private_get(kit::relay::TOKEN));
+                client.revoke(&id).await?;
+                list.retain(|k| k["id"] != id.as_str());
+                kit::relay::save_made(&list)
+            }
+            .await;
+            let _ = sender.send(result);
+        });
+        receiver.await.map_err(|e| e.to_string())?
+    }
+
+    /// Use a Setup Link: fetches the kit `link` names from its relay, once, and keeps it here. Resolves
+    /// `{ needsPin }`.
+    pub async fn kit_claim(link: String) -> Result<JsonValue, String> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn(async move {
+            let _ = sender.send(kit::claim(&link, None).await);
+        });
+        receiver.await.map_err(|e| e.to_string())?
+    }
+
+    /// Opens the claimed kit with its PIN (empty when it needs none). Resolves the preview, `{ kit, digest, keys }`:
+    /// the kit with each key replaced by its provider's name. Nothing is written.
+    pub async fn kit_open(pin: String) -> Result<JsonValue, String> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn_blocking(move || {
+            let pin = zeroize::Zeroizing::new(pin);
+            let _ = sender.send(kit::custody().open(Some(pin.as_str()).filter(|p| !p.is_empty())));
+        });
+        receiver.await.map_err(|e| e.to_string())?
+    }
+
+    /// Set Up Divergent, after device authentication: applies the previewed kit (`digest` from its preview). Rust
+    /// writes the keys for providers that have none to the Keychain; the agent applies the rest in one commit.
+    /// Resolves `{ written, skipped }`.
+    pub async fn kit_apply(digest: String) -> Result<JsonValue, String> {
+        let running = RUNNING.get().ok_or("The agent is not running")?;
+        if !Self::authenticate("Set up Divergent with this kit".into()).await {
+            return Err("Authentication was cancelled".into());
+        }
+        let applied = kit::custody().apply(&digest, secrets::has, |provider, key| secrets::set(provider, key))?;
+        running.host.client(applied.message.to_string());
+        Ok(serde_json::json!({ "written": applied.written, "skipped": applied.skipped }))
+    }
+
+    /// Drops the claimed kit (the preview closed without applying).
+    pub fn kit_discard() {
+        kit::custody().discard();
     }
 
     /// The providers that have a key typed for the setup kit being made (never the keys).

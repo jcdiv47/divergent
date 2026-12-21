@@ -4,7 +4,8 @@
 //! (docs/architecture/trust.md "Secrets").
 //!
 //! Props: `service` (the key's service), `purpose` (`kit`: the key is for the setup kit being made, held in Rust until
-//! the kit is sealed, never written to this device's Keychain), `origin` (for an MCP server's token, the address it is bound to), `placeholder`, `label` (for screen readers), `fontSize`, `returnKey`
+//! the kit is sealed, never written to this device's Keychain; `relay`: the relay's token for Settings → Devices),
+//! `origin` (for an MCP server's token, the address it is bound to), `placeholder`, `label` (for screen readers), `fontSize`, `returnKey`
 //! (`done` or `go`, iOS). Events: `filled` `{ filled }`, `editing` `{ active }`, `submit`, `saved` `{ service }`,
 //! `failed` `{ message }`. Commands: `save` (authenticates unless it is the first key, then stores it), `clear`,
 //! `focus`.
@@ -27,7 +28,12 @@ fn save(service: String, origin: String, purpose: String, value: String, emit: i
         return;
     }
     crate::host::runtime().spawn(async move {
-        match crate::store_key(&service, &value, Some(origin.as_str()).filter(|o| !o.is_empty())).await {
+        let stored = if purpose == "relay" {
+            crate::store_relay_token(&value).await
+        } else {
+            crate::store_key(&service, &value, Some(origin.as_str()).filter(|o| !o.is_empty())).await
+        };
+        match stored {
             Ok(()) => emit("saved", serde_json::json!({ "service": service })),
             Err(message) => emit("failed", serde_json::json!({ "message": message })),
         }

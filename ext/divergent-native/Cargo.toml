@@ -47,3 +47,8 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
+
+[dev-dependencies]
+axum = "0.8"
+divergent-relay = { path = "../../relay/divergent-relay" }
+tokio = { version = "1", features = ["net"] }

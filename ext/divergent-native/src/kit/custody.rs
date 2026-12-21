@@ -75,8 +75,9 @@ impl Custody {
         }
     }
 
-    /// Seals the kit the UI built, with the drafted keys put in, after parsing it as a recipient would. The draft is
-    /// dropped once sealed. Resolves the sealed kit and the redacted kit (for the kit list).
+    /// Seals the kit the UI built, with the drafted keys put in, after parsing it as a recipient would. Resolves the
+    /// sealed kit and the redacted kit (for the kit list). The draft stays until the kit is on the relay
+    /// ([`Custody::forget_draft`]), so a failed upload doesn't make you type the keys again.
     pub fn seal(&mut self, kit_from_ui: &str) -> Result<(Sealed, Value), String> {
         let mut kit: Value = serde_json::from_str(kit_from_ui).map_err(|e| format!("The kit isn't valid: {e}"))?;
         let root = kit.as_object_mut().ok_or("A setup kit is a JSON object.")?;
@@ -98,7 +99,6 @@ impl Custody {
         }
         let parsed = format::parse(&bytes)?;
         let sealed = seal::seal(&bytes, !parsed.keys.is_empty());
-        self.draft.clear();
         Ok((sealed, parsed.redacted))
     }
 
@@ -187,7 +187,8 @@ mod tests {
         maker.draft_key("openrouter", &format!("  {KEY}\n")).unwrap();
         assert_eq!(maker.drafted(), vec!["openrouter"]);
         let (sealed, redacted) = maker.seal(&ui_kit()).unwrap();
-        assert!(maker.drafted().is_empty(), "the draft is dropped once sealed");
+        maker.forget_draft(None);
+        assert!(maker.drafted().is_empty());
         assert!(!redacted.to_string().contains(KEY));
         let pin = sealed.pin.as_ref().map(|p| p.to_string());
         assert!(pin.is_some(), "a kit with a key gets a PIN");
