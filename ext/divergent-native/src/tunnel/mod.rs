@@ -5,3 +5,5 @@
 pub mod tailcat;
 #[cfg(tailcat)]
 pub mod hub;
+#[cfg(tailcat)]
+pub mod pairing;
