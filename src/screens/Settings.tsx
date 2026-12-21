@@ -2,12 +2,22 @@
 // which opens Running and Keys. Phones push each category; the Mac shows them in its own Settings window.
 
 import { AlertDialog } from "nsh/base";
-import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, View } from "nsh";
+import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, untracked, View } from "nsh";
 import { Application } from "nsh/desktop";
-import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmed, confirmedFor, currentBot, currentBotRecord, currentDevice, currentHub, currentHubReach, DEFAULT_BOT, deviceState, hubState, keyState, refreshKeys, removeKey, request, selectBot } from "../agent";
+import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmedFor, currentBot, currentBotRecord, currentDevice, currentHub, currentHubReach, DEFAULT_BOT, deviceState, hubState, keyState, refreshKeys, removeKey, requestFor, selectBot } from "../agent";
 import { botActivity } from "../components/BotMenu";
 
 const botName = () => currentBotRecord()?.name ?? "Jarvis";
+
+/** Settings always talk to this device's own agent: a paired Mac's bots are changed on the Mac, and its gate refuses
+ * Settings messages anyway (devices.md "Using a hub's bots"). With a Mac's bot showing, a bot page is read-only. */
+const localBot = () => (currentHub() ? DEFAULT_BOT : currentBot());
+function request<T = unknown>(type: string, body: Record<string, unknown> = {}): Promise<T> {
+	return requestFor<T>(untracked(localBot), type, body);
+}
+
+/** The pages about the bot the window shows, rather than this device. */
+const BOT_PAGES = new Set<SettingsPage>(["profile", "directions", "memory", "usage", "always"]);
 import { Page } from "../components/Page";
 import { McpPage } from "./McpServers";
 import { BackupsPage } from "./Backups";
@@ -56,7 +66,7 @@ export function categories(): Category[] {
 }
 
 export function statusText(): { label: string; tone: "success" | "warning" | "muted" } {
-	const s = appState();
+	const s = deviceState();
 	if (!s) return { label: "Starting…", tone: "muted" };
 	if (s.keyed.length === 0) return { label: "Needs a model key", tone: "warning" };
 	return { label: "Running", tone: "success" };
@@ -65,7 +75,7 @@ export function statusText(): { label: string; tone: "success" | "warning" | "mu
 /** The assistant's identity card: where it runs and, only when it isn't running, a dot on the avatar and the state
  * beside it. Opens Running and Keys. */
 export function IdentityCard(props: { onPress: () => void; compact?: boolean }) {
-	const name = () => appState()?.bots[0]?.name ?? "Jarvis";
+	const name = () => deviceState()?.bots[0]?.name ?? "Jarvis";
 	const running = () => statusText().tone === "success";
 	const dot = () => (statusText().tone === "warning" ? "bg-warning" : "bg-faint");
 	return (
@@ -132,6 +142,38 @@ export function SettingsContent(props: { page: SettingsPage }) {
 function CategoryPage(props: { page: SettingsPage }) {
 	return (
 		<Page title={titleOf(props.page)} grouped>
+			<If when={currentHub() !== null && BOT_PAGES.has(props.page)} else={<BotOrDevicePage page={props.page} />}>
+				<HubBotSettings />
+			</If>
+		</Page>
+	);
+}
+
+/** A paired Mac's bot, read-only: where it runs, what it is, and where its settings are changed. */
+function HubBotSettings() {
+	const bot = () => currentBotRecord();
+	const mac = () => currentHubReach()?.hubName ?? "the Mac";
+	return (
+		<Group
+			title={bot()?.name ?? "Bot"}
+			note={`${bot()?.name ?? "This bot"} runs on ${mac()}, which keeps its models, Directions, memory, usage and grants. Open Settings on ${mac()} to see or change them.`}
+			testID="hub-bot-settings"
+		>
+			<Row first title="Runs on" value={mac()} icon="monitor" />
+			<If when={bot()?.description}>
+				<Row title="Description" detail={bot()!.description} icon="text-quote" />
+			</If>
+			<If when={bot()?.persona}>
+				<Row title="Persona" detail={bot()!.persona} icon="user-round" />
+			</If>
+		</Group>
+	);
+}
+
+/** One page's content, for this device's own bot or this device. */
+function BotOrDevicePage(props: { page: SettingsPage }) {
+	return (
+		<>
 			{(() => {
 				switch (props.page) {
 					case "running":
@@ -162,7 +204,7 @@ function CategoryPage(props: { page: SettingsPage }) {
 						return <Empty icon="settings" title="Coming later" />;
 				}
 			})()}
-		</Page>
+		</>
 	);
 }
 
@@ -261,10 +303,10 @@ function RunningAndKeys() {
 		<>
 			<View class={`flex-row items-center gap-3 rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"}`} style={continuous}>
 				<View class="size-11 items-center justify-center rounded-full bg-primary">
-					<Text class="text-lg font-semibold text-primary-foreground">{(appState()?.bots[0]?.name ?? "J").slice(0, 1)}</Text>
+					<Text class="text-lg font-semibold text-primary-foreground">{(deviceState()?.bots[0]?.name ?? "J").slice(0, 1)}</Text>
 				</View>
 				<View class="flex-1 gap-1">
-					<Text class="text-[15px] font-semibold text-foreground">{`${appState()?.bots[0]?.name ?? "Jarvis"} runs on ${deviceName().replace("This", "this")}`}</Text>
+					<Text class="text-[15px] font-semibold text-foreground">{`${deviceState()?.bots[0]?.name ?? "Jarvis"} runs on ${deviceName().replace("This", "this")}`}</Text>
 					<StatusDot tone={statusText().tone} label={statusText().label} />
 				</View>
 			</View>
@@ -415,7 +457,7 @@ function Directions() {
 	const save = async () => {
 		saving.set(true);
 		try {
-			const sent = await confirmed("directions", { text: value() }, `Change ${botName()}'s Directions`);
+			const sent = (await confirmedFor(untracked(localBot), "directions", { text: value() }, `Change ${botName()}'s Directions`)) !== undefined;
 			if (sent) {
 				toast({ title: "Directions saved" });
 				text.set(null);
@@ -570,7 +612,7 @@ function Bots() {
 					}}
 				/>
 			</If>
-			<If when={currentBotRecord()}>
+			<If when={!currentHub() && currentBotRecord()}>
 				<BotAccess
 					bot={currentBotRecord()!}
 					groups={groups()}

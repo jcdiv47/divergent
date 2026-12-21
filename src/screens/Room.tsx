@@ -4,7 +4,7 @@
 
 import { effect, type InputRef, keyboardFrame, resource, safeArea, Scroll, type ScrollRef, signal, Text, untracked, View } from "nsh";
 import { Input } from "nsh/base";
-import { deviceState, request, requestId, type RoomMessage } from "../agent";
+import { DEFAULT_BOT, deviceState, requestFor, requestId, type RoomMessage } from "../agent";
 import { Page } from "../components/Page";
 import { Arrive, Badge, Button, glass, glassFill, Icon, IconButton, pointer, Spinner, toastError } from "../ui";
 
@@ -15,7 +15,7 @@ export function RoomPage(props: { id: string }) {
 	const room = () => deviceState()?.rooms.find((r) => r.id === props.id);
 	const page = resource(
 		() => [props.id, room()?.rev ?? -1] as const,
-		([id]) => request<{ messages: RoomMessage[]; hasEarlier: boolean }>("room", { op: "read", roomId: id }),
+		([id]) => requestFor<{ messages: RoomMessage[]; hasEarlier: boolean }>(DEFAULT_BOT, "room", { op: "read", roomId: id }),
 	);
 	const earlier = signal<RoomMessage[]>([]);
 	const hasEarlier = signal(false);
@@ -34,7 +34,7 @@ export function RoomPage(props: { id: string }) {
 		if (!first) return;
 		loadingEarlier.set(true);
 		try {
-			const older = await request<{ messages: RoomMessage[]; hasEarlier: boolean }>("room", { op: "read", roomId: props.id, before: first.id });
+			const older = await requestFor<{ messages: RoomMessage[]; hasEarlier: boolean }>(DEFAULT_BOT, "room", { op: "read", roomId: props.id, before: first.id });
 			earlier.update((e) => [...older.messages, ...e]);
 			hasEarlier.set(older.hasEarlier);
 		} finally {
@@ -75,7 +75,7 @@ export function RoomPage(props: { id: string }) {
 							{status()}
 						</Text>
 						<If when={discussion()?.status === "running"}>
-							<Button label="Stop Discussion" size="sm" variant="outline" onPress={() => void request("room", { op: "stop", roomId: props.id }).catch((e) => toastError("Couldn't stop it", String(e?.message ?? e)))} testID="stop-discussion" />
+							<Button label="Stop Discussion" size="sm" variant="outline" onPress={() => void requestFor(DEFAULT_BOT, "room", { op: "stop", roomId: props.id }).catch((e) => toastError("Couldn't stop it", String(e?.message ?? e)))} testID="stop-discussion" />
 						</If>
 					</View>
 					</View>
@@ -171,7 +171,7 @@ function RoomComposer(props: { roomId: string; replyTo: RoomMessage | null; onCa
 		sending.set(true);
 		error.set(null);
 		try {
-			await request("room", { op: "post", roomId: props.roomId, text, replyTo: props.replyTo?.id, requestId: requestId("room-post") });
+			await requestFor(DEFAULT_BOT, "room", { op: "post", roomId: props.roomId, text, replyTo: props.replyTo?.id, requestId: requestId("room-post") });
 			// Errors and unsent text stay together: the draft clears only once the room took the post.
 			draft.set("");
 			props.onCancelReply();

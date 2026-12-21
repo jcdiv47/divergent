@@ -731,6 +731,12 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 	await app.press("Bots");
 	await app.waitFor("id:hub-bots-homelab");
 	await app.waitFor("text:These bots run on Studio. Open Settings there to change a connector, a key, a bot's access or its Directions.");
+	// The Mac's bot's own pages are read-only, and ask neither the Mac nor this device for its Directions.
+	await app.press("Directions");
+	await app.waitFor("id:hub-bot-settings");
+	await app.waitFor("text:Homelab runs on Studio, which keeps its models, Directions, memory, usage and grants. Open Settings on Studio to see or change them.");
+	expect(hubSent.some((m) => ["memory", "directions"].includes(String(m.type === "bot-request" ? (m.command as { type: string }).type : m.type)))).toBe(false);
+	expect(a.sent.some((m) => m.includes('"directions"') || m.includes('"type":"memory"') || m.includes("homelab"))).toBe(false);
 	a.close();
 });
 
@@ -753,5 +759,24 @@ test("unpairing on a paired device tells the Mac, and says so when the Mac could
 	await app.press("id:hub-unpair");
 	await app.waitFor("text:Studio couldn't be told: unpair this device in its Settings → Devices too.");
 	await app.waitFor("id:connect-mac");
+	a.close();
+});
+
+test("a paired device without a model key of its own opens on the Mac's Jarvis", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }], () => undefined);
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const connected = { value: false };
+	const fromHub = (message: unknown) => a.push({ type: "hub-message", hubId: "h1", message });
+	native["Agent.hubLinkStatus"] = () => ({ paired: true, hubName: "Studio", hubId: "h1", reach: connected.value ? "connected" : "connecting", joining: null });
+	native["Agent.hubConnect"] = () => {
+		if (connected.value) return;
+		connected.value = true;
+		fromHub({ ...state, bots: [{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: false, access: {}, busy: false, folder: "Jarvis" }] });
+		fromHub({ type: "thread", botId: "jarvis", items: [{ kind: "answer", id: "h1", steps: [], text: "Hello from the Mac." }], hasEarlier: false });
+	};
+	native["Agent.hubSend"] = () => undefined;
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.waitFor("Hello from the Mac.", { timeout: 10000 });
+	await app.waitFor("Set Up Jarvis", { state: "gone" });
 	a.close();
 });

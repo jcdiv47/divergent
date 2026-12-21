@@ -3,7 +3,7 @@
 
 import { lifecycle, effect, mount, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { agentFatal, agentReady, hasModelKey, setAttended, startAgent } from "./src/agent";
+import { agentFatal, agentReady, currentHubReach, hasModelKey, setAttended, startAgent } from "./src/agent";
 import { place, push, wide } from "./src/nav";
 import { appearance } from "./src/screens/Settings";
 import { Welcome } from "./src/screens/Welcome";
@@ -39,7 +39,8 @@ function App() {
 				}
 			>
 				<If when={agentReady() || hasModelKey()} else={<View class="flex-1 items-center justify-center"><Spinner size={22} label="Starting" /></View>}>
-					<If when={hasModelKey()} else={<Welcome onOpenSettings={() => (wide() ? openSettings("running") : push({ name: "settings-page", page: "running" }))} />}>
+					{/* A device paired to a Mac uses the Mac's bots even without a model key of its own. */}
+				<If when={hasModelKey() || currentHubReach() !== null} else={<Welcome onOpenSettings={() => (wide() ? openSettings("running") : push({ name: "settings-page", page: "running" }))} />}>
 						{wide() ? <DesktopShell /> : <MobileShell />}
 					</If>
 				</If>

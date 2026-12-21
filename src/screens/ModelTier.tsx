@@ -3,7 +3,7 @@
 // once, as iOS Settings' list pickers do. The assistant owns the saved choice; the page only shows and sends it.
 
 import { platform, signal, View } from "nsh";
-import { type AvailableModel, appState, request } from "../agent";
+import { type AvailableModel, DEFAULT_BOT, deviceState, requestFor } from "../agent";
 import { Page } from "../components/Page";
 import { push } from "../nav";
 import { Empty, Group, haptics, Row, SearchField, Segmented, toastError } from "../ui";
@@ -52,13 +52,13 @@ export function matches(m: Pick<AvailableModel, "name" | "id" | "vendor"> & { pr
 
 export function ModelTierPage(props: { tier: TierName; onBack?: () => void }) {
 	const info = TIER_INFO.find((t) => t.tier === props.tier)!;
-	const current = () => appState()?.tiers[props.tier] ?? null;
-	const providers = () => (appState()?.keyed ?? []).filter((p) => p in PROVIDER_TITLES);
+	const current = () => deviceState()?.tiers[props.tier] ?? null;
+	const providers = () => (deviceState()?.keyed ?? []).filter((p) => p in PROVIDER_TITLES);
 	const provider = signal(current()?.provider ?? providers()[0] ?? "");
 	// The provider shown: the one picked, while it still has a key.
 	const shownProvider = () => (providers().includes(provider()) ? provider() : (providers()[0] ?? ""));
 	const query = signal("");
-	const listed = () => (appState()?.models[props.tier] ?? []).filter((m) => m.provider === shownProvider());
+	const listed = () => (deviceState()?.models[props.tier] ?? []).filter((m) => m.provider === shownProvider());
 	const shown = () => listed().filter((m) => matches(m, query()));
 	// A saved model the catalog no longer lists still runs; it stays visible, checked, until something else is chosen.
 	const unlisted = () => {
@@ -68,7 +68,7 @@ export function ModelTierPage(props: { tier: TierName; onBack?: () => void }) {
 	const isChosen = (m: { provider: string; id: string }) => current()?.saved === true && current()!.provider === m.provider && current()!.modelId === m.id;
 	const choose = (ref: { provider: string; modelId: string } | null) => {
 		haptics.selection();
-		request("preferences", { tiers: { [props.tier]: ref } }).catch((e) => toastError("Couldn't save the model", String(e?.message ?? e)));
+		requestFor(DEFAULT_BOT, "preferences", { tiers: { [props.tier]: ref } }).catch((e) => toastError("Couldn't save the model", String(e?.message ?? e)));
 	};
 	const title = () => PROVIDER_TITLES[shownProvider()] ?? "";
 	return (

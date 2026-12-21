@@ -468,6 +468,8 @@ function watchHub() {
 			.status()
 			.then((next) => {
 				hubReach.set(next.paired ? next : null);
+				// Paired without a model key of its own: the window opens on the Mac's Jarvis.
+				if (next.paired && next.hubId && untracked(selectedHub) === null && !hasModelKey()) selectBot(DEFAULT_BOT, next.hubId);
 				// Paired: stay connected, so the bot menu lists the Mac's bots (the native side dials once at a time).
 				if (next.paired && next.reach !== "connected") void Promise.resolve(Agent.hubConnect()).catch(() => {});
 				// Unpaired: the hub's view goes, and a window that showed it goes back to this device's Jarvis.
