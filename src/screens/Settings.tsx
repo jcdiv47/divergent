@@ -2,7 +2,7 @@
 // which opens Running and Keys. Phones push each category; the Mac shows them in its own Settings window.
 
 import { AlertDialog } from "nsh/base";
-import { Notifications, resource, setColorScheme, signal, Storage, Text, View } from "nsh";
+import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, View } from "nsh";
 import { Application } from "nsh/desktop";
 import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmed, confirmedFor, currentBot, currentBotRecord, currentDevice, DEFAULT_BOT, deviceState, keyState, refreshKeys, removeKey, request, selectBot } from "../agent";
 import { botActivity } from "../components/BotMenu";
@@ -13,10 +13,11 @@ import { McpPage } from "./McpServers";
 import { BackupsPage } from "./Backups";
 import { SshPage } from "./SshHosts";
 import { WebhooksPage } from "./Webhooks";
+import { ModelTierPage, openTier, TIER_INFO, tierEditing } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
 import { bytes } from "../format";
 import { openRoom, type SettingsPage, settingsPage } from "../nav";
-import { Badge, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, Segmented, Select, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
+import { Badge, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, Segmented, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
 import type { IconName } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -115,6 +116,17 @@ export function SettingsContent(props: { page: SettingsPage }) {
 	if (props.page === "ssh") return <SshPage />;
 	if (props.page === "webhooks") return <WebhooksPage />;
 	if (props.page === "backups") return <BackupsPage />;
+	// A tier's model page takes Profile and Models' place in the Mac's Settings window, which has no page stack.
+	if (props.page === "profile")
+		return (
+			<If when={platform.desktop && tierEditing()} else={<CategoryPage page="profile" />}>
+				<ModelTierPage tier={tierEditing()!} onBack={() => tierEditing.set(null)} />
+			</If>
+		);
+	return <CategoryPage page={props.page} />;
+}
+
+function CategoryPage(props: { page: SettingsPage }) {
 	return (
 		<Page title={titleOf(props.page)} grouped>
 			{(() => {
@@ -339,13 +351,6 @@ function OnThisMac() {
 
 // ---- Profile and Models -----------------------------------------------------
 
-const TIER_INFO: { tier: "fast" | "smart" | "cheap" | "classifier"; title: string; detail: string }[] = [
-	{ tier: "fast", title: "Fast", detail: "Jarvis itself, quick lookups, routines" },
-	{ tier: "smart", title: "Smart", detail: "Research and bigger tasks" },
-	{ tier: "cheap", title: "Cheap", detail: "Summaries and memory upkeep" },
-	{ tier: "classifier", title: "Classifier", detail: "Yes-or-no checks" },
-];
-
 function ProfileAndModels() {
 	const bot = () => currentBotRecord();
 	const persona = signal(bot()?.persona ?? "");
@@ -364,10 +369,6 @@ function ProfileAndModels() {
 		await request("preferences", { persona: persona(), homeArea: home });
 		saved.set(true);
 		setTimeout(() => saved.set(false), 1500);
-	};
-	const options = (tier: string) => {
-		const models = appState()?.models ?? [];
-		return [{ value: "", label: "Default" }, ...models.map((m) => ({ value: `${m.provider}/${m.id}`, label: `${m.name} (${m.provider})` }))].slice(0, 80) as { value: string; label: string }[];
 	};
 	return (
 		<>
@@ -390,24 +391,7 @@ function ProfileAndModels() {
 				<Each of={TIER_INFO}>
 					{(t, i) => {
 						const current = () => appState()?.tiers[t().tier];
-						return (
-							<Row
-								first={i() === 0}
-								title={t().title}
-								detail={`${t().detail}${current() ? ` · ${current()!.name}` : ""}`}
-								action={
-									<Select
-										label={`${t().title} model`}
-										value={current()?.saved ? `${current()!.provider}/${current()!.modelId}` : ""}
-										options={options(t().tier)}
-										onChange={(value) => {
-											const [provider, ...rest] = value.split("/");
-											void request("preferences", { tiers: { [t().tier]: value ? { provider, modelId: rest.join("/") } : null } });
-										}}
-									/>
-								}
-							/>
-						);
+						return <Row first={i() === 0} title={t().title} detail={t().detail} value={current()?.name} chevron onPress={() => openTier(t().tier)} testID={`tier-${t().tier}`} />;
 					}}
 				</Each>
 			</Group>

@@ -393,3 +393,48 @@ test("Mac Running and Keys turns on Keep Running, which replaces Open at Login; 
 	await app.waitUntil(() => !app.windowIds().includes("quick-ask"));
 	a.close();
 });
+
+const modelState = {
+	...state,
+	keyed: ["openrouter", "deepseek"],
+	tiers: {
+		fast: { provider: "deepseek", modelId: "deepseek-flash", name: "DeepSeek V4.1 Flash", saved: false, defaultName: "DeepSeek V4.1 Flash" },
+		smart: { provider: "openrouter", modelId: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5", saved: true, defaultName: "DeepSeek V4 Pro" },
+		cheap: null,
+		classifier: null,
+	},
+	models: [
+		{ provider: "openrouter", id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5", vendor: "Anthropic", reasoning: true, images: true, contextWindow: 1000000, cost: { input: 2, output: 10 } },
+		{ provider: "openrouter", id: "qwen/qwen4-max", name: "Qwen4 Max", vendor: "Qwen", reasoning: true, images: true, contextWindow: 262144, cost: { input: 1.425, output: 4.275 } },
+		{ provider: "deepseek", id: "deepseek-flash", name: "DeepSeek V4.1 Flash", vendor: null, reasoning: true, images: true, contextWindow: 1048576, cost: { input: 0.15, output: 0.6 } },
+	],
+};
+
+test("a tier's model page lists one provider's catalog at a time, searches within it, and saves a choice at once", async () => {
+	const a = agent({ deepseek: true, openrouter: true }, [{ type: "ready" }, modelState, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "preferences" ? null : undefined));
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("Profile and Models");
+	await app.waitFor("Claude Sonnet 5.5");
+	await app.press("id:tier-smart");
+	await app.waitFor("Smart Model");
+	// The saved model's provider opens first, its model checked, Default not.
+	await app.waitFor("Anthropic · 1M context · $2 in · $10 out per 1M");
+	expect(app.accessibility("id:model-anthropic/claude-sonnet-5.5")?.selected).toBe(true);
+	expect(app.accessibility("id:tier-default")?.selected).toBe(false);
+	// Search narrows within the provider, by name or maker.
+	await app.type("id:model-search", "qwen");
+	await app.waitFor("id:model-anthropic/claude-sonnet-5.5", { state: "gone" });
+	await app.press("id:model-qwen/qwen4-max");
+	const chosen = a.sent.find((m) => m.includes('"type":"preferences"') && m.includes("qwen/qwen4-max"));
+	expect(chosen !== undefined && chosen.includes('"provider":"openrouter"')).toBe(true);
+	await app.type("id:model-search", "nothing like this");
+	await app.waitFor("No matching models");
+	// Another provider shows only its own models; the search starts over.
+	await app.press("DeepSeek");
+	await app.waitFor("id:model-deepseek-flash");
+	await app.waitFor("id:model-qwen/qwen4-max", { state: "gone" });
+	await app.press("id:tier-default");
+	expect(a.sent.some((m) => m.includes('"type":"preferences"') && m.includes('"smart":null'))).toBe(true);
+	a.close();
+});

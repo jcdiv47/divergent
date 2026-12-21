@@ -60,6 +60,9 @@ export function Row(props: {
 	value?: string;
 	chevron?: boolean;
 	selected?: boolean;
+	/** The chosen option of a list picker (iOS Settings' check mark): a check at the trailing edge, and screen readers
+	 * say it is selected. */
+	checked?: boolean;
 	destructive?: boolean;
 	/** A trailing control (a pill button, a switch), in its own lane. */
 	action?: JSX.Element;
@@ -89,6 +92,9 @@ export function Row(props: {
 				<Text class={`shrink-0 ${pointer ? "text-[13px]" : "text-base"} text-muted-foreground`}>{props.value}</Text>
 			</If>
 			{props.action}
+			<If when={props.checked}>
+				<Icon name="check" size={pointer ? 14 : 18} tone="primary" />
+			</If>
 			<If when={props.chevron}>
 				<Icon name="chevron-right" size={pointer ? 13 : 16} tone="faint" />
 			</If>
@@ -98,7 +104,7 @@ export function Row(props: {
 		`flex-row items-center gap-3 ${pointer ? "min-h-10 px-3 py-1.5" : "min-h-12 px-4 py-2"} ${props.first ? "" : "border-t border-hairline"} ${props.selected ? "bg-selection" : ""}`;
 	if (!props.onPress) return <View class={cls()} testID={props.testID}>{body}</View>;
 	return (
-		<BaseButton onPress={props.onPress} accessibilityLabel={props.title} testID={props.testID} class={`${cls()} ${transition.wash} hover:bg-hover active:bg-pressed`}>
+		<BaseButton onPress={props.onPress} accessibilityLabel={props.title} selected={props.checked} testID={props.testID} class={`${cls()} ${transition.wash} hover:bg-hover active:bg-pressed`}>
 			{body}
 		</BaseButton>
 	);

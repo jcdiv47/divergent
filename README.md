@@ -95,6 +95,8 @@ Open **Notes** from Places (or the sidebar on the Mac and iPad, ⌘5) and search
 
 On iPhone, **Review Draft → Copy to a New Note** brings shared text or a Shortcuts question into the editor. This keeps the original in the inbox. You can also start from a blank note. Choose **Suggest Title and Tag** to see a proposed title and category. Review the source and choose **Use Suggestion** or **Dismiss**. Only **Save Note** writes the note to your assistant.
 
+To choose a tier's model, open **Settings → Profile and Models** and choose the tier. **Default** follows the keys you have. Below it, pick a provider when you have more than one key, then a model, or search by name or maker. The list is chosen for Divergent and kept current with each release. A model you chose keeps working after it leaves the list.
+
 These suggestions and summaries of long answer notifications use the `local` model tier: the device’s on-device model where available (Apple Foundation Models on the Mac, and on an iPhone or iPad with Apple Intelligence). Otherwise they use the `cheap` tier, which sends the text to that tier’s provider. The full answer stays in the Thread. Model tiers are in **Settings → Profile and Models**.
 
 Use **Share Markdown Copy…** on iPhone or **Save Markdown Copy…** on Mac to share a note’s current title, tags and text, including your unsaved edits. The copy is unencrypted. Choose a private destination if the text is sensitive.

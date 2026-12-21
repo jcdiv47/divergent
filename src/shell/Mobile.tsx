@@ -11,6 +11,7 @@ import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchP
 import { SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor } from "../screens/McpServers";
 import { SshEditor } from "../screens/SshHosts";
+import { ModelTierPage } from "../screens/ModelTier";
 import { RoomPage } from "../screens/Room";
 import { ThreadView } from "../screens/Thread";
 import { topClearance } from "../components/Page";
@@ -136,6 +137,8 @@ function page(route: Route) {
 			return <McpEditor id={route.id} kind={route.kind} />;
 		case "ssh-host":
 			return <SshEditor id={route.id} />;
+		case "model-tier":
+			return <ModelTierPage tier={route.tier} />;
 	}
 }
 

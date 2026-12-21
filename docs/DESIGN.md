@@ -174,6 +174,16 @@ the `page` view when there is one, else the card.
   categories in clusters by group, separated by space rather than titles, each with its colored tile (`IconTile`); the
   selection takes `sidebar-selected`. The detail shows the selected category under a toolbar of back and forward (a
   capsule) and its title, on `background`, in `muted` cards and groups, as System Settings.
+- **Model tiers** (in Profile and Models): one row per chat tier (Fast, Smart, Cheap, Classifier) with what it does
+  and its model, which pushes the tier's page (on the Mac it takes the category's place in the Settings window, with
+  Back). The page opens with **Default**, the model the tier uses with no choice saved, then the keyed providers in a
+  segmented control (only with more than one key), a search field, and the chosen provider's
+  [catalog](architecture/runtime.md#the-model-catalog) models in its order. Each row shows the model's name, then its
+  maker on OpenRouter, context and price in and out per million tokens. The chosen row has iOS Settings' check mark
+  and is selected for screen readers. A choice saves at once, as in iOS Settings' list pickers, and the page stays
+  open. Search matches every word against name, id and maker, within the shown provider only; changing the provider
+  clears it. With no match, **No matching models**. A saved model the catalog no longer lists heads its provider's
+  list, checked, saying it is no longer offered. Without a model key, the page says to add one in Running and Keys.
 - **Appearance** (every device): Automatic, Light or Dark in a compact segmented control, as in System Settings; kept
   on the device and applied before the windows open.
 - **Running and Keys (every device)**: a status card (the assistant's initial, "Jarvis runs on this Mac", "on this
@@ -465,6 +475,15 @@ Keep the home area beside the weather provider in **Settings → Profile and Mod
 | Interaction | Motion | Reduce Motion |
 | --- | --- | --- |
 | Set, cancel, remove or undo | Show fields or the pending removal in place | Same |
+
+### Model tiers
+
+| Interaction | Motion | Reduce Motion |
+| --- | --- | --- |
+| Open a tier's page or go back | phones: the system's push and pop; Mac: the page swaps in place | the system's / same |
+| Choose a provider | the segment's fill springs over (`spring.snappy`); the list swaps at once | the fill jumps |
+| Type a search | the list narrows at once; **No matching models** rises in (`base`, 8pt) | appears |
+| Choose a model or Default | the check mark moves at once; a selection haptic on phones | same, with the haptic |
 
 ### Saved facts
 
