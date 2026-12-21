@@ -20,6 +20,7 @@ export type SettingsPage =
 	| "ssh"
 	| "webhooks"
 	| "backups"
+	| "devices"
 	| "tasks-provider"
 	| "appearance"
 	| "quickask"

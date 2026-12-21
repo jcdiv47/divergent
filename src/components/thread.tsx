@@ -452,6 +452,17 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }> }) {
 								<Text class="text-[13px] text-muted-foreground">{`Nothing was overwritten. Compare ${c.path} with ${c.copy} and keep what you want.`}</Text>
 							</CardFrame>
 						);
+					case "kit-applied":
+						return (
+							<CardFrame testID="kit-applied-card">
+								<CardHeader icon="package" title={`Set up with ${c.name}`} />
+								<Each of={c.set}>{(line) => <Text class="text-[13px] text-foreground">{line()}</Text>}</Each>
+								<If when={c.waiting.length > 0}>
+									<Text class="pt-1 text-xs font-medium text-muted-foreground">Waiting on you</Text>
+									<Each of={c.waiting}>{(line) => <Text class="text-[13px] text-muted-foreground">{line()}</Text>}</Each>
+								</If>
+							</CardFrame>
+						);
 					case "handoff":
 						return <HandoffCard handoffId={c.handoffId} direction={c.direction} />;
 					case "notice":

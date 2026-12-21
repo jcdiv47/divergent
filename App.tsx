@@ -7,6 +7,7 @@ import { agentFatal, agentReady, hasModelKey, setAttended, startAgent } from "./
 import { place, push, wide } from "./src/nav";
 import { appearance } from "./src/screens/Settings";
 import { Welcome } from "./src/screens/Welcome";
+import { SetupLinkSheet } from "./src/screens/Kits";
 import { DesktopShell, openSettings } from "./src/shell/Desktop";
 import { MobileShell } from "./src/shell/Mobile";
 import { installMenuBar } from "./src/shell/MenuBar";
@@ -43,6 +44,7 @@ function App() {
 					</If>
 				</If>
 			</If>
+			<SetupLinkSheet />
 			<Toaster />
 		</View>
 	);

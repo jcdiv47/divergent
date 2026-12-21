@@ -12,8 +12,12 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 	const backup: Record<string, unknown> = { enabled: false, folder: null, lastAt: null, lastFile: null, lastError: null, running: false, restoreStaged: false };
 	const loginState = { available: true, keepRunning: false, managed: true };
 	let closed = false;
+	/** What the kit calls received, to check that no key ever reaches the UI. */
+	const kitCalls: { name: string; args: unknown[] }[] = [];
+	const relay = { address: null as string | null, token: false };
 	return {
 		sent,
+		kitCalls,
 		/** Lets the test end: the channel stops waiting for replies. */
 		close() {
 			closed = true;
@@ -96,6 +100,38 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 					loginState.keepRunning = false;
 				},
 				"Agent.bringToFront": () => undefined,
+				"Agent.relayStatus": () => ({ ...relay }),
+				"Agent.relaySetAddress": async (address: string) => {
+					kitCalls.push({ name: "relaySetAddress", args: [address] });
+					relay.address = address || null;
+					return { ...relay };
+				},
+				"Agent.kitDraftedKeys": () => [],
+				"Agent.kitForgetDraft": () => undefined,
+				"Agent.kitsMade": async () => [],
+				"Agent.kitQr": () => "data:image/png;base64,iVBORw0KGgo=",
+				"Agent.kitCreate": async (kit: string, days: number) => {
+					kitCalls.push({ name: "kitCreate", args: [kit, days] });
+					return { id: "AAAAAAAAAAAAAAAAAAAAAA", link: "https://relay.example.com/k/AAAAAAAAAAAAAAAAAAAAAA#c2VjcmV0", appLink: "divergent://kit?relay=relay.example.com&id=AAAAAAAAAAAAAAAAAAAAAA#c2VjcmV0", pin: "042917", expiresAt: 1_900_000_000, name: "Family setup" };
+				},
+				"Agent.kitClaim": async (link: string) => {
+					kitCalls.push({ name: "kitClaim", args: [link] });
+					return { needsPin: true };
+				},
+				// The native side returns the kit with its key replaced by the provider's name.
+				"Agent.kitOpen": async (pin: string) => {
+					kitCalls.push({ name: "kitOpen", args: [pin] });
+					if (pin !== "042917") throw new Error("This setup link and PIN don't open the kit. Check the PIN, or ask for a new link.");
+					return { kit: { format: "divergent.setup-kit", version: 1, name: "Family setup", models: { provider: "openrouter" }, keys: { openrouter: "openrouter" } }, digest: "d1g3st", keys: ["openrouter"] };
+				},
+				"Agent.kitApply": async (digest: string, id: string) => {
+					kitCalls.push({ name: "kitApply", args: [digest, id] });
+					queue.push(JSON.stringify({ type: "reply", requestId: id, ok: true, result: { set: ["Models", "Keys: OpenRouter"], waiting: [] } }));
+					return { written: ["openrouter"], skipped: [] };
+				},
+				"Agent.kitDiscard": () => {
+					kitCalls.push({ name: "kitDiscard", args: [] });
+				},
 				"Agent.authenticate": async () => true,
 				"Agent.removeKey": async () => undefined,
 			},
@@ -447,5 +483,93 @@ test("a tier's model page lists what the tier offers from one provider at a time
 	await app.waitFor("id:model-deepseek/deepseek-v4.1-flash-1214", { state: "gone" });
 	await app.press("id:tier-default");
 	expect(a.sent.some((m) => m.includes('"type":"preferences"') && m.includes('"smart":null'))).toBe(true);
+	a.close();
+});
+
+const kitPlan = {
+	name: "Family setup",
+	fresh: true,
+	sections: [
+		{ id: "models", title: "Models", rows: [{ label: "Provider", detail: "OpenRouter", state: "set" }] },
+		{ id: "keys", title: "Keys", rows: [{ label: "OpenRouter", detail: "Key included", state: "included" }] },
+		{ id: "routines", title: "Routines", rows: [{ label: "Morning brief", detail: "Jarvis · At 07:30 daily", text: "Brief me.", state: "paused" }] },
+	],
+	waiting: ["Resume the routines you want in Routines"],
+};
+
+test("a setup link from the welcome screen asks for its PIN, previews the kit and applies it; no key reaches the UI", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }], (m) => (m.type === "kit-preview" ? kitPlan : undefined));
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("id:welcome-setup-link");
+	await app.type("id:setup-link-field", "https://relay.example.com/k/AAAAAAAAAAAAAAAAAAAAAA#c2VjcmV0");
+	await app.press("id:setup-link-commit");
+	await app.waitFor("This kit holds a key, so it needs the six-digit PIN that came with the link.");
+	await app.type("id:setup-link-pin", "111111");
+	await app.press("id:setup-link-commit");
+	await app.waitFor("text:This setup link and PIN don't open the kit. Check the PIN, or ask for a new link.");
+	await app.type("id:setup-link-pin", "042917");
+	await app.press("id:setup-link-commit");
+	await app.waitFor("Morning brief");
+	await app.waitFor("Included");
+	await app.waitFor("Paused");
+	// The agent was asked for the plan with the redacted kit only.
+	const preview = a.sent.find((m) => m.includes('"type":"kit-preview"'))!;
+	expect(preview.includes('"keys":{"openrouter":"openrouter"}')).toBe(true);
+	await app.press("id:setup-link-commit");
+	await app.waitFor("Divergent is set up");
+	expect(a.kitCalls.find((c) => c.name === "kitApply")?.args[0]).toBe("d1g3st");
+	// Nothing the UI sent or received through the kit calls carries a key; the UI never sends kit-apply itself.
+	expect(a.sent.some((m) => m.includes("kit-apply"))).toBe(false);
+	expect(JSON.stringify(a.kitCalls).includes("sk-")).toBe(false);
+	a.close();
+});
+
+test("a divergent://kit link opens its sheet and claims the kit at once", async () => {
+	const url = "divergent://kit?relay=relay.example.com&id=AAAAAAAAAAAAAAAAAAAAAA#c2VjcmV0";
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined);
+	const app = await open("./App.tsx", { modules: a.modules, urlScheme: url });
+	await app.waitFor("This kit holds a key, so it needs the six-digit PIN that came with the link.");
+	expect(a.kitCalls.find((c) => c.name === "kitClaim")?.args[0]).toBe(url);
+	// Closing without applying drops the claimed kit.
+	await app.press("Cancel");
+	await app.waitUntil(() => a.kitCalls.some((c) => c.name === "kitDiscard"));
+	a.close();
+});
+
+test("Settings → Devices saves the relay and makes a setup kit whose JSON carries no keys", async () => {
+	const withData = {
+		...state,
+		mcp: [],
+		ssh: [],
+		shell: null,
+		homeArea: { name: "Home", latitude: 51.5, longitude: -0.12 },
+		routines: [{ id: "r1", botId: "jarvis", name: "Morning brief", schedule: "Daily at 7:30 AM", status: "enabled", action: { kind: "run", instruction: "Brief me." }, delivery: "assistant", runs: 3, trigger: { kind: "cron", time: "07:30" }, tz: "Europe/London" }],
+	};
+	const a = agent({ deepseek: true }, [{ type: "ready" }, withData, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "memory" ? { facts: [], directions: "# Directions\n\nCall me Sam.", revision: "x", skills: [] } : ({} as unknown)));
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("Places");
+	await app.press("id:places-settings");
+	await app.press("id:settings-devices");
+	await app.type("id:relay-address", "relay.example.com");
+	await app.press("id:relay-save");
+	await app.waitFor("Relay saved");
+	expect(a.kitCalls.find((c) => c.name === "relaySetAddress")?.args[0]).toBe("relay.example.com");
+	await app.press("id:kit-make");
+	await app.waitFor("Call me Sam.");
+	await app.press("id:kit-pick-models");
+	await app.press("id:kit-pick-jarvis:directions");
+	await app.press("id:kit-pick-routine:r1");
+	await app.press("id:kit-pick-home");
+	await app.press("id:kit-create");
+	await app.waitFor("id:kit-pin");
+	await app.waitFor("042917");
+	const [json, days] = a.kitCalls.find((c) => c.name === "kitCreate")!.args as [string, number];
+	const kit = JSON.parse(json) as Record<string, unknown>;
+	expect(days).toBe(3);
+	expect("keys" in kit).toBe(false);
+	expect(kit.models).toEqual({ provider: "deepseek" });
+	expect(kit.jarvis).toEqual({ directions: "Call me Sam." });
+	expect(kit.routines).toEqual([{ bot: "Jarvis", name: "Morning brief", schedule: { kind: "cron", time: "07:30" }, time_zone: "Europe/London", instruction: "Brief me.", delivery: "assistant" }]);
+	expect(kit.home_area).toEqual({ name: "Home", latitude: 51.5, longitude: -0.12 });
 	a.close();
 });

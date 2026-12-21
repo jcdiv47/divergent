@@ -11,6 +11,7 @@ const botName = () => currentBotRecord()?.name ?? "Jarvis";
 import { Page } from "../components/Page";
 import { McpPage } from "./McpServers";
 import { BackupsPage } from "./Backups";
+import { DevicesPage } from "./Kits";
 import { SshPage } from "./SshHosts";
 import { WebhooksPage } from "./Webhooks";
 import { ModelTierPage, openTier, TIER_INFO, tierEditing } from "./ModelTier";
@@ -38,6 +39,7 @@ export function categories(): Category[] {
 		{ page: "usage", title: "Usage and Budgets", icon: "gauge", color: "green", group: "Assistant" },
 		{ page: "vault", title: "Vault", icon: "folder", color: "cyan", group: "Device" },
 		...(currentDevice()?.kind === "mac" ? [{ page: "backups" as const, title: "Backups", icon: "archive" as const, color: "orange" as const, group: "Device" as const }] : []),
+		{ page: "devices", title: "Devices", icon: "smartphone", color: "blue", group: "Device" },
 		{ page: "mcp", title: "MCP Servers", icon: "plug", color: "blue", group: "Tools" },
 		...(currentDevice()?.kind === "mac"
 			? [
@@ -116,6 +118,7 @@ export function SettingsContent(props: { page: SettingsPage }) {
 	if (props.page === "ssh") return <SshPage />;
 	if (props.page === "webhooks") return <WebhooksPage />;
 	if (props.page === "backups") return <BackupsPage />;
+	if (props.page === "devices") return <DevicesPage />;
 	// A tier's model page takes Profile and Models' place in the Mac's Settings window, which has no page stack.
 	if (props.page === "profile")
 		return (

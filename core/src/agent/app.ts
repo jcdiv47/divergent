@@ -820,6 +820,9 @@ export class App implements AppEnv {
 			models: this.models.available(),
 			primaryProvider: prefs.primaryProvider ?? null,
 			homeArea: prefs.homeArea ?? null,
+			toolGroups: prefs.toolGroups,
+			toolPolicies: prefs.toolPolicies,
+			tasksProvider: prefs.tasksProvider ?? null,
 			inactivityDays: prefs.inactivityDays,
 			grants: prefs.grants,
 			tasks: Object.values(this.tasks.tasks)

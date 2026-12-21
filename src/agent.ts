@@ -1,7 +1,7 @@
 // The UI's client of the agent in this app (docs/architecture/host.md "Client protocol"). Signals here are the only
 // copy of agent state the UI keeps; it changes them only from the agent's messages. Writes go through `send`/`request`.
 
-import { batch, computed, Notifications, platform, signal, untracked } from "nsh";
+import { batch, computed, Notifications, platform, signal, untracked, UrlScheme } from "nsh";
 import { Agent } from "divergent-native";
 
 export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: string; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
@@ -21,6 +21,7 @@ export type Card =
 	| { type: "approval"; approvalId: string }
 	| { type: "direction-suggested"; text: string }
 	| { type: "vault-conflict"; path: string; copy: string }
+	| { type: "kit-applied"; name: string; set: string[]; waiting: string[] }
 	| { type: "notice"; title: string; text: string; tone?: "warning" | "danger" | "neutral" }
 	| { type: "memory"; text: string; kind: "fact" | "direction" }
 	| { type: "handoff"; handoffId: string; direction: "asked" | "reply" };
@@ -53,6 +54,7 @@ export type Routine = {
 	lastOutcome?: string;
 	runs: number;
 	trigger: { kind: string; at?: string; every?: string; time?: string; days?: number[] };
+	tz?: string;
 };
 export type ViewNode = unknown;
 export type Artifact = {
@@ -94,6 +96,10 @@ export type AppState = {
 	models: Record<"fast" | "smart" | "cheap" | "classifier", AvailableModel[]>;
 	primaryProvider: string | null;
 	homeArea: { name: string; latitude: number; longitude: number } | null;
+	/** Device tool groups turned on, their write policies, and the Tasks provider. */
+	toolGroups?: Record<string, boolean>;
+	toolPolicies?: Record<string, string>;
+	tasksProvider?: string | null;
 	inactivityDays: number;
 	grants: { botId: string; tool: string; createdAt: number }[];
 	tasks: Task[];
@@ -204,7 +210,7 @@ export function requestId(prefix = "ui"): string {
 const pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 
 /** Messages about the device rather than one bot; everything else goes to the bot this window shows. */
-const DEVICE_MESSAGES = new Set(["hello", "attend", "keys-changed", "setup", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-test"]);
+const DEVICE_MESSAGES = new Set(["hello", "attend", "keys-changed", "setup", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-test", "kit-preview"]);
 
 /** The message as sent: addressed to a bot other than the default one through `bot-request` (host.md "Bot routing"). */
 function addressed(type: string, body: Record<string, unknown>, id: string, botId: string): string {
@@ -373,6 +379,11 @@ export function startAgent() {
 	refreshKeys();
 	void pump();
 	Agent.send(JSON.stringify({ type: "hello", streamUpdates: true }));
+	// A setup link opened from the relay's page, the camera or another app goes straight to its sheet. Anyone can make
+	// such a link: the native side parses it and the preview shows everything before anything applies.
+	UrlScheme.on("open", ({ url }) => {
+		if (url.startsWith("divergent://kit?")) kitLink.set(url);
+	});
 }
 
 /** Whether a window shows the Thread now; the agent notifies only while none does. */
@@ -398,6 +409,58 @@ export async function approveProgram(id: string, program: { command: string; arg
 export async function approveSshHost(id: string, host: { alias: string; user?: string; port?: number }) {
 	await Agent.approveSshHost(id, host);
 }
+
+// ---- setup kits (setup-kits.md) ---------------------------------------------
+
+export type KitRowState = "set" | "added" | "paused" | "off" | "included" | "skipped";
+export type KitPlan = {
+	name: string;
+	fresh: boolean;
+	sections: { id: string; title: string; rows: { label: string; detail?: string; text?: string; state: KitRowState; reason?: string }[] }[];
+	waiting: string[];
+};
+export type MadeKit = { id: string; name: string; relay: string; expiresAt: number; state: "waiting" | "claimed" | "unknown"; claimedAt: number | null };
+export type CreatedKit = { id: string; link: string; appLink: string; pin: string | null; expiresAt: number; name: string };
+
+/** The Use a Setup Link sheet: `null` closed, `""` open with nothing pasted, or the link that opened the app. */
+export const kitLink = signal<string | null>(null);
+
+/** Keys never pass through here: a key typed for a kit goes from the secure field into Rust, and a kit's keys arrive
+ * only as provider names. */
+export const kits = {
+	relay: () => Agent.relayStatus() as { address: string | null; token: boolean },
+	setRelay: async (address: string) => (await Agent.relaySetAddress(address)) as { address: string | null; token: boolean },
+	drafted: () => Agent.kitDraftedKeys() as string[],
+	forgetDraft: (provider = "") => Agent.kitForgetDraft(provider),
+	create: async (kit: Record<string, unknown>, days: number) => (await Agent.kitCreate(JSON.stringify(kit), days)) as CreatedKit,
+	made: async () => (await Agent.kitsMade()) as MadeKit[],
+	revoke: async (id: string) => {
+		await Agent.kitRevoke(id);
+	},
+	claim: async (link: string) => (await Agent.kitClaim(link)) as { needsPin: boolean },
+	/** Opens the claimed kit and asks the agent what it would do here. */
+	open: async (pin: string) => {
+		const opened = (await Agent.kitOpen(pin)) as { kit: Record<string, unknown>; digest: string; keys: string[] };
+		const plan = await requestFor<KitPlan>(DEFAULT_BOT, "kit-preview", { kit: opened.kit });
+		return { digest: opened.digest, plan };
+	},
+	/** Set Up Divergent: authenticates, then waits for the agent to finish applying. `undefined` when cancelled. */
+	apply: async (digest: string) => {
+		const id = requestId("kit-apply");
+		const reply = new Promise<{ set: string[]; waiting: string[] }>((resolve, reject) => pending.set(id, { resolve: resolve as (value: unknown) => void, reject }));
+		try {
+			await Agent.kitApply(digest, id);
+		} catch (error) {
+			pending.delete(id);
+			throw error;
+		}
+		const result = await reply;
+		refreshKeys();
+		return result;
+	},
+	discard: () => Agent.kitDiscard(),
+	qr: (text: string) => Agent.kitQr(text) as string,
+};
 
 /** Backups (Mac): `enable` authenticates and returns the recovery code once; `restore` authenticates and stages a
  * backup for the next launch. */

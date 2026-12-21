@@ -1,8 +1,9 @@
 // Set Up Jarvis (docs/DESIGN.md "The welcome screen"): the mark, one line saying it runs on this device, the model
-// provider, the key field, where the key stays, on the Mac the vault folder, then Start Jarvis and Open Settings.
+// provider, the key field, where the key stays, on the Mac the vault folder, then Start Jarvis and Open Settings, and
+// below them Use a Setup Link.
 
 import { keyboardFrame, Scroll, signal, Text, View } from "nsh";
-import { currentDevice, refreshKeys, request } from "../agent";
+import { currentDevice, kitLink, refreshKeys, request } from "../agent";
 import { Button, Icon, KeyField, type KeyFieldControl, pointer, Segmented } from "../ui";
 
 type Provider = "openai" | "openrouter" | "deepseek";
@@ -89,6 +90,7 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 				<View class="gap-2">
 					<Button label="Start Jarvis" variant="primary" size="lg" loading={saving()} onPress={() => void start()} class="self-stretch" testID="start-jarvis" />
 					<Button label="Open Settings" variant="ghost" size="lg" onPress={props.onOpenSettings} class="self-stretch" />
+					<Button label="Use a Setup Link" variant="ghost" size="sm" onPress={() => kitLink.set("")} class="self-center" testID="welcome-setup-link" />
 				</View>
 			</View>
 		</Scroll>
