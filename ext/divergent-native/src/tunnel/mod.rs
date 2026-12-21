@@ -1,0 +1,5 @@
+//! The tunnel between a hub and its paired devices: tailcat (docs/architecture/devices.md "The tunnel"). Built only
+//! where `build.rs` linked libtailcat (the `tailcat` cfg).
+
+#[cfg(tailcat)]
+pub mod tailcat;

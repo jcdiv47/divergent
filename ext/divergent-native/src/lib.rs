@@ -11,6 +11,7 @@ pub mod kit;
 mod login;
 mod reminders;
 pub mod secrets;
+pub mod tunnel;
 
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};

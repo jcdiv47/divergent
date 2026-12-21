@@ -6,6 +6,11 @@ publish = false
 
 [workspace]
 
+[features]
+default = ["tunnel"]
+# The hub's tunnel to paired devices: links libtailcat, which build.rs builds with Go.
+tunnel = []
+
 [dependencies]
 nsh-core = "0.9.0"
 nsh-base = { version = "0.9.0", default-features = false }
@@ -54,3 +59,9 @@ opt-level = 3
 axum = "0.8"
 divergent-relay = { path = "../../relay/divergent-relay" }
 tokio = { version = "1", features = ["net"] }
+
+# Build scripts aren't stripped: nothing ships them, and stripping calls rust-objcopy, which some toolchains lack.
+[profile.dev.build-override]
+strip = "none"
+[profile.release.build-override]
+strip = "none"

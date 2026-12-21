@@ -7,6 +7,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | Path | What it is |
 | --- | --- |
 | `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is the styled component layer, `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the agent |
+| `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target; and Tailscale's `derper`, for tests |
 | `ext/divergent-native/` | The native module (Rust): `divergent-host` runs the agent core on its own QuickJS VM and thread (`src/host/`: fetch with key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes), the secure key field (a native `NSSecureTextField` / secure `UITextField` that writes what is typed straight to the Keychain, so keys never reach JavaScript), device authentication |
 | `core/` | The agent core (TypeScript on Pi Durable), bundled into `ext/divergent-native/assets/agent.js`; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
 | `relay/divergent-relay/` | The relay a household runs (Rust): the setup-kit mailbox and, beside Tailscale's `derper`, admission of tunnel keys; push comes with Open question 14 |
@@ -34,6 +35,11 @@ bun run sync:models           # refresh prices and limits from models.dev; --rep
 ```
 
 The **Catalog** workflow runs the check, the type check and the tests on every pull request that touches the catalog or its code. The **Models sync** workflow runs the sync every day at 00:00 UTC (or by hand). It opens or updates one pull request on the `models-sync` branch, and keeps one issue open listing recent upstream models the catalog lacks. Adding a model, renaming one or changing what a tier offers (a setup's model, thinking level or OpenRouter providers) is a hand edit to `core/catalog.json`: move `updated` forward, run the check, and rebuild the agent core. A model `pi-ai` doesn't know yet takes a `base`, a model it knows that it is called like.
+
+The native module links tailcat, built with Go: install the Go toolchain (`go` fetches the version `tailcat/go.mod`
+names). Without Go, build with `cargo build --no-default-features`, which leaves the tunnel out, or point
+`DIVERGENT_TAILCAT_ARCHIVE` at a folder holding a prebuilt `libtailcat.a` for the target. The tunnel's tests start
+`derper -dev` on loopback ports 3340 and 3478.
 
 Run the agent without the UI on the Rust host (keys come from the environment into that process only):
 
