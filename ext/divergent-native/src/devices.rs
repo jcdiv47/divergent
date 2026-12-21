@@ -1,0 +1,617 @@
+//! A Mac hub's side of its paired devices (docs/architecture/devices.md), independent of the tunnel that carries
+//! them (Open question 11): the paired list, the hub's ID, and the gate every message from a paired device passes
+//! before it reaches the agent.
+//!
+//! The gate is where the hub stops trusting the paired app's word:
+//! - **Only paired keys.** A session opens only for a tunnel key on the paired list; unpairing ends it, and its
+//!   approval key stops counting at once.
+//! - **One version.** The first message is `hello` with the protocol version; on a mismatch the session answers
+//!   which app to update and passes nothing else.
+//! - **Only the client protocol, and no Settings.** An explicit list of messages passes, also inside `bot-request`;
+//!   anything else (Settings, keys, connectors, vault, voice, kits, and whatever is added later) is refused here.
+//! - **Signed Allow.** Allow on an approval counts only with an ECDSA P-256 signature from the device's approval key
+//!   over [`signed_bytes`]; the hub never accepts a claimed `authenticated`. A request ID is accepted once.
+//! - **Marked input.** Every message carries the session's client address, and `submit` the paired device's ID.
+
+use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use serde_json::{Value, json};
+
+/// The client protocol's one version: a paired device must speak exactly this (decision 9).
+pub const PROTOCOL_VERSION: u64 = 1;
+/// A hub accepts up to eight paired devices.
+pub const MAX_PAIRED: usize = 8;
+/// What a signature covers starts with this, so it can't be taken for anything else the key signs.
+pub const SIGN_DOMAIN: &str = "divergent-sign/1";
+
+/// What a paired device may send. Everything else is refused before it reaches the agent.
+pub const ALLOWED: &[&str] = &[
+    "hello",
+    "bye",
+    "attend",
+    "submit",
+    "stop",
+    "retry",
+    "approval",
+    "decision",
+    "act",
+    "artifact-ask",
+    "artifact",
+    "artifact-reorder",
+    "artifact-undo",
+    "routine",
+    "earlier",
+    "transcript",
+    "thread-history",
+    "search",
+    "task-transcript",
+    "artifact-history",
+    "artifact-revision",
+];
+
+/// Fields only the hub sets: a paired device's copy is dropped.
+const HUB_FIELDS: &[&str] = &["authenticated", "client", "pairedDevice", "signature"];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairedDevice {
+    /// The hub's name for it, 16 random bytes in base64url.
+    pub id: String,
+    pub name: String,
+    pub platform: String,
+    /// The device's public tunnel key, in whatever form the tunnel library uses (Open question 11).
+    pub tunnel_key: String,
+    /// The approval key's public point, SEC1 bytes in base64.
+    pub approval_key: String,
+    pub paired_at: u64,
+}
+
+impl PairedDevice {
+    fn to_json(&self) -> Value {
+        json!({ "id": self.id, "name": self.name, "platform": self.platform, "tunnelKey": self.tunnel_key, "approvalKey": self.approval_key, "pairedAt": self.paired_at })
+    }
+
+    fn from_json(value: &Value) -> Option<PairedDevice> {
+        Some(PairedDevice {
+            id: value["id"].as_str()?.to_owned(),
+            name: value["name"].as_str()?.to_owned(),
+            platform: value["platform"].as_str()?.to_owned(),
+            tunnel_key: value["tunnelKey"].as_str()?.to_owned(),
+            approval_key: value["approvalKey"].as_str()?.to_owned(),
+            paired_at: value["pairedAt"].as_u64().unwrap_or(0),
+        })
+    }
+
+    /// The client address replies to it carry.
+    pub fn client(&self) -> String {
+        format!("device:{}", self.id)
+    }
+}
+
+fn random_id() -> String {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).expect("the system's random source");
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// The hub's paired devices and its ID, kept in its tenant folder (public keys only; nothing here is secret).
+pub struct Paired {
+    dir: Option<PathBuf>,
+    hub_id: String,
+    devices: Vec<PairedDevice>,
+}
+
+impl Paired {
+    pub fn in_memory() -> Paired {
+        Paired { dir: None, hub_id: random_id(), devices: Vec::new() }
+    }
+
+    pub fn open(dir: PathBuf) -> Paired {
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+        let hub_id = read("hub.json").and_then(|v| v["id"].as_str().map(str::to_owned)).unwrap_or_else(|| {
+            let id = random_id();
+            let _ = std::fs::write(dir.join("hub.json"), json!({ "id": id }).to_string());
+            id
+        });
+        let devices = read("paired.json").and_then(|v| v.as_array().map(|a| a.iter().filter_map(PairedDevice::from_json).collect())).unwrap_or_default();
+        Paired { dir: Some(dir), hub_id, devices }
+    }
+
+    fn save(&self) -> Result<(), String> {
+        let Some(dir) = &self.dir else { return Ok(()) };
+        let list = Value::Array(self.devices.iter().map(PairedDevice::to_json).collect());
+        std::fs::write(dir.join("paired.json"), list.to_string()).map_err(|e| e.to_string())
+    }
+
+    /// The hub's ID, which a paired device's signatures name, so one hub's signature never counts on another.
+    pub fn hub_id(&self) -> &str {
+        &self.hub_id
+    }
+
+    pub fn list(&self) -> &[PairedDevice] {
+        &self.devices
+    }
+
+    pub fn by_tunnel_key(&self, key: &str) -> Option<&PairedDevice> {
+        self.devices.iter().find(|d| d.tunnel_key == key)
+    }
+
+    pub fn by_id(&self, id: &str) -> Option<&PairedDevice> {
+        self.devices.iter().find(|d| d.id == id)
+    }
+
+    /// Adds a device once pairing finished on both screens with the hub's authentication.
+    pub fn add(&mut self, name: &str, platform: &str, tunnel_key: &str, approval_key: &str, now: u64) -> Result<PairedDevice, String> {
+        if self.devices.len() >= MAX_PAIRED {
+            return Err("This Mac has eight paired devices, the most it keeps. Unpair one first.".into());
+        }
+        if self.by_tunnel_key(tunnel_key).is_some() {
+            return Err("That device is already paired.".into());
+        }
+        let key = STANDARD.decode(approval_key).map_err(|_| "The device's approval key isn't valid.")?;
+        p256::ecdsa::VerifyingKey::from_sec1_bytes(&key).map_err(|_| "The device's approval key isn't valid.")?;
+        let device = PairedDevice {
+            id: random_id(),
+            name: name.trim().chars().filter(|c| !c.is_control()).take(64).collect(),
+            platform: platform.to_owned(),
+            tunnel_key: tunnel_key.to_owned(),
+            approval_key: approval_key.to_owned(),
+            paired_at: now,
+        };
+        self.devices.push(device.clone());
+        self.save()?;
+        Ok(device)
+    }
+
+    /// Unpairs a device: its next tunnel is refused and its signatures no longer count.
+    pub fn remove(&mut self, id: &str) -> Result<bool, String> {
+        let before = self.devices.len();
+        self.devices.retain(|d| d.id != id);
+        self.save()?;
+        Ok(self.devices.len() != before)
+    }
+}
+
+/// The bytes an approval key signs: the domain, the hub's ID, the request ID and the SHA-256 of the command's canonical
+/// JSON without its signature, each on its own line. An approval's command holds its ID, its `Approval.key`, `allow`
+/// and `always`, so a signed Allow can't be replayed for another call or turned into a grant.
+pub fn signed_bytes(hub_id: &str, request_id: &str, command: &Value) -> Vec<u8> {
+    let mut unsigned = command.clone();
+    if let Some(object) = unsigned.as_object_mut() {
+        for field in HUB_FIELDS {
+            object.remove(*field);
+        }
+        object.remove("requestId");
+    }
+    format!("{SIGN_DOMAIN}\n{hub_id}\n{request_id}\n{}", crate::kit::format::digest(&unsigned)).into_bytes()
+}
+
+/// Whether a command needs the approval key's signature: Allow on an approval, with or without Always Allow.
+fn needs_signature(command: &Value) -> bool {
+    command["type"] == "approval" && command["allow"] == true
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// Before a matching `hello`, nothing passes.
+    NoHello,
+    VersionMismatch,
+    NotJson,
+    NotAllowed(String),
+    Unsigned,
+    BadSignature,
+    Replayed,
+    Unpaired,
+}
+
+impl Refused {
+    pub fn message(&self) -> String {
+        match self {
+            Refused::NoHello => "Say hello with the protocol version first.".into(),
+            Refused::VersionMismatch => "Update Divergent so both devices run the same version.".into(),
+            Refused::NotJson => "That isn't a client message.".into(),
+            Refused::NotAllowed(kind) => format!("{kind} isn't available from a paired device. Open it on the Mac."),
+            Refused::Unsigned | Refused::BadSignature => "Allow needs Face ID, Touch ID or the passcode on this device.".into(),
+            Refused::Replayed => "That answer was already sent.".into(),
+            Refused::Unpaired => "This device isn't paired with the Mac any more.".into(),
+        }
+    }
+}
+
+/// One paired device's connection, whatever carries it.
+pub struct Session {
+    device_id: String,
+    greeted: bool,
+    mismatched: bool,
+    seen: BTreeSet<String>,
+}
+
+impl Session {
+    /// Answers a device's first message. Resolves the notice for the device: `hello-ok`, or `version-mismatch` saying
+    /// which app to update, after which the session passes nothing.
+    pub fn hello(&mut self, message: &Value) -> Value {
+        let theirs = message["protocol"].as_u64().unwrap_or(0);
+        if message["type"] != "hello" || theirs != PROTOCOL_VERSION {
+            self.mismatched = true;
+            let update = if theirs < PROTOCOL_VERSION { "this device" } else { "the Mac" };
+            return json!({ "type": "version-mismatch", "hub": PROTOCOL_VERSION, "device": theirs, "update": update });
+        }
+        self.greeted = true;
+        json!({ "type": "hello-ok", "protocol": PROTOCOL_VERSION })
+    }
+
+    /// Checks one message from the device and returns it as the agent receives it.
+    pub fn inbound(&mut self, paired: &Paired, text: &str) -> Result<Value, Refused> {
+        let device = paired.by_id(&self.device_id).ok_or(Refused::Unpaired)?.clone();
+        if self.mismatched {
+            return Err(Refused::VersionMismatch);
+        }
+        let mut message: Value = serde_json::from_str(text).map_err(|_| Refused::NotJson)?;
+        if !message.is_object() {
+            return Err(Refused::NotJson);
+        }
+        if !self.greeted {
+            return Err(Refused::NoHello);
+        }
+        let kind = message["type"].as_str().unwrap_or_default().to_owned();
+        let signature = message.get("signature").and_then(Value::as_str).map(str::to_owned);
+        // `bot-request` is checked by the command it carries, which is what the signature covers.
+        let command_kind = if kind == "bot-request" { message["command"]["type"].as_str().unwrap_or_default().to_owned() } else { kind.clone() };
+        if !ALLOWED.contains(&command_kind.as_str()) || command_kind == "bot-request" {
+            return Err(Refused::NotAllowed(if command_kind.is_empty() { "That".into() } else { command_kind }));
+        }
+        let object = message.as_object_mut().expect("checked above");
+        for field in HUB_FIELDS {
+            object.remove(*field);
+        }
+        if let Some(Value::Object(command)) = object.get_mut("command") {
+            for field in HUB_FIELDS {
+                command.remove(*field);
+            }
+        }
+        let command = if kind == "bot-request" { message["command"].clone() } else { message.clone() };
+        if needs_signature(&command) {
+            let request_id = message["requestId"].as_str().filter(|r| !r.is_empty()).ok_or(Refused::Unsigned)?.to_owned();
+            let signature = signature.ok_or(Refused::Unsigned)?;
+            verify(&device, paired.hub_id(), &request_id, &command, &signature)?;
+            if !self.seen.insert(request_id) {
+                return Err(Refused::Replayed);
+            }
+            message["authenticated"] = Value::Bool(true);
+        }
+        message["client"] = Value::String(device.client());
+        if command_kind == "submit" {
+            let target = if kind == "bot-request" { &mut message["command"] } else { &mut message };
+            target["pairedDevice"] = Value::String(device.id.clone());
+        }
+        Ok(message)
+    }
+}
+
+fn verify(device: &PairedDevice, hub_id: &str, request_id: &str, command: &Value, signature: &str) -> Result<(), Refused> {
+    use p256::ecdsa::signature::Verifier;
+    let key = STANDARD.decode(&device.approval_key).map_err(|_| Refused::BadSignature)?;
+    let key = p256::ecdsa::VerifyingKey::from_sec1_bytes(&key).map_err(|_| Refused::BadSignature)?;
+    let der = STANDARD.decode(signature).map_err(|_| Refused::BadSignature)?;
+    let signature = p256::ecdsa::DerSignature::from_bytes(&der).map_err(|_| Refused::BadSignature)?;
+    key.verify(&signed_bytes(hub_id, request_id, command), &signature).map_err(|_| Refused::BadSignature)
+}
+
+/// Where a message from the agent goes.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Route {
+    /// The app's own windows.
+    App,
+    /// One paired device, by its ID.
+    Device(String),
+    /// Every client: the app and each connected device.
+    Everyone,
+}
+
+/// A reply goes only to the client that asked; a message addressed to the app or to nobody in particular goes to the
+/// app, and the views and state every client shows go to all of them.
+pub fn route(message: &str) -> Route {
+    let Ok(value) = serde_json::from_str::<Value>(message) else { return Route::App };
+    let client = value.get("client").and_then(Value::as_str);
+    match (value["type"].as_str().unwrap_or_default(), client) {
+        (_, Some(c)) if c.starts_with("device:") => Route::Device(c["device:".len()..].to_owned()),
+        ("thread" | "live" | "state" | "stream" | "artifacts" | "memory-changed", None) => Route::Everyone,
+        _ => Route::App,
+    }
+}
+
+/// What carries messages to one paired device: the tunnel, once Open question 11 is settled; a channel in tests.
+pub trait Transport: Send + Sync {
+    fn send(&self, text: String);
+}
+
+/// The hub's connected devices.
+pub struct Hub {
+    pub paired: Mutex<Paired>,
+    sessions: Mutex<HashMap<String, (Session, Arc<dyn Transport>)>>,
+}
+
+impl Hub {
+    pub fn new(paired: Paired) -> Hub {
+        Hub { paired: Mutex::new(paired), sessions: Mutex::new(HashMap::new()) }
+    }
+
+    /// A tunnel opened from `tunnel_key`: refused unless the key is on the paired list.
+    pub fn connect(&self, tunnel_key: &str, transport: Arc<dyn Transport>) -> Result<String, Refused> {
+        let paired = self.paired.lock().unwrap();
+        let device = paired.by_tunnel_key(tunnel_key).ok_or(Refused::Unpaired)?;
+        let id = device.id.clone();
+        self.sessions.lock().unwrap().insert(id.clone(), (Session { device_id: id.clone(), greeted: false, mismatched: false, seen: BTreeSet::new() }, transport));
+        Ok(id)
+    }
+
+    /// A message from a connected device: the hello, or one for the agent (handed to `deliver`). A refused one is
+    /// answered on the tunnel.
+    pub fn receive(&self, device_id: &str, text: &str, deliver: impl FnOnce(String)) {
+        let paired = self.paired.lock().unwrap();
+        let mut sessions = self.sessions.lock().unwrap();
+        let Some((session, transport)) = sessions.get_mut(device_id) else { return };
+        if paired.by_id(device_id).is_none() {
+            transport.send(json!({ "type": "refused", "error": Refused::Unpaired.message() }).to_string());
+            sessions.remove(device_id);
+            return;
+        }
+        if !session.greeted && !session.mismatched {
+            let hello: Value = serde_json::from_str(text).unwrap_or(Value::Null);
+            let notice = session.hello(&hello);
+            transport.send(notice.to_string());
+            if session.greeted {
+                let mut hello = hello;
+                hello["client"] = Value::String(format!("device:{device_id}"));
+                deliver(hello.to_string());
+            }
+            return;
+        }
+        match session.inbound(&paired, text) {
+            Ok(message) => deliver(message.to_string()),
+            Err(refused) => {
+                let request_id = serde_json::from_str::<Value>(text).ok().and_then(|v| v.get("requestId").cloned()).unwrap_or(Value::Null);
+                transport.send(json!({ "type": "reply", "requestId": request_id, "ok": false, "error": refused.message() }).to_string());
+            }
+        }
+    }
+
+    /// Sends an agent message to the devices it is for. Resolves whether the app gets it too.
+    pub fn dispatch(&self, message: &str) -> bool {
+        let sessions = self.sessions.lock().unwrap();
+        match route(message) {
+            Route::App => true,
+            Route::Device(id) => {
+                if let Some((_, transport)) = sessions.get(&id).filter(|(s, _)| s.greeted) {
+                    transport.send(message.to_owned());
+                }
+                false
+            }
+            Route::Everyone => {
+                for (session, transport) in sessions.values() {
+                    if session.greeted {
+                        transport.send(message.to_owned());
+                    }
+                }
+                true
+            }
+        }
+    }
+
+    /// Unpairs a device and ends its session at once.
+    pub fn unpair(&self, device_id: &str) -> Result<bool, String> {
+        let removed = self.paired.lock().unwrap().remove(device_id)?;
+        self.sessions.lock().unwrap().remove(device_id);
+        Ok(removed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use p256::ecdsa::SigningKey;
+    use p256::ecdsa::signature::Signer;
+
+    #[derive(Default)]
+    struct Wire(Mutex<Vec<String>>);
+
+    impl Transport for Wire {
+        fn send(&self, text: String) {
+            self.0.lock().unwrap().push(text);
+        }
+    }
+
+    impl Wire {
+        fn last(&self) -> Value {
+            serde_json::from_str(self.0.lock().unwrap().last().unwrap()).unwrap()
+        }
+    }
+
+    fn key(seed: u8) -> SigningKey {
+        SigningKey::from_slice(&[seed; 32]).unwrap()
+    }
+
+    fn public(key: &SigningKey) -> String {
+        STANDARD.encode(key.verifying_key().to_sec1_bytes())
+    }
+
+    fn sign(key: &SigningKey, hub: &str, request_id: &str, command: &Value) -> String {
+        let signature: p256::ecdsa::Signature = key.sign(&signed_bytes(hub, request_id, command));
+        STANDARD.encode(signature.to_der().as_bytes())
+    }
+
+    /// A hub with one paired iPhone, connected and greeted.
+    fn hub() -> (Hub, String, Arc<Wire>, SigningKey) {
+        let phone = key(7);
+        let mut paired = Paired::in_memory();
+        paired.add("Ana's iPhone", "ios", "tunnel-key-1", &public(&phone), 0).unwrap();
+        let hub = Hub::new(paired);
+        let wire = Arc::new(Wire::default());
+        let id = hub.connect("tunnel-key-1", wire.clone()).unwrap();
+        let mut delivered = Vec::new();
+        hub.receive(&id, &json!({ "type": "hello", "protocol": PROTOCOL_VERSION, "streamUpdates": true }).to_string(), |m| delivered.push(m));
+        assert_eq!(wire.last()["type"], "hello-ok");
+        assert!(delivered[0].contains(&format!("device:{id}")));
+        (hub, id, wire, phone)
+    }
+
+    /// Sends one message from the device: `Ok` with what the agent got, or `Err` with what the device was told.
+    fn pass(hub: &Hub, id: &str, wire: &Wire, message: Value) -> Result<Value, Value> {
+        let mut out = None;
+        hub.receive(id, &message.to_string(), |m| out = Some(m));
+        match out {
+            Some(m) => Ok(serde_json::from_str(&m).unwrap()),
+            None => Err(wire.last()),
+        }
+    }
+
+    #[test]
+    fn only_paired_tunnel_keys_connect() {
+        let (hub, _, _, _) = hub();
+        assert_eq!(hub.connect("someone-else", Arc::new(Wire::default())).unwrap_err(), Refused::Unpaired);
+    }
+
+    #[test]
+    fn a_device_on_another_version_gets_only_the_notice() {
+        let phone = key(7);
+        let mut paired = Paired::in_memory();
+        paired.add("Old iPhone", "ios", "k", &public(&phone), 0).unwrap();
+        let hub = Hub::new(paired);
+        let wire = Arc::new(Wire::default());
+        let id = hub.connect("k", wire.clone()).unwrap();
+        let mut delivered = 0;
+        hub.receive(&id, &json!({ "type": "hello", "protocol": 0 }).to_string(), |_| delivered += 1);
+        assert_eq!(wire.last()["type"], "version-mismatch");
+        assert_eq!(wire.last()["update"], "this device");
+        hub.receive(&id, &json!({ "type": "submit", "text": "hi", "requestId": "r1" }).to_string(), |_| delivered += 1);
+        assert_eq!(delivered, 0);
+        // Nothing reaches a device that never matched, not even the Thread's views.
+        let before = wire.0.lock().unwrap().len();
+        hub.dispatch(&json!({ "type": "thread", "items": [] }).to_string());
+        assert_eq!(wire.0.lock().unwrap().len(), before);
+    }
+
+    #[test]
+    fn settings_and_everything_unlisted_are_refused_over_the_tunnel() {
+        let (hub, id, wire, _) = hub();
+        for kind in ["connections", "grants", "grant-revoke", "preferences", "skills", "notes", "bot-save", "room", "directions", "memory", "memory-edit", "forget", "away", "away-end", "vault", "vault-review", "voice-session", "voice-ask", "speak", "keys-changed", "programs-changed", "shell-changed", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-test", "setup", "kit-preview", "kit-apply", "usage", "something-new", ""] {
+            let refused = pass(&hub, &id, &wire, json!({ "type": kind, "requestId": format!("r-{kind}") })).unwrap_err();
+            assert_eq!(refused["ok"], false, "{kind}");
+            assert_eq!(refused["requestId"], format!("r-{kind}"));
+            // Wrapped for another bot, it is refused the same way.
+            assert!(pass(&hub, &id, &wire, json!({ "type": "bot-request", "botId": "b1", "requestId": "x", "command": { "type": kind } })).is_err(), "bot-request {kind}");
+        }
+        assert!(pass(&hub, &id, &wire, json!({ "type": "bot-request", "botId": "b1", "command": { "type": "bot-request", "command": { "type": "submit" } } })).is_err());
+    }
+
+    #[test]
+    fn input_is_marked_with_the_device_and_claims_are_dropped() {
+        let (hub, id, wire, _) = hub();
+        let got = pass(&hub, &id, &wire, json!({ "type": "submit", "text": "Hi", "source": "typed", "requestId": "r1", "authenticated": true, "pairedDevice": "someone", "client": "app" })).unwrap();
+        assert_eq!(got["pairedDevice"], id);
+        assert_eq!(got["client"], format!("device:{id}"));
+        assert!(got.get("authenticated").is_none());
+        let wrapped = pass(&hub, &id, &wire, json!({ "type": "bot-request", "botId": "b1", "requestId": "r2", "command": { "type": "submit", "text": "Hi", "authenticated": true } })).unwrap();
+        assert_eq!(wrapped["command"]["pairedDevice"], id);
+        assert!(wrapped["command"].get("authenticated").is_none());
+        // Deny needs no signature, and stays unauthenticated.
+        let deny = pass(&hub, &id, &wire, json!({ "type": "approval", "id": "p1", "allow": false, "requestId": "r3" })).unwrap();
+        assert!(deny.get("authenticated").is_none());
+    }
+
+    #[test]
+    fn allow_counts_only_with_the_devices_approval_signature() {
+        let (hub, id, wire, phone) = hub();
+        let hub_id = hub.paired.lock().unwrap().hub_id().to_owned();
+        let allow = json!({ "type": "approval", "id": "p1", "key": "k-digest", "allow": true, "always": false });
+        let with = |command: &Value, request_id: &str, signature: Option<String>| {
+            let mut m = command.clone();
+            m["requestId"] = request_id.into();
+            if let Some(s) = signature {
+                m["signature"] = s.into();
+            }
+            m
+        };
+        // A claim of authentication is not a signature.
+        let mut claimed = with(&allow, "r1", None);
+        claimed["authenticated"] = true.into();
+        assert!(pass(&hub, &id, &wire, claimed).is_err());
+        // Another key, another hub's ID, another request ID, or a changed command don't count.
+        assert!(pass(&hub, &id, &wire, with(&allow, "r1", Some(sign(&key(9), &hub_id, "r1", &allow)))).is_err());
+        assert!(pass(&hub, &id, &wire, with(&allow, "r1", Some(sign(&phone, "another-hub", "r1", &allow)))).is_err());
+        assert!(pass(&hub, &id, &wire, with(&allow, "r2", Some(sign(&phone, &hub_id, "r1", &allow)))).is_err());
+        let grant = json!({ "type": "approval", "id": "p1", "key": "k-digest", "allow": true, "always": true });
+        assert!(pass(&hub, &id, &wire, with(&grant, "r1", Some(sign(&phone, &hub_id, "r1", &allow)))).is_err(), "an Allow can't become a grant");
+        assert!(pass(&hub, &id, &wire, with(&allow, "r1", Some("not base64!".into()))).is_err());
+        // The right signature passes, marked authenticated, once.
+        let good = with(&allow, "r1", Some(sign(&phone, &hub_id, "r1", &allow)));
+        let got = pass(&hub, &id, &wire, good.clone()).unwrap();
+        assert_eq!(got["authenticated"], true);
+        assert!(got.get("signature").is_none());
+        assert_eq!(pass(&hub, &id, &wire, good).unwrap_err()["error"], Refused::Replayed.message());
+        // Inside bot-request, the signature covers the command.
+        let mut wrapped = json!({ "type": "bot-request", "botId": "b1", "requestId": "r5", "command": allow });
+        wrapped["signature"] = sign(&phone, &hub_id, "r5", &allow).into();
+        assert_eq!(pass(&hub, &id, &wire, wrapped).unwrap()["authenticated"], true);
+    }
+
+    #[test]
+    fn unpairing_ends_the_session_and_its_signatures() {
+        let (hub, id, wire, phone) = hub();
+        let hub_id = hub.paired.lock().unwrap().hub_id().to_owned();
+        assert!(hub.unpair(&id).unwrap());
+        let allow = json!({ "type": "approval", "id": "p1", "key": "k", "allow": true, "always": false });
+        let mut m = allow.clone();
+        m["requestId"] = "r1".into();
+        m["signature"] = sign(&phone, &hub_id, "r1", &allow).into();
+        let mut delivered = false;
+        hub.receive(&id, &m.to_string(), |_| delivered = true);
+        assert!(!delivered);
+        assert_eq!(hub.connect("tunnel-key-1", wire).unwrap_err(), Refused::Unpaired);
+    }
+
+    #[test]
+    fn replies_go_only_to_the_client_that_asked() {
+        let (hub, id, wire, _) = hub();
+        let before = wire.0.lock().unwrap().len();
+        assert!(hub.dispatch(&json!({ "type": "reply", "requestId": "a1", "ok": true }).to_string()), "the app's reply stays with the app");
+        assert_eq!(wire.0.lock().unwrap().len(), before);
+        assert!(!hub.dispatch(&json!({ "type": "reply", "client": format!("device:{id}"), "requestId": "d1", "ok": true }).to_string()));
+        assert_eq!(wire.last()["requestId"], "d1");
+        assert!(hub.dispatch(&json!({ "type": "thread", "botId": "jarvis", "items": [] }).to_string()));
+        assert_eq!(wire.last()["type"], "thread");
+        // A local notification is the app's; push to a device is decided by the agent per client.
+        assert_eq!(route(&json!({ "type": "notify", "title": "x" }).to_string()), Route::App);
+        assert_eq!(route("not json"), Route::App);
+    }
+
+    #[test]
+    fn a_hub_keeps_at_most_eight_devices_with_valid_keys() {
+        let mut paired = Paired::in_memory();
+        assert!(paired.add("x", "ios", "t0", "AAAA", 0).is_err());
+        for i in 0..MAX_PAIRED {
+            paired.add(&format!("d{i}"), "android", &format!("t{i}"), &public(&key(i as u8 + 1)), 0).unwrap();
+        }
+        assert!(paired.add("one more", "ios", "t99", &public(&key(50)), 0).unwrap_err().contains("eight"));
+        assert!(paired.add("dup", "ios", "t0", &public(&key(51)), 0).is_err());
+    }
+
+    #[test]
+    fn the_paired_list_and_hub_id_survive_a_restart() {
+        let dir = std::env::temp_dir().join(format!("divergent-paired-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (hub_id, device) = {
+            let mut paired = Paired::open(dir.clone());
+            let device = paired.add("iPad", "ios", "t", &public(&key(3)), 5).unwrap();
+            (paired.hub_id().to_owned(), device)
+        };
+        let paired = Paired::open(dir.clone());
+        assert_eq!(paired.hub_id(), hub_id);
+        assert_eq!(paired.list(), &[device]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

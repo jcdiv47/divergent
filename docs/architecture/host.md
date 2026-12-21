@@ -105,8 +105,8 @@ Input `source` values: `typed`, `voice`, `quick-ask`, `share`, `notification-rep
 
 Keys never travel in this protocol, in process or over the tunnel: you type them into a native secure field that
 writes them to the Keychain, and the host's Rust fetch substitutes them ([Trust](trust.md#secrets)).
-`connections` and the other Settings messages are refused from a paired device, which shows a hub's Settings read-only
-([Devices](devices.md#using-a-hubs-bots)).
+A paired device may send only the messages [Devices](devices.md#using-a-hubs-bots) lists; `connections` and every other
+Settings message are refused from it, and it shows a hub's Settings read-only.
 
 ### Live answers
 

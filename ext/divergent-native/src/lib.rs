@@ -4,6 +4,7 @@
 //! process (docs/architecture/host.md "Client protocol").
 
 mod auth;
+pub mod devices;
 pub mod host;
 mod keyfield;
 pub mod kit;
@@ -148,6 +149,13 @@ fn keys_changed() {
     }
 }
 
+/// This Mac's hub: its paired devices and the sessions of those connected. The tunnel that connects them waits on
+/// Open question 11; until then no session opens.
+fn hub_for(tenant: &std::path::Path) -> &'static devices::Hub {
+    static HUB: OnceLock<devices::Hub> = OnceLock::new();
+    HUB.get_or_init(|| devices::Hub::new(devices::Paired::open(tenant.to_path_buf())))
+}
+
 /// The agent that runs in this app, on this device.
 #[module]
 pub struct Agent;
@@ -210,8 +218,13 @@ impl Agent {
             boot: serde_json::json!({ "device": device.clone(), "options": options, "restored": restored }),
         };
         let sender = events().0.clone();
+        // A Mac is a hub: a message the agent addresses to a paired device goes only to it, and the views every
+        // client shows go to each connected device as well (devices.md "Using a hub's bots").
+        let hub = cfg!(target_os = "macos").then(|| hub_for(&tenant_dir));
         let host = host::start(config, move |message| {
-            let _ = sender.send(message);
+            if hub.is_none_or(|hub| hub.dispatch(&message)) {
+                let _ = sender.send(message);
+            }
         });
         if cfg!(target_os = "macos") {
             host::webhook::start(tenant_dir.clone(), host.clone());
