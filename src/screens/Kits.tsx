@@ -5,7 +5,7 @@
 
 import { AlertDialog } from "nsh/base";
 import { cleanup, Clipboard, effect, Image, resource, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
-import { appState, currentDevice, DEFAULT_BOT, type CreatedKit, devices, type DevicesStatus, hubLink, type HubLinkStatus, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, requestFor } from "../agent";
+import { currentDevice, DEFAULT_BOT, type CreatedKit, devices, type DevicesStatus, deviceState, hubLink, type HubLinkStatus, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, requestFor } from "../agent";
 import { Page } from "../components/Page";
 import { ago } from "../format";
 import { Badge, Button, Checkbox, Field, FormSheet, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, toast, toastError } from "../ui";
@@ -411,7 +411,7 @@ type Memory = { directions: string; skills: { name: string; description: string;
 
 /** What this device can put in a kit, row by row, from its own setup. */
 function choices(memories: Record<string, Memory>): Choice[] {
-	const s = appState();
+	const s = deviceState();
 	if (s === null) return [];
 	const out: Choice[] = [];
 	if (s.primaryProvider) {
@@ -447,7 +447,7 @@ function choices(memories: Record<string, Memory>): Choice[] {
 
 /** The kit JSON for the checked rows. It never holds a key: Rust adds the keys typed for the kit when it seals it. */
 function buildKit(name: string, picked: Set<string>, memories: Record<string, Memory>): Record<string, unknown> {
-	const s = appState()!;
+	const s = deviceState()!;
 	const kit: Record<string, unknown> = { format: "divergent.setup-kit", version: 1 };
 	if (name.trim()) kit.name = name.trim();
 	const botName = (id: string) => (id === DEFAULT_BOT ? "Jarvis" : (s.bots.find((b) => b.id === id)?.name ?? ""));
@@ -509,7 +509,7 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 	const made = signal<CreatedKit | null>(null);
 	let keyField: KeyFieldControl | undefined;
 	const memories = resource(
-		() => (props.open ? (appState()?.bots.map((b) => b.id).join(",") ?? "") : ""),
+		() => (props.open ? (deviceState()?.bots.map((b) => b.id).join(",") ?? "") : ""),
 		async (ids) => {
 			const out: Record<string, Memory> = {};
 			for (const id of ids ? ids.split(",") : []) out[id] = await requestFor<Memory>(id, "memory");
@@ -520,7 +520,7 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 	const sections = () => [...new Set(rows().map((r) => r.section))];
 	/** Providers the kit's models need: a key for each can be added. */
 	const providers = () => {
-		const s = appState();
+		const s = deviceState();
 		if (!s?.primaryProvider || !picked().has("models")) return [];
 		return [...new Set([s.primaryProvider, ...Object.values(s.tiers).filter((r) => r?.saved).map((r) => r!.provider)])];
 	};
