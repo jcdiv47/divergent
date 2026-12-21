@@ -20,7 +20,7 @@ The Thread is home, and what you do every day is a tap or two from it. On iPhone
 
 On an iPad in a wide window, the sidebar has your assistant, the Thread, Search, Board, Tasks, Routines, Notes, up to eight pinned pages in Board order, and Settings. Tap a title to open the page, then choose Thread to continue your draft. Narrow the window to reach the same places from **Places** in the navigation bar, as on iPhone.
 
-The card at the top of Settings shows that the assistant runs on this device and opens **Running and Keys**, which holds **Model Keys** (OpenAI, Anthropic, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for maps). Below it, Settings is grouped by what it is about:
+The card at the top of Settings shows that the assistant runs on this device and opens **Running and Keys**, which holds **Model Keys** (OpenAI, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for maps). Below it, Settings is grouped by what it is about:
 
 - **Assistant**: Profile and Models (persona, home area, Apple Weather, model tiers, the Inactivity pause), Directions, Memory, Bots, Away Mode, Usage and Budgets.
 - **This Mac**, **This iPhone** or **This iPad**: Running and Keys (through the card), Vault, Backups on the Mac, and Devices (pairing, the relay and setup kits).

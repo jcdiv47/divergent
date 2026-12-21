@@ -5,11 +5,10 @@ import { keyboardFrame, Scroll, signal, Text, View } from "nsh";
 import { currentDevice, refreshKeys, request } from "../agent";
 import { Button, Icon, KeyField, type KeyFieldControl, pointer, Segmented } from "../ui";
 
-type Provider = "openai" | "anthropic" | "openrouter" | "deepseek";
+type Provider = "openai" | "openrouter" | "deepseek";
 
 const PROVIDERS: { value: Provider; label: string; hint: string }[] = [
 	{ value: "openai", label: "OpenAI", hint: "sk-…" },
-	{ value: "anthropic", label: "Anthropic", hint: "sk-ant-…" },
 	{ value: "openrouter", label: "OpenRouter", hint: "sk-or-…" },
 	{ value: "deepseek", label: "DeepSeek", hint: "sk-…" },
 ];

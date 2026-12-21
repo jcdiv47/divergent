@@ -54,7 +54,7 @@ Connectors are added only in Settings, never by a tool, and adding one is its fi
 
 Every connector's page (each MCP server, each SSH host, and each group in This Mac's Tools, This iPhone's Tools or This iPad's Tools) has a write policy: **Allow**, **Ask** or **Review**; an SSH host also offers `read` (**Read Only**, [SSH hosts](capabilities.md#ssh-hosts)). Device tools default to Allow, except the always-ask ones ([Trust](trust.md#always-ask)); MCP servers and SSH hosts default to Ask. Grants made from an approval card are per tool and listed in **Settings → Always Allowed**.
 
-**Running and Keys** holds two groups: **Model Keys** (OpenAI, Anthropic, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP server); what each unlocks is in [Providers and keys](runtime.md#providers-and-keys). Keys go to this device's Keychain and are never readable back.
+**Running and Keys** holds two groups: **Model Keys** (OpenAI, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP server); what each unlocks is in [Providers and keys](runtime.md#providers-and-keys). Keys go to this device's Keychain and are never readable back.
 
 ### Vault settings
 

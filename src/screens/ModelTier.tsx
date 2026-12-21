@@ -17,7 +17,7 @@ export const TIER_INFO: { tier: TierName; title: string; detail: string }[] = [
 	{ tier: "classifier", title: "Classifier", detail: "Yes-or-no checks" },
 ];
 
-export const PROVIDER_TITLES: Record<string, string> = { openai: "OpenAI", anthropic: "Anthropic", openrouter: "OpenRouter", deepseek: "DeepSeek" };
+export const PROVIDER_TITLES: Record<string, string> = { openai: "OpenAI", openrouter: "OpenRouter", deepseek: "DeepSeek" };
 
 /** The tier page open in the Mac's Settings window, which has no page stack of its own. */
 export const tierEditing = signal<TierName | null>(null);

@@ -193,7 +193,7 @@ export const keyState = () => keys();
 export const agentFatal = () => fatal();
 export const agentReady = () => ready();
 
-export const hasModelKey = () => ["openai", "anthropic", "openrouter", "deepseek"].some((s) => keys()[s]);
+export const hasModelKey = () => ["openai", "openrouter", "deepseek"].some((s) => keys()[s]);
 
 let counter = 0;
 export function requestId(prefix = "ui"): string {

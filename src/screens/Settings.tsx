@@ -167,7 +167,6 @@ function CategoryPage(props: { page: SettingsPage }) {
 
 const MODEL_KEYS: { service: string; title: string; unlocks: string }[] = [
 	{ service: "openai", title: "OpenAI", unlocks: "Chat models, Read Aloud voices and Talk's Realtime mode" },
-	{ service: "anthropic", title: "Anthropic", unlocks: "Claude models" },
 	{ service: "openrouter", title: "OpenRouter", unlocks: "Models from many providers" },
 	{ service: "deepseek", title: "DeepSeek", unlocks: "DeepSeek models, web search and page reading" },
 ];

@@ -48,7 +48,7 @@ flowchart TB
         UI <--> Glue
     end
 
-    H --- Providers["OpenAI · Anthropic · OpenRouter · DeepSeek<br/>Apple Foundation Models (the local tier)"]
+    H --- Providers["OpenAI · OpenRouter · DeepSeek<br/>Apple Foundation Models (the local tier)"]
     HB <-->|"encrypted tunnel: the client protocol (a Mac hub)"| Relay["Relay you run: tunnel rendezvous and fallback<br/>sealed push · sealed setup kits"]
     Relay <--> Paired["Paired iPhone, iPad or Android device<br/>opens the hub's bots"]
     HB --- Remote["HTTP MCP servers (Amap built in) · Brave or DeepSeek search · SSH hosts"]
@@ -206,7 +206,7 @@ What the design builds on, and what each provides:
 | Dependency | Provides |
 | --- | --- |
 | **Pi Durable** | The durable agent harness: conversations, tasks, sleeps and signals, parked approvals (`beforeTool`), compaction, and usage (`pi.usage`), all in one SQLite store that survives a crash or restart |
-| **`pi-ai`** | Pi's model package: streaming model calls to OpenAI, Anthropic, OpenRouter and DeepSeek ([Providers and keys](architecture/runtime.md#providers-and-keys)) |
+| **`pi-ai`** | Pi's model package: streaming model calls to OpenAI, OpenRouter and DeepSeek ([Providers and keys](architecture/runtime.md#providers-and-keys)) |
 | **models.dev** | An open database of model prices and limits, which the daily sync reads to keep the [model catalog](architecture/runtime.md#the-model-catalog) current; the app never contacts it |
 | **`pi-mcp`** | Pi's MCP client for Streamable HTTP and stdio servers ([MCP servers](architecture/capabilities.md#mcp-servers)) |
 | **`pi-telemetry`** | Pi's telemetry package: IDs only, no content ([Runtime](architecture/runtime.md#the-app)) |
@@ -303,4 +303,3 @@ One line each; the link goes to the defining section.
 12. Who runs the default relay for people who don't run their own, and is setting one up part of first run?
 13. Should Android run its own agent soon, so a family member on Android can use a setup kit? Until then an Android device can only pair to a Mac hub.
 14. Should devices fetch a newer [model catalog](architecture/runtime.md#the-model-catalog) between releases? It would keep prices and new models current without an update, but it needs somewhere to serve the file, which goes against having no server to keep up. A file that changes what every device does must only be able to change data fields (never how a model is called), and a wrong price would move the daily cap.
-15. The catalog offers no Anthropic models, so an Anthropic key alone runs nothing, although the welcome screen and Model Keys still offer Anthropic. Should Anthropic leave the model providers, or should the catalog offer Anthropic models again?

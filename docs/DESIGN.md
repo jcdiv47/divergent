@@ -191,7 +191,7 @@ the `page` view when there is one, else the card.
   iPhone" or "on this iPad" and its state: Running, Starting…, Needs a model key); on the Mac, **On This Mac** with
   **Keep Running** and **Open at Login** switches (Open at Login is dimmed while Keep Running is on, which already starts
   the app at login; turning Keep Running on first confirms that the app restarts); then **Model Keys** (OpenAI,
-  Anthropic, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP server): each
+  OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP server): each
   key's state and what it unlocks, Add… or Remove…; Add… opens a native secure field under the row, which writes the
   key to the Keychain after device authentication. Where keys stay is the groups' note. On the Mac, **Mac Status and
   Activity** follows with Open…. The pages a category opens stay in the Mac's Settings window: it has its own navigation stack, separate from the main window's, and back and
@@ -200,7 +200,7 @@ the `page` view when there is one, else the card.
   when another app holds the keystroke, the row says so and the menu bar still opens Quick Ask), then **Shortcuts in
   Divergent**, the app's own keystrokes (⌘1–⌘5, ⌘F, ⌃1–⌃9, ⌘,) for reference.
 - **The welcome screen (every device)**: before the device has a model key, the Thread shows **Set Up Jarvis**: the
-  mark, one line saying it runs on this device, the model provider (OpenAI, Anthropic, OpenRouter or DeepSeek, in a
+  mark, one line saying it runs on this device, the model provider (OpenAI, OpenRouter or DeepSeek, in a
   segmented control), the key field, where the key stays, on the Mac the vault folder (**Documents → Divergent Vault**
   with Choose…, [Vault](architecture/vault.md#where-the-vault-lives)), then **Start Jarvis** (primary) and **Open
   Settings** (ghost). Below them, two plain links: **Use a Setup Link** (scan or paste, then the kit's preview,

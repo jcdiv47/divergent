@@ -19,7 +19,6 @@ describe("the bundled catalog", () => {
 	test("falls back down the tiers within a provider", () => {
 		expect(tierSetups("cheap", "openai")).toEqual(catalog.tiers.fast.openai!);
 		expect(tierSetups("classifier", "openrouter")).toEqual(catalog.tiers.cheap.openrouter!);
-		expect(tierSetups("fast", "anthropic")).toEqual([]);
 	});
 });
 

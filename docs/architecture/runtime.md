@@ -56,7 +56,7 @@ app's native module and NSH.
 
 ## Models and tiers
 
-Model providers: **OpenAI, Anthropic, OpenRouter and DeepSeek** through `pi-ai`, plus the device's **on-device model** (Apple Foundation Models on the Mac, and on an iPhone or iPad with Apple Intelligence) for the `local` tier ([Platforms](platforms.md#the-local-model-tier)). Every call is made by the agent on the device.
+Model providers: **OpenAI, OpenRouter and DeepSeek** through `pi-ai`, plus the device's **on-device model** (Apple Foundation Models on the Mac, and on an iPhone or iPad with Apple Intelligence) for the `local` tier ([Platforms](platforms.md#the-local-model-tier)). Every call is made by the agent on the device.
 
 Roles pick a **tier**; **Settings → Profile and Models** maps each tier to a model. Routing is a fixed table over the shape of the work, never a judgment from the task text. No tier is hard-wired to a provider.
 
@@ -93,12 +93,11 @@ The rules:
 
 ### Providers and keys
 
-Every key is entered on the device in **Settings → Running and Keys**, which has two groups, **Model Keys** and **Service Keys**, and goes straight to the Keychain ([Secrets](trust.md#secrets)). The welcome screen offers the four model providers.
+Every key is entered on the device in **Settings → Running and Keys**, which has two groups, **Model Keys** and **Service Keys**, and goes straight to the Keychain ([Secrets](trust.md#secrets)). The welcome screen offers the three model providers.
 
 | Provider | Group | Unlocks |
 | --- | --- | --- |
 | OpenAI | Model Keys | Chat tiers; the `voice` tier (Talk's **Use OpenAI Realtime** mode); OpenAI TTS for Read aloud |
-| Anthropic | Model Keys | Chat tiers |
 | OpenRouter | Model Keys | Chat tiers |
 | DeepSeek | Model Keys | Chat tiers; DeepSeek search for `web_search` and DeepSeek Fetch for `web_fetch` |
 | Brave | Service Keys | Brave search for `web_search` |

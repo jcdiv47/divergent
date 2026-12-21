@@ -4,7 +4,6 @@
 
 import { clampThinkingLevel, createModels, type MutableModels } from "@earendil-works/pi-ai/models";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
-import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
@@ -19,7 +18,6 @@ export { MODEL_PROVIDERS, type ModelProvider };
 export const SERVICE_KEYS = ["brave", "amap"] as const;
 
 const keyEnvironment: Record<string, string> = {
-	ANTHROPIC_API_KEY: "anthropic",
 	DEEPSEEK_API_KEY: "deepseek",
 	OPENAI_API_KEY: "openai",
 	OPENROUTER_API_KEY: "openrouter",
@@ -62,7 +60,6 @@ export class ModelSetup {
 			},
 			identity: { attribution: { name: "Divergent", url: "https://divergent.dev" } },
 		});
-		this.models.setProvider(curated(anthropicProvider()));
 		this.models.setProvider(curated(deepseekProvider()));
 		this.models.setProvider(curated(openaiProvider()));
 		this.models.setProvider(curated(openrouterProvider()));
