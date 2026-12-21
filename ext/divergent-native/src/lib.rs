@@ -213,6 +213,9 @@ impl Agent {
     pub fn send(message: String) -> Result<(), String> {
         let running = RUNNING.get().ok_or("The agent is not running")?;
         let mut value: JsonValue = serde_json::from_str(&message).map_err(|e| e.to_string())?;
+        if kit::custody::reserved(&value) {
+            return Err("Apply a setup kit from its preview.".into());
+        }
         if let Some(object) = value.as_object_mut() {
             object.remove("authenticated");
         }
@@ -248,6 +251,9 @@ impl Agent {
     pub async fn confirm(message: String, reason: String) -> Result<bool, String> {
         let running = RUNNING.get().ok_or("The agent is not running")?;
         let mut value: JsonValue = serde_json::from_str(&message).map_err(|e| e.to_string())?;
+        if kit::custody::reserved(&value) {
+            return Err("Apply a setup kit from its preview.".into());
+        }
         if !Self::authenticate(reason).await {
             return Ok(false);
         }
@@ -447,6 +453,16 @@ impl Agent {
         host::shell::disable()?;
         keys_changed_like("shell-changed");
         Ok(())
+    }
+
+    /// The providers that have a key typed for the setup kit being made (never the keys).
+    pub fn kit_drafted_keys() -> Vec<String> {
+        kit::custody().drafted()
+    }
+
+    /// Drops a key typed for the kit being made (`provider`), or all of them (an empty string: the sheet closed).
+    pub fn kit_forget_draft(provider: String) {
+        kit::custody().forget_draft(Some(provider.as_str()).filter(|p| !p.is_empty()));
     }
 
     /// Which services have a key on this device: `{ openai: true, … }`.
