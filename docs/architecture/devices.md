@@ -73,6 +73,8 @@ An approval card for a hub bot shows on the paired device like any card, and you
 
 A hub notifies a paired device through the relay when none of its windows attend that bot's Thread.
 
+APNs and FCM accept a notification for the app only with credentials its publisher holds, so how the relay hands sealed bytes to them is Open question 15 ([Open questions](../ARCHITECTURE.md#open-questions)).
+
 - The hub **seals** the notification (its title, its text, and the bot and item it opens) to the device's notification key, a key pair made at pairing whose private half the device keeps where its notification extension can read it (the App Group's Keychain on iPhone and iPad). The relay forwards the sealed bytes to APNs or FCM and learns nothing but the token, the time and the size.
 - The device opens the sealed bytes and shows the notification: on iPhone and iPad in a Notification Service extension, which opens them and nothing else; on Android in the app's messaging service.
 - Tapping it opens the app on that hub bot's Thread, which opens the tunnel. An approval notification opens the review; it never Allows or Denies by itself ([Approvals from a paired device](#approvals-from-a-paired-device)).
