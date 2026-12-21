@@ -12,6 +12,7 @@ import {
 	hook,
 	type LiveState,
 	section,
+	UsageDoc,
 	type Wake,
 } from "@earendil-works/pi-durable";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
@@ -51,6 +52,7 @@ import { applies, type Kit, type KitContext, planKit, summary, tierLabel } from 
 import { SshDoc, sshHub, sshResult, type SshState } from "./ssh.ts";
 import { shellResult, shellStatus } from "./shell.ts";
 import { accessGroups, ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
+import { addUsage, applyFlush, compacted, compactionHooks, FACTS_BUDGET, type Flush, MemoryDoc, type MemoryState, OPEN_LIMIT } from "./memory.ts";
 import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId, Vault } from "./vault.ts";
 import { buildThread, failureText, type Item } from "./view.ts";
 import { EventSignal, RoutineTask, WorkerTask } from "./workers.ts";
@@ -198,6 +200,7 @@ export class App implements AppEnv {
 		(globalThis as { __shellResult?: unknown }).__shellResult = shellResult;
 		(globalThis as { __webhookEvent?: unknown }).__webhookEvent = (handle: number, json: string) => void this.webhookEvent(handle, json);
 		registry.install(this.promptExtension());
+		registry.install(this.memoryExtension());
 		registry.install(ApprovalGate);
 		const storage = await SqliteStorage.open(openHostSqliteDatabase("store/runtime.sqlite"), { prefix: "pi_" });
 		this.harness = await Harness.open(
@@ -276,6 +279,7 @@ export class App implements AppEnv {
 			await tx.doc(SshDoc);
 			await tx.doc(DeliveriesDoc);
 			await tx.doc(ApprovalsDoc);
+			await tx.doc(MemoryDoc);
 			await tx.doc(RoomsDoc, this.rootId as never);
 		}, context);
 		// Approvals still waiting when the app last stopped: their calls stay parked until answered.
@@ -461,7 +465,7 @@ export class App implements AppEnv {
 					let out = "";
 					for (const f of facts) {
 						const line = `- ${f.text} (${f.tag === "perishable" ? `until ${f.until}` : f.tag}, ${f.date}) ^${f.id}\n`;
-						if (out.length + line.length > 8192) break;
+						if (out.length + line.length > FACTS_BUDGET) break;
 						out += line;
 					}
 					return out.trim();
@@ -523,7 +527,8 @@ export class App implements AppEnv {
 						const messages = [...request.messages];
 						const last = messages[messages.length - 1] as { role: string; content: unknown } | undefined;
 						if (last === undefined || last.role !== "user") return undefined;
-						const note = this.turnNote(role);
+						const open = role.role === "orchestrator" ? (((await this.harness.snapshot(MemoryDoc, context)) as MemoryState | undefined)?.bots[role.botId]?.open ?? []) : [];
+						const note = this.turnNote(role, open, compacted(messages as never));
 						const content = typeof last.content === "string" ? [{ type: "text", text: last.content }] : [...(last.content as unknown[])];
 						content.push({ type: "text", text: note });
 						messages[messages.length - 1] = { ...last, content } as never;
@@ -534,13 +539,65 @@ export class App implements AppEnv {
 		});
 	}
 
+	/** Compaction of the bots' Threads on the `cheap` tier, after a memory flush (memory.md "Compaction"). */
+	private memoryExtension() {
+		return defineExtension({
+			name: "divergent.memory",
+			hooks: [
+				compactionHooks({
+					models: this.models.models,
+					cheap: () => {
+						const ref = this.models.resolve(this.prefsCache, "cheap");
+						return ref === undefined ? undefined : { ref, thinking: this.models.thinking(ref, "cheap") };
+					},
+					threadBot: async (conversationId) => {
+						const role = await this.role(conversationId);
+						return role.role === "orchestrator" && this.bot(role.botId)?.conversationId === conversationId ? role.botId : undefined;
+					},
+					facts: async (botId) => this.vault.facts(botId, await this.pendingOutbox()),
+					open: async (botId) => (((await this.harness.snapshot(MemoryDoc, context)) as MemoryState | undefined)?.bots[botId]?.open ?? []),
+					saveFlush: (botId, flush) => this.saveFlush(botId, flush),
+					charge: async (conversationId, message) => {
+						await this.harness.commit(async (tx) => {
+							const usage = await tx.doc(UsageDoc, conversationId as never);
+							const key = `${message.provider}/${message.model}`;
+							const total = { ...(usage.models[key] ?? {}) } as Record<string, unknown>;
+							addUsage(total, message.usage);
+							usage.models[key] = total as never;
+						}, context);
+					},
+					today: () => localIso(Date.now()).slice(0, 10),
+					log: (text) => native.log("warn", text),
+				}),
+			],
+		});
+	}
+
+	/** Saves a memory flush: new and corrected Facts through the vault layer, the open threads beside them. */
+	private async saveFlush(botId: string, flush: Flush): Promise<void> {
+		const today = localIso(Date.now()).slice(0, 10);
+		await this.harness.commit(async (tx) => {
+			const outbox = await tx.doc(OutboxDoc);
+			const path = this.vault.factsPath(botId);
+			const current = this.vault.read(path, outbox.entries as OutboxEntry[]) ?? "";
+			const result = applyFlush(parseFacts(current), flush, today, shortId);
+			if (result.changed) await this.vault.queue(tx, botId, path, serializeFacts(result.facts), hash(current));
+			if (flush.open !== undefined) {
+				const memory = (await tx.doc(MemoryDoc)) as MemoryState;
+				memory.bots[botId] = { ...memory.bots[botId], open: flush.open.slice(0, OPEN_LIMIT) };
+			}
+		}, context);
+		this.afterCommit();
+	}
+
 	private directionsText(botId: string): string {
 		const text = this.vault.read(this.vault.directionsPath(botId)) ?? "";
 		return text.replace(/^#\s*Directions\s*/i, "").trim();
 	}
 
-	/** The volatile, uncached block at the end of a request: time, open work and what waits on the user. */
-	private turnNote(role: RoleState): string {
+	/** The volatile, uncached block at the end of a request: time, open work and what waits on the user. It isn't kept in
+	 * the transcript, so each request carries the whole state; after a compaction it says to trust it over the summary. */
+	private turnNote(role: RoleState, open: readonly string[], folded: boolean): string {
 		const now = Date.now();
 		const tz = native.localTimeZone();
 		const weekday = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(now);
@@ -555,6 +612,7 @@ export class App implements AppEnv {
 				.sort((a, b) => a.nextAt! - b.nextAt!)
 				.slice(0, 5);
 			if (upcoming.length) lines.push(`upcoming routines: ${upcoming.map((r) => `${r.id} "${r.name}" at ${localIso(r.nextAt!)}`).join("; ")}`);
+			if (open.length) lines.push(`open threads: ${open.join("; ")}`);
 			const pinned = Object.values(this.artifacts.artifacts).filter((a) => a.botId === role.botId && a.pin && a.status === "active");
 			for (const artifact of pinned.slice(0, 8)) {
 				try {
@@ -562,6 +620,7 @@ export class App implements AppEnv {
 				} catch {}
 			}
 		}
+		if (folded && role.role === "orchestrator") lines.push("FOLD_RECOVERY: older messages were compacted into the summary above; where it disagrees with this note about tasks, approvals, routines or open threads, trust this note.");
 		return `<turn-note>\n${lines.join("\n")}\n</turn-note>`;
 	}
 

@@ -10,7 +10,7 @@ What the bot knows about you, how each request's context is assembled, and how a
 | **Facts** | `Facts.md` in the bot's vault folder (one dated line per fact, with its tag and a stable block ID, [Layout](vault.md#layout)) | Prompt prefix (budget ~8 KiB) | Settings, `remember` tool, memory flush, `stow` routine, you in any editor | One fact per line, dated, with a decay tier: **pinned / aging / perishable**. Rewrite and merge, never just append. |
 | **Notes** | One Markdown file per note in the bot's `notes/` vault folder | On demand (`vault_search`, `vault_read`) | Workers (`vault_write`), you ([Notes](#notes)) | Longer material: trip plans, homelab inventory, research results |
 | **Archive** | Durable transcript originals + FTS index, in the runtime store | On demand (`recall`) + automatic recall | Automatic | Every entry, kept forever. Compaction never deletes. |
-| **State index** | Durable docs in the runtime store (`app.tasks`, `app.routines`, approvals) | Per request, as a turn note | Code | Open tasks, pending decisions, upcoming routines. Truth lives in docs, not in the transcript. |
+| **State index** | Durable docs in the runtime store (`app.tasks`, `app.routines`, approvals, open threads) | Per request, as a turn note | Code; open threads by the memory flush | Open tasks, pending decisions, upcoming routines, and threads the conversation left open. Truth lives in docs, not in the transcript. |
 | **Artifacts** | `app.artifact` docs in the runtime store ([Artifacts](artifacts.md)) | Index always; summaries in the turn note; data on demand (`artifacts.get`) | Artifact actions and tools, you tapping | State you look at and touch. Not memory: never a Direction, and not recalled as text. |
 
 **Provenance rule**: anything derived from a page, an email, a tool result, or another bot is *derived data*. It may become a Fact or a Note, but **never a Direction**. Only your own words become Directions.
@@ -54,14 +54,14 @@ Each orchestrator request is built in this order. Volatile parts go last so the 
 │ user messages, answers, task results, cards                         │
 ├ turn note (volatile, not cached) ───────────────────────────────────┤
 │ now: 2026-12-08 21:40 Asia/Shanghai · location: home (last report)  │
-│ state delta: tasks t_41 running, t_42 done; 1 approval pending      │
+│ state: tasks t_41 running; 1 approval pending; open threads          │
 │ artifacts: pinned ones that changed, and any your input references  │
 │ recall: ≤6 excerpts from the archive matching this input            │
 └ user input ─────────────────────────────────────────────────────────┘
 ```
 
 - **Location** is the last fix this device reported, with its age, or your home place when there is none.
-- The **state delta** is the change since the last request. After compaction or a restart it is a full re-seed, with a `FOLD_RECOVERY` line: "trust the state index over the summary prose".
+- The **state** is the state index as it is now: open tasks, approvals waiting on you, upcoming routines and open threads. The turn note is never kept in the transcript, so every request carries it whole. Once the context holds a compaction summary, it adds a `FOLD_RECOVERY` line: "trust the state index over the summary prose".
 - **Recall** is lexical (FTS/BM25) over archived originals, done per user input with no model call. Each excerpt carries an ID the model can expand with `recall.zoom(id)`.
 
 ## Prompt-cache discipline
@@ -75,7 +75,7 @@ Each orchestrator request is built in this order. Volatile parts go last so the 
 
 Start with Pi Durable's native compaction (background before the threshold, blocking at it, retry on overflow), configured per model through `modelOverrides`. We shape it with hooks:
 
-1. **Memory flush first**: before compacting the Thread, a silent `cheap`-tier pass extracts durable facts into Facts and open threads into the state index.
+1. **Memory flush first**: before compacting the Thread, a silent `cheap`-tier pass extracts durable facts into Facts (new ones, and corrections of saved ones) and open threads into the state index, replacing the list it had. It runs once for each range, even when the compaction runs again after a crash.
 2. **`beforeCompact`** supplies our summary prompt, a structured checkpoint ranked by value:
    1. your own words, nearly verbatim (requests, preferences, decisions);
    2. lasting effects and failures (what changed in the world);
@@ -84,6 +84,8 @@ Start with Pi Durable's native compaction (background before the threshold, bloc
 
    Never drop an item entirely; keep a stub that recall can expand.
 3. **Re-seed** the state index on the next request.
+
+Both passes run on the `cheap` tier, and their spend counts in the Thread's usage. A Thread with no `cheap` model, a range too long for that model's context window, or a failed request falls back to Pi Durable's own summary on the Thread's model; a failed flush saves nothing and the compaction goes ahead.
 
 Suggested Thread settings: `keepRecentTokens` ~20k, `backgroundTokens` ~32k below the threshold, on the `cheap` tier.
 

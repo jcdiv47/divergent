@@ -37571,8 +37571,8 @@ ${names2.map((name) => `- ${name}`).join("\n")}`;
         const slot = getOrCreateSlot(event.output_index, item);
         if (item.type === "reasoning" && slot?.type === "thinking") {
           const summaryText2 = item.summary?.map((s2) => s2.text).join("\n\n") || "";
-          const contentText3 = item.content?.map((c2) => c2.text).join("\n\n") || "";
-          slot.block.thinking = summaryText2 || contentText3 || slot.block.thinking;
+          const contentText4 = item.content?.map((c2) => c2.text).join("\n\n") || "";
+          slot.block.thinking = summaryText2 || contentText4 || slot.block.thinking;
           slot.block.thinkingSignature = JSON.stringify(item);
           reasoningBlocksById.set(item.id, slot.block);
           stream5.push({
@@ -75452,15 +75452,15 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
         const resolved = model2 === void 0 ? void 0 : runtime.models.getModel(model2.provider, model2.modelId);
         if (model2 === void 0 || resolved === void 0)
           return failNoModel(runtime, model2, context2);
-        const { attempt, compacted, overflow, threshold: blocked } = task.state.checkpoint;
-        if (compacted !== void 0 && overflow !== void 0) {
-          const [outcome] = await runtime.outcomes([compacted], context2);
+        const { attempt, compacted: compacted2, overflow, threshold: blocked } = task.state.checkpoint;
+        if (compacted2 !== void 0 && overflow !== void 0) {
+          const [outcome] = await runtime.outcomes([compacted2], context2);
           if (outcome?.status !== "completed" || outcome.result.entryId === void 0) {
             return failModelError(runtime, overflow, context2);
           }
         }
-        if (compacted !== void 0 && blocked === true) {
-          const [outcome] = await runtime.outcomes([compacted], context2);
+        if (compacted2 !== void 0 && blocked === true) {
+          const [outcome] = await runtime.outcomes([compacted2], context2);
           if (outcome !== void 0 && outcome.status !== "completed") {
             return failModelError(runtime, compactionFailure(outcome), context2);
           }
@@ -75484,7 +75484,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
           ...optionalExtension(sectionExtension(agent, section2.key))
         }), context2);
         const entry2 = planSystemEntry(view2, desired, agent.tools, runtime.now());
-        const threshold = compacted === void 0 ? thresholdCompaction(view2, entry2, resolved.contextWindow, compactionPolicy(settings, model2, agent.compaction)) : void 0;
+        const threshold = compacted2 === void 0 ? thresholdCompaction(view2, entry2, resolved.contextWindow, compactionPolicy(settings, model2, agent.compaction)) : void 0;
         if (threshold === "blocking") {
           await runtime.commit(async (tx) => {
             const child = await createCompaction(tx, conversationId, { reason: "threshold" }, runtime.taskId);
@@ -75502,7 +75502,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
           }
           const request2 = {
             attempt,
-            ...compacted === void 0 ? {} : { compacted },
+            ...compacted2 === void 0 ? {} : { compacted: compacted2 },
             model: model2,
             thinkingLevel,
             streamOptions: settings.stream,
@@ -75516,7 +75516,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
           return endCutOff2(runtime, task, context2);
         if (task.restarts !== void 0)
           return interrupted(runtime, task.state.checkpoint, context2);
-        const { attempt, compacted, model: ref, thinkingLevel, streamOptions, cutoff } = task.state.checkpoint;
+        const { attempt, compacted: compacted2, model: ref, thinkingLevel, streamOptions, cutoff } = task.state.checkpoint;
         const conversationId = runtime.conversationId;
         await runtime.commit(async (tx) => {
           const live = await tx.doc(LiveDoc, conversationId);
@@ -75543,19 +75543,19 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
           onPayload: /* @__PURE__ */ __name((payload) => providerPayload(runtime, model2, payload, context2), "onPayload")
         };
         const message2 = await streamResponse(runtime, model2, messages, options, attempt, context2);
-        const request2 = { attempt, compacted, model: ref, thinkingLevel, cutoff, messages: view2.messages };
+        const request2 = { attempt, compacted: compacted2, model: ref, thinkingLevel, cutoff, messages: view2.messages };
         await classify(runtime, request2, message2, context2);
       }, "request"),
       /** After the backoff's sleep; a run before `until` (an early wake, or a record of an earlier version) sleeps again. */
       retry: /* @__PURE__ */ __name(async (task, runtime, context2) => {
-        const { attempt, compacted, until, poll } = task.state.checkpoint;
+        const { attempt, compacted: compacted2, until, poll } = task.state.checkpoint;
         if (cutOffTooOften(task, runtime))
           return endCutOff2(runtime, task, context2);
         if (until > runtime.now())
           return runtime.sleepUntil(until, task.state.checkpoint, context2);
         await runtime.commit(async (tx) => {
           const live = await tx.doc(LiveDoc, runtime.conversationId);
-          const kept = compacted === void 0 ? {} : { compacted };
+          const kept = compacted2 === void 0 ? {} : { compacted: compacted2 };
           if (poll !== void 0) {
             const pollAt = runtime.now();
             live.generation = { attempt: attempt + 1, deferred: { pollAt } };
@@ -75570,7 +75570,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       }, "retry"),
       /** After the sleep until `pollAt`; a run before it (an early wake, or a record of an earlier version) sleeps again. */
       poll: /* @__PURE__ */ __name(async (task, runtime, context2) => {
-        const { attempt, compacted, model: ref, thinkingLevel, cutoff, handle, pollAt } = task.state.checkpoint;
+        const { attempt, compacted: compacted2, model: ref, thinkingLevel, cutoff, handle, pollAt } = task.state.checkpoint;
         if (cutOffTooOften(task, runtime))
           return endCutOff2(runtime, task, context2);
         if (task.restarts !== void 0)
@@ -75584,7 +75584,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
           signal: runtime.signal,
           telemetry: context2.telemetry
         });
-        const request2 = { attempt, compacted, model: ref, thinkingLevel, cutoff, pollAt };
+        const request2 = { attempt, compacted: compacted2, model: ref, thinkingLevel, cutoff, pollAt };
         await classify(runtime, request2, message2, context2);
       }, "poll"),
       tools: /* @__PURE__ */ __name(async (task, runtime, context2) => {
@@ -75750,7 +75750,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
   }
   __name(failModelError, "failModelError");
   async function interrupted(runtime, checkpoint, context2) {
-    const { attempt, compacted } = checkpoint;
+    const { attempt, compacted: compacted2 } = checkpoint;
     const policy = runtime.settings.retry;
     const retry = policy.enabled && attempt <= policy.maxRetries;
     const from = runtime.now();
@@ -75773,7 +75773,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
             handle: polled.handle
           }
         };
-        const next3 = { phase: "retry", attempt, ...compacted === void 0 ? {} : { compacted }, until, ...poll };
+        const next3 = { phase: "retry", attempt, ...compacted2 === void 0 ? {} : { compacted: compacted2 }, until, ...poll };
         return { status: "sleeping", checkpoint: next3, until };
       }
       await endFailedRun(tx, runtime, live, failure, { status: "unanswered", reason: "interrupted", detail: text4 });
@@ -75945,7 +75945,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
   async function classify(runtime, request2, message2, context2) {
     runtime.signal.throwIfAborted();
     const conversationId = runtime.conversationId;
-    const { attempt, compacted, model: ref, thinkingLevel, cutoff } = request2;
+    const { attempt, compacted: compacted2, model: ref, thinkingLevel, cutoff } = request2;
     if (thinkingLevel !== void 0)
       message2.thinkingLevel = thinkingLevel;
     if (message2.stopReason === "deferred" && message2.deferred !== void 0) {
@@ -75956,7 +75956,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
         const checkpoint = {
           phase: "poll",
           attempt,
-          ...compacted === void 0 ? {} : { compacted },
+          ...compacted2 === void 0 ? {} : { compacted: compacted2 },
           model: ref,
           ...thinkingLevel === void 0 ? {} : { thinkingLevel },
           cutoff,
@@ -75977,7 +75977,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     }
     const settings = runtime.settings;
     const overflow = message2.stopReason === "error" && isContextOverflow(message2);
-    const compaction = overflow && compacted === void 0 ? compactionPolicy(settings, ref, (await runtime.agent(context2)).compaction) : void 0;
+    const compaction = overflow && compacted2 === void 0 ? compactionPolicy(settings, ref, (await runtime.agent(context2)).compaction) : void 0;
     if (compaction?.enabled === true) {
       const view2 = await runtime.context(conversationId, context2, { at: cutoff });
       if (selectCut(view2, compaction.keepRecentTokens) !== void 0) {
@@ -76006,7 +76006,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
         const checkpoint = {
           phase: "retry",
           attempt,
-          ...compacted === void 0 ? {} : { compacted },
+          ...compacted2 === void 0 ? {} : { compacted: compacted2 },
           until
         };
         return { status: "sleeping", checkpoint, until };
@@ -89722,6 +89722,264 @@ ${args.body ?? ""}`.trim() };
   }
   __name(summary, "summary");
 
+  // src/agent/memory.ts
+  var MemoryDoc = defineDoc({
+    kind: "app.memory",
+    version: 1,
+    scope: "session",
+    initial: /* @__PURE__ */ __name(() => ({ bots: {} }), "initial"),
+    checkpointWhen: /* @__PURE__ */ __name(() => false, "checkpointWhen")
+  });
+  var OPEN_LIMIT = 10;
+  var FACTS_BUDGET = 8192;
+  var TOOL_RESULT_CHARS = 1500;
+  function contentText3(content) {
+    if (typeof content === "string") return content;
+    if (!Array.isArray(content)) return "";
+    return content.flatMap((block) => block?.type === "text" && typeof block.text === "string" ? [block.text] : []).join("\n");
+  }
+  __name(contentText3, "contentText");
+  function serializeTranscript(messages) {
+    const parts = [];
+    for (const message2 of messages) {
+      if (message2.role === "user") {
+        const text4 = contentText3(message2.content).trim();
+        if (text4) parts.push(`[User]: ${text4}`);
+      } else if (message2.role === "assistant") {
+        const text4 = message2.content.flatMap((c2) => c2.type === "text" ? [c2.text] : []).join("\n").trim();
+        const calls = message2.content.flatMap(
+          (c2) => c2.type === "toolCall" ? [`${c2.name}(${Object.entries(c2.arguments ?? {}).map(([k2, v2]) => `${k2}=${JSON.stringify(v2)}`).join(", ")})`] : []
+        );
+        if (text4) parts.push(`[Assistant]: ${text4}`);
+        if (calls.length) parts.push(`[Assistant tool calls]: ${calls.join("; ")}`);
+      } else if (message2.role === "toolResult") {
+        const text4 = contentText3(message2.content).trim();
+        if (!text4) continue;
+        const cut2 = text4.length > TOOL_RESULT_CHARS ? `${text4.slice(0, TOOL_RESULT_CHARS)} [\u2026 ${text4.length - TOOL_RESULT_CHARS} more characters]` : text4;
+        parts.push(`[Tool result${message2.isError ? ", error" : ""}]: ${cut2}`);
+      }
+    }
+    return parts.join("\n\n");
+  }
+  __name(serializeTranscript, "serializeTranscript");
+  var MEMORY_SYSTEM = "You maintain the memory of a personal assistant: you read a part of its long conversation with one person and write what the assistant needs to keep. You never answer, continue or comment on the conversation. You follow the output format exactly.";
+  function transcriptBlock(transcript) {
+    return `<conversation>
+${transcript}
+</conversation>`;
+  }
+  __name(transcriptBlock, "transcriptBlock");
+  function checkpointPrompt(transcript, instructions) {
+    const focus = instructions ? `
+
+Also keep in mind: ${instructions}` : "";
+    return `${transcriptBlock(transcript)}
+
+The conversation above is about to leave the assistant's context. Write the checkpoint that replaces it. Use these headings, most valuable first:
+
+## The user's own words
+Requests, preferences and decisions the user stated, nearly verbatim, with dates where the conversation shows them.
+## Lasting effects
+What changed in the world (messages sent, events created, notes saved, routines set up) and what failed, with why.
+## Findings and answers
+What was found out or answered, with the figures, names and links that matter.
+## Steps
+Tool steps, a few words each.
+## Still open
+Questions not answered yet and work not finished.
+
+Never drop an item entirely: when space is short, shorten it to a one-line stub that says what it was about and roughly when, which the assistant can expand later from the archive. If the conversation opens with an earlier checkpoint, carry its items forward, merged with the new ones. Write only the checkpoint.${focus}`;
+  }
+  __name(checkpointPrompt, "checkpointPrompt");
+  function flushPrompt(transcript, facts, open, today2) {
+    const saved = facts.length ? facts.map((f2) => `^${f2.id} ${f2.tag === "perishable" ? `perishable ${f2.until ?? today2}` : f2.tag} ${f2.text}`).join("\n") : "(none)";
+    const listed = open.length ? open.map((o2) => `- ${o2}`).join("\n") : "(none)";
+    return `${transcriptBlock(transcript)}
+
+The conversation above is about to leave the assistant's context. Today is ${today2}.
+
+Facts already saved about the user:
+${saved}
+
+Open threads already listed:
+${listed}
+
+Find what must not be lost:
+- A fact is something durable about the user or their world (people, places, preferences, plans, possessions, health, work) that will still matter in later conversations. Skip small talk, one-off lookups and anything already saved. Never write passwords, keys or codes.
+- A saved fact the conversation shows is now wrong or outdated gets corrected.
+- An open thread is a question the conversation left unanswered, work it left unfinished, or something the assistant promised to do later.
+
+Write one line for each, nothing else:
+FACT <pinned|aging|perishable> [YYYY-MM-DD] <the fact, one sentence>
+FIX <^id> <pinned|aging|perishable> [YYYY-MM-DD] <the corrected fact>
+OPEN <the open thread, one sentence>
+
+Use aging for most facts, pinned only for what always matters (names, family, allergies), and perishable with the last date it applies for what expires (a trip, a deadline). OPEN lines are the whole list of open threads now: repeat a listed one that is still open and leave out one that was settled. Write NONE when there is nothing to save and no thread is open.`;
+  }
+  __name(flushPrompt, "flushPrompt");
+  var DATE2 = /^\d{4}-\d{2}-\d{2}$/;
+  function factLine(rest) {
+    const m2 = /^(pinned|aging|perishable)\b\s*(\d{4}-\d{2}-\d{2})?\s*(.+)$/i.exec(rest.trim());
+    if (m2 === null) return void 0;
+    const tag = m2[1].toLowerCase();
+    const text4 = m2[3].trim().replace(/\s+/g, " ");
+    if (!text4) return void 0;
+    if (tag === "perishable") return m2[2] === void 0 ? void 0 : { tag, until: m2[2], text: text4 };
+    return { tag, text: text4 };
+  }
+  __name(factLine, "factLine");
+  function strip2(line) {
+    return line.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, "").replace(/^`+|`+$/g, "").trim();
+  }
+  __name(strip2, "strip");
+  function parseFlush(reply) {
+    const out = { facts: [], fixes: [], open: void 0 };
+    let understood = false;
+    const open = [];
+    for (const raw of reply.split("\n")) {
+      const line = strip2(raw);
+      if (/^NONE\.?$/i.test(line)) {
+        understood = true;
+        continue;
+      }
+      const m2 = /^(FACT|FIX|OPEN)\b:?\s*(.*)$/i.exec(line);
+      if (m2 === null) continue;
+      const kind = m2[1].toUpperCase();
+      const rest = m2[2];
+      if (kind === "OPEN") {
+        const text4 = rest.trim().replace(/\s+/g, " ");
+        understood = true;
+        if (text4) open.push(text4);
+      } else if (kind === "FACT") {
+        const fact = factLine(rest);
+        if (fact === void 0) continue;
+        understood = true;
+        out.facts.push(fact);
+      } else {
+        const f2 = /^\^?([a-z0-9]+)\s+(.*)$/i.exec(rest.trim());
+        const fact = f2 === null ? void 0 : factLine(f2[2]);
+        if (f2 === null || fact === void 0) continue;
+        understood = true;
+        out.fixes.push({ id: f2[1], ...fact });
+      }
+    }
+    if (understood) out.open = [...new Set(open)].slice(0, OPEN_LIMIT);
+    return out;
+  }
+  __name(parseFlush, "parseFlush");
+  function normal(text4) {
+    return text4.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  }
+  __name(normal, "normal");
+  function usable(line, today2) {
+    if (looksSecret(line.text)) return false;
+    if (line.tag === "perishable") return line.until !== void 0 && DATE2.test(line.until) && line.until >= today2;
+    return true;
+  }
+  __name(usable, "usable");
+  function applyFlush(facts, flush, today2, newId) {
+    const next3 = facts.map((f2) => ({ ...f2 }));
+    let changed = false;
+    for (const fix of flush.fixes) {
+      const at2 = next3.findIndex((f2) => f2.id === fix.id);
+      if (at2 < 0 || !usable(fix, today2)) continue;
+      const before = next3[at2];
+      if (before.text === fix.text && before.tag === fix.tag && before.until === fix.until) continue;
+      next3[at2] = { id: before.id, tag: fix.tag, until: fix.until, date: today2, text: fix.text };
+      changed = true;
+    }
+    const known = new Set(next3.map((f2) => normal(f2.text)));
+    for (const fact of flush.facts) {
+      const key = normal(fact.text);
+      if (!key || known.has(key) || !usable(fact, today2)) continue;
+      known.add(key);
+      next3.push({ id: newId(), tag: fact.tag, until: fact.until, date: today2, text: fact.text });
+      changed = true;
+    }
+    return { facts: next3, changed };
+  }
+  __name(applyFlush, "applyFlush");
+  async function cheapCall(models, ref, thinking, prompt, options) {
+    const model2 = models.getModel(ref.provider, ref.modelId);
+    if (model2 === void 0) throw new Error(`Model ${ref.provider}/${ref.modelId} is not available`);
+    const now = Date.now();
+    const message2 = await models.completeSimple(
+      model2,
+      { systemPrompt: MEMORY_SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: prompt }], timestamp: now }] },
+      {
+        maxTokens: Math.min(options.maxTokens, model2.maxTokens > 0 ? model2.maxTokens : options.maxTokens),
+        ...options.signal ? { signal: options.signal } : {},
+        ...options.sessionId ? { sessionId: options.sessionId } : {},
+        ...thinking === "off" ? {} : { reasoning: thinking }
+      }
+    );
+    if (message2.stopReason === "error" || message2.stopReason === "aborted") throw new Error(message2.errorMessage ?? "The memory request failed");
+    const text4 = message2.content.flatMap((c2) => c2.type === "text" ? [c2.text] : []).join("").trim();
+    if (message2.stopReason === "length") throw new Error("The memory request hit its token limit");
+    if (!text4) throw new Error("The memory request returned no text");
+    return { text: text4, message: message2 };
+  }
+  __name(cheapCall, "cheapCall");
+  function addUsage2(total, usage) {
+    const add = /* @__PURE__ */ __name((into, from) => {
+      for (const [key, value2] of Object.entries(from)) {
+        if (typeof value2 === "number") into[key] = (typeof into[key] === "number" ? into[key] : 0) + value2;
+        else if (value2 !== null && typeof value2 === "object") {
+          if (typeof into[key] !== "object" || into[key] === null) into[key] = {};
+          add(into[key], value2);
+        }
+      }
+    }, "add");
+    add(total, usage);
+  }
+  __name(addUsage2, "addUsage");
+  function fits(transcript, contextWindow, reply) {
+    return transcript.length / 3 + 2e3 + reply < contextWindow;
+  }
+  __name(fits, "fits");
+  var MEMORY_REPLY_TOKENS = 8192;
+  function compactionHooks(deps) {
+    return hook(CompactionTask, {
+      beforeCompact: /* @__PURE__ */ __name(async (compaction, api, context2) => {
+        const botId = await deps.threadBot(api.conversationId);
+        if (botId === void 0) return void 0;
+        const cheap = deps.cheap();
+        const model2 = cheap === void 0 ? void 0 : deps.models.getModel(cheap.ref.provider, cheap.ref.modelId);
+        if (cheap === void 0 || model2 === void 0) return void 0;
+        const transcript = serializeTranscript(compaction.messages);
+        if (!transcript || !fits(transcript, model2.contextWindow, MEMORY_REPLY_TOKENS)) return void 0;
+        const call = { maxTokens: MEMORY_REPLY_TOKENS, sessionId: `memory:${api.conversationId}` };
+        const flushed = `memory.flush.${compaction.firstKept}`;
+        if (await api.memo(flushed, context2) === void 0) {
+          try {
+            const prompt = flushPrompt(transcript, await deps.facts(botId), await deps.open(botId), deps.today());
+            const { text: text4, message: message2 } = await cheapCall(deps.models, cheap.ref, cheap.thinking, prompt, call);
+            await deps.charge(api.conversationId, message2);
+            await deps.saveFlush(botId, parseFlush(text4));
+          } catch (error) {
+            deps.log(`memory flush: ${error instanceof Error ? error.message : String(error)}`);
+          }
+          await api.memo(flushed, true, context2);
+        }
+        try {
+          const { text: text4, message: message2 } = await cheapCall(deps.models, cheap.ref, cheap.thinking, checkpointPrompt(transcript, compaction.instructions), call);
+          await deps.charge(api.conversationId, message2);
+          return { kind: "summary", summary: text4 };
+        } catch (error) {
+          deps.log(`checkpoint: ${error instanceof Error ? error.message : String(error)}`);
+          return void 0;
+        }
+      }, "beforeCompact")
+    });
+  }
+  __name(compactionHooks, "compactionHooks");
+  var SUMMARY_MARK = "The conversation history before this point was compacted";
+  function compacted(messages) {
+    const first = messages.find((m2) => m2.role === "user");
+    return first !== void 0 && contentText3(first.content).startsWith(SUMMARY_MARK);
+  }
+  __name(compacted, "compacted");
+
   // src/agent/view.ts
   function textOf2(content) {
     if (typeof content === "string") return content;
@@ -90188,6 +90446,7 @@ ${recent.join("\n")}`
       globalThis.__shellResult = shellResult;
       globalThis.__webhookEvent = (handle, json) => void this.webhookEvent(handle, json);
       registry2.install(this.promptExtension());
+      registry2.install(this.memoryExtension());
       registry2.install(ApprovalGate);
       const storage = await SqliteStorage.open(openHostSqliteDatabase("store/runtime.sqlite"), { prefix: "pi_" });
       this.harness = await Harness.open(
@@ -90262,6 +90521,7 @@ ${recent.join("\n")}`
         await tx.doc(SshDoc);
         await tx.doc(DeliveriesDoc);
         await tx.doc(ApprovalsDoc);
+        await tx.doc(MemoryDoc);
         await tx.doc(RoomsDoc, this.rootId);
       }, context);
       const saved = await this.harness.snapshot(ApprovalsDoc, context);
@@ -90440,7 +90700,7 @@ ${recent.join("\n")}`
             for (const f2 of facts) {
               const line = `- ${f2.text} (${f2.tag === "perishable" ? `until ${f2.until}` : f2.tag}, ${f2.date}) ^${f2.id}
 `;
-              if (out.length + line.length > 8192) break;
+              if (out.length + line.length > FACTS_BUDGET) break;
               out += line;
             }
             return out.trim();
@@ -90512,7 +90772,8 @@ ${blueprints}`;
               const messages = [...request2.messages];
               const last = messages[messages.length - 1];
               if (last === void 0 || last.role !== "user") return void 0;
-              const note2 = this.turnNote(role);
+              const open = role.role === "orchestrator" ? (await this.harness.snapshot(MemoryDoc, context))?.bots[role.botId]?.open ?? [] : [];
+              const note2 = this.turnNote(role, open, compacted(messages));
               const content = typeof last.content === "string" ? [{ type: "text", text: last.content }] : [...last.content];
               content.push({ type: "text", text: note2 });
               messages[messages.length - 1] = { ...last, content };
@@ -90522,23 +90783,74 @@ ${blueprints}`;
         ]
       });
     }
+    /** Compaction of the bots' Threads on the `cheap` tier, after a memory flush (memory.md "Compaction"). */
+    memoryExtension() {
+      return defineExtension({
+        name: "divergent.memory",
+        hooks: [
+          compactionHooks({
+            models: this.models.models,
+            cheap: /* @__PURE__ */ __name(() => {
+              const ref = this.models.resolve(this.prefsCache, "cheap");
+              return ref === void 0 ? void 0 : { ref, thinking: this.models.thinking(ref, "cheap") };
+            }, "cheap"),
+            threadBot: /* @__PURE__ */ __name(async (conversationId) => {
+              const role = await this.role(conversationId);
+              return role.role === "orchestrator" && this.bot(role.botId)?.conversationId === conversationId ? role.botId : void 0;
+            }, "threadBot"),
+            facts: /* @__PURE__ */ __name(async (botId) => this.vault.facts(botId, await this.pendingOutbox()), "facts"),
+            open: /* @__PURE__ */ __name(async (botId) => (await this.harness.snapshot(MemoryDoc, context))?.bots[botId]?.open ?? [], "open"),
+            saveFlush: /* @__PURE__ */ __name((botId, flush) => this.saveFlush(botId, flush), "saveFlush"),
+            charge: /* @__PURE__ */ __name(async (conversationId, message2) => {
+              await this.harness.commit(async (tx) => {
+                const usage = await tx.doc(UsageDoc, conversationId);
+                const key = `${message2.provider}/${message2.model}`;
+                const total = { ...usage.models[key] ?? {} };
+                addUsage2(total, message2.usage);
+                usage.models[key] = total;
+              }, context);
+            }, "charge"),
+            today: /* @__PURE__ */ __name(() => localIso(Date.now()).slice(0, 10), "today"),
+            log: /* @__PURE__ */ __name((text4) => native.log("warn", text4), "log")
+          })
+        ]
+      });
+    }
+    /** Saves a memory flush: new and corrected Facts through the vault layer, the open threads beside them. */
+    async saveFlush(botId, flush) {
+      const today2 = localIso(Date.now()).slice(0, 10);
+      await this.harness.commit(async (tx) => {
+        const outbox = await tx.doc(OutboxDoc);
+        const path4 = this.vault.factsPath(botId);
+        const current2 = this.vault.read(path4, outbox.entries) ?? "";
+        const result = applyFlush(parseFacts(current2), flush, today2, shortId);
+        if (result.changed) await this.vault.queue(tx, botId, path4, serializeFacts(result.facts), hash(current2));
+        if (flush.open !== void 0) {
+          const memory = await tx.doc(MemoryDoc);
+          memory.bots[botId] = { ...memory.bots[botId], open: flush.open.slice(0, OPEN_LIMIT) };
+        }
+      }, context);
+      this.afterCommit();
+    }
     directionsText(botId) {
       const text4 = this.vault.read(this.vault.directionsPath(botId)) ?? "";
       return text4.replace(/^#\s*Directions\s*/i, "").trim();
     }
-    /** The volatile, uncached block at the end of a request: time, open work and what waits on the user. */
-    turnNote(role) {
+    /** The volatile, uncached block at the end of a request: time, open work and what waits on the user. It isn't kept in
+     * the transcript, so each request carries the whole state; after a compaction it says to trust it over the summary. */
+    turnNote(role, open, folded) {
       const now = Date.now();
       const tz = native.localTimeZone();
       const weekday = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(now);
       const lines2 = [`now: ${localIso(now)} (${weekday}, ${tz})`];
       if (role.role === "orchestrator") {
-        const open = Object.values(this.tasks.tasks).filter((t2) => t2.botId === role.botId && !["done", "failed", "stopped"].includes(t2.status));
-        if (open.length) lines2.push(`open tasks: ${open.map((t2) => `${t2.id} "${t2.title}" ${t2.status}`).join("; ")}`);
+        const open2 = Object.values(this.tasks.tasks).filter((t2) => t2.botId === role.botId && !["done", "failed", "stopped"].includes(t2.status));
+        if (open2.length) lines2.push(`open tasks: ${open2.map((t2) => `${t2.id} "${t2.title}" ${t2.status}`).join("; ")}`);
         const approvals = [...pendingApprovals.values()].filter((a2) => a2.botId === role.botId);
         if (approvals.length) lines2.push(`waiting for the user's approval: ${approvals.map((a2) => a2.title).join("; ")}`);
         const upcoming = Object.values(this.routines.routines).filter((r2) => r2.botId === role.botId && r2.status === "enabled" && r2.nextAt !== void 0).sort((a2, b2) => a2.nextAt - b2.nextAt).slice(0, 5);
         if (upcoming.length) lines2.push(`upcoming routines: ${upcoming.map((r2) => `${r2.id} "${r2.name}" at ${localIso(r2.nextAt)}`).join("; ")}`);
+        if (open2.length) lines2.push(`open threads: ${open2.join("; ")}`);
         const pinned = Object.values(this.artifacts.artifacts).filter((a2) => a2.botId === role.botId && a2.pin && a2.status === "active");
         for (const artifact of pinned.slice(0, 8)) {
           try {
@@ -90547,6 +90859,7 @@ ${blueprints}`;
           }
         }
       }
+      if (folded && role.role === "orchestrator") lines2.push("FOLD_RECOVERY: older messages were compacted into the summary above; where it disagrees with this note about tasks, approvals, routines or open threads, trust this note.");
       return `<turn-note>
 ${lines2.join("\n")}
 </turn-note>`;
