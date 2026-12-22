@@ -16,7 +16,7 @@ use rquickjs::prelude::Opt;
 use rquickjs::{CatchResultExt, Context, Ctx, Function, Object, Runtime, Value};
 use serde_json::{Value as Json, json};
 
-use super::{Job, call_js};
+use super::{Job, call_js, job_error, out_of_memory};
 
 /// Script compute between two waits, before it is interrupted.
 const COMPUTE_BUDGET: Duration = Duration::from_secs(10);
@@ -64,6 +64,11 @@ fn deterministic_shim(started_at: f64, seed: u32) -> String {
     )
 }
 
+/// Why a script crashed, as the assistant reads it.
+fn crash(error: &rquickjs::CaughtError<'_>) -> String {
+    if out_of_memory(error) { "The script used too much memory".into() } else { error.to_string() }
+}
+
 fn describe(error: &rquickjs::CaughtError<'_>) -> String {
     match error {
         rquickjs::CaughtError::Exception(e) => {
@@ -109,13 +114,15 @@ fn run_session(id: u32, data: Json, prelude: String, commands: mpsc::Receiver<Co
             match rt.execute_pending_job() {
                 Ok(true) => continue,
                 Ok(false) => break,
-                Err(_) => return Err("Execution interrupted".into()),
+                Err(thrown) => {
+                    return Err(job_error(&thrown.0, |error| if out_of_memory(error) { crash(error) } else { "Execution interrupted".into() }));
+                }
             }
         }
         context.with(|ctx| -> Result<(), String> {
             let api: Object = ctx.globals().get("__api").map_err(|e| e.to_string())?;
             let stalled: Function = api.get("stalled").map_err(|e| e.to_string())?;
-            stalled.call::<_, ()>(()).catch(&ctx).map_err(|e| e.to_string())
+            stalled.call::<_, ()>(()).catch(&ctx).map_err(|e| crash(&e))
         })?;
         while let Ok(true) = rt.execute_pending_job() {}
         Ok(())
@@ -202,7 +209,7 @@ fn run_session(id: u32, data: Json, prelude: String, commands: mpsc::Receiver<Co
         let api: Object = ctx.globals().get("__api").map_err(|e| e.to_string())?;
         let run: Function = api.get("run").map_err(|e| e.to_string())?;
         reset(&deadline);
-        run.call::<_, ()>((script,)).catch(&ctx).map_err(|e| e.to_string())?;
+        run.call::<_, ()>((script,)).catch(&ctx).map_err(|e| crash(&e))?;
         Ok(true)
     });
     let started = started.and_then(|ran| {
@@ -247,7 +254,7 @@ fn run_session(id: u32, data: Json, prelude: String, commands: mpsc::Receiver<Co
                 let payload = message.get("payload").and_then(|v| v.as_str()).map(str::to_owned);
                 let properties = message.get("properties").and_then(|v| v.as_str()).map(str::to_owned);
                 reset(&deadline);
-                settle.call::<_, ()>((id, ok, payload, properties)).catch(&ctx).map_err(|e| e.to_string())
+                settle.call::<_, ()>((id, ok, payload, properties)).catch(&ctx).map_err(|e| crash(&e))
             })?;
             drain()
         };
@@ -319,4 +326,52 @@ pub fn install<'js>(ctx: &Ctx<'js>, native: &Object<'js>, agent: mpsc::Sender<Jo
         })?,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs `code` with a small stand-in for Pi's prelude and returns the messages the session posts until it ends.
+    fn messages(code: &str, memory: usize) -> Vec<Json> {
+        let prelude = r#"(bridge) => ({
+            run(script) { script().then((v) => bridge("done", true, JSON.stringify(v ?? null), "{}"), (e) => bridge("done", false, String(e))); },
+            stalled() {},
+            settle() {},
+        })"#;
+        let (agent, jobs) = mpsc::channel::<Job>();
+        let (commands, receiver) = mpsc::channel();
+        let data = json!({ "code": code, "memoryLimitBytes": memory });
+        let session = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn(move || run_session(1, data, prelude.into(), receiver, agent, Arc::new(AtomicBool::new(false))))
+            .unwrap();
+        let rt = Runtime::new().unwrap();
+        let context = Context::full(&rt).unwrap();
+        context.with(|ctx| ctx.eval::<(), _>("globalThis.got = []; globalThis.__piHost = { sandboxEvent: (id, text) => got.push(text) };").unwrap());
+        // One message ends each of these scripts.
+        if let Ok(job) = jobs.recv_timeout(Duration::from_secs(20)) {
+            context.with(|ctx| job(ctx));
+        }
+        let _ = commands.send(Command::Stop);
+        session.join().unwrap();
+        while let Ok(job) = jobs.try_recv() {
+            context.with(|ctx| job(ctx));
+        }
+        let got: Vec<String> = context.with(|ctx| ctx.eval("got").unwrap());
+        got.iter().map(|text| serde_json::from_str(text).unwrap()).collect()
+    }
+
+    #[test]
+    fn a_script_answers() {
+        assert_eq!(messages("return 1 + 1;", DEFAULT_MEMORY), [json!({ "type": "done", "ok": true, "value": "2", "writes": "{}" })]);
+    }
+
+    #[test]
+    fn running_out_of_memory_ends_the_script_and_says_so() {
+        let hoard = "const kept = []; for (;;) kept.push(new Array(4096).fill(kept.length));";
+        for code in [hoard.to_owned(), format!("try {{ {hoard} }} catch {{ return 'swallowed'; }}"), format!("await null; {hoard}")] {
+            assert_eq!(messages(&code, 16 * 1024 * 1024), [json!({ "type": "crash", "message": "The script used too much memory" })], "{code}");
+        }
+    }
 }

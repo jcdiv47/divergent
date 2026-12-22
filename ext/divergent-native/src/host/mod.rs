@@ -27,7 +27,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use rquickjs::prelude::Opt;
-use rquickjs::{CatchResultExt, Context, Ctx, Function, Object, Runtime, TypedArray, Value};
+use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Function, Object, Runtime, TypedArray, Value};
 
 /// Work for the VM thread: runs with the VM's context.
 pub type Job = Box<dyn for<'js> FnOnce(Ctx<'js>) + Send>;
@@ -168,8 +168,9 @@ fn drain(rt: &Runtime) {
         match rt.execute_pending_job() {
             Ok(true) => continue,
             Ok(false) => break,
-            Err(_) => {
-                log::error!("a promise job threw in the agent");
+            Err(thrown) => {
+                let error = job_error(&thrown.0, |error| error.to_string());
+                log::error!("a promise job threw in the agent: {error}");
             }
         }
     }
@@ -179,6 +180,21 @@ fn drain(rt: &Runtime) {
             report(text);
         }
     }
+}
+
+/// Whether a sandbox's script ended because it reached its memory limit. QuickJS throws an error JavaScript can't catch,
+/// or a bare `null` when no memory is left for the error itself.
+fn out_of_memory(error: &CaughtError<'_>) -> bool {
+    match error {
+        CaughtError::Exception(e) => e.as_value().is_uncatchable_error() && e.message().as_deref() == Some("out of memory"),
+        CaughtError::Value(value) => value.is_null(),
+        CaughtError::Error(_) => false,
+    }
+}
+
+/// Reads what a promise job threw in `context`, the one `execute_pending_job` failed with.
+fn job_error<T>(context: &Context, read: impl FnOnce(&CaughtError<'_>) -> T) -> T {
+    context.with(|ctx| read(&CaughtError::from_error(&ctx, rquickjs::Error::Exception)))
 }
 
 fn describe<'js>(ctx: &Ctx<'js>, value: &Value<'js>) -> String {

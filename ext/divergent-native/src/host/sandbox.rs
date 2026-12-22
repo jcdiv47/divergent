@@ -29,6 +29,8 @@ pub fn run(program: &str) -> Result<String, String> {
             Err(error) => {
                 if started.elapsed() > DEADLINE {
                     Err("The logic took too long".into())
+                } else if super::out_of_memory(&error) {
+                    Err("The logic used too much memory".into())
                 } else {
                     Err(error.to_string())
                 }
@@ -60,6 +62,14 @@ mod tests {
     fn stops_a_runaway_loop() {
         let error = run("for (;;) {}").unwrap_err();
         assert!(error.contains("too long"), "{error}");
+    }
+
+    #[test]
+    fn running_out_of_memory_says_so() {
+        let error = run("const kept = []; for (;;) kept.push(new Array(4096).fill(kept.length));").unwrap_err();
+        assert_eq!(error, "The logic used too much memory");
+        // The limit is the call's own: the next one starts fresh.
+        assert_eq!(run("JSON.stringify(1)").unwrap(), "1");
     }
 
     #[test]
