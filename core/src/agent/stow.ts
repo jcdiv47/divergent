@@ -91,16 +91,16 @@ export async function stowBot(botId: string, today: string): Promise<void> {
 		const outbox = await tx.doc(OutboxDoc);
 		const current = e.vault.read(path, outbox.entries as OutboxEntry[]) ?? "";
 		const doc = (await tx.doc(MemoryDoc)) as MemoryState;
-		let text = current;
-		// A file changed since the read is left alone; the next pass sees the change.
+		// A file changed since the read is left alone, and isn't counted as curated, so the next pass sees the change.
 		if (current === read.text) {
+			let text = current;
 			const result = applyStow(read.facts, stow, today);
 			if (result.changed) {
 				text = serializeFacts(result.facts);
 				await e.vault.queue(tx, botId, path, text, hash(current));
 			}
+			doc.bots[botId] = { ...doc.bots[botId], stowHash: hash(text) ?? "" };
 		}
-		doc.bots[botId] = { ...doc.bots[botId], stowHash: hash(text) ?? "" };
 		const open = new Set(Object.values(doc.proposals).filter((p) => p.botId === botId && p.status === "open").map((p) => p.text));
 		const made: { id: string; text: string }[] = [];
 		for (const suggestion of suggestions) {

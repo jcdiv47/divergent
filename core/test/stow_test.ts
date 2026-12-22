@@ -70,6 +70,21 @@ test("stow drops expired facts, curates on a change only, and suggests Direction
 	await stowBot("jarvis", "2026-12-23");
 	expect(prompts.length).toBe(1);
 	expect((await harness.snapshot(OutboxDoc, context))!.entries.length).toBe(2);
+	// Facts edited while the model works are left alone, and the next pass still curates them.
+	const edited = "# Facts\n\n- [aging] 2026-12-23 The user moved to Kyoto ^d4\n- [aging] 2026-12-23 The user lives in Kyoto ^e5\n";
+	await harness.commit(async (tx) => void ((await tx.doc(OutboxDoc)).entries = []), context);
+	files.set("Jarvis/Facts.md", "# Facts\n\n- [aging] 2026-12-23 The user moved to Kyoto ^d4\n");
+	faux.setResponses([
+		() => {
+			files.set("Jarvis/Facts.md", edited);
+			return fauxAssistantMessage("DROP ^d4");
+		},
+		() => fauxAssistantMessage("MERGE ^d4,^e5 aging The user lives in Kyoto"),
+	]);
+	await stowBot("jarvis", "2026-12-24");
+	expect((await harness.snapshot(OutboxDoc, context))!.entries).toEqual([]);
+	await stowBot("jarvis", "2026-12-25");
+	expect(parseFacts((await harness.snapshot(OutboxDoc, context))!.entries[0]!.content!).map((f) => f.text)).toEqual(["The user lives in Kyoto"]);
 	// Its spend is in the Thread's usage.
 	expect(Object.keys((await harness.usage(context)).models)).toEqual(["faux/cheap"]);
 	await harness.close(context);
