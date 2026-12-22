@@ -159,7 +159,15 @@ export class App implements AppEnv {
 		return bot.conversationId;
 	}
 
+	/** Cards posted while the agent opens. Posting one starts the harness's waiting runs, so they are held until the files
+	 * hold every committed write and Directions are checked. */
+	private heldCards: Parameters<App["postCard"]>[] | undefined = [];
+
 	async postCard(botId: string, card: Card, requestId: string): Promise<void> {
+		if (this.heldCards !== undefined) {
+			this.heldCards.push([botId, card, requestId]);
+			return;
+		}
 		const conversation = await this.harness.conversation(this.threadOf(botId) as never, context);
 		await conversation?.submit({ type: "write", entry: { kind: "app.card", data: card as never }, requestId }, context);
 	}
@@ -252,6 +260,9 @@ export class App implements AppEnv {
 		await this.materialize();
 		await this.reviewDirections();
 		await this.repostReviews();
+		const held = this.heldCards ?? [];
+		this.heldCards = undefined;
+		for (const card of held) await this.postCard(...card);
 		this.harness.resume();
 		this.onWake(this.harness.wake());
 		await this.rearmAll();
@@ -797,9 +808,10 @@ export class App implements AppEnv {
 				await this.harness.commit(async (tx) => {
 					const doc = await tx.doc(OutboxDoc);
 					doc.data = ((doc.data ?? []) as DatasetWrite[]).filter((e) => e.id !== entry.id) as never;
+					const queued = doc.queued?.find((q) => q.id === entry.id);
+					if (queued !== undefined && failure !== undefined) queued.failed = failure;
 				}, context);
 				if (failure !== undefined) {
-					this.datasetFailures.set(entry.id, failure);
 					const botId = this.bot(entry.botId) === undefined ? JARVIS : entry.botId;
 					await this.postCard(botId, { type: "notice", title: `A change to ${entry.dataset} wasn't saved`, text: `${failure}.`, tone: "warning" }, `dataset:${entry.id}`);
 				}
@@ -809,12 +821,11 @@ export class App implements AppEnv {
 		}
 	}
 
-	private readonly datasetFailures = new Map<string, string>();
 	async datasetOutcome(id: string): Promise<{ status: "written" | "waiting" } | { status: "failed"; reason: string }> {
-		const reason = this.datasetFailures.get(id);
+		const outbox = await this.harness.snapshot(OutboxDoc, context);
+		const reason = outbox?.queued?.find((q) => q.id === id)?.failed;
 		if (reason !== undefined) return { status: "failed", reason };
-		const waiting = ((await this.harness.snapshot(OutboxDoc, context))?.data ?? []).some((e: { id: string }) => e.id === id);
-		return { status: waiting ? "waiting" : "written" };
+		return { status: outbox?.data?.some((e) => e.id === id) ? "waiting" : "written" };
 	}
 
 	private async writeFiles(): Promise<void> {

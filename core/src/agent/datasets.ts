@@ -499,8 +499,9 @@ export function planDefine(args: DefineArgs): Plan & { declaration: Declaration;
 		if (rows.length === 0) throw new DatasetError(`${source.file} has no rows`);
 		const mapped = Object.keys(spec.columns);
 		const target = spec.table;
-		if (exists(name) && own(before?.tables ?? {}, target) !== undefined) {
-			const updated = withDb(name, true, (db) => replacedIds(db, target, rows));
+		if (exists(name)) {
+			// The file's own tables count, not the declared ones: it may not be declared yet.
+			const updated = withDb(name, true, (db) => (hasTable(db, target) ? replacedIds(db, target, rows) : []));
 			spec.replaces = digest(updated);
 			if (updated.length > 0) lines.push(`${updated.length.toLocaleString("en-US")} of them replace rows already there with the same id`);
 		}

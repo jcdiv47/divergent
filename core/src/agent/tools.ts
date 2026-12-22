@@ -482,7 +482,7 @@ const vaultAppend = defineTool({
 			return refused(error);
 		}
 		// Once per call, even when a crash makes it run again: the rows' ids are the same.
-		const id = await api.commit((tx) => queueData(tx, { kind: "put", dataset: args.dataset, table: args.table, rows, source: "assistant", botId: role.botId }), context);
+		const id = await api.commit((tx) => queueData(tx, `t${api.taskId}`, { kind: "put", dataset: args.dataset, table: args.table, rows, source: "assistant", botId: role.botId }), context);
 		return settled(id, `Saved ${rows.length} ${rows.length === 1 ? "row" : "rows"} to ${args.dataset}.${args.table}, with these ids: ${rows.slice(0, 20).map((r) => r.id).join(", ")}${rows.length > 20 ? ", …" : ""}.`);
 	},
 });
@@ -522,7 +522,7 @@ const vaultDefine = defineTool({
 			await api.memo("plan", plan, context);
 		}
 		const { title, ...change } = plan;
-		const id = await api.commit((tx) => queueData(tx, { kind: "define", dataset: args.dataset, ...change, botId: role.botId }), context);
+		const id = await api.commit((tx) => queueData(tx, `t${api.taskId}`, { kind: "define", dataset: args.dataset, ...change, botId: role.botId }), context);
 		return settled(id, `${title}: done.`);
 	},
 });
@@ -547,7 +547,7 @@ const vaultRemoveRows = defineTool({
 			await api.memo("plan", plan, context);
 		}
 		const { ids: removed, rows } = plan;
-		const id = await api.commit((tx) => queueData(tx, { kind: "remove", dataset: args.dataset, table: args.table, ids: removed, rows, botId: role.botId }), context);
+		const id = await api.commit((tx) => queueData(tx, `t${api.taskId}`, { kind: "remove", dataset: args.dataset, table: args.table, ids: removed, rows, botId: role.botId }), context);
 		return settled(id, `Deleted ${removed.length} ${removed.length === 1 ? "row" : "rows"}.`);
 	},
 });

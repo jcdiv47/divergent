@@ -11,7 +11,7 @@ const native = { ...host, vaultRead: (root: "vault" | "data", path: string): str
 
 export type OutboxEntry = { id: string; path: string; baseHash: string | null; content: string | null; botId: string; at: number };
 /** `entries` are writes to vault files, `data` changes to datasets; each list applies in order. */
-export type OutboxState = { next: number; entries: OutboxEntry[]; data?: DatasetWrite[]; directions: Record<string, { hash: string; text: string }>; [key: string]: any };
+export type OutboxState = { next: number; entries: OutboxEntry[]; data?: DatasetWrite[]; /** Recent dataset changes, oldest first, and why one failed. */ queued?: { id: string; failed?: string }[]; directions: Record<string, { hash: string; text: string }>; [key: string]: any };
 
 export const OutboxDoc = defineDoc<OutboxState>({
 	kind: "app.outbox",
@@ -21,14 +21,21 @@ export const OutboxDoc = defineDoc<OutboxState>({
 	checkpointWhen: () => false,
 });
 
-/** Queues a dataset change in the caller's commit; the materializer applies it after the commit is stored. Returns the
- * entry's ID. */
-export async function queueData(tx: Tx, write: DatasetWrite extends infer W ? (W extends DatasetWrite ? Omit<W, "id" | "at"> : never) : never): Promise<string> {
+/** How many dataset changes the outbox remembers after they are written. */
+const REMEMBERED = 500;
+
+/** Queues a dataset change in the caller's commit; the materializer applies it after the commit is stored. `id` names
+ * the call that makes it: a call that runs again after a crash finds its change already queued, or written, and never
+ * makes it twice, so it can't undo what came after. */
+export async function queueData(tx: Tx, id: string, write: DatasetWrite extends infer W ? (W extends DatasetWrite ? Omit<W, "id" | "at"> : never) : never): Promise<string> {
 	const outbox = await tx.doc(OutboxDoc);
-	const id = `w${outbox.next++}`;
 	// Read back after the first assignment: only the document's own copy is saved, not the array assigned to it.
 	if (outbox.data === undefined) outbox.data = [];
+	if (outbox.queued === undefined) outbox.queued = [];
+	if (outbox.queued.some((q) => q.id === id)) return id;
 	outbox.data.push({ ...write, id, at: Date.now() } as DatasetWrite);
+	outbox.queued.push({ id });
+	if (outbox.queued.length > REMEMBERED) outbox.queued.splice(0, outbox.queued.length - REMEMBERED);
 	return id;
 }
 

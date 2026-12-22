@@ -38,7 +38,7 @@ export interface AppEnv {
 	afterCommit(): void;
 	/** Writes pending vault entries now, so what follows reads them from the files. */
 	materialize(): Promise<void>;
-	/** How a dataset change queued since the app started went, once `materialize` resolved. */
+	/** How a queued dataset change went, once `materialize` resolved. */
 	datasetOutcome(id: string): Promise<{ status: "written" | "waiting" } | { status: "failed"; reason: string }>;
 	/** Something the UI shows changed; send fresh views soon. */
 	changed(): void;

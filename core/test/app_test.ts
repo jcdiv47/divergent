@@ -2,12 +2,13 @@
 // what a confirm card really lets through.
 import { expect, test } from "bun:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { Harness } from "@earendil-works/pi-durable";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { clean, emitted, file, keyed, outside } from "./support/host.ts";
 import { App } from "../src/agent/app.ts";
 import { MemoryDoc, type MemoryState } from "../src/agent/memory.ts";
 import { queryDataset } from "../src/agent/datasets.ts";
-import { queueData } from "../src/agent/vault.ts";
+import { OutboxDoc, queueData } from "../src/agent/vault.ts";
 
 async function until<T>(what: string, look: () => T | undefined | false): Promise<T> {
 	for (let i = 0; i < 400; i++) {
@@ -105,7 +106,7 @@ test("Directions, open threads and datasets, from the prompt to the confirm card
 	await client({ type: "submit", text: "Delete today's" });
 	const third = await waiting();
 	expect(third.detail).toBe("2026-12-22 · 12");
-	await app.harness.commit((tx) => queueData(tx, { kind: "put", dataset: "spending", table: "expenses", rows: [{ id: row!.id, date: "2026-12-22", amount: 13 }], source: "assistant", botId: "jarvis" }), context);
+	await app.harness.commit((tx) => queueData(tx, "other", { kind: "put", dataset: "spending", table: "expenses", rows: [{ id: row!.id, date: "2026-12-22", amount: 13 }], source: "assistant", botId: "jarvis" }), context);
 	await client({ type: "approval", id: third.id, allow: true, authenticated: true });
 	await idle(10);
 	expect(sent[9]).toContain("The data changed while this waited");
@@ -118,6 +119,56 @@ test("Directions, open threads and datasets, from the prompt to the confirm card
 	await idle(12);
 	expect(sent[11]).toContain("Deleted 1 row.");
 	expect(amounts()).toEqual([80000]);
+
+	// A call that runs again after a crash finds its change made: it neither repeats it nor undoes a newer one, and it
+	// still learns of a failure.
+	const put = (id: string, amount: number, table = "expenses") =>
+		app.harness.commit((tx) => queueData(tx, id, { kind: "put", dataset: "spending", table, rows: [{ id: "p", date: "2026-12-23", amount }], source: "assistant", botId: "jarvis" }), context);
+	await put("call-a", 1);
+	await app.materialize();
+	await put("call-b", 2);
+	await put("call-a", 1);
+	await app.materialize();
+	expect(amounts()).toEqual([2, 80000]);
+	await put("call-c", 3, "nowhere");
+	await app.materialize();
+	await put("call-c", 3, "nowhere");
+	expect(await app.datasetOutcome("call-c")).toMatchObject({ status: "failed" });
+	expect(await app.datasetOutcome("call-a")).toEqual({ status: "written" });
 	keyed.clear();
 	await app.harness.close(context);
 }, 20_000);
+
+test("at open, a card for a changed file waits until every bot's Directions are checked", async () => {
+	clean();
+	const steps: string[] = [];
+	class Traced extends App {
+		override async reviewDirections(only?: string): Promise<void> {
+			await super.reviewDirections(only);
+			steps.push("checked");
+		}
+	}
+	const app = new Traced();
+	const open = Harness.open;
+	Harness.open = (async (...args: Parameters<typeof open>) => {
+		const harness = await open(...args);
+		// What a crash before the last write left: Directions accepted, and since then changed outside the app.
+		await harness.commit(async (tx) => void ((await tx.doc(OutboxDoc)).directions.jarvis = { hash: "x", text: "# Directions\n\n- A\n" }), context);
+		outside("vault", "Jarvis/Directions.md", "# Directions\n\n- B\n");
+		const conversation = harness.conversation.bind(harness);
+		harness.conversation = (async (...a: Parameters<typeof conversation>) => {
+			const found = await conversation(...a);
+			const submit = found?.submit.bind(found);
+			if (found && submit) found.submit = ((...s: Parameters<typeof submit>) => (steps.push("submitted"), submit(...s))) as never;
+			return found;
+		}) as never;
+		return harness;
+	}) as never;
+	try {
+		await app.open();
+	} finally {
+		Harness.open = open;
+	}
+	expect(steps.slice(0, 2)).toEqual(["checked", "submitted"]);
+	await app.harness.close(context);
+});

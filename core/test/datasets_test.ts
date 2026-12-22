@@ -1,7 +1,7 @@
 // Datasets (vault.md "Datasets"): declarations round-trip, rows and imports are checked against them, nothing is ever
 // dropped by a change, and applying an outbox entry twice changes nothing.
 import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { beforeEach, expect, test } from "bun:test";
 import { clean, file, outside, roots } from "./support/host.ts";
 import {
@@ -200,6 +200,17 @@ test("a confirmed change is only made to what was confirmed", () => {
 	expect(planDefine({ dataset: "spending", tables: { expenses: { city: "text?" } } }).stamp).not.toBe(stamp);
 	expect(() => applyWrite(b!)).toThrow("changed after you confirmed");
 	expect(Object.keys(dataset("spending").tables.expenses!)).toEqual(["date", "amount", "shop"]);
+});
+
+test("importing into a table whose file isn't declared yet says which rows it replaces", () => {
+	outside("vault", "Import/bank.csv", "Key,Date,Amount\nk1,2026-12-01,80\n");
+	define({ dataset: "spending", title: "Spending", tables: { expenses: { date: "date", amount: "real" } } });
+	applyWrite({ ...base, at: base.at - 5, kind: "put", dataset: "spending", table: "expenses", rows: [{ id: "k1", date: "2026-12-05", amount: 7 }], source: "assistant" });
+	rmSync(`${roots.data}/spending.md`);
+	const args: DefineArgs = { dataset: "spending", title: "Spending", tables: { expenses: { date: "date", amount: "real" } }, import: { file: "bank.csv", table: "expenses", columns: { id: "Key", date: "Date", amount: "Amount" } } };
+	expect(planDefine(args).detail).toContain("1 of them replace rows already there");
+	define(args);
+	expect(rows()).toMatchObject([{ id: "k1", amount: 80 }]);
 });
 
 test("a file that no longer matches its declaration is reported and not written", () => {

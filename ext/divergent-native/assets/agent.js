@@ -83001,11 +83001,15 @@ ${loaded.map((name) => {
     initial: /* @__PURE__ */ __name(() => ({ next: 1, entries: [], directions: {} }), "initial"),
     checkpointWhen: /* @__PURE__ */ __name(() => false, "checkpointWhen")
   });
-  async function queueData(tx, write) {
+  var REMEMBERED = 500;
+  async function queueData(tx, id, write) {
     const outbox = await tx.doc(OutboxDoc);
-    const id = `w${outbox.next++}`;
     if (outbox.data === void 0) outbox.data = [];
+    if (outbox.queued === void 0) outbox.queued = [];
+    if (outbox.queued.some((q2) => q2.id === id)) return id;
     outbox.data.push({ ...write, id, at: Date.now() });
+    outbox.queued.push({ id });
+    if (outbox.queued.length > REMEMBERED) outbox.queued.splice(0, outbox.queued.length - REMEMBERED);
     return id;
   }
   __name(queueData, "queueData");
@@ -83690,8 +83694,8 @@ ${description}`)) throw new DatasetError("the description looks like it contains
       if (rows.length === 0) throw new DatasetError(`${source.file} has no rows`);
       const mapped = Object.keys(spec.columns);
       const target = spec.table;
-      if (exists(name) && own(before?.tables ?? {}, target) !== void 0) {
-        const updated = withDb(name, true, (db) => replacedIds(db, target, rows));
+      if (exists(name)) {
+        const updated = withDb(name, true, (db) => hasTable(db, target) ? replacedIds(db, target, rows) : []);
         spec.replaces = digest(updated);
         if (updated.length > 0) lines2.push(`${updated.length.toLocaleString("en-US")} of them replace rows already there with the same id`);
       }
@@ -88656,7 +88660,7 @@ ${body}`);
       } catch (error) {
         return refused(error);
       }
-      const id = await api.commit((tx) => queueData(tx, { kind: "put", dataset: args.dataset, table: args.table, rows, source: "assistant", botId: role.botId }), context2);
+      const id = await api.commit((tx) => queueData(tx, `t${api.taskId}`, { kind: "put", dataset: args.dataset, table: args.table, rows, source: "assistant", botId: role.botId }), context2);
       return settled2(id, `Saved ${rows.length} ${rows.length === 1 ? "row" : "rows"} to ${args.dataset}.${args.table}, with these ids: ${rows.slice(0, 20).map((r2) => r2.id).join(", ")}${rows.length > 20 ? ", \u2026" : ""}.`);
     }
   });
@@ -88693,7 +88697,7 @@ ${body}`);
         await api.memo("plan", plan, context2);
       }
       const { title, ...change } = plan;
-      const id = await api.commit((tx) => queueData(tx, { kind: "define", dataset: args.dataset, ...change, botId: role.botId }), context2);
+      const id = await api.commit((tx) => queueData(tx, `t${api.taskId}`, { kind: "define", dataset: args.dataset, ...change, botId: role.botId }), context2);
       return settled2(id, `${title}: done.`);
     }
   });
@@ -88717,7 +88721,7 @@ ${body}`);
         await api.memo("plan", plan, context2);
       }
       const { ids: removed, rows } = plan;
-      const id = await api.commit((tx) => queueData(tx, { kind: "remove", dataset: args.dataset, table: args.table, ids: removed, rows, botId: role.botId }), context2);
+      const id = await api.commit((tx) => queueData(tx, `t${api.taskId}`, { kind: "remove", dataset: args.dataset, table: args.table, ids: removed, rows, botId: role.botId }), context2);
       return settled2(id, `Deleted ${removed.length} ${removed.length === 1 ? "row" : "rows"}.`);
     }
   });
@@ -91605,7 +91609,14 @@ ${recent.join("\n")}`
       if (bot === void 0) throw new Error("No bot");
       return bot.conversationId;
     }
+    /** Cards posted while the agent opens. Posting one starts the harness's waiting runs, so they are held until the files
+     * hold every committed write and Directions are checked. */
+    heldCards = [];
     async postCard(botId, card, requestId) {
+      if (this.heldCards !== void 0) {
+        this.heldCards.push([botId, card, requestId]);
+        return;
+      }
       const conversation = await this.harness.conversation(this.threadOf(botId), context);
       await conversation?.submit({ type: "write", entry: { kind: "app.card", data: card }, requestId }, context);
     }
@@ -91688,6 +91699,9 @@ ${recent.join("\n")}`
       await this.materialize();
       await this.reviewDirections();
       await this.repostReviews();
+      const held = this.heldCards ?? [];
+      this.heldCards = void 0;
+      for (const card of held) await this.postCard(...card);
       this.harness.resume();
       this.onWake(this.harness.wake());
       await this.rearmAll();
@@ -92222,9 +92236,10 @@ ${lines2.join("\n")}
           await this.harness.commit(async (tx) => {
             const doc = await tx.doc(OutboxDoc);
             doc.data = (doc.data ?? []).filter((e2) => e2.id !== entry2.id);
+            const queued = doc.queued?.find((q2) => q2.id === entry2.id);
+            if (queued !== void 0 && failure !== void 0) queued.failed = failure;
           }, context);
           if (failure !== void 0) {
-            this.datasetFailures.set(entry2.id, failure);
             const botId = this.bot(entry2.botId) === void 0 ? JARVIS : entry2.botId;
             await this.postCard(botId, { type: "notice", title: `A change to ${entry2.dataset} wasn't saved`, text: `${failure}.`, tone: "warning" }, `dataset:${entry2.id}`);
           }
@@ -92233,12 +92248,11 @@ ${lines2.join("\n")}
         native.log("error", `datasets: ${String(error)}`);
       }
     }
-    datasetFailures = /* @__PURE__ */ new Map();
     async datasetOutcome(id) {
-      const reason = this.datasetFailures.get(id);
+      const outbox = await this.harness.snapshot(OutboxDoc, context);
+      const reason = outbox?.queued?.find((q2) => q2.id === id)?.failed;
       if (reason !== void 0) return { status: "failed", reason };
-      const waiting3 = ((await this.harness.snapshot(OutboxDoc, context))?.data ?? []).some((e2) => e2.id === id);
-      return { status: waiting3 ? "waiting" : "written" };
+      return { status: outbox?.data?.some((e2) => e2.id === id) ? "waiting" : "written" };
     }
     async writeFiles() {
       try {
