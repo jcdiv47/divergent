@@ -4,6 +4,7 @@
 import { AlertDialog } from "nsh/base";
 import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, untracked, View } from "nsh";
 import { Application } from "nsh/desktop";
+import { t } from "nsh/i18n";
 import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmedFor, currentBot, currentBotRecord, currentDevice, currentHub, currentHubReach, DEFAULT_BOT, deviceState, hubState, keyState, refreshKeys, removeKey, requestFor, selectBot, showInFinder } from "../agent";
 import { botActivity } from "../components/BotMenu";
 
@@ -28,6 +29,7 @@ import { WebhooksPage } from "./Webhooks";
 import { ModelTierPage, openTier, TIER_INFO, tierEditing } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
 import { bytes } from "../format";
+import { chooseLanguage, language, LANGUAGES } from "../language";
 import { openRoom, type SettingsPage, settingsPage } from "../nav";
 import { Badge, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, Segmented, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
 import type { IconName } from "../ui";
@@ -60,7 +62,7 @@ export function categories(): Category[] {
 			: []),
 		{ page: "tools", title: `${deviceName()}'s Tools`, icon: "wrench", color: "gray", group: "Tools" },
 		{ page: "always", title: "Always Allowed", icon: "badge-check", color: "green", group: "Tools" },
-		{ page: "appearance", title: "Appearance", icon: "palette", color: "purple", group: "App" },
+		{ page: "appearance", title: t("settings.appearance.title"), icon: "palette", color: "purple", group: "App" },
 		{ page: "notifications", title: "Notifications", icon: "bell", color: "orange", group: "App" },
 		...(currentDevice()?.kind === "mac" ? [{ page: "quickask" as const, title: "Quick Ask and Shortcuts", icon: "command" as const, color: "gray" as const, group: "App" as const }] : []),
 		{ page: "updates", title: "Updates", icon: "refresh-cw", color: "blue", group: "App" },
@@ -936,20 +938,32 @@ void Storage.getItem("appearance").then((v) => {
 
 function Appearance() {
 	return (
-		<Group title="Appearance" note="Kept on this device.">
-			<View class={pointer ? "p-3" : "p-4"}>
-				<Segmented
-					label="Appearance"
-					options={[{ value: "system", label: "Automatic" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]}
-					value={appearance()}
-					onChange={(v) => {
-						appearance.set(v);
-						setColorScheme(v);
-						void Storage.setItem("appearance", v);
-					}}
-				/>
-			</View>
-		</Group>
+		<>
+			<Group title={t("settings.appearance.title")} note={t("settings.appearance.note")}>
+				<View class={pointer ? "p-3" : "p-4"}>
+					<Segmented
+						label={t("settings.appearance.title")}
+						options={[{ value: "system", label: t("settings.appearance.system") }, { value: "light", label: t("settings.appearance.light") }, { value: "dark", label: t("settings.appearance.dark") }]}
+						value={appearance()}
+						onChange={(v) => {
+							appearance.set(v);
+							setColorScheme(v);
+							void Storage.setItem("appearance", v);
+						}}
+					/>
+				</View>
+			</Group>
+			<Group title={t("settings.language.title")} note={t("settings.language.note")} testID="language">
+				<View class={pointer ? "p-3" : "p-4"}>
+					<Segmented
+						label={t("settings.language.title")}
+						options={[{ value: "system", label: t("settings.language.system") }, ...LANGUAGES.map((l) => ({ value: l.value, label: l.name }))]}
+						value={language()}
+						onChange={chooseLanguage}
+					/>
+				</View>
+			</Group>
+		</>
 	);
 }
 

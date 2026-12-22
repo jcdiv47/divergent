@@ -1,0 +1,62 @@
+{
+  "locale": "en",
+  "time": {
+    "today": "Today, %{time}",
+    "tomorrow": "Tomorrow, %{time}",
+    "yesterday": "Yesterday, %{time}",
+    "dateAndTime": "%{date}, %{time}"
+  },
+  "ago": {
+    "now": "Just now",
+    "minutes": "%{count} min ago",
+    "hours": "%{count} hr ago",
+    "yesterday": "Yesterday",
+    "days": "%{count} days ago"
+  },
+  "elapsed": {
+    "seconds": "%{seconds}s",
+    "minutes": "%{minutes}m %{seconds}s",
+    "hours": "%{hours}h %{minutes}m"
+  },
+  "welcome": {
+    "title": "Set Up Jarvis",
+    "intro": {
+      "mac": "Jarvis runs here, on this Mac. Choose a model provider and paste its key.",
+      "tablet": "Jarvis runs here, on this iPad. Choose a model provider and paste its key.",
+      "phone": "Jarvis runs here, on this iPhone. Choose a model provider and paste its key."
+    },
+    "provider": "Model provider",
+    "key": {
+      "label": "%{provider} API key",
+      "missing": "Paste your API key to start.",
+      "help": {
+        "mac": "The key goes straight to this Mac's Keychain and never leaves it.",
+        "tablet": "The key goes straight to this iPad's Keychain and never leaves it.",
+        "phone": "The key goes straight to this iPhone's Keychain and never leaves it."
+      }
+    },
+    "vault": {
+      "title": "Vault",
+      "ownFolder": "In Divergent's own folder. Settings → Vault shows it in the Finder.",
+      "documents": "Documents → %{path}"
+    },
+    "start": "Start Jarvis",
+    "openSettings": "Open Settings",
+    "useSetupLink": "Use a Setup Link",
+    "connectToMac": "Connect to a Mac"
+  },
+  "settings": {
+    "appearance": {
+      "title": "Appearance",
+      "note": "Kept on this device.",
+      "system": "Automatic",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "language": {
+      "title": "Language",
+      "note": "The language of the app. Your assistant answers in the language you write in.",
+      "system": "Automatic"
+    }
+  }
+}

@@ -15,7 +15,7 @@
 // number never starts over. release.json, which is committed, records the last release of an app: its version and build,
 // and what its native part was made from.
 //
-// `ota` ships TSX, icons and the theme (docs/architecture/platforms.md "Updates"). It refuses when anything native
+// `ota` ships TSX, its text, icons and the theme (docs/architecture/platforms.md "Updates"). It refuses when anything native
 // changed since the last app: the agent core, the Rust module, or what nsh.json says of the installed app. When a new
 // app changes the native part, the module's version goes up to the app's build number, so apps with an older one are
 // never offered code that needs the newer, and no two native parts share a version, wherever they were built.

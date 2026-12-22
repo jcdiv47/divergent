@@ -83,6 +83,7 @@ rare one never takes a frequent one's place. Any change to where something lives
   articles, coordinating conjunctions and short prepositions, unless first or last ("Set Up", "Turn On" keep their
   particle). Sentences take sentence case: descriptions, notes, errors, status badges and labels ("Asks first",
   "Needs a model key"), input field labels and checklist statements.
+  Title case and sentence case are English's; Chinese copy follows [Language](#language).
 - Mac rows (`Row` with `action`): an icon alone in a narrow lane (muted, or a state's color: a saved key's check), the
   title and its detail, and one small pill button in a fixed trailing lane (Add…, Remove…, Open…), as System Settings.
   An ellipsis means the button asks or opens something more.
@@ -96,6 +97,30 @@ rare one never takes a frequent one's place. Any change to where something lives
   bleed on iPhone and iPad, where the system rounds it.
 - Icons: one family (Lucide outlines, 24-unit box, stroke 2) through `Icon`, tinted from tokens (white on the Mac
   Settings category tiles). Never glyph characters.
+
+## Language
+
+The app speaks **English** and **Simplified Chinese**. It shows the first of the device's preferred languages it has, else
+English, until you choose one in **Settings → Appearance**. Traditional Chinese devices show Simplified Chinese
+(Traditional is **Later**).
+
+- **One file per language** holds every text the UI shows; no screen holds text of its own. A language that lacks a text,
+  or takes other parameters than English does, fails the tests.
+- **Whole sentences.** A text is never put together from translated pieces: where only the device or a count differs, each
+  form is its own text ("on this Mac", "on this iPhone"; one task, several tasks).
+- **Dates, times and numbers** are in the language of the text around them, with the device's regional formats where its
+  region is of that language.
+- **Chinese copy** is written, not translated word for word: full-width punctuation in sentences, none after titles and
+  buttons, a space between Chinese and Latin words or digits, 你 rather than 您, and Apple's own terms for what the system
+  names (访达, 钥匙串, 面容 ID).
+- **Names stay as they are**: Divergent, Jarvis, the names of bots, models and services. Each language is listed by its own
+  name (English, 简体中文).
+- **One term for each thing**: Vault 资料库, setup link 设置链接, key 密钥, model provider 模型提供商, assistant 助手.
+- **Permission prompts** follow the device's language, which the system chooses, not the one chosen in the app.
+- **Bots** answer in the language you write in, whatever the app shows.
+- **Later**: what the agent and the host say themselves (approval titles, answer steps, notifications, errors, the reason
+  Face ID gives) stays English. The agent will name the text and its parameters and the UI show it, so a paired device
+  shows its own language whatever its hub's.
 
 ## The `ui` layer
 
@@ -191,8 +216,9 @@ the `page` view when there is one, else the card.
   open. Search matches every word against name, id, maker and providers, within the shown provider only; changing the
   provider clears it. With no match, **No matching models**. A saved model the tier no longer offers heads its
   provider's list, checked, saying so. Without a model key, the page says to add one in Running and Keys.
-- **Appearance** (every device): Automatic, Light or Dark in a compact segmented control, as in System Settings; kept
-  on the device and applied before the windows open.
+- **Appearance** (every device): **Appearance**, Automatic, Light or Dark in a compact segmented control, as in System
+  Settings; then **Language**, Automatic, English or 简体中文 in another ([Language](#language)). Both are kept on the
+  device and applied before the windows open.
 - **Running and Keys (every device)**: a status card (the assistant's initial, "Jarvis runs on this Mac", "on this
   iPhone" or "on this iPad" and its state: Running, Starting…, Needs a model key); on the Mac, **On This Mac** with
   **Keep Running** and **Open at Login** switches (Open at Login is dimmed while Keep Running is on, which already starts
@@ -311,6 +337,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Mac Settings category chosen, Back or Forward | selection fill and detail swap at once (the content is already there) | same |
 | Mac Settings search typed | the categories narrow at once; No results when none match | same |
 | Appearance chosen | segment crossfade, `fast`; every window takes the new appearance at once | instant |
+| Language chosen | the segment as Appearance's; every window's text changes at once, in place | instant |
 | A modal card opens / closes (Done, Escape, a press beside it) | fades with its scrim (`Modal`) | appears / disappears |
 | Composer grows with a long draft | the glass capsule grows; the list's bottom inset follows it | same |
 | Back to the Thread from a place | the Thread shows where you left it, with no scroll of its own | same |

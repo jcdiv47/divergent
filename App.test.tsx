@@ -236,6 +236,15 @@ test("without a model key, the Thread offers Set Up Jarvis", async () => {
 	await app.waitFor("Paste your API key to start.");
 });
 
+test("on a device in Simplified Chinese, the welcome screen is in Chinese", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }]);
+	const app = await open("./App.tsx", { locale: "zh-Hans-CN", modules: a.modules });
+	await app.waitFor("设置 Jarvis");
+	await app.waitFor("Jarvis 在这台 iPhone 上运行。选择模型提供商并粘贴密钥。");
+	await app.press("启动 Jarvis");
+	await app.waitFor("请先粘贴 API 密钥。");
+});
+
 test("with a key, the Thread shows its rows and the composer sends", async () => {
 	const a = agent({ deepseek: true }, [
 		{ type: "ready" },
@@ -338,6 +347,41 @@ test("on the Mac, Settings opens in its own window with the categories", async (
 	await app.waitFor("Running and Keys");
 	await app.press("Appearance");
 	await app.waitFor("Automatic");
+});
+
+test("Settings → Appearance changes the language at once, with its dates, and keeps the choice", async () => {
+	const at = new Date(2026, 0, 5, 15, 5).getTime();
+	const messages = [{ type: "ready" }, state, { type: "thread", items: [{ kind: "card", id: "c1", card: { type: "routine-result", routineId: "r1", name: "Brief", text: "All clear.", at } }], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
+	const a = agent({ deepseek: true }, messages);
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.waitFor("Mon, Jan 5, 3:05 PM");
+	await app.press("id:nav-settings");
+	await app.waitFor("id:settings-window");
+	await app.press("Appearance");
+	await app.waitFor("Language");
+	await app.press("简体中文");
+	await app.waitFor("语言");
+	await app.waitFor("浅色");
+	await app.waitFor("1月5日周一 15:05");
+	expect(app.storage().language).toBe("zh");
+	await app.press("English");
+	await app.waitFor("Light");
+	expect(app.storage().language).toBe("en");
+
+	// The next start shows the language chosen, whatever the device's.
+	const b = agent({ deepseek: false }, [{ type: "ready" }]);
+	const next = await open("./App.tsx", { locale: "en-US", storage: { language: "zh" }, modules: b.modules });
+	await next.waitFor("设置 Jarvis");
+	const c = agent({ deepseek: false }, [{ type: "ready" }]);
+	const english = await open("./App.tsx", { locale: "zh-Hans-CN", storage: { language: "en" }, modules: c.modules });
+	await english.waitFor("Set Up Jarvis");
+});
+
+test("dates are in the language the text shows, whatever the device's region formats", async () => {
+	const at = new Date(2026, 0, 5, 15, 5).getTime();
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [{ kind: "card", id: "c1", card: { type: "routine-result", routineId: "r1", name: "Brief", text: "All clear.", at } }], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
+	const app = await open("./App.tsx", { locale: "zh-Hans-CN", localeSettings: { languages: ["en-US", "zh-Hans-CN"] }, modules: a.modules });
+	await app.waitFor("Mon, Jan 5, 3:05 PM");
 });
 
 test("a key is added in a secure field that saves it itself", async () => {

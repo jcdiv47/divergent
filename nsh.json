@@ -24,6 +24,7 @@
       "roots": ["gCQErfMuocGK1fefsrmuKzYrwRkcQhzsil23RTRPg4Q="]
     }
   },
+  "locales": ["zh-Hans"],
   "appearance": "system",
   "theme": "theme.json",
   "schemes": [
@@ -87,6 +88,16 @@
       "NSSpeechRecognitionUsageDescription": "Dictation turns what you say into a message.",
       "UIFileSharingEnabled": true,
       "LSSupportsOpeningDocumentsInPlace": true
+    },
+    "infoPlistStrings": {
+      "zh-Hans": {
+        "NSHealthShareUsageDescription": "助手会读取你选择的健康数据（如步数和睡眠），用来回答你的问题。",
+        "NSHealthUpdateUsageDescription": "助手不会更改你的健康数据。",
+        "NSFaceIDUsageDescription": "在允许操作或保存密钥更改之前，Divergent 会要求使用面容 ID。",
+        "NSLocationWhenInUseUsageDescription": "你询问天气和附近地点时，助手会使用你的位置。",
+        "NSMicrophoneUsageDescription": "听写会把你说的话转成消息。",
+        "NSSpeechRecognitionUsageDescription": "听写会把你说的话转成消息。"
+      }
     }
   },
   "macos": {
@@ -94,6 +105,12 @@
       "LSApplicationCategoryType": "public.app-category.productivity",
       "NSMicrophoneUsageDescription": "Dictation turns what you say into a message.",
       "NSSpeechRecognitionUsageDescription": "Dictation turns what you say into a message."
+    },
+    "infoPlistStrings": {
+      "zh-Hans": {
+        "NSMicrophoneUsageDescription": "听写会把你说的话转成消息。",
+        "NSSpeechRecognitionUsageDescription": "听写会把你说的话转成消息。"
+      }
     }
   }
 }

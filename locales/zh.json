@@ -1,0 +1,62 @@
+{
+  "locale": "zh",
+  "time": {
+    "today": "今天 %{time}",
+    "tomorrow": "明天 %{time}",
+    "yesterday": "昨天 %{time}",
+    "dateAndTime": "%{date} %{time}"
+  },
+  "ago": {
+    "now": "刚刚",
+    "minutes": "%{count} 分钟前",
+    "hours": "%{count} 小时前",
+    "yesterday": "昨天",
+    "days": "%{count} 天前"
+  },
+  "elapsed": {
+    "seconds": "%{seconds} 秒",
+    "minutes": "%{minutes} 分 %{seconds} 秒",
+    "hours": "%{hours} 小时 %{minutes} 分"
+  },
+  "welcome": {
+    "title": "设置 Jarvis",
+    "intro": {
+      "mac": "Jarvis 在这台 Mac 上运行。选择模型提供商并粘贴密钥。",
+      "tablet": "Jarvis 在这台 iPad 上运行。选择模型提供商并粘贴密钥。",
+      "phone": "Jarvis 在这台 iPhone 上运行。选择模型提供商并粘贴密钥。"
+    },
+    "provider": "模型提供商",
+    "key": {
+      "label": "%{provider} API 密钥",
+      "missing": "请先粘贴 API 密钥。",
+      "help": {
+        "mac": "密钥直接存入这台 Mac 的钥匙串，不会离开本机。",
+        "tablet": "密钥直接存入这台 iPad 的钥匙串，不会离开本机。",
+        "phone": "密钥直接存入这台 iPhone 的钥匙串，不会离开本机。"
+      }
+    },
+    "vault": {
+      "title": "资料库",
+      "ownFolder": "位于 Divergent 自己的文件夹中。可在“设置 → 资料库”中用访达显示。",
+      "documents": "文稿 → %{path}"
+    },
+    "start": "启动 Jarvis",
+    "openSettings": "打开设置",
+    "useSetupLink": "使用设置链接",
+    "connectToMac": "连接 Mac"
+  },
+  "settings": {
+    "appearance": {
+      "title": "外观",
+      "note": "仅保存在本设备上。",
+      "system": "自动",
+      "light": "浅色",
+      "dark": "深色"
+    },
+    "language": {
+      "title": "语言",
+      "note": "App 界面的语言。助手会用你写消息的语言回答。",
+      "system": "自动"
+    }
+  }
+}

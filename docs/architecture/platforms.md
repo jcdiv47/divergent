@@ -89,7 +89,7 @@ working.
 
 | Update | Carries | Reaches |
 | --- | --- | --- |
-| **Code** | The UI: TSX, icons, the theme | Mac, iPhone and iPad, without a new app |
+| **Code** | The UI: TSX, its text in each language, icons, the theme | Mac, iPhone and iPad, without a new app |
 | **App** | Everything: the agent core, the Rust module, NSH, what the system reads from the app | The Mac through the same feed; iPhone and iPad through TestFlight or the App Store |
 
 - **Two signatures.** The feed's manifest is signed with the update key, and a code update with a release key that a root key certifies for this app. The app carries the two public keys and refuses anything else, so whoever holds the host can withhold updates but not make one. The private keys never enter the repository; the root's stays offline.

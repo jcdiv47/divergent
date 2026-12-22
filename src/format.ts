@@ -1,7 +1,10 @@
-// Dates, times and durations as the app writes them.
+// Dates, times and durations as the app writes them, in the language it shows.
+
+import { t } from "nsh/i18n";
+import { formatLocale } from "./language";
 
 export function clock(ms: number): string {
-	return new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+	return new Date(ms).toLocaleTimeString(formatLocale(), { hour: "numeric", minute: "2-digit" });
 }
 
 export function dayAndTime(ms: number): string {
@@ -11,34 +14,34 @@ export function dayAndTime(ms: number): string {
 	const tomorrow = new Date(now.getTime() + 86_400_000).toDateString() === d.toDateString();
 	const yesterday = new Date(now.getTime() - 86_400_000).toDateString() === d.toDateString();
 	const time = clock(ms);
-	if (sameDay) return `Today, ${time}`;
-	if (tomorrow) return `Tomorrow, ${time}`;
-	if (yesterday) return `Yesterday, ${time}`;
-	return `${d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}, ${time}`;
+	if (sameDay) return t("time.today", { time });
+	if (tomorrow) return t("time.tomorrow", { time });
+	if (yesterday) return t("time.yesterday", { time });
+	return t("time.dateAndTime", { date: d.toLocaleDateString(formatLocale(), { weekday: "short", month: "short", day: "numeric" }), time });
 }
 
 export function ago(ms: number, now = Date.now()): string {
 	const s = Math.max(0, Math.round((now - ms) / 1000));
-	if (s < 45) return "Just now";
+	if (s < 45) return t("ago.now");
 	const m = Math.round(s / 60);
-	if (m < 60) return `${m} min ago`;
+	if (m < 60) return t("ago.minutes", { count: m });
 	const h = Math.round(m / 60);
-	if (h < 24) return `${h} hr ago`;
+	if (h < 24) return t("ago.hours", { count: h });
 	const d = Math.round(h / 24);
-	return d === 1 ? "Yesterday" : `${d} days ago`;
+	return d === 1 ? t("ago.yesterday") : t("ago.days", { count: d });
 }
 
 export function elapsed(ms: number): string {
 	const s = Math.max(0, Math.floor(ms / 1000));
-	if (s < 60) return `${s}s`;
+	if (s < 60) return t("elapsed.seconds", { seconds: s });
 	const m = Math.floor(s / 60);
-	return m < 60 ? `${m}m ${s % 60}s` : `${Math.floor(m / 60)}h ${m % 60}m`;
+	return m < 60 ? t("elapsed.minutes", { minutes: m, seconds: s % 60 }) : t("elapsed.hours", { hours: Math.floor(m / 60), minutes: m % 60 });
 }
 
 export function shortDate(iso: string): string {
 	const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
 	const date = new Date(Date.UTC(y!, m! - 1, d!));
-	return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+	return date.toLocaleDateString(formatLocale(), { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 export function bytes(n: number): string {

@@ -27,7 +27,7 @@ The card at the top of Settings shows that the assistant runs on this device and
 - **Assistant**: Profile and Models (persona, home area, Apple Weather, model tiers, the Inactivity pause), Directions, Memory, Bots, Away Mode, Usage and Budgets.
 - **This Mac**, **This iPhone** or **This iPad**: Running and Keys (through the card), Vault, Backups on the Mac, and Devices (pairing, the relay and setup kits).
 - **Tools**: MCP Servers, SSH Hosts and Webhooks on the Mac, Tasks Provider, Always Allowed, and this device’s tools (**This Mac’s Tools**, **This iPhone’s Tools** or **This iPad’s Tools**).
-- **App**: Appearance, Notifications, Talk on iPhone, Widgets on iPhone and iPad, Quick Ask and Shortcuts on the Mac, Spotlight on iPhone and iPad.
+- **App**: Appearance (light or dark, and the language: English or Simplified Chinese), Notifications, Talk on iPhone, Widgets on iPhone and iPad, Quick Ask and Shortcuts on the Mac, Spotlight on iPhone and iPad.
 
 Paths in this guide name the category and then the item, such as **Settings → This iPhone’s Tools → Health**. On the Mac, choose a category on the left to edit it beside the list.
 
