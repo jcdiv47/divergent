@@ -417,7 +417,8 @@ async function chineseSettings(pages: string[], then: { press: string; shows: st
 	expect(left).toEqual({});
 }
 
-test("Settings in Chinese has no English left: the assistant", () => chineseSettings(["指示", "记忆", "用量与预算", "机器人"]));
+test("Settings in Chinese has no English left: the assistant", () => chineseSettings(["指示", "记忆", "用量与预算"]));
+test("Settings in Chinese has no English left: bots", () => chineseSettings(["机器人"], [{ press: "id:new-room", shows: "创建讨论组" }, { press: "id:new-bot", shows: "创建机器人" }]));
 test("Settings in Chinese has no English left: the Mac", () => chineseSettings(["资料库", "备份", "这台 Mac 的工具", "设备"], [{ press: "id:kit-make", shows: "制作设置包" }]));
 test("Settings in Chinese has no English left: the app", () => chineseSettings(["始终允许", "外观", "通知", "快速提问与快捷键", "更新", "Webhook"]));
 test("Settings in Chinese has no English left: a model tier", () => chineseSettings(["个性与模型"], [{ press: "id:tier-fast", shows: "快速档位的模型" }]));
@@ -585,6 +586,54 @@ test("another bot waiting on you shows Review above the composer", async () => {
 	await app.waitFor("Restart nginx");
 	await app.waitFor("Homelab is waiting on you", { state: "gone" });
 });
+
+for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone", "ios", "phone"]] as const) {
+	const openBots = async (a: ReturnType<typeof agent>) => {
+		const app = await open("./App.tsx", { platform, height: 2000, modules: a.modules });
+		if (kind === "mac") {
+			await app.press("id:nav-settings");
+			await app.press("label:Bots");
+		} else {
+			await app.press("label:Places");
+			await app.press("label:Settings");
+			await app.press("id:settings-bots");
+		}
+		await app.waitFor("id:new-bot");
+		return app;
+	};
+	const start = (bots: unknown[]) => [{ type: "ready" }, { ...state, bots }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
+	const sentOf = (a: ReturnType<typeof agent>, type: string) => a.sent.map((m) => JSON.parse(m) as Record<string, unknown>).find((m) => m.type === type);
+
+	test(`New Bot on ${where} opens its form, keeps it while the agent reports, and creates the bot`, async () => {
+		const a = agent({ deepseek: true }, start(state.bots), (m) => (m.type === "bot-save" ? { id: "homelab" } : undefined), kind);
+		const app = await openBots(a);
+		await app.press("id:new-bot");
+		await app.type("id:new-bot-name", "Homelab");
+		// A new state from the agent while the form is open leaves what was typed.
+		a.push({ ...state, bots: [{ ...state.bots[0], description: "Changed meanwhile", busy: true }] });
+		await app.waitFor("Changed meanwhile · working");
+		expect(app.value("id:new-bot-name")).toBe("Homelab");
+		await app.press("id:new-bot-handoffs");
+		await app.press("id:create-bot");
+		await app.waitFor("Homelab is ready");
+		expect(sentOf(a, "bot-save")).toMatchObject({ op: "create", name: "Homelab", handoffs: true, access: [] });
+		a.close();
+	});
+
+	test(`New Room on ${where} opens its form and creates the room`, async () => {
+		const both = [{ ...state.bots[0], handoffs: true }, { ...state.bots[0], id: "homelab", name: "Homelab", handoffs: true, folder: "Homelab" }];
+		const a = agent({ deepseek: true }, start(both), (m) => (m.type === "room" ? { id: "r1" } : undefined), kind);
+		const app = await openBots(a);
+		await app.press("id:new-room");
+		await app.type("id:new-room-name", "House");
+		await app.press("id:room-member-jarvis");
+		await app.press("id:room-member-homelab");
+		await app.press("id:create-room");
+		await app.waitUntil(() => sentOf(a, "room") !== undefined);
+		expect(sentOf(a, "room")).toMatchObject({ op: "create", name: "House", members: ["jarvis", "homelab"] });
+		a.close();
+	});
+}
 
 test("a room shows its members and messages, and a post goes to the room", async () => {
 	const withRoom = { ...twoBots, rooms: [{ id: "r1", name: "House", members: [{ id: "jarvis", name: "Jarvis" }, { id: "homelab", name: "Homelab" }], rev: 1, discussion: { status: "running", round: 1, turns: 1, current: "homelab", currentName: "Homelab", endedReason: null } }] };

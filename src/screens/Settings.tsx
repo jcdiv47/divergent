@@ -177,42 +177,37 @@ function HubBotSettings() {
 	);
 }
 
-/** One page's content, for this device's own bot or this device. */
+/** One page's content, for this device's own bot or this device. The page is picked in the body, which runs once: picked
+ * by a function in the JSX, it would be built again, its drafts and open forms lost, whenever an `If` at its top changed. */
 function BotOrDevicePage(props: { page: SettingsPage }) {
-	return (
-		<>
-			{(() => {
-				switch (props.page) {
-					case "running":
-						return <RunningAndKeys />;
-					case "profile":
-						return <ProfileAndModels />;
-					case "directions":
-						return <Directions />;
-					case "memory":
-						return <Memory />;
-					case "bots":
-						return <Bots />;
-					case "usage":
-						return <Usage />;
-					case "vault":
-						return <Vault />;
-					case "tools":
-						return <DeviceTools />;
-					case "always":
-						return <AlwaysAllowed />;
-					case "appearance":
-						return <Appearance />;
-					case "notifications":
-						return <NotificationsPage />;
-					case "quickask":
-						return <QuickAskAndShortcuts />;
-					default:
-						return <Empty icon="settings" title={t("settings.comingLater")} />;
-				}
-			})()}
-		</>
-	);
+	switch (props.page) {
+		case "running":
+			return <RunningAndKeys />;
+		case "profile":
+			return <ProfileAndModels />;
+		case "directions":
+			return <Directions />;
+		case "memory":
+			return <Memory />;
+		case "bots":
+			return <Bots />;
+		case "usage":
+			return <Usage />;
+		case "vault":
+			return <Vault />;
+		case "tools":
+			return <DeviceTools />;
+		case "always":
+			return <AlwaysAllowed />;
+		case "appearance":
+			return <Appearance />;
+		case "notifications":
+			return <NotificationsPage />;
+		case "quickask":
+			return <QuickAskAndShortcuts />;
+		default:
+			return <Empty icon="settings" title={t("settings.comingLater")} />;
+	}
 }
 
 // ---- Running and Keys -------------------------------------------------------
