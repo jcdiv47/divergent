@@ -1,0 +1,8 @@
+{
+  "version": "0.0.1",
+  "build": 2,
+  "native": {
+    "version": "0.1.0",
+    "hash": "f8ba19ecada47ebd1bc3dc0fb084baba0465e5f2bc74c330613a3e6da87b4428"
+  }
+}
