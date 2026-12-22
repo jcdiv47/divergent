@@ -96,6 +96,7 @@ rare one never takes a frequent one's place. Any change to where something lives
   **Start Jarvis** and **Open Settings**; labels and icons fit their controls; the Running and Keys status card wraps;
   with the software keyboard up, Send stays above the input; expanded answer steps fit above the composer; during a
   live answer Stop and Send stay separate, and stopping leaves the draft editable.
+- Toasts show in the window they were asked from: Settings and Quick Ask on the Mac draw their own.
 - App icon: the welcome screen's mark, white sparkles on the accent (`systemBlue`); inset and rounded on the Mac, full
   bleed on iPhone and iPad, where the system rounds it.
 - Icons: one family (Lucide outlines, 24-unit box, stroke 2) through `Icon`, tinted from tokens (white on the Mac

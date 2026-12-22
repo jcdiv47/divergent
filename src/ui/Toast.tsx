@@ -1,7 +1,8 @@
 // Passing messages: `toast(...)` from anywhere, shown by `<Toaster />` (placed once, by the app shell). A
 // `ToastManager` keeps the toasts and their lifecycle, a `ToastStack` lays them out, each is a `Toast`.
 
-import { keyboardFrame, Overlay, safeArea, signal, Text, View } from "nsh";
+import { cleanup, keyboardFrame, Overlay, safeArea, signal, Text, View } from "nsh";
+import { isAvailable as desktopAvailable, Window } from "nsh/desktop";
 import { Button as BaseButton, Toast as BaseToast, type ToastEntry, ToastManager, ToastStack } from "nsh/base";
 import { glass, liquidGlass } from "./glass";
 import { haptics } from "./haptics";
@@ -26,7 +27,9 @@ const BOTTOM_BAR = 72;
 const manager = new ToastManager();
 const shown = signal<ToastEntry[]>([]);
 const expanded = signal(false);
-const contents = signal<Record<string, ToastContent>>({});
+const contents = signal<Record<string, ToastContent & { window?: string }>>({});
+/** The windows that draw toasts, oldest first. */
+const windows: string[] = [];
 let ticking: ReturnType<typeof setInterval> | undefined;
 let count = 0;
 
@@ -48,10 +51,16 @@ function tick() {
   }
 }
 
-/** Shows a passing message. */
+/** The window a message belongs in: the one with the keyboard, else the one opened last. */
+function currentToastWindow(): string | undefined {
+  if (!desktopAvailable) return undefined;
+  return windows.find((id) => Window.get(id)?.state()?.focused) ?? windows.at(-1);
+}
+
+/** Shows a passing message, on the desktops in the window it was asked from. */
 export function toast(content: ToastContent): void {
   const id = `toast-${++count}`;
-  contents.set({ ...contents(), [id]: content });
+  contents.set({ ...contents(), [id]: { ...content, window: currentToastWindow() } });
   manager.push(id, id, { timeout: content.duration ?? 4000 });
   sync();
   ticking ??= setInterval(tick, TICK);
@@ -115,8 +124,15 @@ function Item(props: { entry: ToastEntry }) {
   );
 }
 
-/** Where toasts show: the bottom right corner with a pointer, across the bottom above the capture bar on phones. */
-export function Toaster() {
+/** Where toasts show: the bottom right corner with a pointer, across the bottom above the capture bar on phones. On the
+ * desktops each window has its own, named by the window's id. */
+export function Toaster(props: { window?: string }) {
+  const id = props.window ?? "main";
+  if (desktopAvailable) {
+    windows.push(id);
+    cleanup(() => windows.splice(windows.lastIndexOf(id), 1));
+  }
+  const mine = () => (desktopAvailable ? shown().filter((e) => (contents()[e.id]?.window ?? "main") === id) : shown());
   return (
     <Overlay
       style={
@@ -140,11 +156,11 @@ export function Toaster() {
         style={pointer ? { width: 340, maxWidth: "100%" } : { width: "100%", maxWidth: 480 }}
         onExpandedChange={({ expanded: open }) => expanded.set(open)}
         onCancel={() => {
-          const newest = shown().filter((e) => e.status !== "ending").at(-1);
+          const newest = mine().filter((e) => e.status !== "ending").at(-1);
           if (newest) dismiss(newest.id);
         }}
       >
-        <Each of={shown()} key={(e: ToastEntry) => e.id}>
+        <Each of={mine()} key={(e: ToastEntry) => e.id}>
           {(entry) => <Item entry={entry()} />}
         </Each>
       </ToastStack>

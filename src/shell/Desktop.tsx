@@ -18,7 +18,7 @@ import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
 import { checkForUpdates } from "../updates";
-import { Icon, type IconName, IconTile, pointer, SearchField } from "../ui";
+import { Icon, type IconName, IconTile, pointer, SearchField, Toaster } from "../ui";
 
 /** `symbol`: its SF Symbol in the Go menu. */
 const PLACES: { place: Exclude<Place, `artifact:${string}`>; icon: IconName; symbol: string; key?: string }[] = [
@@ -272,6 +272,7 @@ function SettingsWindow() {
 					return <SettingsContent page={page} />;
 				})()}
 			</View>
+			<Toaster window="settings" />
 		</View>
 	);
 }
