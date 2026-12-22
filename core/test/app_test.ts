@@ -135,6 +135,16 @@ test("Directions, open threads and datasets, from the prompt to the confirm card
 	await put("call-c", 3, "nowhere");
 	expect(await app.datasetOutcome("call-c")).toMatchObject({ status: "failed" });
 	expect(await app.datasetOutcome("call-a")).toEqual({ status: "written" });
+	// However many changes wait, none of them is forgotten and queued twice; written ones make room.
+	const many = Array.from({ length: 520 }, (_, i) => `many-${i}`);
+	const queue = () =>
+		app.harness.commit(async (tx) => {
+			for (const id of many) await queueData(tx, id, { kind: "put", dataset: "spending", table: "expenses", rows: [{ id: "p", date: "2026-12-23", amount: 2 }], source: "assistant", botId: "jarvis" });
+			const outbox = await tx.doc(OutboxDoc);
+			return { waiting: outbox.data!.length, remembered: outbox.queued!.length };
+		}, context);
+	expect(await queue()).toEqual({ waiting: 520, remembered: 520 });
+	expect(await queue()).toEqual({ waiting: 520, remembered: 520 });
 	keyed.clear();
 	await app.harness.close(context);
 }, 20_000);

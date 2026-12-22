@@ -83009,7 +83009,11 @@ ${loaded.map((name) => {
     if (outbox.queued.some((q2) => q2.id === id)) return id;
     outbox.data.push({ ...write, id, at: Date.now() });
     outbox.queued.push({ id });
-    if (outbox.queued.length > REMEMBERED) outbox.queued.splice(0, outbox.queued.length - REMEMBERED);
+    if (outbox.queued.length > REMEMBERED) {
+      const waiting3 = new Set(outbox.data.map((e2) => e2.id));
+      const oldest = outbox.queued.findIndex((q2) => !waiting3.has(q2.id));
+      if (oldest >= 0) outbox.queued.splice(oldest, 1);
+    }
     return id;
   }
   __name(queueData, "queueData");

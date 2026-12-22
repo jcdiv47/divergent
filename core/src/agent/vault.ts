@@ -35,7 +35,12 @@ export async function queueData(tx: Tx, id: string, write: DatasetWrite extends 
 	if (outbox.queued.some((q) => q.id === id)) return id;
 	outbox.data.push({ ...write, id, at: Date.now() } as DatasetWrite);
 	outbox.queued.push({ id });
-	if (outbox.queued.length > REMEMBERED) outbox.queued.splice(0, outbox.queued.length - REMEMBERED);
+	if (outbox.queued.length > REMEMBERED) {
+		// One still waiting to be written is never forgotten, however many came after it.
+		const waiting = new Set(outbox.data.map((e) => e.id));
+		const oldest = outbox.queued.findIndex((q) => !waiting.has(q.id));
+		if (oldest >= 0) outbox.queued.splice(oldest, 1);
+	}
 	return id;
 }
 
