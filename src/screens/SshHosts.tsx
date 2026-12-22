@@ -8,6 +8,7 @@ import { t } from "nsh/i18n";
 import { approveSshHost, confirmedFor, DEFAULT_BOT, deviceState, request, type SshHost } from "../agent";
 import { Page } from "../components/Page";
 import { back, push } from "../nav";
+import { type Said, say } from "../said";
 import { Button, Field, Group, pointer, Row, Segmented, StatusDot, toast, toastError } from "../ui";
 
 /** The editor open in the Mac's Settings window, which has no page stack of its own (`{}` for a new host). */
@@ -61,7 +62,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 	const busy = signal(false);
 	const error = signal<string | null>(null);
 	const testing = signal(false);
-	const tested = signal<{ ok: boolean; message: string } | null>(null);
+	const tested = signal<{ ok: boolean; message: Said } | null>(null);
 	const done = () => (props.onDone ? props.onDone() : back());
 	const saved = () => hosts().find((h) => h.id === id);
 	const pasted = () => /[@]|:\d+$|^\[/.test(alias().trim()) && splitDestination(alias()) !== null;
@@ -96,7 +97,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 		tested.set(null);
 		const rev = saved()?.rev;
 		try {
-			const result = await request<{ ok: boolean; message: string; rev: number }>("ssh-test", { id });
+			const result = await request<{ ok: boolean; message: Said; rev: number }>("ssh-test", { id });
 			// A result for settings saved since is stale.
 			if (result.rev === rev) tested.set(result);
 		} catch (e) {
@@ -151,7 +152,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 					<Row
 						first
 						title={t("ssh.test")}
-						detail={tested()?.message ?? t("ssh.testDetail")}
+						detail={say(tested()?.message) || t("ssh.testDetail")}
 						action={testing() ? undefined : tested() ? <StatusDot tone={tested()!.ok ? "success" : "destructive"} label="" /> : undefined}
 						icon="plug"
 						iconTone="primary"

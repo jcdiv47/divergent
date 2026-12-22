@@ -9,6 +9,7 @@ import { approveProgram, confirmedFor, currentDevice, DEFAULT_BOT, deviceState, 
 import { Page } from "../components/Page";
 import { plural } from "../language";
 import { back, push } from "../nav";
+import { say } from "../said";
 import { Badge, Button, Disclosure, Field, Group, KeyField, type KeyFieldControl, Menu, MenuItem, pointer, Row, Segmented, StatusDot, Switch, TextArea, toast, toastError } from "../ui";
 
 type Editing = { id?: string; kind: "http" | "stdio" };
@@ -214,7 +215,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 		<Page title={title()} grouped onBack={props.onDone} testID="mcp-editor">
 			<If when={saved()}>
 				<Group title={t("mcp.statusTitle")}>
-					<Row first title={mcpStatus(saved()!).label} detail={saved()!.error ?? undefined} action={<StatusDot tone={mcpStatus(saved()!).tone} label="" />} />
+					<Row first title={mcpStatus(saved()!).label} detail={say(saved()!.error) || undefined} action={<StatusDot tone={mcpStatus(saved()!).tone} label="" />} />
 				</Group>
 			</If>
 			<If

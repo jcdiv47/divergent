@@ -9,6 +9,7 @@ import { t } from "nsh/i18n";
 import { currentDevice, DEFAULT_BOT, type CreatedKit, devices, type DevicesStatus, deviceState, hubLink, type HubLinkStatus, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, requestFor } from "../agent";
 import { Page } from "../components/Page";
 import { ago } from "../format";
+import { say } from "../said";
 import { formatLocale } from "../language";
 import type { TierName } from "./ModelTier";
 import { Badge, Button, Checkbox, Field, FormSheet, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, toast, toastError } from "../ui";
@@ -435,7 +436,7 @@ function choices(memories: Record<string, Memory>): Choice[] {
 	}
 	for (const r of s.routines) {
 		if (r.action.kind !== "run" || (r.trigger.kind !== "every" && r.trigger.kind !== "cron")) continue;
-		out.push({ key: `routine:${r.id}`, section: t("kits.section.routines"), title: r.name, detail: t("kits.routineDetail", { bot: s.bots.find((b) => b.id === r.botId)?.name ?? "", schedule: r.schedule }), text: r.action.instruction });
+		out.push({ key: `routine:${r.id}`, section: t("kits.section.routines"), title: r.name, detail: t("kits.routineDetail", { bot: s.bots.find((b) => b.id === r.botId)?.name ?? "", schedule: say(r.schedule) }), text: r.action.instruction });
 	}
 	for (const [group, on] of Object.entries(s.toolGroups ?? {})) {
 		if (on && group !== "weather") out.push({ key: `tool:${group}`, section: t("settings.group.tools"), title: group[0]!.toUpperCase() + group.slice(1) });
@@ -716,7 +717,7 @@ export function SetupLinkSheet() {
 		run(async () => {
 			const done = await kits.apply(preview()!.digest);
 			applied = true;
-			toast({ title: t("kits.applied"), description: done.waiting[0] });
+			toast({ title: t("kits.applied"), description: say(done.waiting[0]) || undefined });
 			close();
 		});
 	// A link that opened the app starts at once.
@@ -747,7 +748,7 @@ export function SetupLinkSheet() {
 		<FormSheet
 			open={kitLink() !== null}
 			onClose={close}
-			title={step() === "preview" ? (preview()?.plan.name ?? t("kits.untitled")) : t("welcome.useSetupLink")}
+			title={step() === "preview" ? (say(preview()?.plan.name) || t("kits.untitled")) : t("welcome.useSetupLink")}
 			description={
 				step() === "link"
 					? t("kits.linkDetail")
@@ -774,19 +775,19 @@ export function SetupLinkSheet() {
 				<If when={step() === "preview" && preview()}>
 					<Each of={preview()?.plan.sections ?? []} key={(s) => s.id}>
 						{(section) => (
-							<Group title={section().title}>
+							<Group title={say(section().title)}>
 								<Each of={section().rows}>
 									{(row, i) => (
 										<View class={`gap-1 ${pointer ? "px-3 py-2" : "px-4 py-3"} ${i() === 0 ? "" : "border-t border-hairline"}`}>
 											<View class="flex-row items-center gap-2">
-												<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} ${row().state === "skipped" ? "text-muted-foreground" : "text-foreground"}`}>{row().label}</Text>
+												<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} ${row().state === "skipped" ? "text-muted-foreground" : "text-foreground"}`}>{say(row().label)}</Text>
 												<Badge label={t(`kits.state.${row().state}`)} tone={row().state === "skipped" ? "neutral" : "primary"} />
 											</View>
 											<If when={row().detail || row().reason}>
-												<Text class="text-xs text-muted-foreground">{[row().detail, row().reason].filter(Boolean).join(" · ")}</Text>
+												<Text class="text-xs text-muted-foreground">{[say(row().detail), say(row().reason)].filter(Boolean).join(" · ")}</Text>
 											</If>
 											<If when={row().text}>
-												<Text class="select-text text-[13px] leading-snug text-foreground">{row().text!}</Text>
+												<Text class="select-text text-[13px] leading-snug text-foreground">{say(row().text)}</Text>
 											</If>
 										</View>
 									)}

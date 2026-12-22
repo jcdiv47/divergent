@@ -9,6 +9,7 @@ import { App } from "../src/agent/app.ts";
 import { MemoryDoc, type MemoryState } from "../src/agent/memory.ts";
 import { queryDataset } from "../src/agent/datasets.ts";
 import { OutboxDoc, queueData } from "../src/agent/vault.ts";
+import { english } from "../src/agent/said.ts";
 
 async function until<T>(what: string, look: () => T | undefined | false): Promise<T> {
 	for (let i = 0; i < 400; i++) {
@@ -72,8 +73,8 @@ test("Directions, open threads and datasets, from the prompt to the confirm card
 	model(fauxAssistantMessage([fauxToolCall("vault_define", define)], { stopReason: "toolUse" }), fauxAssistantMessage("It changed."));
 	await client({ type: "submit", text: "Import my bank file" });
 	const first = await waiting();
-	expect(first.title).toBe("Create the dataset “Spending”");
-	expect(first.detail).toContain("2026-12-01 · 80");
+	expect(english(first.title)).toBe("Create the dataset “Spending”");
+	expect(english(first.detail)).toContain("2026-12-01 · 80");
 	expect(file("data", "spending.md")).toBeNull();
 	outside("vault", "Import/bank.csv", "Date,Amount\n2026-12-01,80000\n");
 	await client({ type: "approval", id: first.id, allow: true, authenticated: true });
@@ -84,7 +85,7 @@ test("Directions, open threads and datasets, from the prompt to the confirm card
 	model(fauxAssistantMessage([fauxToolCall("vault_define", define)], { stopReason: "toolUse" }), fauxAssistantMessage([fauxToolCall("vault_append", { dataset: "spending", table: "expenses", rows: [{ date: "2026-12-22", amount: 12 }] })], { stopReason: "toolUse" }), fauxAssistantMessage("Done."));
 	await client({ type: "submit", text: "Try again, and log 12 for today" });
 	const second = await waiting();
-	expect(second.detail).toContain("2026-12-01 · 80000");
+	expect(english(second.detail)).toContain("2026-12-01 · 80000");
 	await client({ type: "approval", id: second.id, allow: true, authenticated: true });
 	await idle(6);
 	await app.materialize();
@@ -105,7 +106,7 @@ test("Directions, open threads and datasets, from the prompt to the confirm card
 	model(remove, fauxAssistantMessage("It changed."));
 	await client({ type: "submit", text: "Delete today's" });
 	const third = await waiting();
-	expect(third.detail).toBe("2026-12-22 · 12");
+	expect(english(third.detail)).toBe("2026-12-22 · 12");
 	await app.harness.commit((tx) => queueData(tx, "other", { kind: "put", dataset: "spending", table: "expenses", rows: [{ id: row!.id, date: "2026-12-22", amount: 13 }], source: "assistant", botId: "jarvis" }), context);
 	await client({ type: "approval", id: third.id, allow: true, authenticated: true });
 	await idle(10);

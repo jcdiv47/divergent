@@ -141,9 +141,10 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
 
 - **Permission prompts** follow the device's language, which the system chooses, not the one chosen in the app.
 - **Bots** answer in the language you write in, whatever the app shows.
-- **Later**: what the agent and the host say themselves (approval titles, answer steps, tool groups, notifications,
-  errors, the reasons the host itself gives for device authentication) stays English. The agent will name the text and
-  its parameters and the UI show it, so a paired device shows its own language whatever its hub's.
+- **What the agent says itself** (answer steps, approval titles, schedules, notices, refusals, tool groups) is a text's
+  key and its values, times and weekdays among them, which the UI writes in its own language, so a paired device reads its
+  own whatever its hub's. The model and the logs read the same text in English. What a person or a model wrote, and what
+  another program answered, shows as it is.
 
 ## The `ui` layer
 

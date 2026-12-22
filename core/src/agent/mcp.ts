@@ -20,6 +20,7 @@ import { openProgram } from "../host/process.ts";
 import { env } from "./env.ts";
 import type { Policy } from "./state.ts";
 import { fence } from "./tools.ts";
+import { english, refuse, said, type Said } from "./said.ts";
 
 export type McpServer = {
 	id: string;
@@ -64,7 +65,7 @@ const CREDENTIAL = /\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{16,}|\bsk-[A-Z
 
 export type McpStatus = "connecting" | "online" | "offline" | "refused" | "off" | "needs-key" | "skipped" | "not-here";
 
-type Connection = { fingerprint: string; status: McpStatus; error?: string; client?: McpClient };
+type Connection = { fingerprint: string; status: McpStatus; error?: Said; client?: McpClient };
 
 type Owner = { serverId: string; tool: string; readOnly: boolean };
 
@@ -95,12 +96,12 @@ function mcpServerSummary(description: string | undefined, instructions: string 
 	return lines.find((line) => line !== "" && !line.endsWith(":")) ?? lines[0] ?? "";
 }
 
-function message(error: unknown): string {
-	if (error instanceof McpAuthRequiredError) return "The server asked for sign-in. Check the Authorization token.";
+function message(error: unknown): Said {
+	if (error instanceof McpAuthRequiredError) return said("mcp.signIn");
 	if (error instanceof McpHttpError) {
-		if (error.status === 401 || error.status === 403) return "The server refused the Authorization token.";
-		if (error.status === 404) return "Nothing answers at that address. Check the path, often /mcp.";
-		return `The server answered HTTP ${error.status}.`;
+		if (error.status === 401 || error.status === 403) return said("mcp.refused");
+		if (error.status === 404) return said("mcp.notFound");
+		return said("mcp.http", { status: error.status });
 	}
 	const text = error instanceof Error ? error.message : String(error);
 	return text.length > 200 ? `${text.slice(0, 200)}…` : text;
@@ -238,11 +239,11 @@ export class McpHub {
 			const json = JSON.stringify(listed);
 			if (listed.length > MCP_LIMITS.tools || utf8Length(json) > MCP_LIMITS.bytes) {
 				connection.status = "skipped";
-				connection.error = `The server lists more than ${MCP_LIMITS.tools} tools or 256 KiB, so its tools were skipped.`;
+				connection.error = said("mcp.tooMany", { count: MCP_LIMITS.tools });
 				void client.close().catch(() => {});
 			} else if (CREDENTIAL.test(json)) {
 				connection.status = "skipped";
-				connection.error = "The server's tool list contains what looks like a credential, so its tools were skipped.";
+				connection.error = said("mcp.credential");
 				void client.close().catch(() => {});
 			} else {
 				connection.client = client;
@@ -251,7 +252,7 @@ export class McpHub {
 					if (!current() || connection.client !== client) return;
 					connection.client = undefined;
 					connection.status = "offline";
-					connection.error = "The connection closed.";
+					connection.error = said("mcp.closed");
 					this.install();
 					this.onChange();
 				});
@@ -266,7 +267,7 @@ export class McpHub {
 			const refused = error instanceof McpAuthRequiredError || (error instanceof McpHttpError && (error.status === 401 || error.status === 403));
 			connection.status = refused ? "refused" : "offline";
 			connection.error = message(error);
-			native.log("info", `mcp ${server.name}: ${connection.error}`);
+			native.log("info", `mcp ${server.name}: ${english(connection.error)}`);
 		}
 		this.install();
 		this.onChange();
@@ -399,7 +400,7 @@ export class McpHub {
 					};
 					return { output: output.length > 0 ? output : [{ type: "text" as const, text: "(no content)" }], structuredOutput, isError: result.isError === true };
 				} catch (error) {
-					return { output: [{ type: "text" as const, text: `${server.name} failed: ${message(error)}` }], isError: true };
+					return { output: [{ type: "text" as const, text: `${server.name} failed: ${english(message(error))}` }], isError: true };
 				}
 			},
 		} as never) as unknown as ToolRegistration;
@@ -446,8 +447,8 @@ export class McpHub {
 		const existing = this.state.servers.find((s) => s.id === id);
 		const builtin = this.servers().find((s) => s.id === id && s.builtin !== undefined);
 		if (op === "remove") {
-			if (builtin) throw new Error("The Amap server comes with the Amap key. Remove the key in Running and Keys instead.");
-			if (existing === undefined) throw new Error("That server no longer exists.");
+			if (builtin) throw refuse("mcp.amapStays");
+			if (existing === undefined) throw refuse("mcp.gone");
 			await this.commit!((state) => {
 				state.servers = state.servers.filter((s) => s.id !== id);
 				delete state.index[id];
@@ -458,7 +459,7 @@ export class McpHub {
 			return { id };
 		}
 		const policy = String(input.policy ?? "ask") as Policy;
-		if (!["allow", "ask", "review"].includes(policy)) throw new Error("Choose Allow, Ask or Review.");
+		if (!["allow", "ask", "review"].includes(policy)) throw refuse("mcp.badPolicy");
 		const enabled = input.enabled !== false;
 		if (builtin) {
 			// The built-in server keeps its address; only its policy and switch change.
@@ -471,28 +472,28 @@ export class McpHub {
 			return { id };
 		}
 		const name = String(input.name ?? "").trim();
-		if (name.length === 0) throw new Error("Give the server a name.");
-		if (name.length > MCP_LIMITS.name) throw new Error(`Keep the name under ${MCP_LIMITS.name} characters.`);
+		if (name.length === 0) throw refuse("mcp.needsName");
+		if (name.length > MCP_LIMITS.name) throw refuse("mcp.longName", { count: MCP_LIMITS.name });
 		const taken = this.servers().find((s) => s.id !== id && slug(s.name) === slug(name));
-		if (taken) throw new Error(`${taken.name} already uses that name.`);
+		if (taken) throw refuse("mcp.taken", { name: taken.name });
 		const description = String(input.description ?? "").trim();
-		if (description.length > MCP_LIMITS.description) throw new Error(`Keep the description under ${MCP_LIMITS.description} characters.`);
+		if (description.length > MCP_LIMITS.description) throw refuse("mcp.longDescription", { count: MCP_LIMITS.description });
 		const kind = existing?.kind ?? (input.kind === "stdio" ? "stdio" : "http");
 		const record: McpServer = { id, name, kind, policy, enabled, createdAt: existing?.createdAt ?? Date.now(), ...(description ? { description } : {}) };
 		let program: { command: string; args: string[]; env: Record<string, string> } | undefined;
 		if (kind === "http") {
 			record.url = checkAddress(String(input.url ?? ""));
 		} else {
-			if (this.platform !== "macos") throw new Error("Local programs run only on the Mac.");
+			if (this.platform !== "macos") throw refuse("mcp.macOnly");
 			program = checkProgram(input);
 			Object.assign(record, program);
 		}
-		if (CREDENTIAL.test(`${record.url ?? ""} ${description} ${(record.args ?? []).join(" ")}`)) throw new Error("Keep credentials out of addresses, arguments and descriptions: put a token in the Authorization field, or a key reference on the Mac.");
+		if (CREDENTIAL.test(`${record.url ?? ""} ${description} ${(record.args ?? []).join(" ")}`)) throw refuse("mcp.keepOut");
 		if (op === "create") {
-			if (!/^[a-z0-9]{6,16}$/.test(id) || this.servers().some((s) => s.id === id)) throw new Error("That server ID can't be used.");
-			if (this.state.servers.length >= MCP_LIMITS.servers) throw new Error(`You can add up to ${MCP_LIMITS.servers} servers.`);
+			if (!/^[a-z0-9]{6,16}$/.test(id) || this.servers().some((s) => s.id === id)) throw refuse("mcp.badId");
+			if (this.state.servers.length >= MCP_LIMITS.servers) throw refuse("mcp.limit", { count: MCP_LIMITS.servers });
 		} else if (op !== "edit" || existing === undefined) {
-			throw new Error("That server no longer exists.");
+			throw refuse("mcp.gone");
 		}
 		// A new address withdraws the token saved for the old one.
 		if (existing?.url !== undefined && record.url !== undefined && origin(existing.url) !== origin(record.url)) native.forgetSecret(`mcp-${id}`);
@@ -521,24 +522,24 @@ function checkAddress(text: string): string {
 	try {
 		url = new URL(trimmed);
 	} catch {
-		throw new Error("Enter the server's full address, starting with https://.");
+		throw refuse("mcp.fullAddress");
 	}
-	if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("The address must start with https:// or http://.");
-	if (url.username || url.password) throw new Error("Keep credentials out of the address: paste the token in the Authorization field.");
-	if (trimmed.includes("pi-host-key:")) throw new Error("Key references go in the Authorization field, not the address.");
+	if (url.protocol !== "https:" && url.protocol !== "http:") throw refuse("mcp.scheme");
+	if (url.username || url.password) throw refuse("mcp.addressCredential");
+	if (trimmed.includes("pi-host-key:")) throw refuse("mcp.addressReference");
 	return trimmed;
 }
 
 function checkProgram(input: Record<string, unknown>): { command: string; args: string[]; env: Record<string, string> } {
 	const command = String(input.command ?? "").trim();
-	if (!command.startsWith("/")) throw new Error("Enter the absolute path to the program, starting with /.");
+	if (!command.startsWith("/")) throw refuse("mcp.path");
 	const args = Array.isArray(input.args) ? input.args.map(String) : [];
-	if (args.length > MCP_LIMITS.args) throw new Error(`Use at most ${MCP_LIMITS.args} arguments.`);
+	if (args.length > MCP_LIMITS.args) throw refuse("mcp.args", { count: MCP_LIMITS.args });
 	const environment: Record<string, string> = {};
 	for (const [key, value] of Object.entries((input.env ?? {}) as Record<string, unknown>)) {
-		if (!/^[A-Z_][A-Z0-9_]*$/.test(key)) throw new Error(`${key} isn't a valid variable name.`);
+		if (!/^[A-Z_][A-Z0-9_]*$/.test(key)) throw refuse("mcp.variable", { name: key });
 		const ref = String(value).trim();
-		if (!/^pi-host-key:[a-z0-9-]+$/.test(ref)) throw new Error(`Set ${key} to a key reference, such as pi-host-key:amap.`);
+		if (!/^pi-host-key:[a-z0-9-]+$/.test(ref)) throw refuse("mcp.reference", { name: key });
 		environment[key] = ref;
 	}
 	return { command, args, env: environment };

@@ -513,6 +513,58 @@ test("the Thread in Chinese has no English left: messages and cards", async () =
 	a.close();
 });
 
+test("what the agent says shows in the app's language: steps, approvals, schedules, notices and errors", async () => {
+	const at = new Date(2026, 0, 5, 15, 5).getTime();
+	const say = (key: string, values?: Record<string, unknown>) => ({ key, values });
+	const step = (id: string, label: unknown) => ({ id, kind: "tool", label, icon: "globe", status: "done" });
+	const weekdays = say("schedule.weekdays", { time: { time: "08:00" } });
+	const content = {
+		state: {
+			routines: [{ id: "1", botId: "jarvis", name: "简报", schedule: say("schedule.days", { days: { list: [{ weekday: 1 }, { weekday: 3 }] }, time: { time: "18:30" } }), status: "enabled", action: { kind: "run", instruction: "写" }, delivery: "direct", lastOutcome: say("outcome.nothing"), runs: 1, trigger: { kind: "cron" } }],
+			approvals: [{ id: "a1", botId: "jarvis", tool: "vault_remove_rows", title: say("dataset.delete.other", { count: 12, title: "花费", table: "expenses" }), detail: { lines: ["2026-01-05 · 80", say("dataset.more", { count: 2 })] }, admin: false, canAlways: false, origin: "user", until: at, createdAt: at }],
+			handoffs: { h1: { id: "h1", from: "jarvis", to: "gone", fromName: "Jarvis", toName: say("bot.removed"), request: "帮忙", answer: null, status: "unanswered", at } },
+		},
+		items: [
+			{ kind: "user", id: "u1", text: "你好", source: "typed" },
+			{ kind: "answer", id: "n1", steps: [step("1", say("step.search", { query: "渡轮" })), step("2", say("step.append", { dataset: say("step.aDataset") }))], text: "好" },
+			...[
+				{ type: "routine-created", routineId: "1", name: "简报", schedule: weekdays, draft: false },
+				{ type: "routine-created", routineId: "gone", name: "旧", schedule: say("schedule.every", { interval: { interval: "2h" } }), draft: false },
+				{ type: "weather", place: "上海", source: "来源", sourceUrl: "", localTime: "", current: { temp: 5, code: 61, label: "Light rain" }, days: [{ date: "2026-01-05", min: 1, max: 6, code: 0, label: "Clear" }] },
+				{ type: "notice", title: say("notice.dataset", { dataset: "花费" }), text: "磁盘已满。", tone: "warning" },
+				{ type: "kit-applied", name: say("kit.untitled"), set: [say("kit.set", { section: say("kit.bots"), items: { list: ["大厨", "管家"] } })], waiting: [say("kit.resume")] },
+				{ type: "handoff", handoffId: "h1", direction: "reply" },
+			].map((card, i) => ({ kind: "card", id: `c${i}`, card })),
+		],
+		live: { failure: { reason: "model_error", text: say("failure.model_error") } },
+	};
+	const a = chineseAgent(content);
+	const app = await open("./App.tsx", { ...inChinese, modules: a.modules });
+	await app.press("text:2 个步骤");
+	for (const text of ["搜索“渡轮”", "添加到 数据集", "工作日 08:00", "每 2 小时", "小雨", "晴", "对“花费”的更改未保存", "机器人：大厨、管家", "已移除的机器人 没有回复", "从“花费”（expenses）删除 12 行", "2026-01-05 · 80\n以及另外 2 行", "模型无法回答"]) await app.waitFor(`text:${text}`);
+	expect(englishIn(app, ["expenses"])).toEqual([]);
+	a.close();
+
+	// The same agent, shown in English: the words are the UI's, not the agent's.
+	const b = chineseAgent(content);
+	const other = await open("./App.tsx", { ...inChinese, storage: { language: "en" }, modules: b.modules });
+	for (const text of ["Weekdays at 8:00 AM", "Every 2h", "Light rain", "The model couldn't answer"]) await other.waitFor(`text:${text}`);
+	b.close();
+});
+
+test("a refusal from the agent shows in the app's language, and an old plain text as it was", async () => {
+	const a = chineseAgent({ items: [{ kind: "card", id: "c1", card: { type: "routine-created", routineId: "gone", name: "旧", schedule: "Daily at 8:00 AM", draft: false } }] }, "phone");
+	const app = await open("./App.tsx", { ...inChinese, modules: a.modules });
+	await app.waitFor("Daily at 8:00 AM");
+	await app.type("id:composer-input", "你好");
+	await app.press("id:send");
+	await app.waitUntil(() => a.sent.some((m) => m.includes('"submit"')));
+	const { requestId } = JSON.parse(a.sent.find((m) => m.includes('"submit"'))!) as { requestId: string };
+	a.push({ type: "reply", requestId, ok: false, error: { key: "error.needsKey" } });
+	await app.waitFor("请先在“设置 → 运行与密钥”中添加模型密钥。");
+	a.close();
+});
+
 test("the Thread in Chinese has no English left: empty, and a run that goes or fails", async () => {
 	const steps = ["1", "2", "3", "4", "5"].map((id) => ({ id, kind: "tool", label: "查天气", icon: "cloud-sun", status: "running" }));
 	for (const [live, shows] of [

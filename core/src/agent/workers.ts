@@ -15,6 +15,7 @@ import { env } from "./env.ts";
 import { nextDue } from "./schedule.ts";
 import { PrefsDoc, RoleDoc, type RoutineEvent, RoutinesDoc, type TaskRecord, TasksDoc } from "./state.ts";
 import { briefText, fence, offeredFor, reportText, ROLES, toolsFor } from "./tools.ts";
+import { type Said, said } from "./said.ts";
 
 /** Wakes an event routine's sleeper: keyed `e<n>` by the routine's event count. */
 export const EventSignal = defineSignal({ name: "app.routine-event", version: 1, schema: obj({}) });
@@ -184,18 +185,18 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 			const inactive = routine.action.kind === "run" && Date.now() - lastMessage > prefs.inactivityDays * 86_400_000;
 			if (routine.action.kind === "notify" && !inactive) {
 				await e.postCard(routine.botId, { type: "reminder", routineId: routine.id, text: routine.action.text, at }, `reminder:${routine.id}:${at}`);
-				e.notify(routine.botId, routine.name === routine.action.text ? "Reminder" : routine.name, routine.action.text, "reminder");
-				await finishRun(task, runtime, context, at, "Reminded");
+				e.notify(routine.botId, routine.name === routine.action.text ? said("card.reminder") : routine.name, routine.action.text, "reminder");
+				await finishRun(task, runtime, context, at, said("outcome.reminded"));
 				return;
 			}
 			if (inactive) {
-				await finishRun(task, runtime, context, at, "Paused: no messages lately", true);
+				await finishRun(task, runtime, context, at, said("outcome.paused"), true);
 				return;
 			}
 			const tier = (routine.action.kind === "run" ? routine.action.tier : undefined) ?? "fast";
 			const model = e.models.resolve(prefs, tier);
 			if (model === undefined) {
-				await finishRun(task, runtime, context, at, "No model key");
+				await finishRun(task, runtime, context, at, said("outcome.noKey"));
 				return;
 			}
 			// One commit makes the fresh worker and moves to `deliver`, so a crash before it makes nothing.
@@ -251,7 +252,7 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 					e.notify(routine.botId, routine.name, answer.slice(0, 180), "routine");
 				}
 			}
-			await finishRun(task, runtime, context, at, answer === "NO_REPLY" || !answer ? "Nothing to report" : "Delivered");
+			await finishRun(task, runtime, context, at, answer === "NO_REPLY" || !answer ? said("outcome.nothing") : said("outcome.delivered"));
 		},
 	},
 	abort: async (_task, runtime, context) => {
@@ -264,7 +265,7 @@ async function finishRun(
 	runtime: { commit: unknown },
 	context: unknown,
 	at: number,
-	outcome: string,
+	outcome: Said,
 	pause = false,
 ): Promise<void> {
 	await (runtime.commit as (fn: (tx: import("@earendil-works/pi-durable").Tx) => Promise<unknown>, ctx: unknown) => Promise<void>)(async (tx) => {

@@ -5,24 +5,25 @@
 import type { LiveState } from "@earendil-works/pi-durable";
 import type { Citation } from "./citations.ts";
 import { stepLabel } from "./tools.ts";
+import { english, said, type Said } from "./said.ts";
 
 type Block = { type: string; text?: string; thinking?: string; id?: string; name?: string; arguments?: Record<string, unknown> };
 type Entry = { id: number; kind: string; data?: unknown; model?: { role: string; content?: string | Block[]; toolCallId?: string; toolName?: string; isError?: boolean; stopReason?: string; errorMessage?: string }[] };
 
-export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: string; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
+export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: Said; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
 
 export type Item =
 	/** `[^1]` in the text marks where the first of the citations sits. */
 	| { kind: "user"; id: string; text: string; source: string; citations?: Citation[] }
 	/** A request another of the user's bots handed to this one: read-only, collapsed. */
-	| { kind: "handoff"; id: string; from: string; fromName: string; text: string; roomId?: string }
+	| { kind: "handoff"; id: string; from: string; fromName: Said; text: string; roomId?: string }
 	/** `entry` and `preambleEntry` are the entries that hold its text and its preamble, which a citation names. */
 	| { kind: "answer"; id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number; failed?: { reason: string; detail?: string } }
 	| { kind: "card"; id: string; card: unknown };
 
 export type Live = {
 	startedAt: number;
-	label: string;
+	label: Said;
 	steps: Step[];
 	thinking?: string;
 	text?: string;
@@ -45,21 +46,21 @@ function resultText(content: string | Block[] | undefined): string {
 	return t.length > 600 ? `${t.slice(0, 600)}…` : t;
 }
 
-const FAILURES: Record<string, string> = {
-	model_error: "The model couldn't answer",
-	no_model: "No model is set up for this",
-	aborted: "Stopped",
-	interrupted: "The answer was interrupted",
-	restart_limit: "The run kept failing and was stopped",
-	turn_limit: "This reached its step limit",
-	faulted: "Something went wrong in the assistant",
-	orphaned: "The run was lost",
-	nothing_to_answer: "There was nothing to continue",
-	reset: "The conversation was reset",
+const FAILURES: Record<string, Said> = {
+	model_error: said("failure.model_error"),
+	no_model: said("failure.no_model"),
+	aborted: said("failure.aborted"),
+	interrupted: said("failure.interrupted"),
+	restart_limit: said("failure.restart_limit"),
+	turn_limit: said("failure.turn_limit"),
+	faulted: said("failure.faulted"),
+	orphaned: said("failure.orphaned"),
+	nothing_to_answer: said("failure.nothing_to_answer"),
+	reset: said("failure.reset"),
 };
 
-export function failureText(reason: string): string {
-	return FAILURES[reason] ?? "The run ended without an answer";
+export function failureText(reason: string): Said {
+	return FAILURES[reason] ?? said("failure.other");
 }
 
 type Group = { id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number; sawTool: boolean; firstEntry: number; hidden: boolean };
@@ -69,7 +70,7 @@ function mergeSteps(steps: Step[]): Step[] {
 	const out: Step[] = [];
 	for (const step of steps) {
 		const last = out[out.length - 1];
-		if (last && last.kind === "tool" && step.kind === "tool" && last.label === step.label && last.status === step.status && !last.detail && !step.detail) {
+		if (last && last.kind === "tool" && step.kind === "tool" && english(last.label) === english(step.label) && last.status === step.status && !last.detail && !step.detail) {
 			last.count = (last.count ?? 1) + 1;
 		} else out.push({ ...step });
 	}
@@ -81,7 +82,7 @@ export function buildThread(
 	live: LiveState | undefined,
 	hasEarlier: boolean,
 	runStartedAt: number | undefined,
-	botName: (botId: string) => string = () => "another bot",
+	botName: (botId: string) => Said = () => said("bot.another"),
 ): ThreadView {
 	const items: Item[] = [];
 	let group: Group | undefined;
@@ -113,7 +114,7 @@ export function buildThread(
 				const text = data.text ?? textOf(message?.content);
 				items.push({ kind: "user", id: `u${entry.id}`, text, source: data.source ?? "typed", ...(data.citations?.length ? { citations: data.citations } : {}) });
 			} else if (origin === "bot" && data.roomId !== undefined) {
-				items.push({ kind: "handoff", id: `h${entry.id}`, from: "room", fromName: data.roomName ?? "a room", text: data.text ?? "", roomId: data.roomId });
+				items.push({ kind: "handoff", id: `h${entry.id}`, from: "room", fromName: data.roomName ?? said("room.aRoom"), text: data.text ?? "", roomId: data.roomId });
 			} else if (origin === "bot" && data.from !== undefined) {
 				items.push({ kind: "handoff", id: `h${entry.id}`, from: data.from, fromName: botName(data.from), text: data.text ?? "" });
 			}
@@ -130,7 +131,7 @@ export function buildThread(
 			const calls = blocks.filter((b) => b.type === "toolCall");
 			for (const block of blocks) {
 				if (block.type === "thinking" && (block.thinking ?? "").trim()) {
-					g.steps.push({ id: `${entry.id}:think:${g.steps.length}`, kind: "thinking", label: "Thought process", icon: "sparkles", status: "done", detail: block.thinking!.trim() });
+					g.steps.push({ id: `${entry.id}:think:${g.steps.length}`, kind: "thinking", label: said("step.thought"), icon: "sparkles", status: "done", detail: block.thinking!.trim() });
 				} else if (block.type === "text" && (block.text ?? "").trim()) {
 					if (calls.length > 0) {
 						if (!g.sawTool && g.preamble === undefined) {
@@ -189,7 +190,7 @@ export function buildThread(
 		const retry = live.generation?.retry;
 		liveView = {
 			startedAt: runStartedAt ?? Date.now(),
-			label: retry ? "Waiting for model" : runningStep ? runningStep.label : thinking && !text ? "Thinking" : text ? "Answering" : "Working",
+			label: retry ? said("live.waiting") : runningStep ? runningStep.label : thinking && !text ? said("live.thinking") : text ? said("live.answering") : said("live.working"),
 			steps: mergeSteps(g.steps),
 			thinking: thinking ? thinking.slice(-280) : undefined,
 			text: text === "NO_REPLY" ? undefined : text,

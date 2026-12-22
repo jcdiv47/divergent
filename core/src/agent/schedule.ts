@@ -2,6 +2,7 @@
 
 import { native } from "../host/native.ts";
 import type { Trigger } from "./state.ts";
+import { said, type Said } from "./said.ts";
 
 const UNIT: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 7 * 86_400_000 };
 
@@ -82,13 +83,6 @@ export function nextDue(trigger: Trigger, tz: string, after: number, lastAt?: nu
 	return undefined;
 }
 
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-function clock(hhmm: string): string {
-	const [h, m] = hhmm.split(":").map(Number) as [number, number];
-	return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
-}
-
 /** Whether an event payload passes a routine's filter: each named top-level field equals its text value. */
 export function matchesEvent(trigger: Trigger, source: string, payload: Record<string, unknown>): boolean {
 	if (trigger.kind !== "event" || trigger.source !== source) return false;
@@ -98,19 +92,18 @@ export function matchesEvent(trigger: Trigger, source: string, payload: Record<s
 	});
 }
 
-export function describeTrigger(trigger: Trigger): string {
-	if (trigger.kind === "at") {
-		const tz = native.localTimeZone();
-		return new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.parse(trigger.at));
-	}
-	if (trigger.kind === "every") return `Every ${trigger.every}`;
+/** When a routine runs, in words. */
+export function describeTrigger(trigger: Trigger): Said {
+	if (trigger.kind === "at") return said("schedule.at", { when: { instant: trigger.at } });
+	if (trigger.kind === "every") return said("schedule.every", { interval: { interval: trigger.every } });
 	if (trigger.kind === "event") {
 		const filter = Object.entries(trigger.filter ?? {}).map(([k, v]) => `${k} = ${v}`).join(", ");
-		return `When a ${trigger.source} event arrives${filter ? ` with ${filter}` : ""}`;
+		return filter ? said("schedule.eventWith", { source: trigger.source, filter }) : said("schedule.event", { source: trigger.source });
 	}
-	if (!trigger.days || trigger.days.length === 7) return `Daily at ${clock(trigger.time)}`;
+	const time = { time: trigger.time };
+	if (!trigger.days || trigger.days.length === 7) return said("schedule.daily", { time });
 	const days = [...trigger.days].sort();
-	if (days.join() === "1,2,3,4,5") return `Weekdays at ${clock(trigger.time)}`;
-	if (days.join() === "0,6") return `Weekends at ${clock(trigger.time)}`;
-	return `${days.map((d) => DAY_NAMES[d]).join(", ")} at ${clock(trigger.time)}`;
+	if (days.join() === "1,2,3,4,5") return said("schedule.weekdays", { time });
+	if (days.join() === "0,6") return said("schedule.weekends", { time });
+	return said("schedule.days", { days: { list: days.map((weekday) => ({ weekday })) }, time });
 }

@@ -31,6 +31,7 @@ import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./
 import { bytes } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
 import { openRoom, type SettingsPage, settingsPage } from "../nav";
+import { type Said, say } from "../said";
 import { Badge, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, Segmented, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
 import type { IconName } from "../ui";
 
@@ -597,7 +598,7 @@ function Bots() {
 			</If>
 			<Group title={t("settings.rooms.title")} note={t("settings.rooms.note")}>
 				<Each of={deviceState()?.rooms ?? []} key={(r) => r.id}>
-					{(r, i) => <Row first={i() === 0} title={r().name} detail={r().members.map((m) => m.name).join(", ")} icon="users" chevron onPress={() => openRoom(r().id)} testID={`rooms-${r().id}`} />}
+					{(r, i) => <Row first={i() === 0} title={r().name} detail={r().members.map((m) => say(m.name)).join(t("list.separator"))} icon="users" chevron onPress={() => openRoom(r().id)} testID={`rooms-${r().id}`} />}
 				</Each>
 				<Row first={(deviceState()?.rooms ?? []).length === 0} title={t("settings.rooms.new")} icon="plus" iconTone="primary" onPress={() => newRoom.update((v) => !v)} testID="new-room" />
 			</Group>
@@ -669,7 +670,7 @@ function NewRoom(props: { onDone: (id?: string) => void }) {
 	);
 }
 
-function NewBot(props: { groups: { id: string; title: string; detail: string }[]; onDone: (id?: string) => void }) {
+function NewBot(props: { groups: { id: string; title: Said; detail: Said }[]; onDone: (id?: string) => void }) {
 	const name = signal("");
 	const description = signal("");
 	const access = signal<Record<string, boolean>>({});
@@ -702,7 +703,7 @@ function NewBot(props: { groups: { id: string; title: string; detail: string }[]
 				<Field label={t("settings.bots.seenAs")} value={description()} onChange={description.set} placeholder={t("settings.bots.seenAsPlaceholder")} testID="new-bot-description" />
 			</View>
 			<Each of={props.groups}>
-				{(g) => <Row title={g().title} detail={g().detail} action={<Switch hideLabel label={g().title} checked={access()[g().id] === true} onChange={(on) => access.update((a) => ({ ...a, [g().id]: on }))} />} />}
+				{(g) => <Row title={say(g().title)} detail={say(g().detail)} action={<Switch hideLabel label={say(g().title)} checked={access()[g().id] === true} onChange={(on) => access.update((a) => ({ ...a, [g().id]: on }))} />} />}
 			</Each>
 			<Row title={t("settings.bots.handoffs")} detail={t("settings.bots.handoffsNew")} action={<Switch hideLabel label={t("settings.bots.handoffs")} checked={handoffs()} onChange={handoffs.set} testID="new-bot-handoffs" />} />
 			<View class={`flex-row gap-2 ${pointer ? "p-3" : "p-4"}`}>
@@ -713,7 +714,7 @@ function NewBot(props: { groups: { id: string; title: string; detail: string }[]
 	);
 }
 
-function BotAccess(props: { bot: Bot; groups: { id: string; title: string; detail: string }[]; onRemoved: (text: string) => void }) {
+function BotAccess(props: { bot: Bot; groups: { id: string; title: Said; detail: Said }[]; onRemoved: (text: string) => void }) {
 	const description = signal(props.bot.description);
 	const removing = signal(false);
 	const save = (body: Record<string, unknown>) => void request("bot-save", { op: "edit", botId: props.bot.id, ...body }).catch((e) => toastError(t("settings.bots.changeFailed"), e instanceof Error ? e.message : String(e)));
@@ -747,7 +748,7 @@ function BotAccess(props: { bot: Bot; groups: { id: string; title: string; detai
 					<Field label={t("settings.bots.seenAs")} value={description()} onChange={description.set} onBlur={() => description() !== props.bot.description && save({ description: description() })} placeholder={t("settings.bots.descriptionPlaceholder")} testID="bot-description" />
 				</View>
 				<Each of={props.groups}>
-					{(g) => <Row title={g().title} detail={g().detail} action={<Switch hideLabel label={g().title} checked={props.bot.access[g().id] === true} onChange={(on) => save({ access: { [g().id]: on } })} testID={`access-${g().id}`} />} />}
+					{(g) => <Row title={say(g().title)} detail={say(g().detail)} action={<Switch hideLabel label={say(g().title)} checked={props.bot.access[g().id] === true} onChange={(on) => save({ access: { [g().id]: on } })} testID={`access-${g().id}`} />} />}
 				</Each>
 				<Row title={t("settings.bots.handoffs")} detail={t("settings.bots.handoffsBoth")} action={<Switch hideLabel label={t("settings.bots.handoffs")} checked={props.bot.handoffs} onChange={(on) => save({ handoffs: on })} testID="bot-handoffs" />} />
 			</Group>

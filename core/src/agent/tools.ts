@@ -33,6 +33,7 @@ import { SHELL_TOOL_LIST, SHELL_TOOLS } from "./shell.ts";
 import { SSH_TOOL_LIST, SSH_TOOLS, sshHub } from "./ssh.ts";
 import { hash, OutboxDoc, type OutboxEntry, queueData, parseFacts, serializeFacts, shortId } from "./vault.ts";
 import { WorkerTask } from "./workers.ts";
+import { english, said, saidOf, type Said, type SaidKey, type SaidValue } from "./said.ts";
 
 export type ToolClass = "read" | "draft" | "write" | "admin";
 
@@ -73,19 +74,19 @@ export const TOOL_CLASS: Record<string, ToolClass> = {
 
 /** The switchable tool groups a bot can be given (bots.md "Many bots, one Harness"). Built-ins (memory, vault, cards,
  * routines, delegation, artifacts, weather) are always on; these narrow the connectors per bot. */
-export const ACCESS_GROUPS: { id: string; title: string; detail: string; tools: string[] }[] = [
-	{ id: "web", title: "Web Search and Pages", detail: "Search the web and read pages", tools: ["web_search", "web_fetch"] },
+export const ACCESS_GROUPS: { id: string; title: Said; detail: Said; tools: string[] }[] = [
+	{ id: "web", title: said("group.web.title"), detail: said("group.web.detail"), tools: ["web_search", "web_fetch"] },
 ];
 
 const GROUP_OF = new Map(ACCESS_GROUPS.flatMap((g) => g.tools.map((t) => [t, g.id] as const)));
 
 /** The access groups now: the fixed ones, then one per SSH host and per MCP server. */
-export function accessGroups(): { id: string; title: string; detail: string; tools: string[] }[] {
+export function accessGroups(): { id: string; title: Said; detail: Said; tools: string[] }[] {
 	const tools = mcpHub.tools();
 	return [
 		...ACCESS_GROUPS,
-		...(sshHub.enabled ? sshHub.state.hosts.map((h) => ({ id: `ssh:${h.id}`, title: h.alias, detail: "SSH host", tools: [] as string[] })) : []),
-		...mcpHub.servers().map((s) => ({ id: `mcp:${s.id}`, title: s.name, detail: s.builtin ? "Built-in MCP server" : "MCP server", tools: tools.filter((t) => t.serverId === s.id).map((t) => t.name) })),
+		...(sshHub.enabled ? sshHub.state.hosts.map((h) => ({ id: `ssh:${h.id}`, title: h.alias, detail: said("group.ssh"), tools: [] as string[] })) : []),
+		...mcpHub.servers().map((s) => ({ id: `mcp:${s.id}`, title: s.name, detail: s.builtin ? said("group.mcpBuiltIn") : said("group.mcp"), tools: tools.filter((t) => t.serverId === s.id).map((t) => t.name) })),
 	];
 }
 
@@ -515,7 +516,7 @@ const vaultDefine = defineTool({
 			try {
 				const made = planDefine(args as DefineArgs);
 				if (made.stamp !== (await api.memo<string>(PLAN_STAMP, context))) return text(CHANGED, true);
-				plan = { title: made.title, declaration: declarationText(made.declaration), before: made.before, ...(made.import ? { import: made.import } : {}) };
+				plan = { title: english(made.title), declaration: declarationText(made.declaration), before: made.before, ...(made.import ? { import: made.import } : {}) };
 			} catch (error) {
 				return refused(error);
 			}
@@ -616,8 +617,8 @@ const remember = defineTool({
 
 // ---- artifacts --------------------------------------------------------------
 
-function changedBy(role: RoleState): string {
-	return role.origin === "user" ? "the assistant" : `a ${role.origin} run`;
+function changedBy(role: RoleState): Said {
+	return role.origin === "user" ? said("by.assistant") : said(`by.${role.origin}`);
 }
 
 const artifactsGet = defineTool({
@@ -675,7 +676,7 @@ const artifactCreate = defineTool({
 				createdAt: now,
 				updatedAt: now,
 				createdBy: role.origin,
-				history: [{ rev: 1, at: now, by: changedBy(role), what: "Created", data: definition.data }],
+				history: [{ rev: 1, at: now, by: changedBy(role), what: said("history.created"), data: definition.data }],
 			};
 			state.artifacts[id] = record as never;
 			return id;
@@ -713,7 +714,7 @@ const artifactUpdate = defineTool({
 			Object.assign(artifact, next);
 			artifact.rev += 1;
 			artifact.updatedAt = Date.now();
-			artifact.history.push({ rev: artifact.rev, at: artifact.updatedAt, by: changedBy(role), what: "Changed the definition", data: JSON.parse(JSON.stringify(next.data)) });
+			artifact.history.push({ rev: artifact.rev, at: artifact.updatedAt, by: changedBy(role), what: said("history.definition"), data: JSON.parse(JSON.stringify(next.data)) });
 			if (artifact.history.length > 100) artifact.history.splice(0, artifact.history.length - 100);
 			return undefined;
 		}, context);
@@ -723,16 +724,16 @@ const artifactUpdate = defineTool({
 });
 
 /** Runs an artifact action in a commit; shared by the tool and the user's taps. */
-export async function runAction(tx: import("@earendil-works/pi-durable").Tx, id: string, action: string, args: unknown, by: string): Promise<{ ok: true; summary: string } | { ok: false; error: string }> {
+export async function runAction(tx: import("@earendil-works/pi-durable").Tx, id: string, action: string, args: unknown, by: Said): Promise<{ ok: true; summary: string } | { ok: false; error: Said }> {
 	const state = await tx.doc(ArtifactsDoc);
 	const artifact = state.artifacts[id];
-	if (artifact === undefined) return { ok: false, error: `No artifact ${id}` };
-	if (artifact.status !== "active") return { ok: false, error: "This artifact is archived" };
+	if (artifact === undefined) return { ok: false, error: said("artifact.none", { id }) };
+	if (artifact.status !== "active") return { ok: false, error: said("artifact.archived") };
 	let next: unknown;
 	try {
 		next = act(JSON.parse(JSON.stringify(artifact)) as ArtifactRecord, action, args);
 	} catch (error) {
-		return { ok: false, error: error instanceof Error ? error.message : String(error) };
+		return { ok: false, error: saidOf(error) };
 	}
 	artifact.data = next as never;
 	artifact.rev += 1;
@@ -757,7 +758,7 @@ const artifactAct = defineTool({
 		if (done !== undefined) return text(done);
 		const result = await api.commit((tx) => runAction(tx, args.id, args.action, args.args ?? {}, changedBy(role)), context);
 		env().changed();
-		if (!result.ok) return text(`Refused: ${result.error}`, true);
+		if (!result.ok) return text(`Refused: ${english(result.error)}`, true);
 		const message = `Done. ${result.summary}`;
 		await api.memo("act.done", message, context);
 		return text(message);
@@ -832,7 +833,7 @@ const routine = defineTool({
 			const state = await api.snapshot(RoutinesDoc, context);
 			const list = Object.values(state?.routines ?? {}).filter((r) => r.botId === role.botId && r.status !== "done");
 			if (list.length === 0) return text("No routines.");
-			return text(list.map((r) => `- ${r.id} · ${r.name} · ${describeTrigger(r.trigger)} · ${r.status}${r.nextAt ? ` · next ${new Date(r.nextAt).toISOString()}` : ""}`).join("\n"));
+			return text(list.map((r) => `- ${r.id} · ${r.name} · ${english(describeTrigger(r.trigger))} · ${r.status}${r.nextAt ? ` · next ${new Date(r.nextAt).toISOString()}` : ""}`).join("\n"));
 		}
 		if (args.op === "create") {
 			const trigger = parseTrigger({ at: args.at, every: args.every, time: args.time, days: args.days, event: args.event as never });
@@ -867,7 +868,7 @@ const routine = defineTool({
 			const state = await api.snapshot(RoutinesDoc, context);
 			const record = state!.routines[id]!;
 			await env().postCard(role.botId, { type: "routine-created", routineId: id, name: record.name, schedule: describeTrigger(record.trigger), draft: record.status === "draft" }, `routine-created:${id}`);
-			return text(`${record.status === "draft" ? "Drafted" : "Created"} ${id}: ${record.name}, ${describeTrigger(record.trigger)}${record.nextAt ? `, first at ${new Date(record.nextAt).toISOString()}` : ""}.`);
+			return text(`${record.status === "draft" ? "Drafted" : said("history.created")} ${id}: ${record.name}, ${english(describeTrigger(record.trigger))}${record.nextAt ? `, first at ${new Date(record.nextAt).toISOString()}` : ""}.`);
 		}
 		if (!args.id) return text("Refused: give the routine's id.", true);
 		const state = await api.snapshot(RoutinesDoc, context);
@@ -1338,93 +1339,96 @@ export const ALL_TOOLS: ToolRegistration[] = [
 	...SHELL_TOOL_LIST,
 ] as unknown as ToolRegistration[];
 
+/** What a step names, cut short, or what stands for it when the call left it out. */
+const orElse = (value: unknown, otherwise: SaidKey, max = 40): SaidValue => (value === undefined ? said(otherwise) : String(value).slice(0, max));
+
 /** A short label for a tool step in the Thread ("Checking the weather"). */
-export function stepLabel(name: string, args: Record<string, unknown>): { label: string; icon: string } {
+export function stepLabel(name: string, args: Record<string, unknown>): { label: Said; icon: string } {
 	switch (name) {
 		case "codemode":
-			return { label: "Looking things up", icon: "zap" };
+			return { label: said("step.codemode"), icon: "zap" };
 		case "weather":
-			return { label: args.place ? `Weather in ${args.place}` : "Checking the weather", icon: "cloud-sun" };
+			return { label: args.place ? said("step.weatherIn", { place: String(args.place) }) : said("step.weather"), icon: "cloud-sun" };
 		case "web_search":
-			return { label: `Searching “${String(args.query ?? "").slice(0, 48)}”`, icon: "search" };
+			return { label: said("step.search", { query: String(args.query ?? "").slice(0, 48) }), icon: "search" };
 		case "web_fetch": {
 			let host = "";
 			try {
 				host = new URL(String(args.url)).host;
 			} catch {}
-			return { label: `Reading ${host || "a page"}`, icon: "globe" };
+			return { label: said("step.readHost", { page: host || said("step.aPage") }), icon: "globe" };
 		}
 		case "vault_search":
-			return { label: "Searching notes", icon: "notebook" };
+			return { label: said("step.searchNotes"), icon: "notebook" };
 		case "vault_read":
-			return { label: "Reading a note", icon: "file-text" };
+			return { label: said("step.readNote"), icon: "file-text" };
 		case "vault_write":
-			return { label: `Saving “${String(args.title ?? "note").slice(0, 40)}”`, icon: "file-pen" };
+			return { label: said("step.saveNote", { title: orElse(args.title, "step.note") }), icon: "file-pen" };
 		case "vault_query":
-			return { label: `Querying ${String(args.dataset ?? "a dataset").slice(0, 40)}`, icon: "database" };
+			return { label: said("step.query", { dataset: orElse(args.dataset, "step.aDataset") }), icon: "database" };
 		case "vault_append":
-			return { label: `Adding to ${String(args.dataset ?? "a dataset").slice(0, 40)}`, icon: "database" };
+			return { label: said("step.append", { dataset: orElse(args.dataset, "step.aDataset") }), icon: "database" };
 		case "vault_define":
-			return { label: args.import ? "Importing a file" : "Setting up a dataset", icon: "database" };
+			return { label: args.import ? said("step.import") : said("step.define"), icon: "database" };
 		case "vault_remove_rows":
-			return { label: "Deleting rows", icon: "database" };
+			return { label: said("step.deleteRows"), icon: "database" };
 		case "remember":
-			return { label: args.kind === "direction" ? "Saving a direction" : "Remembering", icon: "brain" };
+			return { label: args.kind === "direction" ? said("step.saveDirection") : said("step.remember"), icon: "brain" };
 		case "recall":
 		case "recall_zoom":
-			return { label: "Looking back in the conversation", icon: "history" };
+			return { label: said("step.recall"), icon: "history" };
 		case "artifacts_get":
-			return { label: "Opening an artifact", icon: "layout-grid" };
+			return { label: said("step.openArtifact"), icon: "layout-grid" };
 		case "artifact_create":
-			return { label: `Creating “${String(args.title ?? "").slice(0, 40)}”`, icon: "layout-grid" };
+			return { label: said("step.createArtifact", { title: String(args.title ?? "").slice(0, 40) }), icon: "layout-grid" };
 		case "artifact_update":
 		case "artifact_act":
-			return { label: "Updating an artifact", icon: "layout-grid" };
+			return { label: said("step.updateArtifact"), icon: "layout-grid" };
 		case "artifact_pin":
-			return { label: args.pinned ? "Pinning to the Board" : "Unpinning", icon: "pin" };
+			return { label: args.pinned ? said("step.pin") : said("step.unpin"), icon: "pin" };
 		case "artifact_archive":
-			return { label: "Archiving", icon: "archive" };
+			return { label: said("step.archive"), icon: "archive" };
 		case "routine":
-			return { label: args.op === "list" ? "Checking routines" : args.op === "create" ? (args.notify ? "Setting a reminder" : "Creating a routine") : "Updating a routine", icon: "alarm-clock" };
+			return { label: args.op === "list" ? said("step.checkRoutines") : args.op === "create" ? (args.notify ? said("step.setReminder") : said("step.createRoutine")) : said("step.updateRoutine"), icon: "alarm-clock" };
 		case "ask":
-			return { label: "Asking you", icon: "circle-help" };
+			return { label: said("step.ask"), icon: "circle-help" };
 		case "delegate":
-			return { label: `Starting “${String(args.title ?? "a task").slice(0, 40)}”`, icon: "send" };
+			return { label: said("step.delegate", { title: orElse(args.title, "step.aTask") }), icon: "send" };
 		case "await":
-			return { label: "Waiting for results", icon: "hourglass" };
+			return { label: said("step.await"), icon: "hourglass" };
 		case "steer_task":
-			return { label: "Updating a task", icon: "send" };
+			return { label: said("step.steer"), icon: "send" };
 		case "stop_task":
-			return { label: "Stopping a task", icon: "circle-stop" };
+			return { label: said("step.stopTask"), icon: "circle-stop" };
 		case "report":
-			return { label: "Reporting", icon: "check" };
+			return { label: said("step.report"), icon: "check" };
 		case "skill_read":
-			return { label: "Reading a skill", icon: "book-open" };
+			return { label: said("step.readSkill"), icon: "book-open" };
 		case "skill_propose":
-			return { label: "Saving a skill", icon: "book-open" };
+			return { label: said("step.saveSkill"), icon: "book-open" };
 		case "ssh_exec":
 		case "ssh_bash":
-			return { label: `On ${String(args.host ?? "a host")}: ${String(args.command ?? "").split("\n")[0]!.slice(0, 40)}`, icon: "terminal" };
+			return { label: said("step.onHost", { host: orElse(args.host, "step.aHost", 200), command: String(args.command ?? "").split("\n")[0]!.slice(0, 40) }), icon: "terminal" };
 		case "ssh_job":
-			return { label: `Checking a job on ${String(args.host ?? "a host")}`, icon: "terminal" };
+			return { label: said("step.checkJob", { host: orElse(args.host, "step.aHost", 200) }), icon: "terminal" };
 		case "ssh_read":
-			return { label: `Reading ${String(args.path ?? "a file")}`, icon: "file-text" };
+			return { label: said("step.readFile", { path: orElse(args.path, "step.aFile", 200) }), icon: "file-text" };
 		case "ssh_edit":
-			return { label: `Editing ${String(args.path ?? "a file")}`, icon: "file-pen" };
+			return { label: said("step.editFile", { path: orElse(args.path, "step.aFile", 200) }), icon: "file-pen" };
 		case "ssh_worktree":
-			return { label: `Making a worktree of ${String(args.repository ?? "a repository")}`, icon: "git-branch" };
+			return { label: said("step.worktree", { repository: orElse(args.repository, "step.aRepository", 200) }), icon: "git-branch" };
 		case "shell_bash":
-			return { label: `On this Mac: ${String(args.command ?? "").split("\n")[0]!.slice(0, 40)}`, icon: "terminal" };
+			return { label: said("step.onThisMac", { command: String(args.command ?? "").split("\n")[0]!.slice(0, 40) }), icon: "terminal" };
 		case "shell_read":
-			return { label: `Reading ${String(args.path ?? "a file")}`, icon: "file-text" };
+			return { label: said("step.readFile", { path: orElse(args.path, "step.aFile", 200) }), icon: "file-text" };
 		case "shell_edit":
-			return { label: `Editing ${String(args.path ?? "a file")}`, icon: "file-pen" };
+			return { label: said("step.editFile", { path: orElse(args.path, "step.aFile", 200) }), icon: "file-pen" };
 		case "shell_worktree":
-			return { label: `Making a worktree of ${String(args.repository ?? "a repository")}`, icon: "git-branch" };
+			return { label: said("step.worktree", { repository: orElse(args.repository, "step.aRepository", 200) }), icon: "git-branch" };
 		case "tool_search":
-			return { label: `Finding tools for “${String(args.query ?? "").slice(0, 40)}”`, icon: "search" };
+			return { label: said("step.findTools", { query: String(args.query ?? "").slice(0, 40) }), icon: "search" };
 		case "message_bot":
-			return { label: `Asking ${String(args.bot ?? "another bot").replace(/^@/, "").slice(0, 32)}`, icon: "bot" };
+			return { label: said("step.askBot", { bot: args.bot === undefined ? said("bot.another") : String(args.bot).replace(/^@/, "").slice(0, 32) }), icon: "bot" };
 		default: {
 			const owner = mcpHub.owners.get(name);
 			if (owner !== undefined) {

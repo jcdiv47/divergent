@@ -22,6 +22,7 @@ import {
 	queryDataset,
 	transient,
 } from "../src/agent/datasets.ts";
+import { english } from "../src/agent/said.ts";
 
 beforeEach(() => {
 	clean();
@@ -88,8 +89,8 @@ test("adding, updating and deleting rows, each safe to apply twice", () => {
 	expect(rows()[0]!.note).toBeNull();
 
 	const plan = planRemove({ dataset: "spending", table: "expenses", ids: ["n1", "gone", "n1"] });
-	expect(plan.title).toBe("Delete 1 row from “Spending” (expenses)");
-	expect(plan.detail).toBe("2026-12-21 · 12.5 · CNY · –");
+	expect(english(plan.title)).toBe("Delete 1 row from “Spending” (expenses)");
+	expect(english(plan.detail)).toBe("2026-12-21 · 12.5 · CNY · –");
 	expect(plan.ids).toEqual(["n1"]);
 	// The approval covers the row as shown.
 	applyWrite(put([{ id: "n1", date: "2026-12-21", amount: 99, currency: "CNY" }]));
@@ -114,8 +115,8 @@ test("a change only ever adds tables and optional columns", () => {
 	expect(() => planDefine(change({ expenses: { source: "text?" } }))).toThrow("has source already");
 	expect(() => planDefine(change({ 'x"; DROP TABLE expenses; --': { a: "text" } }))).toThrow("can't be a table name");
 	const plan = planDefine(change({ expenses: { shop: "text?" }, budgets: { month: "text", limit_cny: "real" } }));
-	expect(plan.title).toBe("Change the dataset “Spending”");
-	expect(plan.detail).toBe("New column expenses.shop (text, optional)\nNew table budgets: month (text), limit_cny (real)");
+	expect(english(plan.title)).toBe("Change the dataset “Spending”");
+	expect(english(plan.detail)).toBe("New column expenses.shop (text, optional)\nNew table budgets: month (text), limit_cny (real)");
 	const entry = define(change({ expenses: { shop: "text?" }, budgets: { month: "text", limit_cny: "real" } }));
 	applyWrite(entry);
 	expect(Object.keys(dataset("spending").tables)).toEqual(["expenses", "budgets"]);
@@ -136,12 +137,12 @@ test("importing a file: shown first, every row or none, once", () => {
 	expect(previewImport("Import/bank.csv")).toBe("2 rows. Columns: Date | Amount (CNY) | Memo\nFirst rows:\n2026/12/1 | 80 | lunch\n2026-12-02 | 12.50 | ");
 	const args: DefineArgs = { dataset: "spending", title: "Spending", tables: { expenses: { date: "date", amount: "real", note: "text?" } }, import: { file: "bank.csv", table: "expenses", columns: { date: "Date", amount: "Amount (CNY)" } } };
 	const plan = planDefine(args);
-	expect(plan.detail).toBe("expenses: date (date), amount (real), note (text, optional)\nImport 2 rows from bank.csv into expenses\ndate ← Date, amount ← Amount (CNY)\nLeft out: Memo\n2026-12-01 · 80\n2026-12-02 · 12.5");
+	expect(english(plan.detail)).toBe("expenses: date (date), amount (real), note (text, optional)\nImport 2 rows from bank.csv into expenses\ndate ← Date, amount ← Amount (CNY)\nLeft out: Memo\n2026-12-01 · 80\n2026-12-02 · 12.5");
 	const entry = define(args);
 	applyWrite(entry);
 	expect(rows().map((r) => [r.date, r.amount, r.source])).toEqual([["2026-12-01", 80, "import:bank.csv"], ["2026-12-02", 12.5, "import:bank.csv"]]);
 	// The same file again only replaces its own rows, and the card says so.
-	expect(planDefine({ dataset: "spending", import: args.import! }).detail).toContain("2 of them replace rows already there");
+	expect(english(planDefine({ dataset: "spending", import: args.import! }).detail)).toContain("2 of them replace rows already there");
 	expect(file("vault", "Import/bank.csv")).toContain("lunch");
 
 	// Changed after it was confirmed: not imported.
@@ -182,7 +183,7 @@ test("a confirmed change is only made to what was confirmed", () => {
 	const args: DefineArgs = { dataset: "spending", import: { file: "bank.csv", table: "expenses", columns: { id: "Key", date: "Date", amount: "Amount" } } };
 	const plan = planDefine(args);
 	const entry: DatasetWrite = { ...base, kind: "define", dataset: "spending", declaration: declarationText(plan.declaration), before: plan.before, import: plan.import! };
-	expect(plan.detail).not.toContain("replace");
+	expect(english(plan.detail)).not.toContain("replace");
 	// A row with the import's id arrives while the card waits.
 	applyWrite({ ...base, at: base.at + 5, kind: "put", dataset: "spending", table: "expenses", rows: [{ id: "k1", date: "2026-12-05", amount: 7 }], source: "assistant" });
 	expect(planDefine(args).stamp).not.toBe(plan.stamp);
@@ -208,7 +209,7 @@ test("importing into a table whose file isn't declared yet says which rows it re
 	applyWrite({ ...base, at: base.at - 5, kind: "put", dataset: "spending", table: "expenses", rows: [{ id: "k1", date: "2026-12-05", amount: 7 }], source: "assistant" });
 	rmSync(`${roots.data}/spending.md`);
 	const args: DefineArgs = { dataset: "spending", title: "Spending", tables: { expenses: { date: "date", amount: "real" } }, import: { file: "bank.csv", table: "expenses", columns: { id: "Key", date: "Date", amount: "Amount" } } };
-	expect(planDefine(args).detail).toContain("1 of them replace rows already there");
+	expect(english(planDefine(args).detail)).toContain("1 of them replace rows already there");
 	define(args);
 	expect(rows()).toMatchObject([{ id: "k1", amount: 80 }]);
 });

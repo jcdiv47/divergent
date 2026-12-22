@@ -10,6 +10,7 @@ import { ComposerField, type ComposerFieldRef } from "../components/ComposerFiel
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
 import { plainStart } from "../format";
 import { composerSeed, messageStep, openPlace } from "../nav";
+import { say } from "../said";
 import { Arrive, Button, glass, glassFill, Icon, IconButton, liquidGlass, pointer, TickRail, tickRailWidth, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
@@ -261,7 +262,7 @@ export function ThreadView(props: { topInset?: number }) {
 		const answer = threadItems().slice(from + 1, all[index + 1]?.row).find((item) => item.kind === "answer");
 		if (answer?.kind === "answer") return plainStart(answer.text || answer.preamble || "");
 		const live = index === all.length - 1 ? liveState().live : null;
-		return live ? plainStart(live.text ?? live.preamble ?? live.label) : "";
+		return live ? plainStart(live.text ?? live.preamble ?? say(live.label)) : "";
 	};
 	const moving = signal(false);
 	let settle: ReturnType<typeof setTimeout> | undefined;

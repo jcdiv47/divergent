@@ -6,6 +6,7 @@ import { effect, type InputRef, keyboardFrame, resource, safeArea, Scroll, type 
 import { Input } from "nsh/base";
 import { t } from "nsh/i18n";
 import { DEFAULT_BOT, deviceState, requestFor, requestId, type RoomMessage } from "../agent";
+import { say } from "../said";
 import { Page } from "../components/Page";
 import { Arrive, Badge, Button, glass, glassFill, Icon, IconButton, pointer, Spinner, toastError } from "../ui";
 
@@ -51,17 +52,17 @@ export function RoomPage(props: { id: string }) {
 		const d = discussion();
 		if (!d) return t("room.status.start");
 		if (d.status === "running") return d.currentName ? t("room.status.answering", { round: d.round, bot: d.currentName }) : t("room.status.round", { round: d.round });
-		return d.endedReason === "Stopped" ? t("room.status.stopped") : d.endedReason ? t("room.status.endedReason", { reason: d.endedReason.toLowerCase() }) : t("room.status.ended");
+		return typeof d.endedReason === "object" && d.endedReason ? say(d.endedReason) : d.endedReason === "Stopped" ? t("room.status.stopped") : d.endedReason ? t("room.status.endedReason", { reason: d.endedReason.toLowerCase() }) : t("room.status.ended");
 	};
 	return (
 		<Page title={room()?.name ?? t("room.title")} scroll={false} testID="room">
 			<View class="flex-1">
 				<View class={`border-b border-hairline ${pointer ? "px-6 py-3" : "px-4 py-3"}`}>
 					<View class="w-full max-w-[768px] self-center gap-2">
-					<View class="flex-row flex-wrap items-center gap-1.5" accessibilityLabel={t("room.members", { names: (room()?.members ?? []).map((m) => m.name).join(", ") })}>
+					<View class="flex-row flex-wrap items-center gap-1.5" accessibilityLabel={t("room.members", { names: (room()?.members ?? []).map((m) => say(m.name)).join(t("list.separator")) })}>
 						<Icon name="users" size={14} tone="muted" />
 						<Each of={room()?.members ?? []} key={(m) => m.id}>
-							{(m) => <Badge label={m().name} />}
+							{(m) => <Badge label={say(m().name)} />}
 						</Each>
 					</View>
 					<View class="flex-row items-center gap-2">
@@ -110,12 +111,12 @@ function RoomLine(props: { message: RoomMessage; onReply: () => void }) {
 	const m = () => props.message;
 	const quote = () =>
 		m().replyToText ? (
-			<Text class="text-xs text-muted-foreground line-clamp-2">{`↳ ${m().replyToText}`}</Text>
+			<Text class="text-xs text-muted-foreground line-clamp-2">{`↳ ${say(m().replyToText)}`}</Text>
 		) : null;
 	if (m().author === "system") {
 		return (
 			<Arrive>
-				<Text class="self-center text-center text-xs text-muted-foreground">{m().text}</Text>
+				<Text class="self-center text-center text-xs text-muted-foreground">{say(m().text)}</Text>
 			</Arrive>
 		);
 	}
@@ -125,7 +126,7 @@ function RoomLine(props: { message: RoomMessage; onReply: () => void }) {
 				<View class="items-end gap-1 pl-12">
 					{quote()}
 					<View class="max-w-full rounded-(--radius-lg) bg-bubble px-3.5 py-2" style={continuous}>
-						<Text class={`${pointer ? "text-[14px] leading-[1.45]" : "text-base leading-[1.4]"} text-bubble-foreground`}>{m().text}</Text>
+						<Text class={`${pointer ? "text-[14px] leading-[1.45]" : "text-base leading-[1.4]"} text-bubble-foreground`}>{say(m().text)}</Text>
 					</View>
 				</View>
 			</Arrive>
@@ -136,14 +137,14 @@ function RoomLine(props: { message: RoomMessage; onReply: () => void }) {
 			<View class="gap-1 pr-6" testID={`room-line-${m().id}`}>
 				<View class="flex-row items-center gap-2">
 					<View class="size-5 items-center justify-center rounded-full bg-primary">
-						<Text class="text-[10px] font-semibold text-primary-foreground">{m().authorName.slice(0, 1)}</Text>
+						<Text class="text-[10px] font-semibold text-primary-foreground">{say(m().authorName).slice(0, 1)}</Text>
 					</View>
-					<Text class="text-[13px] font-semibold text-foreground">{m().authorName}</Text>
+					<Text class="text-[13px] font-semibold text-foreground">{say(m().authorName)}</Text>
 					<View class="flex-1" />
 					<Button label={t("room.reply")} size="sm" variant="ghost" onPress={props.onReply} testID={`reply-${m().id}`} />
 				</View>
 				{quote()}
-				<Text class={`${pointer ? "text-[14px] leading-[1.5]" : "text-base leading-[1.45]"} text-foreground`}>{m().text}</Text>
+				<Text class={`${pointer ? "text-[14px] leading-[1.5]" : "text-base leading-[1.45]"} text-foreground`}>{say(m().text)}</Text>
 			</View>
 		</Arrive>
 	);
@@ -187,7 +188,7 @@ function RoomComposer(props: { roomId: string; replyTo: RoomMessage | null; onCa
 					{(r) => (
 						<View class="flex-row items-center gap-2 rounded-(--radius) bg-muted px-3 py-1.5" style={continuous} testID="room-reply-quote">
 							<Icon name="corner-down-right" size={13} tone="muted" />
-							<Text class="flex-1 text-xs text-muted-foreground line-clamp-1">{t("room.replyingTo", { name: r().authorName || t("room.aMessage"), text: r().text })}</Text>
+							<Text class="flex-1 text-xs text-muted-foreground line-clamp-1">{t("room.replyingTo", { name: say(r().authorName) || t("room.aMessage"), text: say(r().text) })}</Text>
 							<IconButton icon="x" label={t("room.cancelReply")} size="sm" onPress={props.onCancelReply} />
 						</View>
 					)}

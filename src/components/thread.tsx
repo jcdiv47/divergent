@@ -11,6 +11,7 @@ import { cite, messageParts, openCitation, spotlight } from "../citations";
 import { plural } from "../language";
 import { locate, plainText, selectionMarkdown } from "../markdown";
 import { openArtifact, push } from "../nav";
+import { type Said, say, sky } from "../said";
 import { Badge, Button, Disclosure, Icon, type IconName, IconButton, Markdown, pointer, Spinner, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
 import { ArtifactBody } from "./ArtifactView";
@@ -158,7 +159,7 @@ function StepRow(props: { step: Step }) {
 			</View>
 			<View class="flex-1 gap-0.5">
 				<Text class={`text-[13px] ${props.step.kind === "note" ? "text-muted-foreground italic" : "text-foreground"}`}>
-					{props.step.label}
+					{say(props.step.label)}
 					{props.step.count && props.step.count > 1 ? ` ×${props.step.count}` : ""}
 					{props.step.status === "declined" ? ` · ${t("steps.stepDeclined")}` : props.step.status === "error" ? ` · ${t("steps.stepFailed")}` : ""}
 				</Text>
@@ -257,7 +258,7 @@ function weatherIcon(code: number): IconName {
 
 /** The weather now in words: the sky, what it feels like, the wind. */
 function weatherNow(now: NonNullable<Extract<Card, { type: "weather" }>["current"]>): string {
-	return [now.label, now.feels !== undefined ? t("weather.feelsLike", { temp: now.feels }) : null, now.wind !== undefined ? t("weather.wind", { speed: now.wind }) : null].filter(Boolean).join(" · ");
+	return [sky(now.code, now.label), now.feels !== undefined ? t("weather.feelsLike", { temp: now.feels }) : null, now.wind !== undefined ? t("weather.wind", { speed: now.wind }) : null].filter(Boolean).join(" · ");
 }
 
 function WeatherCard(props: { card: Extract<Card, { type: "weather" }> }) {
@@ -284,7 +285,7 @@ function WeatherCard(props: { card: Extract<Card, { type: "weather" }> }) {
 						<View class="flex-row items-center gap-3 border-t border-hairline py-1.5">
 							<Text class="w-24 text-[13px] text-foreground">{shortDate(day().date)}</Text>
 							<Icon name={weatherIcon(day().code)} size={16} tone="muted" />
-							<Text class="flex-1 text-[13px] text-muted-foreground line-clamp-1">{day().label}{day().rain !== undefined && day().rain! > 0 ? ` · ${day().rain}%` : ""}</Text>
+							<Text class="flex-1 text-[13px] text-muted-foreground line-clamp-1">{sky(day().code, day().label)}{day().rain !== undefined && day().rain! > 0 ? ` · ${day().rain}%` : ""}</Text>
 							<Text class="text-[13px] tabular-nums text-foreground">{`${day().min}° – ${day().max}°`}</Text>
 						</View>
 					)}
@@ -343,10 +344,10 @@ function ApprovalCard(props: { approvalId: string }) {
 	const pending = () => appState()?.approvals.find((a) => a.id === props.approvalId);
 	const answered = () => appState()?.answeredApprovals[props.approvalId];
 	return (
-		<If when={pending()} else={<If when={answered()}>{(a) => <CardFrame><CardHeader icon={a().allowed ? "circle-check" : "octagon-x"} title={a().title} tone="muted" trailing={<Badge label={a().allowed ? t("approval.allowed") : t("approval.denied")} />} /></CardFrame>}</If>}>
+		<If when={pending()} else={<If when={answered()}>{(a) => <CardFrame><CardHeader icon={a().allowed ? "circle-check" : "octagon-x"} title={say(a().title)} tone="muted" trailing={<Badge label={a().allowed ? t("approval.allowed") : t("approval.denied")} />} /></CardFrame>}</If>}>
 			{(a) => (
 				<CardFrame tone="warning">
-					<CardHeader icon={a().admin ? "shield-check" : "hand"} title={a().title} tone="warning" trailing={<Badge label={t("approval.waiting")} />} />
+					<CardHeader icon={a().admin ? "shield-check" : "hand"} title={say(a().title)} tone="warning" trailing={<Badge label={t("approval.waiting")} />} />
 				</CardFrame>
 			)}
 		</If>
@@ -360,7 +361,7 @@ export function ApprovalBody(props: { approval: Approval }) {
 		try {
 			if (allow) {
 				// The key names the exact call; a hub checks it against the signature a paired device sends.
-				const sent = await confirmed("approval", { id: props.approval.id, key: props.approval.key, allow: true, always }, props.approval.admin ? t("approval.reasonConfirm", { title: props.approval.title }) : t("approval.reasonAllow", { title: props.approval.title }));
+				const sent = await confirmed("approval", { id: props.approval.id, key: props.approval.key, allow: true, always }, props.approval.admin ? t("approval.reasonConfirm", { title: say(props.approval.title) }) : t("approval.reasonAllow", { title: say(props.approval.title) }));
 				if (!sent) busy.set(null);
 			} else await request("approval", { id: props.approval.id, allow: false });
 		} catch (error) {
@@ -372,9 +373,9 @@ export function ApprovalBody(props: { approval: Approval }) {
 		<Arrive distance={16}>
 			<CardFrame tone="warning" testID="approval-card">
 				<CardHeader icon={props.approval.admin ? "shield-check" : "hand"} title={props.approval.admin ? t("approval.confirmTitle") : t("approval.needed")} tone="warning" />
-				<Text class="text-[15px] font-semibold text-foreground">{props.approval.title}</Text>
-				<If when={props.approval.detail}>
-					<Text class="rounded-(--radius-sm) bg-fill px-2.5 py-2 font-mono text-xs leading-relaxed text-foreground" style={continuous}>{props.approval.detail}</Text>
+				<Text class="text-[15px] font-semibold text-foreground">{say(props.approval.title)}</Text>
+				<If when={say(props.approval.detail)}>
+					<Text class="rounded-(--radius-sm) bg-fill px-2.5 py-2 font-mono text-xs leading-relaxed text-foreground" style={continuous}>{say(props.approval.detail)}</Text>
 				</If>
 				<View class="flex-row flex-wrap gap-2">
 					<Button label={t("approval.deny")} variant="secondary" size="md" loading={busy() === "deny"} disabled={busy() !== null && busy() !== "deny"} onPress={() => void answer(false)} testID="approval-deny" />
@@ -523,8 +524,8 @@ function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-create
 	const routine = () => appState()?.routines.find((r) => r.id === props.card.routineId);
 	return (
 		<CardFrame testID="routine-card">
-			<CardHeader icon="alarm-clock" title={props.card.name} trailing={<Badge label={routine()?.status === "paused" ? t("routine.paused") : props.card.draft && routine()?.status === "draft" ? t("routine.draft") : routine() ? (props.card.schedule.startsWith("When ") ? t("routine.listening") : t("routine.scheduled")) : t("routine.removed")} />} />
-			<Text class="text-[13px] text-muted-foreground">{props.card.schedule}</Text>
+			<CardHeader icon="alarm-clock" title={props.card.name} trailing={<Badge label={routine()?.status === "paused" ? t("routine.paused") : props.card.draft && routine()?.status === "draft" ? t("routine.draft") : routine() ? (routine()!.trigger.kind === "event" ? t("routine.listening") : t("routine.scheduled")) : t("routine.removed")} />} />
+			<Text class="text-[13px] text-muted-foreground">{say(props.card.schedule)}</Text>
 			<If when={routine() && routine()!.status !== "done"}>
 				<View class="flex-row gap-2">
 					<If when={routine()!.status === "draft"}>
@@ -544,8 +545,8 @@ function HandoffCard(props: { handoffId: string; direction: "asked" | "reply" })
 	const title = () => {
 		const h = handoff();
 		if (h === undefined) return props.direction === "asked" ? t("handoff.askedOther") : t("handoff.replyOther");
-		if (props.direction === "asked") return t("handoff.asked", { bot: h.toName });
-		return h.status === "unanswered" ? t("handoff.noReply", { bot: h.toName }) : t("handoff.reply", { bot: h.toName });
+		if (props.direction === "asked") return t("handoff.asked", { bot: say(h.toName) });
+		return h.status === "unanswered" ? t("handoff.noReply", { bot: say(h.toName) }) : t("handoff.reply", { bot: say(h.toName) });
 	};
 	const body = () => (props.direction === "asked" ? handoff()?.request : handoff()?.answer) ?? "";
 	return <HandoffText title={title()} text={body()} icon={props.direction === "asked" ? "arrow-up-right" : "bot"} />;
@@ -553,7 +554,7 @@ function HandoffCard(props: { handoffId: string; direction: "asked" | "reply" })
 
 /** A request another bot handed to this one, as it arrived. */
 export function HandoffRow(props: { item: Extract<Item, { kind: "handoff" }> }) {
-	return <HandoffText title={props.item.roomId ? t("handoff.inRoom", { room: props.item.fromName }) : t("handoff.request", { bot: props.item.fromName })} text={props.item.text} icon={props.item.roomId ? "users" : "bot"} />;
+	return <HandoffText title={props.item.roomId ? t("handoff.inRoom", { room: say(props.item.fromName) }) : t("handoff.request", { bot: say(props.item.fromName) })} text={props.item.text} icon={props.item.roomId ? "users" : "bot"} />;
 }
 
 function HandoffText(props: { title: string; text: string; icon: IconName }) {
@@ -624,11 +625,11 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }> }) {
 					case "kit-applied":
 						return (
 							<CardFrame testID="kit-applied-card">
-								<CardHeader icon="package" title={t("card.kit.title", { kit: c.name })} />
-								<Each of={c.set}>{(line) => <Text class="text-[13px] text-foreground">{line()}</Text>}</Each>
+								<CardHeader icon="package" title={t("card.kit.title", { kit: say(c.name) })} />
+								<Each of={c.set}>{(line) => <Text class="text-[13px] text-foreground">{say(line())}</Text>}</Each>
 								<If when={c.waiting.length > 0}>
 									<Text class="pt-1 text-xs font-medium text-muted-foreground">{t("card.kit.waiting")}</Text>
-									<Each of={c.waiting}>{(line) => <Text class="text-[13px] text-muted-foreground">{line()}</Text>}</Each>
+									<Each of={c.waiting}>{(line) => <Text class="text-[13px] text-muted-foreground">{say(line())}</Text>}</Each>
 								</If>
 							</CardFrame>
 						);
@@ -637,8 +638,8 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }> }) {
 					case "notice":
 						return (
 							<CardFrame tone={c.tone === "warning" ? "warning" : "default"}>
-								<CardHeader icon="info" title={c.title} />
-								<Text class="text-[13px] text-muted-foreground">{c.text}</Text>
+								<CardHeader icon="info" title={say(c.title)} />
+								<Text class="text-[13px] text-muted-foreground">{say(c.text)}</Text>
 							</CardFrame>
 						);
 					default:
@@ -690,7 +691,7 @@ export function LiveProgress(props: { live: Live }) {
 			<If when={!props.live.text}>
 				<View class="flex-row items-center gap-2">
 					<BreathingDot />
-					<Text role="status" class="text-[13px] font-medium text-foreground">{props.live.label}</Text>
+					<Text role="status" class="text-[13px] font-medium text-foreground">{say(props.live.label)}</Text>
 					<Text class="text-[13px] tabular-nums text-muted-foreground">{elapsed(now() - props.live.startedAt)}</Text>
 				</View>
 				<If when={props.live.waiting}>
@@ -722,13 +723,13 @@ export function LiveProgress(props: { live: Live }) {
 	);
 }
 
-export function FailureRow(props: { failure: { reason: string; detail?: string; text: string }; onRetry: () => void }) {
+export function FailureRow(props: { failure: { reason: string; detail?: string; text: Said }; onRetry: () => void }) {
 	const retrying = signal(false);
 	return (
 		<View class="gap-2 pr-4" testID="run-failure">
 			<View class="flex-row items-center gap-2">
 				<Icon name="circle-alert" size={16} tone="destructive" />
-				<Text class="text-[14px] font-medium text-foreground">{props.failure.text}</Text>
+				<Text class="text-[14px] font-medium text-foreground">{say(props.failure.text)}</Text>
 			</View>
 			<If when={props.failure.detail}>
 				<Text class="text-xs leading-snug text-muted-foreground line-clamp-4">{props.failure.detail}</Text>

@@ -3068,13 +3068,13 @@
         return result === "" ? null : toASCII(result);
       }, "domainToASCII");
       var endsInNumber = /* @__PURE__ */ __name(function(input) {
-        var parts = split(input, ".");
+        var parts2 = split(input, ".");
         var last, hexPart;
-        if (parts[parts.length - 1] === "") {
-          if (parts.length === 1) return false;
-          parts.length--;
+        if (parts2[parts2.length - 1] === "") {
+          if (parts2.length === 1) return false;
+          parts2.length--;
         }
-        last = parts[parts.length - 1];
+        last = parts2[parts2.length - 1];
         if (exec(DEC, last)) return true;
         if (exec(HEX_START, last)) {
           hexPart = stringSlice(last, 2);
@@ -3083,16 +3083,16 @@
         return false;
       }, "endsInNumber");
       var parseIPv4 = /* @__PURE__ */ __name(function(input) {
-        var parts = split(input, ".");
+        var parts2 = split(input, ".");
         var partsLength, numbers, index, part, radix, number2, ipv4;
-        if (parts.length && parts[parts.length - 1] === "") {
-          parts.length--;
+        if (parts2.length && parts2[parts2.length - 1] === "") {
+          parts2.length--;
         }
-        partsLength = parts.length;
+        partsLength = parts2.length;
         if (partsLength > 4) return null;
         numbers = [];
         for (index = 0; index < partsLength; index++) {
-          part = parts[index];
+          part = parts2[index];
           if (part === "") return null;
           radix = 10;
           if (part.length > 1 && charAt(part, 0) === "0") {
@@ -4268,24 +4268,24 @@
     return content.filter((block) => block.type === "text").map((block) => block.text).join(separator);
   }
   function getSystemMessageText(message2) {
-    const parts = [contentText(message2.content)];
+    const parts2 = [contentText(message2.content)];
     for (const text4 of Object.values(message2.sections ?? {})) {
       if (text4 !== null)
-        parts.push(text4);
+        parts2.push(text4);
     }
-    return parts.filter((part) => part.length > 0).join("\n\n");
+    return parts2.filter((part) => part.length > 0).join("\n\n");
   }
   function renderSystemMessageUpdate(message2) {
-    const parts = [];
+    const parts2 = [];
     const text4 = contentText(message2.content);
     if (text4.length > 0)
-      parts.push(text4);
+      parts2.push(text4);
     for (const [name, value2] of Object.entries(message2.sections ?? {})) {
-      parts.push(value2 === null ? `Removed system prompt section "${name}".` : `Updated system prompt section "${name}":
+      parts2.push(value2 === null ? `Removed system prompt section "${name}".` : `Updated system prompt section "${name}":
 
 ${value2}`);
     }
-    return parts.join("\n\n");
+    return parts2.join("\n\n");
   }
   function ownedSlice2(text4, start, end = text4.length) {
     return `${text4.slice(start, end)} `.slice(0, -1);
@@ -11325,32 +11325,32 @@ ${String(value2)}`);
       const responseOptions = options?.type === void 0 && blob.type ? { ...options, type: blob.type } : options;
       return makeFile(await getBytes(blob), name, responseOptions);
     }
-    const parts = await getBytes(value2);
+    const parts2 = await getBytes(value2);
     name ?? (name = getName(value2));
     if (options?.type === void 0) {
-      const typedPart = parts.find((part) => typeof part === "object" && "type" in part && !!part.type);
+      const typedPart = parts2.find((part) => typeof part === "object" && "type" in part && !!part.type);
       if (typedPart) {
         options = { ...options, type: typedPart.type };
       }
     }
-    return makeFile(parts, name, options);
+    return makeFile(parts2, name, options);
   }
   async function getBytes(value2) {
-    const parts = [];
+    const parts2 = [];
     if (typeof value2 === "string" || ArrayBuffer.isView(value2) || // includes Uint8Array, Buffer, etc.
     isArrayBuffer(value2)) {
-      parts.push(value2);
+      parts2.push(value2);
     } else if (isBlobLike(value2)) {
-      parts.push(value2 instanceof Blob ? value2 : new Blob([await value2.arrayBuffer()], { type: value2.type }));
+      parts2.push(value2 instanceof Blob ? value2 : new Blob([await value2.arrayBuffer()], { type: value2.type }));
     } else if (isAsyncIterable(value2)) {
       for await (const chunk of value2) {
-        parts.push(...await getBytes(chunk));
+        parts2.push(...await getBytes(chunk));
       }
     } else {
       const constructor = value2?.constructor?.name;
       throw new Error(`Unexpected data type: ${typeof value2}${constructor ? `; constructor: ${constructor}` : ""}${propsForError(value2)}`);
     }
-    return parts;
+    return parts2;
   }
   function propsForError(value2) {
     if (typeof value2 !== "object" || value2 === null) {
@@ -21265,9 +21265,9 @@ ${underline}`);
 
   // node_modules/openai/lib/beta/agents/files.mjs
   function validateAgentFilePath(path4) {
-    const parts = path4.split("/");
-    const root = parts[2] ?? "";
-    if (!path4.startsWith("/workspace/") || path4.includes("\\") || path4.includes("\0") || parts.slice(1).some((part) => part === "" || part === "." || part === "..") || root === ".codex" || root === ".managed-agents" || root.startsWith(".managed-agents-") || path4 === "/workspace/outputs") {
+    const parts2 = path4.split("/");
+    const root = parts2[2] ?? "";
+    if (!path4.startsWith("/workspace/") || path4.includes("\\") || path4.includes("\0") || parts2.slice(1).some((part) => part === "" || part === "." || part === "..") || root === ".codex" || root === ".managed-agents" || root.startsWith(".managed-agents-") || path4 === "/workspace/outputs") {
       throw new OpenAIError("Agent files require a non-reserved absolute file path inside /workspace");
     }
   }
@@ -37162,16 +37162,16 @@ ${names3.map((name) => `- ${name}`).join("\n")}`;
         const anchorsToolChanges = systemIndex++ >= transcriptTools.foldedSystemMessages;
         if (anchorsToolChanges)
           appendSystemToolAdditions(msg, `system:${msgIndex}`);
-        const parts = [isLeadingSystemMessage ? getSystemMessageText(msg) : renderSystemMessageUpdate(msg)];
+        const parts2 = [isLeadingSystemMessage ? getSystemMessageText(msg) : renderSystemMessageUpdate(msg)];
         if (anchorsToolChanges) {
           const added = new Set((msg.toolsAdded ?? []).map((tool) => tool.name));
           const removed = (msg.toolsRemoved ?? []).map((tool) => tool.name).filter((name) => !added.has(name));
           if (removed.length > 0)
-            parts.push(renderToolRemovalNotice(removed));
+            parts2.push(renderToolRemovalNotice(removed));
           for (const name of removed)
             unavailableTools.add(name);
         }
-        const text4 = parts.filter((part) => part.length > 0).join("\n\n");
+        const text4 = parts2.filter((part) => part.length > 0).join("\n\n");
         if (text4.length > 0) {
           messages.push({ role: instructionRole, content: sanitizeSurrogates(text4) });
         }
@@ -40988,31 +40988,31 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}`;
       name || (name = new URL(value2.url).pathname.split(/[\\/]/).pop());
       return makeFile2(await getBytes2(blob), name, options);
     }
-    const parts = await getBytes2(value2);
+    const parts2 = await getBytes2(value2);
     if (!options?.type) {
-      const type = parts.find((part) => typeof part === "object" && "type" in part && part.type);
+      const type = parts2.find((part) => typeof part === "object" && "type" in part && part.type);
       if (typeof type === "string") {
         options = { ...options, type };
       }
     }
-    return makeFile2(parts, name, options);
+    return makeFile2(parts2, name, options);
   }
   async function getBytes2(value2) {
-    let parts = [];
+    let parts2 = [];
     if (typeof value2 === "string" || ArrayBuffer.isView(value2) || // includes Uint8Array, Buffer, etc.
     value2 instanceof ArrayBuffer) {
-      parts.push(value2);
+      parts2.push(value2);
     } else if (isBlobLike2(value2)) {
-      parts.push(value2 instanceof Blob ? value2 : await value2.arrayBuffer());
+      parts2.push(value2 instanceof Blob ? value2 : await value2.arrayBuffer());
     } else if (isAsyncIterable2(value2)) {
       for await (const chunk of value2) {
-        parts.push(...await getBytes2(chunk));
+        parts2.push(...await getBytes2(chunk));
       }
     } else {
       const constructor = value2?.constructor?.name;
       throw new Error(`Unexpected data type: ${typeof value2}${constructor ? `; constructor: ${constructor}` : ""}${propsForError2(value2)}`);
     }
-    return parts;
+    return parts2;
   }
   function propsForError2(value2) {
     if (typeof value2 !== "object" || value2 === null)
@@ -55427,11 +55427,11 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
       return;
     }
     if (input === "state-image-urls") {
-      const parts = images.map((image) => ({
+      const parts2 = images.map((image) => ({
         type: "image_url",
         image_url: { url: `data:${image.mimeType};base64,${image.data}` }
       }));
-      request2.state = [...parts, request2.state];
+      request2.state = [...parts2, request2.state];
       return;
     }
     const assets = {};
@@ -58000,9 +58000,9 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
     }
     #bytes;
     type;
-    constructor(parts = [], options = {}) {
+    constructor(parts2 = [], options = {}) {
       const chunks = [];
-      for (const part of parts) {
+      for (const part of parts2) {
         if (typeof part === "string") chunks.push(native.utf8Encode(part));
         else if (part instanceof _BlobPolyfill) chunks.push(part.#bytes);
         else if (part instanceof ArrayBuffer) chunks.push(new Uint8Array(part.slice(0)));
@@ -58046,8 +58046,8 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
     }
     name;
     lastModified;
-    constructor(parts, name, options = {}) {
-      super(parts, options);
+    constructor(parts2, name, options = {}) {
+      super(parts2, options);
       this.name = String(name);
       this.lastModified = options.lastModified ?? Date.now();
     }
@@ -58479,26 +58479,26 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
       const day = d2.getUTCDate();
       const weekday = d2.getUTCDay();
       const hours = d2.getUTCHours();
-      const parts = [];
-      const lit2 = /* @__PURE__ */ __name((value2) => parts.push({ type: "literal", value: value2 }), "lit");
+      const parts2 = [];
+      const lit2 = /* @__PURE__ */ __name((value2) => parts2.push({ type: "literal", value: value2 }), "lit");
       const yearText = o2.year === "2-digit" ? pad(year % 100) : String(year);
       const monthText = o2.month === "long" ? MONTHS[month] : o2.month === "short" ? MONTHS[month].slice(0, 3) : o2.month === "narrow" ? MONTHS[month].slice(0, 1) : o2.month === "2-digit" || this.#locale === "en-CA" && o2.month === "numeric" ? pad(month + 1) : String(month + 1);
       const dayText = o2.day === "2-digit" || this.#locale === "en-CA" && o2.day === "numeric" ? pad(day) : String(day);
       const textual = o2.month === "long" || o2.month === "short" || o2.month === "narrow";
       if (o2.weekday !== void 0) {
         const name = WEEKDAYS[weekday];
-        parts.push({ type: "weekday", value: o2.weekday === "long" ? name : o2.weekday === "short" ? name.slice(0, 3) : name.slice(0, 1) });
+        parts2.push({ type: "weekday", value: o2.weekday === "long" ? name : o2.weekday === "short" ? name.slice(0, 3) : name.slice(0, 1) });
         if (o2.month !== void 0 || o2.day !== void 0 || o2.year !== void 0) lit2(", ");
       }
       if (textual) {
-        parts.push({ type: "month", value: monthText });
+        parts2.push({ type: "month", value: monthText });
         if (o2.day !== void 0) {
           lit2(" ");
-          parts.push({ type: "day", value: dayText });
+          parts2.push({ type: "day", value: dayText });
         }
         if (o2.year !== void 0) {
           lit2(o2.day !== void 0 ? ", " : " ");
-          parts.push({ type: "year", value: yearText });
+          parts2.push({ type: "year", value: yearText });
         }
       } else if (this.#locale === "en-CA") {
         const fields = [];
@@ -58507,7 +58507,7 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
         if (o2.day !== void 0) fields.push({ type: "day", value: dayText });
         fields.forEach((field, index) => {
           if (index > 0) lit2("-");
-          parts.push(field);
+          parts2.push(field);
         });
       } else {
         const fields = [];
@@ -58516,34 +58516,34 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
         if (o2.year !== void 0) fields.push({ type: "year", value: yearText });
         fields.forEach((field, index) => {
           if (index > 0) lit2("/");
-          parts.push(field);
+          parts2.push(field);
         });
       }
       if (o2.hour !== void 0 || o2.minute !== void 0 || o2.second !== void 0) {
-        if (parts.length > 0) lit2(", ");
+        if (parts2.length > 0) lit2(", ");
         const hour12 = this.#hour12();
         if (o2.hour !== void 0) {
           const h2 = hour12 ? hours % 12 || 12 : hours;
-          parts.push({ type: "hour", value: o2.hour === "2-digit" || !hour12 && o2.minute !== void 0 ? pad(h2) : String(h2) });
+          parts2.push({ type: "hour", value: o2.hour === "2-digit" || !hour12 && o2.minute !== void 0 ? pad(h2) : String(h2) });
         }
         if (o2.minute !== void 0) {
           if (o2.hour !== void 0) lit2(":");
-          parts.push({ type: "minute", value: pad(d2.getUTCMinutes()) });
+          parts2.push({ type: "minute", value: pad(d2.getUTCMinutes()) });
         }
         if (o2.second !== void 0) {
           if (o2.minute !== void 0 || o2.hour !== void 0) lit2(":");
-          parts.push({ type: "second", value: pad(d2.getUTCSeconds()) });
+          parts2.push({ type: "second", value: pad(d2.getUTCSeconds()) });
         }
         if (o2.hour !== void 0 && hour12) {
           lit2(" ");
-          parts.push({ type: "dayPeriod", value: hours < 12 ? "AM" : "PM" });
+          parts2.push({ type: "dayPeriod", value: hours < 12 ? "AM" : "PM" });
         }
       }
       if (o2.timeZoneName !== void 0) {
         lit2(" ");
-        parts.push({ type: "timeZoneName", value: o2.timeZoneName === "long" ? this.#zone : gmt(offset) });
+        parts2.push({ type: "timeZoneName", value: o2.timeZoneName === "long" ? this.#zone : gmt(offset) });
       }
-      return parts;
+      return parts2;
     }
     format(date) {
       return this.formatToParts(date).map((part) => part.value).join("");
@@ -63576,24 +63576,24 @@ ${value2.stack}` : ""}`;
   var CODE = 15;
   var REQUIRED = 16;
   var INHERITED = 32;
-  function and(parts) {
-    switch (parts.length) {
+  function and(parts2) {
+    switch (parts2.length) {
       case 0:
         return ALWAYS;
       case 1:
-        return parts[0];
+        return parts2[0];
       case 2: {
-        const [a2, b2] = parts;
+        const [a2, b2] = parts2;
         return (v2) => a2(v2) && b2(v2);
       }
       case 3: {
-        const [a2, b2, c2] = parts;
+        const [a2, b2, c2] = parts2;
         return (v2) => a2(v2) && b2(v2) && c2(v2);
       }
       default:
         return (v2) => {
-          for (let i2 = 0; i2 < parts.length; i2++)
-            if (!parts[i2](v2))
+          for (let i2 = 0; i2 < parts2.length; i2++)
+            if (!parts2[i2](v2))
               return false;
           return true;
         };
@@ -64879,12 +64879,12 @@ ${value2.stack}` : ""}`;
     };
   }
   __name(isolateAnnotations, "isolateAnnotations");
-  function annotateAll(plain, parts) {
+  function annotateAll(plain, parts2) {
     return (v2, a2) => {
       if (!plain(v2))
         return false;
-      for (let i2 = 0; i2 < parts.length; i2++)
-        if (!parts[i2](v2, a2))
+      for (let i2 = 0; i2 < parts2.length; i2++)
+        if (!parts2[i2](v2, a2))
           return false;
       return true;
     };
@@ -65085,58 +65085,58 @@ ${value2.stack}` : ""}`;
     }
     /** Every keyword of `node`, not tracking annotations. */
     plain(node, base) {
-      const parts = [];
+      const parts2 = [];
       const types = node.type === void 0 ? void 0 : Array.isArray(node.type) ? node.type : [node.type];
       const single = types?.length === 1 ? types[0] : void 0;
       let typeInGroup = false;
       if (single === "bytes") {
-        parts.push(bytesCheck(number(node.minLength) ?? 0, number(node.maxLength) ?? Number.POSITIVE_INFINITY));
+        parts2.push(bytesCheck(number(node.minLength) ?? 0, number(node.maxLength) ?? Number.POSITIVE_INFINITY));
         typeInGroup = true;
       } else {
         const string = this.stringGroup(node, single === "string");
         if (string !== void 0)
-          parts.push(string);
+          parts2.push(string);
         const numeric = single === "number" || single === "integer" || single === "bigint";
         const mode = single === "number" ? 1 : single === "integer" ? 2 : single === "bigint" ? 3 : 0;
         const number2 = this.numberGroup(node, mode);
         if (number2 !== void 0)
-          parts.push(number2);
+          parts2.push(number2);
         const object = this.objectGroup(node, base, single === "object");
         if (object !== void 0)
-          parts.push(object);
+          parts2.push(object);
         const array = this.arrayGroup(node, base, single === "array");
         if (array !== void 0)
-          parts.push(array);
+          parts2.push(array);
         typeInGroup = single === "string" && string !== void 0 || numeric && number2 !== void 0 || single === "object" && object !== void 0 || single === "array" && array !== void 0;
       }
       if (types !== void 0 && !typeInGroup)
-        parts.unshift(typeCheck(types));
-      this.inPlace(node, base, parts);
-      return and(parts);
+        parts2.unshift(typeCheck(types));
+      this.inPlace(node, base, parts2);
+      return and(parts2);
     }
     // The keywords that apply to the value itself, whatever its type.
-    inPlace(node, base, parts) {
+    inPlace(node, base, parts2) {
       if (Array.isArray(node.enum))
-        parts.push(enumCheck(node.enum));
+        parts2.push(enumCheck(node.enum));
       if (Object.hasOwn(node, "const"))
-        parts.push(constCheck(node.const));
+        parts2.push(constCheck(node.const));
       if (Array.isArray(node.allOf))
-        parts.push(and(node.allOf.map((s2) => this.check(s2, base))));
+        parts2.push(and(node.allOf.map((s2) => this.check(s2, base))));
       if (Array.isArray(node.anyOf))
-        parts.push(this.union(node.anyOf, base, false));
+        parts2.push(this.union(node.anyOf, base, false));
       if (Array.isArray(node.oneOf))
-        parts.push(this.union(node.oneOf, base, true));
+        parts2.push(this.union(node.oneOf, base, true));
       if (node.not !== void 0)
-        parts.push(notCheck(this.check(node.not, base)));
+        parts2.push(notCheck(this.check(node.not, base)));
       if (node.if !== void 0 && (node.then !== void 0 || node.else !== void 0)) {
         const then = node.then === void 0 ? ALWAYS : this.check(node.then, base);
         const otherwise = node.else === void 0 ? ALWAYS : this.check(node.else, base);
-        parts.push(ifCheck(this.check(node.if, base), then, otherwise));
+        parts2.push(ifCheck(this.check(node.if, base), then, otherwise));
       }
       if (typeof node.$ref === "string")
-        parts.push(this.ref(node.$ref, base));
+        parts2.push(this.ref(node.$ref, base));
       if (this.draft !== "7" && typeof node.$dynamicRef === "string") {
-        parts.push(this.dynamicRef(node.$dynamicRef, base));
+        parts2.push(this.dynamicRef(node.$dynamicRef, base));
       }
     }
     union(branches, base, exactlyOne) {
@@ -65241,13 +65241,13 @@ ${value2.stack}` : ""}`;
       const core = this.objectCore(node, base, onlyCore ? strict ? GUARD_STRICT : GUARD_LOOSE : GUARD_NONE);
       if (core !== void 0 && onlyCore)
         return core;
-      const parts = core === void 0 ? [] : [core];
+      const parts2 = core === void 0 ? [] : [core];
       if (node.propertyNames !== void 0)
-        parts.push(propertyNamesCheck(this.check(node.propertyNames, base)));
+        parts2.push(propertyNamesCheck(this.check(node.propertyNames, base)));
       const minProperties = number(node.minProperties);
       const maxProperties = number(node.maxProperties);
       if (minProperties !== void 0 || maxProperties !== void 0) {
-        parts.push(propertyCountCheck(minProperties ?? 0, maxProperties ?? Number.POSITIVE_INFINITY));
+        parts2.push(propertyCountCheck(minProperties ?? 0, maxProperties ?? Number.POSITIVE_INFINITY));
       }
       const dependentRequired = [];
       const dependentSchemas = [];
@@ -65265,12 +65265,12 @@ ${value2.stack}` : ""}`;
           dependentSchemas.push([k2, this.check(d2, base)]);
       }
       if (dependentRequired.length > 0)
-        parts.push(dependentRequiredCheck(dependentRequired));
+        parts2.push(dependentRequiredCheck(dependentRequired));
       if (dependentSchemas.length > 0)
-        parts.push(dependentSchemasCheck(dependentSchemas));
-      if (parts.length === 0)
+        parts2.push(dependentSchemasCheck(dependentSchemas));
+      if (parts2.length === 0)
         return strict ? IS_OBJECT : void 0;
-      return guardObject(and(parts), strict);
+      return guardObject(and(parts2), strict);
     }
     objectCore(node, base, guard) {
       const properties = isSchemaObject(node.properties) ? node.properties : {};
@@ -65317,22 +65317,22 @@ ${value2.stack}` : ""}`;
         const guard = strict ? GUARD_STRICT : GUARD_LOOSE;
         return listCheck(guard, minItems ?? 0, maxItems ?? Number.POSITIVE_INFINITY, prefixChecks, restCheck);
       }
-      const parts = [];
+      const parts2 = [];
       if (prefixChecks.length > 0 || restCheck !== void 0)
-        parts.push(itemsCheck(prefixChecks, restCheck));
+        parts2.push(itemsCheck(prefixChecks, restCheck));
       if (minItems !== void 0 || maxItems !== void 0) {
-        parts.push(lengthCheck(minItems ?? 0, maxItems ?? Number.POSITIVE_INFINITY));
+        parts2.push(lengthCheck(minItems ?? 0, maxItems ?? Number.POSITIVE_INFINITY));
       }
       if (node.contains !== void 0) {
         const min = this.draft === "7" ? 1 : number(node.minContains) ?? 1;
         const max = this.draft === "7" ? Number.POSITIVE_INFINITY : number(node.maxContains) ?? Number.POSITIVE_INFINITY;
-        parts.push(containsCheck(this.check(node.contains, base), min, max));
+        parts2.push(containsCheck(this.check(node.contains, base), min, max));
       }
       if (node.uniqueItems === true)
-        parts.push(uniqueCheck);
-      if (parts.length === 0)
+        parts2.push(uniqueCheck);
+      if (parts2.length === 0)
         return strict ? IS_ARRAY : void 0;
-      return guardArray(and(parts), strict);
+      return guardArray(and(parts2), strict);
     }
     /** The annotating check of a schema evaluated in place (only below `unevaluatedProperties`/`unevaluatedItems`). */
     annotating(node, base) {
@@ -65362,48 +65362,48 @@ ${value2.stack}` : ""}`;
           rest[k2] = node[k2];
       }
       const plain = this.plain(rest, base);
-      const parts = [];
+      const parts2 = [];
       if (annotates)
-        this.annotatingParts(node, base, parts);
-      const all = parts.length === 0 ? ignoreAnnotations(plain) : annotateAll(plain, parts);
+        this.annotatingParts(node, base, parts2);
+      const all = parts2.length === 0 ? ignoreAnnotations(plain) : annotateAll(plain, parts2);
       const own2 = node.unevaluatedProperties !== void 0 || node.unevaluatedItems !== void 0 ? isolateAnnotations(all) : all;
       return this.dynamic && this.r.isResource(node, base) ? scopedAnnotating(this.scope, base, own2) : own2;
     }
-    annotatingParts(node, base, parts) {
+    annotatingParts(node, base, parts2) {
       if (node.properties !== void 0 || node.patternProperties !== void 0 || node.additionalProperties !== void 0) {
         const props = entries(node.properties).map(([k2, s2]) => [k2, this.check(s2, base)]);
         const pats = entries(node.patternProperties).map(([p2, s2]) => [sharedRegex(p2), this.check(s2, base)]);
         const extra = node.additionalProperties === void 0 ? void 0 : this.check(node.additionalProperties, base);
-        parts.push(annotateObject(props, pats, extra));
+        parts2.push(annotateObject(props, pats, extra));
       }
       if (node.prefixItems !== void 0 || node.items !== void 0 || node.contains !== void 0) {
         const prefix = Array.isArray(node.prefixItems) ? node.prefixItems : Array.isArray(node.items) ? node.items : [];
         const rest = Array.isArray(node.items) ? node.additionalItems : node.items;
-        parts.push(annotateArray(prefix.map((s2) => this.check(s2, base)), rest === void 0 ? void 0 : this.check(rest, base), node.contains === void 0 ? void 0 : this.check(node.contains, base), number(node.minContains) ?? 1, number(node.maxContains) ?? Number.POSITIVE_INFINITY));
+        parts2.push(annotateArray(prefix.map((s2) => this.check(s2, base)), rest === void 0 ? void 0 : this.check(rest, base), node.contains === void 0 ? void 0 : this.check(node.contains, base), number(node.minContains) ?? 1, number(node.maxContains) ?? Number.POSITIVE_INFINITY));
       }
       if (Array.isArray(node.allOf))
         for (const s2 of node.allOf)
-          parts.push(this.annotating(s2, base));
+          parts2.push(this.annotating(s2, base));
       if (Array.isArray(node.anyOf))
-        parts.push(annotateAny(node.anyOf.map((s2) => this.annotating(s2, base)), false));
+        parts2.push(annotateAny(node.anyOf.map((s2) => this.annotating(s2, base)), false));
       if (Array.isArray(node.oneOf))
-        parts.push(annotateAny(node.oneOf.map((s2) => this.annotating(s2, base)), true));
+        parts2.push(annotateAny(node.oneOf.map((s2) => this.annotating(s2, base)), true));
       if (node.if !== void 0) {
         const then = node.then === void 0 ? void 0 : this.annotating(node.then, base);
         const otherwise = node.else === void 0 ? void 0 : this.annotating(node.else, base);
-        parts.push(annotateIf(this.annotating(node.if, base), then, otherwise));
+        parts2.push(annotateIf(this.annotating(node.if, base), then, otherwise));
       }
       if (typeof node.$ref === "string")
-        parts.push(this.annotatingRef(node.$ref, base));
+        parts2.push(this.annotatingRef(node.$ref, base));
       if (typeof node.$dynamicRef === "string")
-        parts.push(this.annotatingDynamicRef(node.$dynamicRef, base));
+        parts2.push(this.annotatingDynamicRef(node.$dynamicRef, base));
       for (const [k2, s2] of entries(node.dependentSchemas))
-        parts.push(annotateDependent(k2, this.annotating(s2, base)));
+        parts2.push(annotateDependent(k2, this.annotating(s2, base)));
       if (node.unevaluatedProperties !== void 0) {
-        parts.push(unevaluatedProperties(this.check(node.unevaluatedProperties, base)));
+        parts2.push(unevaluatedProperties(this.check(node.unevaluatedProperties, base)));
       }
       if (node.unevaluatedItems !== void 0)
-        parts.push(unevaluatedItems(this.check(node.unevaluatedItems, base)));
+        parts2.push(unevaluatedItems(this.check(node.unevaluatedItems, base)));
     }
     annotatingRef(ref, base) {
       const target = this.r.resolve(ref, base);
@@ -67295,32 +67295,32 @@ ${value2.stack}` : ""}`;
       if (this.#flight || this.#queue.length === 0)
         return;
       this.#flight = true;
-      const parts = this.#queue;
+      const parts2 = this.#queue;
       this.#queue = [];
-      void this.#flush(parts);
+      void this.#flush(parts2);
     }
     /**
      * Send and publish `parts`, then what was admitted meanwhile. Never rejects: a throw the writer did not expect fails
      * the Session and settles the parts (`#abandon()`), so no outcome or gate is stranded.
      */
-    async #flush(parts) {
+    async #flush(parts2) {
       try {
-        await this.#send(parts);
+        await this.#send(parts2);
       } catch (error) {
-        this.#abandon(parts, error);
+        this.#abandon(parts2, error);
       }
       this.#flight = false;
       this.#pump();
     }
     /** Store `parts` in one call, then publish them in order; settles every one of them. */
-    async #send(parts) {
-      const stored = parts.filter((part) => part.writes !== void 0);
+    async #send(parts2) {
+      const stored = parts2.filter((part) => part.writes !== void 0);
       const seqs = [];
       let result;
       let rejected;
       const failed = this.#host.failure();
       if (failed !== void 0) {
-        for (const part of parts)
+        for (const part of parts2)
           this.#unpublish(part, new SessionFailed(failed.error));
         return;
       }
@@ -67335,11 +67335,11 @@ ${value2.stack}` : ""}`;
       }
       const failedMeanwhile = this.#host.failure();
       if (failedMeanwhile !== void 0) {
-        for (const part of parts)
+        for (const part of parts2)
           this.#unpublish(part, new SessionFailed(failedMeanwhile.error));
         return;
       }
-      await this.#publish(parts, seqs, result, rejected);
+      await this.#publish(parts2, seqs, result, rejected);
     }
     /**
      * Publish the received parts and held ones in order, a macrotask apart, and settle every part (group commit §3.4). A
@@ -67348,12 +67348,12 @@ ${value2.stack}` : ""}`;
      * `SessionFailed`. What the failure decides (the outcomes, and the gates of the parts it concerns) is settled only
      * once the Session failed, so no job waiting at such a gate, and no later outcome, goes on as if it had not.
      */
-    async #publish(parts, seqs, result, rejected) {
+    async #publish(parts2, seqs, result, rejected) {
       let stop2;
       const failing = [];
       let storedIndex = 0;
       let published = 0;
-      for (const part of parts) {
+      for (const part of parts2) {
         const index = part.writes === void 0 ? void 0 : storedIndex++;
         if (stop2 !== void 0) {
           const outcome = rejected !== void 0 && index !== void 0 && stop2.external !== true ? { kind: "own", error: rejected.error } : SESSION_FAILED;
@@ -67439,9 +67439,9 @@ ${value2.stack}` : ""}`;
      * A throw the writer itself did not expect while sending or publishing `parts` (a bug): fail the Session at the first
      * of them and settle every one not settled yet, so no outcome, gate, or close waits on it forever.
      */
-    #abandon(parts, error) {
-      this.#host.fail(error, parts[0].index, []);
-      for (const part of parts) {
+    #abandon(parts2, error) {
+      this.#host.fail(error, parts2[0].index, []);
+      for (const part of parts2) {
         if (!part.done)
           this.#unpublish(part, this.#failed(error));
         this.#unregister(part);
@@ -77095,28 +77095,28 @@ ${SUMMARIZATION_PROMPT}${focus}`;
   }
   __name(summaryPrompt, "summaryPrompt");
   function serializeConversation(messages) {
-    const parts = [];
+    const parts2 = [];
     for (const message2 of messages) {
       if (message2.role === "user") {
         const text4 = contentText2(message2.content);
         if (text4.length > 0)
-          parts.push(`[User]: ${text4}`);
+          parts2.push(`[User]: ${text4}`);
       } else if (message2.role === "assistant") {
         const text4 = message2.content.flatMap((content) => content.type === "text" ? [content.text] : []);
         const calls = message2.content.flatMap((content) => content.type === "toolCall" ? [
           `${content.name}(${Object.entries(content.arguments).map(([key, value2]) => `${key}=${JSON.stringify(value2)}`).join(", ")})`
         ] : []);
         if (text4.length > 0)
-          parts.push(`[Assistant]: ${text4.join("\n")}`);
+          parts2.push(`[Assistant]: ${text4.join("\n")}`);
         if (calls.length > 0)
-          parts.push(`[Assistant tool calls]: ${calls.join("; ")}`);
+          parts2.push(`[Assistant tool calls]: ${calls.join("; ")}`);
       } else if (message2.role === "toolResult") {
         const text4 = contentText2(message2.content);
         if (text4.length > 0)
-          parts.push(`[Tool result]: ${truncate(text4, TOOL_RESULT_MAX_CHARS)}`);
+          parts2.push(`[Tool result]: ${truncate(text4, TOOL_RESULT_MAX_CHARS)}`);
       }
     }
-    return parts.join("\n\n");
+    return parts2.join("\n\n");
   }
   __name(serializeConversation, "serializeConversation");
   function contentText2(content) {
@@ -78433,19 +78433,19 @@ ${SUMMARIZATION_PROMPT}${focus}`;
   }, "addressParts");
   var addressColumnsKey = /* @__PURE__ */ __name((kind, scopeKind, ownerId2, family, keyValue) => JSON.stringify([kind, scopeKind, ownerId2, family, keyValue]), "addressColumnsKey");
   var addressKey = /* @__PURE__ */ __name((address) => {
-    const parts = addressParts(address);
-    return addressColumnsKey(parts.kind, parts.scopeKind, parts.ownerId, parts.family, parts.keyValue);
+    const parts2 = addressParts(address);
+    return addressColumnsKey(parts2.kind, parts2.scopeKind, parts2.ownerId, parts2.family, parts2.keyValue);
   }, "addressKey");
   var isCurrentOnly = /* @__PURE__ */ __name((record) => record.scope.kind !== "conversation" || record.history === "latest", "isCurrentOnly");
   function documentRow(record) {
-    const parts = addressParts(record);
+    const parts2 = addressParts(record);
     return [
       record.id,
-      parts.kind,
-      parts.family,
-      parts.keyValue,
-      parts.scopeKind,
-      parts.ownerId,
+      parts2.kind,
+      parts2.family,
+      parts2.keyValue,
+      parts2.scopeKind,
+      parts2.ownerId,
       record.createdAt,
       record.retiredAt ?? null,
       encodeJson(record)
@@ -78506,11 +78506,11 @@ ${SUMMARIZATION_PROMPT}${focus}`;
   }
   __name(insertBound, "insertBound");
   var MAX_ARRAY_CHARACTERS = 512 * 1024;
-  function jsonArrays(parts) {
+  function jsonArrays(parts2) {
     const arrays = [];
     let chunk = [];
     let length = 2;
-    for (const part of parts) {
+    for (const part of parts2) {
       if (chunk.length > 0 && length + 1 + part.length > MAX_ARRAY_CHARACTERS) {
         arrays.push(`[${chunk.join(",")}]`);
         chunk = [];
@@ -79242,14 +79242,14 @@ ${SUMMARIZATION_PROMPT}${focus}`;
     }
     async findDocument(address, at2, _context) {
       this.assertOpen();
-      const parts = addressParts(address);
+      const parts2 = addressParts(address);
       const sql = at2 === "current" ? `SELECT record FROM ${this.schema.tables.documents}
 					WHERE kind = ? AND scope_kind = ? AND owner_id = ? AND family = ? AND key_value = ?
 					AND retired_at IS NULL ORDER BY created_at DESC LIMIT 1` : `SELECT record FROM ${this.schema.tables.documents}
 					WHERE kind = ? AND scope_kind = ? AND owner_id = ? AND family = ? AND key_value = ?
 					AND created_at <= ? AND (retired_at IS NULL OR retired_at > ?)
 					ORDER BY created_at DESC LIMIT 1`;
-      const params = [parts.kind, parts.scopeKind, parts.ownerId, parts.family, parts.keyValue];
+      const params = [parts2.kind, parts2.scopeKind, parts2.ownerId, parts2.family, parts2.keyValue];
       if (at2 !== "current")
         params.push(at2, at2);
       const row = await this.db.get(sql, ...params);
@@ -79540,8 +79540,8 @@ ${declaration}
     if (variants)
       return union2(variants.map((variant) => toType(variant, context2)));
     if (Array.isArray(schema.allOf)) {
-      const parts = schema.allOf.map((part) => toType(part, context2)).filter((part) => part !== "unknown");
-      return parts.length === 0 ? "unknown" : parts.map((part) => part.includes(" | ") ? `(${part})` : part).join(" & ");
+      const parts2 = schema.allOf.map((part) => toType(part, context2)).filter((part) => part !== "unknown");
+      return parts2.length === 0 ? "unknown" : parts2.map((part) => part.includes(" | ") ? `(${part})` : part).join(" & ");
     }
     const type = schema.type;
     if (Array.isArray(type))
@@ -79770,39 +79770,39 @@ ${INDENT}`)}`);
   }
   __name(isExactNameQuery, "isExactNameQuery");
   function toolSearchText(tool) {
-    const parts = [tool.description ?? ""];
-    schemaText(tool.inputSchema, tool.inputSchema, parts, /* @__PURE__ */ new Set([tool.inputSchema]));
-    return parts.filter((part) => part.trim() !== "").join(" ");
+    const parts2 = [tool.description ?? ""];
+    schemaText(tool.inputSchema, tool.inputSchema, parts2, /* @__PURE__ */ new Set([tool.inputSchema]));
+    return parts2.filter((part) => part.trim() !== "").join(" ");
   }
   __name(toolSearchText, "toolSearchText");
   function isObject2(value2) {
     return typeof value2 === "object" && value2 !== null && !Array.isArray(value2);
   }
   __name(isObject2, "isObject");
-  function schemaText(schema, root, parts, seen) {
+  function schemaText(schema, root, parts2, seen) {
     if (!isObject2(schema))
       return;
     if (typeof schema.$ref === "string") {
       const target = resolveSchemaRef(schema.$ref, root);
       if (isObject2(target) && !seen.has(target)) {
         seen.add(target);
-        schemaText(target, root, parts, seen);
+        schemaText(target, root, parts2, seen);
       }
     }
     if (typeof schema.description === "string")
-      parts.push(schema.description);
+      parts2.push(schema.description);
     if (isObject2(schema.properties)) {
       for (const [name, property] of Object.entries(schema.properties)) {
-        parts.push(name);
-        schemaText(property, root, parts, seen);
+        parts2.push(name);
+        schemaText(property, root, parts2, seen);
       }
     }
-    schemaText(schema.items, root, parts, seen);
+    schemaText(schema.items, root, parts2, seen);
     for (const key of ["anyOf", "oneOf", "allOf"]) {
       const variants = schema[key];
       if (Array.isArray(variants))
         for (const variant of variants)
-          schemaText(variant, root, parts, seen);
+          schemaText(variant, root, parts2, seen);
     }
   }
   __name(schemaText, "schemaText");
@@ -80230,8 +80230,8 @@ ${text4}
       if (variants !== void 0)
         return union3(variants.map((variant) => this.type(variant, depth, context2)));
       if (Array.isArray(schema.allOf)) {
-        const parts = schema.allOf.map((part) => this.type(part, depth, context2)).filter((part) => part !== "unknown");
-        return parts.length === 0 ? "unknown" : parts.map((part) => part.includes(" | ") ? `(${part})` : part).join(" & ");
+        const parts2 = schema.allOf.map((part) => this.type(part, depth, context2)).filter((part) => part !== "unknown");
+        return parts2.length === 0 ? "unknown" : parts2.map((part) => part.includes(" | ") ? `(${part})` : part).join(" & ");
       }
       const type = schema.type;
       if (Array.isArray(type))
@@ -80687,14 +80687,14 @@ ${MODELS_DESCRIPTION}` : CODEMODE_DESCRIPTION;
   __name(namespacesOf, "namespacesOf");
   function codemodeSection2(tools, extensions, budget, offered = []) {
     const namespaces = namespacesOf(extensions);
-    const parts = [
+    const parts2 = [
       offeredToolsLine(offered.map(declarationOf)),
       codemodeSection({
         tools: tools.map((tool) => ({ ...declarationOf(tool), namespace: namespaces.get(tool.name)?.name })),
         namespaces: declaredNamespaces(extensions)
       }, budget)
     ].filter((part) => part !== void 0);
-    return parts.length === 0 ? void 0 : parts.join("\n");
+    return parts2.length === 0 ? void 0 : parts2.join("\n");
   }
   __name(codemodeSection2, "codemodeSection");
 
@@ -80751,12 +80751,12 @@ ${consoleLines.join("\n")}
   __name(formatItems, "formatItems");
   function joinAdjacentText(items) {
     const joined = [];
-    let parts = [];
+    let parts2 = [];
     let lastPart = "";
     const flush = /* @__PURE__ */ __name(() => {
-      if (parts.length > 0)
-        joined.push({ type: "text", text: parts.join("") });
-      parts = [];
+      if (parts2.length > 0)
+        joined.push({ type: "text", text: parts2.join("") });
+      parts2 = [];
       lastPart = "";
     }, "flush");
     for (const item of items) {
@@ -80766,10 +80766,10 @@ ${consoleLines.join("\n")}
         continue;
       }
       if (lastPart !== "" && !lastPart.endsWith("\n")) {
-        parts.push("\n");
+        parts2.push("\n");
         lastPart = "\n";
       }
-      parts.push(item.text);
+      parts2.push(item.text);
       if (item.text !== "")
         lastPart = item.text;
     }
@@ -81798,14 +81798,14 @@ ${loaded.map((name) => {
     const names3 = /* @__PURE__ */ new Set();
     const namespaces = /* @__PURE__ */ new Set();
     for (const global2 of globals) {
-      const parts = global2.name.split(".");
-      if (parts.length > 2 || !parts.every((part) => IDENTIFIER3.test(part)) || RESERVED_GLOBALS.has(parts[0])) {
+      const parts2 = global2.name.split(".");
+      if (parts2.length > 2 || !parts2.every((part) => IDENTIFIER3.test(part)) || RESERVED_GLOBALS.has(parts2[0])) {
         throw new Error(`Invalid global name "${global2.name}"`);
       }
       if (names3.has(global2.name))
         throw new Error(`Global "${global2.name}" is already registered`);
-      if (parts.length === 2)
-        namespaces.add(parts[0]);
+      if (parts2.length === 2)
+        namespaces.add(parts2[0]);
       names3.add(global2.name);
     }
     for (const name of namespaces) {
@@ -82993,6 +82993,409 @@ ${loaded.map((name) => {
 
   // src/agent/vault.ts
   init_native();
+
+  // ../locales/en.json
+  var said = {
+    notice: {
+      secret: {
+        text: "%{path} holds something that looks like a password or key, so %{bot} isn't using what was written there outside Divergent. Take it out of the file.",
+        title: "Remove a secret from Directions"
+      },
+      directions: {
+        text: "%{bot} keeps the previous ones until you review the change.",
+        title: "Directions changed outside Divergent"
+      },
+      dataset: "A change to %{dataset} wasn't saved"
+    },
+    ssh: {
+      hostKey: "The Mac doesn't trust %{host}'s host key. Verify its fingerprint with the server's owner, then add it to known_hosts on the Mac.",
+      unexpected: "%{host} answered, but not as expected (exit %{code}). Its login shell may print extra text.",
+      refused: "%{host} refused the login. Check the saved user and which SSH key that account accepts.",
+      failed: "ssh failed: %{error}",
+      unreachable: "The Mac can't reach %{host}: %{error}",
+      notFound: "The Mac can't find %{host}. Check the alias or address.",
+      timedOut: "%{host} didn't answer in time.",
+      signedIn: "Signed in to %{host}.",
+      taken: "%{host} is already saved.",
+      macOnly: "SSH runs only on the Mac.",
+      gone: "That host no longer exists.",
+      badAlias: "Enter a host alias or address: letters, digits, dots, dashes and colons only.",
+      badUser: "Enter a user name: letters, digits, dots, dashes and underscores only.",
+      badPort: "Enter a port from 1 to 65535.",
+      badPolicy: "Choose Read Only, Allow, Ask or Review.",
+      badId: "That host ID can't be used.",
+      limit: "You can add up to 32 hosts."
+    },
+    step: {
+      onHost: "On %{host}: %{command}",
+      askBot: "Asking %{bot}",
+      onThisMac: "On this Mac: %{command}",
+      worktree: "Making a worktree of %{repository}",
+      append: "Adding to %{dataset}",
+      query: "Querying %{dataset}",
+      findTools: "Finding tools for \u201C%{query}\u201D",
+      delegate: "Starting \u201C%{title}\u201D",
+      saveNote: "Saving \u201C%{title}\u201D",
+      search: "Searching \u201C%{query}\u201D",
+      createArtifact: "Creating \u201C%{title}\u201D",
+      checkJob: "Checking a job on %{host}",
+      readFile: "Reading %{path}",
+      editFile: "Editing %{path}",
+      readHost: "Reading %{page}",
+      weatherIn: "Weather in %{place}",
+      codemode: "Looking things up",
+      weather: "Checking the weather",
+      aPage: "a page",
+      searchNotes: "Searching notes",
+      readNote: "Reading a note",
+      import: "Importing a file",
+      define: "Setting up a dataset",
+      deleteRows: "Deleting rows",
+      saveDirection: "Saving a direction",
+      remember: "Remembering",
+      recall: "Looking back in the conversation",
+      openArtifact: "Opening an artifact",
+      updateArtifact: "Updating an artifact",
+      pin: "Pinning to the Board",
+      unpin: "Unpinning",
+      archive: "Archiving",
+      checkRoutines: "Checking routines",
+      setReminder: "Setting a reminder",
+      createRoutine: "Creating a routine",
+      updateRoutine: "Updating a routine",
+      ask: "Asking you",
+      await: "Waiting for results",
+      steer: "Updating a task",
+      stopTask: "Stopping a task",
+      report: "Reporting",
+      readSkill: "Reading a skill",
+      saveSkill: "Saving a skill",
+      thought: "Thought process",
+      note: "a note",
+      aDataset: "a dataset",
+      aTask: "a task",
+      aFile: "a file",
+      aHost: "a host",
+      aRepository: "a repository"
+    },
+    dataset: {
+      replaces: "%{count} of them replace rows already there with the same id",
+      newColumn: "New column %{table}.%{column} (%{type}, optional)",
+      leftOut: "Left out: %{columns}",
+      more: "and %{count} more",
+      newTitle: "New title: %{title}",
+      column: "%{name} (%{type})",
+      columnOptional: "%{name} (%{type}, optional)",
+      table: "%{table}: %{columns}",
+      newTable: "New table %{table}: %{columns}",
+      import: {
+        one: "Import %{count} row from %{file} into %{table}",
+        other: "Import %{count} rows from %{file} into %{table}"
+      },
+      create: "Create the dataset \u201C%{title}\u201D",
+      change: "Change the dataset \u201C%{title}\u201D",
+      delete: {
+        one: "Delete %{count} row from \u201C%{title}\u201D (%{table})",
+        other: "Delete %{count} rows from \u201C%{title}\u201D (%{table})"
+      }
+    },
+    mcp: {
+      tooMany: "The server lists more than %{count} tools or 256 KiB, so its tools were skipped.",
+      longDescription: "Keep the description under %{count} characters.",
+      reference: "Set %{name} to a key reference, such as pi-host-key:amap.",
+      longName: "Keep the name under %{count} characters.",
+      limit: "You can add up to %{count} servers.",
+      http: "The server answered HTTP %{status}.",
+      args: "Use at most %{count} arguments.",
+      taken: "%{name} already uses that name.",
+      variable: "%{name} isn't a valid variable name.",
+      signIn: "The server asked for sign-in. Check the Authorization token.",
+      refused: "The server refused the Authorization token.",
+      notFound: "Nothing answers at that address. Check the path, often /mcp.",
+      credential: "The server's tool list contains what looks like a credential, so its tools were skipped.",
+      closed: "The connection closed.",
+      amapStays: "The Amap server comes with the Amap key. Remove the key in Running and Keys instead.",
+      gone: "That server no longer exists.",
+      badPolicy: "Choose Allow, Ask or Review.",
+      needsName: "Give the server a name.",
+      macOnly: "Local programs run only on the Mac.",
+      keepOut: "Keep credentials out of addresses, arguments and descriptions: put a token in the Authorization field, or a key reference on the Mac.",
+      badId: "That server ID can't be used.",
+      fullAddress: "Enter the server's full address, starting with https://.",
+      scheme: "The address must start with https:// or http://.",
+      addressCredential: "Keep credentials out of the address: paste the token in the Authorization field.",
+      addressReference: "Key references go in the Authorization field, not the address.",
+      path: "Enter the absolute path to the program, starting with /."
+    },
+    room: {
+      notice: {
+        off: "%{bot} isn't answering other bots now, so the discussion stopped.",
+        busy: "%{bot} is busy elsewhere, so the discussion stopped. Try again later."
+      },
+      aRoom: "a room",
+      end: {
+        silent: "Discussion ended: a silent round.",
+        rounds: "Discussion ended: four rounds.",
+        done: "Discussion ended.",
+        turns: "Discussion ended: eight turns.",
+        handoffs: "Discussion ended: a member turned handoffs off.",
+        busy: "Discussion ended: a member is busy.",
+        gone: "Discussion ended: a member is gone.",
+        removed: "Discussion ended: a member was removed.",
+        stopped: "Discussion stopped."
+      },
+      aMember: "A member"
+    },
+    kit: {
+      credential: "This setup kit has what looks like a password or key in %{field}, so it can't be used.",
+      signInTo: "Sign in to %{service}",
+      notAdded: "%{bot} isn't being added",
+      unusable: "This isn't a setup kit this app can use.",
+      group: {
+        calendar: "Calendar",
+        reminders: "Reminders",
+        location: "Location",
+        health: "Apple Health",
+        photos: "Photo Search",
+        alarms: "Alarms",
+        music: "Music",
+        maps: "Maps",
+        shortcuts: "Shortcuts",
+        messages: "Messages"
+      },
+      existing: "Already set on this device",
+      provider: "Provider",
+      unknownModel: "This app doesn't know this model, so the tier keeps its default",
+      models: "Models",
+      keys: "Keys",
+      keyIncluded: "Key included",
+      keyExists: "This device already has a key for it",
+      persona: "Persona",
+      directions: "Directions",
+      botExists: "A bot with this name is already here",
+      botLimit: "This device has as many bots as it keeps",
+      noTools: "Tools: none",
+      handoffsOff: "Handoffs off",
+      bots: "Bots",
+      skills: "Skills",
+      skillExists: "A skill with this name is already here",
+      routineExists: "A routine with this name is already here",
+      resume: "Resume the routines you want in Routines",
+      routines: "Routines",
+      tools: "Tools",
+      tasksProvider: "Tasks Provider",
+      signIn: "Sign in on this device",
+      home: "Home Area",
+      serverExists: "A server with this name is already here",
+      serverLimit: "This device has as many servers as it keeps",
+      reviewServers: "Review each MCP server in Settings before turning it on",
+      servers: "MCP Servers",
+      untitled: "Setup kit",
+      toolsList: "Tools: %{tools}",
+      personaText: "Persona: %{text}",
+      directionsText: "Directions: %{text}",
+      notOnMac: "Not on the Mac",
+      notOnMobile: "Not on iPhone or iPad",
+      writesAsk: "Writes: Ask",
+      writesReview: "Writes: Review",
+      tier: {
+        fast: "Fast tier",
+        smart: "Smart tier",
+        cheap: "Cheap tier",
+        classifier: "Classifier tier"
+      },
+      set: "%{section}: %{items}"
+    },
+    error: {
+      postLimit: "A post holds up to %{count} characters",
+      roomSize: "Choose %{min} to %{max} bots",
+      botTaken: "There is already a bot named %{name}",
+      botGone: "That bot is gone",
+      noBot: "There is no such bot",
+      nothingToSend: "Nothing to send",
+      needsKey: "Add a model key in Settings \u2192 Running and Keys to start.",
+      notWaiting: "That request is no longer waiting",
+      suggestionAnswered: "That suggestion was already answered",
+      changedAgain: "The file changed again since this card was posted. Review the new change.",
+      questionClosed: "That question is no longer open",
+      noArtifact: "No such artifact",
+      noVersion: "That version is no longer kept",
+      noRoutine: "No such routine",
+      noTask: "No such task",
+      noteGone: "That note is gone",
+      noteChanged: "This note changed since you opened it. Copy your edits, then reopen it.",
+      memoryChanged: "Memory changed since you opened it; your text is kept. Reload to see the change.",
+      factEmpty: "The fact is empty",
+      skillName: "Use a short name like ferry-check: lowercase letters, digits and hyphens",
+      botName: "Give the bot a name of up to 32 characters",
+      botLetters: "Use letters or digits in the name",
+      botLimit: "This device has nine bots, the most it keeps",
+      jarvisStays: "Jarvis can't be removed",
+      roomName: "Give the room a name of up to 40 characters",
+      roomClosed: "That room is closed",
+      nothingToPost: "Nothing to post",
+      handoffsOff: "Turn on Ask and Answer Other Bots for %{bots} first"
+    },
+    approval: {
+      sshBash: "Run in ~/Divergent on %{host}",
+      skill: "Save the skill \u201C%{name}\u201D",
+      sshWorktree: "Make a worktree on %{host}",
+      shellRun: "Run as %{user} on this Mac",
+      shellWorktree: "Make a worktree as %{user}",
+      sshRead: "Read a file on %{host}",
+      sshEdit: "Edit a file on %{host}",
+      sshJob: "Check a job on %{host}",
+      shellRead: "Read a file as %{user}",
+      shellEdit: "Edit a file as %{user}",
+      sshRun: "Run on %{host}",
+      direction: "Save a standing direction",
+      noValues: "(no values)",
+      confirm: "Confirm a change",
+      needed: "Approval needed",
+      dedicated: "the dedicated account",
+      edit: "%{path}\n\nReplace:\n%{old}\n\nWith:\n%{new}",
+      atHead: "%{repository} at HEAD",
+      routine: {
+        delete: "Delete routine %{id}",
+        resume: "Resume routine %{id}",
+        edit: "Change routine %{id}",
+        update: "Update routine %{id}"
+      }
+    },
+    history: {
+      back: "Went back to version %{rev}",
+      created: "Created",
+      definition: "Changed the definition"
+    },
+    artifact: {
+      none: "No artifact %{id}",
+      archived: "This artifact is archived",
+      noActions: "This artifact has no actions"
+    },
+    group: {
+      web: {
+        title: "Web Search and Pages",
+        detail: "Search the web and read pages"
+      },
+      ssh: "SSH host",
+      mcpBuiltIn: "Built-in MCP server",
+      mcp: "MCP server"
+    },
+    by: {
+      assistant: "the assistant",
+      you: "you",
+      tapping: "you, tapping",
+      youName: "You",
+      worker: "a worker run",
+      routine: "a routine run",
+      event: "an event run",
+      bot: "a bot run"
+    },
+    bot: {
+      another: "another bot",
+      removed: "A removed bot"
+    },
+    failure: {
+      model_error: "The model couldn't answer",
+      no_model: "No model is set up for this",
+      aborted: "Stopped",
+      interrupted: "The answer was interrupted",
+      restart_limit: "The run kept failing and was stopped",
+      turn_limit: "This reached its step limit",
+      faulted: "Something went wrong in the assistant",
+      orphaned: "The run was lost",
+      nothing_to_answer: "There was nothing to continue",
+      reset: "The conversation was reset",
+      other: "The run ended without an answer"
+    },
+    live: {
+      waiting: "Waiting for model",
+      thinking: "Thinking",
+      answering: "Answering",
+      working: "Working"
+    },
+    vault: {
+      secret: "That text looks like it contains a password or key; the vault never stores those"
+    },
+    directions: {
+      answered: "That change was already answered"
+    },
+    card: {
+      reminder: "Reminder"
+    },
+    outcome: {
+      reminded: "Reminded",
+      paused: "Paused: no messages lately",
+      noKey: "No model key",
+      nothing: "Nothing to report",
+      delivered: "Delivered"
+    },
+    schedule: {
+      at: "%{when}",
+      every: "Every %{interval}",
+      event: "When a %{source} event arrives",
+      eventWith: "When a %{source} event arrives with %{filter}",
+      daily: "Daily at %{time}",
+      weekdays: "Weekdays at %{time}",
+      weekends: "Weekends at %{time}",
+      days: "%{days} at %{time}"
+    }
+  };
+
+  // src/agent/said.ts
+  init_native();
+  function said2(key, values) {
+    return values === void 0 ? { key } : { key, values };
+  }
+  __name(said2, "said");
+  function parts(...all) {
+    return { parts: all.filter((p2) => p2 !== void 0 && p2 !== false && p2 !== "") };
+  }
+  __name(parts, "parts");
+  var DAYS2 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  function clock(hhmm) {
+    const [h2, m2] = hhmm.split(":").map(Number);
+    return `${h2 % 12 || 12}:${String(m2).padStart(2, "0")} ${h2 < 12 ? "AM" : "PM"}`;
+  }
+  __name(clock, "clock");
+  function valueText2(value2) {
+    if (typeof value2 === "string" || typeof value2 === "number") return String(value2);
+    if ("time" in value2) return clock(value2.time);
+    if ("weekday" in value2) return DAYS2[value2.weekday] ?? "";
+    if ("instant" in value2) return new Intl.DateTimeFormat("en-US", { timeZone: native.localTimeZone(), weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.parse(value2.instant));
+    if ("interval" in value2) return value2.interval;
+    if ("list" in value2) return value2.list.map(valueText2).join(", ");
+    return english(value2);
+  }
+  __name(valueText2, "valueText");
+  function english(text4) {
+    if (typeof text4 === "string") return text4;
+    if ("lines" in text4) return text4.lines.map(english).join("\n");
+    if ("parts" in text4) return text4.parts.map(english).join(" \xB7 ");
+    const found = text4.key.split(".").reduce((at2, name) => at2?.[name], said);
+    if (typeof found !== "string") return text4.key;
+    return found.replace(/%\{(\w+)\}/g, (pattern, name) => text4.values?.[name] === void 0 ? pattern : valueText2(text4.values[name]));
+  }
+  __name(english, "english");
+  var Refusal = class extends Error {
+    static {
+      __name(this, "Refusal");
+    }
+    said;
+    constructor(text4) {
+      super(english(text4));
+      this.name = "Refusal";
+      this.said = text4;
+    }
+  };
+  var refuse = /* @__PURE__ */ __name((key, values) => new Refusal(said2(key, values)), "refuse");
+  function saidOf(error) {
+    if (error instanceof Refusal) return error.said;
+    return error instanceof Error ? error.message : String(error);
+  }
+  __name(saidOf, "saidOf");
+
+  // src/agent/vault.ts
   var native2 = { ...native, vaultRead: /* @__PURE__ */ __name((root, path4) => native.vaultRead(root, path4) ?? null, "vaultRead") };
   var OutboxDoc = defineDoc({
     kind: "app.outbox",
@@ -83121,7 +83524,7 @@ This folder is ${name}'s part of your Divergent vault.`));
     }
     /** Queues a write in the caller's commit; `materialize()` writes it after the commit is stored. */
     async queue(tx, botId, path4, content, baseHash) {
-      if (content !== null && looksSecret(content)) throw new Error("That text looks like it contains a password or key; the vault never stores those");
+      if (content !== null && looksSecret(content)) throw refuse("vault.secret");
       const outbox = await tx.doc(OutboxDoc);
       const base = baseHash !== void 0 ? baseHash : hash(this.read(path4, outbox.entries));
       outbox.entries.push({ id: `w${outbox.next++}`, path: path4, baseHash: base, content, botId, at: Date.now() });
@@ -83659,7 +84062,7 @@ ${sample.join("\n")}`;
       const old = own(tables, table);
       if (old === void 0) {
         tables[table] = columns;
-        lines2.push(`${before === void 0 ? "" : "New table "}${table}: ${Object.entries(columns).map(([c2, t2]) => `${c2} (${t2.type}${t2.nullable ? ", optional" : ""})`).join(", ")}`);
+        lines2.push(said2(before === void 0 ? "dataset.table" : "dataset.newTable", { table, columns: { list: Object.entries(columns).map(([c2, t2]) => said2(t2.nullable ? "dataset.columnOptional" : "dataset.column", { name: c2, type: t2.type })) } }));
         continue;
       }
       for (const [c2, column] of Object.entries(columns)) {
@@ -83667,7 +84070,7 @@ ${sample.join("\n")}`;
         if (was === void 0) {
           if (!column.nullable) throw new DatasetError(`${table}.${c2} would be empty in the rows already there; add it as ${column.type}?`);
           old[c2] = column;
-          lines2.push(`New column ${table}.${c2} (${column.type}, optional)`);
+          lines2.push(said2("dataset.newColumn", { table, column: c2, type: column.type }));
         } else if (typeText(was) !== typeText(column)) throw new DatasetError(`${table}.${c2} is ${typeText(was)}; a column's type can't be changed here`);
       }
     }
@@ -83678,7 +84081,7 @@ ${sample.join("\n")}`;
     const description = (args.description ?? before?.description ?? "").trim().slice(0, 2e3);
     if (looksSecret(`${title}
 ${description}`)) throw new DatasetError("the description looks like it contains a password or key; the vault never stores those");
-    if (before !== void 0 && title !== before.title) lines2.push(`New title: ${title}`);
+    if (before !== void 0 && title !== before.title) lines2.push(said2("dataset.newTitle", { title }));
     if (description !== (before?.description ?? "")) lines2.push(description);
     const declaration = { id: before?.id || `ds-${name}`, title, tables, description };
     if (exists(name))
@@ -83701,17 +84104,17 @@ ${description}`)) throw new DatasetError("the description looks like it contains
       if (exists(name)) {
         const updated = withDb(name, true, (db) => hasTable(db, target) ? replacedIds(db, target, rows) : []);
         spec.replaces = digest(updated);
-        if (updated.length > 0) lines2.push(`${updated.length.toLocaleString("en-US")} of them replace rows already there with the same id`);
+        if (updated.length > 0) lines2.push(said2("dataset.replaces", { count: updated.length.toLocaleString("en-US") }));
       }
-      lines2.push(`Import ${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "row" : "rows"} from ${source.file}${source.from ? ` (${source.from})` : ""} into ${spec.table}`);
+      lines2.push(said2(rows.length === 1 ? "dataset.import.one" : "dataset.import.other", { count: rows.length.toLocaleString("en-US"), file: `${source.file}${source.from ? ` (${source.from})` : ""}`, table: spec.table }));
       lines2.push(mapped.map((c2) => `${c2} \u2190 ${spec.columns[c2]}`).join(", "));
       const unused = source.headers.filter((h2) => !Object.values(spec.columns).includes(h2));
-      if (unused.length) lines2.push(`Left out: ${unused.join(", ")}`);
+      if (unused.length) lines2.push(said2("dataset.leftOut", { columns: unused.join(", ") }));
       lines2.push(...rows.slice(0, 3).map((r2) => mapped.map((c2) => short(r2[c2])).join(" \xB7 ")));
     }
     if (lines2.length === 0) throw new DatasetError("that changes nothing");
     const stamp = digest([known, declarationText(declaration), spec?.hash ?? null, spec?.replaces ?? null]);
-    return { title: `${before === void 0 ? "Create" : "Change"} the dataset \u201C${title}\u201D`, detail: lines2.join("\n"), stamp, declaration, before: known === null ? null : digest(known), ...spec !== void 0 ? { import: spec } : {} };
+    return { title: said2(before === void 0 ? "dataset.create" : "dataset.change", { title }), detail: { lines: lines2 }, stamp, declaration, before: known === null ? null : digest(known), ...spec !== void 0 ? { import: spec } : {} };
   }
   __name(planDefine, "planDefine");
   function planRemove(args) {
@@ -83726,8 +84129,8 @@ ${description}`)) throw new DatasetError("the description looks like it contains
       const rows = rowsById(db, args.table, ids);
       if (rows.length === 0) throw new DatasetError(`${args.table} has none of those rows`);
       const shown = rows.slice(0, 10).map((r2) => columns.map((c2) => short(r2[c2])).join(" \xB7 "));
-      const more = rows.length > 10 ? [`and ${rows.length - 10} more`] : [];
-      return { title: `Delete ${rows.length} ${rows.length === 1 ? "row" : "rows"} from \u201C${d2.title}\u201D (${args.table})`, detail: [...shown, ...more].join("\n"), stamp: digest(rows), ids: rows.map((r2) => String(r2.id)) };
+      const more = rows.length > 10 ? [said2("dataset.more", { count: rows.length - 10 })] : [];
+      return { title: said2(rows.length === 1 ? "dataset.delete.one" : "dataset.delete.other", { count: rows.length, title: d2.title, table: args.table }), detail: { lines: [...shown, ...more] }, stamp: digest(rows), ids: rows.map((r2) => String(r2.id)) };
     });
   }
   __name(planRemove, "planRemove");
@@ -86586,7 +86989,7 @@ ${moduleBody(logic)}
   }
   __name(derive, "derive");
   function act(artifact, action, args, ctx = logicContext()) {
-    if (artifact.logic === void 0) throw new Error("This artifact has no actions");
+    if (artifact.logic === void 0) throw refuse("artifact.noActions");
     const next3 = runLogic(artifact.logic, { kind: "action", name: action, data: artifact.data, args }, ctx);
     const error = firstError(artifact.schema, next3);
     if (error !== void 0) throw new Error(`The result doesn't fit the artifact's schema: ${error}`);
@@ -86761,26 +87164,26 @@ ${moduleBody(logic)}
   }
   __name(contentText3, "contentText");
   function serializeTranscript(messages) {
-    const parts = [];
+    const parts2 = [];
     for (const message2 of messages) {
       if (message2.role === "user") {
         const text4 = contentText3(message2.content).trim();
-        if (text4) parts.push(`[User]: ${text4}`);
+        if (text4) parts2.push(`[User]: ${text4}`);
       } else if (message2.role === "assistant") {
         const text4 = message2.content.flatMap((c2) => c2.type === "text" ? [c2.text] : []).join("\n").trim();
         const calls = message2.content.flatMap(
           (c2) => c2.type === "toolCall" ? [`${c2.name}(${Object.entries(c2.arguments ?? {}).map(([k2, v2]) => `${k2}=${JSON.stringify(v2)}`).join(", ")})`] : []
         );
-        if (text4) parts.push(`[Assistant]: ${text4}`);
-        if (calls.length) parts.push(`[Assistant tool calls]: ${calls.join("; ")}`);
+        if (text4) parts2.push(`[Assistant]: ${text4}`);
+        if (calls.length) parts2.push(`[Assistant tool calls]: ${calls.join("; ")}`);
       } else if (message2.role === "toolResult") {
         const text4 = contentText3(message2.content).trim();
         if (!text4) continue;
         const cut2 = text4.length > TOOL_RESULT_CHARS ? `${text4.slice(0, TOOL_RESULT_CHARS)} [\u2026 ${text4.length - TOOL_RESULT_CHARS} more characters]` : text4;
-        parts.push(`[Tool result${message2.isError ? ", error" : ""}]: ${cut2}`);
+        parts2.push(`[Tool result${message2.isError ? ", error" : ""}]: ${cut2}`);
       }
     }
-    return parts.join("\n\n");
+    return parts2.join("\n\n");
   }
   __name(serializeTranscript, "serializeTranscript");
   var MEMORY_SYSTEM = "You maintain the memory of a personal assistant: you read a part of its long conversation with one person and write what the assistant needs to keep. You never answer, continue or comment on the conversation. You follow the output format exactly.";
@@ -86991,12 +87394,12 @@ Facts you don't name stay as they are. Write NONE when nothing needs to change.`
     let changed = false;
     const byId = /* @__PURE__ */ __name((id) => next3.find((f2) => f2.id === id), "byId");
     for (const merge3 of stow.merges) {
-      const parts = [...new Set(merge3.ids)].map(byId).filter((f2) => f2 !== void 0);
-      if (parts.length < 2 || !usable(merge3, today2)) continue;
-      const date = parts.map((f2) => f2.date).sort().pop();
-      const gone = new Set(parts.map((f2) => f2.id));
+      const parts2 = [...new Set(merge3.ids)].map(byId).filter((f2) => f2 !== void 0);
+      if (parts2.length < 2 || !usable(merge3, today2)) continue;
+      const date = parts2.map((f2) => f2.date).sort().pop();
+      const gone = new Set(parts2.map((f2) => f2.id));
       const at2 = next3.findIndex((f2) => gone.has(f2.id));
-      const merged = { id: parts[0].id, tag: merge3.tag, until: merge3.until, date, text: merge3.text };
+      const merged = { id: parts2[0].id, tag: merge3.tag, until: merge3.until, date, text: merge3.text };
       next3 = next3.filter((f2) => !gone.has(f2.id));
       next3.splice(at2, 0, merged);
       changed = true;
@@ -87185,7 +87588,7 @@ Facts you don't name stay as they are. Write NONE when nothing needs to change.`
   async function answerReview(tx, vault, id, accept) {
     const memory = await tx.doc(MemoryDoc);
     const review = reviewsOf(memory)[id];
-    if (review === void 0 || review.status !== "open" || review.text === void 0) throw new Error("That change was already answered");
+    if (review === void 0 || review.status !== "open" || review.text === void 0) throw refuse("directions.answered");
     if (!accept) {
       close(review, "kept");
       return "done";
@@ -87295,12 +87698,6 @@ Facts you don't name stay as they are. Write NONE when nothing needs to change.`
     return void 0;
   }
   __name(nextDue, "nextDue");
-  var DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  function clock(hhmm) {
-    const [h2, m2] = hhmm.split(":").map(Number);
-    return `${h2 % 12 || 12}:${String(m2).padStart(2, "0")} ${h2 < 12 ? "AM" : "PM"}`;
-  }
-  __name(clock, "clock");
   function matchesEvent(trigger, source, payload) {
     if (trigger.kind !== "event" || trigger.source !== source) return false;
     return Object.entries(trigger.filter ?? {}).every(([k2, v2]) => {
@@ -87310,20 +87707,18 @@ Facts you don't name stay as they are. Write NONE when nothing needs to change.`
   }
   __name(matchesEvent, "matchesEvent");
   function describeTrigger(trigger) {
-    if (trigger.kind === "at") {
-      const tz = native.localTimeZone();
-      return new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.parse(trigger.at));
-    }
-    if (trigger.kind === "every") return `Every ${trigger.every}`;
+    if (trigger.kind === "at") return said2("schedule.at", { when: { instant: trigger.at } });
+    if (trigger.kind === "every") return said2("schedule.every", { interval: { interval: trigger.every } });
     if (trigger.kind === "event") {
       const filter = Object.entries(trigger.filter ?? {}).map(([k2, v2]) => `${k2} = ${v2}`).join(", ");
-      return `When a ${trigger.source} event arrives${filter ? ` with ${filter}` : ""}`;
+      return filter ? said2("schedule.eventWith", { source: trigger.source, filter }) : said2("schedule.event", { source: trigger.source });
     }
-    if (!trigger.days || trigger.days.length === 7) return `Daily at ${clock(trigger.time)}`;
+    const time = { time: trigger.time };
+    if (!trigger.days || trigger.days.length === 7) return said2("schedule.daily", { time });
     const days = [...trigger.days].sort();
-    if (days.join() === "1,2,3,4,5") return `Weekdays at ${clock(trigger.time)}`;
-    if (days.join() === "0,6") return `Weekends at ${clock(trigger.time)}`;
-    return `${days.map((d2) => DAY_NAMES[d2]).join(", ")} at ${clock(trigger.time)}`;
+    if (days.join() === "1,2,3,4,5") return said2("schedule.weekdays", { time });
+    if (days.join() === "0,6") return said2("schedule.weekends", { time });
+    return said2("schedule.days", { days: { list: days.map((weekday) => ({ weekday })) }, time });
   }
   __name(describeTrigger, "describeTrigger");
 
@@ -87440,7 +87835,7 @@ Facts you don't name stay as they are. Write NONE when nothing needs to change.`
     }, context2);
   }
   __name(taint, "taint");
-  var where = /* @__PURE__ */ __name(() => `${shellStatus().user ?? "the dedicated account"}'s workspace`, "where");
+  var where = /* @__PURE__ */ __name(() => `${shellStatus().user ?? said2("approval.dedicated")}'s workspace`, "where");
   var shellBash = defineTool({
     name: "shell_bash",
     description: "Run one Bash command in the dedicated Mac account's workspace (asks the user every time). 60-second limit, 16 KiB of output.",
@@ -87493,22 +87888,16 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
   var SHELL_TOOL_LIST = [shellBash, shellRead, shellEdit, shellWorktree];
   function describeShell(tool, args) {
     if (!SHELL_TOOLS.has(tool)) return void 0;
-    const user = shellStatus().user ?? "the dedicated account";
+    const user = shellStatus().user ?? said2("approval.dedicated");
     switch (tool) {
       case "shell_bash":
-        return { title: `Run as ${user} on this Mac`, detail: String(args.command ?? "") };
+        return { title: said2("approval.shellRun", { user }), detail: String(args.command ?? "") };
       case "shell_read":
-        return { title: `Read a file as ${user}`, detail: String(args.path ?? "") };
+        return { title: said2("approval.shellRead", { user }), detail: String(args.path ?? "") };
       case "shell_edit":
-        return { title: `Edit a file as ${user}`, detail: `${args.path ?? ""}
-
-Replace:
-${args.old_text ?? ""}
-
-With:
-${args.new_text ?? ""}` };
+        return { title: said2("approval.shellEdit", { user }), detail: said2("approval.edit", { path: String(args.path ?? ""), old: String(args.old_text ?? ""), new: String(args.new_text ?? "") }) };
       default:
-        return { title: `Make a worktree as ${user}`, detail: `${args.repository ?? ""} at HEAD` };
+        return { title: said2("approval.shellWorktree", { user }), detail: said2("approval.atHead", { repository: String(args.repository ?? "") }) };
     }
   }
   __name(describeShell, "describeShell");
@@ -87543,15 +87932,15 @@ ${args.new_text ?? ""}` };
   }
   __name(runOnHost, "runOnHost");
   function sshFailure(result, alias) {
-    if (result.timedOut) return `${alias} didn't answer in time.`;
+    if (result.timedOut) return said2("ssh.timedOut", { host: alias });
     if (result.code !== 255) return void 0;
     const err = result.stderr;
     if (/Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|No .* host key is known/i.test(err))
-      return `The Mac doesn't trust ${alias}'s host key. Verify its fingerprint with the server's owner, then add it to known_hosts on the Mac.`;
-    if (/Permission denied/i.test(err)) return `${alias} refused the login. Check the saved user and which SSH key that account accepts.`;
-    if (/Could not resolve hostname/i.test(err)) return `The Mac can't find ${alias}. Check the alias or address.`;
-    if (/Connection refused|timed out|No route to host|Network is unreachable/i.test(err)) return `The Mac can't reach ${alias}: ${err.trim().split("\n").pop()}`;
-    return `ssh failed: ${err.trim().split("\n").pop() ?? "unknown error"}`;
+      return said2("ssh.hostKey", { host: alias });
+    if (/Permission denied/i.test(err)) return said2("ssh.refused", { host: alias });
+    if (/Could not resolve hostname/i.test(err)) return said2("ssh.notFound", { host: alias });
+    if (/Connection refused|timed out|No route to host|Network is unreachable/i.test(err)) return said2("ssh.unreachable", { host: alias, error: err.trim().split("\n").pop() ?? "" });
+    return said2("ssh.failed", { error: err.trim().split("\n").pop() ?? "unknown error" });
   }
   __name(sshFailure, "sshFailure");
   function delimiter(body) {
@@ -87749,14 +88138,14 @@ ${eof}_ARGS
     }
     /** One Settings change: create, edit or remove a host (each needs device authentication). */
     async save(message2, authenticated) {
-      if (!this.enabled) throw new Error("SSH runs only on the Mac.");
+      if (!this.enabled) throw refuse("ssh.macOnly");
       if (!authenticated) throw new Error("Changing SSH hosts needs device authentication.");
       const op = String(message2.op ?? "");
       const input = message2.host ?? {};
       const id = String(input.id ?? "");
       const existing = this.state.hosts.find((h2) => h2.id === id);
       if (op === "remove") {
-        if (existing === void 0) throw new Error("That host no longer exists.");
+        if (existing === void 0) throw refuse("ssh.gone");
         await this.commit((state2) => {
           state2.hosts = state2.hosts.filter((h2) => h2.id !== id);
         });
@@ -87764,21 +88153,21 @@ ${eof}_ARGS
         return { id };
       }
       const alias = String(input.alias ?? "").trim();
-      if (!/^[A-Za-z0-9._:%-]{1,253}$/.test(alias) || alias.startsWith("-")) throw new Error("Enter a host alias or address: letters, digits, dots, dashes and colons only.");
+      if (!/^[A-Za-z0-9._:%-]{1,253}$/.test(alias) || alias.startsWith("-")) throw refuse("ssh.badAlias");
       const user = String(input.user ?? "").trim();
-      if (user && (!/^[A-Za-z0-9._-]{1,64}$/.test(user) || user.startsWith("-"))) throw new Error("Enter a user name: letters, digits, dots, dashes and underscores only.");
+      if (user && (!/^[A-Za-z0-9._-]{1,64}$/.test(user) || user.startsWith("-"))) throw refuse("ssh.badUser");
       const portText = String(input.port ?? "").trim();
       const port = portText ? Number(portText) : void 0;
-      if (port !== void 0 && (!Number.isInteger(port) || port < 1 || port > 65535)) throw new Error("Enter a port from 1 to 65535.");
+      if (port !== void 0 && (!Number.isInteger(port) || port < 1 || port > 65535)) throw refuse("ssh.badPort");
       const policy = String(input.policy ?? "ask");
-      if (!["read", "allow", "ask", "review"].includes(policy)) throw new Error("Choose Read Only, Allow, Ask or Review.");
+      if (!["read", "allow", "ask", "review"].includes(policy)) throw refuse("ssh.badPolicy");
       const taken = this.state.hosts.find((h2) => h2.id !== id && h2.alias.toLowerCase() === alias.toLowerCase());
-      if (taken) throw new Error(`${alias} is already saved.`);
+      if (taken) throw refuse("ssh.taken", { host: alias });
       if (op === "create") {
-        if (!/^[a-z0-9]{6,16}$/.test(id) || existing !== void 0) throw new Error("That host ID can't be used.");
-        if (this.state.hosts.length >= 32) throw new Error("You can add up to 32 hosts.");
+        if (!/^[a-z0-9]{6,16}$/.test(id) || existing !== void 0) throw refuse("ssh.badId");
+        if (this.state.hosts.length >= 32) throw refuse("ssh.limit");
       } else if (op !== "edit" || existing === void 0) {
-        throw new Error("That host no longer exists.");
+        throw refuse("ssh.gone");
       }
       const record = { id, alias, ...user ? { user } : {}, ...port !== void 0 ? { port } : {}, policy, createdAt: existing?.createdAt ?? Date.now(), rev: (existing?.rev ?? 0) + 1 };
       await this.commit((state2) => {
@@ -87791,7 +88180,7 @@ ${eof}_ARGS
     /** Test Connection: a fixed `printf` through `sh -s`; the exact reply and a clean exit within 15 seconds. */
     async test(id) {
       const host2 = this.state.hosts.find((h2) => h2.id === id);
-      if (host2 === void 0) throw new Error("That host no longer exists.");
+      if (host2 === void 0) throw refuse("ssh.gone");
       const nonce = shortId();
       try {
         const result = await runOnHost(id, `printf 'divergent-ok %s\\n' '${nonce}'
@@ -87799,10 +88188,10 @@ ${eof}_ARGS
         const failure = sshFailure(result, host2.alias);
         if (failure) return { ok: false, message: failure, rev: host2.rev };
         if (result.code === 0 && result.stdout === `divergent-ok ${nonce}
-`) return { ok: true, message: `Signed in to ${host2.alias}.`, rev: host2.rev };
-        return { ok: false, message: `${host2.alias} answered, but not as expected (exit ${result.code ?? "?"}). Its login shell may print extra text.`, rev: host2.rev };
+`) return { ok: true, message: said2("ssh.signedIn", { host: host2.alias }), rev: host2.rev };
+        return { ok: false, message: said2("ssh.unexpected", { host: host2.alias, code: result.code ?? "?" }), rev: host2.rev };
       } catch (error) {
-        return { ok: false, message: error instanceof Error ? error.message : String(error), rev: host2.rev };
+        return { ok: false, message: saidOf(error), rev: host2.rev };
       }
     }
   };
@@ -87828,7 +88217,7 @@ ${fence(`ssh ${host2.alias}`, outcome.output)}` : "";
   async function runJob(host2, script, wait) {
     const result = await runOnHost(host2.id, script, (wait + 30) * 1e3);
     const failure = sshFailure(result, host2.alias);
-    if (failure) return { state: "error", output: failure };
+    if (failure) return { state: "error", output: english(failure) };
     return parseJob(result.stdout);
   }
   __name(runJob, "runJob");
@@ -87898,7 +88287,7 @@ ${args.command}`).slice(0, 16)}`;
   async function fileCall(host2, args) {
     const result = await runOnHost(host2.id, fileScript(args), 3e4);
     const failure = sshFailure(result, host2.alias);
-    if (failure) return { error: failure };
+    if (failure) return { error: english(failure) };
     try {
       return JSON.parse(result.stdout);
     } catch {
@@ -87947,7 +88336,7 @@ ${args.command}`).slice(0, 16)}`;
       await taint2(api, context2);
       const result = await runOnHost(host2.id, worktreeScript(repo, folder), 12e4);
       const failure = sshFailure(result, host2.alias);
-      if (failure) return text2(failure, true);
+      if (failure) return text2(english(failure), true);
       const line = result.stdout.trim().split("\n").pop() ?? "";
       if (line.startsWith("DIVERGENT-ERR ")) return text2(line.slice("DIVERGENT-ERR ".length), true);
       if (line !== "DIVERGENT-OK") return text2(`git failed on ${host2.alias}: ${(result.stderr || result.stdout).trim().slice(0, 300)}`, true);
@@ -87961,23 +88350,17 @@ ${args.command}`).slice(0, 16)}`;
     const where2 = host2 ? `${host2.user ? `${host2.user}@` : ""}${host2.alias}${host2.port ? `:${host2.port}` : ""}` : String(args.host ?? "");
     switch (tool) {
       case "ssh_exec":
-        return { title: `Run on ${where2}`, detail: String(args.command ?? "") };
+        return { title: said2("approval.sshRun", { host: where2 }), detail: String(args.command ?? "") };
       case "ssh_bash":
-        return { title: `Run in ~/Divergent on ${where2}`, detail: String(args.command ?? "") };
+        return { title: said2("approval.sshBash", { host: where2 }), detail: String(args.command ?? "") };
       case "ssh_read":
-        return { title: `Read a file on ${where2}`, detail: `~/Divergent/${args.path ?? ""}` };
+        return { title: said2("approval.sshRead", { host: where2 }), detail: `~/Divergent/${args.path ?? ""}` };
       case "ssh_edit":
-        return { title: `Edit a file on ${where2}`, detail: `~/Divergent/${args.path ?? ""}
-
-Replace:
-${args.old_text ?? ""}
-
-With:
-${args.new_text ?? ""}` };
+        return { title: said2("approval.sshEdit", { host: where2 }), detail: said2("approval.edit", { path: `~/Divergent/${args.path ?? ""}`, old: String(args.old_text ?? ""), new: String(args.new_text ?? "") }) };
       case "ssh_worktree":
-        return { title: `Make a worktree on ${where2}`, detail: `~/Divergent/${args.repository ?? ""} at HEAD` };
+        return { title: said2("approval.sshWorktree", { host: where2 }), detail: said2("approval.atHead", { repository: `~/Divergent/${args.repository ?? ""}` }) };
       default:
-        return { title: `Check a job on ${where2}`, detail: String(args.job ?? "") };
+        return { title: said2("approval.sshJob", { host: where2 }), detail: String(args.job ?? "") };
     }
   }
   __name(describeSsh, "describeSsh");
@@ -88133,18 +88516,18 @@ ${args.new_text ?? ""}` };
         const inactive = routine2.action.kind === "run" && Date.now() - lastMessage > prefs.inactivityDays * 864e5;
         if (routine2.action.kind === "notify" && !inactive) {
           await e2.postCard(routine2.botId, { type: "reminder", routineId: routine2.id, text: routine2.action.text, at: at2 }, `reminder:${routine2.id}:${at2}`);
-          e2.notify(routine2.botId, routine2.name === routine2.action.text ? "Reminder" : routine2.name, routine2.action.text, "reminder");
-          await finishRun(task, runtime, context2, at2, "Reminded");
+          e2.notify(routine2.botId, routine2.name === routine2.action.text ? said2("card.reminder") : routine2.name, routine2.action.text, "reminder");
+          await finishRun(task, runtime, context2, at2, said2("outcome.reminded"));
           return;
         }
         if (inactive) {
-          await finishRun(task, runtime, context2, at2, "Paused: no messages lately", true);
+          await finishRun(task, runtime, context2, at2, said2("outcome.paused"), true);
           return;
         }
         const tier = (routine2.action.kind === "run" ? routine2.action.tier : void 0) ?? "fast";
         const model2 = e2.models.resolve(prefs, tier);
         if (model2 === void 0) {
-          await finishRun(task, runtime, context2, at2, "No model key");
+          await finishRun(task, runtime, context2, at2, said2("outcome.noKey"));
           return;
         }
         await runtime.commit(async (tx) => {
@@ -88203,7 +88586,7 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
             e2.notify(routine2.botId, routine2.name, answer2.slice(0, 180), "routine");
           }
         }
-        await finishRun(task, runtime, context2, at2, answer2 === "NO_REPLY" || !answer2 ? "Nothing to report" : "Delivered");
+        await finishRun(task, runtime, context2, at2, answer2 === "NO_REPLY" || !answer2 ? said2("outcome.nothing") : said2("outcome.delivered"));
       }, "deliver")
     },
     abort: /* @__PURE__ */ __name(async (_task, runtime, context2) => {
@@ -88275,15 +88658,15 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
     message_bot: "draft"
   };
   var ACCESS_GROUPS = [
-    { id: "web", title: "Web Search and Pages", detail: "Search the web and read pages", tools: ["web_search", "web_fetch"] }
+    { id: "web", title: said2("group.web.title"), detail: said2("group.web.detail"), tools: ["web_search", "web_fetch"] }
   ];
   var GROUP_OF = new Map(ACCESS_GROUPS.flatMap((g4) => g4.tools.map((t2) => [t2, g4.id])));
   function accessGroups() {
     const tools = mcpHub.tools();
     return [
       ...ACCESS_GROUPS,
-      ...sshHub.enabled ? sshHub.state.hosts.map((h2) => ({ id: `ssh:${h2.id}`, title: h2.alias, detail: "SSH host", tools: [] })) : [],
-      ...mcpHub.servers().map((s2) => ({ id: `mcp:${s2.id}`, title: s2.name, detail: s2.builtin ? "Built-in MCP server" : "MCP server", tools: tools.filter((t2) => t2.serverId === s2.id).map((t2) => t2.name) }))
+      ...sshHub.enabled ? sshHub.state.hosts.map((h2) => ({ id: `ssh:${h2.id}`, title: h2.alias, detail: said2("group.ssh"), tools: [] })) : [],
+      ...mcpHub.servers().map((s2) => ({ id: `mcp:${s2.id}`, title: s2.name, detail: s2.builtin ? said2("group.mcpBuiltIn") : said2("group.mcp"), tools: tools.filter((t2) => t2.serverId === s2.id).map((t2) => t2.name) }))
     ];
   }
   __name(accessGroups, "accessGroups");
@@ -88694,7 +89077,7 @@ ${body}`);
         try {
           const made = planDefine(args);
           if (made.stamp !== await api.memo(PLAN_STAMP, context2)) return text3(CHANGED, true);
-          plan = { title: made.title, declaration: declarationText(made.declaration), before: made.before, ...made.import ? { import: made.import } : {} };
+          plan = { title: english(made.title), declaration: declarationText(made.declaration), before: made.before, ...made.import ? { import: made.import } : {} };
         } catch (error) {
           return refused(error);
         }
@@ -88786,7 +89169,7 @@ ${body}`);
     }
   });
   function changedBy(role) {
-    return role.origin === "user" ? "the assistant" : `a ${role.origin} run`;
+    return role.origin === "user" ? said2("by.assistant") : said2(`by.${role.origin}`);
   }
   __name(changedBy, "changedBy");
   var artifactsGet = defineTool({
@@ -88845,7 +89228,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`);
           createdAt: now,
           updatedAt: now,
           createdBy: role.origin,
-          history: [{ rev: 1, at: now, by: changedBy(role), what: "Created", data: definition.data }]
+          history: [{ rev: 1, at: now, by: changedBy(role), what: said2("history.created"), data: definition.data }]
         };
         state2.artifacts[id2] = record;
         return id2;
@@ -88882,7 +89265,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`);
         Object.assign(artifact, next3);
         artifact.rev += 1;
         artifact.updatedAt = Date.now();
-        artifact.history.push({ rev: artifact.rev, at: artifact.updatedAt, by: changedBy(role), what: "Changed the definition", data: JSON.parse(JSON.stringify(next3.data)) });
+        artifact.history.push({ rev: artifact.rev, at: artifact.updatedAt, by: changedBy(role), what: said2("history.definition"), data: JSON.parse(JSON.stringify(next3.data)) });
         if (artifact.history.length > 100) artifact.history.splice(0, artifact.history.length - 100);
         return void 0;
       }, context2);
@@ -88893,13 +89276,13 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`);
   async function runAction(tx, id, action, args, by) {
     const state2 = await tx.doc(ArtifactsDoc);
     const artifact = state2.artifacts[id];
-    if (artifact === void 0) return { ok: false, error: `No artifact ${id}` };
-    if (artifact.status !== "active") return { ok: false, error: "This artifact is archived" };
+    if (artifact === void 0) return { ok: false, error: said2("artifact.none", { id }) };
+    if (artifact.status !== "active") return { ok: false, error: said2("artifact.archived") };
     let next3;
     try {
       next3 = act(JSON.parse(JSON.stringify(artifact)), action, args);
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      return { ok: false, error: saidOf(error) };
     }
     artifact.data = next3;
     artifact.rev += 1;
@@ -88925,7 +89308,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`);
       if (done !== void 0) return text3(done);
       const result = await api.commit((tx) => runAction(tx, args.id, args.action, args.args ?? {}, changedBy(role)), context2);
       env().changed();
-      if (!result.ok) return text3(`Refused: ${result.error}`, true);
+      if (!result.ok) return text3(`Refused: ${english(result.error)}`, true);
       const message2 = `Done. ${result.summary}`;
       await api.memo("act.done", message2, context2);
       return text3(message2);
@@ -88994,7 +89377,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`);
         const state3 = await api.snapshot(RoutinesDoc, context2);
         const list = Object.values(state3?.routines ?? {}).filter((r2) => r2.botId === role.botId && r2.status !== "done");
         if (list.length === 0) return text3("No routines.");
-        return text3(list.map((r2) => `- ${r2.id} \xB7 ${r2.name} \xB7 ${describeTrigger(r2.trigger)} \xB7 ${r2.status}${r2.nextAt ? ` \xB7 next ${new Date(r2.nextAt).toISOString()}` : ""}`).join("\n"));
+        return text3(list.map((r2) => `- ${r2.id} \xB7 ${r2.name} \xB7 ${english(describeTrigger(r2.trigger))} \xB7 ${r2.status}${r2.nextAt ? ` \xB7 next ${new Date(r2.nextAt).toISOString()}` : ""}`).join("\n"));
       }
       if (args.op === "create") {
         const trigger = parseTrigger({ at: args.at, every: args.every, time: args.time, days: args.days, event: args.event });
@@ -89029,7 +89412,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`);
         const state3 = await api.snapshot(RoutinesDoc, context2);
         const record2 = state3.routines[id];
         await env().postCard(role.botId, { type: "routine-created", routineId: id, name: record2.name, schedule: describeTrigger(record2.trigger), draft: record2.status === "draft" }, `routine-created:${id}`);
-        return text3(`${record2.status === "draft" ? "Drafted" : "Created"} ${id}: ${record2.name}, ${describeTrigger(record2.trigger)}${record2.nextAt ? `, first at ${new Date(record2.nextAt).toISOString()}` : ""}.`);
+        return text3(`${record2.status === "draft" ? "Drafted" : said2("history.created")} ${id}: ${record2.name}, ${english(describeTrigger(record2.trigger))}${record2.nextAt ? `, first at ${new Date(record2.nextAt).toISOString()}` : ""}.`);
       }
       if (!args.id) return text3("Refused: give the routine's id.", true);
       const state2 = await api.snapshot(RoutinesDoc, context2);
@@ -89470,93 +89853,94 @@ ${skill.body}`);
     ...SSH_TOOL_LIST,
     ...SHELL_TOOL_LIST
   ];
+  var orElse = /* @__PURE__ */ __name((value2, otherwise, max = 40) => value2 === void 0 ? said2(otherwise) : String(value2).slice(0, max), "orElse");
   function stepLabel(name, args) {
     switch (name) {
       case "codemode":
-        return { label: "Looking things up", icon: "zap" };
+        return { label: said2("step.codemode"), icon: "zap" };
       case "weather":
-        return { label: args.place ? `Weather in ${args.place}` : "Checking the weather", icon: "cloud-sun" };
+        return { label: args.place ? said2("step.weatherIn", { place: String(args.place) }) : said2("step.weather"), icon: "cloud-sun" };
       case "web_search":
-        return { label: `Searching \u201C${String(args.query ?? "").slice(0, 48)}\u201D`, icon: "search" };
+        return { label: said2("step.search", { query: String(args.query ?? "").slice(0, 48) }), icon: "search" };
       case "web_fetch": {
         let host2 = "";
         try {
           host2 = new URL(String(args.url)).host;
         } catch {
         }
-        return { label: `Reading ${host2 || "a page"}`, icon: "globe" };
+        return { label: said2("step.readHost", { page: host2 || said2("step.aPage") }), icon: "globe" };
       }
       case "vault_search":
-        return { label: "Searching notes", icon: "notebook" };
+        return { label: said2("step.searchNotes"), icon: "notebook" };
       case "vault_read":
-        return { label: "Reading a note", icon: "file-text" };
+        return { label: said2("step.readNote"), icon: "file-text" };
       case "vault_write":
-        return { label: `Saving \u201C${String(args.title ?? "note").slice(0, 40)}\u201D`, icon: "file-pen" };
+        return { label: said2("step.saveNote", { title: orElse(args.title, "step.note") }), icon: "file-pen" };
       case "vault_query":
-        return { label: `Querying ${String(args.dataset ?? "a dataset").slice(0, 40)}`, icon: "database" };
+        return { label: said2("step.query", { dataset: orElse(args.dataset, "step.aDataset") }), icon: "database" };
       case "vault_append":
-        return { label: `Adding to ${String(args.dataset ?? "a dataset").slice(0, 40)}`, icon: "database" };
+        return { label: said2("step.append", { dataset: orElse(args.dataset, "step.aDataset") }), icon: "database" };
       case "vault_define":
-        return { label: args.import ? "Importing a file" : "Setting up a dataset", icon: "database" };
+        return { label: args.import ? said2("step.import") : said2("step.define"), icon: "database" };
       case "vault_remove_rows":
-        return { label: "Deleting rows", icon: "database" };
+        return { label: said2("step.deleteRows"), icon: "database" };
       case "remember":
-        return { label: args.kind === "direction" ? "Saving a direction" : "Remembering", icon: "brain" };
+        return { label: args.kind === "direction" ? said2("step.saveDirection") : said2("step.remember"), icon: "brain" };
       case "recall":
       case "recall_zoom":
-        return { label: "Looking back in the conversation", icon: "history" };
+        return { label: said2("step.recall"), icon: "history" };
       case "artifacts_get":
-        return { label: "Opening an artifact", icon: "layout-grid" };
+        return { label: said2("step.openArtifact"), icon: "layout-grid" };
       case "artifact_create":
-        return { label: `Creating \u201C${String(args.title ?? "").slice(0, 40)}\u201D`, icon: "layout-grid" };
+        return { label: said2("step.createArtifact", { title: String(args.title ?? "").slice(0, 40) }), icon: "layout-grid" };
       case "artifact_update":
       case "artifact_act":
-        return { label: "Updating an artifact", icon: "layout-grid" };
+        return { label: said2("step.updateArtifact"), icon: "layout-grid" };
       case "artifact_pin":
-        return { label: args.pinned ? "Pinning to the Board" : "Unpinning", icon: "pin" };
+        return { label: args.pinned ? said2("step.pin") : said2("step.unpin"), icon: "pin" };
       case "artifact_archive":
-        return { label: "Archiving", icon: "archive" };
+        return { label: said2("step.archive"), icon: "archive" };
       case "routine":
-        return { label: args.op === "list" ? "Checking routines" : args.op === "create" ? args.notify ? "Setting a reminder" : "Creating a routine" : "Updating a routine", icon: "alarm-clock" };
+        return { label: args.op === "list" ? said2("step.checkRoutines") : args.op === "create" ? args.notify ? said2("step.setReminder") : said2("step.createRoutine") : said2("step.updateRoutine"), icon: "alarm-clock" };
       case "ask":
-        return { label: "Asking you", icon: "circle-help" };
+        return { label: said2("step.ask"), icon: "circle-help" };
       case "delegate":
-        return { label: `Starting \u201C${String(args.title ?? "a task").slice(0, 40)}\u201D`, icon: "send" };
+        return { label: said2("step.delegate", { title: orElse(args.title, "step.aTask") }), icon: "send" };
       case "await":
-        return { label: "Waiting for results", icon: "hourglass" };
+        return { label: said2("step.await"), icon: "hourglass" };
       case "steer_task":
-        return { label: "Updating a task", icon: "send" };
+        return { label: said2("step.steer"), icon: "send" };
       case "stop_task":
-        return { label: "Stopping a task", icon: "circle-stop" };
+        return { label: said2("step.stopTask"), icon: "circle-stop" };
       case "report":
-        return { label: "Reporting", icon: "check" };
+        return { label: said2("step.report"), icon: "check" };
       case "skill_read":
-        return { label: "Reading a skill", icon: "book-open" };
+        return { label: said2("step.readSkill"), icon: "book-open" };
       case "skill_propose":
-        return { label: "Saving a skill", icon: "book-open" };
+        return { label: said2("step.saveSkill"), icon: "book-open" };
       case "ssh_exec":
       case "ssh_bash":
-        return { label: `On ${String(args.host ?? "a host")}: ${String(args.command ?? "").split("\n")[0].slice(0, 40)}`, icon: "terminal" };
+        return { label: said2("step.onHost", { host: orElse(args.host, "step.aHost", 200), command: String(args.command ?? "").split("\n")[0].slice(0, 40) }), icon: "terminal" };
       case "ssh_job":
-        return { label: `Checking a job on ${String(args.host ?? "a host")}`, icon: "terminal" };
+        return { label: said2("step.checkJob", { host: orElse(args.host, "step.aHost", 200) }), icon: "terminal" };
       case "ssh_read":
-        return { label: `Reading ${String(args.path ?? "a file")}`, icon: "file-text" };
+        return { label: said2("step.readFile", { path: orElse(args.path, "step.aFile", 200) }), icon: "file-text" };
       case "ssh_edit":
-        return { label: `Editing ${String(args.path ?? "a file")}`, icon: "file-pen" };
+        return { label: said2("step.editFile", { path: orElse(args.path, "step.aFile", 200) }), icon: "file-pen" };
       case "ssh_worktree":
-        return { label: `Making a worktree of ${String(args.repository ?? "a repository")}`, icon: "git-branch" };
+        return { label: said2("step.worktree", { repository: orElse(args.repository, "step.aRepository", 200) }), icon: "git-branch" };
       case "shell_bash":
-        return { label: `On this Mac: ${String(args.command ?? "").split("\n")[0].slice(0, 40)}`, icon: "terminal" };
+        return { label: said2("step.onThisMac", { command: String(args.command ?? "").split("\n")[0].slice(0, 40) }), icon: "terminal" };
       case "shell_read":
-        return { label: `Reading ${String(args.path ?? "a file")}`, icon: "file-text" };
+        return { label: said2("step.readFile", { path: orElse(args.path, "step.aFile", 200) }), icon: "file-text" };
       case "shell_edit":
-        return { label: `Editing ${String(args.path ?? "a file")}`, icon: "file-pen" };
+        return { label: said2("step.editFile", { path: orElse(args.path, "step.aFile", 200) }), icon: "file-pen" };
       case "shell_worktree":
-        return { label: `Making a worktree of ${String(args.repository ?? "a repository")}`, icon: "git-branch" };
+        return { label: said2("step.worktree", { repository: orElse(args.repository, "step.aRepository", 200) }), icon: "git-branch" };
       case "tool_search":
-        return { label: `Finding tools for \u201C${String(args.query ?? "").slice(0, 40)}\u201D`, icon: "search" };
+        return { label: said2("step.findTools", { query: String(args.query ?? "").slice(0, 40) }), icon: "search" };
       case "message_bot":
-        return { label: `Asking ${String(args.bot ?? "another bot").replace(/^@/, "").slice(0, 32)}`, icon: "bot" };
+        return { label: said2("step.askBot", { bot: args.bot === void 0 ? said2("bot.another") : String(args.bot).replace(/^@/, "").slice(0, 32) }), icon: "bot" };
       default: {
         const owner = mcpHub.owners.get(name);
         if (owner !== void 0) {
@@ -89598,11 +89982,11 @@ ${skill.body}`);
   }
   __name(mcpServerSummary, "mcpServerSummary");
   function message(error) {
-    if (error instanceof McpAuthRequiredError) return "The server asked for sign-in. Check the Authorization token.";
+    if (error instanceof McpAuthRequiredError) return said2("mcp.signIn");
     if (error instanceof McpHttpError) {
-      if (error.status === 401 || error.status === 403) return "The server refused the Authorization token.";
-      if (error.status === 404) return "Nothing answers at that address. Check the path, often /mcp.";
-      return `The server answered HTTP ${error.status}.`;
+      if (error.status === 401 || error.status === 403) return said2("mcp.refused");
+      if (error.status === 404) return said2("mcp.notFound");
+      return said2("mcp.http", { status: error.status });
     }
     const text4 = error instanceof Error ? error.message : String(error);
     return text4.length > 200 ? `${text4.slice(0, 200)}\u2026` : text4;
@@ -89740,12 +90124,12 @@ ${skill.body}`);
         const json = JSON.stringify(listed);
         if (listed.length > MCP_LIMITS.tools || utf8Length(json) > MCP_LIMITS.bytes) {
           connection.status = "skipped";
-          connection.error = `The server lists more than ${MCP_LIMITS.tools} tools or 256 KiB, so its tools were skipped.`;
+          connection.error = said2("mcp.tooMany", { count: MCP_LIMITS.tools });
           void client.close().catch(() => {
           });
         } else if (CREDENTIAL.test(json)) {
           connection.status = "skipped";
-          connection.error = "The server's tool list contains what looks like a credential, so its tools were skipped.";
+          connection.error = said2("mcp.credential");
           void client.close().catch(() => {
           });
         } else {
@@ -89755,7 +90139,7 @@ ${skill.body}`);
             if (!current2() || connection.client !== client) return;
             connection.client = void 0;
             connection.status = "offline";
-            connection.error = "The connection closed.";
+            connection.error = said2("mcp.closed");
             this.install();
             this.onChange();
           });
@@ -89771,7 +90155,7 @@ ${skill.body}`);
         const refused2 = error instanceof McpAuthRequiredError || error instanceof McpHttpError && (error.status === 401 || error.status === 403);
         connection.status = refused2 ? "refused" : "offline";
         connection.error = message(error);
-        native.log("info", `mcp ${server.name}: ${connection.error}`);
+        native.log("info", `mcp ${server.name}: ${english(connection.error)}`);
       }
       this.install();
       this.onChange();
@@ -89898,7 +90282,7 @@ ${lines2.join("\n")}`;
             };
             return { output: output.length > 0 ? output : [{ type: "text", text: "(no content)" }], structuredOutput, isError: result.isError === true };
           } catch (error) {
-            return { output: [{ type: "text", text: `${server.name} failed: ${message(error)}` }], isError: true };
+            return { output: [{ type: "text", text: `${server.name} failed: ${english(message(error))}` }], isError: true };
           }
         }, "execute")
       });
@@ -89942,8 +90326,8 @@ ${lines2.join("\n")}`;
       const existing = this.state.servers.find((s2) => s2.id === id);
       const builtin = this.servers().find((s2) => s2.id === id && s2.builtin !== void 0);
       if (op === "remove") {
-        if (builtin) throw new Error("The Amap server comes with the Amap key. Remove the key in Running and Keys instead.");
-        if (existing === void 0) throw new Error("That server no longer exists.");
+        if (builtin) throw refuse("mcp.amapStays");
+        if (existing === void 0) throw refuse("mcp.gone");
         await this.commit((state2) => {
           state2.servers = state2.servers.filter((s2) => s2.id !== id);
           delete state2.index[id];
@@ -89954,7 +90338,7 @@ ${lines2.join("\n")}`;
         return { id };
       }
       const policy = String(input.policy ?? "ask");
-      if (!["allow", "ask", "review"].includes(policy)) throw new Error("Choose Allow, Ask or Review.");
+      if (!["allow", "ask", "review"].includes(policy)) throw refuse("mcp.badPolicy");
       const enabled = input.enabled !== false;
       if (builtin) {
         await this.commit((state2) => {
@@ -89966,28 +90350,28 @@ ${lines2.join("\n")}`;
         return { id };
       }
       const name = String(input.name ?? "").trim();
-      if (name.length === 0) throw new Error("Give the server a name.");
-      if (name.length > MCP_LIMITS.name) throw new Error(`Keep the name under ${MCP_LIMITS.name} characters.`);
+      if (name.length === 0) throw refuse("mcp.needsName");
+      if (name.length > MCP_LIMITS.name) throw refuse("mcp.longName", { count: MCP_LIMITS.name });
       const taken = this.servers().find((s2) => s2.id !== id && slug(s2.name) === slug(name));
-      if (taken) throw new Error(`${taken.name} already uses that name.`);
+      if (taken) throw refuse("mcp.taken", { name: taken.name });
       const description = String(input.description ?? "").trim();
-      if (description.length > MCP_LIMITS.description) throw new Error(`Keep the description under ${MCP_LIMITS.description} characters.`);
+      if (description.length > MCP_LIMITS.description) throw refuse("mcp.longDescription", { count: MCP_LIMITS.description });
       const kind = existing?.kind ?? (input.kind === "stdio" ? "stdio" : "http");
       const record = { id, name, kind, policy, enabled, createdAt: existing?.createdAt ?? Date.now(), ...description ? { description } : {} };
       let program;
       if (kind === "http") {
         record.url = checkAddress(String(input.url ?? ""));
       } else {
-        if (this.platform !== "macos") throw new Error("Local programs run only on the Mac.");
+        if (this.platform !== "macos") throw refuse("mcp.macOnly");
         program = checkProgram(input);
         Object.assign(record, program);
       }
-      if (CREDENTIAL.test(`${record.url ?? ""} ${description} ${(record.args ?? []).join(" ")}`)) throw new Error("Keep credentials out of addresses, arguments and descriptions: put a token in the Authorization field, or a key reference on the Mac.");
+      if (CREDENTIAL.test(`${record.url ?? ""} ${description} ${(record.args ?? []).join(" ")}`)) throw refuse("mcp.keepOut");
       if (op === "create") {
-        if (!/^[a-z0-9]{6,16}$/.test(id) || this.servers().some((s2) => s2.id === id)) throw new Error("That server ID can't be used.");
-        if (this.state.servers.length >= MCP_LIMITS.servers) throw new Error(`You can add up to ${MCP_LIMITS.servers} servers.`);
+        if (!/^[a-z0-9]{6,16}$/.test(id) || this.servers().some((s2) => s2.id === id)) throw refuse("mcp.badId");
+        if (this.state.servers.length >= MCP_LIMITS.servers) throw refuse("mcp.limit", { count: MCP_LIMITS.servers });
       } else if (op !== "edit" || existing === void 0) {
-        throw new Error("That server no longer exists.");
+        throw refuse("mcp.gone");
       }
       if (existing?.url !== void 0 && record.url !== void 0 && origin(existing.url) !== origin(record.url)) native.forgetSecret(`mcp-${id}`);
       await this.commit((state2) => {
@@ -90014,24 +90398,24 @@ ${lines2.join("\n")}`;
     try {
       url = new URL(trimmed);
     } catch {
-      throw new Error("Enter the server's full address, starting with https://.");
+      throw refuse("mcp.fullAddress");
     }
-    if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("The address must start with https:// or http://.");
-    if (url.username || url.password) throw new Error("Keep credentials out of the address: paste the token in the Authorization field.");
-    if (trimmed.includes("pi-host-key:")) throw new Error("Key references go in the Authorization field, not the address.");
+    if (url.protocol !== "https:" && url.protocol !== "http:") throw refuse("mcp.scheme");
+    if (url.username || url.password) throw refuse("mcp.addressCredential");
+    if (trimmed.includes("pi-host-key:")) throw refuse("mcp.addressReference");
     return trimmed;
   }
   __name(checkAddress, "checkAddress");
   function checkProgram(input) {
     const command = String(input.command ?? "").trim();
-    if (!command.startsWith("/")) throw new Error("Enter the absolute path to the program, starting with /.");
+    if (!command.startsWith("/")) throw refuse("mcp.path");
     const args = Array.isArray(input.args) ? input.args.map(String) : [];
-    if (args.length > MCP_LIMITS.args) throw new Error(`Use at most ${MCP_LIMITS.args} arguments.`);
+    if (args.length > MCP_LIMITS.args) throw refuse("mcp.args", { count: MCP_LIMITS.args });
     const environment = {};
     for (const [key, value2] of Object.entries(input.env ?? {})) {
-      if (!/^[A-Z_][A-Z0-9_]*$/.test(key)) throw new Error(`${key} isn't a valid variable name.`);
+      if (!/^[A-Z_][A-Z0-9_]*$/.test(key)) throw refuse("mcp.variable", { name: key });
       const ref = String(value2).trim();
-      if (!/^pi-host-key:[a-z0-9-]+$/.test(ref)) throw new Error(`Set ${key} to a key reference, such as pi-host-key:amap.`);
+      if (!/^pi-host-key:[a-z0-9-]+$/.test(ref)) throw refuse("mcp.reference", { name: key });
       environment[key] = ref;
     }
     return { command, args, env: environment };
@@ -90095,15 +90479,15 @@ ${lines2.join("\n")}`;
   }
   __name(decide, "decide");
   function describe3(name, args) {
-    if (name === "remember") return { title: "Save a standing direction", detail: String(args.text ?? "") };
-    if (name === "skill_propose") return { title: `Save the skill \u201C${args.name}\u201D`, detail: `${args.description ?? ""}
+    if (name === "remember") return { title: said2("approval.direction"), detail: String(args.text ?? "") };
+    if (name === "skill_propose") return { title: said2("approval.skill", { name: String(args.name ?? "") }), detail: `${args.description ?? ""}
 
 ${args.body ?? ""}`.trim() };
     if (name === "routine") {
       const op = String(args.op);
-      const verb = op === "delete" ? "Delete" : op === "resume" ? "Resume" : op === "edit" ? "Change" : "Update";
+      const verb = op === "delete" || op === "resume" || op === "edit" ? op : "update";
       const changes = Object.entries(args).filter(([k2, v2]) => !["op", "id"].includes(k2) && v2 !== void 0).map(([k2, v2]) => `${k2}: ${Array.isArray(v2) ? v2.join(", ") : String(v2)}`).join("\n");
-      return { title: `${verb} routine ${args.id ?? ""}`.trim(), detail: changes };
+      return { title: said2(`approval.routine.${verb}`, { id: String(args.id ?? "") }), detail: changes };
     }
     const ssh = describeSsh(name, args) ?? describeShell(name, args);
     if (ssh !== void 0) return ssh;
@@ -90111,7 +90495,7 @@ ${args.body ?? ""}`.trim() };
     if (owner !== void 0) {
       const server = mcpHub.server(owner.serverId)?.name ?? "MCP server";
       const values = Object.entries(args).map(([k2, v2]) => `${k2}: ${typeof v2 === "string" ? v2 : JSON.stringify(v2)}`).join("\n");
-      return { title: `${server}: ${owner.tool}`, detail: values || "(no values)" };
+      return { title: `${server}: ${owner.tool}`, detail: values || said2("approval.noValues") };
     }
     const detail = Object.entries(args).map(([k2, v2]) => `${k2}: ${typeof v2 === "string" ? v2 : JSON.stringify(v2)}`).join("\n");
     return { title: name.replace(/_/g, " "), detail };
@@ -90188,7 +90572,7 @@ ${args.body ?? ""}`.trim() };
               if (posted === void 0) {
                 await api.memo(`approval.posted.${key}`, true, context2);
                 await e2.postCard(role.botId, { type: "approval", approvalId: id }, `approval:${id}`);
-                e2.notify(role.botId, decision.admin ? "Confirm a change" : "Approval needed", title, "approval");
+                e2.notify(role.botId, decision.admin ? said2("approval.confirm") : said2("approval.needed"), title, "approval");
               }
             }
             e2.changed();
@@ -90835,16 +91219,16 @@ ${passages.join("\n\n")}`;
     ios: ["calendar", "reminders", "location", "health", "photos", "alarms", "music", "maps"]
   };
   var GROUP_TITLES = {
-    calendar: "Calendar",
-    reminders: "Reminders",
-    location: "Location",
-    health: "Apple Health",
-    photos: "Photo Search",
-    alarms: "Alarms",
-    music: "Music",
-    maps: "Maps",
-    shortcuts: "Shortcuts",
-    messages: "Messages"
+    calendar: said2("kit.group.calendar"),
+    reminders: said2("kit.group.reminders"),
+    location: said2("kit.group.location"),
+    health: said2("kit.group.health"),
+    photos: said2("kit.group.photos"),
+    alarms: said2("kit.group.alarms"),
+    music: said2("kit.group.music"),
+    maps: said2("kit.group.maps"),
+    shortcuts: said2("kit.group.shortcuts"),
+    messages: said2("kit.group.messages")
   };
   var PROVIDER_TITLES = {
     openai: "OpenAI",
@@ -90858,52 +91242,46 @@ ${passages.join("\n\n")}`;
   function checkCredentials(kit) {
     const walk = /* @__PURE__ */ __name((value2, at2) => {
       if (typeof value2 === "string") {
-        if (looksSecret(value2)) throw new Error(`This setup kit has what looks like a password or key in ${at2}, so it can't be used.`);
+        if (looksSecret(value2)) throw refuse("kit.credential", { field: at2 });
       } else if (Array.isArray(value2)) value2.forEach((v2, i2) => walk(v2, `${at2}[${i2}]`));
       else if (value2 !== null && typeof value2 === "object") for (const [k2, v2] of Object.entries(value2)) walk(v2, at2 ? `${at2}.${k2}` : k2);
     }, "walk");
     for (const [field, value2] of Object.entries(kit)) if (field !== "keys") walk(value2, field);
   }
   __name(checkCredentials, "checkCredentials");
-  function scheduleText(s2) {
-    if (s2.kind === "every") return `Every ${s2.every}`;
-    const days = s2.days && s2.days.length < 7 ? ` on ${[...s2.days].sort().map((d2) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d2]).join(", ")}` : " daily";
-    return `At ${s2.time}${days}`;
-  }
-  __name(scheduleText, "scheduleText");
-  var tierLabel = /* @__PURE__ */ __name((tier) => `${tier[0].toUpperCase()}${tier.slice(1)} tier`, "tierLabel");
+  var tierLabel = /* @__PURE__ */ __name((tier) => tier === "fast" || tier === "smart" || tier === "cheap" || tier === "classifier" ? said2(`kit.tier.${tier}`) : tier, "tierLabel");
   function planKit(kit, ctx) {
-    if (kit.format !== "divergent.setup-kit" || kit.version !== 1) throw new Error("This isn't a setup kit this app can use.");
+    if (kit.format !== "divergent.setup-kit" || kit.version !== 1) throw refuse("kit.unusable");
     checkCredentials(kit);
     const sections = [];
     const waiting3 = [];
-    const existing = "Already set on this device";
+    const existing = said2("kit.existing");
     if (kit.models) {
-      const rows = [{ label: "Provider", detail: PROVIDER_TITLES[kit.models.provider] ?? kit.models.provider, state: ctx.fresh ? "set" : "skipped", reason: ctx.fresh ? void 0 : existing }];
+      const rows = [{ id: "provider", label: said2("kit.provider"), detail: PROVIDER_TITLES[kit.models.provider] ?? kit.models.provider, state: ctx.fresh ? "set" : "skipped", reason: ctx.fresh ? void 0 : existing }];
       for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) {
         const name = ctx.modelName(ref.provider, ref.model);
         const label = tierLabel(tier);
         const detail = `${PROVIDER_TITLES[ref.provider] ?? ref.provider} \xB7 ${name ?? ref.model}`;
-        if (!ctx.fresh) rows.push({ label, detail, state: "skipped", reason: existing });
-        else if (name === void 0) rows.push({ label, detail, state: "skipped", reason: "This app doesn't know this model, so the tier keeps its default" });
-        else rows.push({ label, detail, state: "set" });
+        if (!ctx.fresh) rows.push({ id: tier, label, detail, state: "skipped", reason: existing });
+        else if (name === void 0) rows.push({ id: tier, label, detail, state: "skipped", reason: said2("kit.unknownModel") });
+        else rows.push({ id: tier, label, detail, state: "set" });
       }
-      sections.push({ id: "models", title: "Models", rows });
+      sections.push({ id: "models", title: said2("kit.models"), rows });
     }
     if (kit.keys) {
       sections.push({
         id: "keys",
-        title: "Keys",
+        title: said2("kit.keys"),
         rows: Object.keys(kit.keys).map(
-          (p2) => ctx.keyed.includes(p2) ? { label: PROVIDER_TITLES[p2] ?? p2, detail: "Key included", state: "skipped", reason: "This device already has a key for it" } : { label: PROVIDER_TITLES[p2] ?? p2, detail: "Key included", state: "included" }
+          (p2) => ctx.keyed.includes(p2) ? { id: p2, label: PROVIDER_TITLES[p2] ?? p2, detail: said2("kit.keyIncluded"), state: "skipped", reason: said2("kit.keyExists") } : { id: p2, label: PROVIDER_TITLES[p2] ?? p2, detail: said2("kit.keyIncluded"), state: "included" }
         )
       });
     }
     if (kit.jarvis && (kit.jarvis.persona || kit.jarvis.directions)) {
       const rows = [];
       const state2 = ctx.fresh ? "set" : "skipped";
-      if (kit.jarvis.persona) rows.push({ label: "Persona", text: kit.jarvis.persona, state: state2, reason: ctx.fresh ? void 0 : existing });
-      if (kit.jarvis.directions) rows.push({ label: "Directions", text: kit.jarvis.directions, state: state2, reason: ctx.fresh ? void 0 : existing });
+      if (kit.jarvis.persona) rows.push({ id: "persona", label: said2("kit.persona"), text: kit.jarvis.persona, state: state2, reason: ctx.fresh ? void 0 : existing });
+      if (kit.jarvis.directions) rows.push({ id: "directions", label: said2("kit.directions"), text: kit.jarvis.directions, state: state2, reason: ctx.fresh ? void 0 : existing });
       sections.push({ id: "jarvis", title: "Jarvis", rows });
     }
     const kitBots = /* @__PURE__ */ new Set(["jarvis"]);
@@ -90911,78 +91289,79 @@ ${passages.join("\n\n")}`;
       const rows = [];
       let count = ctx.botNames.length;
       for (const bot of kit.bots) {
-        const tools = (bot.tools ?? []).map((t2) => t2 === "web" ? "Web Search and Pages" : t2.replace(/^mcp:/, "")).join(", ");
-        const text4 = [bot.persona ? `Persona: ${bot.persona}` : "", bot.directions ? `Directions: ${bot.directions}` : ""].filter(Boolean).join("\n\n");
+        const tools = (bot.tools ?? []).map((t2) => t2 === "web" ? said2("group.web.title") : t2.replace(/^mcp:/, ""));
+        const own2 = [bot.persona ? said2("kit.personaText", { text: bot.persona }) : void 0, bot.directions ? said2("kit.directionsText", { text: bot.directions }) : void 0].filter((x2) => x2 !== void 0);
+        const text4 = own2.length > 1 ? { lines: [own2[0], "", own2[1]] } : own2[0] ?? "";
         if (ctx.botNames.some((n2) => lower(n2) === lower(bot.name))) {
-          rows.push({ label: bot.name, detail: bot.description, text: text4, state: "skipped", reason: "A bot with this name is already here" });
+          rows.push({ id: bot.name, label: bot.name, detail: bot.description, text: text4, state: "skipped", reason: said2("kit.botExists") });
         } else if (count >= ctx.botLimit) {
-          rows.push({ label: bot.name, detail: bot.description, text: text4, state: "skipped", reason: "This device has as many bots as it keeps" });
+          rows.push({ id: bot.name, label: bot.name, detail: bot.description, text: text4, state: "skipped", reason: said2("kit.botLimit") });
         } else {
           count++;
           kitBots.add(lower(bot.name));
-          rows.push({ label: bot.name, detail: [bot.description, tools ? `Tools: ${tools}` : "Tools: none", "Handoffs off"].filter(Boolean).join(" \xB7 "), text: text4, state: "added" });
+          rows.push({ id: bot.name, label: bot.name, detail: parts(bot.description, tools.length ? said2("kit.toolsList", { tools: { list: tools } }) : said2("kit.noTools"), said2("kit.handoffsOff")), text: text4, state: "added" });
         }
       }
-      sections.push({ id: "bots", title: "Bots", rows });
+      sections.push({ id: "bots", title: said2("kit.bots"), rows });
     }
     if (kit.skills?.length) {
       sections.push({
         id: "skills",
-        title: "Skills",
+        title: said2("kit.skills"),
         rows: kit.skills.map((s2) => {
-          const row = { label: s2.name, detail: `${s2.bot}${s2.description ? ` \xB7 ${s2.description}` : ""}`, text: s2.steps };
-          if (!kitBots.has(lower(s2.bot))) return { ...row, state: "skipped", reason: `${s2.bot} isn't being added` };
-          if ((ctx.skills[lower(s2.bot)] ?? []).includes(s2.name)) return { ...row, state: "skipped", reason: "A skill with this name is already here" };
+          const row = { id: s2.name, label: s2.name, detail: `${s2.bot}${s2.description ? ` \xB7 ${s2.description}` : ""}`, text: s2.steps };
+          if (!kitBots.has(lower(s2.bot))) return { ...row, state: "skipped", reason: said2("kit.notAdded", { bot: s2.bot }) };
+          if ((ctx.skills[lower(s2.bot)] ?? []).includes(s2.name)) return { ...row, state: "skipped", reason: said2("kit.skillExists") };
           return { ...row, state: "added" };
         })
       });
     }
     if (kit.routines?.length) {
       const rows = kit.routines.map((r2) => {
-        const row = { label: r2.name, detail: `${r2.bot} \xB7 ${scheduleText(r2.schedule)} \xB7 ${r2.time_zone}`, text: r2.instruction };
-        if (!kitBots.has(lower(r2.bot))) return { ...row, state: "skipped", reason: `${r2.bot} isn't being added` };
-        if (ctx.routines.includes(`${lower(r2.bot)}/${lower(r2.name)}`)) return { ...row, state: "skipped", reason: "A routine with this name is already here" };
+        const row = { id: r2.name, label: r2.name, detail: parts(r2.bot, describeTrigger(r2.schedule), r2.time_zone), text: r2.instruction };
+        if (!kitBots.has(lower(r2.bot))) return { ...row, state: "skipped", reason: said2("kit.notAdded", { bot: r2.bot }) };
+        if (ctx.routines.includes(`${lower(r2.bot)}/${lower(r2.name)}`)) return { ...row, state: "skipped", reason: said2("kit.routineExists") };
         return { ...row, state: "paused" };
       });
-      if (rows.some((r2) => r2.state === "paused")) waiting3.push("Resume the routines you want in Routines");
-      sections.push({ id: "routines", title: "Routines", rows });
+      if (rows.some((r2) => r2.state === "paused")) waiting3.push(said2("kit.resume"));
+      sections.push({ id: "routines", title: said2("kit.routines"), rows });
     }
     if (kit.tools?.groups?.length) {
       const available = GROUPS_BY_PLATFORM[ctx.platform];
       const rows = kit.tools.groups.map((g4) => {
         const policy = kit.tools?.write_policy?.[g4];
-        const row = { label: GROUP_TITLES[g4] ?? g4, detail: policy ? `Writes: ${policy === "ask" ? "Ask" : "Review"}` : void 0 };
-        if (!available.includes(g4)) return { ...row, state: "skipped", reason: `Not on ${ctx.platform === "macos" ? "the Mac" : "iPhone or iPad"}` };
+        const row = { id: g4, label: GROUP_TITLES[g4] ?? g4, detail: policy ? said2(policy === "ask" ? "kit.writesAsk" : "kit.writesReview") : void 0 };
+        if (!available.includes(g4)) return { ...row, state: "skipped", reason: said2(ctx.platform === "macos" ? "kit.notOnMac" : "kit.notOnMobile") };
         if (!ctx.fresh) return { ...row, state: "skipped", reason: existing };
         return { ...row, state: "set" };
       });
-      sections.push({ id: "tools", title: "Tools", rows });
+      sections.push({ id: "tools", title: said2("kit.tools"), rows });
     }
     if (kit.tasks_provider) {
       const state2 = ctx.fresh ? "set" : "skipped";
-      sections.push({ id: "tasks", title: "Tasks Provider", rows: [{ label: TASKS_TITLES[kit.tasks_provider] ?? kit.tasks_provider, detail: kit.tasks_provider === "apple-reminders" ? void 0 : "Sign in on this device", state: state2, reason: ctx.fresh ? void 0 : existing }] });
-      if (ctx.fresh && kit.tasks_provider !== "apple-reminders") waiting3.push(`Sign in to ${TASKS_TITLES[kit.tasks_provider]}`);
+      sections.push({ id: "tasks", title: said2("kit.tasksProvider"), rows: [{ id: "tasks", label: TASKS_TITLES[kit.tasks_provider] ?? kit.tasks_provider, detail: kit.tasks_provider === "apple-reminders" ? void 0 : said2("kit.signIn"), state: state2, reason: ctx.fresh ? void 0 : existing }] });
+      if (ctx.fresh && kit.tasks_provider !== "apple-reminders") waiting3.push(said2("kit.signInTo", { service: TASKS_TITLES[kit.tasks_provider] ?? kit.tasks_provider }));
     }
     if (kit.home_area) {
       const state2 = ctx.fresh ? "set" : "skipped";
-      sections.push({ id: "home", title: "Home Area", rows: [{ label: kit.home_area.name, detail: `${kit.home_area.latitude.toFixed(3)}, ${kit.home_area.longitude.toFixed(3)}`, state: state2, reason: ctx.fresh ? void 0 : existing }] });
+      sections.push({ id: "home", title: said2("kit.home"), rows: [{ id: "home", label: kit.home_area.name, detail: `${kit.home_area.latitude.toFixed(3)}, ${kit.home_area.longitude.toFixed(3)}`, state: state2, reason: ctx.fresh ? void 0 : existing }] });
     }
     if (kit.mcp_servers?.length) {
       let count = ctx.serverNames.length;
       const rows = kit.mcp_servers.map((s2) => {
-        if (ctx.serverNames.some((n2) => lower(n2) === lower(s2.name))) return { label: s2.name, detail: s2.url, state: "skipped", reason: "A server with this name is already here" };
-        if (count >= ctx.serverLimit) return { label: s2.name, detail: s2.url, state: "skipped", reason: "This device has as many servers as it keeps" };
+        if (ctx.serverNames.some((n2) => lower(n2) === lower(s2.name))) return { id: s2.name, label: s2.name, detail: s2.url, state: "skipped", reason: said2("kit.serverExists") };
+        if (count >= ctx.serverLimit) return { id: s2.name, label: s2.name, detail: s2.url, state: "skipped", reason: said2("kit.serverLimit") };
         count++;
-        return { label: s2.name, detail: s2.url, state: "off" };
+        return { id: s2.name, label: s2.name, detail: s2.url, state: "off" };
       });
-      if (rows.some((r2) => r2.state === "off")) waiting3.push("Review each MCP server in Settings before turning it on");
-      sections.push({ id: "mcp", title: "MCP Servers", rows });
+      if (rows.some((r2) => r2.state === "off")) waiting3.push(said2("kit.reviewServers"));
+      sections.push({ id: "mcp", title: said2("kit.servers"), rows });
     }
-    return { name: kit.name ?? "Setup kit", fresh: ctx.fresh, sections, waiting: waiting3 };
+    return { name: kit.name ?? said2("kit.untitled"), fresh: ctx.fresh, sections, waiting: waiting3 };
   }
   __name(planKit, "planKit");
-  function applies(plan, section2, label) {
-    return plan.sections.find((s2) => s2.id === section2)?.rows.some((r2) => r2.label === label && r2.state !== "skipped") ?? false;
+  function applies(plan, section2, id) {
+    return plan.sections.find((s2) => s2.id === section2)?.rows.some((r2) => r2.id === id && r2.state !== "skipped") ?? false;
   }
   __name(applies, "applies");
   function summary(plan) {
@@ -90990,7 +91369,7 @@ ${passages.join("\n\n")}`;
     for (const section2 of plan.sections) {
       const done = section2.rows.filter((r2) => r2.state !== "skipped");
       if (done.length === 0) continue;
-      set.push(section2.id === "models" || section2.id === "jarvis" ? section2.title : `${section2.title}: ${done.map((r2) => r2.label).join(", ")}`);
+      set.push(section2.id === "models" || section2.id === "jarvis" ? section2.title : said2("kit.set", { section: section2.title, items: { list: done.map((r2) => r2.label) } }));
     }
     return { set, waiting: plan.waiting };
   }
@@ -91229,33 +91608,33 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
   }
   __name(resultText, "resultText");
   var FAILURES = {
-    model_error: "The model couldn't answer",
-    no_model: "No model is set up for this",
-    aborted: "Stopped",
-    interrupted: "The answer was interrupted",
-    restart_limit: "The run kept failing and was stopped",
-    turn_limit: "This reached its step limit",
-    faulted: "Something went wrong in the assistant",
-    orphaned: "The run was lost",
-    nothing_to_answer: "There was nothing to continue",
-    reset: "The conversation was reset"
+    model_error: said2("failure.model_error"),
+    no_model: said2("failure.no_model"),
+    aborted: said2("failure.aborted"),
+    interrupted: said2("failure.interrupted"),
+    restart_limit: said2("failure.restart_limit"),
+    turn_limit: said2("failure.turn_limit"),
+    faulted: said2("failure.faulted"),
+    orphaned: said2("failure.orphaned"),
+    nothing_to_answer: said2("failure.nothing_to_answer"),
+    reset: said2("failure.reset")
   };
   function failureText(reason) {
-    return FAILURES[reason] ?? "The run ended without an answer";
+    return FAILURES[reason] ?? said2("failure.other");
   }
   __name(failureText, "failureText");
   function mergeSteps(steps) {
     const out = [];
     for (const step of steps) {
       const last = out[out.length - 1];
-      if (last && last.kind === "tool" && step.kind === "tool" && last.label === step.label && last.status === step.status && !last.detail && !step.detail) {
+      if (last && last.kind === "tool" && step.kind === "tool" && english(last.label) === english(step.label) && last.status === step.status && !last.detail && !step.detail) {
         last.count = (last.count ?? 1) + 1;
       } else out.push({ ...step });
     }
     return out;
   }
   __name(mergeSteps, "mergeSteps");
-  function buildThread(entries2, live, hasEarlier, runStartedAt, botName = () => "another bot") {
+  function buildThread(entries2, live, hasEarlier, runStartedAt, botName = () => said2("bot.another")) {
     const items = [];
     let group;
     const stepsByCall = /* @__PURE__ */ new Map();
@@ -91284,7 +91663,7 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
           const text4 = data.text ?? textOf3(message2?.content);
           items.push({ kind: "user", id: `u${entry2.id}`, text: text4, source: data.source ?? "typed", ...data.citations?.length ? { citations: data.citations } : {} });
         } else if (origin2 === "bot" && data.roomId !== void 0) {
-          items.push({ kind: "handoff", id: `h${entry2.id}`, from: "room", fromName: data.roomName ?? "a room", text: data.text ?? "", roomId: data.roomId });
+          items.push({ kind: "handoff", id: `h${entry2.id}`, from: "room", fromName: data.roomName ?? said2("room.aRoom"), text: data.text ?? "", roomId: data.roomId });
         } else if (origin2 === "bot" && data.from !== void 0) {
           items.push({ kind: "handoff", id: `h${entry2.id}`, from: data.from, fromName: botName(data.from), text: data.text ?? "" });
         }
@@ -91301,7 +91680,7 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
         const calls = blocks.filter((b2) => b2.type === "toolCall");
         for (const block of blocks) {
           if (block.type === "thinking" && (block.thinking ?? "").trim()) {
-            g4.steps.push({ id: `${entry2.id}:think:${g4.steps.length}`, kind: "thinking", label: "Thought process", icon: "sparkles", status: "done", detail: block.thinking.trim() });
+            g4.steps.push({ id: `${entry2.id}:think:${g4.steps.length}`, kind: "thinking", label: said2("step.thought"), icon: "sparkles", status: "done", detail: block.thinking.trim() });
           } else if (block.type === "text" && (block.text ?? "").trim()) {
             if (calls.length > 0) {
               if (!g4.sawTool && g4.preamble === void 0) {
@@ -91357,7 +91736,7 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
       const retry = live.generation?.retry;
       liveView = {
         startedAt: runStartedAt ?? Date.now(),
-        label: retry ? "Waiting for model" : runningStep ? runningStep.label : thinking && !text4 ? "Thinking" : text4 ? "Answering" : "Working",
+        label: retry ? said2("live.waiting") : runningStep ? runningStep.label : thinking && !text4 ? said2("live.thinking") : text4 ? said2("live.answering") : said2("live.working"),
         steps: mergeSteps(g4.steps),
         thinking: thinking ? thinking.slice(-280) : void 0,
         text: text4 === "NO_REPLY" ? void 0 : text4,
@@ -91413,29 +91792,29 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
   }
   __name(mentions, "mentions");
   function route(room, log2, post, names3) {
-    const mentioned = mentions(post.text, names3).filter((id) => room.members.includes(id));
+    const mentioned = mentions(english(post.text), names3).filter((id) => room.members.includes(id));
     if (mentioned.length) return mentioned;
     const replied = post.replyTo ? log2.messages.find((m2) => m2.id === post.replyTo) : void 0;
     if (replied && room.members.includes(replied.author)) return [replied.author];
     const before = log2.messages.filter((m2) => m2.id !== post.id);
     const last = before[before.length - 1];
-    if (last && last.author !== "user" && room.members.includes(last.author) && last.text.trim().endsWith("?")) return [last.author];
+    if (last && last.author !== "user" && room.members.includes(last.author) && english(last.text).trim().endsWith("?")) return [last.author];
     return [...room.members];
   }
   __name(route, "route");
   function nameOf(botId) {
-    return env().prefs().bots.find((b2) => b2.id === botId)?.name ?? "A removed bot";
+    return env().prefs().bots.find((b2) => b2.id === botId)?.name ?? english(said2("bot.removed"));
   }
   __name(nameOf, "nameOf");
   function roomContext(room, log2, discussion, member) {
     const start = log2.messages.find((m2) => m2.id === discussion.startedBy);
     const quoted = start?.replyTo ? log2.messages.find((m2) => m2.id === start.replyTo) : void 0;
-    const recent = log2.messages.slice(-CONTEXT_LINES).map((m2) => `${m2.author === "user" ? "User" : nameOf(m2.author)}: ${m2.text.replace(/\s+/g, " ").slice(0, 600)}`);
+    const recent = log2.messages.slice(-CONTEXT_LINES).map((m2) => `${m2.author === "user" ? "User" : nameOf(m2.author)}: ${english(m2.text).replace(/\s+/g, " ").slice(0, 600)}`);
     const others = room.members.filter((id) => id !== member).map(nameOf);
     const body = [
       `Room: ${room.name}. Members besides you: ${others.join(", ")}.`,
-      start ? `The question that started this discussion: ${start.text}` : "",
-      quoted ? `It replies to ${quoted.author === "user" ? "the user" : nameOf(quoted.author)}: ${quoted.text.slice(0, 1200)}` : "",
+      start ? `The question that started this discussion: ${english(start.text)}` : "",
+      quoted ? `It replies to ${quoted.author === "user" ? "the user" : nameOf(quoted.author)}: ${english(quoted.text).slice(0, 1200)}` : "",
       `Recent lines:
 ${recent.join("\n")}`
     ].filter(Boolean).join("\n\n");
@@ -91483,30 +91862,30 @@ ${recent.join("\n")}`
         let spoke = discussion.spoke;
         let invited = [...discussion.invited];
         if (queue2.length === 0) {
-          if (!spoke) return end("A silent round");
-          if (round >= MAX_ROUNDS) return end("Four rounds");
+          if (!spoke) return end(said2("room.end.silent"));
+          if (round >= MAX_ROUNDS) return end(said2("room.end.rounds"));
           const next3 = invited.filter((id) => room.members.includes(id));
-          if (next3.length === 0) return end("Done");
+          if (next3.length === 0) return end(said2("room.end.done"));
           round += 1;
           queue2 = next3;
           invited = [];
           spoke = false;
         }
-        if (discussion.turns >= MAX_TURNS) return end("Eight turns");
+        if (discussion.turns >= MAX_TURNS) return end(said2("room.end.turns"));
         const member = queue2.shift();
         const bot = e2.prefs().bots.find((b2) => b2.id === member);
-        if (bot === void 0 || bot.handoffs !== true) return end("Handoffs are off", `${bot?.name ?? "A member"} isn't answering other bots now, so the discussion stopped.`);
+        if (bot === void 0 || bot.handoffs !== true) return end(said2("room.end.handoffs"), said2("room.notice.off", { bot: bot?.name ?? said2("room.aMember") }));
         if (e2.isBusy(member)) {
           const waits = task.state.checkpoint.waits ?? 0;
           if (waits < 8) {
             await runtime.commit(() => ({ status: "sleeping", until: Date.now() + 1e3, checkpoint: { phase: "next", waits: waits + 1 } }), context2);
             return;
           }
-          return end("A member is busy", `${bot.name} is busy elsewhere, so the discussion stopped. Try again later.`);
+          return end(said2("room.end.busy"), said2("room.notice.busy", { bot: bot.name }));
         }
         const conversationId = e2.threadOf(member);
         const conversation = await runtime.conversation(conversationId, context2);
-        if (conversation === void 0) return end("A member is gone");
+        if (conversation === void 0) return end(said2("room.end.gone"));
         const log2 = await runtime.snapshot(RoomLogDoc, roomId, context2) ?? { next: 1, messages: [] };
         const turn = discussion.turns + 1;
         const key = `${discussionId}t${turn}`;
@@ -91522,7 +91901,7 @@ ${recent.join("\n")}`
             whenBusy: "reject",
             onAbort: "keep",
             notify: { taskId: runtime.taskId, key },
-            entry: { kind: "app.input", data: { origin: "bot", source: "room", text: `${room.name}: ${log2.messages.find((m2) => m2.id === d2.startedBy)?.text.slice(0, 300) ?? ""}`, from: "room", roomId, roomName: room.name, turnKey: key } }
+            entry: { kind: "app.input", data: { origin: "bot", source: "room", text: `${room.name}: ${english(log2.messages.find((m2) => m2.id === d2.startedBy)?.text ?? "").slice(0, 300)}`, from: "room", roomId, roomName: room.name, turnKey: key } }
           });
           d2.queue = queue2;
           d2.round = round;
@@ -91779,11 +92158,11 @@ ${recent.join("\n")}`
           const notice = await this.harness.commit((tx) => checkDirections(tx, this.vault, bot.id, Date.now()), context);
           if (notice === void 0) continue;
           if (notice.kind === "secret") {
-            const text4 = `${this.vault.directionsPath(bot.id)} holds something that looks like a password or key, so ${bot.name} isn't using what was written there outside Divergent. Take it out of the file.`;
-            await this.postCard(bot.id, { type: "notice", title: "Remove a secret from Directions", text: text4, tone: "warning" }, `directions:${notice.id}`);
+            const text4 = said2("notice.secret.text", { path: this.vault.directionsPath(bot.id), bot: bot.name });
+            await this.postCard(bot.id, { type: "notice", title: said2("notice.secret.title"), text: text4, tone: "warning" }, `directions:${notice.id}`);
           } else {
             await this.postCard(bot.id, { type: "directions-review", reviewId: notice.id, removed: notice.removed, added: notice.added }, `directions:${notice.id}`);
-            this.notify(bot.id, "Directions changed outside Divergent", `${bot.name} keeps the previous ones until you review the change.`, "approval");
+            this.notify(bot.id, said2("notice.directions.title"), said2("notice.directions.text", { bot: bot.name }), "approval");
           }
         } catch (error) {
           native.log("warn", `directions ${bot.id}: ${error instanceof Error ? error.message : String(error)}`);
@@ -92228,7 +92607,7 @@ ${blueprints}`;
         const tasks = Object.values(this.tasks.tasks).filter((t2) => t2.botId === role.botId && !["done", "failed", "stopped"].includes(t2.status));
         if (tasks.length) lines2.push(`open tasks: ${tasks.map((t2) => `${t2.id} "${t2.title}" ${t2.status}`).join("; ")}`);
         const approvals = [...pendingApprovals.values()].filter((a2) => a2.botId === role.botId);
-        if (approvals.length) lines2.push(`waiting for the user's approval: ${approvals.map((a2) => a2.title).join("; ")}`);
+        if (approvals.length) lines2.push(`waiting for the user's approval: ${approvals.map((a2) => english(a2.title)).join("; ")}`);
         const upcoming = Object.values(this.routines.routines).filter((r2) => r2.botId === role.botId && r2.status === "enabled" && r2.nextAt !== void 0).sort((a2, b2) => a2.nextAt - b2.nextAt).slice(0, 5);
         if (upcoming.length) lines2.push(`upcoming routines: ${upcoming.map((r2) => `${r2.id} "${r2.name}" at ${localIso(r2.nextAt)}`).join("; ")}`);
         if (open.length) lines2.push(`open threads: ${open.join("; ")}`);
@@ -92289,7 +92668,7 @@ ${lines2.join("\n")}
           }, context);
           if (failure !== void 0) {
             const botId = this.bot(entry2.botId) === void 0 ? JARVIS : entry2.botId;
-            await this.postCard(botId, { type: "notice", title: `A change to ${entry2.dataset} wasn't saved`, text: `${failure}.`, tone: "warning" }, `dataset:${entry2.id}`);
+            await this.postCard(botId, { type: "notice", title: said2("notice.dataset", { dataset: entry2.dataset }), text: `${failure}.`, tone: "warning" }, `dataset:${entry2.id}`);
           }
         }
       } catch (error) {
@@ -92427,7 +92806,7 @@ ${error.stack}` : String(error)}`);
         const live = value2?.docs["pi.live"];
         const busy = live?.run !== void 0;
         if (busy && !state2.busy) state2.runStartedAt = Date.now();
-        const thread = buildThread(value2?.entries ?? [], live, value2?.before !== void 0, state2.runStartedAt, (id) => this.bot(id)?.name ?? "another bot");
+        const thread = buildThread(value2?.entries ?? [], live, value2?.before !== void 0, state2.runStartedAt, (id) => this.bot(id)?.name ?? said2("bot.another"));
         const ended = !busy && state2.busy;
         if (busy !== state2.busy) this.stateDirty = true;
         state2.busy = busy;
@@ -92491,7 +92870,7 @@ ${error.stack}` : String(error)}`);
         let at2 = r2.nextAt;
         let n2 = 0;
         while (at2 !== void 0 && at2 < now + 7 * 864e5 && reminders.length < 48 && n2 < 48) {
-          reminders.push({ id: `${r2.id}@${at2}`, at: at2, title: r2.name === r2.action.text ? "Reminder" : r2.name, body: r2.action.text });
+          reminders.push({ id: `${r2.id}@${at2}`, at: at2, title: r2.name === r2.action.text ? said2("card.reminder") : r2.name, body: r2.action.text });
           at2 = nextDue(r2.trigger, r2.tz, at2, at2);
           n2++;
         }
@@ -92516,7 +92895,7 @@ ${error.stack}` : String(error)}`);
         rooms: Object.values(this.rooms.rooms).filter((r2) => r2.status === "open").map((r2) => ({
           id: r2.id,
           name: r2.name,
-          members: r2.members.map((id) => ({ id, name: this.bot(id)?.name ?? "A removed bot" })),
+          members: r2.members.map((id) => ({ id, name: this.bot(id)?.name ?? said2("bot.removed") })),
           rev: r2.rev ?? 0,
           discussion: r2.discussion ? {
             status: r2.discussion.status,
@@ -92528,7 +92907,7 @@ ${error.stack}` : String(error)}`);
           } : null
         })),
         handoffs: Object.fromEntries(
-          Object.values(this.handoffs.handoffs).sort((a2, b2) => b2.at - a2.at).slice(0, 60).map((h2) => [h2.id, { id: h2.id, from: h2.from, to: h2.to, fromName: this.bot(h2.from)?.name ?? "A removed bot", toName: this.bot(h2.to)?.name ?? "A removed bot", request: h2.request, answer: h2.answer ?? null, status: h2.status, at: h2.at }])
+          Object.values(this.handoffs.handoffs).sort((a2, b2) => b2.at - a2.at).slice(0, 60).map((h2) => [h2.id, { id: h2.id, from: h2.from, to: h2.to, fromName: this.bot(h2.from)?.name ?? said2("bot.removed"), toName: this.bot(h2.to)?.name ?? said2("bot.removed"), request: h2.request, answer: h2.answer ?? null, status: h2.status, at: h2.at }])
         ),
         keyed: this.models.keyed(),
         tiers,
@@ -92565,7 +92944,7 @@ ${error.stack}` : String(error)}`);
         const text4 = error instanceof Error ? error.message : String(error);
         native.log("warn", `client ${message2.type}: ${text4}${error instanceof Error && error.stack ? `
 ${error.stack}` : ""}`);
-        if (message2.requestId !== void 0) reply({ ok: false, error: text4 });
+        if (message2.requestId !== void 0) reply({ ok: false, error: saidOf(error) });
       }
     }
     async receipt(requestId) {
@@ -92580,13 +92959,13 @@ ${error.stack}` : ""}`);
     }
     async handle(m2, botId = JARVIS) {
       const thread = this.threads.get(botId);
-      if (thread === void 0) throw new Error("That bot is gone");
+      if (thread === void 0) throw refuse("error.botGone");
       const root = thread.conversation;
       switch (m2.type) {
         case "bot-request": {
           const target = String(m2.botId ?? "");
           const command = m2.command;
-          if (this.bot(target) === void 0) throw new Error("There is no such bot");
+          if (this.bot(target) === void 0) throw refuse("error.noBot");
           if (command === void 0 || typeof command.type !== "string" || command.type === "bot-request") throw new Error("Nothing to do");
           return this.handle({ ...command, requestId: m2.requestId, authenticated: m2.authenticated, client: m2.client }, target);
         }
@@ -92648,13 +93027,13 @@ ${error.stack}` : ""}`);
         }
         case "submit": {
           const text4 = String(m2.text ?? "").trim();
-          if (!text4) throw new Error("Nothing to send");
+          if (!text4) throw refuse("error.nothingToSend");
           const citations = readCitations(m2.citations);
           for (const c2 of citations) {
             const [cited] = (await root.entries({ minEntryId: c2.entry, maxEntryId: c2.entry }, 1, void 0, context)).items;
             if (cited?.kind !== "pi.assistant") throw new Error("A cited answer isn't in this Thread");
           }
-          if (this.models.resolve(this.prefsCache, "fast") === void 0) throw new Error("Add a model key in Settings \u2192 Running and Keys to start.");
+          if (this.models.resolve(this.prefsCache, "fast") === void 0) throw refuse("error.needsKey");
           await this.configureBots();
           const role = await this.role(root.id);
           const fromBot = this.isBusy(botId) && role.origin === "bot";
@@ -92684,10 +93063,10 @@ ${error.stack}` : ""}`);
           return;
         case "approval": {
           const pending3 = pendingApprovals.get(String(m2.id));
-          if (pending3 === void 0) throw new Error("That request is no longer waiting");
+          if (pending3 === void 0) throw refuse("error.notWaiting");
           const allow = m2.allow === true;
           if (allow && m2.authenticated !== true) throw new Error("Allow needs device authentication");
-          if (allow && typeof m2.client === "string" && m2.client.startsWith("device:") && m2.key !== pending3.key) throw new Error("That request is no longer waiting");
+          if (allow && typeof m2.client === "string" && m2.client.startsWith("device:") && m2.key !== pending3.key) throw refuse("error.notWaiting");
           if (allow && m2.always === true && pending3.canAlways) {
             await this.harness.commit(async (tx) => {
               const prefs = await tx.doc(PrefsDoc);
@@ -92700,7 +93079,7 @@ ${error.stack}` : ""}`);
             pendingApprovals.delete(pending3.id);
             this.keepApproval(pending3.id, void 0);
             this.changed();
-            throw new Error("That request is no longer waiting");
+            throw refuse("error.notWaiting");
           }
           pendingApprovals.delete(pending3.id);
           this.keepApproval(pending3.id, void 0);
@@ -92711,13 +93090,13 @@ ${error.stack}` : ""}`);
         case "proposal": {
           const id = String(m2.id ?? "");
           const proposal = this.memory.proposals[id];
-          if (proposal === void 0 || proposal.status !== "open") throw new Error("That suggestion was already answered");
+          if (proposal === void 0 || proposal.status !== "open") throw refuse("error.suggestionAnswered");
           const accept = m2.accept === true;
           if (accept && m2.authenticated !== true) throw new Error("Adding a Direction needs device authentication");
           await this.harness.commit(async (tx) => {
             const memory = await tx.doc(MemoryDoc);
             const p2 = memory.proposals[id];
-            if (p2 === void 0 || p2.status !== "open") throw new Error("That suggestion was already answered");
+            if (p2 === void 0 || p2.status !== "open") throw refuse("error.suggestionAnswered");
             p2.status = accept ? "added" : "dismissed";
             if (!accept) return;
             await writeDirections(tx, this.vault, p2.botId, withDirection(p2.text));
@@ -92733,21 +93112,21 @@ ${error.stack}` : ""}`);
           this.changed();
           if (answer2 === "changed") {
             await this.reviewDirections();
-            throw new Error("The file changed again since this card was posted. Review the new change.");
+            throw refuse("error.changedAgain");
           }
           emit({ type: "memory-changed" });
           return;
         }
         case "decision": {
           const pending3 = pendingDecisions.get(String(m2.id));
-          if (pending3 === void 0) throw new Error("That question is no longer open");
+          if (pending3 === void 0) throw refuse("error.questionClosed");
           await this.harness.signal(pending3.taskId, DecisionSignal, pending3.key, { option: String(m2.option) }, context);
           return;
         }
         case "act": {
           if (!await this.receipt(m2.requestId)) return { duplicate: true };
-          const result = await this.harness.commit((tx) => runAction(tx, String(m2.artifactId), String(m2.action), m2.args ?? {}, "you, tapping"), context);
-          if (!result.ok) throw new Error(result.error);
+          const result = await this.harness.commit((tx) => runAction(tx, String(m2.artifactId), String(m2.action), m2.args ?? {}, said2("by.tapping")), context);
+          if (!result.ok) throw new Refusal(result.error);
           this.changed();
           return { summary: result.summary };
         }
@@ -92757,7 +93136,7 @@ ${error.stack}` : ""}`);
           await this.harness.commit(async (tx) => {
             const state2 = await tx.doc(ArtifactsDoc);
             const artifact = state2.artifacts[id];
-            if (artifact === void 0) throw new Error("No such artifact");
+            if (artifact === void 0) throw refuse("error.noArtifact");
             if (op === "pin") artifact.pin = { order: Object.values(state2.artifacts).filter((a2) => a2.pin).length, size: m2.size ?? "medium" };
             else if (op === "unpin") artifact.pin = void 0;
             else if (op === "resize" && artifact.pin) artifact.pin.size = m2.size;
@@ -92770,11 +93149,11 @@ ${error.stack}` : ""}`);
             else if (op === "undo") {
               const rev = Number(m2.rev);
               const entry2 = artifact.history.find((h2) => h2.rev === rev);
-              if (entry2 === void 0) throw new Error("That version is no longer kept");
+              if (entry2 === void 0) throw refuse("error.noVersion");
               artifact.data = JSON.parse(JSON.stringify(entry2.data));
               artifact.rev += 1;
               artifact.updatedAt = Date.now();
-              artifact.history.push({ rev: artifact.rev, at: artifact.updatedAt, by: "you", what: `Went back to version ${rev}`, data: JSON.parse(JSON.stringify(entry2.data)) });
+              artifact.history.push({ rev: artifact.rev, at: artifact.updatedAt, by: said2("by.you"), what: said2("history.back", { rev }), data: JSON.parse(JSON.stringify(entry2.data)) });
             } else if (op === "move") {
               const pinned = Object.values(state2.artifacts).filter((a2) => a2.pin).sort((a2, b2) => a2.pin.order - b2.pin.order);
               const from = pinned.findIndex((a2) => a2.id === id);
@@ -92805,7 +93184,7 @@ ${error.stack}` : ""}`);
           await this.harness.commit(async (tx) => {
             const state2 = await tx.doc(RoutinesDoc);
             const r2 = state2.routines[id];
-            if (r2 === void 0) throw new Error("No such routine");
+            if (r2 === void 0) throw refuse("error.noRoutine");
             if (op === "pause") r2.status = "paused";
             else if (op === "resume" || op === "enable") r2.status = "enabled";
             else if (op === "delete") r2.status = "done";
@@ -92829,7 +93208,7 @@ ${error.stack}` : ""}`);
         }
         case "task-transcript": {
           const record = this.tasks.tasks[String(m2.id)];
-          if (record?.conversationId === void 0) throw new Error("No such task");
+          if (record?.conversationId === void 0) throw refuse("error.noTask");
           const conversation = await this.harness.conversation(record.conversationId, context);
           const page2 = await conversation.entries({ order: "ascending" }, 200, void 0, context);
           return buildThread(page2.items, void 0, false, void 0).items;
@@ -92847,7 +93226,7 @@ ${error.stack}` : ""}`);
             if (typeof m2.inactivityDays === "number") prefs.inactivityDays = Math.max(1, Math.round(m2.inactivityDays));
             if (typeof m2.persona === "string" || typeof m2.name === "string") {
               const bot = prefs.bots.find((b2) => b2.id === botId);
-              if (bot === void 0) throw new Error("That bot is gone");
+              if (bot === void 0) throw refuse("error.botGone");
               if (typeof m2.persona === "string") bot.persona = m2.persona;
               if (typeof m2.name === "string" && m2.name.trim()) bot.name = m2.name.trim();
             }
@@ -92864,7 +93243,7 @@ ${error.stack}` : ""}`);
         case "note": {
           const pending3 = await this.pendingOutbox();
           const note2 = this.vault.notes(botId, pending3).find((n2) => n2.id === m2.id);
-          if (note2 === void 0) throw new Error("That note is gone");
+          if (note2 === void 0) throw refuse("error.noteGone");
           return { ...note2, version: hash(this.vault.read(note2.path, pending3)) };
         }
         case "note-save": {
@@ -92878,7 +93257,7 @@ ${error.stack}` : ""}`);
             const id2 = existing?.id ?? (typeof m2.draftId === "string" ? m2.draftId : `n${shortId()}`);
             const path4 = existing?.path ?? this.vault.notePath(botId, title, id2, entries2);
             const current2 = this.vault.read(path4, entries2);
-            if (existing && typeof m2.version === "string" && hash(current2) !== m2.version) throw new Error("This note changed since you opened it. Copy your edits, then reopen it.");
+            if (existing && typeof m2.version === "string" && hash(current2) !== m2.version) throw refuse("error.noteChanged");
             await this.vault.queue(tx, botId, path4, this.vault.noteText({ id: id2, title, tags, created: existing?.created, body }), hash(current2));
             return id2;
           }, context);
@@ -92910,13 +93289,13 @@ ${error.stack}` : ""}`);
             const entries2 = outbox.entries;
             const path4 = this.vault.factsPath(botId);
             const current2 = this.vault.read(path4, entries2) ?? "";
-            if (typeof m2.revision === "string" && hash(current2) !== m2.revision) throw new Error("Memory changed since you opened it; your text is kept. Reload to see the change.");
+            if (typeof m2.revision === "string" && hash(current2) !== m2.revision) throw refuse("error.memoryChanged");
             let facts = parseFacts(current2);
             const today2 = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
             if (m2.op === "forget") facts = facts.filter((f2) => f2.id !== m2.id);
             else if (m2.op === "add" || m2.op === "edit") {
               const fact = { id: m2.id ?? shortId(), tag: m2.tag ?? "aging", until: m2.until, date: today2, text: String(m2.text ?? "").trim() };
-              if (!fact.text) throw new Error("The fact is empty");
+              if (!fact.text) throw refuse("error.factEmpty");
               facts = facts.filter((f2) => f2.id !== fact.id);
               facts.push(fact);
             }
@@ -92937,7 +93316,7 @@ ${String(m2.text ?? "").trim()}
         }
         case "skill-save": {
           const name = String(m2.name ?? "").trim();
-          if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(name)) throw new Error("Use a short name like ferry-check: lowercase letters, digits and hyphens");
+          if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(name)) throw refuse("error.skillName");
           await this.harness.commit(async (tx) => {
             await this.vault.queue(tx, botId, this.vault.skillPath(botId, name), this.vault.skillText({ id: name, name, description: String(m2.description ?? ""), body: String(m2.body ?? "") }));
           }, context);
@@ -93043,7 +93422,7 @@ ${body.trim()}
         if (plan.fresh) {
           if (kit.models) {
             prefs.primaryProvider = kit.models.provider;
-            for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) if (applies(plan, "models", tierLabel(tier))) prefs.tiers[tier] = { provider: ref.provider, modelId: ref.model };
+            for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) if (applies(plan, "models", tier)) prefs.tiers[tier] = { provider: ref.provider, modelId: ref.model };
           }
           const jarvis = prefs.bots.find((b2) => b2.id === JARVIS);
           if (jarvis && kit.jarvis?.persona) jarvis.persona = kit.jarvis.persona;
@@ -93108,10 +93487,10 @@ ${body.trim()}
       const op = String(m2.op ?? "");
       if (op === "create") {
         const name = String(m2.name ?? "").trim().replace(/\s+/g, " ");
-        if (!name || name.length > 32) throw new Error("Give the bot a name of up to 32 characters");
-        if (!folderName(name)) throw new Error("Use letters or digits in the name");
-        if (this.prefsCache.bots.some((b2) => b2.name.toLowerCase() === name.toLowerCase())) throw new Error(`There is already a bot named ${name}`);
-        if (this.prefsCache.bots.length >= 9) throw new Error("This device has nine bots, the most it keeps");
+        if (!name || name.length > 32) throw refuse("error.botName");
+        if (!folderName(name)) throw refuse("error.botLetters");
+        if (this.prefsCache.bots.some((b2) => b2.name.toLowerCase() === name.toLowerCase())) throw refuse("error.botTaken", { name });
+        if (this.prefsCache.bots.length >= 9) throw refuse("error.botLimit");
         const description = String(m2.description ?? "").trim().slice(0, 140);
         let folder = folderName(name);
         for (let n2 = 2; native.vaultStat("vault", folder) !== ""; n2++) folder = `${folderName(name)} ${n2}`;
@@ -93133,14 +93512,14 @@ ${body.trim()}
       }
       const botId = String(m2.botId ?? "");
       const bot = this.bot(botId);
-      if (bot === void 0) throw new Error("There is no such bot");
+      if (bot === void 0) throw refuse("error.noBot");
       if (op === "edit") {
         await this.harness.commit(async (tx) => {
           const b2 = (await tx.doc(PrefsDoc)).bots.find((x2) => x2.id === botId);
-          if (b2 === void 0) throw new Error("There is no such bot");
+          if (b2 === void 0) throw refuse("error.noBot");
           if (typeof m2.description === "string") b2.description = m2.description.trim().slice(0, 140);
           if (typeof m2.handoffs === "boolean") b2.handoffs = m2.handoffs;
-          if (m2.handoffs === false) await this.stopDiscussionsWith(tx, botId, "Handoffs are off", false);
+          if (m2.handoffs === false) await this.stopDiscussionsWith(tx, botId, said2("room.end.handoffs"), false);
           if (m2.access && typeof m2.access === "object") {
             const groups = accessGroups();
             const access = { ...b2.access ?? Object.fromEntries(groups.map((g4) => [g4.id, b2.id === JARVIS])) };
@@ -93154,7 +93533,7 @@ ${body.trim()}
         return;
       }
       if (op === "remove") {
-        if (botId === JARVIS) throw new Error("Jarvis can't be removed");
+        if (botId === JARVIS) throw refuse("error.jarvisStays");
         if (m2.authenticated !== true) throw new Error("Removing a bot needs device authentication");
         for (const r2 of Object.values(this.routines.routines)) {
           if (r2.botId !== botId || r2.sleeperTaskId === void 0) continue;
@@ -93188,7 +93567,7 @@ ${body.trim()}
           }
           const tasks = await tx.doc(TasksDoc);
           for (const t2 of Object.values(tasks.tasks)) if (t2.botId === botId && !["done", "failed"].includes(t2.status)) t2.status = "stopped";
-          await this.stopDiscussionsWith(tx, botId, "A member was removed", true);
+          await this.stopDiscussionsWith(tx, botId, said2("room.end.removed"), true);
         }, context);
         this.prefsCache = await this.harness.snapshot(PrefsDoc, context);
         await this.followBots();
@@ -93229,11 +93608,11 @@ ${body.trim()}
       const names3 = this.prefsCache.bots.map((b2) => ({ id: b2.id, name: b2.name }));
       if (op === "create") {
         const name = String(m2.name ?? "").trim().replace(/\s+/g, " ");
-        if (!name || name.length > 40) throw new Error("Give the room a name of up to 40 characters");
+        if (!name || name.length > 40) throw refuse("error.roomName");
         const members = [...new Set(Array.isArray(m2.members) ? m2.members : [])].filter((id2) => this.bot(id2) !== void 0);
-        if (members.length < ROOM_MIN || members.length > ROOM_MAX) throw new Error(`Choose ${ROOM_MIN} to ${ROOM_MAX} bots`);
+        if (members.length < ROOM_MIN || members.length > ROOM_MAX) throw refuse("error.roomSize", { min: ROOM_MIN, max: ROOM_MAX });
         const off = members.filter((id2) => this.bot(id2)?.handoffs !== true).map((id2) => this.bot(id2).name);
-        if (off.length) throw new Error(`Turn on Ask and Answer Other Bots for ${off.join(" and ")} first`);
+        if (off.length) throw refuse("error.handoffsOff", { bots: { list: off } });
         const id = await this.harness.commit(async (tx) => {
           const rooms = await tx.doc(RoomsDoc, this.rootId);
           const id2 = `r${rooms.next++}`;
@@ -93246,23 +93625,23 @@ ${body.trim()}
       }
       const roomId = String(m2.roomId ?? "");
       const room = this.rooms.rooms[roomId];
-      if (room === void 0 || room.status !== "open") throw new Error("That room is closed");
+      if (room === void 0 || room.status !== "open") throw refuse("error.roomClosed");
       if (op === "read") {
         const log2 = await this.harness.snapshot(RoomLogDoc, roomId, context) ?? { next: 1, messages: [] };
         const before = typeof m2.before === "string" ? log2.messages.findIndex((x2) => x2.id === m2.before) : -1;
         const end = before >= 0 ? before : log2.messages.length;
         const page2 = log2.messages.slice(Math.max(0, end - PAGE), end);
-        const label = /* @__PURE__ */ __name((author) => author === "user" ? "You" : author === "system" ? "" : this.bot(author)?.name ?? "A removed bot", "label");
+        const label = /* @__PURE__ */ __name((author) => author === "user" ? said2("by.youName") : author === "system" ? "" : this.bot(author)?.name ?? said2("bot.removed"), "label");
         return {
-          messages: page2.map((x2) => ({ id: x2.id, author: x2.author, authorName: label(x2.author), text: x2.text, replyTo: x2.replyTo ?? null, replyToText: x2.replyTo ? log2.messages.find((y2) => y2.id === x2.replyTo)?.text.slice(0, 160) ?? null : null, at: x2.at })),
+          messages: page2.map((x2) => ({ id: x2.id, author: x2.author, authorName: label(x2.author), text: x2.text, replyTo: x2.replyTo ?? null, replyToText: x2.replyTo ? log2.messages.find((y2) => y2.id === x2.replyTo)?.text ?? null : null, at: x2.at })),
           hasEarlier: end - PAGE > 0
         };
       }
       if (op === "post") {
         const text4 = String(m2.text ?? "").trim();
-        if (!text4) throw new Error("Nothing to post");
-        if (text4.length > 4e3) throw new Error(`A post holds up to ${POST_LIMIT} characters`);
-        if (this.models.resolve(this.prefsCache, "fast") === void 0) throw new Error("Add a model key in Settings \u2192 Running and Keys to start.");
+        if (!text4) throw refuse("error.nothingToPost");
+        if (text4.length > 4e3) throw refuse("error.postLimit", { count: POST_LIMIT });
+        if (this.models.resolve(this.prefsCache, "fast") === void 0) throw refuse("error.needsKey");
         if (!await this.receipt(m2.requestId)) return { duplicate: true };
         await this.harness.commit(async (tx) => {
           const rooms = await tx.doc(RoomsDoc, this.rootId);
@@ -93285,7 +93664,7 @@ ${body.trim()}
           const r2 = (await tx.doc(RoomsDoc, this.rootId)).rooms[roomId];
           if (r2?.discussion?.status !== "running") return;
           r2.discussion.status = "ended";
-          r2.discussion.endedReason = "Stopped";
+          r2.discussion.endedReason = said2("room.end.stopped");
           r2.discussion.current = void 0;
           r2.rev = (r2.rev ?? 0) + 1;
         }, context);

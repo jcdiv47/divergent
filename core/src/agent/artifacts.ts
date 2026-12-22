@@ -6,6 +6,7 @@ import { native } from "../host/native.ts";
 import { BLUEPRINTS } from "./prompts.ts";
 import { firstError } from "./schema.ts";
 import type { ArtifactRecord } from "./state.ts";
+import { refuse } from "./said.ts";
 
 /** The injected library, as source: evaluated in the logic sandbox before the artifact's own logic. */
 const STD_SOURCE = String.raw`
@@ -95,7 +96,7 @@ export function derive(artifact: Pick<ArtifactRecord, "logic" | "data">, ctx = l
 }
 
 export function act(artifact: ArtifactRecord, action: string, args: unknown, ctx = logicContext()): unknown {
-	if (artifact.logic === undefined) throw new Error("This artifact has no actions");
+	if (artifact.logic === undefined) throw refuse("artifact.noActions");
 	const next = runLogic(artifact.logic, { kind: "action", name: action, data: artifact.data, args }, ctx);
 	const error = firstError(artifact.schema, next);
 	if (error !== undefined) throw new Error(`The result doesn't fit the artifact's schema: ${error}`);

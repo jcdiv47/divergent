@@ -10,6 +10,7 @@ import { AnswerText } from "../components/thread";
 import { Page } from "../components/Page";
 import { ago, dayAndTime, elapsed } from "../format";
 import { back, composerSeed, openArtifact, openPlace, push } from "../nav";
+import { type Said, say } from "../said";
 import { Badge, Button, Empty, Field, Group, Icon, type IconName, IconButton, Markdown, Menu, MenuItem, MenuSeparator, pointer, Row, SearchField, Segmented, Spinner, TextArea, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
 import { TIERS } from "./ModelTier";
@@ -156,8 +157,8 @@ export function ArtifactPage(props: { id: string }) {
 								<Each of={[...a().history].reverse()} key={(h) => String(h.rev)}>
 									{(h) => (
 										<Row
-											title={h().what}
-											detail={`${h().by} · ${dayAndTime(h().at)}`}
+											title={say(h().what)}
+											detail={`${say(h().by)} · ${dayAndTime(h().at)}`}
 											action={h().rev !== a().rev ? <Button label={t("common.undo")} size="sm" onPress={() => void request("artifact", { id: props.id, op: "undo", rev: h().rev })} /> : undefined}
 										/>
 									)}
@@ -265,12 +266,12 @@ export function TaskDetail(props: { id: string }) {
 							<View class="gap-3 p-3">
 								<If when={transcript()} else={<Spinner size={16} />}>
 									{(items) => (
-										<Each of={items() as { kind: string; id: string; text?: string; steps?: { label: string }[] }[]} key={(i) => i.id}>
+										<Each of={items() as { kind: string; id: string; text?: string; steps?: { label: Said }[] }[]} key={(i) => i.id}>
 											{(item) => (
 												<View class="gap-1">
 													<Text class="text-xs font-medium text-muted-foreground">{item().kind === "user" ? t("task.brief") : item().kind === "answer" ? t("task.worker") : t("task.card")}</Text>
 													<If when={item().steps && item().steps!.length > 0}>
-														<Text class="text-xs text-muted-foreground">{item().steps!.map((s) => s.label).join(" · ")}</Text>
+														<Text class="text-xs text-muted-foreground">{item().steps!.map((s) => say(s.label)).join(" · ")}</Text>
 													</If>
 													<If when={item().text}>
 														<AnswerText text={item().text!.slice(0, 8192)} />
@@ -325,7 +326,7 @@ function RoutineRow(props: { routine: Routine; first: boolean }) {
 				<View class="flex-1 gap-0.5">
 					<Text class={`${pointer ? "text-[13px]" : "text-base"} font-medium text-foreground`}>{r().name}</Text>
 					<Text class="text-xs text-muted-foreground">
-						{[r().schedule, r().nextAt && r().status === "enabled" && r().trigger.kind !== "at" ? t("routine.next", { time: dayAndTime(r().nextAt!) }) : null, r().lastOutcome ? t("routine.last", { outcome: r().lastOutcome! }) : null].filter(Boolean).join(" · ")}
+						{[say(r().schedule), r().nextAt && r().status === "enabled" && r().trigger.kind !== "at" ? t("routine.next", { time: dayAndTime(r().nextAt!) }) : null, r().lastOutcome ? t("routine.last", { outcome: say(r().lastOutcome) }) : null].filter(Boolean).join(" · ")}
 					</Text>
 				</View>
 				<Badge label={r().status === "enabled" ? t("routine.on") : r().status === "paused" ? t("routine.paused") : t("routine.draft")} tone={r().status === "enabled" ? "primary" : "neutral"} />

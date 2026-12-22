@@ -4,21 +4,22 @@
 import { batch, computed, Notifications, platform, signal, untracked, UrlScheme } from "nsh";
 import { t } from "nsh/i18n";
 import { Agent } from "divergent-native";
+import { type Said, say } from "./said";
 
-export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: string; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
+export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: Said; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
 /** A passage of an earlier answer a message points at; `[^1]` in the message marks where the first one sits. */
 export type Citation = { entry: number; text: string; comment?: string };
 
 export type Item =
 	| { kind: "user"; id: string; text: string; source: string; citations?: Citation[] }
-	| { kind: "handoff"; id: string; from: string; fromName: string; text: string; roomId?: string }
+	| { kind: "handoff"; id: string; from: string; fromName: Said; text: string; roomId?: string }
 	| { kind: "answer"; id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number }
 	| { kind: "card"; id: string; card: Card };
 
 export type Card =
 	| { type: "weather"; place: string; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[]; saved?: boolean }
 	| { type: "task"; taskId: string }
-	| { type: "routine-created"; routineId: string; name: string; schedule: string; draft: boolean }
+	| { type: "routine-created"; routineId: string; name: string; schedule: Said; draft: boolean }
 	| { type: "reminder"; routineId: string; text: string; at: number }
 	| { type: "routine-result"; routineId: string; name: string; text: string; at: number }
 	| { type: "decision"; decisionId: string }
@@ -26,13 +27,13 @@ export type Card =
 	| { type: "direction-suggested"; proposalId: string; text: string }
 	| { type: "directions-review"; reviewId: string; removed: string[]; added: string[] }
 	| { type: "vault-conflict"; path: string; copy: string }
-	| { type: "kit-applied"; name: string; set: string[]; waiting: string[] }
-	| { type: "notice"; title: string; text: string; tone?: "warning" | "danger" | "neutral" }
+	| { type: "kit-applied"; name: Said; set: Said[]; waiting: Said[] }
+	| { type: "notice"; title: Said; text: Said; tone?: "warning" | "danger" | "neutral" }
 	| { type: "memory"; text: string; kind: "fact" | "direction" }
 	| { type: "handoff"; handoffId: string; direction: "asked" | "reply" };
 
-export type Live = { startedAt: number; label: string; steps: Step[]; thinking?: string; text?: string; preamble?: string; waiting?: string };
-export type LiveState = { live: Live | null; busy: boolean; failure: { reason: string; detail?: string; text: string } | null };
+export type Live = { startedAt: number; label: Said; steps: Step[]; thinking?: string; text?: string; preamble?: string; waiting?: string };
+export type LiveState = { live: Live | null; busy: boolean; failure: { reason: string; detail?: string; text: Said } | null };
 
 export type Task = {
 	id: string;
@@ -50,13 +51,13 @@ export type Routine = {
 	id: string;
 	botId: string;
 	name: string;
-	schedule: string;
+	schedule: Said;
 	status: "enabled" | "paused" | "draft" | "done";
 	action: { kind: "notify"; text: string } | { kind: "run"; instruction: string };
 	delivery: string;
 	nextAt?: number;
 	lastAt?: number;
-	lastOutcome?: string;
+	lastOutcome?: Said;
 	runs: number;
 	trigger: { kind: string; at?: string; every?: string; time?: string; days?: number[] };
 	tz?: string;
@@ -77,9 +78,9 @@ export type Artifact = {
 	model: Record<string, unknown>;
 	error?: string;
 	views: { card: ViewNode; page?: ViewNode };
-	history: { rev: number; at: number; by: string; what: string }[];
+	history: { rev: number; at: number; by: Said; what: Said }[];
 };
-export type Approval = { id: string; key?: string; botId: string; tool: string; title: string; detail: string; admin: boolean; canAlways: boolean; origin: string; until: number; createdAt: number };
+export type Approval = { id: string; key?: string; botId: string; tool: string; title: Said; detail: Said; admin: boolean; canAlways: boolean; origin: string; until: number; createdAt: number };
 export type Decision = { id: string; botId: string; question: string; options: { id: string; label: string }[]; default: string; until: number };
 export type ModelRef = { provider: string; modelId: string; name: string; saved: boolean; /** The tier's model with no saved choice. */ defaultName: string | null };
 /** A setup a tier offers for a keyed provider (runtime.md "The model catalog"): a model, the level it thinks at, and the
@@ -88,7 +89,7 @@ export type AvailableModel = { provider: string; id: string; name: string; vendo
 export type AppState = {
 	status: "starting" | "running" | "needs-key" | "failed";
 	bots: Bot[];
-	accessGroups: { id: string; title: string; detail: string }[];
+	accessGroups: { id: string; title: Said; detail: Said }[];
 	mcp: McpServer[];
 	/** The Mac's SSH hosts; null on iPhone and iPad. */
 	ssh: SshHost[] | null;
@@ -111,14 +112,14 @@ export type AppState = {
 	routines: Routine[];
 	artifacts: Artifact[];
 	approvals: Approval[];
-	answeredApprovals: Record<string, { title: string; detail: string; allowed: boolean }>;
+	answeredApprovals: Record<string, { title: Said; detail: Said; allowed: boolean }>;
 	decisions: Decision[];
 	answeredDecisions: Record<string, { question: string; options: { id: string; label: string }[]; chosen?: string }>;
 	/** Directions stow suggested, by ID: still open, or how you answered. */
 	proposals: Record<string, "open" | "added" | "dismissed">;
 	/** Changes made to Directions outside the app, by ID: waiting on you, or how they ended. */
 	directionsReviews?: Record<string, "open" | "accepted" | "kept" | "replaced" | "secret">;
-	reminders: { id: string; at: number; title: string; body: string }[];
+	reminders: { id: string; at: number; title: Said; body: string }[];
 	vault: { location: string };
 	blueprints: { name: string; description: string; title: string; icon?: string }[];
 };
@@ -137,7 +138,7 @@ export type McpServer = {
 	enabled: boolean;
 	builtin: "amap" | null;
 	status: McpStatus;
-	error: string | null;
+	error: Said | null;
 	toolCount: number;
 	tools: { name: string; title: string | null; readOnly: boolean }[];
 	hasToken: boolean;
@@ -148,12 +149,12 @@ export type Bot = { id: string; name: string; description: string; persona: stri
 export type Room = {
 	id: string;
 	name: string;
-	members: { id: string; name: string }[];
+	members: { id: string; name: Said }[];
 	rev: number;
-	discussion: { status: "running" | "ended"; round: number; turns: number; current: string | null; currentName: string | null; endedReason: string | null } | null;
+	discussion: { status: "running" | "ended"; round: number; turns: number; current: string | null; currentName: string | null; endedReason: Said | null } | null;
 };
-export type RoomMessage = { id: string; author: string; authorName: string; text: string; replyTo: string | null; replyToText: string | null; at: number };
-export type Handoff = { id: string; from: string; to: string; fromName: string; toName: string; request: string; answer: string | null; status: "waiting" | "answered" | "unanswered"; at: number };
+export type RoomMessage = { id: string; author: string; authorName: Said; text: Said; replyTo: string | null; replyToText: Said | null; at: number };
+export type Handoff = { id: string; from: string; to: string; fromName: Said; toName: Said; request: string; answer: string | null; status: "waiting" | "answered" | "unanswered"; at: number };
 export type Device = { kind: "phone" | "tablet" | "mac"; platform: string; simulator: boolean; dataDir: string; vaultDir: string; defaultVault: string };
 
 export const DEFAULT_BOT = "jarvis";
@@ -326,11 +327,12 @@ let mirrored = "";
 /** Keeps iOS's scheduled reminder alerts equal to the agent's upcoming reminders. */
 function mirror(reminders: AppState["reminders"]) {
 	if (platform.os !== "ios") return;
-	const json = JSON.stringify(reminders);
+	const alerts = reminders.map((r) => ({ ...r, title: say(r.title) }));
+	const json = JSON.stringify(alerts);
 	if (json === mirrored) return;
 	mirrored = json;
 	try {
-		Agent.mirrorReminders(reminders);
+		Agent.mirrorReminders(alerts);
 	} catch (error) {
 		console.error("reminder mirror", error);
 	}
@@ -377,13 +379,13 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 			if (!waiter) return;
 			pending.delete(String(message.requestId));
 			if (message.ok) waiter.resolve(message.result);
-			else waiter.reject(new Error(String(message.error ?? t("agent.requestFailed"))));
+			else waiter.reject(new Error(message.error ? say(message.error as Said) : t("agent.requestFailed")));
 			return;
 		}
 		case "notify":
 			// A hub's notifications come through push (devices.md "Notifications"), never through the tunnel.
 			if (fromHub) return;
-			void notify(String(message.title ?? "Jarvis"), String(message.body ?? ""), String(message.kind ?? "answer"));
+			void notify(say((message.title as Said) ?? "Jarvis"), say(message.body as Said), String(message.kind ?? "answer"));
 			return;
 		case "ready":
 			ready.set(true);
@@ -515,10 +517,10 @@ export async function approveSshHost(id: string, host: { alias: string; user?: s
 
 export type KitRowState = "set" | "added" | "paused" | "off" | "included" | "skipped";
 export type KitPlan = {
-	name: string;
+	name: Said;
 	fresh: boolean;
-	sections: { id: string; title: string; rows: { label: string; detail?: string; text?: string; state: KitRowState; reason?: string }[] }[];
-	waiting: string[];
+	sections: { id: string; title: Said; rows: { label: Said; detail?: Said; text?: Said; state: KitRowState; reason?: Said }[] }[];
+	waiting: Said[];
 };
 export type MadeKit = { id: string; name: string; relay: string; expiresAt: number; state: "waiting" | "claimed" | "unknown"; claimedAt: number | null };
 export type CreatedKit = { id: string; link: string; appLink: string; pin: string | null; expiresAt: number; name: string };
@@ -548,7 +550,7 @@ export const kits = {
 	/** Set Up Divergent: authenticates, then waits for the agent to finish applying. `undefined` when cancelled. */
 	apply: async (digest: string) => {
 		const id = requestId("kit-apply");
-		const reply = new Promise<{ set: string[]; waiting: string[] }>((resolve, reject) => pending.set(id, { resolve: resolve as (value: unknown) => void, reject }));
+		const reply = new Promise<{ set: Said[]; waiting: Said[] }>((resolve, reject) => pending.set(id, { resolve: resolve as (value: unknown) => void, reject }));
 		try {
 			await Agent.kitApply(digest, id);
 		} catch (error) {

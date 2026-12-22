@@ -7,6 +7,7 @@ import { obj, str } from "@earendil-works/pi-schema";
 import { native } from "../host/native.ts";
 import { RoleDoc, type RoleState } from "./state.ts";
 import { fence } from "./tools.ts";
+import { said, type Said } from "./said.ts";
 
 export const SHELL_TOOLS = new Set(["shell_bash", "shell_read", "shell_edit", "shell_worktree"]);
 
@@ -57,7 +58,7 @@ async function taint(api: { conversationId: unknown; commit: unknown }, context:
 	}, context);
 }
 
-const where = () => `${shellStatus().user ?? "the dedicated account"}'s workspace`;
+const where = () => `${shellStatus().user ?? said("approval.dedicated")}'s workspace`;
 
 const shellBash = defineTool({
 	name: "shell_bash",
@@ -114,17 +115,17 @@ const shellWorktree = defineTool({
 export const SHELL_TOOL_LIST: ToolRegistration[] = [shellBash, shellRead, shellEdit, shellWorktree] as unknown as ToolRegistration[];
 
 /** What an approval card says for a shell call: the account and the exact action. */
-export function describeShell(tool: string, args: Record<string, unknown>): { title: string; detail: string } | undefined {
+export function describeShell(tool: string, args: Record<string, unknown>): { title: Said; detail: Said } | undefined {
 	if (!SHELL_TOOLS.has(tool)) return undefined;
-	const user = shellStatus().user ?? "the dedicated account";
+	const user = shellStatus().user ?? said("approval.dedicated");
 	switch (tool) {
 		case "shell_bash":
-			return { title: `Run as ${user} on this Mac`, detail: String(args.command ?? "") };
+			return { title: said("approval.shellRun", { user }), detail: String(args.command ?? "") };
 		case "shell_read":
-			return { title: `Read a file as ${user}`, detail: String(args.path ?? "") };
+			return { title: said("approval.shellRead", { user }), detail: String(args.path ?? "") };
 		case "shell_edit":
-			return { title: `Edit a file as ${user}`, detail: `${args.path ?? ""}\n\nReplace:\n${args.old_text ?? ""}\n\nWith:\n${args.new_text ?? ""}` };
+			return { title: said("approval.shellEdit", { user }), detail: said("approval.edit", { path: String(args.path ?? ""), old: String(args.old_text ?? ""), new: String(args.new_text ?? "") }) };
 		default:
-			return { title: `Make a worktree as ${user}`, detail: `${args.repository ?? ""} at HEAD` };
+			return { title: said("approval.shellWorktree", { user }), detail: said("approval.atHead", { repository: String(args.repository ?? "") }) };
 	}
 }
