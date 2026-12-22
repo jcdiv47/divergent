@@ -74,6 +74,8 @@ function on() {
 	}
 	const entry = join(COPY, "core/scripts/daily.ts");
 	if (!existsSync(entry)) stop("GitHub's main doesn't have this script yet: push it first.");
+	// caffeinate keeps the Mac awake until the run ends. Interactive, since macOS delays a background job's timers, and
+	// tests that wait on them run out of time.
 	const string = (value: string) => `<string>${value.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</string>`;
 	mkdirSync(dirname(PLIST), { recursive: true });
 	writeFileSync(
@@ -83,10 +85,10 @@ function on() {
 <plist version="1.0">
 <dict>
 	<key>Label</key>${string(LABEL)}
-	<key>ProgramArguments</key><array>${[process.execPath, entry, "run"].map(string).join("")}</array>
+	<key>ProgramArguments</key><array>${["/usr/bin/caffeinate", "-i", process.execPath, entry, "run"].map(string).join("")}</array>
 	<key>EnvironmentVariables</key><dict>${Object.entries(env).map(([k, v]) => `<key>${k}</key>${string(v)}`).join("")}</dict>
 	<key>StartCalendarInterval</key><dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>0</integer></dict>
-	<key>ProcessType</key><string>Background</string>
+	<key>ProcessType</key><string>Interactive</string>
 	<key>StandardOutPath</key>${string(LOG)}
 	<key>StandardErrorPath</key>${string(LOG)}
 </dict>
