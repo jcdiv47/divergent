@@ -96,6 +96,7 @@ working.
 - **The UI and the agent still match.** The client protocol has one version ([decision 9](../ARCHITECTURE.md#decisions)), so a code update is made only while nothing native changed since the last app. An app that changes the native part raises the Rust module's version, and a code update names the version it needs: an app with an older module isn't offered it.
 - **A bad update undoes itself.** NSH runs a code update on trial. One that fails to load, or whose first run ends abruptly, is deleted and the app goes back to what ran before. With Keep Running on, a copy that hands itself to launchd gives the trial back first, so the copy launchd starts is the one that tries it.
 - **Build numbers never start over**, whatever the version: an app runs a code update only with a higher build than its own.
+- **Every new Mac app has a higher version**, since a Mac is offered a new app only for one. A code update keeps the version of the app it runs in.
 - **The feed is public** (the releases of this repository), since apps read it without signing in. A check sends nothing about you, but GitHub sees the device's address.
 
 ### Bundle identifiers and entitlements

@@ -104,10 +104,11 @@ bun run release ota           # only the UI's code changed: to installed apps, w
 bun run release --dry-run     # the version, build number and signing it would use
 ```
 
-How updates reach apps is in [Platforms](docs/architecture/platforms.md#updates). The version is `version` in `nsh.json`;
-a Mac takes a new app only for a higher one. The build number is one more than the highest used so far, and never starts
-over; `build` in `nsh.json` is only for builds made without the script. `release.json` records the last app released.
-Commit it: `ota` compares the native part with it, and refuses when that changed.
+How updates reach apps is in [Platforms](docs/architecture/platforms.md#updates). The version is `version` in `nsh.json`.
+A release with the Mac app raises its last digit there, unless you already set a higher one, such as `0.1.0` for a
+milestone; `ios` and `ota` leave it alone. The build number is one more than the highest used so far; `build` in
+`nsh.json` is only for builds made without the script. `release.json` records the last app released: `ota` compares the
+native part with it, and refuses when that changed. Commit it with the other files a release changes.
 
 What it needs:
 
