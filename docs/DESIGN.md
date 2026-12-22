@@ -294,7 +294,7 @@ in the Thread, in order and evenly spaced: a way back to something you asked wit
   place doesn't change with what is above the composer. Ticks sit 9pt apart, closer (down to 4pt) when there are many;
   past that the rail follows the message you are reading, and holds still under the pointer.
 - **From the keyboard**: **Previous Message** (⌥⌘↑) and **Next Message** (⌥⌘↓) in the Go menu, at any window width,
-  dimmed while another place or page covers the Thread. Partway through an answer, Previous goes first to the message
+  dimmed while another place or page covers the Thread. They work from the composer too, which has the caret when the Thread opens. Partway through an answer, Previous goes first to the message
   it answers; Next past your last message goes to the end. The ticks are buttons named by their message for screen
   readers, but not stops of the Tab key.
 

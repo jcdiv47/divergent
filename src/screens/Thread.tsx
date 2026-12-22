@@ -12,7 +12,7 @@ import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, Us
 import { plainStart } from "../format";
 import { composerSeed, messageStep, openPlace } from "../nav";
 import { say } from "../said";
-import { Arrive, Button, glass, glassFill, Icon, IconButton, liquidGlass, pointer, ScrollEdge, TickRail, tickRailWidth, toastError } from "../ui";
+import { Arrive, Button, glass, glassFill, haptics, Icon, IconButton, liquidGlass, pointer, ScrollEdge, TickRail, tickRailWidth, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
 const COLUMN_WIDTH = 768;
@@ -135,6 +135,9 @@ function PendingApproval() {
 	);
 }
 
+/** The buttons beside a one-line field sit on its middle; beside a taller one they stay at its foot. */
+const composerButton = pointer ? "mb-0.5" : "";
+
 export function Composer(props: { onSent?: () => void }) {
 	const hasDraft = signal(false);
 	const sending = signal(false);
@@ -165,6 +168,7 @@ export function Composer(props: { onSent?: () => void }) {
 			toastError(t("thread.needsKey"), t("thread.needsKeyDetail"));
 			return;
 		}
+		haptics.impact("light");
 		sending.set(true);
 		const from = field;
 		const previous = from.take();
@@ -193,6 +197,8 @@ export function Composer(props: { onSent?: () => void }) {
 						ref={(f) => {
 							field = f;
 							untracked(() => hasDraft.set(false));
+							// With a keyboard, a Thread that opens is ready to be written to.
+							if (platform.desktop) setTimeout(() => field === f && !untracked(away) && f.focus(), 0);
 						}}
 						onChange={(has) => hasDraft.set(has)}
 						onSubmit={() => void send()}
@@ -202,7 +208,7 @@ export function Composer(props: { onSent?: () => void }) {
 				)}
 			</Each>
 			<If when={busy()}>
-				<IconButton icon="square" label={t("thread.stop")} variant="secondary" shape="round" onPress={stop} testID="stop" />
+				<IconButton icon="square-filled" label={t("thread.stop")} variant="secondary" shape="round" tone="default" class={composerButton} onPress={stop} testID="stop" />
 			</If>
 			<If when={!busy() || hasDraft()}>
 				<IconButton
@@ -210,6 +216,7 @@ export function Composer(props: { onSent?: () => void }) {
 					label={t("common.send")}
 					variant="primary"
 					shape="round"
+					class={composerButton}
 					disabled={!hasDraft() || away()}
 					loading={sending()}
 					onPress={() => void send()}
