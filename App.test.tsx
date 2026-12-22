@@ -107,6 +107,9 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 					loginState.keepRunning = false;
 				},
 				"Agent.bringToFront": () => undefined,
+				"Agent.showInFinder": async (path: string) => {
+					sent.push(JSON.stringify({ type: "show-in-finder", path }));
+				},
 				"Agent.relayStatus": () => ({ ...relay }),
 				"Agent.relaySetAddress": async (address: string) => {
 					kitCalls.push({ name: "relaySetAddress", args: [address] });
@@ -422,14 +425,16 @@ test("switching bots clears the draft; the Vault and a conflict offer Show in Fi
 		{ type: "live", botId: "jarvis", live: null, busy: false, failure: null },
 	], (m) => (m.type === "vault" ? { location: "/tmp/vault", datasets: "/tmp/datasets", files: 3, bytes: 2048 } : undefined), "mac");
 	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
-	await app.waitFor("id:conflict-reveal");
+	await app.press("id:conflict-reveal");
+	await app.waitUntil(() => a.sent.some((m) => m.includes("show-in-finder") && m.includes("Jarvis/Notes/Trip (conflict 2026-12-22).md")));
 	await app.type("id:composer-input", "For Jarvis only");
 	await app.press("id:bot-card");
 	await app.press("id:bot-homelab");
 	await app.waitFor("For Jarvis only", { state: "gone" });
 	await app.press("id:nav-settings");
 	await app.press("Vault");
-	await app.waitFor("id:vault-show");
+	await app.press("id:vault-show");
+	await app.waitUntil(() => a.sent.some((m) => m === JSON.stringify({ type: "show-in-finder", path: "" })));
 	a.close();
 });
 

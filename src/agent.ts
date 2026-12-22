@@ -644,6 +644,11 @@ export const login = {
 	},
 };
 
+/** Shows a file of this Mac's vault in the Finder, or the vault folder itself. */
+export async function showInFinder(path = "") {
+	await Agent.showInFinder(path);
+}
+
 /** Makes Divergent the active app over the one that has the keyboard (Mac). */
 export function bringToFront() {
 	try {

@@ -172,6 +172,13 @@ fn hub_for(tenant: &std::path::Path) -> &'static devices::Hub {
     HUB.get_or_init(|| devices::Hub::new(devices::Paired::open(tenant.to_path_buf())))
 }
 
+/// The existing item at `path` in the vault, links resolved; the vault itself for an empty `path`.
+fn in_vault(vault: &std::path::Path, path: &str) -> Result<PathBuf, String> {
+    let vault = vault.canonicalize().map_err(|_| "The vault folder can't be found.")?;
+    let item = vault.join(path).canonicalize().map_err(|_| "The file is no longer in the vault.")?;
+    if item.starts_with(&vault) { Ok(item) } else { Err("That isn't in the vault.".into()) }
+}
+
 /// The agent that runs in this app, on this device.
 #[module]
 pub struct Agent;
@@ -473,6 +480,23 @@ impl Agent {
     /// Turns Keep Running off; the app keeps running.
     pub fn keep_running_disable() -> Result<(), String> {
         login::disable()
+    }
+
+    /// Show in Finder on the Mac: the vault folder for an empty `path`, else the file at `path` in it, selected. The UI
+    /// has no file access of its own, so it can show nothing outside the vault.
+    pub fn show_in_finder(path: String) -> Result<(), String> {
+        if !cfg!(target_os = "macos") {
+            return Err("Finder is only on the Mac.".into());
+        }
+        let running = RUNNING.get().ok_or("The agent is not running")?;
+        let vault = PathBuf::from(running.device["vaultDir"].as_str().unwrap_or_default());
+        let item = in_vault(&vault, &path)?;
+        let mut open = std::process::Command::new("/usr/bin/open");
+        if !path.is_empty() {
+            open.arg("-R");
+        }
+        let status = open.arg(item).status().map_err(|e| e.to_string())?;
+        if status.success() { Ok(()) } else { Err("Finder didn't open it.".into()) }
     }
 
     /// Makes Divergent the active app (Quick Ask from its global shortcut, while another app has the keyboard).
@@ -857,5 +881,27 @@ impl Agent {
             let _ = sender.send(auth::authenticate(reason).await);
         });
         receiver.await.unwrap_or(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_vault;
+
+    #[test]
+    fn finder_shows_only_what_is_in_the_vault() {
+        let dir = std::env::temp_dir().join(format!("divergent-finder-{}", std::process::id()));
+        let vault = dir.join("vault");
+        std::fs::create_dir_all(vault.join("Jarvis")).unwrap();
+        std::fs::write(vault.join("Jarvis/Trip.md"), "").unwrap();
+        std::fs::write(dir.join("secret"), "").unwrap();
+        std::os::unix::fs::symlink(dir.join("secret"), vault.join("link")).unwrap();
+        let real = vault.canonicalize().unwrap();
+        assert_eq!(in_vault(&vault, "").unwrap(), real);
+        assert_eq!(in_vault(&vault, "Jarvis/Trip.md").unwrap(), real.join("Jarvis/Trip.md"));
+        for path in ["../secret", "/etc/hosts", "link", "Jarvis/Gone.md"] {
+            assert!(in_vault(&vault, path).is_err(), "{path}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

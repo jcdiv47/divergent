@@ -2,8 +2,8 @@
 // answer per run with its folded steps, the cards, and the live progress of a run that is going.
 
 import { Clipboard, createMotion, effect, cleanup, type JSX, signal, Text, View } from "nsh";
-import { isAvailable as desktopAvailable, revealPath } from "nsh/desktop";
-import { appState, type Approval, type Card, confirmed, confirmedFor, currentBot, currentDevice, currentHub, deviceState, type Item, type Live, request, type Step, type Task } from "../agent";
+import { isAvailable as desktopAvailable } from "nsh/desktop";
+import { appState, type Approval, type Card, confirmed, confirmedFor, currentBot, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task } from "../agent";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { openArtifact, push } from "../nav";
 import { Badge, Button, Disclosure, Icon, type IconName, IconButton, Markdown, pointer, Spinner, toast, toastError } from "../ui";
@@ -24,7 +24,7 @@ function iconFor(name: string): IconName {
 
 /** Selects a vault file in the Finder; its conflict copy sits beside it. */
 function showInVault(path: string) {
-	void revealPath(`${currentDevice()?.vaultDir}/${path}`).catch((e) => toastError("Couldn't show it in the Finder", e instanceof Error ? e.message : String(e)));
+	void showInFinder(path).catch((e) => toastError("Couldn't show it in the Finder", e instanceof Error ? e.message : String(e)));
 }
 
 function linkHandler(url: string) {
