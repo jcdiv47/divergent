@@ -356,7 +356,27 @@
       "turnOn": "Turn On"
     },
     "search": "Search Settings",
-    "noResults": "No results"
+    "noResults": "No results",
+    "keywords": {
+      "running": "api key keys openai openrouter deepseek brave amap keep running open at login start keychain",
+      "profile": "persona voice tone home area location weather model tier fast smart cheap classifier provider",
+      "directions": "rules instructions standing",
+      "memory": "facts remember forget skills",
+      "bots": "bot room access handoff assistant",
+      "usage": "cost spend money tokens price budget",
+      "vault": "folder files notes storage dataset size finder",
+      "backups": "backup restore recovery code",
+      "devices": "pair iphone ipad mac relay setup kit link",
+      "mcp": "server connector tools home assistant",
+      "ssh": "server host remote",
+      "webhooks": "hook event http signing",
+      "tools": "weather web search shell calendar reminders location",
+      "always": "grants permission approval revoke allow",
+      "appearance": "dark light theme mode language chinese english",
+      "notifications": "alerts sound permission",
+      "quickask": "keyboard shortcut hotkey global",
+      "updates": "version upgrade release"
+    }
   },
   "device": {
     "this": {
@@ -707,7 +727,8 @@
     "deleteAsk": "Delete…",
     "continue": "Continue",
     "saved": "Saved",
-    "add": "Add"
+    "add": "Add",
+    "forward": "Forward"
   },
   "restore": {
     "readyDetail": "%{count} vault files were written. Quit and reopen Divergent to finish.",

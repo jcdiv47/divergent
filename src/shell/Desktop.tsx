@@ -1,16 +1,16 @@
 // The Mac (and wide iPad) workspace: a glass sidebar with the assistant, the places and the pinned pages, the Thread in
 // a centred column beside it, and Settings in a window of its own (docs/DESIGN.md "Targets").
 
-import { effect, keymap, Scroll, signal, Text, View } from "nsh";
+import { batch, effect, keymap, Scroll, signal, Text, untracked, View } from "nsh";
 import { currentWindow, isAvailable as desktopAvailable, Menu as AppMenu, type MenuItem, Window } from "nsh/desktop";
 import { NavPage, NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
 import { appState, currentBotRecord, deviceState, selectBot } from "../agent";
 import { BotCard } from "../components/BotMenu";
-import { PageHeader } from "../components/Page";
+import { PageHeader, type Trail, TrailContext } from "../components/Page";
 import { back, messageStep, onThread, openPlace, setSettingsOpener, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage } from "../nav";
 import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
-import { categories, IdentityCard, SETTINGS_GROUPS, SettingsContent, SettingsIndex } from "../screens/Settings";
+import { IdentityCard, searchSettings, SETTINGS_GROUPS, SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
 import { ModelTierPage, tierEditing } from "../screens/ModelTier";
@@ -228,17 +228,61 @@ export function DesktopShell() {
 
 // ---- the Mac Settings window --------------------------------------------------
 
+/** What the Settings window shows: a category, or an editor in its place. */
+const spotNow = () => ({ page: settingsPage(), mcp: mcpEditing(), ssh: sshEditing(), tier: tierEditing() });
+type Spot = ReturnType<typeof spotNow>;
+
+/** Follows what the window shows, so Back and Forward walk all of it. Leaving an editor for the page it came from is a
+ * step back, not a new place. */
+function settingsTrail(): Trail {
+	const trail = signal<{ spots: Spot[]; at: number }>({ spots: [untracked(spotNow)], at: 0 });
+	const same = (a: Spot | undefined, b: Spot) => JSON.stringify(a) === JSON.stringify(b);
+	effect(() => {
+		const spot = spotNow();
+		untracked(() => {
+			const { spots, at } = trail();
+			if (same(spots[at], spot)) return;
+			if (same(spots[at - 1], spot)) trail.set({ spots: spots.slice(0, at), at: at - 1 });
+			else trail.set({ spots: [...spots.slice(0, at + 1), spot].slice(-50), at: Math.min(at + 1, 49) });
+		});
+	});
+	const go = (by: number) => {
+		const { spots, at } = untracked(trail);
+		const spot = spots[at + by];
+		if (!spot) return;
+		batch(() => {
+			trail.set({ spots, at: at + by });
+			settingsPage.set(spot.page);
+			mcpEditing.set(spot.mcp);
+			sshEditing.set(spot.ssh);
+			tierEditing.set(spot.tier);
+		});
+	};
+	return { canBack: () => trail().at > 0, canForward: () => trail().at < trail().spots.length - 1, back: () => go(-1), forward: () => go(1) };
+}
+
+/** Shows a category from its top, leaving any editor that was open. */
+function showCategory(page: SettingsPage) {
+	batch(() => {
+		mcpEditing.set(null);
+		sshEditing.set(null);
+		tierEditing.set(null);
+		settingsPage.set(page);
+	});
+}
+
 function SettingsWindow() {
 	const query = signal("");
+	const trail = settingsTrail();
 	const win = desktopAvailable ? currentWindow() : null;
-	const shown = () => categories().filter((c) => !query() || c.title.toLowerCase().includes(query().toLowerCase()));
+	const shown = () => searchSettings(query()).filter((c) => c.page !== "running" || query());
 	return (
 		<View class="flex-1 flex-row bg-background" testID="settings-window">
 			<View class="w-56 border-r border-sidebar-border bg-sidebar">
 				<View desktop={{ windowDrag: true }} style={{ minHeight: win?.titleBar().height || 52 }} />
 				<View class="gap-3 px-2.5 pb-2">
 					<SearchField value={query()} onChange={query.set} placeholder={t("settings.search")} label={t("settings.search")} />
-					<IdentityCard compact onPress={() => settingsPage.set("running")} />
+					<IdentityCard compact selected={settingsPage() === "running"} onPress={() => showCategory("running")} />
 				</View>
 				<Scroll class="flex-1" contentClass="gap-4 px-2.5 pb-4">
 					<If when={shown().length > 0} else={<Text class="px-2 text-xs text-muted-foreground">{t("settings.noResults")}</Text>}>
@@ -250,13 +294,9 @@ function SettingsWindow() {
 											<View
 												role="button"
 												accessibilityLabel={c().title}
-												onPress={() => {
-													mcpEditing.set(null);
-													sshEditing.set(null);
-													tierEditing.set(null);
-													settingsPage.set(c().page);
-												}}
-												class={`h-8 flex-row items-center gap-2.5 rounded-(--radius-sm) px-2 ${settingsPage() === c().page ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}`}
+												accessibilityState={{ selected: settingsPage() === c().page }}
+												onPress={() => showCategory(c().page)}
+												class={`h-8 flex-row items-center gap-2.5 rounded-(--radius-sm) px-2 ${settingsPage() === c().page ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"} focus-visible:outline-2 focus-visible:outline-ring`}
 											>
 												<IconTile icon={c().icon} color={c().color} size="sm" />
 												<Text class="flex-1 truncate text-[13px] text-foreground">{c().title}</Text>
@@ -270,10 +310,15 @@ function SettingsWindow() {
 				</Scroll>
 			</View>
 			<View class="flex-1">
-				{(() => {
-					const page = settingsPage();
-					return <SettingsContent page={page} />;
-				})()}
+				<TrailContext.Provider value={trail}>
+					{/* A view of its own: only a view's child is drawn again when the category changes. */}
+					<View class="flex-1">
+						{(() => {
+							const page = settingsPage();
+							return <SettingsContent page={page} />;
+						})()}
+					</View>
+				</TrailContext.Provider>
 			</View>
 			<Toaster window="settings" />
 		</View>

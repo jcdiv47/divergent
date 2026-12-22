@@ -1643,6 +1643,29 @@ test("a search result opens its message on a page of its own, marked", async () 
 	a.close();
 });
 
+test("the Mac's Settings window goes back and forward through what it showed, and finds a page by what is in it", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], undefined, "mac");
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.waitFor("Model Keys");
+	await app.press("Appearance");
+	await app.waitFor("Automatic");
+	await app.press("Profile and Models");
+	await app.press("id:tier-fast");
+	await app.waitFor("id:model-tier");
+	await app.press("Back");
+	await app.waitFor("id:tier-fast");
+	await app.press("Back");
+	await app.waitFor("Automatic");
+	await app.press("Forward");
+	await app.waitFor("id:tier-fast");
+	// "OpenAI" names no category: its key is in Running and Keys.
+	await app.type("label:Search Settings", "openai");
+	await app.press("label:Running and Keys");
+	await app.waitFor("Model Keys");
+	expect(app.count("label:Appearance")).toBe(0);
+});
+
 test("an artifact's screen controls work in any language: a search narrows as you type, a title sorts, a step ticks", async () => {
 	const page = { Stack: [
 		{ Search: { name: "q", placeholder: "查找" } },

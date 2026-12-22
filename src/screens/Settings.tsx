@@ -33,7 +33,7 @@ import { bytes } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
 import { openRoom, type SettingsPage, settingsPage } from "../nav";
 import { type Said, say } from "../said";
-import { Badge, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, Segmented, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
+import { Badge, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
 import type { IconName } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -72,6 +72,17 @@ export function categories(): Category[] {
 	];
 }
 
+/** The categories a search finds, by their name or by what is in them ("OpenAI", "dark"); all of them without one.
+ * Running and Keys, which the identity card opens, is one of them. */
+export function searchSettings(query: string): Category[] {
+	const all: Category[] = [{ page: "running", title: t("settings.category.running"), icon: "key-round", color: "gray", group: "device" }, ...categories()];
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	return all.filter((c) => {
+		const text = `${c.title} ${t(`settings.keywords.${c.page}` as Parameters<typeof t>[0])}`.toLowerCase();
+		return words.every((word) => text.includes(word));
+	});
+}
+
 export function statusText(): { label: string; tone: "success" | "warning" | "muted" } {
 	const s = deviceState();
 	if (!s) return { label: t("settings.status.starting"), tone: "muted" };
@@ -81,12 +92,12 @@ export function statusText(): { label: string; tone: "success" | "warning" | "mu
 
 /** The assistant's identity card: where it runs and, only when it isn't running, a dot on the avatar and the state
  * beside it. Opens Running and Keys. */
-export function IdentityCard(props: { onPress: () => void; compact?: boolean }) {
+export function IdentityCard(props: { onPress: () => void; /** In the Mac Settings sidebar: a row of it. */ compact?: boolean; selected?: boolean }) {
 	const name = () => deviceState()?.bots[0]?.name ?? "Jarvis";
 	const running = () => statusText().tone === "success";
 	const dot = () => (statusText().tone === "warning" ? "bg-warning" : "bg-faint");
 	return (
-		<View role="button" accessibilityLabel={t(`settings.identity.label.${deviceKind()}`, { name: name(), status: statusText().label })} onPress={props.onPress} class={`flex-row items-center gap-3 rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"} active:opacity-80`} style={continuous} testID="identity-card">
+		<View role="button" accessibilityLabel={t(`settings.identity.label.${deviceKind()}`, { name: name(), status: statusText().label })} onPress={props.onPress} class={`flex-row items-center gap-3 ${props.compact ? `rounded-(--radius) p-2 ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}` : `rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"} active:opacity-80`} focus-visible:outline-2 focus-visible:outline-ring`} style={continuous} testID="identity-card">
 			<View>
 				<View class={`items-center justify-center rounded-full bg-primary ${props.compact ? "size-9" : "size-12"}`}>
 					<Text class={`${props.compact ? "text-base" : "text-xl"} font-semibold text-primary-foreground`}>{name().slice(0, 1)}</Text>
@@ -99,7 +110,9 @@ export function IdentityCard(props: { onPress: () => void; compact?: boolean }) 
 				<Text class={`line-clamp-1 ${pointer ? "text-[14px]" : "text-lg"} font-semibold text-foreground`}>{name()}</Text>
 				<Text class="text-[13px] text-muted-foreground">{running() ? t(`settings.identity.runsOn.${deviceKind()}`) : statusText().label}</Text>
 			</View>
-			<Icon name="chevron-right" size={14} tone="faint" />
+			<If when={!props.compact}>
+				<Icon name="chevron-right" size={14} tone="faint" />
+			</If>
 		</View>
 	);
 }
@@ -108,18 +121,31 @@ const groupTitle = (group: SettingsGroup) => (group === "device" ? deviceName() 
 
 /** The phone's Settings index. */
 export function SettingsIndex(props: { open: (page: SettingsPage) => void }) {
+	const query = signal("");
+	const found = () => searchSettings(query());
+	const row = (c: Category, first: boolean) => <Row first={first} title={c.title} icon={c.icon} tile={c.color} chevron onPress={() => props.open(c.page)} testID={`settings-${c.page}`} />;
 	return (
 		<Page title={t("settings.title")} grouped testID="settings">
-			<IdentityCard onPress={() => props.open("running")} />
-			<Each of={[...SETTINGS_GROUPS]}>
-				{(group) => (
-					<Group title={groupTitle(group())}>
-						<Each of={categories().filter((c) => c.group === group())} key={(c) => c.page}>
-							{(c, i) => <Row first={i() === 0} title={c().title} icon={c().icon} tile={c().color} chevron onPress={() => props.open(c().page)} testID={`settings-${c().page}`} />}
-						</Each>
-					</Group>
-				)}
-			</Each>
+			<SearchField value={query()} onChange={query.set} placeholder={t("settings.search")} label={t("settings.search")} />
+			<If
+				when={!query().trim()}
+				else={
+					<If when={found().length > 0} else={<Empty icon="search" title={t("settings.noResults")} />}>
+						<Group>
+							<Each of={found()} key={(c) => c.page}>{(c, i) => row(c(), i() === 0)}</Each>
+						</Group>
+					</If>
+				}
+			>
+				<IdentityCard onPress={() => props.open("running")} />
+				<Each of={[...SETTINGS_GROUPS]}>
+					{(group) => (
+						<Group title={groupTitle(group())}>
+							<Each of={categories().filter((c) => c.group === group())} key={(c) => c.page}>{(c, i) => row(c(), i() === 0)}</Each>
+						</Group>
+					)}
+				</Each>
+			</If>
 		</Page>
 	);
 }

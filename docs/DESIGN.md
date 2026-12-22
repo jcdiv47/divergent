@@ -225,7 +225,7 @@ the `page` view when there is one, else the card.
   - **App**: Appearance, Notifications, Talk (iPhone), Widgets (iPhone, iPad), Quick Ask and Shortcuts (Mac),
     Spotlight (iPhone, iPad), Updates.
 
-  A category is visible only where it applies. Phones list the categories and push each. Paths are written
+  A category is visible only where it applies. Phones list the categories under the same search and push each. Paths are written
   **Settings → Category → Item**, as **Settings → This iPhone's Tools → Health**. **Always Allowed** lists the grants
   made with **Always Allow This for …** on an approval card, per bot and per tool, each revocable.
 - **Connectors and admin changes.** Connectors are added only in Settings, never by a tool; adding one is its first-use
@@ -236,7 +236,8 @@ the `page` view when there is one, else the card.
   offers **Read Only**. Device tools default to Allow, except the always-ask ones
   ([Trust](architecture/trust.md#always-ask)); MCP servers and SSH hosts default to Ask.
 - **Mac Settings window**. Its sidebar is a column of the window, flush to its edges on
-  `sidebar` with a hairline beside it, as System Settings (traffic lights at the top). It holds Search Settings, the
+  `sidebar` with a hairline beside it, as System Settings (traffic lights at the top). It holds Search Settings (a
+  category is found by its name or by what is in it: "OpenAI" finds Running and Keys), the
   assistant's identity card (where it runs; only when it isn't running, a dot on the avatar and the state beside it; it opens Running and Keys) and the
   categories in clusters by group, separated by space rather than titles, each with its colored tile (`IconTile`); the
   selection takes `sidebar-selected`. The detail shows the selected category under a toolbar of back and forward (a

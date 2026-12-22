@@ -356,7 +356,27 @@
       "turnOn": "开启"
     },
     "search": "搜索设置",
-    "noResults": "无结果"
+    "noResults": "无结果",
+    "keywords": {
+      "running": "密钥 api key openai openrouter deepseek brave amap 高德 保持运行 登录时打开 钥匙串",
+      "profile": "个性 语气 常住地区 位置 天气 模型 档位 快速 智能 经济 分类 提供商",
+      "directions": "规则 指示",
+      "memory": "记忆 记住 忘记 技能",
+      "bots": "机器人 讨论组 权限 转交",
+      "usage": "费用 花费 金额 token 价格 预算",
+      "vault": "文件夹 文件 笔记 存储 数据集 大小",
+      "backups": "备份 恢复 恢复码",
+      "devices": "配对 iphone ipad mac 中继 配置包 链接",
+      "mcp": "服务器 连接 工具",
+      "ssh": "服务器 主机 远程",
+      "webhooks": "事件 签名",
+      "tools": "天气 网页 搜索 shell 日历 提醒 位置",
+      "always": "授权 权限 审批 撤销 允许",
+      "appearance": "深色 浅色 主题 语言 中文 英文",
+      "notifications": "提醒 声音 权限",
+      "quickask": "键盘 快捷键 全局",
+      "updates": "版本 升级 发布"
+    }
   },
   "device": {
     "this": {
@@ -707,7 +727,8 @@
     "deleteAsk": "删除…",
     "continue": "继续",
     "saved": "已保存",
-    "add": "添加"
+    "add": "添加",
+    "forward": "前进"
   },
   "restore": {
     "readyDetail": "已写入 %{count} 个资料库文件。退出并重新打开 Divergent 即可完成。",

@@ -1,7 +1,7 @@
 // Every pushed page: the system header on the page's ground on phones; on the desktops a title row that drags the
 // window (`PageHeader`), with Back when the page sits above another.
 
-import { type JSX, keyboardFrame, safeArea, Scroll, Text, View } from "nsh";
+import { context, type JSX, keyboardFrame, safeArea, Scroll, Text, View } from "nsh";
 import { currentWindow, isAvailable as desktopAvailable } from "nsh/desktop";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
@@ -17,10 +17,18 @@ export const topClearance = () => (liquidGlass && !wide() ? safeArea().top + NAV
 
 export function PageHeader(props: { title: string; trailing?: JSX.Element; canGoBack?: boolean; onBack?: () => void }) {
 	const win = desktopAvailable ? currentWindow() : null;
+	const trail = TrailContext();
 	return (
 		<View class="flex-row items-center gap-2 px-4" style={{ height: win?.titleBar().height || TITLE_BAR + safeArea().top, paddingTop: win ? 0 : safeArea().top }}>
-			<If when={props.canGoBack}>
-				<IconButton icon="chevron-left" label={t("common.back")} onPress={props.onBack ?? back} />
+			<If when={trail} else={
+				<If when={props.canGoBack}>
+					<IconButton icon="chevron-left" label={t("common.back")} onPress={props.onBack ?? back} />
+				</If>
+			}>
+				<View class="flex-row rounded-full bg-well p-0.5">
+					<IconButton icon="chevron-left" label={t("common.back")} size="sm" shape="round" disabled={!trail!.canBack()} onPress={trail!.back} />
+					<IconButton icon="chevron-right" label={t("common.forward")} size="sm" shape="round" disabled={!trail!.canForward()} onPress={trail!.forward} />
+				</View>
 			</If>
 			{/* Only the title drags the window, so the header's buttons always take presses. */}
 			<View desktop={{ windowDrag: true }} class="h-full flex-1 justify-center">
@@ -40,6 +48,10 @@ export function headerMenu(label: string, actions: Action[]): import("nsh/types"
 		menu: actions.flatMap((a) => [...(a.separated ? [{ type: "separator" } as const] : []), { id: a.id, label: a.label, symbol: a.symbol, checked: a.checked, disabled: a.disabled, destructive: a.destructive, onSelect: a.onSelect }]),
 	};
 }
+
+/** Back and forward through what the Mac's Settings window showed. Its pages draw them in their title bar. */
+export type Trail = { canBack: () => boolean; canForward: () => boolean; back: () => void; forward: () => void };
+export const TrailContext = context<Trail | null>(null);
 
 export function Page(props: {
 	title: string;
