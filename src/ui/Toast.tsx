@@ -74,6 +74,8 @@ function Item(props: { entry: ToastEntry }) {
   const error = () => content().tone === "error";
   return (
     <BaseToast
+      // Only a failure interrupts what a screen reader is saying.
+      role={error() ? "alert" : "status"}
       transitionStatus={props.entry.status}
       accessibilityLabel={[content().title, content().description].filter(Boolean).join(". ")}
       onDismissRequest={() => dismiss(props.entry.id)}
