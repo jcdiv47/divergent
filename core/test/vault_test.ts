@@ -28,6 +28,21 @@ test("a write never replaces a file that changed or appeared since, nor an earli
 	expect(file("vault", "Jarvis/notes/b.md")).toBe("mine");
 });
 
+test("a batch replayed after a crash leaves no conflict copies, however many entries one file has", () => {
+	outside("vault", "Jarvis/Facts.md", "v0");
+	const batch = [entry("Jarvis/Facts.md", "v1", hash("v0")), entry("Jarvis/Facts.md", "v2", hash("v1")), entry("Jarvis/notes/gone.md", "x", null), entry("Jarvis/notes/gone.md", null, hash("x"))];
+	for (const start of ["v0", "v1", "v2"]) {
+		outside("vault", "Jarvis/Facts.md", start);
+		expect(vault.materialize(batch)).toEqual([]);
+		expect(file("vault", "Jarvis/Facts.md")).toBe("v2");
+		expect(file("vault", "Jarvis/notes/gone.md")).toBeNull();
+	}
+	// A change made outside the app is still kept.
+	outside("vault", "Jarvis/Facts.md", "mine");
+	expect(vault.materialize(batch).length).toBeGreaterThan(0);
+	expect(file("vault", "Jarvis/Facts.md")).toBe("mine");
+});
+
 test("a new note with a title already taken gets its own file, and a retry keeps it", () => {
 	const text = (id: string) => vault.noteText({ id, title: "Trip", tags: [], body: id });
 	const first = vault.notePath("jarvis", "Trip", "n1");

@@ -145,9 +145,11 @@ export class Vault {
 	 */
 	materialize(entries: readonly OutboxEntry[]): { path: string; copy: string; botId: string }[] {
 		const conflicts: { path: string; copy: string; botId: string }[] = [];
-		for (const entry of entries) {
+		for (const [i, entry] of entries.entries()) {
 			const current = native.vaultRead("vault", entry.path);
 			const currentHash = hash(current);
+			// A later entry of the same file is on disk: a run before a crash got that far, and this one is behind it.
+			if (entries.slice(i + 1).some((later) => later.path === entry.path && hash(later.content) === currentHash)) continue;
 			if (entry.content !== null && currentHash === hash(entry.content)) continue;
 			// A base of `null` says there was no file: one that appeared since is a change like any other.
 			if (current !== null && currentHash !== entry.baseHash) {
