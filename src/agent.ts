@@ -1,10 +1,11 @@
 // The UI's client of the agent in this app (docs/architecture/host.md "Client protocol"). Signals here are the only
 // copy of agent state the UI keeps; it changes them only from the agent's messages. Writes go through `send`/`request`.
 
-import { batch, computed, Notifications, platform, signal, untracked, UrlScheme } from "nsh";
+import { effect, batch, computed, Notifications, platform, signal, untracked, UrlScheme } from "nsh";
 import { t } from "nsh/i18n";
 import { Agent } from "divergent-native";
 import { type Said, say } from "./said";
+import { errorText } from "./errors";
 
 export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: Said; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
 /** A passage of an earlier answer a message points at; `[^1]` in the message marks where the first one sits. */
@@ -443,9 +444,11 @@ export function startAgent() {
 	try {
 		device.set(Agent.start({ kind }) as unknown as Device);
 	} catch (error) {
-		fatal.set(error instanceof Error ? error.message : String(error));
+		fatal.set(errorText(error));
 		return;
 	}
+	// Device authentication says what it is for in the app's language.
+	effect(() => Agent.setLanguage(t("locale")));
 	refreshKeys();
 	void pump();
 	Agent.send(JSON.stringify({ type: "hello", streamUpdates: true }));

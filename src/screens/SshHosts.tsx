@@ -6,6 +6,7 @@ import { AlertDialog } from "nsh/base";
 import { platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { approveSshHost, confirmedFor, DEFAULT_BOT, deviceState, request, type SshHost } from "../agent";
+import { errorText, hostText } from "../errors";
 import { Page } from "../components/Page";
 import { back, push } from "../nav";
 import { type Said, say } from "../said";
@@ -87,7 +88,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 			toast({ title: t("ssh.saved", { name: host.alias }), description: initial ? undefined : t("ssh.savedDetail") });
 			done();
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -101,7 +102,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 			// A result for settings saved since is stale.
 			if (result.rev === rev) tested.set(result);
 		} catch (e) {
-			tested.set({ ok: false, message: e instanceof Error ? e.message : String(e) });
+			tested.set({ ok: false, message: errorText(e) });
 		} finally {
 			testing.set(false);
 		}
@@ -124,7 +125,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 			toast({ title: t("ssh.removed", { name: initial.alias }) });
 			done();
 		} catch (e) {
-			toastError(t("ssh.removeFailed", { name: initial.alias }), e instanceof Error ? e.message : String(e));
+			toastError(t("ssh.removeFailed", { name: initial.alias }), errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -152,7 +153,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 					<Row
 						first
 						title={t("ssh.test")}
-						detail={say(tested()?.message) || t("ssh.testDetail")}
+						detail={hostText(say(tested()?.message)) || t("ssh.testDetail")}
 						action={testing() ? undefined : tested() ? <StatusDot tone={tested()!.ok ? "success" : "destructive"} label="" /> : undefined}
 						icon="plug"
 						iconTone="primary"

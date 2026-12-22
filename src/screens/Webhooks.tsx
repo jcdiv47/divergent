@@ -6,6 +6,7 @@ import { AlertDialog } from "nsh/base";
 import { Clipboard, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { webhooks } from "../agent";
+import { errorText, hostText } from "../errors";
 import { Page } from "../components/Page";
 import { Button, Field, Group, pointer, Row, StatusDot, toast, toastError } from "../ui";
 
@@ -34,7 +35,7 @@ export function WebhooksPage() {
 			key.set(result.key);
 			refresh();
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -54,7 +55,7 @@ export function WebhooksPage() {
 			key.set(null);
 			refresh();
 		} catch (e) {
-			toastError(t("webhooks.disableFailed"), e instanceof Error ? e.message : String(e));
+			toastError(t("webhooks.disableFailed"), errorText(e));
 		}
 	};
 	const copy = async () => {
@@ -76,7 +77,7 @@ export function WebhooksPage() {
 					</Group>
 				}
 			>
-				<Group title={t("webhooks.listener")} note={status().error ?? t("webhooks.onNote", { port: status().port ?? "" })}>
+				<Group title={t("webhooks.listener")} note={(status().error ? hostText(status().error!) : null) ?? t("webhooks.onNote", { port: status().port ?? "" })}>
 					<Row first title={`http://127.0.0.1:${status().port}/hooks/<source>`} detail={status().listening ? t("webhooks.listening") : t("webhooks.notListening")} action={<StatusDot tone={status().listening ? "success" : "warning"} label="" />} icon="link" />
 				</Group>
 				<If when={key()}>

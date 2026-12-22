@@ -7,6 +7,7 @@ import { AlertDialog } from "nsh/base";
 import { cleanup, Clipboard, effect, Image, resource, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
 import { t } from "nsh/i18n";
 import { currentDevice, DEFAULT_BOT, type CreatedKit, devices, type DevicesStatus, deviceState, hubLink, type HubLinkStatus, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, requestFor } from "../agent";
+import { errorText, hostText } from "../errors";
 import { Page } from "../components/Page";
 import { ago } from "../format";
 import { say } from "../said";
@@ -15,7 +16,6 @@ import type { TierName } from "./ModelTier";
 import { Badge, Button, Checkbox, Field, FormSheet, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, toast, toastError } from "../ui";
 
 const PROVIDERS: Record<string, string> = { openai: "OpenAI", openrouter: "OpenRouter", deepseek: "DeepSeek", brave: "Brave Search", amap: "Amap" };
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const until = (at: number) => new Date(at * 1000).toLocaleDateString(formatLocale(), { month: "short", day: "numeric" });
 
 // ---- Settings → Devices ---------------------------------------------------------------------------------------
@@ -41,7 +41,7 @@ export function DevicesPage() {
 			address.set(relay().address ?? "");
 			toast({ title: relay().address ? t("devices.relay.saved") : t("devices.relay.removed") });
 		} catch (e) {
-			error.set(message(e));
+			error.set(errorText(e));
 		} finally {
 			saving.set(false);
 		}
@@ -60,7 +60,7 @@ export function DevicesPage() {
 			await kits.revoke(kit.id);
 			version.update((v) => v + 1);
 		} catch (e) {
-			toastError(t("kits.revokeFailed"), message(e));
+			toastError(t("kits.revokeFailed"), errorText(e));
 		}
 	};
 	const pad = pointer ? "p-3" : "p-4";
@@ -141,14 +141,14 @@ function HubDevices() {
 			refresh();
 			toast({ title: t("devices.unpaired", { name: device.name }) });
 		} catch (e) {
-			toastError(t("devices.unpairFailed"), message(e));
+			toastError(t("devices.unpairFailed"), errorText(e));
 		}
 	};
 	const tunnelDetail = () => {
 		const s = status();
 		if (s.tunnel === "running") return t("devices.tunnel.running");
 		if (s.tunnel === "starting") return t("devices.tunnel.starting");
-		if (s.tunnel === "error") return s.error ?? t("devices.tunnel.error");
+		if (s.tunnel === "error") return s.error ? hostText(s.error) : t("devices.tunnel.error");
 		if (s.tunnel === "unavailable") return t("devices.tunnel.unavailable");
 		return t("devices.tunnel.off");
 	};
@@ -209,7 +209,7 @@ function PairSheet(props: { open: boolean; onClose: () => void }) {
 						} else if (next.state === "cancelled" || next.state === "expired" || next.state === "failed") stop();
 					}, 1000);
 				} catch (e) {
-					error.set(message(e));
+					error.set(errorText(e));
 				}
 			})();
 		});
@@ -219,7 +219,7 @@ function PairSheet(props: { open: boolean; onClose: () => void }) {
 		try {
 			await devices.pairAccept();
 		} catch (e) {
-			error.set(message(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -261,7 +261,7 @@ function PairSheet(props: { open: boolean; onClose: () => void }) {
 					<Text class="text-[13px] text-muted-foreground">{t("devices.pair.cancelled")}</Text>
 				</If>
 				<If when={s().state === "failed" || error()}>
-					<Text class="text-[13px] text-destructive" testID="pair-error">{error() ?? (s() as { error?: string }).error ?? ""}</Text>
+					<Text class="text-[13px] text-destructive" testID="pair-error">{error() ?? hostText((s() as { error?: string }).error ?? "")}</Text>
 				</If>
 			</View>
 		</FormSheet>
@@ -294,15 +294,15 @@ function HubLinkGroup() {
 			if (told) toast({ title: t("devices.link.unpaired", { mac: name }) });
 			else toast({ title: t("devices.link.unpaired", { mac: name }), description: t("devices.link.notTold", { mac: name }) });
 		} catch (e) {
-			toastError(t("devices.link.unpairFailed"), message(e));
+			toastError(t("devices.link.unpairFailed"), errorText(e));
 		}
 	};
 	const detail = () => {
 		const s = status();
 		if (s.reach === "connected") return t("devices.link.connected");
 		if (s.reach === "connecting") return t("common.connecting");
-		if (s.reach === "mismatch") return s.message ?? t("devices.link.mismatch");
-		const reason = s.message ?? t("devices.link.unreachable");
+		if (s.reach === "mismatch") return s.message ? hostText(s.message) : t("devices.link.mismatch");
+		const reason = s.message ? hostText(s.message) : t("devices.link.unreachable");
 		return s.lastSeen ? t("devices.link.lastSeen", { message: reason, ago: ago(s.lastSeen * 1000).toLowerCase() }) : reason;
 	};
 	return (
@@ -355,7 +355,7 @@ export function ConnectSheet() {
 				} else if (next.joining?.state === "failed") stop();
 			}, 1000);
 		} catch (e) {
-			error.set(message(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -372,7 +372,7 @@ export function ConnectSheet() {
 	});
 	const joining = () => status().joining;
 	const started = () => joining() !== null;
-	const failed = () => (joining()?.state === "failed" ? (joining() as { error: string }).error : null);
+	const failed = () => (joining()?.state === "failed" ? hostText((joining() as { error: string }).error) : null);
 	return (
 		<FormSheet
 			open={pairLink() !== null}
@@ -553,7 +553,7 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 			drafted.set([]);
 			void Clipboard.writeText(result.link);
 		} catch (e) {
-			error.set(message(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -697,7 +697,7 @@ export function SetupLinkSheet() {
 		try {
 			await work();
 		} catch (e) {
-			error.set(message(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}

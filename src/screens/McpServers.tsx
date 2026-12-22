@@ -6,6 +6,7 @@ import { AlertDialog } from "nsh/base";
 import { platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { approveProgram, confirmedFor, currentDevice, DEFAULT_BOT, deviceState, type McpServer, requestFor } from "../agent";
+import { errorText, hostText } from "../errors";
 import { Page } from "../components/Page";
 import { plural } from "../language";
 import { back, push } from "../nav";
@@ -67,7 +68,7 @@ function McpList() {
 		try {
 			await requestFor(DEFAULT_BOT, "mcp-reconnect", {});
 		} catch (e) {
-			toastError(t("mcp.reconnectFailed"), e instanceof Error ? e.message : String(e));
+			toastError(t("mcp.reconnectFailed"), errorText(e));
 		} finally {
 			reconnecting.set(false);
 		}
@@ -181,7 +182,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 			toast({ title: initial ? t("mcp.saved", { name: name().trim() || initial.name }) : t("mcp.added", { name: name().trim() }), description: t("mcp.savedDetail") });
 			done();
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -204,7 +205,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 			toast({ title: t("mcp.removed", { name: initial.name }) });
 			done();
 		} catch (e) {
-			toastError(t("mcp.removeFailed", { name: initial.name }), e instanceof Error ? e.message : String(e));
+			toastError(t("mcp.removeFailed", { name: initial.name }), errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -215,7 +216,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 		<Page title={title()} grouped onBack={props.onDone} testID="mcp-editor">
 			<If when={saved()}>
 				<Group title={t("mcp.statusTitle")}>
-					<Row first title={mcpStatus(saved()!).label} detail={say(saved()!.error) || undefined} action={<StatusDot tone={mcpStatus(saved()!).tone} label="" />} />
+					<Row first title={mcpStatus(saved()!).label} detail={hostText(say(saved()!.error)) || undefined} action={<StatusDot tone={mcpStatus(saved()!).tone} label="" />} />
 				</Group>
 			</If>
 			<If

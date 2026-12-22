@@ -8,6 +8,8 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 	const queue: string[] = messages.map((m) => JSON.stringify(m));
 
 	const sent: string[] = [];
+	/** Each language the native side was told the app shows. */
+	const languages: string[] = [];
 	const shell: { enabled: boolean; user: string | null; uid: number | null } = { enabled: false, user: null, uid: null };
 	const hooks: { enabled: boolean; port: number | null; listening: boolean; error: string | null } = { enabled: false, port: null, listening: false, error: null };
 	const backup: Record<string, unknown> = { enabled: false, folder: null, lastAt: null, lastFile: null, lastError: null, running: false, restoreStaged: false };
@@ -21,6 +23,7 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 	const link = { paired: false, joining: "none", polls: 0, reachable: true };
 	return {
 		sent,
+		languages,
 		kitCalls,
 		/** Delivers a message as if the native side sent it. */
 		push(message: unknown) {
@@ -34,6 +37,7 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 			"divergent-native": {
 				"Agent.start": { ...device, kind, platform: kind === "mac" ? "macos" : "ios" },
 				"Agent.keys": keys,
+				"Agent.setLanguage": (language: string) => void languages.push(language),
 				"Agent.send": (message: string) => {
 					sent.push(message);
 					const m = JSON.parse(message) as { type: string; requestId?: string; command?: { type: string }; [key: string]: unknown };
@@ -655,6 +659,25 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		a.close();
 	});
 }
+
+test("an error from the native side shows in the app's language, and it is told the language for authentication", async () => {
+	const a = chineseAgent({}, "mac");
+	const modules = { "divergent-native": { ...a.modules["divergent-native"], "Agent.webhooksEnable": async () => { throw new Error("Port 8790 is in use or not allowed: Address already in use (os error 48)"); } } };
+	const app = await open("./App.tsx", { ...inChinese, platform: "macos", modules });
+	await app.press("id:nav-settings");
+	await app.press("label:Webhook");
+	await app.press("id:webhooks-enable");
+	// The system's own words stay as they are.
+	await app.waitFor("端口 8790 已被占用或不允许使用：Address already in use (os error 48)");
+	expect(a.languages).toEqual(["zh"]);
+	await app.press("label:外观");
+	await app.press("English");
+	await app.waitUntil(() => a.languages.includes("en"));
+	await app.press("label:Webhooks");
+	await app.press("id:webhooks-enable");
+	await app.waitFor("Port 8790 is in use or not allowed: Address already in use (os error 48)");
+	a.close();
+});
 
 test("dates are in the language the text shows, whatever the device's region formats", async () => {
 	const at = new Date(2026, 0, 5, 15, 5).getTime();

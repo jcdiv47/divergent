@@ -6,6 +6,7 @@ import type { TextViewRef } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { appState, type Approval, type Card, confirmed, confirmedFor, currentBot, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task } from "../agent";
+import { errorText } from "../errors";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { cite, messageParts, openCitation, spotlight } from "../citations";
 import { plural } from "../language";
@@ -31,7 +32,7 @@ function iconFor(name: string): IconName {
 
 /** Selects a vault file in the Finder; its conflict copy sits beside it. */
 function showInVault(path: string) {
-	void showInFinder(path).catch((e) => toastError(t("thread.finderFailed"), e instanceof Error ? e.message : String(e)));
+	void showInFinder(path).catch((e) => toastError(t("thread.finderFailed"), errorText(e)));
 }
 
 function linkHandler(url: string) {
@@ -366,7 +367,7 @@ export function ApprovalBody(props: { approval: Approval }) {
 			} else await request("approval", { id: props.approval.id, allow: false });
 		} catch (error) {
 			busy.set(null);
-			toastError(t("approval.gone"), error instanceof Error ? error.message : String(error));
+			toastError(t("approval.gone"), errorText(error));
 		}
 	};
 	return (
@@ -399,7 +400,7 @@ function DecisionCard(props: { decisionId: string }) {
 			await request("decision", { id: props.decisionId, option });
 		} catch (error) {
 			chosen.set(null);
-			toastError(t("decision.closed"), error instanceof Error ? error.message : String(error));
+			toastError(t("decision.closed"), errorText(error));
 		}
 	};
 	const data = () => pending() ?? answered();
@@ -446,7 +447,7 @@ function SuggestedDirectionCard(props: { card: Extract<Card, { type: "direction-
 			} else await request("proposal", { id: props.card.proposalId, accept: false });
 		} catch (error) {
 			busy.set(null);
-			toastError(t("direction.answered"), error instanceof Error ? error.message : String(error));
+			toastError(t("direction.answered"), errorText(error));
 		}
 	};
 	return (
@@ -481,7 +482,7 @@ function DirectionsReviewCard(props: { card: Extract<Card, { type: "directions-r
 			if (accept) await confirmedFor(currentBot(), "directions-review", { id: props.card.reviewId, accept: true }, t("review.reason"));
 			else await request("directions-review", { id: props.card.reviewId, accept: false });
 		} catch (error) {
-			toastError(t("review.failed"), error instanceof Error ? error.message : String(error));
+			toastError(t("review.failed"), errorText(error));
 		} finally {
 			busy.set(null);
 		}

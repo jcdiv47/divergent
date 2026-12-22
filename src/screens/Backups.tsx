@@ -6,6 +6,7 @@ import { AlertDialog } from "nsh/base";
 import { Clipboard, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { backups, currentDevice } from "../agent";
+import { errorText, hostText } from "../errors";
 import { Page } from "../components/Page";
 import { ago } from "../format";
 import { Button, Field, Group, pointer, Row, toast, toastError } from "../ui";
@@ -38,7 +39,7 @@ export function BackupsPage() {
 			code.set(result.code);
 			refresh();
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -49,7 +50,7 @@ export function BackupsPage() {
 			await backups.run();
 			toast({ title: t("backups.done") });
 		} catch (e) {
-			toastError(t("backups.failed"), e instanceof Error ? e.message : String(e));
+			toastError(t("backups.failed"), errorText(e));
 		} finally {
 			busy.set(false);
 			refresh();
@@ -97,7 +98,7 @@ export function BackupsPage() {
 					<Row first title={status().folder ?? ""} detail={t("backups.folder")} icon="folder" />
 					<Row
 						title={status().lastError ? t("backups.lastFailed") : status().lastAt ? t("backups.last", { ago: ago(status().lastAt!).toLowerCase() }) : t("backups.none")}
-						detail={status().lastError ?? (status().lastFile?.split("/").pop() ?? t("backups.first"))}
+						detail={(status().lastError ? hostText(status().lastError!) : null) ?? (status().lastFile?.split("/").pop() ?? t("backups.first"))}
 						icon={status().lastError ? "triangle-alert" : "archive"}
 						iconTone={status().lastError ? "destructive" : "muted"}
 						action={<Button label={t("backups.now")} size="sm" loading={busy() || status().running} onPress={() => void now()} testID="backups-now" />}
@@ -137,7 +138,7 @@ function Restore(props: { staged: boolean; onStaged: () => void }) {
 			toast({ title: t("restore.ready"), description: t("restore.readyDetail", { count: result.vaultFiles }) });
 			props.onStaged();
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}

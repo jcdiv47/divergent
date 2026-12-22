@@ -5,6 +5,7 @@
 import { keyboardFrame, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { currentDevice, deviceKind, kitLink, pairLink, refreshKeys, request } from "../agent";
+import { errorText } from "../errors";
 import { Button, Icon, KeyField, type KeyFieldControl, pointer, Segmented } from "../ui";
 
 type Provider = "openai" | "openrouter" | "deepseek";
@@ -34,7 +35,7 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 			// The field saves the key itself, straight to the Keychain; `onSaved` or `onFailed` follows.
 			field.save();
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 			saving.set(false);
 		}
 	};

@@ -140,6 +140,10 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
   | Places (the phone's sheet) | 菜单 | Suggested direction | 建议的指令 |
 
 - **Permission prompts** follow the device's language, which the system chooses, not the one chosen in the app.
+- **What Face ID, Touch ID or the password is asked for** is in the app's language. Where it names what is saved, run or
+  paired, the native side writes it, never the UI.
+- **Errors of the native side** are English in its logs and to the model; the UI shows each in its own language, and the
+  tests fail on one that has no text. The system's own words in them stay as they are.
 - **Bots** answer in the language you write in, whatever the app shows.
 - **What the agent says itself** (answer steps, approval titles, schedules, notices, refusals, tool groups) is a text's
   key and its values, times and weekdays among them, which the UI writes in its own language, so a paired device reads its

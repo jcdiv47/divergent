@@ -7,6 +7,7 @@ import { effect, signal, Storage, Text, untracked, View } from "nsh";
 import { currentWindow, GlobalShortcut, isAvailable, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { bringToFront, currentBot, deviceState, hasModelKey, requestFor } from "../agent";
+import { errorText } from "../errors";
 import { IconButton, TextArea, toastError } from "../ui";
 
 /** ⌥⌘J. */
@@ -97,7 +98,7 @@ function QuickAsk() {
 			});
 			win.close();
 		} catch (error) {
-			toastError(t("common.sendFailed"), error instanceof Error ? error.message : String(error));
+			toastError(t("common.sendFailed"), errorText(error));
 		} finally {
 			sending.set(false);
 		}

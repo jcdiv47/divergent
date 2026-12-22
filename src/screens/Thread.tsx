@@ -7,6 +7,7 @@ import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, cu
 import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
+import { errorText } from "../errors";
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
 import { plainStart } from "../format";
 import { composerSeed, messageStep, openPlace } from "../nav";
@@ -43,7 +44,7 @@ function ThreadRow(props: { row: RowData }) {
 						case "live":
 							return liveState().live ? <LiveProgress live={liveState().live!} /> : null;
 						case "failure":
-							return liveState().failure ? <FailureRow failure={liveState().failure!} onRetry={() => void request("retry").catch((e) => toastError(t("thread.retryFailed"), String(e?.message ?? e)))} /> : null;
+							return liveState().failure ? <FailureRow failure={liveState().failure!} onRetry={() => void request("retry").catch((e) => toastError(t("thread.retryFailed"), errorText(e)))} /> : null;
 						default:
 							return null;
 					}
@@ -66,7 +67,7 @@ function EmptyThread() {
 			</View>
 			<View class="w-full max-w-[460px] gap-2">
 				<Each of={suggestions()}>
-					{(s) => <Button label={s()} variant="secondary" onPress={() => void submit(s()).catch((e) => toastError(t("common.sendFailed"), String(e?.message ?? e)))} class="self-stretch" />}
+					{(s) => <Button label={s()} variant="secondary" onPress={() => void submit(s()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class="self-stretch" />}
 				</Each>
 			</View>
 		</View>
@@ -154,7 +155,7 @@ export function Composer(props: { onSent?: () => void }) {
 			props.onSent?.();
 		} catch (error) {
 			from.restore(previous);
-			toastError(t("common.sendFailed"), error instanceof Error ? error.message : String(error));
+			toastError(t("common.sendFailed"), errorText(error));
 		} finally {
 			sending.set(false);
 		}

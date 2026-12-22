@@ -5,6 +5,7 @@ import { AlertDialog } from "nsh/base";
 import { effect, resource, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { appState, type Artifact, currentBotRecord, request, type Routine, type Task } from "../agent";
+import { errorText } from "../errors";
 import { ArtifactBody } from "../components/ArtifactView";
 import { AnswerText } from "../components/thread";
 import { Page } from "../components/Page";
@@ -304,7 +305,7 @@ function RoutineRow(props: { routine: Routine; first: boolean }) {
 			await request("routine", { id: r().id, op: "edit", name: name(), ...(r().action.kind === "notify" ? { text: body() } : { instruction: body() }) });
 			editing.set(false);
 		} catch (error) {
-			toastError(t("routine.saveFailed"), error instanceof Error ? error.message : String(error));
+			toastError(t("routine.saveFailed"), errorText(error));
 		} finally {
 			saving.set(false);
 		}
@@ -426,7 +427,7 @@ export function NoteEditor(props: { id?: string }) {
 			}
 			version.set(note.version);
 			loaded.set(true);
-		}, (e) => toastError(t("notes.openFailed"), String(e?.message ?? e)));
+		}, (e) => toastError(t("notes.openFailed"), errorText(e)));
 	}
 	effect(() => {
 		if (loaded()) drafts.set(key, { title: title(), body: body(), tags: tags() });
@@ -440,7 +441,7 @@ export function NoteEditor(props: { id?: string }) {
 			toast({ title: t("common.saved") });
 			back();
 		} catch (error) {
-			toastError(t("notes.saveFailed"), error instanceof Error ? error.message : String(error));
+			toastError(t("notes.saveFailed"), errorText(error));
 		} finally {
 			saving.set(false);
 		}

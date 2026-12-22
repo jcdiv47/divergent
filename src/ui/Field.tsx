@@ -4,6 +4,7 @@ import { createMotion, effect, keyboardFrame, nativeComponent, signal, Text, Vie
 import { Button as BaseButton, Input } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Icon } from "./Icon";
+import { hostText } from "../errors";
 import { transition } from "./motion";
 import { pointer } from "./size";
 
@@ -166,7 +167,7 @@ export function KeyField(props: {
             node?.command("clear");
             props.onSaved();
           }}
-          onFailed={({ message: text }) => props.onFailed(text)}
+          onFailed={({ message: text }) => props.onFailed(hostText(text))}
           onLayout={() => {
             // Focus once it is on screen: a native view can only take the focus inside a window.
             if (props.autoFocus && !focused) {

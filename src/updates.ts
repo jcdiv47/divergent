@@ -6,6 +6,7 @@ import { effect, lifecycle, platform, signal, untracked } from "nsh";
 import { checkForPackage, checkForUpdate, downloadPackage, downloadUpdate, installAndRestart, installOnQuit, restartToPackage, runningPackage, shellInfo } from "nsh/updater";
 import { t } from "nsh/i18n";
 import { deviceState } from "./agent";
+import { errorText } from "./errors";
 import { confirm, toast, toastError } from "./ui";
 
 export type UpdateState =
@@ -60,7 +61,7 @@ export async function checkForUpdates(asked = false) {
 	} catch (error) {
 		// A check nobody asked for fails quietly: offline, or nothing published yet. The next one tries again.
 		console.warn("update check", error);
-		state.set(asked ? { step: "failed", message: error instanceof Error ? error.message : String(error) } : { step: "idle" });
+		state.set(asked ? { step: "failed", message: errorText(error) } : { step: "idle" });
 	}
 }
 
@@ -83,7 +84,7 @@ export async function restartIntoUpdate() {
 	try {
 		await (update.kind === "code" ? restartToPackage() : installAndRestart());
 	} catch (error) {
-		toastError(t("updates.startFailed"), error instanceof Error ? error.message : String(error));
+		toastError(t("updates.startFailed"), errorText(error));
 	}
 }
 

@@ -6,6 +6,7 @@ import { effect, type InputRef, keyboardFrame, resource, safeArea, Scroll, type 
 import { Input } from "nsh/base";
 import { t } from "nsh/i18n";
 import { DEFAULT_BOT, deviceState, requestFor, requestId, type RoomMessage } from "../agent";
+import { errorText } from "../errors";
 import { say } from "../said";
 import { Page } from "../components/Page";
 import { Arrive, Badge, Button, glass, glassFill, Icon, IconButton, pointer, Spinner, toastError } from "../ui";
@@ -73,7 +74,7 @@ export function RoomPage(props: { id: string }) {
 							{status()}
 						</Text>
 						<If when={discussion()?.status === "running"}>
-							<Button label={t("room.stop")} size="sm" variant="outline" onPress={() => void requestFor(DEFAULT_BOT, "room", { op: "stop", roomId: props.id }).catch((e) => toastError(t("room.stopFailed"), String(e?.message ?? e)))} testID="stop-discussion" />
+							<Button label={t("room.stop")} size="sm" variant="outline" onPress={() => void requestFor(DEFAULT_BOT, "room", { op: "stop", roomId: props.id }).catch((e) => toastError(t("room.stopFailed"), errorText(e)))} testID="stop-discussion" />
 						</If>
 					</View>
 					</View>
@@ -175,7 +176,7 @@ function RoomComposer(props: { roomId: string; replyTo: RoomMessage | null; onCa
 			props.onCancelReply();
 			props.onSent();
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		} finally {
 			sending.set(false);
 		}

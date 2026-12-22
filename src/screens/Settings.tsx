@@ -6,6 +6,7 @@ import { Notifications, platform, resource, setColorScheme, signal, Storage, Tex
 import { Application } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmedFor, currentBot, currentBotRecord, currentDevice, currentHub, currentHubReach, DEFAULT_BOT, deviceKind, deviceState, hubState, keyState, refreshKeys, removeKey, requestFor, selectBot, showInFinder } from "../agent";
+import { errorText } from "../errors";
 import { botActivity } from "../components/BotMenu";
 
 const botName = () => currentBotRecord()?.name ?? "Jarvis";
@@ -261,7 +262,7 @@ function KeyRow(props: KeyService & { first: boolean }) {
 		try {
 			await removeKey(props.service);
 		} catch (error) {
-			toastError(t("settings.keys.removeFailed"), error instanceof Error ? error.message : String(error));
+			toastError(t("settings.keys.removeFailed"), errorText(error));
 		}
 	};
 	return (
@@ -361,7 +362,7 @@ function OnThisMac() {
 			}
 			toast({ title: on ? t("settings.running.keepOn") : t("settings.running.keepOff") });
 		} catch (e) {
-			toastError(on ? t("settings.running.keepOnFailed") : t("settings.running.keepOffFailed"), e instanceof Error ? e.message : String(e));
+			toastError(on ? t("settings.running.keepOnFailed") : t("settings.running.keepOffFailed"), errorText(e));
 		} finally {
 			busy.set(false);
 			refresh();
@@ -372,7 +373,7 @@ function OnThisMac() {
 		try {
 			await Application.setLaunchAtLogin(on);
 		} catch (e) {
-			toastError(on ? t("settings.running.loginOnFailed") : t("settings.running.loginOffFailed"), e instanceof Error ? e.message : String(e));
+			toastError(on ? t("settings.running.loginOnFailed") : t("settings.running.loginOffFailed"), errorText(e));
 		} finally {
 			busy.set(false);
 			refresh();
@@ -498,7 +499,7 @@ function Memory() {
 			newFact.set("");
 			memoryVersion.update((v) => v + 1);
 		} catch (error) {
-			toastError(t("settings.facts.failed"), error instanceof Error ? error.message : String(error));
+			toastError(t("settings.facts.failed"), errorText(error));
 		}
 	};
 	const saveSkill = async () => {
@@ -510,7 +511,7 @@ function Memory() {
 			memoryVersion.update((v) => v + 1);
 			toast({ title: t("settings.skills.saved") });
 		} catch (error) {
-			toastError(t("settings.skills.failed"), error instanceof Error ? error.message : String(error));
+			toastError(t("settings.skills.failed"), errorText(error));
 		}
 	};
 	return (
@@ -643,7 +644,7 @@ function NewRoom(props: { onDone: (id?: string) => void }) {
 			const { id } = await request<{ id: string }>("room", { op: "create", name: name(), members: members() });
 			props.onDone(id);
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -691,7 +692,7 @@ function NewBot(props: { groups: { id: string; title: Said; detail: Said }[]; on
 			toast({ title: t("settings.bots.ready", { name: name().trim() }), description: t("settings.bots.readyDetail") });
 			props.onDone(id);
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -717,7 +718,7 @@ function NewBot(props: { groups: { id: string; title: Said; detail: Said }[]; on
 function BotAccess(props: { bot: Bot; groups: { id: string; title: Said; detail: Said }[]; onRemoved: (text: string) => void }) {
 	const description = signal(props.bot.description);
 	const removing = signal(false);
-	const save = (body: Record<string, unknown>) => void request("bot-save", { op: "edit", botId: props.bot.id, ...body }).catch((e) => toastError(t("settings.bots.changeFailed"), e instanceof Error ? e.message : String(e)));
+	const save = (body: Record<string, unknown>) => void request("bot-save", { op: "edit", botId: props.bot.id, ...body }).catch((e) => toastError(t("settings.bots.changeFailed"), errorText(e)));
 	const remove = async () => {
 		const name = props.bot.name;
 		const { action } = await AlertDialog.show({
@@ -736,7 +737,7 @@ function BotAccess(props: { bot: Bot; groups: { id: string; title: Said; detail:
 			const { folder, where } = reply.result;
 			props.onRemoved(t(`settings.bots.removed.${where !== "trash" ? "kept" : deviceKind() === "mac" ? "trash" : "files"}`, { name, folder }));
 		} catch (e) {
-			toastError(t("settings.bots.removeFailed", { name }), e instanceof Error ? e.message : String(e));
+			toastError(t("settings.bots.removeFailed", { name }), errorText(e));
 		} finally {
 			removing.set(false);
 		}
@@ -779,7 +780,7 @@ type Dataset = { name: string; title: string; rows: number; bytes: number; table
 
 function Vault() {
 	const info = resource(() => request<{ location: string; datasets: string; datasetList?: Dataset[]; files: number; bytes: number }>("vault"));
-	const show = () => void showInFinder().catch((e) => toastError(t("settings.vault.openFailed"), e instanceof Error ? e.message : String(e)));
+	const show = () => void showInFinder().catch((e) => toastError(t("settings.vault.openFailed"), errorText(e)));
 	return (
 		<>
 			<Group title={t("settings.vault.location")} note={t("settings.vault.note")}>
@@ -850,7 +851,7 @@ function LocalShell() {
 			setup.set({ user: result.user, appUid: result.appUid });
 			refresh();
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		}
 	};
 	const enable = async () => {
@@ -862,7 +863,7 @@ function LocalShell() {
 			refresh();
 			toast({ title: t("settings.shell.onToast"), description: t("settings.shell.onDetail") });
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -873,7 +874,7 @@ function LocalShell() {
 			refresh();
 			toast({ title: t("settings.shell.offToast"), description: t("settings.shell.offDetail") });
 		} catch (e) {
-			toastError(t("settings.shell.offFailed"), e instanceof Error ? e.message : String(e));
+			toastError(t("settings.shell.offFailed"), errorText(e));
 		}
 	};
 	const pad = pointer ? "p-3" : "p-4";

@@ -5,6 +5,7 @@
 import { type JSX, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type Artifact, request } from "../agent";
+import { errorText } from "../errors";
 import { openArtifact } from "../nav";
 import { BarChart, Button, Checkbox, Disclosure, Icon, type IconName, InlineField, KeyValue, Markdown, Metric, Progress, Segmented, Switch, toastError } from "../ui";
 import { icons } from "../ui/icons";
@@ -75,7 +76,7 @@ async function perform(ctx: Ctx, action: unknown, scope: Scope, extra: Record<st
 		else if (a.ask) await request("artifact-ask", { id: ctx.artifact.id, label: a.label ?? a.ask, args: { ...args(a.args, scope), ...extra } });
 		else if (a.open) openArtifact(text(a.open, scope) || ctx.artifact.id);
 	} catch (error) {
-		toastError(t("artifact.actionFailed"), error instanceof Error ? error.message : String(error));
+		toastError(t("artifact.actionFailed"), errorText(error));
 	}
 }
 

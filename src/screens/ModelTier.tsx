@@ -5,6 +5,7 @@
 import { platform, signal, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type AvailableModel, DEFAULT_BOT, deviceState, requestFor } from "../agent";
+import { errorText } from "../errors";
 import { Page } from "../components/Page";
 import { push } from "../nav";
 import { Empty, Group, haptics, Row, SearchField, Segmented, toastError } from "../ui";
@@ -63,7 +64,7 @@ export function ModelTierPage(props: { tier: TierName; onBack?: () => void }) {
 	const isChosen = (m: { provider: string; id: string }) => current()?.saved === true && current()!.provider === m.provider && current()!.modelId === m.id;
 	const choose = (ref: { provider: string; modelId: string } | null) => {
 		haptics.selection();
-		requestFor(DEFAULT_BOT, "preferences", { tiers: { [props.tier]: ref } }).catch((e) => toastError(t("tier.saveFailed"), String(e?.message ?? e)));
+		requestFor(DEFAULT_BOT, "preferences", { tiers: { [props.tier]: ref } }).catch((e) => toastError(t("tier.saveFailed"), errorText(e)));
 	};
 	const providerTitle = () => PROVIDER_TITLES[shownProvider()] ?? "";
 	return (
