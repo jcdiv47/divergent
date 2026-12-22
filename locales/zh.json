@@ -236,7 +236,9 @@
     "grants": {
       "note": "你在审批卡片中选择“始终允许”的工具。撤销后会再次询问你。",
       "empty": "还没有授权",
-      "emptyDetail": "选择“始终允许”后，授权会显示在这里。"
+      "emptyDetail": "选择“始终允许”后，授权会显示在这里。",
+      "revoke": "撤销",
+      "failed": "无法撤销"
     },
     "hub": {
       "theMac": "那台 Mac",
@@ -301,7 +303,10 @@
       "label": "记忆条目",
       "placeholder": "对花生过敏",
       "retention": "保留方式",
-      "temporary": "临时"
+      "temporary": "临时",
+      "added": "%{date}添加",
+      "forgetTitle": "忘记这条记忆？",
+      "forgetDetail": "“%{fact}”会从记忆中移除。它所在的对话仍会保留。"
     },
     "skills": {
       "note": "%{bot} 可以照着执行的步骤。请勿写入密码和密钥。",
@@ -313,13 +318,15 @@
       "whenPlaceholder": "查询去岛上的渡轮时间",
       "steps": "步骤",
       "stepsPlaceholder": "1. 搜索渡轮公司的时刻表…",
-      "save": "保存技能"
+      "save": "保存技能",
+      "add": "新建技能"
     },
     "usage": {
       "tokens": "%{count} 个 token",
       "title": "各模型花费",
       "note": "按各提供商的价格估算。预算功能即将推出。",
-      "empty": "还没有用量"
+      "empty": "还没有用量",
+      "total": "合计"
     },
     "directions": {
       "reason": "更改 %{bot} 的指令",
@@ -376,7 +383,8 @@
       "notifications": "提醒 声音 权限",
       "quickask": "键盘 快捷键 全局",
       "updates": "版本 升级 发布"
-    }
+    },
+    "saveFailed": "无法保存"
   },
   "device": {
     "this": {

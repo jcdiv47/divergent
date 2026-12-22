@@ -29,11 +29,11 @@ import { UpdatesPage } from "./Updates";
 import { WebhooksPage } from "./Webhooks";
 import { ModelTierPage, openTier, tierEditing, TIERS } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
-import { bytes } from "../format";
+import { bytes, sentence, shortDate } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
 import { openRoom, type SettingsPage, settingsPage } from "../nav";
 import { type Said, say } from "../said";
-import { Badge, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
+import { Badge, Button, confirm, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
 import type { IconName } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -434,6 +434,9 @@ function ProfileAndModels() {
 	const lat = signal(appState()?.homeArea ? String(appState()!.homeArea!.latitude) : "");
 	const lon = signal(appState()?.homeArea ? String(appState()!.homeArea!.longitude) : "");
 	const saved = signal(false);
+	const saving = signal(false);
+	const values = () => JSON.stringify([persona(), homeName(), lat(), lon()]);
+	const kept = signal(values());
 	const savePrefs = async () => {
 		const latitude = Number(lat().replace(",", "."));
 		const longitude = Number(lon().replace(",", "."));
@@ -442,7 +445,16 @@ function ProfileAndModels() {
 			toastError(t("settings.home.check"), t("settings.home.checkDetail"));
 			return;
 		}
-		await request("preferences", { persona: persona(), homeArea: home });
+		saving.set(true);
+		try {
+			await request("preferences", { persona: persona(), homeArea: home });
+		} catch (e) {
+			toastError(t("settings.saveFailed"), errorText(e));
+			return;
+		} finally {
+			saving.set(false);
+		}
+		kept.set(values());
 		saved.set(true);
 		setTimeout(() => saved.set(false), 1500);
 	};
@@ -450,7 +462,7 @@ function ProfileAndModels() {
 		<>
 			<Group title={t("settings.persona.title")} note={t("settings.persona.note", { bot: botName() })}>
 				<View class={pointer ? "p-3" : "p-4"}>
-					<TextArea label={t("settings.persona.title")} variant="field" value={persona()} onChange={persona.set} placeholder={t("settings.persona.placeholder")} />
+					<TextArea label={t("settings.persona.title")} variant="field" value={persona()} onChange={persona.set} placeholder={t("settings.persona.placeholder")} maxHeight={220} class="min-h-20" />
 				</View>
 			</Group>
 			<Group title={t("settings.home.title")} note={t("settings.home.note")}>
@@ -462,7 +474,7 @@ function ProfileAndModels() {
 					</View>
 				</View>
 			</Group>
-			<Button label={saved() ? t("common.saved") : t("settings.savePreferences")} variant="primary" onPress={() => void savePrefs()} class="self-start" />
+			<Button label={saved() ? t("common.saved") : t("settings.savePreferences")} variant="primary" icon={saved() ? "check" : undefined} loading={saving()} disabled={values() === kept()} onPress={() => void savePrefs()} class="self-start" />
 			<Group title={t("settings.tiers.title")} note={t("settings.tiers.note")}>
 				<Each of={TIERS}>
 					{(tier, i) => {
@@ -501,9 +513,9 @@ function Directions() {
 	};
 	return (
 		<>
-			<Group title={t("settings.category.directions")} note={t("settings.directions.note")}>
+			<Group note={t("settings.directions.note")}>
 				<View class={pointer ? "p-3" : "p-4"}>
-					<TextArea label={t("settings.category.directions")} variant="field" value={value()} onChange={(v) => text.set(v)} placeholder={t("settings.directions.placeholder")} testID="directions-text" />
+					<TextArea label={t("settings.category.directions")} variant="field" value={value()} onChange={(v) => text.set(v)} placeholder={t("settings.directions.placeholder")} maxHeight={pointer ? 420 : 320} class="min-h-48" testID="directions-text" />
 				</View>
 			</Group>
 			<Button label={t("common.save")} variant="primary" loading={saving()} disabled={text() === null} onPress={() => void save()} class="self-start" />
@@ -528,6 +540,16 @@ function Memory() {
 			toastError(t("settings.facts.failed"), errorText(error));
 		}
 	};
+	const forget = async (fact: { id: string; text: string }) => {
+		if (!(await confirm({ title: t("settings.facts.forgetTitle"), description: t("settings.facts.forgetDetail", { fact: fact.text }), action: t("settings.facts.forget"), destructive: true }))) return;
+		try {
+			await request("memory-edit", { op: "forget", id: fact.id, revision: memory()?.revision });
+			memoryVersion.update((v) => v + 1);
+		} catch (error) {
+			toastError(t("settings.facts.failed"), errorText(error));
+		}
+	};
+	const newSkill = signal(false);
 	const saveSkill = async () => {
 		try {
 			await request("skill-save", { name: skillName().trim(), description: skillDescription(), body: skillBody() });
@@ -535,6 +557,7 @@ function Memory() {
 			skillDescription.set("");
 			skillBody.set("");
 			memoryVersion.update((v) => v + 1);
+			newSkill.set(false);
 			toast({ title: t("settings.skills.saved") });
 		} catch (error) {
 			toastError(t("settings.skills.failed"), errorText(error));
@@ -549,8 +572,8 @@ function Memory() {
 							<Row
 								first={i() === 0}
 								title={f().text}
-								detail={`${f().tag === "pinned" ? t("settings.facts.pinned") : f().tag === "perishable" ? t("settings.facts.until", { date: f().until ?? "" }) : t("settings.facts.standard")} · ${f().date}`}
-								action={<Button label={t("settings.facts.forget")} size="sm" variant="ghost" onPress={() => void request("memory-edit", { op: "forget", id: f().id, revision: memory()?.revision }).then(() => memoryVersion.update((v) => v + 1))} />}
+								detail={`${f().tag === "pinned" ? t("settings.facts.pinned") : f().tag === "perishable" ? t("settings.facts.until", { date: f().until ? shortDate(f().until!) : "" }) : t("settings.facts.standard")} · ${t("settings.facts.added", { date: shortDate(f().date) })}`}
+								action={<Button label={t("settings.facts.forget")} size="sm" variant="ghost" onPress={() => void forget(f())} />}
 							/>
 						)}
 					</Each>
@@ -560,19 +583,22 @@ function Memory() {
 				<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
 					<Field label={t("settings.facts.label")} value={newFact()} onChange={newFact.set} placeholder={t("settings.facts.placeholder")} onSubmit={() => void add()} />
 					<Segmented label={t("settings.facts.retention")} options={[{ value: "pinned", label: t("settings.facts.pinned") }, { value: "aging", label: t("settings.facts.standard") }, { value: "perishable", label: t("settings.facts.temporary") }]} value={tag()} onChange={(v) => tag.set(v as never)} />
-					<Button label={t("settings.facts.add")} variant="primary" size="sm" onPress={() => void add()} class="self-start" />
+					<Button label={t("settings.facts.add")} variant="primary" size="sm" disabled={!newFact().trim()} onPress={() => void add()} class="self-start" />
 				</View>
 			</Group>
 			<Group title={t("settings.skills.title", { bot: botName() })} note={t("settings.skills.note", { bot: botName() })}>
 				<Each of={memory()?.skills ?? []} key={(s) => s.name}>
 					{(s, i) => <Row first={i() === 0} title={s().name} detail={s().description} icon="book-open" />}
 				</Each>
-				<View class={`gap-3 ${pointer ? "p-3" : "p-4"} ${(memory()?.skills.length ?? 0) > 0 ? "border-t border-hairline" : ""}`}>
-					<Field label={t("settings.skills.new")} value={skillName()} onChange={skillName.set} placeholder="ferry-check" autoCapitalize="none" />
-					<Field label={t("settings.skills.when")} value={skillDescription()} onChange={skillDescription.set} placeholder={t("settings.skills.whenPlaceholder")} />
-					<TextArea label={t("settings.skills.steps")} variant="field" value={skillBody()} onChange={skillBody.set} placeholder={t("settings.skills.stepsPlaceholder")} />
-					<Button label={t("settings.skills.save")} variant="primary" size="sm" disabled={!skillName().trim()} onPress={() => void saveSkill()} class="self-start" />
-				</View>
+				<Row first={(memory()?.skills.length ?? 0) === 0} title={t("settings.skills.add")} icon="plus" iconTone="primary" onPress={() => newSkill.update((v) => !v)} testID="new-skill" />
+				<If when={newSkill()}>
+					<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
+						<Field label={t("settings.skills.new")} value={skillName()} onChange={skillName.set} placeholder="ferry-check" autoCapitalize="none" />
+						<Field label={t("settings.skills.when")} value={skillDescription()} onChange={skillDescription.set} placeholder={t("settings.skills.whenPlaceholder")} />
+						<TextArea label={t("settings.skills.steps")} variant="field" value={skillBody()} onChange={skillBody.set} placeholder={t("settings.skills.stepsPlaceholder")} />
+						<Button label={t("settings.skills.save")} variant="primary" size="sm" disabled={!skillName().trim()} onPress={() => void saveSkill()} class="self-start" />
+					</View>
+				</If>
 			</Group>
 		</>
 	);
@@ -588,13 +614,13 @@ function Bots() {
 	const removed = signal<string | null>(null);
 	return (
 		<>
-			<Group title={t("settings.category.bots")} note={removed() ?? t("settings.bots.note")}>
+			<Group note={removed() ?? t("settings.bots.note")}>
 				<Each of={bots()} key={(b) => b.id}>
 					{(b, i) => (
 						<Row
 							first={i() === 0}
 							title={b().name}
-							detail={[b().description, botActivity(b())].filter(Boolean).join(" · ") || undefined}
+							detail={sentence([b().description, botActivity(b())].filter(Boolean).join(" · ")) || undefined}
 							icon="bot"
 							iconTone={!currentHub() && b().id === currentBot() ? "primary" : "muted"}
 							value={!currentHub() && b().id === currentBot() ? t("settings.bots.current") : b().id === DEFAULT_BOT ? t("common.default") : undefined}
@@ -790,13 +816,24 @@ function BotAccess(props: { bot: Bot; groups: { id: string; title: Said; detail:
 
 function Usage() {
 	const usage = resource(() => request<{ models?: Record<string, { cost?: { total?: number }; input?: number; output?: number }> }>("usage"));
-	const rows = () => Object.entries(usage()?.models ?? {}).map(([model, u]) => ({ model, cost: u.cost?.total ?? 0, tokens: (u.input ?? 0) + (u.output ?? 0) }));
+	/** A model by the name the catalog gives it, else its id without the provider's. */
+	const nameOf = (model: string) => Object.values(deviceState()?.models ?? {}).flat().find((m) => model === m.id || model === `${m.provider}/${m.id}`)?.name ?? model.split("/").at(-1)!;
+	const rows = () =>
+		Object.entries(usage()?.models ?? {})
+			.map(([model, u]) => ({ model, cost: u.cost?.total ?? 0, tokens: (u.input ?? 0) + (u.output ?? 0) }))
+			.sort((a, b) => b.cost - a.cost);
+	const dollars = (n: number) => (n > 0 && n < 0.01 ? "< $0.01" : `$${n.toLocaleString(formatLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 	return (
 		<Group title={t("settings.usage.title")} note={t("settings.usage.note")}>
-			<If when={rows().length > 0} else={<Row first title={t("settings.usage.empty")} />}>
-				<Each of={rows()} key={(r) => r.model}>
-					{(r, i) => <Row first={i() === 0} title={r().model} detail={t("settings.usage.tokens", { count: r().tokens.toLocaleString(formatLocale()) })} value={`$${r().cost.toFixed(4)}`} icon="cpu" />}
-				</Each>
+			<If when={usage()} else={<View class="items-center py-6"><Spinner size={18} /></View>}>
+				<If when={rows().length > 0} else={<Row first title={t("settings.usage.empty")} icon="gauge" />}>
+					<Each of={rows()} key={(r) => r.model}>
+						{(r, i) => <Row first={i() === 0} title={nameOf(r().model)} detail={t("settings.usage.tokens", { count: r().tokens.toLocaleString(formatLocale()) })} value={dollars(r().cost)} icon="cpu" />}
+					</Each>
+					<If when={rows().length > 1}>
+						<Row title={t("settings.usage.total")} value={dollars(rows().reduce((sum, r) => sum + r.cost, 0))} icon="gauge" iconTone="primary" />
+					</If>
+				</If>
 			</If>
 		</Group>
 	);
@@ -944,10 +981,10 @@ function LocalShell() {
 function AlwaysAllowed() {
 	const grants = () => appState()?.grants ?? [];
 	return (
-		<Group title={t("settings.category.always")} note={t("settings.grants.note")}>
+		<Group note={t("settings.grants.note")}>
 			<If when={grants().length > 0} else={<Row first title={t("settings.grants.empty")} detail={t("settings.grants.emptyDetail")} />}>
 				<Each of={grants()} key={(g) => g.tool}>
-					{(g, i) => <Row first={i() === 0} title={g().tool} icon="badge-check" action={<Button label={t("common.revoke")} size="sm" onPress={() => void request("preferences", { revokeGrant: g().tool })} />} />}
+					{(g, i) => <Row first={i() === 0} title={g().tool} icon="badge-check" action={<Button label={t("settings.grants.revoke")} size="sm" onPress={() => void request("preferences", { revokeGrant: g().tool }).catch((e) => toastError(t("settings.grants.failed"), errorText(e)))} />} />}
 				</Each>
 			</If>
 		</Group>
@@ -996,7 +1033,7 @@ function Appearance() {
 function NotificationsPage() {
 	const permission = resource(() => Notifications.permission().catch(() => "unavailable" as const));
 	return (
-		<Group title={t("settings.category.notifications")} note={t("settings.notifications.note")}>
+		<Group note={t("settings.notifications.note")}>
 			<Row
 				first
 				title={t("settings.category.notifications")}

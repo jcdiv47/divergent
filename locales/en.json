@@ -236,7 +236,9 @@
     "grants": {
       "note": "Tools you allowed from an approval card with Always Allow This. Revoke one to be asked again.",
       "empty": "Nothing yet",
-      "emptyDetail": "Grants appear here when you choose Always Allow This."
+      "emptyDetail": "Grants appear here when you choose Always Allow This.",
+      "revoke": "Revoke",
+      "failed": "Couldn't revoke it"
     },
     "hub": {
       "theMac": "the Mac",
@@ -301,7 +303,10 @@
       "label": "Fact",
       "placeholder": "Allergic to peanuts",
       "retention": "Retention",
-      "temporary": "Temporary"
+      "temporary": "Temporary",
+      "added": "added %{date}",
+      "forgetTitle": "Forget this fact?",
+      "forgetDetail": "“%{fact}” is removed from memory. The conversation it came from stays in the Thread."
     },
     "skills": {
       "note": "Saved procedures %{bot} can follow. Keep passwords and keys out of them.",
@@ -313,13 +318,15 @@
       "whenPlaceholder": "Checking ferry times to the island",
       "steps": "Steps",
       "stepsPlaceholder": "1. Search the ferry company's timetable…",
-      "save": "Save Skill"
+      "save": "Save Skill",
+      "add": "New Skill"
     },
     "usage": {
       "tokens": "%{count} tokens",
       "title": "Spend by Model",
       "note": "Estimated from each provider's prices. Budgets come later.",
-      "empty": "No usage yet"
+      "empty": "No usage yet",
+      "total": "Total"
     },
     "directions": {
       "reason": "Change %{bot}'s Directions",
@@ -376,7 +383,8 @@
       "notifications": "alerts sound permission",
       "quickask": "keyboard shortcut hotkey global",
       "updates": "version upgrade release"
-    }
+    },
+    "saveFailed": "Couldn't save"
   },
   "device": {
     "this": {
