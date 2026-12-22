@@ -1,0 +1,3 @@
+[test]
+# The host bindings must exist before any test file loads the core.
+preload = ["./test/support/host.ts"]

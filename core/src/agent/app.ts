@@ -1319,10 +1319,10 @@ export class App implements AppEnv {
 					const outbox = await tx.doc(OutboxDoc);
 					const entries = outbox.entries as OutboxEntry[];
 					const existing = typeof m.id === "string" ? this.vault.notes(botId, entries).find((n) => n.id === m.id) : undefined;
-					const path = existing?.path ?? this.vault.notePath(botId, title);
+					const id = existing?.id ?? (typeof m.draftId === "string" ? m.draftId : `n${shortId()}`);
+					const path = existing?.path ?? this.vault.notePath(botId, title, id, entries);
 					const current = this.vault.read(path, entries);
 					if (existing && typeof m.version === "string" && hash(current) !== m.version) throw new Error("This note changed since you opened it. Copy your edits, then reopen it.");
-					const id = existing?.id ?? (typeof m.draftId === "string" ? m.draftId : `n${shortId()}`);
 					await this.vault.queue(tx, botId, path, this.vault.noteText({ id, title, tags, created: existing?.created, body }), hash(current));
 					return id;
 				}, context);

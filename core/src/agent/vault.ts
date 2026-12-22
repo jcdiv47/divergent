@@ -136,9 +136,11 @@ export class Vault {
 			const current = native.vaultRead("vault", entry.path);
 			const currentHash = hash(current);
 			if (entry.content !== null && currentHash === hash(entry.content)) continue;
-			if (current !== null && entry.baseHash !== null && currentHash !== entry.baseHash) {
+			// A base of `null` says there was no file: one that appeared since is a change like any other.
+			if (current !== null && currentHash !== entry.baseHash) {
 				if (entry.content === null) continue;
-				const copy = entry.path.replace(/(\.[a-z]+)?$/i, (ext) => ` (conflict ${today()})${ext || ".md"}`);
+				const copy = this.conflictPath(entry.path, entry.content);
+				if (copy === undefined) continue;
 				native.vaultWrite("vault", copy, entry.content);
 				conflicts.push({ path: entry.path, copy, botId: entry.botId });
 				continue;
@@ -147,6 +149,18 @@ export class Vault {
 			else native.vaultWrite("vault", entry.path, entry.content);
 		}
 		return conflicts;
+	}
+
+	/** Where a conflict copy goes: never over an earlier copy. Undefined when this very copy is there already (a replay
+	 * after a crash). */
+	private conflictPath(path: string, content: string): string | undefined {
+		const m = /^(.*?)(\.[a-z]+)?$/is.exec(path)!;
+		for (let n = 1; ; n++) {
+			const copy = `${m[1]} (conflict ${today()}${n > 1 ? ` ${n}` : ""})${m[2] ?? ".md"}`;
+			const there = native.vaultRead("vault", copy);
+			if (there === null) return copy;
+			if (there === content) return undefined;
+		}
 	}
 
 	directionsPath(botId: string): string {
@@ -199,9 +213,15 @@ export class Vault {
 		};
 	}
 
-	notePath(botId: string, title: string): string {
+	/** The file of a new note, named by month and title. A title another note already has gets a number, so a new note
+	 * never replaces one; the same note (its `id`, on a retry) keeps its file. */
+	notePath(botId: string, title: string, id: string, pending: OutboxEntry[] = []): string {
 		const clean = title.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
-		return `${this.folderOf(botId)}/notes/${today().slice(0, 7)} ${clean}.md`;
+		for (let n = 1; ; n++) {
+			const path = `${this.folderOf(botId)}/notes/${today().slice(0, 7)} ${clean}${n > 1 ? ` ${n}` : ""}.md`;
+			const there = this.read(path, pending);
+			if (there === null || parseFrontmatter(there).meta.id === id) return path;
+		}
 	}
 
 	noteText(note: { id: string; title: string; tags: string[]; created?: string; source?: string; body: string }): string {

@@ -394,7 +394,7 @@ const vaultWrite = defineTool({
 			const outbox = await tx.doc(OutboxDoc);
 			const existing = args.id ? vault.notes(role.botId, outbox.entries as OutboxEntry[]).find((n) => n.id === args.id) : undefined;
 			if (args.id && existing === undefined) return { error: `No note ${args.id}` };
-			const path = existing?.path ?? vault.notePath(role.botId, args.title);
+			const path = existing?.path ?? vault.notePath(role.botId, args.title, newId, outbox.entries as OutboxEntry[]);
 			const current = vault.read(path, outbox.entries as OutboxEntry[]);
 			if (existing && args.version && hash(current) !== args.version) return { error: "The note changed since you read it; read it again and retry" };
 			const id = existing?.id ?? newId;

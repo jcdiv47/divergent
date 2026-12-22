@@ -86343,9 +86343,10 @@ This folder is ${name}'s part of your Divergent vault.`));
         const current2 = native2.vaultRead("vault", entry2.path);
         const currentHash = hash(current2);
         if (entry2.content !== null && currentHash === hash(entry2.content)) continue;
-        if (current2 !== null && entry2.baseHash !== null && currentHash !== entry2.baseHash) {
+        if (current2 !== null && currentHash !== entry2.baseHash) {
           if (entry2.content === null) continue;
-          const copy2 = entry2.path.replace(/(\.[a-z]+)?$/i, (ext) => ` (conflict ${today()})${ext || ".md"}`);
+          const copy2 = this.conflictPath(entry2.path, entry2.content);
+          if (copy2 === void 0) continue;
           native2.vaultWrite("vault", copy2, entry2.content);
           conflicts.push({ path: entry2.path, copy: copy2, botId: entry2.botId });
           continue;
@@ -86354,6 +86355,17 @@ This folder is ${name}'s part of your Divergent vault.`));
         else native2.vaultWrite("vault", entry2.path, entry2.content);
       }
       return conflicts;
+    }
+    /** Where a conflict copy goes: never over an earlier copy. Undefined when this very copy is there already (a replay
+     * after a crash). */
+    conflictPath(path4, content) {
+      const m2 = /^(.*?)(\.[a-z]+)?$/is.exec(path4);
+      for (let n2 = 1; ; n2++) {
+        const copy2 = `${m2[1]} (conflict ${today()}${n2 > 1 ? ` ${n2}` : ""})${m2[2] ?? ".md"}`;
+        const there = native2.vaultRead("vault", copy2);
+        if (there === null) return copy2;
+        if (there === content) return void 0;
+      }
     }
     directionsPath(botId) {
       return `${this.folderOf(botId)}/Directions.md`;
@@ -86400,9 +86412,15 @@ This folder is ${name}'s part of your Divergent vault.`));
         mtime
       };
     }
-    notePath(botId, title) {
+    /** The file of a new note, named by month and title. A title another note already has gets a number, so a new note
+     * never replaces one; the same note (its `id`, on a retry) keeps its file. */
+    notePath(botId, title, id, pending3 = []) {
       const clean2 = title.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
-      return `${this.folderOf(botId)}/notes/${today().slice(0, 7)} ${clean2}.md`;
+      for (let n2 = 1; ; n2++) {
+        const path4 = `${this.folderOf(botId)}/notes/${today().slice(0, 7)} ${clean2}${n2 > 1 ? ` ${n2}` : ""}.md`;
+        const there = this.read(path4, pending3);
+        if (there === null || parseFrontmatter(there).meta.id === id) return path4;
+      }
     }
     noteText(note2) {
       return frontmatter({ id: note2.id, title: note2.title, tags: note2.tags.join(", "), created: note2.created || today(), source: note2.source }, note2.body);
@@ -87526,7 +87544,7 @@ ${body}`);
         const outbox = await tx.doc(OutboxDoc);
         const existing = args.id ? vault.notes(role.botId, outbox.entries).find((n2) => n2.id === args.id) : void 0;
         if (args.id && existing === void 0) return { error: `No note ${args.id}` };
-        const path4 = existing?.path ?? vault.notePath(role.botId, args.title);
+        const path4 = existing?.path ?? vault.notePath(role.botId, args.title, newId, outbox.entries);
         const current2 = vault.read(path4, outbox.entries);
         if (existing && args.version && hash(current2) !== args.version) return { error: "The note changed since you read it; read it again and retry" };
         const id = existing?.id ?? newId;
@@ -91875,10 +91893,10 @@ ${error.stack}` : ""}`);
             const outbox = await tx.doc(OutboxDoc);
             const entries2 = outbox.entries;
             const existing = typeof m2.id === "string" ? this.vault.notes(botId, entries2).find((n2) => n2.id === m2.id) : void 0;
-            const path4 = existing?.path ?? this.vault.notePath(botId, title);
+            const id2 = existing?.id ?? (typeof m2.draftId === "string" ? m2.draftId : `n${shortId()}`);
+            const path4 = existing?.path ?? this.vault.notePath(botId, title, id2, entries2);
             const current2 = this.vault.read(path4, entries2);
             if (existing && typeof m2.version === "string" && hash(current2) !== m2.version) throw new Error("This note changed since you opened it. Copy your edits, then reopen it.");
-            const id2 = existing?.id ?? (typeof m2.draftId === "string" ? m2.draftId : `n${shortId()}`);
             await this.vault.queue(tx, botId, path4, this.vault.noteText({ id: id2, title, tags, created: existing?.created, body }), hash(current2));
             return id2;
           }, context);
