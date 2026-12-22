@@ -18,7 +18,7 @@
     }
   },
   "updater": {
-    "github": "jcdiv47/divergent-releases",
+    "github": "jcdiv47/divergent",
     "publicKey": "17Bx1Fg/A+sbmQdPbBDC08vzMVGBEls6elwnk4Vo2VM=",
     "packages": {
       "roots": ["gCQErfMuocGK1fefsrmuKzYrwRkcQhzsil23RTRPg4Q="]
