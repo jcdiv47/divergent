@@ -1092,7 +1092,7 @@ test("the message rail is only the Mac's, with three messages and room beside th
 	expect(await rails(2, { platform: "macos", width: 1180, height: 800 })).toBe(0);
 	expect(await rails(12, { platform: "macos", width: 900, height: 700 })).toBe(0);
 	expect(await rails(12, { platform: "ios", width: 393, height: 852 })).toBe(0);
-	// An iPad's wide window, with the sidebar.
+	// As wide as an iPad, which has the room: it is the platform that keeps the rail away.
 	expect(await rails(12, { platform: "ios", width: 1366, height: 1024 })).toBe(0);
 });
 
@@ -1137,3 +1137,34 @@ test("a preview's plain words keep code, arithmetic and links as they read", () 
 	];
 	for (const [markdown, plain] of cases) expect(plainStart(markdown)).toBe(plain);
 });
+
+for (const [name, options] of [["the Mac", { platform: "macos", width: 1180, height: 800 }], ["an iPhone", { platform: "ios", width: 393, height: 852 }]] as const) {
+	test(`switching bots on ${name} opens the other Thread at its latest message, wherever this one was`, async () => {
+		const waiting = { id: "p1", botId: "homelab", tool: "ssh_exec", title: "Restart nginx", detail: "", admin: false, canAlways: false, origin: "bot", until: Date.now() + 60_000, createdAt: Date.now() };
+		const other = [...conversation(40).map((item) => ({ ...item, id: `h-${item.id}` })), { kind: "user", id: "h-last", text: "The latest question", source: "typed" }, { kind: "answer", id: "h-done", steps: [], text: "The latest answer." }];
+		const a = agent({ deepseek: true }, [
+			{ type: "ready" },
+			{ ...twoBots, approvals: options.platform === "macos" ? [] : [waiting], decisions: [] },
+			{ type: "thread", botId: "jarvis", items: conversation(options.platform === "macos" ? 8 : 4), hasEarlier: false },
+			{ type: "thread", botId: "homelab", items: other, hasEarlier: false },
+			{ type: "live", botId: "jarvis", live: null, busy: false, failure: null },
+		], () => undefined, options.platform === "macos" ? "mac" : "phone");
+		const app = await open("./App.tsx", { ...options, modules: a.modules });
+		await app.waitFor("id:thread");
+		await app.wait(200);
+		await app.scroll("id:thread", -3000);
+		await app.waitFor("id:jump-latest");
+		if (options.platform === "macos") {
+			await app.press("id:bot-card");
+			await app.press("id:bot-homelab");
+		} else {
+			// The title's menu is the system's, which a headless run can't open; Review switches bots too.
+			await app.press("id:review-other-bot");
+		}
+		await app.wait(500);
+		const last = app.layout("id:thread >> The latest answer.");
+		expect(last !== null && last.y > 0 && last.y < app.layout("id:composer")!.y).toBe(true);
+		expect(app.count("id:jump-latest")).toBe(0);
+		a.close();
+	});
+}

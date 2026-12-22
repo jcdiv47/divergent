@@ -194,10 +194,24 @@ export function Composer(props: { onSent?: () => void }) {
 
 export function ThreadView(props: { topInset?: number }) {
 	let list: ListRef | undefined;
-	const atEnd = signal(true);
+	/** Whose Thread it is: a bot of this device's, or of a hub's. */
+	const thread = () => `${currentHub() ?? ""}/${currentBot()}`;
+	/** It opens at its end, whichever bot's it is. */
+	const atEnd = linkedSignal(() => {
+		thread();
+		return true;
+	});
 	const dock = signal(120);
 	let lastOffset = 0;
 	let lastMost = 0;
+	// Another bot's Thread has other rows: nothing measured in the last one holds.
+	effect(() => {
+		thread();
+		lastOffset = 0;
+		lastMost = 0;
+		going = undefined;
+		wheeled = undefined;
+	});
 	const rows = (): RowData[] => {
 		const items = threadItems() as RowData[];
 		const out: RowData[] = items.length === 0 && !liveState().busy ? [{ kind: "empty", id: "empty" }] : [...items];
@@ -300,16 +314,6 @@ export function ThreadView(props: { topInset?: number }) {
 		wheeled = { offset, until: Date.now() + 100 };
 		list?.scrollToOffset({ offset, animated: false });
 	};
-	// Another bot's Thread has other rows.
-	effect(() => {
-		currentBot();
-		currentHub();
-		untracked(() => {
-			going = undefined;
-			wheeled = undefined;
-			if (platform.desktop) void follow();
-		});
-	});
 	effect(() => {
 		const asked = messageStep();
 		if (!asked) return;
@@ -329,36 +333,41 @@ export function ThreadView(props: { topInset?: number }) {
 					</View>
 				}
 			>
-				<List
-					ref={list}
-					each={rows()}
-					keyExtractor={(row) => row.id}
-					estimatedItemSize={80}
-					initialScrollAtEnd
-					// The list follows its end while the reader is there: a streamed answer, a new card, a taller dock.
-					maintainVisibleContentPosition={{ autoscrollToBottomThreshold: NEAR_END, animated: true }}
-					keyboardDismissMode="interactive"
-					// The reader scrolls: the next step starts from where that leaves them.
-					onWheel={() => { going = undefined; }}
-					onScroll={({ offset, contentSize, size }) => {
-						// Following stops only when the reader scrolls up; content growing under them never stops it.
-						const near = contentSize.height - (offset.y + size.height) < NEAR_END;
-						if (near) atEnd.set(true);
-						else if (offset.y < lastOffset - 2) atEnd.set(false);
-						if (platform.desktop) {
-							lastMost = contentSize.height - size.height;
-							if (!near && offset.y !== lastOffset) wake();
-							// At the end it is the last message, whatever the top row.
-							if (!near) void follow();
-						}
-						lastOffset = offset.y;
-					}}
-					contentStyle={{ paddingTop: (props.topInset ?? 0) + 8, paddingBottom: dock() + 16 }}
-					class="flex-1"
-					testID="thread"
-				>
-					{(row) => <ThreadRow row={row()} />}
-				</List>
+				{/* A list of its own for each bot, so its Thread opens at the end and never where the last one was. */}
+				<Each of={[thread()]} key={(id) => id}>
+					{() => (
+						<List
+							ref={list}
+							each={rows()}
+							keyExtractor={(row) => row.id}
+							estimatedItemSize={80}
+							initialScrollAtEnd
+							// The list follows its end while the reader is there: a streamed answer, a new card, a taller dock.
+							maintainVisibleContentPosition={{ autoscrollToBottomThreshold: NEAR_END, animated: true }}
+							keyboardDismissMode="interactive"
+							// The reader scrolls: the next step starts from where that leaves them.
+							onWheel={() => { going = undefined; }}
+							onScroll={({ offset, contentSize, size }) => {
+								// Following stops only when the reader scrolls up; content growing under them never stops it.
+								const near = contentSize.height - (offset.y + size.height) < NEAR_END;
+								if (near) atEnd.set(true);
+								else if (offset.y < lastOffset - 2) atEnd.set(false);
+								if (platform.desktop) {
+									lastMost = contentSize.height - size.height;
+									if (!near && offset.y !== lastOffset) wake();
+									// At the end it is the last message, whatever the top row.
+									if (!near) void follow();
+								}
+								lastOffset = offset.y;
+							}}
+							contentStyle={{ paddingTop: (props.topInset ?? 0) + 8, paddingBottom: dock() + 16 }}
+							class="flex-1"
+							testID="thread"
+						>
+							{(row) => <ThreadRow row={row()} />}
+						</List>
+					)}
+				</Each>
 			</If>
 			<If when={railShown()}>
 				{/* Its height is its own: the dock grows in the column, never in the margin, and ticks that moved with it would

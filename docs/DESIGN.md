@@ -148,7 +148,8 @@ the `page` view when there is one, else the card.
 - **Rooms** are not places. A room opens from **Settings → Bots** (choose the room) and from the handoff items in the
   Thread that came from it.
 - **Returning to the Thread** from a place keeps the Thread where you left it: at the latest message if you were there,
-  at your reading position if you had scrolled up. A tap on the status bar never scrolls the Thread to its top.
+  at your reading position if you had scrolled up. Choosing another bot opens its Thread at the latest message. A tap on
+  the status bar never scrolls the Thread to its top.
 - **Settings** is one catalog in four groups under the assistant's identity card. The identity card at the top opens
   **Running and Keys** (every device), as an Apple Account opens from the top of iOS Settings, so the index doesn't list
   it again. The groups and their categories, with these exact names:
