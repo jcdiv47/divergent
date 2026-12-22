@@ -65,11 +65,18 @@ fn xcrun_sdk(sdk: &str) -> String {
 
 fn build(out: &Path, goos: &str, goarch: &str, cc: &str, cflags: &str) {
     let module = Path::new(env!("CARGO_MANIFEST_DIR")).join("tailcat");
+    // `go list` names no folder for a module this machine hasn't downloaded yet.
+    let download = Command::new("go")
+        .current_dir(&module)
+        .args(["mod", "download", "github.com/tailscale/tailcat"])
+        .status()
+        .expect("the Go toolchain (`go`) builds the tunnel; install it, or build with --no-default-features");
+    assert!(download.success(), "downloading tailcat failed");
     let dir = Command::new("go")
         .current_dir(&module)
         .args(["list", "-m", "-f", "{{.Dir}}", "github.com/tailscale/tailcat"])
         .output()
-        .expect("the Go toolchain (`go`) builds the tunnel; install it, or build with --no-default-features");
+        .expect("go list");
     assert!(dir.status.success(), "go list failed: {}", String::from_utf8_lossy(&dir.stderr));
     let tags = std::fs::read_to_string(Path::new(String::from_utf8_lossy(&dir.stdout).trim()).join("build-tags.txt")).expect("tailcat's build-tags.txt");
     let status = Command::new("go")
