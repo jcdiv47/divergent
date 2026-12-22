@@ -52,9 +52,9 @@ function stop(message: string): never {
 }
 
 /** Runs a command, showing its output, and stops the release when it fails. */
-function run(command: string[], cwd = root) {
+function run(command: string[], cwd = root, env: Record<string, string | undefined> = process.env) {
 	console.log(`\n$ ${command.join(" ")}`);
-	const { exitCode } = Bun.spawnSync(command, { cwd, stdin: "ignore", stdout: "inherit", stderr: "inherit" });
+	const { exitCode } = Bun.spawnSync(command, { cwd, env, stdin: "ignore", stdout: "inherit", stderr: "inherit" });
 	if (exitCode !== 0) stop(`${command[0]} failed (exit ${exitCode}).`);
 }
 
@@ -114,10 +114,40 @@ async function appId(): Promise<string> {
 	return record?.id ?? stop(`${app.id} has no app record. Create it in App Store Connect: My Apps → + → New App.`);
 }
 
-/** The highest build number uploaded, of any version; 0 when there is none. */
+/** The highest build number uploaded, of any version, one Apple rejected included; 0 when there is none. */
 async function uploaded(id: string): Promise<number> {
-	const builds = await list(`builds?filter[app]=${id}&fields[builds]=version&limit=200`);
-	return Math.max(0, ...builds.map((b) => Number.parseInt(b.attributes.version!, 10) || 0));
+	const builds = (await list(`builds?filter[app]=${id}&fields[builds]=version&limit=200`)).map((b) => b.attributes.version!);
+	const uploads = (await list(`apps/${id}/buildUploads?limit=200`)).map((u) => u.attributes.cfBundleVersion!);
+	return Math.max(0, ...[...builds, ...uploads].map((n) => Number.parseInt(n, 10) || 0));
+}
+
+/** Waits until Apple has processed the build just uploaded, and stops with its reasons when it was rejected. */
+async function processed(id: string, build: number) {
+	console.log("\nWaiting for Apple to process it");
+	type Upload = { cfBundleShortVersionString: string; cfBundleVersion: string; state: { state: string; errors?: { code: string; description: string }[] } };
+	for (let minutes = 0; minutes < 90; minutes += 0.5) {
+		const uploads = (await list(`apps/${id}/buildUploads?limit=200`)).map((u) => u.attributes as unknown as Upload);
+		const states = uploads.filter((u) => u.cfBundleShortVersionString === app.version && u.cfBundleVersion === String(build)).map((u) => u.state);
+		if (states.some((s) => s.state === "COMPLETE")) return console.log("It's on TestFlight");
+		if (states.length > 0 && states.every((s) => s.state === "FAILED")) stop(`Apple rejected it:\n${states.flatMap((s) => s.errors ?? []).map((e) => `  ${e.code}: ${e.description.trim()}`).join("\n")}`);
+		await Bun.sleep(30_000);
+	}
+	stop("Apple is still processing it after 90 minutes. Look in App Store Connect.");
+}
+
+/** The newest released Xcode on this Mac: App Store Connect takes nothing built with a beta. */
+function releasedXcode(): string {
+	// Spotlight can miss one, so Applications is read as well.
+	const inApplications = readdirSync("/Applications").filter((f) => /^Xcode.*\.app$/.test(f)).map((f) => `/Applications/${f}`);
+	const paths = new Set([...inApplications, ...read("mdfind", "kMDItemCFBundleIdentifier == 'com.apple.dt.Xcode'").split("\n").filter(Boolean)]);
+	const found = [...paths].map((path) => {
+		const value = (key: string) => read("/usr/libexec/PlistBuddy", "-c", `Print :${key}`, `${path}/Contents/version.plist`);
+		return { path, version: value("CFBundleShortVersionString"), build: value("ProductBuildVersion") };
+	});
+	// A beta's build number ends in a letter (27C5020n); a release's doesn't (27C47).
+	const released = found.filter((x) => /\d$/.test(x.build)).sort((a, b) => b.version.localeCompare(a.version, "en", { numeric: true }))[0];
+	if (released !== undefined) return released.path;
+	return stop(`TestFlight takes only apps built with a released Xcode. ${found.length === 0 ? "There is none on this Mac." : `This Mac has only a beta: ${found.map((x) => `${x.path} (${x.build})`).join(", ")}.`} Install Xcode from the App Store.`);
 }
 
 const sha1 = (content: string) => createHash("sha1").update(Buffer.from(content, "base64")).digest("hex").toUpperCase();
@@ -310,6 +340,7 @@ const installed = mac ? Number.parseInt(plist("CFBundleVersion"), 10) || 0 : 0;
 // The record and the installed app count only once they have been released with this script: earlier builds were all 1.
 const build = Math.max(id === null ? 0 : await uploaded(id), last === null ? 0 : Math.max(last.build, installed), publishedBuild()) + 1;
 const store = ios ? await storeSigning() : null;
+const xcode = ios ? releasedXcode() : null;
 const identity = mac ? macIdentity() : null;
 const feed = mac ? feedProblem() : null;
 
@@ -326,11 +357,12 @@ if (last !== null && hash !== last.native.hash && nativeVersion() === last.nativ
 run(["nsh", "check"]);
 if (store !== null) {
 	const profile = store.profile ?? (await createProfile(store.bundle, store.certificate));
+	const env = { ...process.env, DEVELOPER_DIR: `${xcode}/Contents/Developer` };
 	const dir = mkdtempSync(join(tmpdir(), "divergent-profile-"));
 	try {
 		const path = join(dir, "store.mobileprovision");
 		writeFileSync(path, Buffer.from(profile.attributes.profileContent!, "base64"));
-		run(["nsh", "package", "--target", "ios", "--build", String(build), "--sign", sha1(store.certificate.attributes.certificateContent!), "--profile", path]);
+		run(["nsh", "package", "--target", "ios", "--build", String(build), "--sign", sha1(store.certificate.attributes.certificateContent!), "--profile", path], root, env);
 	} finally {
 		rmSync(dir, { recursive: true });
 	}
@@ -342,7 +374,8 @@ if (identity !== null) {
 
 const record = () => writeFileSync(RECORD, `${JSON.stringify({ version: app.version, build, native: { version: nativeVersion(), hash } } satisfies Release, null, 2)}\n`);
 if (id !== null) {
-	run(["nsh", "publish", "ios", join(out, "Divergent.ipa"), "--app-id", id, "--testflight-only"]);
+	run(["nsh", "publish", "ios", join(out, "Divergent.ipa"), "--app-id", id, "--testflight-only", "--no-wait"]);
+	await processed(id, build);
 	record();
 }
 if (mac) {

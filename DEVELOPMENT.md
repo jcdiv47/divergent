@@ -114,6 +114,7 @@ What it needs:
 - **App Store Connect:** `NSH_APP_STORE_KEY_ID` and `NSH_APP_STORE_ISSUER_ID`, the key in
   `~/.appstoreconnect/private_keys`, an Apple Distribution certificate in the keychain, and the app's record, which only a
   person can create. It creates the App Store provisioning profile when there is none.
+- **A released Xcode**, beside any beta: App Store Connect rejects what a beta built. The script finds it by itself.
 - **Update keys** in `~/.config/divergent/update-keys` (or the folder `DIVERGENT_UPDATE_KEYS` names): `update.secret`,
   `release.secret` and `release.cert`. Keep a copy of the folder: without these keys, apps already installed can never
   be updated again. `root.secret` isn't used to release; keep it offline. The certificate lasts a year, and is renewed

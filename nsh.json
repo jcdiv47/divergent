@@ -79,6 +79,8 @@
   "ios": {
     "infoPlist": {
       "ITSAppUsesNonExemptEncryption": false,
+      "NSHealthShareUsageDescription": "Your assistant reads the health data you choose, such as steps and sleep, to answer when you ask.",
+      "NSHealthUpdateUsageDescription": "Your assistant doesn't change your health data.",
       "NSFaceIDUsageDescription": "Divergent asks for Face ID before it allows an action or saves a change to your keys.",
       "NSLocationWhenInUseUsageDescription": "Your assistant uses your location for weather and nearby places when you ask.",
       "NSMicrophoneUsageDescription": "Dictation turns what you say into a message.",
