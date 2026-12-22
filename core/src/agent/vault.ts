@@ -4,12 +4,14 @@
 
 import { defineDoc, type Tx } from "@earendil-works/pi-durable";
 import { native as host } from "../host/native.ts";
+import type { DatasetWrite } from "./datasets.ts";
 
 /** The host returns `undefined` for a missing file; the vault layer says `null`. */
 const native = { ...host, vaultRead: (root: "vault" | "data", path: string): string | null => host.vaultRead(root, path) ?? null };
 
 export type OutboxEntry = { id: string; path: string; baseHash: string | null; content: string | null; botId: string; at: number };
-export type OutboxState = { next: number; entries: OutboxEntry[]; directions: Record<string, { hash: string; text: string }>; [key: string]: any };
+/** `entries` are writes to vault files, `data` changes to datasets; each list applies in order. */
+export type OutboxState = { next: number; entries: OutboxEntry[]; data?: DatasetWrite[]; directions: Record<string, { hash: string; text: string }>; [key: string]: any };
 
 export const OutboxDoc = defineDoc<OutboxState>({
 	kind: "app.outbox",
@@ -18,6 +20,17 @@ export const OutboxDoc = defineDoc<OutboxState>({
 	initial: () => ({ next: 1, entries: [], directions: {} }),
 	checkpointWhen: () => false,
 });
+
+/** Queues a dataset change in the caller's commit; the materializer applies it after the commit is stored. Returns the
+ * entry's ID. */
+export async function queueData(tx: Tx, write: DatasetWrite extends infer W ? (W extends DatasetWrite ? Omit<W, "id" | "at"> : never) : never): Promise<string> {
+	const outbox = await tx.doc(OutboxDoc);
+	const id = `w${outbox.next++}`;
+	// Read back after the first assignment: only the document's own copy is saved, not the array assigned to it.
+	if (outbox.data === undefined) outbox.data = [];
+	outbox.data.push({ ...write, id, at: Date.now() } as DatasetWrite);
+	return id;
+}
 
 /** FNV-1a over UTF-16 units: the content hash the outbox checks a file against. */
 export function hash(text: string | null | undefined): string | null {

@@ -2,8 +2,9 @@
 //! `synchronous = NORMAL`. Statements run synchronously on the VM thread, as
 //! node:sqlite does; the core's facade adds the async contract.
 //!
-//! Paths resolve inside the tenant's directory (`store/…`) or the private
-//! dataset folder (`data/…`): no absolute paths and no `..`.
+//! Paths resolve inside the tenant's directory (`store/…`), the private
+//! dataset folder (`data/…`) or, read-only, the vault's `Import` folder
+//! (`import/…`): no absolute paths and no `..`.
 //!
 //! Values cross as JSON: a blob is `{"$b": base64}`, an integer past 2^53 is
 //! `{"$i": "digits"}`.
@@ -11,14 +12,21 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use rquickjs::{Ctx, Function, Object};
 use rusqlite::types::{Value as SqlValue, ValueRef};
+use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+use rusqlite::limits::Limit;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Map, Value as Json};
 
 use super::throw;
+use super::vault::checked;
+
+/// How long a query a model wrote may run: it holds the agent's thread.
+const QUERY_TIME: Duration = Duration::from_secs(3);
 
 thread_local! {
     static CONNECTIONS: RefCell<HashMap<u32, Connection>> = RefCell::new(HashMap::new());
@@ -117,26 +125,94 @@ fn query(connection: &Connection, sql: &str, args: &[SqlValue], limit: Option<us
     Ok(out)
 }
 
-pub fn install<'js>(ctx: &Ctx<'js>, native: &Object<'js>, data_dir: PathBuf, datasets_dir: PathBuf) -> rquickjs::Result<()> {
+/// Runs one query a model wrote against one database file (`vault_query`). Opening it read-only isn't enough: SQL can
+/// attach other files, change settings and run without end. So an authorizer lets it only read this file's tables and
+/// call SQLite's functions, and it stops after `time`, `max_rows` rows or `max_bytes` of JSON.
+/// Resolves `{ rows, truncated }`.
+fn guarded_query(file: &Path, sql: &str, max_rows: usize, max_bytes: usize, time: Duration) -> Result<Json, String> {
+    let connection = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(|e| e.to_string())?;
+    connection.busy_timeout(Duration::from_secs(1)).map_err(|e| e.to_string())?;
+    connection.execute_batch("PRAGMA query_only = ON; PRAGMA trusted_schema = OFF;").map_err(|e| e.to_string())?;
+    // No single value, such as `zeroblob(1e9)`, outgrows memory.
+    connection.set_limit(Limit::SQLITE_LIMIT_LENGTH, 4 * 1024 * 1024).map_err(|e| e.to_string())?;
+    connection.authorizer(Some(|context: AuthContext<'_>| match context.action {
+        AuthAction::Select | AuthAction::Recursive | AuthAction::Read { .. } => Authorization::Allow,
+        AuthAction::Function { function_name } if !function_name.eq_ignore_ascii_case("load_extension") => Authorization::Allow,
+        _ => Authorization::Deny,
+    }));
+    let started = Instant::now();
+    connection.progress_handler(1000, Some(move || started.elapsed() > time));
+    let explain = |e: rusqlite::Error| match e.sqlite_error_code() {
+        Some(rusqlite::ErrorCode::OperationInterrupted) => "The query took too long; narrow it".to_owned(),
+        Some(rusqlite::ErrorCode::AuthorizationForStatementDenied) => "Only a SELECT over this dataset's own tables is allowed".to_owned(),
+        _ => e.to_string(),
+    };
+    let mut statement = connection.prepare(sql).map_err(explain)?;
+    let names: Vec<String> = statement.column_names().iter().map(|s| s.to_string()).collect();
+    let mut rows = statement.query([]).map_err(explain)?;
+    let mut out = Vec::new();
+    let mut bytes = 0;
+    let mut truncated = false;
+    while let Some(row) = rows.next().map_err(explain)? {
+        let mut object = Map::new();
+        for (index, name) in names.iter().enumerate() {
+            object.insert(name.clone(), from_sql(row.get_ref(index).map_err(explain)?));
+        }
+        let row = Json::Object(object);
+        bytes += row.to_string().len() + 1;
+        if out.len() >= max_rows || bytes > max_bytes {
+            truncated = true;
+            break;
+        }
+        out.push(row);
+    }
+    Ok(serde_json::json!({ "rows": out, "truncated": truncated }))
+}
+
+pub fn install<'js>(ctx: &Ctx<'js>, native: &Object<'js>, data_dir: PathBuf, datasets_dir: PathBuf, vault_dir: PathBuf) -> rquickjs::Result<()> {
+    {
+        let datasets_dir = datasets_dir.clone();
+        native.set(
+            "datasetQuery",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, path: String, sql: String, max_rows: u32, max_bytes: u32| -> rquickjs::Result<String> {
+                let file = checked(&datasets_dir, &path).map_err(|e| throw(&ctx, e))?;
+                guarded_query(&file, &sql, max_rows as usize, max_bytes as usize, QUERY_TIME).map(|v| v.to_string()).map_err(|e| throw(&ctx, e))
+            })?,
+        )?;
+    }
     native.set(
         "sqliteOpen",
         Function::new(ctx.clone(), move |ctx: Ctx<'js>, path: String, read_only: rquickjs::prelude::Opt<bool>| -> rquickjs::Result<u32> {
-            let (root, relative) = match path.strip_prefix("data/") {
-                Some(rest) => (&datasets_dir, rest),
-                None => (&data_dir, path.as_str()),
-            };
-            let file = resolve(root, relative).map_err(|e| throw(&ctx, e))?;
-            if let Some(parent) = file.parent() {
+            let dataset = path.starts_with("data/");
+            let import = path.starts_with("import/");
+            let file = if dataset {
+                checked(&datasets_dir, &path["data/".len()..])
+            } else if import {
+                checked(&vault_dir.join("Import"), &path["import/".len()..])
+            } else {
+                resolve(&data_dir, &path)
+            }
+            .map_err(|e| throw(&ctx, e))?;
+            // A file you dropped into `Import` is only ever read.
+            let read_only = import || read_only.0.unwrap_or(false);
+            if let Some(parent) = file.parent().filter(|_| !read_only) {
                 std::fs::create_dir_all(parent).map_err(|e| throw(&ctx, e))?;
             }
-            let read_only = read_only.0.unwrap_or(false);
             let flags = if read_only {
                 OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX
             } else {
                 OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_NO_MUTEX
             };
             let connection = Connection::open_with_flags(&file, flags).map_err(|e| throw(&ctx, e))?;
-            if !read_only {
+            if import {
+                // Its schema is somebody else's: views and triggers in it get no say.
+                connection.execute_batch("PRAGMA query_only = ON; PRAGMA trusted_schema = OFF;").map_err(|e| throw(&ctx, e))?;
+            } else if dataset && !read_only {
+                // A dataset stays one ordinary file: no write-ahead log beside it.
+                connection
+                    .execute_batch("PRAGMA journal_mode = DELETE; PRAGMA synchronous = FULL;")
+                    .map_err(|e| throw(&ctx, e))?;
+            } else if !read_only {
                 connection
                     .execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;")
                     .map_err(|e| throw(&ctx, e))?;
@@ -202,8 +278,64 @@ pub fn install<'js>(ctx: &Ctx<'js>, native: &Object<'js>, data_dir: PathBuf, dat
 
 #[cfg(test)]
 mod tests {
-    use super::resolve;
+    use super::{guarded_query, resolve};
     use std::path::Path;
+    use std::time::{Duration, Instant};
+
+    fn dataset(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("divergent-query-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("spending.sqlite");
+        rusqlite::Connection::open(&file)
+            .unwrap()
+            .execute_batch("CREATE TABLE expenses (id TEXT PRIMARY KEY, amount REAL); INSERT INTO expenses VALUES ('a', 80), ('b', 20.5), ('c', 1);")
+            .unwrap();
+        file
+    }
+
+    #[test]
+    fn a_dataset_query_reads_and_stops_at_its_caps() {
+        let file = dataset("reads");
+        let run = |sql: &str, rows, bytes| guarded_query(&file, sql, rows, bytes, Duration::from_secs(3));
+        assert_eq!(run("SELECT round(sum(amount), 1) AS total FROM expenses", 10, 1000).unwrap().to_string(), r#"{"rows":[{"total":101.5}],"truncated":false}"#);
+        assert!(run("WITH t AS (SELECT amount, row_number() OVER (ORDER BY amount) n FROM expenses) SELECT * FROM t WHERE n = 1", 10, 1000).is_ok());
+        let capped = run("SELECT id FROM expenses ORDER BY id", 2, 1000).unwrap();
+        assert_eq!((capped["rows"].as_array().unwrap().len(), capped["truncated"].as_bool()), (2, Some(true)));
+        let exact = run("SELECT id FROM expenses ORDER BY id", 3, 1000).unwrap();
+        assert_eq!(exact["truncated"], false);
+        assert_eq!(run("SELECT id FROM expenses", 10, 5).unwrap()["truncated"], true);
+    }
+
+    #[test]
+    fn a_dataset_query_cannot_write_reach_other_files_or_run_forever() {
+        let file = dataset("guards");
+        let other = file.with_file_name("other.sqlite");
+        rusqlite::Connection::open(&other).unwrap().execute_batch("CREATE TABLE secret (x); INSERT INTO secret VALUES (1);").unwrap();
+        let before = std::fs::read(&file).unwrap();
+        for sql in [
+            "DELETE FROM expenses".to_owned(),
+            "INSERT INTO expenses VALUES ('d', 1)".to_owned(),
+            "DROP TABLE expenses".to_owned(),
+            "CREATE TEMP TABLE t (x)".to_owned(),
+            format!("ATTACH DATABASE '{}' AS other", other.display()),
+            format!("VACUUM INTO '{}'", file.with_file_name("copy.sqlite").display()),
+            "PRAGMA query_only = OFF".to_owned(),
+            "SELECT * FROM pragma_database_list".to_owned(),
+            "SELECT load_extension('x')".to_owned(),
+            "SELECT zeroblob(1000000000)".to_owned(),
+        ] {
+            assert!(guarded_query(&file, &sql, 10, 1000, Duration::from_secs(3)).is_err(), "{sql}");
+        }
+        // Only the first statement could run, and a second one is never reached.
+        let _ = guarded_query(&file, "SELECT 1; DELETE FROM expenses", 10, 1000, Duration::from_secs(3));
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        assert!(!file.with_file_name("copy.sqlite").exists());
+        let started = Instant::now();
+        let endless = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n";
+        assert_eq!(guarded_query(&file, endless, 10, 1000, Duration::from_millis(200)).unwrap_err(), "The query took too long; narrow it");
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
 
     #[test]
     fn paths_stay_inside_their_folder() {

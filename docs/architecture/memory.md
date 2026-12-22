@@ -47,6 +47,7 @@ Each orchestrator request is built in this order. Volatile parts go last so the 
 │ DIRECTIONS                                                          │
 │ FACTS                                                               │
 │ tool index: codemode namespaces (one line each), skills index        │
+│ DATASETS: each dataset's name, tables and columns                    │
 │ ARTIFACTS: one line per active artifact (id · title · kind)          │
 ├ compacted history ──────────────────────────────────────────────────┤
 │ pi.compaction summary (structured checkpoint)                       │

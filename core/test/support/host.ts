@@ -8,8 +8,16 @@ import { dirname, join } from "node:path";
 
 const base = mkdtempSync(join(tmpdir(), "divergent-core-"));
 export const roots = { vault: join(base, "vault"), data: join(base, "data") };
-for (const root of Object.values(roots)) mkdirSync(root, { recursive: true });
+for (const root of [...Object.values(roots), join(base, "store")]) mkdirSync(root, { recursive: true });
 process.on("exit", () => rmSync(base, { recursive: true, force: true }));
+
+/** Empties the vault and the dataset folder: test files share this one host. */
+export function clean(): void {
+	for (const root of Object.values(roots)) {
+		rmSync(root, { recursive: true, force: true });
+		mkdirSync(root, { recursive: true });
+	}
+}
 
 type Root = keyof typeof roots;
 const at = (root: Root, path: string) => join(roots[root], path);
@@ -40,14 +48,23 @@ export function file(root: Root, path: string): string | null {
 	return existsSync(at(root, path)) ? readFileSync(at(root, path), "utf8") : null;
 }
 
+/** What the agent sent the UI, and the services with a key. */
+export const emitted: { type: string; [key: string]: any }[] = [];
+export const keyed = new Set<string>();
+
 const open = new Map<number, Database>();
 let next = 1;
 
 globalThis.__hostBoot = JSON.stringify({ device: { platform: "macos" } });
 globalThis.__native = {
-	log: () => {},
-	emit: () => {},
-	hasSecret: () => false,
+	log: (level: string, message: string) => void (level === "error" && console.error(message)),
+	emit: (json: string) => void emitted.push(JSON.parse(json)),
+	hasSecret: (service: string) => keyed.has(service),
+	networkOnline: () => true,
+	logicRun: () => "null",
+	shellStatus: () => JSON.stringify({ enabled: false, user: null, revision: null }),
+	now: () => performance.now(),
+	randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),
 	localTimeZone: () => "UTC",
 	zoneOffset: () => 0,
 	sha256Hex: (text: string) => createHash("sha256").update(text).digest("hex"),
@@ -64,6 +81,12 @@ globalThis.__native = {
 		const file = path.startsWith("data/") ? at("data", path.slice(5)) : path.startsWith("import/") ? at("vault", `Import/${path.slice(7)}`) : join(base, path);
 		open.set(next, readOnly || path.startsWith("import/") ? new Database(file, { readonly: true }) : new Database(file, { create: true }));
 		return next++;
+	},
+	datasetQuery: (path: string, sql: string, maxRows: number) => {
+		const db = new Database(at("data", path), { readonly: true });
+		const rows = db.query(sql).all();
+		db.close();
+		return JSON.stringify({ rows: rows.slice(0, maxRows), truncated: rows.length > maxRows });
 	},
 	sqliteExec: (handle: number, sql: string) => void open.get(handle)!.exec(sql),
 	sqliteRun: (handle: number, sql: string, params: string) => open.get(handle)!.query(sql).run(...(params ? JSON.parse(params) : [])).changes,

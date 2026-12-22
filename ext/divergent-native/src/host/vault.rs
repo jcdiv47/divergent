@@ -23,7 +23,7 @@ fn root<'a>(name: &str, vault: &'a Path, data: &'a Path) -> Result<&'a Path, Str
 
 /// Resolves `relative` and refuses a path whose existing part leaves the root
 /// through a symbolic link.
-fn checked(root: &Path, relative: &str) -> Result<PathBuf, String> {
+pub fn checked(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let path = if relative.is_empty() || relative == "." { root.to_path_buf() } else { resolve(root, relative)? };
     let canonical_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let mut probe = path.clone();

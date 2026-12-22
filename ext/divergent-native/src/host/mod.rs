@@ -337,7 +337,7 @@ fn install<'js>(
     native.set("localTimeZone", Function::new(ctx.clone(), services::local_time_zone)?)?;
 
     fetch::install(ctx, &native, sender.clone())?;
-    sqlite::install(ctx, &native, config.data_dir.clone(), config.datasets_dir.clone())?;
+    sqlite::install(ctx, &native, config.data_dir.clone(), config.datasets_dir.clone(), config.vault_dir.clone())?;
     vault::install(ctx, &native, config.vault_dir.clone(), config.datasets_dir.clone())?;
     services::install(ctx, &native, sender.clone())?;
     sandbox::install(ctx, &native)?;

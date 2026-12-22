@@ -8,6 +8,7 @@ import { arr, bool, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema"
 /** A JSON object of any shape: typed, so every provider's strict tool calling accepts it. */
 const anyObject = (description?: string) => obj({}, { open: true, ...(description ? { description } : {}) });
 import { act, artifactView, derive, prepare, validate } from "./artifacts.ts";
+import { checkRows, dataset, type DefineArgs, declarationText, importFiles, planDefine, planRemove, previewImport, queryDataset, ROWS_LIMIT } from "./datasets.ts";
 import { withDirection, writeDirections } from "./directions.ts";
 import { env, type Card } from "./env.ts";
 import { BLUEPRINTS } from "./prompts.ts";
@@ -30,7 +31,7 @@ import {
 import { mcpHub } from "./mcp.ts";
 import { SHELL_TOOL_LIST, SHELL_TOOLS } from "./shell.ts";
 import { SSH_TOOL_LIST, SSH_TOOLS, sshHub } from "./ssh.ts";
-import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId } from "./vault.ts";
+import { hash, OutboxDoc, type OutboxEntry, queueData, parseFacts, serializeFacts, shortId } from "./vault.ts";
 import { WorkerTask } from "./workers.ts";
 
 export type ToolClass = "read" | "draft" | "write" | "admin";
@@ -46,6 +47,10 @@ export const TOOL_CLASS: Record<string, ToolClass> = {
 	recall_zoom: "read",
 	artifacts_get: "read",
 	vault_write: "draft",
+	vault_query: "read",
+	vault_append: "draft",
+	vault_define: "admin",
+	vault_remove_rows: "admin",
 	remember: "draft",
 	artifact_create: "draft",
 	artifact_update: "draft",
@@ -350,24 +355,41 @@ async function pending(api: { snapshot: (...args: never[]) => Promise<unknown> }
 
 const vaultSearch = defineTool({
 	name: "vault_search",
-	description: "Search the user's notes and saved files in their vault by words in titles, tags and text.",
+	description: "Search the user's notes and saved files in their vault by words in titles, tags and text. Files waiting in Import are listed when their name matches.",
 	parameters: obj({ query: str({ description: "Words to look for (empty lists recent notes)" }) }),
 	replay: "safe",
 	async execute(args, api, context) {
 		const role = await roleOf(api);
 		const results = env().vault.search(role.botId, args.query, 20, await pending(api as never, context));
-		if (results.length === 0) return text("No matching notes.");
-		return text(results.map((r) => `- ${r.title} (id ${r.id})${r.tags.length ? ` [${r.tags.join(", ")}]` : ""}\n  ${r.snippet}`).join("\n"));
+		const words = args.query.toLowerCase().split(/\s+/).filter(Boolean);
+		const files = importFiles().filter((f) => words.length === 0 || words.some((w) => f.toLowerCase().includes(w)));
+		if (results.length + files.length === 0) return text("No matching notes.");
+		return text(
+			[
+				...results.map((r) => `- ${r.title} (id ${r.id})${r.tags.length ? ` [${r.tags.join(", ")}]` : ""}\n  ${r.snippet}`),
+				...files.map((f) => `- ${f} (a file to import; vault_read shows its columns)`),
+			].join("\n"),
+		);
 	},
 });
 
 const vaultRead = defineTool({
 	name: "vault_read",
-	description: "Open one note from the vault by its id (from vault_search). Returns its text and version.",
-	parameters: obj({ id: str({ description: "The note's id" }) }),
+	description: "Open one note from the vault by its id (from vault_search). Returns its text and version. For a file in Import, returns its columns and first rows.",
+	parameters: obj({ id: str({ description: "The note's id, or Import/<file> (Import/<file>#<table> for one table of a SQLite file)" }) }),
 	replay: "safe",
 	async execute(args, api, context) {
 		const role = await roleOf(api);
+		if (args.id.startsWith("Import/")) {
+			// A file someone else may have written: fenced, and the run is tainted, like an attachment.
+			await markTainted(api as never, context);
+			const [file, table] = args.id.split("#") as [string, string | undefined];
+			try {
+				return text(fence(file, previewImport(file, table)));
+			} catch (error) {
+				return refused(error);
+			}
+		}
 		const note = env().vault.notes(role.botId, await pending(api as never, context)).find((n) => n.id === args.id || n.path === args.id || n.title === args.id);
 		if (note === undefined) return text(`No note ${args.id}.`, true);
 		const version = hash(env().vault.read(note.path)) ?? "";
@@ -406,6 +428,121 @@ const vaultWrite = defineTool({
 		env().afterCommit();
 		if ("error" in result) return text(result.error!, true);
 		return text(`Saved note:${result.id}`);
+	},
+});
+
+// ---- datasets ---------------------------------------------------------------
+
+const refused = (error: unknown) => text(`Refused: ${error instanceof Error ? error.message : String(error)}.`, true);
+
+/** Writes a queued dataset change now and tells the model how it went, never that something was saved that wasn't. */
+async function settled(id: string, done: string) {
+	await env().materialize();
+	env().afterCommit();
+	const outcome = await env().datasetOutcome(id);
+	if (outcome.status === "failed") return text(`Not saved: ${outcome.reason}.`, true);
+	return text(outcome.status === "waiting" ? `${done} It is stored, and will be written to the dataset's file once the device lets it.` : done);
+}
+
+const vaultQuery = defineTool({
+	name: "vault_query",
+	description: "Query one of the user's datasets (see DATASETS) with a read-only SQLite SELECT. Returns JSON: { rows, truncated }. Aggregate in SQL rather than reading every row.",
+	parameters: obj({ dataset: str({ description: "The dataset's name" }), sql: str({ description: "One SELECT over its tables" }) }),
+	replay: "safe",
+	async execute(args) {
+		await env().materialize();
+		try {
+			return text(queryDataset(args.dataset, args.sql));
+		} catch (error) {
+			return refused(error);
+		}
+	},
+});
+
+const vaultAppend = defineTool({
+	name: "vault_append",
+	description: `Add rows to a dataset, or update rows by their id (up to ${ROWS_LIMIT}). Each row has every required column of the table; an optional one left out stays empty in a new row and unchanged in an existing one.`,
+	parameters: obj({
+		dataset: str({ description: "The dataset's name" }),
+		table: str(),
+		rows: arr(anyObject("Column names and values; `id` only to update a row"), { minItems: 1, maxItems: ROWS_LIMIT }),
+	}),
+	replay: "safe",
+	async execute(args, api, context) {
+		const role = await roleOf(api);
+		const seed = await api.memo("rows.seed", `${shortId()}${shortId()}`, context);
+		await env().materialize();
+		let rows: ReturnType<typeof checkRows>;
+		try {
+			rows = checkRows(dataset(args.dataset), args.table, args.rows, (i) => `${seed}-${i + 1}`);
+		} catch (error) {
+			return refused(error);
+		}
+		// Once per call, even when a crash makes it run again: the rows' ids are the same.
+		const id = await api.commit((tx) => queueData(tx, { kind: "put", dataset: args.dataset, table: args.table, rows, source: "assistant", botId: role.botId }), context);
+		return settled(id, `Saved ${rows.length} ${rows.length === 1 ? "row" : "rows"} to ${args.dataset}.${args.table}, with these ids: ${rows.slice(0, 20).map((r) => r.id).join(", ")}${rows.length > 20 ? ", …" : ""}.`);
+	},
+});
+
+const vaultDefine = defineTool({
+	name: "vault_define",
+	description:
+		"Create a dataset, add tables or optional columns to one, or import a file from the vault's Import folder into a table (look at it with vault_read first). The user confirms it. Existing tables and columns stay; they can't be renamed, removed or retyped here.",
+	parameters: obj({
+		dataset: str({ description: "A short lowercase name, like spending" }),
+		title: opt(str({ description: "Needed for a new dataset" })),
+		tables: opt(anyObject('New tables, or new columns of existing ones: { expenses: { date: "date", amount: "real", note: "text?" } }. Types: text, integer, real, date, datetime, boolean; ? marks one that may be empty. id, source and updated_at are added to every table')),
+		description: opt(str({ description: "What the data means, in a sentence or two" })),
+		import: opt(
+			obj({
+				file: str({ description: "The file's name in Import" }),
+				from: opt(str({ description: "The table to read, for a SQLite file with several" })),
+				table: str({ description: "The dataset's table to import into" }),
+				columns: anyObject('Which of the file\'s columns fills each of the table\'s: { date: "Date", amount: "Amount (CNY)" }. Map id only when the file has a unique key'),
+			}),
+		),
+	}),
+	replay: "safe",
+	async execute(args, api, context) {
+		const role = await roleOf(api);
+		// The plan is kept, so a run again after a crash queues the same change instead of checking it against its result.
+		let plan = await api.memo<{ title: string; declaration: string; import?: ReturnType<typeof planDefine>["import"] }>("plan", context);
+		if (plan === undefined) {
+			await env().materialize();
+			try {
+				const made = planDefine(args as DefineArgs);
+				plan = { title: made.title, declaration: declarationText(made.declaration), ...(made.import ? { import: made.import } : {}) };
+			} catch (error) {
+				return refused(error);
+			}
+			await api.memo("plan", plan, context);
+		}
+		const { title, ...change } = plan;
+		const id = await api.commit((tx) => queueData(tx, { kind: "define", dataset: args.dataset, ...change, botId: role.botId }), context);
+		return settled(id, `${title}: done.`);
+	},
+});
+
+const vaultRemoveRows = defineTool({
+	name: "vault_remove_rows",
+	description: "Delete rows of a dataset by id (find them with vault_query). The user confirms it.",
+	parameters: obj({ dataset: str({ description: "The dataset's name" }), table: str(), ids: arr(str(), { minItems: 1, maxItems: ROWS_LIMIT }) }),
+	replay: "safe",
+	async execute(args, api, context) {
+		const role = await roleOf(api);
+		let ids = await api.memo<string[]>("ids", context);
+		if (ids === undefined) {
+			await env().materialize();
+			try {
+				ids = planRemove(args).ids;
+			} catch (error) {
+				return refused(error);
+			}
+			await api.memo("ids", ids, context);
+		}
+		const removed = ids;
+		const id = await api.commit((tx) => queueData(tx, { kind: "remove", dataset: args.dataset, table: args.table, ids: removed, botId: role.botId }), context);
+		return settled(id, `Deleted ${removed.length} ${removed.length === 1 ? "row" : "rows"}.`);
 	},
 });
 
@@ -810,19 +947,19 @@ export const ROLES: Record<string, { tier: Tier; maxTurns: number; tools: string
 	orchestrator: {
 		tier: "fast",
 		maxTurns: 30,
-		tools: ["codemode", "tool_search", "weather", "web_search", "web_fetch", "vault_search", "vault_read", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"],
+		tools: ["codemode", "tool_search", "weather", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"],
 	},
-	worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "web_search", "web_fetch", "vault_search", "vault_read", "vault_write", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
-	researcher: { tier: "smart", maxTurns: 30, tools: ["codemode", "tool_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_write", "artifacts_get", "report"] },
+	worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
+	researcher: { tier: "smart", maxTurns: 30, tools: ["codemode", "tool_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "report"] },
 	reader: { tier: "cheap", maxTurns: 10, tools: ["web_fetch", "report"] },
-	operator: { tier: "smart", maxTurns: 40, tools: ["codemode", "tool_search", "shell_bash", "shell_read", "shell_edit", "ssh_exec", "ssh_job", "ssh_bash", "ssh_read", "ssh_edit", "vault_search", "vault_read", "report"] },
+	operator: { tier: "smart", maxTurns: 40, tools: ["codemode", "tool_search", "shell_bash", "shell_read", "shell_edit", "ssh_exec", "ssh_job", "ssh_bash", "ssh_read", "ssh_edit", "vault_search", "vault_read", "vault_query", "report"] },
 	coder: { tier: "smart", maxTurns: 40, tools: ["shell_worktree", "shell_read", "shell_edit", "shell_bash", "ssh_worktree", "ssh_read", "ssh_edit", "ssh_bash", "report"] },
-	routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "web_search", "web_fetch", "vault_search", "vault_read", "vault_write", "artifacts_get", "artifact_act"] },
+	routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_act"] },
 };
 
 /** What the orchestrator's model is offered (orchestration.md "The orchestrator seat"): codemode and typed actions.
  * Its read tools stay callable from codemode scripts. */
-export const ORCHESTRATOR_OFFERED = ["codemode", "tool_search", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"];
+export const ORCHESTRATOR_OFFERED = ["codemode", "tool_search", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"];
 
 export function briefText(record: TaskRecord): string {
 	const schema = record.resultSchema === undefined ? "" : `\n\nresult_schema:\n${JSON.stringify(record.resultSchema)}`;
@@ -1168,6 +1305,10 @@ export const ALL_TOOLS: ToolRegistration[] = [
 	vaultSearch,
 	vaultRead,
 	vaultWrite,
+	vaultQuery,
+	vaultAppend,
+	vaultDefine,
+	vaultRemoveRows,
 	recall,
 	recallZoom,
 	remember,
@@ -1213,6 +1354,14 @@ export function stepLabel(name: string, args: Record<string, unknown>): { label:
 			return { label: "Reading a note", icon: "file-text" };
 		case "vault_write":
 			return { label: `Saving “${String(args.title ?? "note").slice(0, 40)}”`, icon: "file-pen" };
+		case "vault_query":
+			return { label: `Querying ${String(args.dataset ?? "a dataset").slice(0, 40)}`, icon: "database" };
+		case "vault_append":
+			return { label: `Adding to ${String(args.dataset ?? "a dataset").slice(0, 40)}`, icon: "database" };
+		case "vault_define":
+			return { label: args.import ? "Importing a file" : "Setting up a dataset", icon: "database" };
+		case "vault_remove_rows":
+			return { label: "Deleting rows", icon: "database" };
 		case "remember":
 			return { label: args.kind === "direction" ? "Saving a direction" : "Remembering", icon: "brain" };
 		case "recall":

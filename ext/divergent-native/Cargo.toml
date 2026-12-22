@@ -18,7 +18,7 @@ rquickjs = { package = "quickjs-jit", version = "=0.14.2", default-features = fa
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "process", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "http2"] }
 futures-util = "0.3"
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.37", features = ["bundled", "hooks", "limits"] }
 serde_json = "1"
 base64 = "0.22"
 log = "0.4"

@@ -36,6 +36,10 @@ export interface AppEnv {
 	postCard(botId: string, card: Card, requestId: string): Promise<void>;
 	/** Writes pending vault entries and refreshes what the UI shows. */
 	afterCommit(): void;
+	/** Writes pending vault entries now, so what follows reads them from the files. */
+	materialize(): Promise<void>;
+	/** How a dataset change queued since the app started went, once `materialize` resolved. */
+	datasetOutcome(id: string): Promise<{ status: "written" | "waiting" } | { status: "failed"; reason: string }>;
 	/** Something the UI shows changed; send fresh views soon. */
 	changed(): void;
 	/** Asks the device to post a local notification, when no window shows the Thread. */

@@ -17,8 +17,12 @@ export interface NativeBindings {
 	/** Starts a request; events arrive through `__piHost.fetchEvent(id, ...)`. Headers are `[name, value][]` as JSON. */
 	fetchStart(id: number, url: string, method: string, headersJson: string, body?: Uint8Array): void;
 	fetchCancel(id: number): void;
-	/** Opens a database inside the tenant's folder (`store/…`) or the private dataset folder (`data/…`). */
+	/** Opens a database inside the tenant's folder (`store/…`), the private dataset folder (`data/…`) or, always
+	 * read-only, the vault's `Import` folder (`import/…`). */
 	sqliteOpen(path: string, readOnly?: boolean): number;
+	/** Runs one query a model wrote on a dataset file: it can only read that file, and stops at a time, row or size cap.
+	 * Returns `{ rows, truncated }` as JSON. */
+	datasetQuery(path: string, sql: string, maxRows: number, maxBytes: number): string;
 	sqliteExec(handle: number, sql: string): void;
 	/** Parameters as JSON (`{"$b": base64}` for a blob); resolves the rows it changed. */
 	sqliteRun(handle: number, sql: string, paramsJson: string): number;

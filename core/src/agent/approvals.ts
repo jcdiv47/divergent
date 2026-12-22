@@ -4,6 +4,7 @@
 
 import { defineDoc, defineExtension, defineSignal, hook, ToolTask } from "@earendil-works/pi-durable";
 import { bool, obj, opt } from "@earendil-works/pi-schema";
+import { PLANNED_TOOLS, planDataset } from "./datasets.ts";
 import { env } from "./env.ts";
 import type { RoleState } from "./state.ts";
 import { mcpHub } from "./mcp.ts";
@@ -163,7 +164,21 @@ export const ApprovalGate = defineExtension({
 				const id = `${api.taskId}:${key}`;
 				const state = await api.readSignal(ApprovalSignal, key, context);
 				const until = await api.memo(`approval.until.${key}`, api.now() + (attended(role) ? 24 * 3600_000 : 30 * 60_000), context);
-				const { title, detail } = describe(call.name, args);
+				// A dataset change is checked before it asks, so you never confirm one that can't be done, and again after:
+				// the approval covers what the card showed (an import's rows, the rows to delete), not only the arguments.
+				let plan: ReturnType<typeof planDataset>;
+				if (PLANNED_TOOLS.has(call.name)) {
+					try {
+						await e.materialize();
+						plan = planDataset(call.name, args);
+					} catch (error) {
+						if (pendingApprovals.delete(id)) e.keepApproval(id, undefined);
+						e.changed();
+						return { block: `Refused: ${error instanceof Error ? error.message : String(error)}. It was not done.` };
+					}
+				}
+				const { title, detail } = plan ?? describe(call.name, args);
+				const askedStamp = plan === undefined ? undefined : (await api.memo(`data.stamp.${key}`, plan.stamp, context));
 				// A host saved again while its call waited: the call isn't sent (capabilities.md "SSH hosts").
 				const sshHost = sshHub.host(args.host);
 				const askedRev = sshHost && call.name.startsWith("ssh_") ? await api.memo(`ssh.rev.${key}`, sshHost.rev, context) : undefined;
@@ -205,6 +220,7 @@ export const ApprovalGate = defineExtension({
 				e.changed();
 				if (state.kind !== "value") return { block: "No answer in time, so it was not done. Tell the user it wasn't done; don't retry." };
 				if (!state.value.allow) return { block: "The user declined this. It was not done; don't retry." };
+				if (plan !== undefined && plan.stamp !== askedStamp) return { block: "The data changed while this waited, so it was not done. Ask the user before trying again." };
 				if (askedShell !== undefined && shellStatus().revision !== askedShell) return { block: "The local shell was turned off or set up again while this waited, so it was not run." };
 				if (askedRev !== undefined && sshHub.host(args.host)?.rev !== askedRev) return { block: "The host's settings changed while this waited, so it was not sent. Ask the user before trying again." };
 				return undefined;

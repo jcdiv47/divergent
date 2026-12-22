@@ -52,7 +52,9 @@ export function lineDiff(before: string, after: string): { removed: string[]; ad
 }
 
 function reviewsOf(memory: MemoryState): Record<string, DirectionsReview> {
-	return (memory.reviews ??= {});
+	// Read back after the first assignment: only the document's own copy is saved, not the object assigned to it.
+	if (memory.reviews === undefined) memory.reviews = {};
+	return memory.reviews;
 }
 
 function latest(memory: MemoryState, botId: string): DirectionsReview | undefined {

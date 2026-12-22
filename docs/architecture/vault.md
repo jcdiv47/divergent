@@ -109,7 +109,7 @@ What I spend, one row per purchase. Amounts are in the purchase currency.
 
 - **Every table** also has three columns the vault layer manages: `id` (text primary key), `source` (`assistant`, `import:<file>`, `collector:<name>`, or `outside`) and `updated_at`. Column types are `text`, `integer`, `real`, `date`, `datetime` and `boolean`; `?` marks a nullable column.
 - **Writes keep to the declaration.** The vault layer validates every row against its table's columns and refuses the write, naming the first bad field, when it doesn't fit. Nothing the assistant does can change a dataset's structure without your confirmation.
-- **Writes go through the outbox** like file writes. The entry holds the rows; the materializer applies them in one SQLite transaction on the dataset file, inserting or updating by `id`, so a replay after a crash changes nothing.
+- **Writes go through the outbox** like file writes. The entry holds the rows (an import's names its file and the hash of what you confirmed); the materializer applies them in one SQLite transaction on the dataset file, inserting or updating by `id`, so a replay after a crash changes nothing. A change that can no longer be made (the file doesn't match its declaration) is dropped with a card that says so; one the disk is too full or busy for waits.
 - **A dataset survives the rebuild test.** It is a file like any other, kept in private storage rather than the runtime store; only collectors' progress lives in the runtime store, and a collector that lost it re-reads its recent window and updates rows by `id`.
 
 ### Who writes datasets
@@ -117,11 +117,11 @@ What I spend, one row per purchase. Amounts are in the purchase currency.
 | Writer | How | Approval |
 | --- | --- | --- |
 | **Collectors** | Built-in, model-free jobs that copy your own data from a device source into a dataset on a schedule. Each runs as a managed routine with `action: { kind: "collector", id }` ([Routines](routines.md#the-routine-record)) and writes only its own dataset. A row's `id` comes from the source, so running twice never duplicates. | Turning one on is a Settings change and needs device authentication ([Trust](trust.md#settings-changes)) |
-| **Imports** | You drop a CSV, JSON or SQLite file into the vault's `Import/` folder, or share it to Divergent. The assistant reads its header and a few rows and proposes a declaration and column mapping with `vault_define`; once you confirm, code copies every row into the private dataset, without a model reading them. Your original file stays where it was. | The `vault_define` confirm card shows the tables, columns and sample rows |
+| **Imports** | You drop a CSV, JSON or SQLite file into the vault's `Import/` folder, or share it to Divergent. The assistant reads its header and a few rows and proposes a declaration and column mapping with `vault_define`; once you confirm, code copies every row into the private dataset, without a model reading them. Your original file stays where it was. A row that doesn't fit the declaration refuses the whole import, naming the row and the field, before you are asked. Rows are named after the file's content, or by a column you map to `id`, so importing the same file twice changes nothing. A file is at most 10 MB and 50,000 rows. | The `vault_define` confirm card shows the tables, columns and sample rows, and how many rows already there it replaces; a file changed while the card waits is not imported |
 | **The assistant** | `vault_append` inserts or updates rows that fit the declaration ("log ¥80 for lunch"). It never runs SQL that writes. | `draft`, like writing a note |
 | **You, outside the app** | **Export Copy…** writes a snapshot of the dataset (SQLite file and declaration) wherever you choose; edit it in any SQLite tool, then **Replace from File…** brings it back. Rows without a `source` get `outside`, and a table or column that no longer matches the declaration is reported in **Settings → Vault → Datasets**; the app stops writing that table until you fix it or confirm a new declaration. | Replacing needs device authentication |
 
-**Changing a declaration.** `vault_define` creates a dataset or changes its declaration, and is `admin`: a confirm card in an attended run, blocked otherwise. A change can add tables and nullable columns. Renaming or removing a column, or changing its type, is done in an exported copy and then confirmed as a new declaration when you replace the dataset, so no tool can discard your data. Deleting rows is `vault_remove_rows`, also `admin`.
+**Changing a declaration.** `vault_define` creates a dataset or changes its declaration, and is `admin`: a confirm card in an attended run, blocked otherwise. A change can add tables and nullable columns. Renaming or removing a column, or changing its type, is done in an exported copy and then confirmed as a new declaration when you replace the dataset, so no tool can discard your data. Deleting rows is `vault_remove_rows`, also `admin`: its card shows the rows, and rows that change while it waits are not deleted.
 
 ### Collectors
 
@@ -156,12 +156,12 @@ Agents reach the vault only through typed tools, which pass the trust gate like 
 
 | Tool | Class | Does |
 | --- | --- | --- |
-| `vault_search({ query, kind?, tags? })` | `read` | Full-text and tag search over the bot's notes, Facts, skills and asset sidecars. Returns 50 summaries at a time. |
-| `vault_read({ id })` | `read` | A note, skill or sidecar in full, or an asset as an attachment the model can see when it accepts that type |
+| `vault_search({ query, kind?, tags? })` | `read` | Full-text and tag search over the bot's notes, Facts, skills and asset sidecars, and the names of files waiting in `Import/`. Returns 50 summaries at a time. |
+| `vault_read({ id })` | `read` | A note, skill or sidecar in full, or an asset as an attachment the model can see when it accepts that type. `Import/<file>` returns that file's columns and first rows, fenced as untrusted content, and taints the run ([Trust](trust.md#web-taint)) |
 | `vault_write({ id?, title, body, tags? })` | `draft` | Creates or updates a note, through the outbox, against the version that was read |
-| `vault_query({ dataset, sql })` | `read` | A read-only SQL query against any dataset; every bot may query them by default. Results are capped like other tool output. |
+| `vault_query({ dataset, sql })` | `read` | One read-only SQL query against a dataset; every bot may query them by default. It can read only that dataset's file, and stops after three seconds, 500 rows or 24 KB, saying when it was cut. |
 | `vault_append({ dataset, table, rows })` | `draft` | Inserts or updates up to 500 rows that fit the [declaration](#datasets), by `id`, through the outbox |
-| `vault_define({ dataset, title, tables, description, import? })` | `admin` | Creates a dataset, adds tables or nullable columns, or declares an imported or undeclared file ([Datasets](#datasets)) |
+| `vault_define({ dataset, title?, tables?, description?, import? })` | `admin` | Creates a dataset, adds tables or nullable columns, or declares an imported or undeclared file; `import` is `{ file, from?, table, columns }`, mapping the file's columns to the table's ([Datasets](#datasets)). What a call leaves out stays as it is |
 | `vault_remove_rows({ dataset, table, ids })` | `admin` | Deletes rows by `id` |
 | `remember` | `draft` for a fact, `admin` for a Direction | Writes Facts.md or Directions.md through the outbox ([Memory](memory.md#layers)) |
 

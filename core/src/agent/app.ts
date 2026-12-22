@@ -24,6 +24,7 @@ import { native } from "../host/native.ts";
 import { decodeRows, encodeParams, openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
 import { artifactView, logicContext } from "./artifacts.ts";
+import { applyWrite, datasetIndex, type DatasetWrite, listDatasets, transient } from "./datasets.ts";
 import { answerReview, checkDirections, directionsBody, directionsMoved, lineDiff, withDirection, writeDirections } from "./directions.ts";
 import { type AppEnv, type Card, setEnv } from "./env.ts";
 import { MODEL_PROVIDERS, ModelSetup, SERVICE_KEYS } from "./models.ts";
@@ -597,6 +598,11 @@ export class App implements AppEnv {
 					}
 					return out.trim();
 				}),
+				section("datasets", async (input) => {
+					const role = await roleOf(input as never);
+					if (!(ROLES[role.role] ?? ROLES.worker!).tools.includes("vault_query")) return undefined;
+					return datasetIndex() || undefined;
+				}),
 				section("bots", async (input) => {
 					const role = await roleOf(input as never);
 					if (role.role !== "orchestrator") return undefined;
@@ -753,10 +759,64 @@ export class App implements AppEnv {
 
 	// ---- vault --------------------------------------------------------------
 
-	private materializing = false;
-	async materialize(): Promise<void> {
-		if (this.materializing || this.harness === undefined) return;
-		this.materializing = true;
+	private materializing: Promise<void> | undefined;
+	private materializeAgain = false;
+	/** Writes the outbox. A call while one is running makes it look again, and resolves once that is done, so an entry
+	 * committed before the call is always written when it resolves. */
+	materialize(): Promise<void> {
+		if (this.harness === undefined) return Promise.resolve();
+		if (this.materializing !== undefined) {
+			this.materializeAgain = true;
+			return this.materializing;
+		}
+		const run = async () => {
+			do {
+				this.materializeAgain = false;
+				await this.writeFiles();
+				await this.writeDatasets();
+			} while (this.materializeAgain);
+		};
+		this.materializing = run().finally(() => (this.materializing = undefined));
+		return this.materializing;
+	}
+
+	/** Applies the outbox's dataset changes in order, each done before the next. One that can't work is dropped with a
+	 * card that says so; one the disk is too busy or full for waits, and those after it with it. */
+	private async writeDatasets(): Promise<void> {
+		try {
+			for (const entry of ((await this.harness.snapshot(OutboxDoc, context))?.data ?? []) as DatasetWrite[]) {
+				let failure: string | undefined;
+				try {
+					applyWrite(entry);
+				} catch (error) {
+					failure = error instanceof Error ? error.message : String(error);
+					native.log("warn", `dataset ${entry.dataset}: ${failure}`);
+					if (transient(error)) return;
+				}
+				await this.harness.commit(async (tx) => {
+					const doc = await tx.doc(OutboxDoc);
+					doc.data = ((doc.data ?? []) as DatasetWrite[]).filter((e) => e.id !== entry.id) as never;
+				}, context);
+				if (failure !== undefined) {
+					this.datasetFailures.set(entry.id, failure);
+					const botId = this.bot(entry.botId) === undefined ? JARVIS : entry.botId;
+					await this.postCard(botId, { type: "notice", title: `A change to ${entry.dataset} wasn't saved`, text: `${failure}.`, tone: "warning" }, `dataset:${entry.id}`);
+				}
+			}
+		} catch (error) {
+			native.log("error", `datasets: ${String(error)}`);
+		}
+	}
+
+	private readonly datasetFailures = new Map<string, string>();
+	async datasetOutcome(id: string): Promise<{ status: "written" | "waiting" } | { status: "failed"; reason: string }> {
+		const reason = this.datasetFailures.get(id);
+		if (reason !== undefined) return { status: "failed", reason };
+		const waiting = ((await this.harness.snapshot(OutboxDoc, context))?.data ?? []).some((e: { id: string }) => e.id === id);
+		return { status: waiting ? "waiting" : "written" };
+	}
+
+	private async writeFiles(): Promise<void> {
 		try {
 			const outbox = await this.harness.snapshot(OutboxDoc, context);
 			const entries = (outbox?.entries ?? []) as OutboxEntry[];
@@ -772,8 +832,6 @@ export class App implements AppEnv {
 			emit({ type: "memory-changed" });
 		} catch (error) {
 			native.log("error", `materialize: ${String(error)}`);
-		} finally {
-			this.materializing = false;
 		}
 	}
 
@@ -1465,7 +1523,7 @@ export class App implements AppEnv {
 				return JSON.parse(JSON.stringify(usage));
 			}
 			case "vault": {
-				return { location: this.vault.location(), datasets: native.vaultLocation("data"), ...this.vault.size() };
+				return { location: this.vault.location(), datasets: native.vaultLocation("data"), datasetList: listDatasets(), ...this.vault.size() };
 			}
 			default:
 				throw new Error(`Unknown message ${m.type}`);
