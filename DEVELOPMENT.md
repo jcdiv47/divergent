@@ -7,6 +7,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | Path | What it is |
 | --- | --- |
 | `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is the styled component layer, `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the agent |
+| `*.test.tsx`, `test/` | The headless UI tests, and the screens some of them open in place of the app |
 | `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target; and Tailscale's `derper`, for tests |
 | `ext/divergent-native/` | The native module (Rust): `divergent-host` runs the agent core on its own QuickJS VM and thread (`src/host/`: fetch with key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes), the secure key field (a native `NSSecureTextField` / secure `UITextField` that writes what is typed straight to the Keychain, so keys never reach JavaScript), device authentication |
 | `core/` | The agent core (TypeScript on Pi Durable), bundled into `ext/divergent-native/assets/agent.js`; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |

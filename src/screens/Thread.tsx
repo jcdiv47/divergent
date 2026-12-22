@@ -1,9 +1,11 @@
 // The Thread: one long conversation with the bot (docs/architecture/app.md "Surfaces"). Rows are keyed and recycled;
 // the live run sits at the end; the composer floats on glass over the end of the list and follows the keyboard.
 
-import { cleanup, computed, effect, type InputRef, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
-import { Input } from "nsh/base";
+import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, request, selectBot, submit, threadItems } from "../agent";
+import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
+import { CitationSheet } from "../components/Citation";
+import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
 import { plainStart } from "../format";
 import { composerSeed, messageStep, openPlace } from "../nav";
@@ -113,41 +115,43 @@ function PendingApproval() {
 }
 
 export function Composer(props: { onSent?: () => void }) {
-	// Switching bots, this device's or a hub's, replaces the history, the draft and the Board together.
-	const draft = linkedSignal(() => {
-		currentBot();
-		currentHub();
-		return "";
-	});
+	const hasDraft = signal(false);
 	const sending = signal(false);
-	let input: InputRef | undefined;
+	let field: ComposerFieldRef | undefined;
 	effect(() => {
 		const seed = composerSeed();
 		if (!seed) return;
 		untracked(() => {
-			draft.set(seed.text);
+			field?.setText(seed.text);
 			composerSeed.set(null);
-			input?.focus();
+		});
+	});
+	effect(() => {
+		const citation = citing();
+		if (!citation) return;
+		untracked(() => {
+			if (!away()) field?.insertCitation(citation);
+			citing.set(null);
 		});
 	});
 	const busy = () => liveState().busy;
 	// A hub bot's composer is off while the Mac can't be reached (devices.md "Using a hub's bots").
 	const away = () => currentHub() !== null && currentHubReach()?.reach !== "connected";
 	const send = async () => {
-		const text = draft().trim();
-		if (!text || sending() || away()) return;
+		const message = field?.message();
+		if (!field || !message?.text || sending() || away()) return;
 		if (!currentHub() && !hasModelKey()) {
 			toastError("Add a model key first", "Open Settings → Running and Keys.");
 			return;
 		}
 		sending.set(true);
-		const previous = draft();
-		draft.set("");
+		const from = field;
+		const previous = from.take();
 		try {
-			await submit(text);
+			await submit(message.text, "typed", message.citations);
 			props.onSent?.();
 		} catch (error) {
-			draft.set(previous);
+			from.restore(previous);
 			toastError("Couldn't send", error instanceof Error ? error.message : String(error));
 		} finally {
 			sending.set(false);
@@ -160,29 +164,32 @@ export function Composer(props: { onSent?: () => void }) {
 			style={[{ borderCurve: "continuous" }, glass("regular")]}
 			testID="composer"
 		>
-			<Input
-				ref={input}
-				value={draft()}
-				onChange={({ value }) => draft.set(value)}
-				onSubmit={() => void send()}
-				multiline
-				submitBehavior={pointer ? "submit" : "newline"}
-				placeholder={away() ? `${currentHubReach()?.hubName ?? "The Mac"} can't be reached` : busy() ? "Add or redirect…" : `Message ${currentBotTitle()}`}
-				disabled={away()}
-				accessibilityLabel="Message"
-				testID="composer-input"
-				class={`flex-1 bg-transparent px-3 text-foreground ${pointer ? "min-h-9 py-2 text-[14px]" : "min-h-10 py-2.5 text-base"} max-h-40`}
-			/>
+			{/* Switching bots, this device's or a hub's, replaces the history, the draft and the Board together: each bot
+			    gets a field of its own, so undo never brings back another's draft. */}
+			<Each of={[`${currentHub() ?? ""}:${currentBot()}`]} key={(bot) => bot}>
+				{() => (
+					<ComposerField
+						ref={(f) => {
+							field = f;
+							untracked(() => hasDraft.set(false));
+						}}
+						onChange={(has) => hasDraft.set(has)}
+						onSubmit={() => void send()}
+						placeholder={away() ? `${currentHubReach()?.hubName ?? "The Mac"} can't be reached` : busy() ? "Add or redirect…" : `Message ${currentBotTitle()}`}
+						disabled={away()}
+					/>
+				)}
+			</Each>
 			<If when={busy()}>
 				<IconButton icon="square" label="Stop" variant="secondary" shape="round" onPress={stop} testID="stop" />
 			</If>
-			<If when={!busy() || draft().trim().length > 0}>
+			<If when={!busy() || hasDraft()}>
 				<IconButton
 					icon="arrow-up"
 					label="Send"
 					variant="primary"
 					shape="round"
-					disabled={!draft().trim() || away()}
+					disabled={!hasDraft() || away()}
 					loading={sending()}
 					onPress={() => void send()}
 					testID="send"
@@ -229,7 +236,7 @@ export function ThreadView(props: { topInset?: number }) {
 		if (!platform.desktop) return [];
 		const out: { key: string; label: string; row: number }[] = [];
 		threadItems().forEach((item, row) => {
-			if (item.kind === "user") out.push({ key: item.id, label: item.text.slice(0, 200).replace(/\s+/g, " ").trim(), row });
+			if (item.kind === "user") out.push({ key: item.id, label: plainMessage(item.text, item.citations).slice(0, 200).replace(/\s+/g, " ").trim(), row });
 		});
 		return out;
 	});
@@ -324,6 +331,19 @@ export function ThreadView(props: { topInset?: number }) {
 			void step(asked.to);
 		});
 	});
+	// A cited passage: bring its row in, which then scrolls to the passage itself.
+	effect(() => {
+		const target = spotlight();
+		if (!target) return;
+		untracked(() => {
+			const index = rows().findIndex((row) => holdsEntry(row, target.entry));
+			if (index < 0) return;
+			going = undefined;
+			wheeled = undefined;
+			atEnd.set(false);
+			list?.scrollToIndex({ index, viewPosition: 0, viewOffset: -((props.topInset ?? 0) + 8) });
+		});
+	});
 	const bottomInset = () => (pointer ? 12 : Math.max(safeArea().bottom, keyboardFrame().height) + 8);
 	return (
 		<View class="flex-1" onLayout={({ bounds }) => width.set(bounds.size.width)}>
@@ -405,6 +425,7 @@ export function ThreadView(props: { topInset?: number }) {
 					</View>
 				</View>
 			</View>
+			<CitationSheet />
 		</View>
 	);
 }

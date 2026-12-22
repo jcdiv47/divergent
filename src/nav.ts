@@ -3,6 +3,7 @@
 
 import { computed, platform, signal, windowSize, horizontalSizeClass } from "nsh";
 import { createNavStack } from "nsh/base";
+import type { Citation } from "./agent";
 
 export type SettingsPage =
 	| "running"
@@ -30,6 +31,7 @@ export type SettingsPage =
 export type Route =
 	| { name: "thread" }
 	| { name: "search" }
+	| { name: "message"; citation: Citation }
 	| { name: "board" }
 	| { name: "artifact"; id: string }
 	| { name: "tasks" }

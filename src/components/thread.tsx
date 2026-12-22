@@ -1,14 +1,18 @@
 // The Thread's rows (docs/architecture/app.md "Cards", orchestration.md "Narration and answers"): your messages, one
 // answer per run with its folded steps, the cards, and the live progress of a run that is going.
 
-import { Clipboard, createMotion, effect, cleanup, type JSX, signal, Text, View } from "nsh";
+import { Clipboard, computed, createMotion, effect, cleanup, type JSX, signal, Text, untracked, View, type ViewRef } from "nsh";
+import type { TextViewRef } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { appState, type Approval, type Card, confirmed, confirmedFor, currentBot, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task } from "../agent";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
+import { cite, messageParts, openCitation, spotlight } from "../citations";
+import { locate, plainText, selectionMarkdown } from "../markdown";
 import { openArtifact, push } from "../nav";
 import { Badge, Button, Disclosure, Icon, type IconName, IconButton, Markdown, pointer, Spinner, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
 import { ArtifactBody } from "./ArtifactView";
+import { CitationChip } from "./Citation";
 
 const continuous = { borderCurve: "continuous" } as const;
 
@@ -31,8 +35,57 @@ function linkHandler(url: string) {
 	if (url.startsWith("artifact:")) openArtifact(url.slice("artifact:".length).split("@")[0]!);
 }
 
-/** Answer text with live artifact embeds: `![Title](artifact:id)` on its own line draws the artifact's card. */
-export function AnswerText(props: { text: string; streaming?: boolean }) {
+/** One run of an answer's text. A selection in it can be cited or copied as Markdown, beside the system's Copy: a held
+ * finger brings the menu up on phones, a right click with a pointer. Text with no `entry` (a live answer) can only be
+ * copied. */
+function AnswerProse(props: { text: string; streaming?: boolean; entry?: number }) {
+	let selected = { text: "", start: 0 };
+	const selecting = signal(false);
+	let area: ViewRef | undefined;
+	let view: TextViewRef | undefined;
+	const mark = computed(() => {
+		const s = spotlight();
+		return s && s.entry === props.entry ? locate(plainText(props.text), s.text) : undefined;
+	});
+	effect(() => {
+		const range = mark();
+		if (range) untracked(() => view?.revealRange(range));
+	});
+	const done = () => area?.clearSelection();
+	const copyMarkdown = async () => {
+		const { text, start } = selected;
+		if (!text) return;
+		await Clipboard.writeText(selectionMarkdown(props.text, text, start));
+		done();
+	};
+	const menu = () => {
+		// With a pointer the menu also opens over text that isn't selected, where neither item means anything.
+		if (pointer && !selecting()) return undefined;
+		const entry = props.entry;
+		return [
+			...(entry === undefined ? [] : [{ label: "Cite", onSelect: () => { cite(entry, selected.text); done(); } }]),
+			{ label: "Copy as Markdown", onSelect: () => void copyMarkdown() },
+		];
+	};
+	return (
+		<View
+			ref={(r) => (area = r)}
+			selectable
+			selectionMenu={menu()}
+			onSelectionChange={({ text, start }) => {
+				selected = { text, start: start ?? 0 };
+				selecting.set(text !== "");
+			}}
+			testID="answer-text"
+		>
+			<Markdown ref={(r) => (view = r)} text={props.text} streaming={props.streaming} selectable mark={mark()} onLink={linkHandler} />
+		</View>
+	);
+}
+
+/** Answer text with live artifact embeds: `![Title](artifact:id)` on its own line draws the artifact's card. `entry` is
+ * where the Thread keeps it, which makes it citable. */
+export function AnswerText(props: { text: string; streaming?: boolean; entry?: number }) {
 	const blocks = () => {
 		const out: { kind: "text" | "embed"; value: string }[] = [];
 		let buffer: string[] = [];
@@ -50,7 +103,7 @@ export function AnswerText(props: { text: string; streaming?: boolean }) {
 	return (
 		<View class="gap-2.5">
 			<Each of={blocks()} key={(b) => `${b.kind}:${b.kind === "embed" ? b.value : ""}`}>
-				{(block) => (block().kind === "embed" ? <ArtifactEmbed id={block().value} /> : <Markdown text={block().value} streaming={props.streaming} selectable onLink={linkHandler} />)}
+				{(block) => (block().kind === "embed" ? <ArtifactEmbed id={block().value} /> : <AnswerProse text={block().value} streaming={props.streaming} entry={props.entry} />)}
 			</Each>
 		</View>
 	);
@@ -79,7 +132,14 @@ export function UserMessage(props: { item: Extract<Item, { kind: "user" }> }) {
 	return (
 		<View class="flex-row justify-end pl-12">
 			<View class="max-w-full rounded-(--radius-lg) bg-bubble px-3.5 py-2" style={continuous}>
-				<Text class={`${pointer ? "text-[14px] leading-[1.45]" : "text-base leading-[1.4]"} text-bubble-foreground`}>{props.item.text}</Text>
+				<Text class={`${pointer ? "text-[14px] leading-[1.45]" : "text-base leading-[1.4]"} text-bubble-foreground`}>
+					{/* A sent message never changes, so its parts are drawn once. */}
+					{messageParts(props.item.text, props.item.citations?.length ?? 0).map((part) => {
+						if (typeof part === "string") return part;
+						const citation = props.item.citations![part]!;
+						return <CitationChip citation={citation} tone="bubble" onPress={() => openCitation.set({ citation })} testID="sent-citation" />;
+					})}
+				</Text>
 			</View>
 		</View>
 	);
@@ -135,7 +195,7 @@ export function Answer(props: { item: Extract<Item, { kind: "answer" }> }) {
 	return (
 		<View class="gap-2 pr-4">
 			<If when={props.item.preamble}>
-				<AnswerText text={props.item.preamble!} />
+				<AnswerText text={props.item.preamble!} entry={props.item.preambleEntry} />
 			</If>
 			<If when={props.item.steps.length > 0}>
 				<Disclosure title={stepSummary(props.item.steps)} icon="list-checks" open={openSteps() === props.item.id} onOpenChange={(open) => openSteps.set(open ? props.item.id : null)}>
@@ -147,7 +207,7 @@ export function Answer(props: { item: Extract<Item, { kind: "answer" }> }) {
 				</Disclosure>
 			</If>
 			<If when={props.item.text}>
-				<AnswerText text={props.item.text} />
+				<AnswerText text={props.item.text} entry={props.item.entry} />
 				<View class="-ml-1.5 flex-row items-center gap-0.5">
 					<IconButton icon={copied() ? "check" : "copy"} label={copied() ? "Copied" : "Copy"} size="sm" tone="muted" onPress={() => void copy()} />
 				</View>

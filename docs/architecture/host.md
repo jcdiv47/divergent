@@ -76,7 +76,7 @@ Grouped:
 | Message | Effect |
 | --- | --- |
 | `hello { streamUpdates }`, `bye` | The UI connects or goes; the agent sends the Thread view and the artifact views |
-| `submit { text, source, requestId }` | Typed or app input to the Thread (the composer, Talk's on-device transcript, Quick Ask, a reviewed share draft, a notification reply). Admits it as `origin: user`, with the paired device's ID when it came over the tunnel. A retry with the same request ID finds the same input. |
+| `submit { text, source, requestId, citations? }` | Typed or app input to the Thread (the composer, Talk's on-device transcript, Quick Ask, a reviewed share draft, a notification reply). Admits it as `origin: user`, with the paired device's ID when it came over the tunnel. A retry with the same request ID finds the same input. `citations` are passages of earlier answers, each `{ entry, text, comment? }`; `[^1]` in the text marks where the first one sits. One that names no answer of this Thread is refused ([Citing an answer](app.md#citing-an-answer)). |
 | `voice-ask { text, requestId }` | A spoken Talk request from the Realtime model's `ask_pi` (Talk's **Use OpenAI Realtime** mode). Admits it as `origin: user`, `source: voice`; the answer goes back to the voice session. |
 | `attend { on }` | Whether the Thread is on screen now. The agent notifies only while it isn't |
 | `stop`, `retry`, `approval`, `decision`, `proposal` | Stop the run (the app's Stop button); try the last run again after it ended without an answer; answer an approval, a decision card, or a suggested Direction. From a paired device, an Allow or a confirmation carries its approval-key signature ([Devices](devices.md#approvals-from-a-paired-device)) |

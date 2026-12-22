@@ -14,6 +14,7 @@ import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
 import { ModelTierPage, tierEditing } from "../screens/ModelTier";
 import { RoomPage } from "../screens/Room";
+import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
 import { checkForUpdates } from "../updates";
 import { Icon, type IconName, IconTile, pointer, SearchField } from "../ui";
@@ -110,6 +111,8 @@ function PlacePage(props: { route: Route }) {
 	switch (r.name) {
 		case "search":
 			return <SearchPage />;
+		case "message":
+			return <MessagePage citation={r.citation} />;
 		case "board":
 			return <Board />;
 		case "artifact":

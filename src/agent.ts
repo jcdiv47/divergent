@@ -5,10 +5,13 @@ import { batch, computed, Notifications, platform, signal, untracked, UrlScheme 
 import { Agent } from "divergent-native";
 
 export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: string; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
+/** A passage of an earlier answer a message points at; `[^1]` in the message marks where the first one sits. */
+export type Citation = { entry: number; text: string; comment?: string };
+
 export type Item =
-	| { kind: "user"; id: string; text: string; source: string }
+	| { kind: "user"; id: string; text: string; source: string; citations?: Citation[] }
 	| { kind: "handoff"; id: string; from: string; fromName: string; text: string; roomId?: string }
-	| { kind: "answer"; id: string; preamble?: string; steps: Step[]; text: string }
+	| { kind: "answer"; id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number }
 	| { kind: "card"; id: string; card: Card };
 
 export type Card =
@@ -660,7 +663,7 @@ export function authenticate(reason: string) {
 	return Agent.authenticate(reason);
 }
 
-/** A typed message to the Thread. */
-export function submit(text: string, source = "typed") {
-	return request("submit", { text, source });
+/** A typed message to the Thread, with the passages its markers cite. */
+export function submit(text: string, source = "typed", citations: Citation[] = []) {
+	return request("submit", { text, source, ...(citations.length > 0 ? { citations } : {}) });
 }

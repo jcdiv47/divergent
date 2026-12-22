@@ -52,7 +52,7 @@ Each orchestrator request is built in this order. Volatile parts go last so the 
 ├ compacted history ──────────────────────────────────────────────────┤
 │ pi.compaction summary (structured checkpoint)                       │
 ├ recent tail (verbatim) ─────────────────────────────────────────────┤
-│ user messages, answers, task results, cards                         │
+│ user messages (with cited passages), answers, task results, cards   │
 ├ turn note (volatile, not cached) ───────────────────────────────────┤
 │ now: 2026-12-08 21:40 Asia/Shanghai · location: home (last report)  │
 │ state: tasks t_41 running; 1 approval pending; open threads          │

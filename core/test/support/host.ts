@@ -11,9 +11,9 @@ export const roots = { vault: join(base, "vault"), data: join(base, "data") };
 for (const root of [...Object.values(roots), join(base, "store")]) mkdirSync(root, { recursive: true });
 process.on("exit", () => rmSync(base, { recursive: true, force: true }));
 
-/** Empties the vault and the dataset folder: test files share this one host. */
+/** Empties the vault, the dataset folder and the runtime store: test files share this one host. */
 export function clean(): void {
-	for (const root of Object.values(roots)) {
+	for (const root of [...Object.values(roots), join(base, "store")]) {
 		rmSync(root, { recursive: true, force: true });
 		mkdirSync(root, { recursive: true });
 	}

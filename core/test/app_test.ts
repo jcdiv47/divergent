@@ -146,7 +146,11 @@ test("Directions, open threads and datasets, from the prompt to the confirm card
 	expect(await queue()).toEqual({ waiting: 520, remembered: 520 });
 	expect(await queue()).toEqual({ waiting: 520, remembered: 520 });
 	keyed.clear();
-	await app.harness.close(context);
+	await app.close();
+	// The view the last run was about to send is dropped, not sent from a closed session.
+	const count = emitted.length;
+	await new Promise((r) => setTimeout(r, 100));
+	expect(emitted.length).toBe(count);
 }, 20_000);
 
 test("at open, a card for a changed file waits until every bot's Directions are checked", async () => {
@@ -180,5 +184,5 @@ test("at open, a card for a changed file waits until every bot's Directions are 
 		Harness.open = open;
 	}
 	expect(steps.slice(0, 2)).toEqual(["checked", "submitted"]);
-	await app.harness.close(context);
+	await app.close();
 });
