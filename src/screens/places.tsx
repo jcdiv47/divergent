@@ -8,11 +8,11 @@ import { appState, type Artifact, currentBotRecord, request, type Routine, type 
 import { errorText } from "../errors";
 import { ArtifactBody } from "../components/ArtifactView";
 import { AnswerText } from "../components/thread";
-import { Page } from "../components/Page";
+import { headerMenu, Page } from "../components/Page";
 import { ago, dayAndTime, elapsed } from "../format";
 import { back, composerSeed, openArtifact, openPlace, push } from "../nav";
 import { type Said, say } from "../said";
-import { Badge, Button, Empty, Field, Group, Icon, type IconName, IconButton, Markdown, Menu, MenuItem, MenuSeparator, pointer, Row, SearchField, Segmented, Spinner, TextArea, toast, toastError } from "../ui";
+import { type Action, ActionMenu, Badge, Button, Empty, Field, Group, Icon, type IconName, IconButton, Markdown, pointer, Pressable, Row, SearchField, Segmented, Spinner, TextArea, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
 import { TIERS } from "./ModelTier";
 
@@ -27,6 +27,14 @@ export function artifactIcon(icon: string): IconName {
 
 function Tile(props: { artifact: Artifact }) {
 	const size = () => props.artifact.pin?.size ?? "medium";
+	const change = (op: string, more: Record<string, unknown> = {}) => () => void request("artifact", { id: props.artifact.id, op, ...more }).catch((e) => toastError(t("artifact.actionFailed"), errorText(e)));
+	const actions = (): Action[] => [
+		...(["small", "medium", "large"] as const).map((s) => ({ id: s, label: t(`board.${s}`), checked: size() === s, onSelect: change("resize", { size: s }) })),
+		{ id: "up", label: t("board.moveUp"), icon: "arrow-up", symbol: "arrow.up", separated: true, onSelect: change("move", { delta: -1 }) },
+		{ id: "down", label: t("board.moveDown"), icon: "arrow-down", symbol: "arrow.down", onSelect: change("move", { delta: 1 }) },
+		{ id: "unpin", label: t("artifact.unpin"), icon: "pin-off", symbol: "pin.slash", separated: true, onSelect: change("unpin") },
+		{ id: "archive", label: t("artifact.archive"), icon: "archive", symbol: "archivebox", onSelect: change("archive") },
+	];
 	return (
 		<View
 			class={`gap-2.5 rounded-(--radius-lg) p-3.5 ${pointer ? "bg-muted" : "bg-card"} ${size() === "small" ? "min-w-[45%] flex-1" : "w-full"}`}
@@ -34,20 +42,11 @@ function Tile(props: { artifact: Artifact }) {
 			testID={`tile-${props.artifact.id}`}
 		>
 			<View class="flex-row items-center gap-2">
-				<View role="button" accessibilityLabel={t("artifact.open", { title: props.artifact.title })} onPress={() => openArtifact(props.artifact.id)} class="flex-1 flex-row items-center gap-2">
+				<Pressable label={t("artifact.open", { title: props.artifact.title })} onPress={() => openArtifact(props.artifact.id)} class="min-h-7 flex-1 flex-row items-center gap-2">
 					<Icon name={artifactIcon(props.artifact.icon)} size={16} tone="primary" />
-					<Text class="flex-1 truncate text-[15px] font-semibold text-foreground">{props.artifact.title}</Text>
-				</View>
-				<Menu trigger={<IconButton icon="ellipsis" label={t("artifact.options", { title: props.artifact.title })} size="sm" tone="muted" hasPopup />}>
-					<MenuItem label={t("board.small")} checked={size() === "small"} onSelect={() => void request("artifact", { id: props.artifact.id, op: "resize", size: "small" })} />
-					<MenuItem label={t("board.medium")} checked={size() === "medium"} onSelect={() => void request("artifact", { id: props.artifact.id, op: "resize", size: "medium" })} />
-					<MenuItem label={t("board.large")} checked={size() === "large"} onSelect={() => void request("artifact", { id: props.artifact.id, op: "resize", size: "large" })} />
-					<MenuSeparator />
-					<MenuItem label={t("board.moveUp")} onSelect={() => void request("artifact", { id: props.artifact.id, op: "move", delta: -1 })} />
-					<MenuItem label={t("board.moveDown")} onSelect={() => void request("artifact", { id: props.artifact.id, op: "move", delta: 1 })} />
-					<MenuItem label={t("artifact.unpin")} onSelect={() => void request("artifact", { id: props.artifact.id, op: "unpin" })} />
-					<MenuItem label={t("artifact.archive")} onSelect={() => void request("artifact", { id: props.artifact.id, op: "archive" })} />
-				</Menu>
+					<Text role="header" class="flex-1 truncate text-[15px] font-semibold text-foreground">{props.artifact.title}</Text>
+				</Pressable>
+				<ActionMenu label={t("artifact.options", { title: props.artifact.title })} actions={actions()} class={pointer ? "" : "-my-2 -mr-2"} />
 			</View>
 			<Text class="text-xs text-muted-foreground">{props.artifact.summary}</Text>
 			<ArtifactBody artifact={props.artifact} view={size() === "large" ? "page" : "card"} compact />
@@ -126,21 +125,22 @@ export function ArtifactPage(props: { id: string }) {
 		composerSeed.set({ text: `[${a.title}](artifact:${a.id}) `, at: Date.now() });
 		openPlace("thread");
 	};
-	const more = () => (
-		<Menu trigger={<IconButton icon="ellipsis" label={t("artifact.more")} hasPopup testID="artifact-more" />}>
-			<MenuItem label={t("artifact.ask")} onSelect={askAbout} />
-			<MenuItem label={artifact()?.pin ? t("artifact.unpin") : t("artifact.pin")} onSelect={() => void request("artifact", { id: props.id, op: artifact()?.pin ? "unpin" : "pin" })} />
-			<MenuItem label={t("artifact.history")} onSelect={() => showHistory.update((v) => !v)} />
-			<If when={artifact()?.tainted}>
-				<MenuItem label={t("artifact.trust")} onSelect={() => void request("artifact", { id: props.id, op: "trust" })} />
-			</If>
-			<MenuItem label={artifact()?.status === "archived" ? t("artifact.restore") : t("artifact.archive")} onSelect={() => void request("artifact", { id: props.id, op: artifact()?.status === "archived" ? "restore" : "archive" })} />
-			<MenuSeparator />
-			<MenuItem label={t("common.deleteAsk")} destructive onSelect={() => void remove()} />
-		</Menu>
-	);
+	const change = (op: string) => () => void request("artifact", { id: props.id, op }).catch((e) => toastError(t("artifact.actionFailed"), errorText(e)));
+	const actions = (): Action[] => [
+		{ id: "ask", label: t("artifact.ask"), icon: "message-circle", symbol: "bubble.left", onSelect: askAbout },
+		artifact()?.pin
+			? { id: "pin", label: t("artifact.unpin"), icon: "pin-off", symbol: "pin.slash", onSelect: change("unpin") }
+			: { id: "pin", label: t("artifact.pin"), icon: "pin", symbol: "pin", onSelect: change("pin") },
+		{ id: "history", label: showHistory() ? t("artifact.hideHistory") : t("artifact.history"), icon: "history", symbol: "clock.arrow.circlepath", onSelect: () => showHistory.update((v) => !v) },
+		...(artifact()?.tainted ? [{ id: "trust", label: t("artifact.trust"), icon: "shield-check", symbol: "checkmark.shield", onSelect: change("trust") } as const] : []),
+		artifact()?.status === "archived"
+			? { id: "archive", label: t("artifact.restore"), icon: "archive-restore", symbol: "arrow.uturn.backward", onSelect: change("restore") }
+			: { id: "archive", label: t("artifact.archive"), icon: "archive", symbol: "archivebox", onSelect: change("archive") },
+		{ id: "delete", label: t("common.deleteAsk"), icon: "trash-2", symbol: "trash", destructive: true, separated: true, onSelect: () => void remove() },
+	];
+	const more = () => <ActionMenu label={t("artifact.more")} actions={actions()} size="md" testID="artifact-more" />;
 	return (
-		<Page title={artifact()?.title ?? t("artifact.fallback")} trailing={more()} testID="artifact-page">
+		<Page title={artifact()?.title ?? t("artifact.fallback")} trailing={more()} iosItems={artifact() ? [headerMenu(t("artifact.more"), actions())] : undefined} testID="artifact-page">
 			<If when={artifact()} else={<Empty icon="layout-grid" title={t("artifact.gone")} />}>
 				{(a) => (
 					<>
@@ -156,8 +156,9 @@ export function ArtifactPage(props: { id: string }) {
 						<If when={showHistory()}>
 							<Group title={t("artifact.history")}>
 								<Each of={[...a().history].reverse()} key={(h) => String(h.rev)}>
-									{(h) => (
+									{(h, i) => (
 										<Row
+											first={i() === 0}
 											title={say(h().what)}
 											detail={`${say(h().by)} · ${dayAndTime(h().at)}`}
 											action={h().rev !== a().rev ? <Button label={t("common.undo")} size="sm" onPress={() => void request("artifact", { id: props.id, op: "undo", rev: h().rev })} /> : undefined}

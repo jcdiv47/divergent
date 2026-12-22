@@ -6,7 +6,7 @@ import { currentWindow, isAvailable as desktopAvailable } from "nsh/desktop";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import { back, phoneNav, placeNav, wide } from "../nav";
-import { IconButton, liquidGlass, pointer, ScrollEdge } from "../ui";
+import { type Action, IconButton, liquidGlass, pointer, ScrollEdge } from "../ui";
 
 export const TITLE_BAR = 52;
 /** The iOS navigation bar's height under the status bar. */
@@ -29,6 +29,16 @@ export function PageHeader(props: { title: string; trailing?: JSX.Element; canGo
 			{props.trailing}
 		</View>
 	);
+}
+
+/** The commands of a page as iOS's own bar button and menu, from the same actions its "…" button takes elsewhere. */
+export function headerMenu(label: string, actions: Action[]): import("nsh/types").HeaderItem {
+	return {
+		key: "more",
+		symbol: "ellipsis",
+		label,
+		menu: actions.flatMap((a) => [...(a.separated ? [{ type: "separator" } as const] : []), { id: a.id, label: a.label, symbol: a.symbol, checked: a.checked, disabled: a.disabled, destructive: a.destructive, onSelect: a.onSelect }]),
+	};
 }
 
 export function Page(props: {

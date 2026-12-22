@@ -29,4 +29,4 @@ export { type Action, ActionMenu, DateField, Slider, Stepper } from "./inputs";
 export { type Tick, TickRail, tickRailWidth } from "./TickRail";
 export { toast, toastError, Toaster } from "./Toast";
 export { hint } from "./Tooltip";
-export { BarChart, Checkbox, Disclosure, Group, IconTile, InlineField, KeyValue, Markdown, Metric, Progress, Row, StatusDot, type TileColor } from "./grouped";
+export { Checkbox, Disclosure, Group, IconTile, InlineField, KeyValue, Markdown, Metric, Progress, Row, StatusDot, type TileColor } from "./grouped";

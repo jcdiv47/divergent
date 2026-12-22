@@ -607,9 +607,12 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		await go("board");
 		await app.waitFor("全部页面");
 		expect(englishIn(app)).toEqual([]);
-		await app.press("label:“行李1”的选项");
-		await app.waitFor("取消置顶");
-		expect(englishIn(app)).toEqual([]);
+		// A phone shows the system's own menu, which a headless run has none of.
+		if (kind === "mac") {
+			await app.press("label:“行李1”的选项");
+			await app.waitFor("取消置顶");
+			expect(englishIn(app)).toEqual([]);
+		}
 		a.close();
 	});
 
@@ -1597,3 +1600,27 @@ for (const [name, options] of [["the Mac", { platform: "macos", width: 1180, hei
 		a.close();
 	});
 }
+test("an artifact's screen controls work in any language: a search narrows as you type, a title sorts, a step ticks", async () => {
+	const page = { Stack: [
+		{ Search: { name: "q", placeholder: "查找" } },
+		{ List: { each: "$.items", row: { Text: "$.title" }, filter: { text: "$ui.q", fields: ["$.title"] } } },
+		{ Table: { each: "$.fares", columns: [{ label: "航空", value: "$.name" }, { label: "票价", value: "$.cost", align: "end" }] } },
+		{ Timeline: { each: "$.steps", title: "$.title", done: "$.done", action: { run: "toggle", args: { id: "$.id" } } } },
+	] };
+	const model = { items: [{ id: "1", title: "护照" }, { id: "2", title: "相机" }], fares: [{ id: "a", name: "甲", cost: "€1,410" }, { id: "b", name: "乙", cost: "€335" }], steps: [{ id: "s1", title: "登机", done: false }] };
+	const artifact = { id: "p1", botId: "jarvis", title: "旅行", icon: "list", status: "active", rev: 1, tainted: false, updatedAt: 1, summary: "", model, pin: { order: 1, size: "small" }, views: { card: { Text: "" }, page }, history: [] };
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, artifacts: [artifact] }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "act" ? null : undefined), "mac");
+	const app = await open("./App.tsx", { platform: "macos", locale: "zh-Hans-CN", width: 1180, height: 1200, modules: a.modules });
+	await app.press("id:sidebar >> 旅行");
+	await app.waitFor("相机");
+	await app.type("label:查找", "护");
+	await app.waitFor("相机", { state: "gone" });
+	await app.waitFor("护照");
+	const order = () => app.texts().filter((text) => text === "甲" || text === "乙").join("");
+	expect(order()).toBe("甲乙");
+	await app.press("label:按票价排序");
+	await app.waitUntil(() => order() === "乙甲");
+	await app.press("label:登机");
+	expect(a.sent.some((m) => m.includes('"type":"act"') && m.includes('"action":"toggle"') && m.includes('"id":"s1"'))).toBe(true);
+	a.close();
+});

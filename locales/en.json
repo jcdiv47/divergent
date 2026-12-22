@@ -1064,9 +1064,10 @@
     "nothing": "Nothing yet",
     "noRows": "No rows",
     "done": "Done",
-    "moveLeft": "Move left",
-    "moveRight": "Move right",
-    "emptyLane": "Empty"
+    "emptyLane": "Empty",
+    "sortBy": "Sort by %{column}",
+    "moveTo": "Move to %{lane}",
+    "hideHistory": "Hide History"
   },
   "quickAsk": {
     "question": "Question for %{bot}",

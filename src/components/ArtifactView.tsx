@@ -2,12 +2,12 @@
 // app's `ui` layer, binding paths into the view model the agent computed. Nothing here evaluates logic: a tap sends
 // `act` with the action's name and bound args, and the agent runs it.
 
-import { type JSX, signal, Text, View } from "nsh";
+import { type JSX, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type Artifact, request } from "../agent";
 import { errorText } from "../errors";
 import { openArtifact } from "../nav";
-import { BarChart, Button, Checkbox, Disclosure, Icon, type IconName, InlineField, KeyValue, Markdown, Metric, Progress, Segmented, Switch, toastError } from "../ui";
+import { type Action, ActionMenu, Badge, type BadgeTone, Button, Chart, type ChartKind, type ChartValue, Checkbox, DateField, Disclosure, Field, Icon, type IconName, InlineField, KeyValue, Markdown, Metric, pointer, Progress, Ring, SearchField, Segmented, Select, Slider, Stepper, Switch, TextArea, toastError } from "../ui";
 import { icons } from "../ui/icons";
 
 type Scope = { root: Record<string, unknown>; here: unknown; ui: Record<string, string> };
@@ -66,17 +66,53 @@ function args(raw: unknown, scope: Scope): Record<string, unknown> {
 	return Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([k, v]) => [k, bind(v, scope)]));
 }
 
+const nodeKind = (node: unknown) => (typeof node === "string" ? "Text" : node !== null && typeof node === "object" ? (Object.keys(node).find((k) => /^[A-Z]/.test(k)) ?? "") : "");
+
+/** Whether the child at `index` of a row takes its free room: the first of its words, or a check's own label. */
+function growing(row: unknown[], index: number): boolean {
+	const labelled = (node: unknown) => nodeKind(node) === "Check" && !!(node as { Check?: { label?: unknown } }).Check?.label;
+	const first = row.findIndex((node) => ["Text", "Markdown", "Stack", "KeyValue", "Progress", "TextField"].includes(nodeKind(node)) || labelled(node));
+	return index === first;
+}
+
+/** An artifact's tone as the app's: never a color of its own. */
+const statusTone = (tone: unknown) => (tone === "success" ? "success" : tone === "warning" ? "warning" : tone === "danger" ? "destructive" : undefined);
+const badgeTone = (tone: unknown): BadgeTone => (tone === "success" || tone === "warning" || tone === "danger" ? tone : tone === "accent" ? "primary" : "neutral");
+
+/** The commands of a view's `menu`, those its `when` and `unless` show. */
+function menuActions(items: unknown, scope: Scope, ctx: Ctx): Action[] {
+	return ((items as (Node & { label?: string; destructive?: boolean; action?: unknown })[] | undefined) ?? [])
+		.filter((item) => visible(item, scope))
+		.map((item, i) => ({ id: `item${i}`, label: text(item.label, scope), destructive: item.destructive === true, separated: item.destructive === true, onSelect: () => void perform(ctx, item.action, scope) }));
+}
+
+/** The rows a `filter` lets through: `text` in any of its `fields`, `field` equal to `equals`; empty matches all. */
+function narrow<T>(rows: T[], raw: unknown, scope: Scope): T[] {
+	const filter = raw as { text?: string; fields?: string[]; field?: string; equals?: string } | undefined;
+	if (!filter) return rows;
+	const q = filter.text ? text(filter.text, scope).toLowerCase() : "";
+	const eq = filter.equals ? text(filter.equals, scope) : "";
+	return rows.filter((row) => {
+		const rs: Scope = { ...scope, here: row };
+		if (q && !(filter.fields ?? []).some((f) => text(f, rs).toLowerCase().includes(q))) return false;
+		return !(eq && filter.field && text(filter.field, rs) !== eq);
+	});
+}
+
 type Ctx = { artifact: Artifact; ui: () => Record<string, string>; setUi: (name: string, value: string) => void; compact: boolean };
 
-async function perform(ctx: Ctx, action: unknown, scope: Scope, extra: Record<string, unknown> = {}) {
-	if (action === null || typeof action !== "object") return;
+/** Runs a view's action; resolves whether it went through. */
+async function perform(ctx: Ctx, action: unknown, scope: Scope, extra: Record<string, unknown> = {}): Promise<boolean> {
+	if (action === null || typeof action !== "object") return false;
 	const a = action as { run?: string; ask?: string; open?: string; args?: unknown; label?: string };
 	try {
 		if (a.run) await request("act", { artifactId: ctx.artifact.id, action: a.run, args: { ...args(a.args, scope), ...extra } });
 		else if (a.ask) await request("artifact-ask", { id: ctx.artifact.id, label: a.label ?? a.ask, args: { ...args(a.args, scope), ...extra } });
 		else if (a.open) openArtifact(text(a.open, scope) || ctx.artifact.id);
+		return true;
 	} catch (error) {
 		toastError(t("artifact.actionFailed"), errorText(error));
+		return false;
 	}
 }
 
@@ -124,8 +160,9 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 			);
 		case "Row":
 			return (
+				// The words take the room and the marks after them keep their size, so rows of a list line up in columns.
 				<View class="flex-row items-center gap-2.5">
-					<Each of={children(raw)}>{(child) => <View class="shrink">{<ViewNode node={child()} scope={scope} ctx={ctx} />}</View>}</Each>
+					<Each of={children(raw)}>{(child, i) => <View class={growing(children(raw), i()) ? "min-w-0 flex-1" : "shrink-0"}><ViewNode node={child()} scope={scope} ctx={ctx} /></View>}</Each>
 				</View>
 			);
 		case "Grid":
@@ -176,25 +213,23 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 			const cls =
 				style === "title"
 					? "text-lg font-semibold text-foreground"
+					: style === "headline"
+						? "text-sm font-semibold text-foreground"
 					: style === "caption"
 						? "text-xs text-muted-foreground"
 						: style === "mono"
 							? "font-mono text-sm text-foreground"
 							: "text-sm text-foreground";
-			return <Text class={cls}>{text(p.text ?? p.children ?? raw, scope)}</Text>;
+			return <Text class={`${cls} ${p.lines ? (Number(p.lines) === 1 ? "line-clamp-1" : Number(p.lines) === 2 ? "line-clamp-2" : "line-clamp-3") : ""}`}>{text(p.text ?? p.children ?? raw, scope)}</Text>;
 		}
 		case "Markdown":
 			return <Markdown text={text(p.text ?? raw, scope)} />;
 		case "Icon":
 			return <Icon name={iconOf(bind(p.name ?? raw, scope))} size={16} tone="muted" />;
 		case "Badge": {
-			const tone = String(p.tone ?? "muted");
-			const cls = tone === "success" ? "bg-success/15 text-success" : tone === "warning" ? "bg-warning/15 text-warning" : tone === "danger" ? "bg-destructive/15 text-destructive" : tone === "accent" ? "bg-primary-wash text-accent-foreground" : "bg-fill text-muted-foreground";
-			return (
-				<View class={`self-start rounded-full px-2 py-0.5 ${cls.split(" ")[0]}`}>
-					<Text class={`text-xs font-medium ${cls.split(" ")[1]}`}>{text(p.text ?? raw, scope)}</Text>
-				</View>
-			);
+			const label = text(p.text ?? raw, scope);
+			// A badge with nothing to say (a card without a tag) is no badge.
+			return label === "" ? null : <View class="self-start"><Badge label={label} tone={badgeTone(bind(p.tone, scope))} /></View>;
 		}
 		case "Avatar":
 			return (
@@ -205,41 +240,32 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 		case "KeyValue":
 			return <KeyValue label={text(p.label, scope)} value={text(p.value, scope)} />;
 		case "Metric":
-			return <Metric value={text(p.value, scope)} label={p.label ? text(p.label, scope) : undefined} delta={p.delta ? text(p.delta, scope) : undefined} />;
+			return <Metric value={text(p.value, scope)} label={p.label ? text(p.label, scope) : undefined} delta={p.delta ? text(p.delta, scope) : undefined} tone={statusTone(bind(p.tone, scope))} />;
 		case "Progress": {
 			const v = Number(bind(p.value, scope) ?? 0);
 			const max = Number(bind(p.max, scope) ?? 1) || 1;
-			return <Progress value={v / max} label={p.label ? text(p.label, scope) : undefined} tone={p.tone === "success" ? "success" : p.tone === "warning" ? "warning" : p.tone === "danger" ? "destructive" : "primary"} />;
+			const label = p.label ? text(p.label, scope) : undefined;
+			const tone = statusTone(bind(p.tone, scope)) ?? "primary";
+			return p.kind === "ring" || p.kind === "gauge" ? <Ring value={v / max} half={p.kind === "gauge"} label={label} tone={tone} /> : <Progress value={v / max} label={label} tone={tone} />;
 		}
 		case "Chart": {
-			const values = bind(p.values, scope);
-			const series = (p.series as { values: unknown }[] | undefined)?.[0]?.values;
-			const list = (Array.isArray(values) ? values : Array.isArray(bind(series, scope)) ? (bind(series, scope) as unknown[]) : []) as (number | boolean | null)[];
-			return <BarChart values={list} kind={p.kind === "dots" ? "dots" : "bar"} label={p.label ? text(p.label, scope) : undefined} />;
+			const listed = (value: unknown) => { const v = bind(value, scope); return (Array.isArray(v) ? v : []) as ChartValue[]; };
+			const series = (p.series as { label?: string; values: unknown }[] | undefined)?.map((x) => ({ label: x.label ? text(x.label, scope) : undefined, values: listed(x.values) })) ?? [{ values: listed(p.values) }];
+			const kinds: Record<string, ChartKind> = { line: "line", area: "area", bar: "bar", dots: "dots", heatmap: "heatmap", calendar: "heatmap", pie: "pie" };
+			return <Chart kind={kinds[String(p.kind ?? "line")] ?? "line"} series={series} labels={listed(p.labels).map(String)} label={p.label ? text(p.label, scope) : undefined} tone={statusTone(bind(p.tone, scope))} size={ctx.compact ? "sm" : "md"} />;
 		}
 		case "List":
 		case "Timeline": {
 			const each = bind(p.each, scope);
 			const rows = Array.isArray(each) ? each : [];
-			const filtered = () => {
-				const filter = p.filter as { text?: string; fields?: string[]; field?: string; equals?: string } | undefined;
-				if (!filter) return rows;
-				const q = filter.text ? text(filter.text, scope).toLowerCase() : "";
-				const eq = filter.equals ? text(filter.equals, scope) : "";
-				return rows.filter((row) => {
-					const rs: Scope = { ...scope, here: row };
-					if (q && !(filter.fields ?? []).some((f) => text(f, rs).toLowerCase().includes(q))) return false;
-					if (eq && filter.field && text(filter.field, rs) !== eq) return false;
-					return true;
-				});
-			};
+			const filtered = () => narrow(rows, p.filter, scope);
 			return (
 				<If when={filtered().length > 0} else={<Text class="py-1 text-sm text-muted-foreground">{text(p.empty ?? t("artifact.nothing"), scope)}</Text>}>
 					<View class={kind === "Timeline" ? "gap-0" : p.columns ? "flex-row flex-wrap gap-2" : "gap-0.5"}>
 						<Each of={filtered()} key={(row) => String((row as { id?: string })?.id ?? JSON.stringify(row))}>
-							{(row) =>
+							{(row, i) =>
 								kind === "Timeline" ? (
-									<TimelineRow row={row()} p={p} scope={scope} ctx={ctx} />
+									<TimelineRow row={row()} p={p} scope={scope} ctx={ctx} last={i() === filtered().length - 1} />
 								) : (
 									<View class={p.columns ? "min-w-36 flex-1" : ""}>
 										<ViewNode node={p.row ?? { Text: "$.text" }} scope={{ ...scope, here: row() }} ctx={ctx} />
@@ -251,26 +277,8 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 				</If>
 			);
 		}
-		case "Table": {
-			const rows = (bind(p.rows ?? p.each, scope) as Record<string, unknown>[] | undefined) ?? [];
-			const columns = (p.columns as { label: string; value: string }[] | undefined) ?? [];
-			return (
-				<View class="gap-0">
-					<View class="flex-row border-b border-hairline pb-1">
-						<Each of={columns}>{(c) => <Text class="flex-1 text-xs font-medium text-muted-foreground">{c().label}</Text>}</Each>
-					</View>
-					<If when={rows.length > 0} else={<Text class="py-2 text-sm text-muted-foreground">{text(p.empty ?? t("artifact.noRows"), scope)}</Text>}>
-						<Each of={rows.slice(0, 50)}>
-							{(row) => (
-								<View class="flex-row border-b border-hairline py-1.5">
-									<Each of={columns}>{(c) => <Text class="flex-1 text-sm tabular-nums text-foreground">{text(c().value, { ...scope, here: row() })}</Text>}</Each>
-								</View>
-							)}
-						</Each>
-					</If>
-				</View>
-			);
-		}
+		case "Table":
+			return <Table p={p} scope={scope} ctx={ctx} />;
 		case "Lanes":
 			return <Lanes p={p} scope={scope} ctx={ctx} />;
 		case "Check": {
@@ -287,141 +295,264 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 		}
 		case "TextField":
 			return <InlineField placeholder={text(p.placeholder ?? t("common.add"), scope)} onSubmit={(value) => void perform(ctx, p.action, scope, { value, text: value })} />;
-		case "Stepper": {
-			const v = Number(bind(p.value, scope) ?? 0);
+		case "Stepper":
+			return <Stepper label={text(p.label ?? "", scope)} value={Number(bind(p.value, scope) ?? 0)} step={Number(p.step ?? 1)} min={p.min === undefined ? undefined : Number(p.min)} max={p.max === undefined ? undefined : Number(p.max)} onChange={(value) => void perform(ctx, p.action, scope, { value })} />;
+		case "Slider":
+			return <Slider label={text(p.label ?? "", scope)} value={Number(bind(p.value, scope) ?? 0)} step={Number(p.step ?? 1)} min={Number(p.min ?? 0)} max={Number(p.max ?? 100)} onChange={(value) => void perform(ctx, p.action, scope, { value })} />;
+		case "Choice":
+		case "Picker": {
+			const bound = bind(p.options, scope);
+			const options = ((Array.isArray(bound) ? bound : []) as { label: string; value: string }[]).map((o) => ({ label: text(o.label, scope), value: String(o.value) }));
+			const name = String(p.name ?? "choice");
+			const current = () => (kind === "Choice" ? (ctx.ui()[name] ?? (p.value === undefined ? (options[0]?.value ?? "") : text(p.value, scope))) : text(p.value, scope));
+			const choose = (v: string) => (kind === "Choice" ? ctx.setUi(name, v) : void perform(ctx, p.action, scope, { value: v }));
+			// More than a few names don't fit side by side: a pop-up button holds them.
+			if (kind === "Choice" || options.length <= 3) return <Segmented label={text(p.label ?? name, scope)} options={options} value={current()} onChange={choose} />;
 			return (
-				<View class="flex-row items-center gap-2">
-					<Text class="flex-1 text-sm text-foreground">{text(p.label ?? "", scope)}</Text>
-					<Button label="−" size="sm" onPress={() => void perform(ctx, p.action, scope, { value: v - Number(p.step ?? 1) })} />
-					<Text class="min-w-8 text-center text-sm tabular-nums text-foreground">{String(v)}</Text>
-					<Button label="+" size="sm" onPress={() => void perform(ctx, p.action, scope, { value: v + Number(p.step ?? 1) })} />
+				<View class={`flex-row items-center gap-3 ${pointer ? "min-h-8" : "min-h-11"}`}>
+					<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{text(p.label ?? "", scope)}</Text>
+					<Select label={text(p.label ?? name, scope)} options={options} value={current()} onChange={choose} />
 				</View>
 			);
 		}
-		case "Choice":
-		case "Picker": {
-			const options = ((p.options as { label: string; value: string }[] | undefined) ?? []).map((o) => ({ label: text(o.label, scope), value: String(o.value) }));
-			const name = String(p.name ?? "choice");
-			const current = () => (kind === "Choice" ? (ctx.ui()[name] ?? options[0]?.value ?? "") : text(p.value, scope));
-			return (
-				<Segmented
-					label={text(p.label ?? name, scope)}
-					options={options}
-					value={current()}
-					onChange={(v) => (kind === "Choice" ? ctx.setUi(name, v) : void perform(ctx, p.action, scope, { value: v }))}
-				/>
-			);
-		}
-		case t("place.search"): {
+		case "Search": {
 			const name = String(p.name ?? "q");
-			return <InlineField icon="search" placeholder={text(p.placeholder ?? t("place.search"), scope)} onSubmit={(v) => ctx.setUi(name, v)} />;
+			const placeholder = text(p.placeholder ?? t("place.search"), scope);
+			return <SearchField value={ctx.ui()[name] ?? ""} placeholder={placeholder} label={placeholder} onChange={(v) => ctx.setUi(name, v)} />;
+		}
+		case "Menu": {
+			const label = text(p.label ?? t("artifact.more"), scope);
+			const actions = menuActions(p.items, scope, ctx);
+			return (
+				<View class="flex-row self-start">
+					<ActionMenu label={label} actions={actions} trigger={<Button label={label} size="sm" icon={p.icon ? iconOf(p.icon) : "ellipsis"} hasPopup />} />
+				</View>
+			);
 		}
 		case "Form":
 			return <FormNode p={p} scope={scope} ctx={ctx} />;
-		case "Image":
-		case "Map":
-		case "Menu":
-		case "Slider":
 		default:
-			return <Text class="text-xs text-faint">{kind}</Text>;
+			// A node this version doesn't draw takes no space, rather than show its own name.
+			return null;
 	}
 }
 
-function TimelineRow(props: { row: unknown; p: Node; scope: Scope; ctx: Ctx }) {
+type Sort = { column: number; down: boolean };
+/** How each table on screen is sorted, by artifact and place in its view: never sent or saved. */
+const sorts = signal<Record<string, Sort>>({});
+const amount = (value: string) => {
+	const n = Number(value.replace(/[^\d.,-]/g, "").replace(/,(?=\d{3})/g, "").replace(",", "."));
+	return /\d/.test(value) && Number.isFinite(n) ? n : null;
+};
+
+/** Rows under titles that sort them: numbers by size, the rest by their words. Numbers line up at the end. */
+function Table(props: { p: Node; scope: Scope; ctx: Ctx }) {
+	const { p, scope, ctx } = props;
+	const columns = (p.columns as { label: string; value: string; align?: string }[] | undefined) ?? [];
+	const key = `${ctx.artifact.id}:${String(p.each ?? p.rows)}`;
+	const sort = () => sorts()[key];
+	const rows = () => {
+		const list = narrow((bind(p.each ?? p.rows, scope) as Record<string, unknown>[] | undefined) ?? [], p.filter, scope);
+		const s = sort();
+		const column = s && columns[s.column];
+		if (!column) return list.slice(0, 100);
+		const cell = (row: unknown) => text(column.value, { ...scope, here: row });
+		return [...list]
+			.sort((a, b) => {
+				const [x, y] = [cell(a), cell(b)];
+				const [m, n] = [amount(x), amount(y)];
+				return (m !== null && n !== null ? m - n : x.localeCompare(y)) * (s.down ? -1 : 1);
+			})
+			.slice(0, 100);
+	};
+	const press = (column: number) => sorts.update((all) => ({ ...all, [key]: { column, down: all[key]?.column === column ? !all[key]!.down : false } }));
+	const end = (c: { align?: string }) => c.align === "end";
+	return (
+		<View>
+			<View class="flex-row gap-3 border-b border-hairline">
+				<Each of={columns}>
+					{(c, i) => (
+						<View
+							role="button"
+							accessibilityLabel={t("artifact.sortBy", { column: c().label })}
+							accessibilityState={{ selected: sort()?.column === i() }}
+							onPress={() => press(i())}
+							class={`flex-1 flex-row items-center gap-1 rounded-(--radius-xs) ${pointer ? "min-h-7" : "min-h-11"} ${end(c()) ? "justify-end" : ""} active:opacity-60 focus-visible:outline-2 focus-visible:outline-ring`}
+						>
+							<Text class={`text-xs font-medium ${sort()?.column === i() ? "text-foreground" : "text-muted-foreground"}`}>{c().label}</Text>
+							<If when={sort()?.column === i()}>
+								<Icon name={sort()?.down ? "chevron-down" : "chevron-up"} size={11} tone="muted" />
+							</If>
+						</View>
+					)}
+				</Each>
+			</View>
+			<If when={rows().length > 0} else={<Text class="py-2 text-sm text-muted-foreground">{text(p.empty ?? t("artifact.noRows"), scope)}</Text>}>
+				<Each of={rows()}>
+					{(row, n) => (
+						<View class={`flex-row gap-3 py-2 ${n() > 0 ? "border-t border-hairline" : ""}`}>
+							<Each of={columns}>{(c) => <Text class={`flex-1 text-sm tabular-nums text-foreground ${end(c()) ? "text-right" : ""}`}>{text(c().value, { ...scope, here: row() })}</Text>}</Each>
+						</View>
+					)}
+				</Each>
+			</If>
+		</View>
+	);
+}
+
+/** One step of a timeline: its mark on the line ticks it when the view has an action. */
+function TimelineRow(props: { row: unknown; p: Node; scope: Scope; ctx: Ctx; last: boolean }) {
 	const rs: Scope = { ...props.scope, here: props.row };
-	const row = props.row as { title?: string; when?: string; detail?: string; done?: boolean; past?: boolean };
+	const row = props.row as { done?: boolean; past?: boolean };
+	const p = props.p;
+	const title = text(p.title ?? "$.title", rs);
+	const time = text(p.time ?? "$.when", rs);
+	const detail = text(p.detail ?? "$.detail", rs);
+	const done = p.done === undefined ? row.done === true : !!bind(p.done, rs);
+	const mark = (
+		<View class={`size-4 items-center justify-center rounded-full ${done ? "bg-success" : row.past ? "border-2 border-faint" : "border-2 border-primary"}`}>
+			<If when={done}>
+				<Icon name="check" size={10} tone="onSolid" />
+			</If>
+		</View>
+	);
 	return (
 		<View class="flex-row gap-3">
 			<View class="items-center">
-				<View class={`mt-1.5 size-2.5 rounded-full ${row.done ? "bg-success" : row.past ? "bg-faint" : "bg-primary"}`} />
-				<View class="w-px flex-1 bg-hairline" />
+				<If when={p.action} else={<View class="pt-0.5">{mark}</View>}>
+					<View role="checkbox" accessibilityLabel={title} accessibilityState={{ checked: done }} hitSlop={10} onPress={() => void perform(props.ctx, p.action, rs)} class="pt-0.5 active:opacity-60 focus-visible:outline-2 focus-visible:outline-ring">
+						{mark}
+					</View>
+				</If>
+				<If when={!props.last}>
+					<View class="mt-1 w-px flex-1 bg-border" />
+				</If>
 			</View>
-			<View class="flex-1 gap-0.5 pb-3">
-				<If when={props.p.row} else={<>
-					<Text class={`text-sm font-medium ${row.done ? "text-muted-foreground line-through" : "text-foreground"}`}>{row.title ?? ""}</Text>
-					<If when={row.when}><Text class="text-xs text-muted-foreground">{row.when}</Text></If>
-					<If when={row.detail}><Text class="text-xs text-muted-foreground">{row.detail}</Text></If>
+			<View class={`min-w-0 flex-1 gap-0.5 ${props.last ? "" : "pb-4"}`}>
+				<If when={p.row} else={<>
+					<Text class={`text-sm font-medium ${done ? "text-muted-foreground line-through" : "text-foreground"}`}>{title}</Text>
+					<If when={time}><Text class="text-xs text-muted-foreground">{time}</Text></If>
+					<If when={detail}><Text class="text-xs text-muted-foreground">{detail}</Text></If>
 				</>}>
-					<ViewNode node={props.p.row} scope={rs} ctx={props.ctx} />
+					<ViewNode node={p.row} scope={rs} ctx={props.ctx} />
 				</If>
 			</View>
 		</View>
 	);
 }
 
+/** A kanban: lanes side by side, scrolling sideways when they don't fit. A card moves from its menu. */
 function Lanes(props: { p: Node; scope: Scope; ctx: Ctx }) {
 	const lanes = () => ((bind(props.p.each, props.scope) as unknown[] | undefined) ?? []) as Record<string, unknown>[];
+	const width = signal(0);
+	/** Lanes share the width they have, down to the least a card reads in; past that they scroll sideways. */
+	const laneWidth = () => Math.max(pointer ? 168 : 232, (width() - 8 * (lanes().length - 1)) / Math.max(1, lanes().length));
 	return (
-		<View class="flex-row gap-2">
+		<Scroll horizontal class="self-stretch" contentClass="flex-row gap-2" onLayout={({ bounds }) => width.set(bounds.size.width)}>
 			<Each of={lanes()} key={(lane) => String(lane.id)}>
 				{(lane) => {
 					const ls = (): Scope => ({ ...props.scope, here: lane() });
-					const cards = () => ((bind(props.p.cards, ls()) as unknown[] | undefined) ?? []) as Record<string, unknown>[];
+					const cards = () => narrow(((bind(props.p.cards, ls()) as unknown[] | undefined) ?? []) as Record<string, unknown>[], props.p.filter, props.scope);
 					return (
-						<View class="min-w-40 flex-1 gap-1.5 rounded-(--radius) bg-fill p-2" style={{ borderCurve: "continuous" }}>
-							<View class="flex-row items-center justify-between px-1">
-								<Text class="text-xs font-semibold text-foreground">{text(props.p.title, ls())}</Text>
-								<Text class="text-xs text-muted-foreground">{text(props.p.detail, ls())}</Text>
+						<View class="gap-1.5 rounded-(--radius) bg-fill p-1.5" style={{ borderCurve: "continuous", width: laneWidth() }}>
+							<View class="min-h-7 flex-row items-center justify-between px-1.5">
+								<Text role="header" class="text-xs font-semibold text-foreground">{text(props.p.title, ls())}</Text>
+								<Text class="text-xs tabular-nums text-muted-foreground">{text(props.p.detail, ls())}</Text>
 							</View>
 							<Each of={cards()} key={(card) => String(card.id)}>
-								{(card) => {
+								{(card, at) => {
 									const cs = (): Scope => ({ ...props.scope, here: card() });
-									const index = () => lanes().findIndex((l) => l.id === lane().id);
-									const moveTo = (to: number) => {
-										const target = lanes()[to];
-										if (!target) return;
-										void perform(props.ctx, props.p.move, cs(), { to: target.id });
-									};
+									const move = (to: unknown, index?: number) => void perform(props.ctx, props.p.move, cs(), { to, ...(index === undefined ? {} : { index }) });
+									const actions = (): Action[] => [
+										...(props.p.move
+											? [
+													...lanes().filter((l) => l.id !== lane().id).map((l) => ({ id: `to:${String(l.id)}`, label: t("artifact.moveTo", { lane: text(props.p.title, { ...props.scope, here: l }) }), symbol: "arrow.right", icon: "arrow-right" as const, onSelect: () => move(l.id) })),
+													...(at() > 0 ? [{ id: "up", label: t("board.moveUp"), symbol: "arrow.up", icon: "arrow-up" as const, separated: true, onSelect: () => move(lane().id, at() - 1) }] : []),
+													...(at() < cards().length - 1 ? [{ id: "down", label: t("board.moveDown"), symbol: "arrow.down", icon: "arrow-down" as const, separated: at() === 0, onSelect: () => move(lane().id, at() + 1) }] : []),
+												]
+											: []),
+										...menuActions(props.p.menu, cs(), props.ctx),
+									];
 									return (
-										<View class="gap-1 rounded-(--radius-sm) border border-card-border bg-card p-2" style={{ borderCurve: "continuous" }}>
-											<ViewNode node={props.p.card ?? { Text: "$.title" }} scope={cs()} ctx={props.ctx} />
-											<View class="flex-row justify-end gap-1">
-												<If when={index() > 0}>
-													<Button label="←" size="sm" variant="ghost" onPress={() => moveTo(index() - 1)} accessibilityLabel={t("artifact.moveLeft")} />
-												</If>
-												<If when={index() < lanes().length - 1}>
-													<Button label="→" size="sm" variant="ghost" onPress={() => moveTo(index() + 1)} accessibilityLabel={t("artifact.moveRight")} />
-												</If>
+										<View class="flex-row items-start gap-1 rounded-(--radius-sm) border border-card-border bg-card py-2 pr-1 pl-2.5" style={{ borderCurve: "continuous" }}>
+											<View class="min-w-0 flex-1 py-0.5">
+												<ViewNode node={props.p.card ?? { Text: "$.title" }} scope={cs()} ctx={props.ctx} />
 											</View>
+											<If when={actions().length > 0}>
+												<ActionMenu label={t("artifact.options", { title: text("$.title", cs()) })} actions={actions()} class={pointer ? "" : "-my-2 -mr-1"} />
+											</If>
 										</View>
 									);
 								}}
 							</Each>
 							<If when={cards().length === 0}>
-								<Text class="px-1 py-2 text-xs text-muted-foreground">{text(props.p.empty ?? t("artifact.emptyLane"), ls())}</Text>
+								<Text class="px-1.5 py-2 text-xs text-muted-foreground">{text(props.p.empty ?? t("artifact.emptyLane"), ls())}</Text>
 							</If>
 						</View>
 					);
 				}}
 			</Each>
-		</View>
+		</Scroll>
 	);
 }
 
+type FormField = { name: string; label?: string; kind?: string; type?: string; placeholder?: string; required?: boolean; value?: unknown; options?: unknown };
+type FormValue = string | boolean;
+
+/** Fields sent together. What is typed stays by artifact and form until it is sent. */
+const formDrafts = signal<Record<string, Record<string, FormValue>>>({});
+
 function FormNode(props: { p: Node; scope: Scope; ctx: Ctx }) {
-	const fields = ((props.p.fields as { name: string; label?: string; type?: string; placeholder?: string }[] | undefined) ?? []).slice(0, 8);
-	const values = signal<Record<string, string>>({});
-	const send = () => {
-		void perform(props.ctx, props.p.action, props.scope, values());
-		values.set({});
+	const { p, scope, ctx } = props;
+	const fields = ((p.fields as FormField[] | undefined) ?? []).slice(0, 8);
+	const key = `${ctx.artifact.id}:${fields.map((f) => f.name).join(",")}`;
+	const kindOf = (f: FormField) => f.kind ?? f.type ?? "text";
+	const optionsOf = (f: FormField) => {
+		const bound = bind(f.options, scope);
+		return ((Array.isArray(bound) ? bound : []) as { label: string; value: string }[]).map((o) => ({ label: text(o.label, scope), value: String(o.value) }));
+	};
+	const initial = (f: FormField): FormValue => (kindOf(f) === "toggle" ? bind(f.value, scope) === true : f.value !== undefined ? text(f.value, scope) : kindOf(f) === "choice" ? (optionsOf(f)[0]?.value ?? "") : "");
+	const value = (f: FormField): FormValue => formDrafts()[key]?.[f.name] ?? initial(f);
+	const set = (f: FormField, v: FormValue) => formDrafts.update((all) => ({ ...all, [key]: { ...(all[key] ?? {}), [f.name]: v } }));
+	const missing = () => fields.some((f) => f.required && !String(value(f)).trim());
+	const sending = signal(false);
+	const send = async () => {
+		if (missing() || sending()) return;
+		sending.set(true);
+		const values = Object.fromEntries(fields.map((f) => [f.name, kindOf(f) === "number" ? (String(value(f)).trim() === "" ? undefined : Number(String(value(f)).replace(",", "."))) : value(f)]).filter(([, v]) => v !== "" && v !== undefined));
+		if (await perform(ctx, p.action, scope, values)) formDrafts.update((all) => ({ ...all, [key]: {} }));
+		sending.set(false);
 	};
 	return (
-		<View class="gap-2">
-			<Each of={fields}>
-				{(f) => (
-					<InlineField
-						icon="pencil"
-						placeholder={f().label ?? f().placeholder ?? f().name}
-						onSubmit={(v) => {
-							values.update((all) => ({ ...all, [f().name]: v }));
-							if (fields.length === 1) send();
-						}}
-					/>
-				)}
-			</Each>
-			<If when={fields.length > 1}>
-				<Button label={text(props.p.submit ?? t("common.add"), props.scope)} variant="primary" size="sm" onPress={send} class="self-start" />
-			</If>
+		<View class="gap-3">
+			{fields.map((f) => {
+				const label = f.label ?? f.placeholder ?? f.name;
+				switch (kindOf(f)) {
+					case "toggle":
+						return <Switch label={label} checked={value(f) === true} onChange={(v) => set(f, v)} />;
+					case "date":
+						return <DateField label={label} value={String(value(f)) || null} onChange={(v) => set(f, v ?? "")} />;
+					case "choice":
+						return (
+							<View class="gap-1.5">
+								<Text class={`font-medium text-foreground ${pointer ? "text-[13px]" : "text-sm"}`}>{label}</Text>
+								<If when={optionsOf(f).length <= 3} else={<Select label={label} options={optionsOf(f)} value={String(value(f))} onChange={(v) => set(f, v)} />}>
+									<Segmented label={label} options={optionsOf(f)} value={String(value(f))} onChange={(v) => set(f, v)} />
+								</If>
+							</View>
+						);
+					case "longtext":
+						return (
+							<View class="gap-1.5">
+								<Text class={`font-medium text-foreground ${pointer ? "text-[13px]" : "text-sm"}`}>{label}</Text>
+								<TextArea variant="field" label={label} placeholder={f.placeholder} value={String(value(f))} onChange={(v) => set(f, v)} maxHeight={160} class="min-h-16" />
+							</View>
+						);
+					default:
+						return <Field label={label} placeholder={f.placeholder} value={String(value(f))} onChange={(v) => set(f, v)} autoCapitalize="sentences" returnKeyType="done" onSubmit={() => void send()} />;
+				}
+			})}
+			<Button label={text(p.submit ?? t("common.add"), scope)} variant="primary" size={pointer ? "sm" : "md"} disabled={missing()} loading={sending()} onPress={() => void send()} class="self-start" />
 		</View>
 	);
 }

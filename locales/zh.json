@@ -1064,9 +1064,10 @@
     "nothing": "暂无内容",
     "noRows": "没有数据",
     "done": "完成",
-    "moveLeft": "左移",
-    "moveRight": "右移",
-    "emptyLane": "空"
+    "emptyLane": "空",
+    "sortBy": "按%{column}排序",
+    "moveTo": "移到%{lane}",
+    "hideHistory": "隐藏历史记录"
   },
   "quickAsk": {
     "question": "向 %{bot} 提的问题",
