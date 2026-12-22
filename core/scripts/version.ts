@@ -6,14 +6,20 @@ const parts = (version: string): [number, number, number] => {
 	return [Number(match[1]), Number(match[2]), Number(match[3])];
 };
 
+/** The higher of two versions. */
+export function atLeast(version: string, floor: string): string {
+	const [a, b] = [parts(version), parts(floor)];
+	const at = a.findIndex((n, i) => n !== b[i]);
+	return at >= 0 && a[at]! < b[at]! ? floor : version;
+}
+
 /** The version of a new Mac app. Macs that run `published` are offered only a higher one: `current` when it already is,
  * the next patch of `published` otherwise. */
 export function macVersion(current: string, published: string | null): string {
-	const now = parts(current);
+	parts(current);
 	if (published === null) return current;
-	const before = parts(published);
-	const at = now.findIndex((n, i) => n !== before[i]);
-	return at >= 0 && now[at]! > before[at]! ? current : `${before[0]}.${before[1]}.${before[2] + 1}`;
+	const [major, minor, patch] = parts(published);
+	return atLeast(published, current) !== published ? current : `${major}.${minor}.${patch + 1}`;
 }
 
 /** nsh.json's text with `next` as the app's version, and nothing else changed. */

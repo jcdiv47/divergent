@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { macVersion, withVersion } from "../scripts/version.ts";
+import { atLeast, macVersion, withVersion } from "../scripts/version.ts";
 
 describe("a new Mac app's version", () => {
 	test("goes up when Macs already have it", () => {
@@ -15,6 +15,12 @@ describe("a new Mac app's version", () => {
 		expect(macVersion("0.0.10", "0.0.9")).toBe("0.0.10");
 		expect(macVersion("1.0.0", "0.9.9")).toBe("1.0.0");
 		expect(macVersion("0.0.1", null)).toBe("0.0.1");
+	});
+
+	test("is never lower than the last release's", () => {
+		expect(atLeast("0.0.3", "0.0.10")).toBe("0.0.10");
+		expect(atLeast("0.1.0", "0.0.10")).toBe("0.1.0");
+		expect(atLeast("0.0.4", "0.0.4")).toBe("0.0.4");
 	});
 
 	test("must be three numbers", () => {
