@@ -17,26 +17,22 @@ export function RoomPage(props: { id: string }) {
 		() => [props.id, room()?.rev ?? -1] as const,
 		([id]) => requestFor<{ messages: RoomMessage[]; hasEarlier: boolean }>(DEFAULT_BOT, "room", { op: "read", roomId: id }),
 	);
-	const earlier = signal<RoomMessage[]>([]);
-	const hasEarlier = signal(false);
+	/** What Show Earlier Messages loaded, and whether there is more before it. */
+	const older = signal<{ messages: RoomMessage[]; hasEarlier: boolean } | null>(null);
+	const hasEarlier = () => older()?.hasEarlier ?? page()?.hasEarlier ?? false;
 	const loadingEarlier = signal(false);
 	const messages = () => {
 		const latest = page()?.messages ?? [];
 		const seen = new Set(latest.map((m) => m.id));
-		return [...earlier().filter((m) => !seen.has(m.id)), ...latest];
+		return [...(older()?.messages ?? []).filter((m) => !seen.has(m.id)), ...latest];
 	};
-	effect(() => {
-		const p = page();
-		if (p && untracked(earlier).length === 0) hasEarlier.set(p.hasEarlier);
-	});
 	const loadEarlier = async () => {
 		const first = messages()[0];
 		if (!first) return;
 		loadingEarlier.set(true);
 		try {
-			const older = await requestFor<{ messages: RoomMessage[]; hasEarlier: boolean }>(DEFAULT_BOT, "room", { op: "read", roomId: props.id, before: first.id });
-			earlier.update((e) => [...older.messages, ...e]);
-			hasEarlier.set(older.hasEarlier);
+			const before = await requestFor<{ messages: RoomMessage[]; hasEarlier: boolean }>(DEFAULT_BOT, "room", { op: "read", roomId: props.id, before: first.id });
+			older.update((o) => ({ messages: [...before.messages, ...(o?.messages ?? [])], hasEarlier: before.hasEarlier }));
 		} finally {
 			loadingEarlier.set(false);
 		}
@@ -71,7 +67,7 @@ export function RoomPage(props: { id: string }) {
 						<If when={discussion()?.status === "running"}>
 							<Spinner size={12} tone="muted" />
 						</If>
-						<Text class="flex-1 text-xs text-muted-foreground" testID="room-status">
+						<Text role="status" class="flex-1 text-xs text-muted-foreground" testID="room-status">
 							{status()}
 						</Text>
 						<If when={discussion()?.status === "running"}>

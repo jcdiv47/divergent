@@ -492,13 +492,15 @@ test("another bot waiting on you shows Review above the composer", async () => {
 test("a room shows its members and messages, and a post goes to the room", async () => {
 	const withRoom = { ...twoBots, rooms: [{ id: "r1", name: "House", members: [{ id: "jarvis", name: "Jarvis" }, { id: "homelab", name: "Homelab" }], rev: 1, discussion: { status: "running", round: 1, turns: 1, current: "homelab", currentName: "Homelab", endedReason: null } }] };
 	const a = agent({ deepseek: true }, [{ type: "ready" }, withRoom, { type: "thread", botId: "jarvis", items: [], hasEarlier: false }], (m) => {
+		if (m.type === "room" && m.op === "read" && m.before === "m1")
+			return { messages: [{ id: "m0", author: "homelab", authorName: "Homelab", text: "Morning, everyone.", replyTo: null, replyToText: null, at: 0 }], hasEarlier: false };
 		if (m.type === "room" && m.op === "read")
 			return {
 				messages: [
 					{ id: "m1", author: "user", authorName: "You", text: "Upgrade the router tonight?", replyTo: null, replyToText: null, at: 1 },
 					{ id: "m2", author: "jarvis", authorName: "Jarvis", text: "Only with a config backup. @Homelab?", replyTo: null, replyToText: null, at: 2 },
 				],
-				hasEarlier: false,
+				hasEarlier: true,
 			};
 		if (m.type === "room") return null;
 		return undefined;
@@ -508,6 +510,9 @@ test("a room shows its members and messages, and a post goes to the room", async
 	await app.press("id:room-r1");
 	await app.waitFor("Round 1 · Homelab is answering");
 	await app.waitFor("Only with a config backup. @Homelab?");
+	await app.press("Show Earlier Messages");
+	await app.waitFor("Morning, everyone.");
+	await app.waitFor("Show Earlier Messages", { state: "gone" });
 	await app.press("id:reply-m2");
 	await app.waitFor("id:room-reply-quote");
 	await app.type("id:room-input", "Do we have a backup?");
