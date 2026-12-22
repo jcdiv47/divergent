@@ -75,7 +75,7 @@ export async function stowBot(botId: string, today: string): Promise<void> {
 	// 2. On the cheap tier, only when Facts changed since the last pass.
 	const ref = e.models.resolve(e.prefs(), "cheap");
 	if (ref === undefined) return;
-	const directions = e.directions(botId);
+	const directions = await e.directions(botId);
 	const { text: reply, message } = await cheapCall(e.models.models, ref, e.models.thinking(ref, "cheap"), stowPrompt(read.facts, directions, today), {
 		maxTokens: MEMORY_REPLY_TOKENS,
 		sessionId: `stow:${botId}`,

@@ -24,6 +24,7 @@ import { native } from "../host/native.ts";
 import { decodeRows, encodeParams, openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
 import { artifactView, logicContext } from "./artifacts.ts";
+import { answerReview, checkDirections, directionsBody, directionsMoved, lineDiff, withDirection, writeDirections } from "./directions.ts";
 import { type AppEnv, type Card, setEnv } from "./env.ts";
 import { MODEL_PROVIDERS, ModelSetup, SERVICE_KEYS } from "./models.ts";
 import { BLUEPRINTS, personaText, ROLE_PROMPTS } from "./prompts.ts";
@@ -249,6 +250,8 @@ export class App implements AppEnv {
 		this.harness.resume();
 		this.onWake(this.harness.wake());
 		await this.materialize();
+		await this.reviewDirections();
+		await this.repostReviews();
 		await this.rearmAll();
 		await this.armStow();
 		this.changed();
@@ -268,8 +271,45 @@ export class App implements AppEnv {
 		}, context);
 	}
 
-	directions(botId: string): string {
-		return this.directionsText(botId);
+	async directions(botId: string): Promise<string> {
+		const outbox = await this.harness.snapshot(OutboxDoc, context);
+		return directionsBody(outbox?.directions[botId]?.text ?? "");
+	}
+
+	/** Looks for Directions changed outside the app and posts what it finds: at open, when a window comes forward, and
+	 * before each request of a Thread. Until the user accepts a change, the bot follows the last accepted Directions. */
+	async reviewDirections(only?: string): Promise<void> {
+		const outbox = await this.harness.snapshot(OutboxDoc, context);
+		const memory = (await this.harness.snapshot(MemoryDoc, context)) as MemoryState | undefined;
+		for (const bot of this.prefsCache.bots) {
+			if (only !== undefined && bot.id !== only) continue;
+			try {
+				if (!directionsMoved(this.vault, bot.id, outbox, memory)) continue;
+				const notice = await this.harness.commit((tx) => checkDirections(tx, this.vault, bot.id, Date.now()), context);
+				if (notice === undefined) continue;
+				if (notice.kind === "secret") {
+					const text = `${this.vault.directionsPath(bot.id)} holds something that looks like a password or key, so ${bot.name} isn't using what was written there outside Divergent. Take it out of the file.`;
+					await this.postCard(bot.id, { type: "notice", title: "Remove a secret from Directions", text, tone: "warning" }, `directions:${notice.id}`);
+				} else {
+					await this.postCard(bot.id, { type: "directions-review", reviewId: notice.id, removed: notice.removed, added: notice.added }, `directions:${notice.id}`);
+					this.notify(bot.id, "Directions changed outside Divergent", `${bot.name} keeps the previous ones until you review the change.`, "approval");
+				}
+			} catch (error) {
+				native.log("warn", `directions ${bot.id}: ${error instanceof Error ? error.message : String(error)}`);
+			}
+		}
+	}
+
+	/** At open: a review whose card a crash kept from being posted gets it now (a card already there isn't posted
+	 * twice). */
+	private async repostReviews(): Promise<void> {
+		const outbox = await this.harness.snapshot(OutboxDoc, context);
+		const memory = (await this.harness.snapshot(MemoryDoc, context)) as MemoryState | undefined;
+		for (const review of Object.values(memory?.reviews ?? {})) {
+			if (review.status !== "open" || review.text === undefined || this.bot(review.botId) === undefined) continue;
+			const diff = lineDiff(directionsBody(outbox?.directions[review.botId]?.text ?? ""), directionsBody(review.text));
+			await this.postCard(review.botId, { type: "directions-review", reviewId: review.id, ...diff }, `directions:${review.id}`);
+		}
 	}
 
 	log(message: string): void {
@@ -541,7 +581,7 @@ export class App implements AppEnv {
 				section("directions", async (input) => {
 					const role = await roleOf(input as never);
 					if (role.role === "reader") return undefined;
-					const text = this.directionsText(role.botId);
+					const text = await this.directions(role.botId);
 					return text ? text : undefined;
 				}),
 				section("facts", async (input) => {
@@ -615,6 +655,7 @@ export class App implements AppEnv {
 						const last = messages[messages.length - 1] as { role: string; content: unknown } | undefined;
 						if (last === undefined || last.role !== "user") return undefined;
 						const thread = role.role === "orchestrator" && this.bot(role.botId)?.conversationId === (api.conversationId as number);
+						if (thread) await this.reviewDirections(role.botId);
 						const open = thread ? (((await this.harness.snapshot(MemoryDoc, context)) as MemoryState | undefined)?.bots[role.botId]?.open ?? []) : [];
 						const input = typeof last.content === "string" ? last.content : (last.content as { type: string; text?: string }[]).filter((c) => c.type === "text").map((c) => c.text ?? "").join("\n");
 						const recalled = thread ? await this.recallSearch(role.botId, input, RECALL_LIMIT) : [];
@@ -680,11 +721,6 @@ export class App implements AppEnv {
 		this.afterCommit();
 	}
 
-	private directionsText(botId: string): string {
-		const text = this.vault.read(this.vault.directionsPath(botId)) ?? "";
-		return text.replace(/^#\s*Directions\s*/i, "").trim();
-	}
-
 	/** The volatile, uncached block at the end of a request: time, open work and what waits on the user. It isn't kept in
 	 * the transcript, so each request carries the whole state; after a compaction it says to trust it over the summary. */
 	private turnNote(role: RoleState, open: readonly string[], recalled: readonly { id: string; date: string; who: string; text: string }[], folded: boolean): string {
@@ -732,6 +768,7 @@ export class App implements AppEnv {
 				doc.entries = (doc.entries as OutboxEntry[]).filter((e) => !done.has(e.id)) as never;
 			}, context);
 			for (const c of conflicts) await this.postCard(c.botId, { type: "vault-conflict", path: c.path, copy: c.copy }, `conflict:${c.copy}`);
+			if (conflicts.length > 0) await this.reviewDirections();
 			emit({ type: "memory-changed" });
 		} catch (error) {
 			native.log("error", `materialize: ${String(error)}`);
@@ -991,6 +1028,7 @@ export class App implements AppEnv {
 			decisions: [...pendingDecisions.values()],
 			answeredDecisions: Object.fromEntries(answeredDecisions),
 			proposals: Object.fromEntries(Object.entries(this.memory.proposals).map(([id, p]) => [id, p.status])),
+			directionsReviews: Object.fromEntries(Object.entries(this.memory.reviews ?? {}).map(([id, r]) => [id, r.status])),
 			reminders,
 			vault: { location: this.vault.location() },
 			blueprints: BLUEPRINTS.map((b) => ({ name: b.name, description: b.description, title: b.definition.title, icon: b.definition.icon })),
@@ -1061,6 +1099,7 @@ export class App implements AppEnv {
 			case "attend":
 				if (typeof m.client === "string" && m.client.startsWith("device:")) this.attendedBy.set(m.client, m.on === true);
 				else this.attended = m.on === true;
+				if (m.on === true) await this.reviewDirections();
 				return;
 			case "keys-changed": {
 				this.status = this.models.keyed().length > 0 ? "running" : "needs-key";
@@ -1172,15 +1211,23 @@ export class App implements AppEnv {
 					if (p === undefined || p.status !== "open") throw new Error("That suggestion was already answered");
 					p.status = accept ? "added" : "dismissed";
 					if (!accept) return;
-					const outbox = await tx.doc(OutboxDoc);
-					const path = this.vault.directionsPath(p.botId);
-					const current = this.vault.read(path, outbox.entries as OutboxEntry[]) ?? "# Directions\n\n";
-					const next = `${current.trimEnd()}\n- ${p.text}\n`;
-					await this.vault.queue(tx, p.botId, path, next, hash(current));
-					outbox.directions[p.botId] = { hash: hash(next)!, text: next };
+					await writeDirections(tx, this.vault, p.botId, withDirection(p.text));
 				}, context);
 				await this.materialize();
 				this.changed();
+				return;
+			}
+			case "directions-review": {
+				// A change made to Directions.md outside the app (trust.md "Directions edited outside the app").
+				const accept = m.accept === true;
+				if (accept && m.authenticated !== true) throw new Error("Accepting changed Directions needs device authentication");
+				const answer = await this.harness.commit((tx) => answerReview(tx, this.vault, String(m.id ?? ""), accept), context);
+				this.changed();
+				if (answer === "changed") {
+					await this.reviewDirections();
+					throw new Error("The file changed again since this card was posted. Review the new change.");
+				}
+				emit({ type: "memory-changed" });
 				return;
 			}
 			case "decision": {
@@ -1343,7 +1390,7 @@ export class App implements AppEnv {
 				const text = this.vault.read(this.vault.factsPath(botId), pending) ?? "";
 				return {
 					facts: parseFacts(text),
-					directions: this.directionsText(botId),
+					directions: await this.directions(botId),
 					revision: hash(text),
 					skills: this.vault.skills(botId).map((s) => ({ name: s.name, description: s.description, body: s.body })),
 				};
@@ -1372,10 +1419,7 @@ export class App implements AppEnv {
 			case "directions": {
 				if (m.authenticated !== true) throw new Error("Changing Directions needs device authentication");
 				const text = `# Directions\n\n${String(m.text ?? "").trim()}\n`;
-				await this.harness.commit(async (tx) => {
-					await this.vault.queue(tx, botId, this.vault.directionsPath(botId), text);
-					(await tx.doc(OutboxDoc)).directions[botId] = { hash: hash(text)!, text };
-				}, context);
+				await this.harness.commit((tx) => writeDirections(tx, this.vault, botId, () => text), context);
 				await this.materialize();
 				return;
 			}
@@ -1476,9 +1520,7 @@ export class App implements AppEnv {
 			return c && { id: c.id, folder: c.folder };
 		};
 		const directions = async (tx: Parameters<Parameters<Harness["commit"]>[0]>[0], botId: string, path: string, body: string) => {
-			const text = `# Directions\n\n${body.trim()}\n`;
-			await this.vault.queue(tx, botId, path, text);
-			(await tx.doc(OutboxDoc)).directions[botId] = { hash: hash(text)!, text };
+			await writeDirections(tx, this.vault, botId, () => `# Directions\n\n${body.trim()}\n`, path);
 		};
 		const tz = native.localTimeZone();
 		await this.harness.commit(async (tx) => {
@@ -1536,6 +1578,7 @@ export class App implements AppEnv {
 		this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
 		await this.materialize();
 		for (const c of created) this.vault.ensureBot(c.id, c.kit.name);
+		await this.reviewDirections();
 		await this.followBots();
 		this.status = this.models.keyed().length > 0 ? "running" : "needs-key";
 		this.configs.clear();
@@ -1569,6 +1612,7 @@ export class App implements AppEnv {
 			}, context);
 			this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
 			this.vault.ensureBot(id, name);
+			await this.reviewDirections(id);
 			await this.followBots();
 			await this.configureBots();
 			this.changed();

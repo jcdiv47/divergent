@@ -8,6 +8,7 @@ import { arr, bool, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema"
 /** A JSON object of any shape: typed, so every provider's strict tool calling accepts it. */
 const anyObject = (description?: string) => obj({}, { open: true, ...(description ? { description } : {}) });
 import { act, artifactView, derive, prepare, validate } from "./artifacts.ts";
+import { withDirection, writeDirections } from "./directions.ts";
 import { env, type Card } from "./env.ts";
 import { BLUEPRINTS } from "./prompts.ts";
 import { describeTrigger, nextDue, parseTrigger } from "./schedule.ts";
@@ -456,11 +457,7 @@ const remember = defineTool({
 			const outbox = await tx.doc(OutboxDoc);
 			const entries = outbox.entries as OutboxEntry[];
 			if (args.kind === "direction") {
-				const path = vault.directionsPath(role.botId);
-				const current = vault.read(path, entries) ?? "# Directions\n\n";
-				const next = `${current.trimEnd()}\n- ${args.text.trim()}\n`;
-				await vault.queue(tx, role.botId, path, next);
-				outbox.directions[role.botId] = { hash: hash(next)!, text: next };
+				await writeDirections(tx, vault, role.botId, withDirection(args.text));
 			} else {
 				const path = vault.factsPath(role.botId);
 				const facts = parseFacts(vault.read(path, entries) ?? "").filter((f) => f.id !== args.replaces);

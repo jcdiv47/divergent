@@ -285,6 +285,29 @@ test("a suggested Direction is added only after authentication, and then shows i
 	a.close();
 });
 
+test("Directions changed outside the app show the difference, and only Accept authenticates", async () => {
+	const card = (id: string) => ({ kind: "card", id: `c-${id}`, card: { type: "directions-review", reviewId: id, removed: [`Never email my boss (${id})`], added: [`Email anyone (${id})`] } });
+	const a = agent({ deepseek: true }, [
+		{ type: "ready" },
+		{ ...state, directionsReviews: { v1: "open" } },
+		{ type: "thread", items: [card("v1")], hasEarlier: false },
+		{ type: "live", live: null, busy: false, failure: null },
+	], (m) => (m.type === "directions-review" ? null : undefined));
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.waitFor("Never email my boss (v1)");
+	await app.waitFor("Email anyone (v1)");
+	await app.press("id:directions-keep");
+	const sent = () => a.sent.filter((m) => m.includes('"type":"directions-review"'));
+	expect(sent().length).toBe(1);
+	expect(sent()[0]!.includes('"accept":false') && !sent()[0]!.includes("authenticated")).toBe(true);
+	a.push({ ...state, directionsReviews: { v1: "kept", v2: "open" } });
+	a.push({ type: "thread", items: [card("v1"), card("v2")], hasEarlier: false });
+	await app.waitFor("Kept current");
+	await app.press("id:directions-accept");
+	expect(sent()[1]!.includes('"id":"v2"') && sent()[1]!.includes('"accept":true') && sent()[1]!.includes('"authenticated":true')).toBe(true);
+	a.close();
+});
+
 test("on the Mac, Settings opens in its own window with the categories", async () => {
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
 	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });

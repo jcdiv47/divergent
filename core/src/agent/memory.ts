@@ -5,6 +5,7 @@
 import type { AssistantMessage, Message, Usage } from "@earendil-works/pi-ai";
 import type { MutableModels } from "@earendil-works/pi-ai/models";
 import { CompactionTask, defineDoc, hook } from "@earendil-works/pi-durable";
+import type { DirectionsReview } from "./directions.ts";
 import type { ModelRef } from "./state.ts";
 import { type Fact, looksSecret } from "./vault.ts";
 
@@ -14,6 +15,8 @@ export type MemoryState = {
 	bots: Record<string, { open?: string[]; stowHash?: string }>;
 	/** Directions stow suggested, by ID, until you answer their card. */
 	proposals: Record<string, { botId: string; text: string; at: number; status: "open" | "added" | "dismissed" }>;
+	/** Changes made to `Directions.md` outside the app, by ID, oldest first (directions.ts). */
+	reviews?: Record<string, DirectionsReview>;
 	next: number;
 	/** The sleeping task that runs stow every night. */
 	stowTaskId?: number;

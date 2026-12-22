@@ -2,7 +2,7 @@
 // answer per run with its folded steps, the cards, and the live progress of a run that is going.
 
 import { Clipboard, createMotion, effect, cleanup, type JSX, signal, Text, View } from "nsh";
-import { appState, type Approval, type Card, confirmed, deviceState, type Item, type Live, request, type Step, type Task } from "../agent";
+import { appState, type Approval, type Card, confirmed, confirmedFor, currentBot, currentHub, deviceState, type Item, type Live, request, type Step, type Task } from "../agent";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { openArtifact, push } from "../nav";
 import { Badge, Button, Disclosure, Icon, type IconName, IconButton, Markdown, pointer, Spinner, toast, toastError } from "../ui";
@@ -393,6 +393,58 @@ function SuggestedDirectionCard(props: { card: Extract<Card, { type: "direction-
 	);
 }
 
+const REVIEW_STATUS = { accepted: "Accepted", kept: "Kept current", replaced: "Changed again", secret: "Closed" } as const;
+
+/** `Directions.md` changed outside the app (vault.md "Changes made outside the app"): what the change removes and adds.
+ * Keep Current is the default; Accept needs device authentication, on the bot's own device. */
+function DirectionsReviewCard(props: { card: Extract<Card, { type: "directions-review" }> }) {
+	const status = () => appState()?.directionsReviews?.[props.card.reviewId];
+	const busy = signal<"accept" | "keep" | null>(null);
+	const answer = async (accept: boolean) => {
+		busy.set(accept ? "accept" : "keep");
+		try {
+			if (accept) await confirmedFor(currentBot(), "directions-review", { id: props.card.reviewId, accept: true }, "Accept changed Directions");
+			else await request("directions-review", { id: props.card.reviewId, accept: false });
+		} catch (error) {
+			toastError("The change wasn't answered", error instanceof Error ? error.message : String(error));
+		} finally {
+			busy.set(null);
+		}
+	};
+	const line = (sign: "−" | "+", text: string) => (
+		<View class="flex-row gap-2" accessibilityLabel={`${sign === "+" ? "Added" : "Removed"}: ${text}`}>
+			<Text class={`w-3 font-mono text-[13px] ${sign === "+" ? "text-primary" : "text-destructive"}`}>{sign}</Text>
+			<Text class={`flex-1 select-text text-[13px] leading-snug ${sign === "+" ? "text-foreground" : "text-muted-foreground line-through"}`}>{text}</Text>
+		</View>
+	);
+	return (
+		<CardFrame tone={status() === "open" ? "warning" : "default"} testID="directions-review-card">
+			<CardHeader
+				icon="shield-check"
+				title="Directions changed outside Divergent"
+				tone={status() === "open" ? "warning" : "muted"}
+				trailing={<If when={status() !== undefined && status() !== "open"}><Badge label={REVIEW_STATUS[status() as keyof typeof REVIEW_STATUS] ?? "Closed"} /></If>}
+			/>
+			<View class="gap-1">
+				<Each of={props.card.removed}>{(text) => line("−", text())}</Each>
+				<Each of={props.card.added}>{(text) => line("+", text())}</Each>
+				<If when={props.card.removed.length + props.card.added.length === 0}>
+					<Text class="text-[13px] text-muted-foreground">Only spacing or the order of blank lines changed.</Text>
+				</If>
+			</View>
+			<If when={status() === "open"}>
+				<Text class="text-xs text-muted-foreground">Your bot follows the previous Directions until you accept this.</Text>
+				<If when={currentHub() === null} else={<Text class="text-xs text-muted-foreground">Review it on the Mac.</Text>}>
+					<View class="flex-row gap-2">
+						<Button label="Keep Current" variant="primary" size="sm" loading={busy() === "keep"} disabled={busy() !== null && busy() !== "keep"} onPress={() => void answer(false)} testID="directions-keep" />
+						<Button label="Accept" variant="secondary" size="sm" loading={busy() === "accept"} disabled={busy() !== null && busy() !== "accept"} onPress={() => void answer(true)} testID="directions-accept" />
+					</View>
+				</If>
+			</If>
+		</CardFrame>
+	);
+}
+
 function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-created" }> }) {
 	const routine = () => appState()?.routines.find((r) => r.id === props.card.routineId);
 	return (
@@ -461,6 +513,8 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }> }) {
 						return <RoutineCreatedCard card={c} />;
 					case "direction-suggested":
 						return <SuggestedDirectionCard card={c} />;
+					case "directions-review":
+						return <DirectionsReviewCard card={c} />;
 					case "reminder":
 						return (
 							<CardFrame testID="reminder-card">

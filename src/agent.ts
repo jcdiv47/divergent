@@ -20,6 +20,7 @@ export type Card =
 	| { type: "decision"; decisionId: string }
 	| { type: "approval"; approvalId: string }
 	| { type: "direction-suggested"; proposalId: string; text: string }
+	| { type: "directions-review"; reviewId: string; removed: string[]; added: string[] }
 	| { type: "vault-conflict"; path: string; copy: string }
 	| { type: "kit-applied"; name: string; set: string[]; waiting: string[] }
 	| { type: "notice"; title: string; text: string; tone?: "warning" | "danger" | "neutral" }
@@ -111,6 +112,8 @@ export type AppState = {
 	answeredDecisions: Record<string, { question: string; options: { id: string; label: string }[]; chosen?: string }>;
 	/** Directions stow suggested, by ID: still open, or how you answered. */
 	proposals: Record<string, "open" | "added" | "dismissed">;
+	/** Changes made to Directions outside the app, by ID: waiting on you, or how they ended. */
+	directionsReviews?: Record<string, "open" | "accepted" | "kept" | "replaced" | "secret">;
 	reminders: { id: string; at: number; title: string; body: string }[];
 	vault: { location: string };
 	blueprints: { name: string; description: string; title: string; icon?: string }[];

@@ -45935,7 +45935,7 @@ ${underline}`);
   });
 
   // node_modules/@anthropic-ai/sdk/_vendor/partial-json-parser/parser.mjs
-  var tokenize2, strip, unstrip, generate, partialParse3;
+  var tokenize2, strip2, unstrip, generate, partialParse3;
   var init_parser3 = __esm({
     "node_modules/@anthropic-ai/sdk/_vendor/partial-json-parser/parser.mjs"() {
       "use strict";
@@ -46077,7 +46077,7 @@ ${underline}`);
         }
         return tokens;
       }, "tokenize");
-      strip = /* @__PURE__ */ __name((tokens) => {
+      strip2 = /* @__PURE__ */ __name((tokens) => {
         let open = [];
         for (const token of tokens) {
           if (token.type === "brace" || token.type === "paren") {
@@ -46167,7 +46167,7 @@ ${underline}`);
         });
         return output;
       }, "generate");
-      partialParse3 = /* @__PURE__ */ __name((input) => JSON.parse(generate(unstrip(strip(tokenize2(input))))), "partialParse");
+      partialParse3 = /* @__PURE__ */ __name((input) => JSON.parse(generate(unstrip(strip2(tokenize2(input))))), "partialParse");
     }
   });
 
@@ -47647,7 +47647,7 @@ ${underline}`);
             }
             let definition = change.tool;
             if ("run" in change.tool) {
-              const { run: run2, parse, close, ...rest } = change.tool;
+              const { run: run2, parse, close: close2, ...rest } = change.tool;
               definition = rest;
             }
             content.push({ type: "tool_addition", tool: { type: "tool_definition", definition } });
@@ -63166,9 +63166,9 @@ ${value2.stack}` : ""}`;
       const known = use(this.#latest, conversationId);
       if (known !== void 0)
         return known ?? void 0;
-      const latest = await read2();
-      put(this.#latest, conversationId, latest ?? null, LATEST_CAPACITY);
-      return latest;
+      const latest2 = await read2();
+      put(this.#latest, conversationId, latest2 ?? null, LATEST_CAPACITY);
+      return latest2;
     }
     /**
      * The newest visible head marker at or before `atOrBefore` (any when `undefined`), read with `read` when not known.
@@ -63180,9 +63180,9 @@ ${value2.stack}` : ""}`;
         return void 0;
       if (marker !== void 0 && (atOrBefore === void 0 || atOrBefore >= marker.id))
         return marker;
-      const latest = this.#latest.get(conversationId);
+      const latest2 = this.#latest.get(conversationId);
       const found = await read2();
-      if (atOrBefore === void 0 || latest !== void 0 && (latest ?? 0) <= atOrBefore) {
+      if (atOrBefore === void 0 || latest2 !== void 0 && (latest2 ?? 0) <= atOrBefore) {
         put(this.#markers, conversationId, found === void 0 ? null : freeze2(found), MARKER_CAPACITY);
       }
       return found;
@@ -66574,13 +66574,13 @@ ${value2.stack}` : ""}`;
         const definition = token.definition;
         const resolved = resolveAddress(definition, args);
         this.#assertTaskDocumentsOpen(resolved);
-        const latest = this.#latestDocumentByAddress.get(resolved.id);
-        if (latest !== void 0 && !latest.retireOnCommit) {
-          if (latest.draftPromise !== void 0)
-            return latest.draftPromise;
-          if (latest.target?.kind === "fork-copy") {
-            latest.draftPromise = this.#track(this.#acquireForkCopy(latest, definition, latest.target));
-            return latest.draftPromise;
+        const latest2 = this.#latestDocumentByAddress.get(resolved.id);
+        if (latest2 !== void 0 && !latest2.retireOnCommit) {
+          if (latest2.draftPromise !== void 0)
+            return latest2.draftPromise;
+          if (latest2.target?.kind === "fork-copy") {
+            latest2.draftPromise = this.#track(this.#acquireForkCopy(latest2, definition, latest2.target));
+            return latest2.draftPromise;
           }
         }
         const seed = definition.family === true ? copyJson(args[resolved.nextArgument]) : void 0;
@@ -66592,7 +66592,7 @@ ${value2.stack}` : ""}`;
         };
         this.#documents.push(docEntry);
         this.#latestDocumentByAddress.set(docEntry.addressId, docEntry);
-        docEntry.draftPromise = this.#track(this.#acquire(docEntry, seed, latest?.retireOnCommit === true));
+        docEntry.draftPromise = this.#track(this.#acquire(docEntry, seed, latest2?.retireOnCommit === true));
         return docEntry.draftPromise;
       } catch (error) {
         return Promise.reject(error);
@@ -66603,17 +66603,17 @@ ${value2.stack}` : ""}`;
         this.#assertOpen();
         const definition = token.definition;
         const resolved = resolveAddress(definition, args);
-        const latest = this.#latestDocumentByAddress.get(resolved.id);
-        if (latest?.retireOnCommit)
+        const latest2 = this.#latestDocumentByAddress.get(resolved.id);
+        if (latest2?.retireOnCommit)
           return Promise.resolve();
-        if (latest?.target?.kind === "fork-copy") {
-          checkRecordScope(definition, latest.target.record);
-          latest.retireOnCommit = true;
+        if (latest2?.target?.kind === "fork-copy") {
+          checkRecordScope(definition, latest2.target.record);
+          latest2.retireOnCommit = true;
           return Promise.resolve();
         }
-        if (latest?.draftPromise !== void 0) {
-          latest.retireOnCommit = true;
-          return this.#track(latest.draftPromise.then(() => void 0));
+        if (latest2?.draftPromise !== void 0) {
+          latest2.retireOnCommit = true;
+          return this.#track(latest2.draftPromise.then(() => void 0));
         }
         const entry2 = {
           addressId: resolved.id,
@@ -67657,11 +67657,11 @@ ${value2.stack}` : ""}`;
      */
     latestEntryId(conversationId, context2) {
       const gate = this.#touchEntries(conversationId);
-      const latest = /* @__PURE__ */ __name(() => {
+      const latest2 = /* @__PURE__ */ __name(() => {
         const read2 = /* @__PURE__ */ __name(async () => (await this.#storage.scanEntries({ conversationId }, 1, void 0, context2)).items[0]?.id, "read");
         return this.#tails === void 0 ? read2() : this.#tails.latest(conversationId, read2);
       }, "latest");
-      return gate === void 0 ? latest() : gate.then(latest);
+      return gate === void 0 ? latest2() : gate.then(latest2);
     }
     /**
      * Internal: the newest entry ID of `conversationId` as known from the Session's commits right now, without reading;
@@ -74333,8 +74333,8 @@ ${JSON.stringify(toolCall.arguments, null, 2)}`;
     if (exact !== void 0)
       return exact;
     const wanted = comparableName(name);
-    const close = tools.filter((tool) => comparableName(tool.name) === wanted);
-    return close.length === 1 ? close[0] : void 0;
+    const close2 = tools.filter((tool) => comparableName(tool.name) === wanted);
+    return close2.length === 1 ? close2[0] : void 0;
   }
   __name(findToolNamed, "findToolNamed");
   function pendingNamespaceOf(name, namespaces) {
@@ -84285,8 +84285,8 @@ ${loaded.map((name) => {
       if (!this.stateless)
         throw new Error("subscriptions/listen needs a server on the stateless revision");
       const controller = new AbortController();
-      const close = /* @__PURE__ */ __name(() => controller.abort(), "close");
-      options.signal?.addEventListener("abort", close, { once: true });
+      const close2 = /* @__PURE__ */ __name(() => controller.abort(), "close");
+      options.signal?.addEventListener("abort", close2, { once: true });
       let id;
       let endedByServer = false;
       let acknowledge = /* @__PURE__ */ __name((_notifications) => {
@@ -84310,14 +84310,14 @@ ${loaded.map((name) => {
       }).finally(() => {
         if (id !== void 0)
           this.subscriptions.delete(id);
-        options.signal?.removeEventListener("abort", close);
+        options.signal?.removeEventListener("abort", close2);
       });
       const endedEarly = closed.then(() => {
         throw new Error("MCP subscription ended before the server acknowledged it");
       });
       endedEarly.catch(() => {
       });
-      return { notifications: await Promise.race([acknowledged, endedEarly]), closed, close };
+      return { notifications: await Promise.race([acknowledged, endedEarly]), closed, close: close2 };
     }
     async close() {
       const transport2 = this.transport;
@@ -85917,6 +85917,738 @@ ${moduleBody(logic)}
   }
   __name(artifactView, "artifactView");
 
+  // src/agent/vault.ts
+  init_native();
+  var native2 = { ...native, vaultRead: /* @__PURE__ */ __name((root, path4) => native.vaultRead(root, path4) ?? null, "vaultRead") };
+  var OutboxDoc = defineDoc({
+    kind: "app.outbox",
+    version: 1,
+    scope: "session",
+    initial: /* @__PURE__ */ __name(() => ({ next: 1, entries: [], directions: {} }), "initial"),
+    checkpointWhen: /* @__PURE__ */ __name(() => false, "checkpointWhen")
+  });
+  function hash(text4) {
+    if (text4 === null || text4 === void 0) return null;
+    let h2 = 2166136261;
+    for (let i2 = 0; i2 < text4.length; i2++) {
+      h2 ^= text4.charCodeAt(i2);
+      h2 = Math.imul(h2, 16777619);
+    }
+    return (h2 >>> 0).toString(16).padStart(8, "0") + text4.length.toString(16);
+  }
+  __name(hash, "hash");
+  var SECRET_PATTERNS = [
+    /\bsk-[A-Za-z0-9_-]{20,}/,
+    /\bsk-ant-[A-Za-z0-9_-]{20,}/,
+    /\bAKIA[0-9A-Z]{16}\b/,
+    /\bgh[pousr]_[A-Za-z0-9]{30,}/,
+    /\bxox[abposr]-[A-Za-z0-9-]{10,}/,
+    /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+    /\bAIza[0-9A-Za-z_-]{35}\b/
+  ];
+  function looksSecret(text4) {
+    return SECRET_PATTERNS.some((pattern) => pattern.test(text4));
+  }
+  __name(looksSecret, "looksSecret");
+  function parseFrontmatter(text4) {
+    const match = /^---\n([\s\S]*?)\n---\n?/.exec(text4);
+    if (match === null) return { meta: {}, body: text4 };
+    const meta = {};
+    for (const line of match[1].split("\n")) {
+      const m2 = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
+      if (m2) meta[m2[1]] = m2[2].trim().replace(/^"(.*)"$/, "$1");
+    }
+    return { meta, body: text4.slice(match[0].length) };
+  }
+  __name(parseFrontmatter, "parseFrontmatter");
+  function frontmatter(meta, body) {
+    const lines2 = Object.entries(meta).filter(([, v2]) => v2 !== void 0 && v2 !== "").map(([k2, v2]) => `${k2}: ${/[:#\n"]/.test(v2) ? JSON.stringify(v2) : v2}`);
+    return `---
+${lines2.join("\n")}
+---
+
+${body.trim()}
+`;
+  }
+  __name(frontmatter, "frontmatter");
+  function shortId() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(4)), (b2) => b2.toString(36).padStart(2, "0")).join("").slice(0, 6);
+  }
+  __name(shortId, "shortId");
+  function today() {
+    return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
+  }
+  __name(today, "today");
+  function parseFacts(text4) {
+    const facts = [];
+    for (const line of text4.split("\n")) {
+      const m2 = /^- \[(pinned|aging|perishable(?: until (\d{4}-\d{2}-\d{2}))?)\]\s+(\d{4}-\d{2}-\d{2})\s+(.*?)(?:\s+\^([a-z0-9]+))?\s*$/.exec(line);
+      if (m2 === null) continue;
+      const tag = m2[1].startsWith("perishable") ? "perishable" : m2[1];
+      facts.push({ id: m2[5] ?? shortId(), tag, until: m2[2], date: m2[3], text: m2[4] });
+    }
+    return facts;
+  }
+  __name(parseFacts, "parseFacts");
+  function serializeFacts(facts) {
+    const order = { pinned: 0, aging: 1, perishable: 2 };
+    const sorted = [...facts].sort((a2, b2) => order[a2.tag] - order[b2.tag] || (a2.date < b2.date ? 1 : -1));
+    const lines2 = sorted.map((f2) => `- [${f2.tag === "perishable" ? `perishable until ${f2.until ?? today()}` : f2.tag}] ${f2.date} ${f2.text.replace(/\n/g, " ")} ^${f2.id}`);
+    return `# Facts
+
+${lines2.join("\n")}
+`;
+  }
+  __name(serializeFacts, "serializeFacts");
+  var Vault = class {
+    constructor(folderOf) {
+      this.folderOf = folderOf;
+    }
+    folderOf;
+    static {
+      __name(this, "Vault");
+    }
+    location() {
+      return native2.vaultLocation("vault");
+    }
+    /** The file as the agent should see it: a pending outbox write wins over the disk. */
+    read(path4, pending3 = []) {
+      for (let i2 = pending3.length - 1; i2 >= 0; i2--) if (pending3[i2].path === path4) return pending3[i2].content;
+      return native2.vaultRead("vault", path4);
+    }
+    ensureBot(botId, name) {
+      const folder = this.folderOf(botId);
+      if (native2.vaultStat("vault", `${folder}/Bot.md`) === "") {
+        native2.vaultWrite("vault", `${folder}/Bot.md`, frontmatter({ id: botId, name }, `# ${name}
+
+This folder is ${name}'s part of your Divergent vault.`));
+      }
+      if (native2.vaultStat("vault", `${folder}/Directions.md`) === "") {
+        native2.vaultWrite("vault", `${folder}/Directions.md`, "# Directions\n\n");
+      }
+      if (native2.vaultStat("vault", `${folder}/Facts.md`) === "") native2.vaultWrite("vault", `${folder}/Facts.md`, serializeFacts([]));
+      if (native2.vaultStat("vault", "Import") === "") native2.vaultWrite("vault", "Import/README.md", "Drop CSV, JSON or SQLite files here to import them as datasets.\n");
+    }
+    /** Queues a write in the caller's commit; `materialize()` writes it after the commit is stored. */
+    async queue(tx, botId, path4, content, baseHash) {
+      if (content !== null && looksSecret(content)) throw new Error("That text looks like it contains a password or key; the vault never stores those");
+      const outbox = await tx.doc(OutboxDoc);
+      const base = baseHash !== void 0 ? baseHash : hash(this.read(path4, outbox.entries));
+      outbox.entries.push({ id: `w${outbox.next++}`, path: path4, baseHash: base, content, botId, at: Date.now() });
+    }
+    /**
+     * Writes pending entries to their files. A file whose hash no longer matches the base keeps its content; the app's
+     * version goes beside it as `<name> (conflict <date>).md`. Returns the conflicts, for cards.
+     */
+    materialize(entries2) {
+      const conflicts = [];
+      for (const entry2 of entries2) {
+        const current2 = native2.vaultRead("vault", entry2.path);
+        const currentHash = hash(current2);
+        if (entry2.content !== null && currentHash === hash(entry2.content)) continue;
+        if (current2 !== null && currentHash !== entry2.baseHash) {
+          if (entry2.content === null) continue;
+          const copy2 = this.conflictPath(entry2.path, entry2.content);
+          if (copy2 === void 0) continue;
+          native2.vaultWrite("vault", copy2, entry2.content);
+          conflicts.push({ path: entry2.path, copy: copy2, botId: entry2.botId });
+          continue;
+        }
+        if (entry2.content === null) native2.vaultRemove("vault", entry2.path);
+        else native2.vaultWrite("vault", entry2.path, entry2.content);
+      }
+      return conflicts;
+    }
+    /** Where a conflict copy goes: never over an earlier copy. Undefined when this very copy is there already (a replay
+     * after a crash). */
+    conflictPath(path4, content) {
+      const m2 = /^(.*?)(\.[a-z]+)?$/is.exec(path4);
+      for (let n2 = 1; ; n2++) {
+        const copy2 = `${m2[1]} (conflict ${today()}${n2 > 1 ? ` ${n2}` : ""})${m2[2] ?? ".md"}`;
+        const there = native2.vaultRead("vault", copy2);
+        if (there === null) return copy2;
+        if (there === content) return void 0;
+      }
+    }
+    directionsPath(botId) {
+      return `${this.folderOf(botId)}/Directions.md`;
+    }
+    factsPath(botId) {
+      return `${this.folderOf(botId)}/Facts.md`;
+    }
+    facts(botId, pending3 = []) {
+      const text4 = this.read(this.factsPath(botId), pending3) ?? "";
+      const now = today();
+      return parseFacts(text4).filter((f2) => f2.tag !== "perishable" || (f2.until ?? now) >= now);
+    }
+    notes(botId, pending3 = []) {
+      const folder = `${this.folderOf(botId)}/notes`;
+      const listing = JSON.parse(native2.vaultList("vault", folder, true) || "[]");
+      const notes = [];
+      const seen = /* @__PURE__ */ new Set();
+      for (const entry2 of listing) {
+        if (entry2.dir || !entry2.path.endsWith(".md") || /\(conflict /.test(entry2.path)) continue;
+        const text4 = this.read(entry2.path, pending3);
+        if (text4 === null) continue;
+        seen.add(entry2.path);
+        notes.push(this.parseNote(entry2.path, text4, entry2.mtime));
+      }
+      for (const entry2 of pending3) {
+        if (entry2.botId === botId && entry2.path.startsWith(`${folder}/`) && !seen.has(entry2.path) && entry2.content !== null) {
+          notes.push(this.parseNote(entry2.path, entry2.content, entry2.at));
+        }
+      }
+      return notes.sort((a2, b2) => b2.mtime - a2.mtime);
+    }
+    parseNote(path4, text4, mtime) {
+      const { meta, body } = parseFrontmatter(text4);
+      const fileTitle = path4.split("/").pop().replace(/\.md$/, "").replace(/^\d{4}-\d{2} /, "");
+      const heading = /^#\s+(.+)$/m.exec(body)?.[1];
+      return {
+        id: meta.id ?? `p:${path4}`,
+        path: path4,
+        title: meta.title || heading || fileTitle,
+        tags: (meta.tags ?? "").split(/[,\s]+/).map((t2) => t2.replace(/^#/, "")).filter(Boolean),
+        created: meta.created ?? "",
+        source: meta.source,
+        body: body.trim(),
+        mtime
+      };
+    }
+    /** The file of a new note, named by month and title. A title another note already has gets a number, so a new note
+     * never replaces one; the same note (its `id`, on a retry) keeps its file. */
+    notePath(botId, title, id, pending3 = []) {
+      const clean2 = title.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
+      for (let n2 = 1; ; n2++) {
+        const path4 = `${this.folderOf(botId)}/notes/${today().slice(0, 7)} ${clean2}${n2 > 1 ? ` ${n2}` : ""}.md`;
+        const there = this.read(path4, pending3);
+        if (there === null || parseFrontmatter(there).meta.id === id) return path4;
+      }
+    }
+    noteText(note2) {
+      return frontmatter({ id: note2.id, title: note2.title, tags: note2.tags.join(", "), created: note2.created || today(), source: note2.source }, note2.body);
+    }
+    skills(botId) {
+      const folder = `${this.folderOf(botId)}/skills`;
+      const listing = JSON.parse(native2.vaultList("vault", folder, false) || "[]");
+      return listing.filter((e2) => !e2.dir && e2.path.endsWith(".md")).map((e2) => {
+        const { meta, body } = parseFrontmatter(native2.vaultRead("vault", e2.path) ?? "");
+        const name = meta.name ?? e2.path.split("/").pop().replace(/\.md$/, "");
+        return { id: meta.id ?? name, name, description: meta.description ?? "", body: body.trim(), path: e2.path };
+      });
+    }
+    skillText(skill) {
+      return frontmatter({ id: skill.id, name: skill.name, description: skill.description }, skill.body);
+    }
+    skillPath(botId, name) {
+      return `${this.folderOf(botId)}/skills/${name.replace(/[^a-z0-9-]/gi, "-").toLowerCase()}.md`;
+    }
+    /** Literal, case-insensitive search over the bot's notes and skills: titles, tags and text. */
+    search(botId, query, limit3 = 50, pending3 = []) {
+      const q2 = query.toLowerCase().trim();
+      const words = q2.split(/\s+/).filter(Boolean);
+      const results = [];
+      for (const note2 of this.notes(botId, pending3)) {
+        const hay = `${note2.title}
+${note2.tags.join(" ")}
+${note2.body}`.toLowerCase();
+        const score = words.reduce((s2, w2) => s2 + (hay.includes(w2) ? note2.title.toLowerCase().includes(w2) ? 3 : 1 : 0), 0);
+        if (words.length > 0 && score === 0) continue;
+        const index = words.length > 0 ? hay.indexOf(words[0]) : 0;
+        const body = note2.body.replace(/\s+/g, " ");
+        const start = Math.max(0, index - 60);
+        results.push({ id: note2.id, path: note2.path, title: note2.title, tags: note2.tags, snippet: body.slice(start, start + 200), score });
+      }
+      return results.sort((a2, b2) => b2.score - a2.score).slice(0, limit3).map(({ score: _s, ...r2 }) => r2);
+    }
+    size() {
+      const listing = JSON.parse(native2.vaultList("vault", ".", true) || "[]");
+      let files = 0;
+      let bytes2 = 0;
+      for (const entry2 of listing) {
+        if (entry2.dir || entry2.path.split("/").some((part) => part.startsWith("."))) continue;
+        files++;
+        bytes2 += entry2.size;
+      }
+      return { files, bytes: bytes2 };
+    }
+  };
+
+  // src/agent/memory.ts
+  var MemoryDoc = defineDoc({
+    kind: "app.memory",
+    version: 1,
+    scope: "session",
+    initial: /* @__PURE__ */ __name(() => ({ bots: {}, proposals: {}, next: 1 }), "initial"),
+    checkpointWhen: /* @__PURE__ */ __name(() => false, "checkpointWhen")
+  });
+  var OPEN_LIMIT = 10;
+  var FACTS_BUDGET = 8192;
+  var TOOL_RESULT_CHARS = 1500;
+  function contentText3(content) {
+    if (typeof content === "string") return content;
+    if (!Array.isArray(content)) return "";
+    return content.flatMap((block) => block?.type === "text" && typeof block.text === "string" ? [block.text] : []).join("\n");
+  }
+  __name(contentText3, "contentText");
+  function serializeTranscript(messages) {
+    const parts = [];
+    for (const message2 of messages) {
+      if (message2.role === "user") {
+        const text4 = contentText3(message2.content).trim();
+        if (text4) parts.push(`[User]: ${text4}`);
+      } else if (message2.role === "assistant") {
+        const text4 = message2.content.flatMap((c2) => c2.type === "text" ? [c2.text] : []).join("\n").trim();
+        const calls = message2.content.flatMap(
+          (c2) => c2.type === "toolCall" ? [`${c2.name}(${Object.entries(c2.arguments ?? {}).map(([k2, v2]) => `${k2}=${JSON.stringify(v2)}`).join(", ")})`] : []
+        );
+        if (text4) parts.push(`[Assistant]: ${text4}`);
+        if (calls.length) parts.push(`[Assistant tool calls]: ${calls.join("; ")}`);
+      } else if (message2.role === "toolResult") {
+        const text4 = contentText3(message2.content).trim();
+        if (!text4) continue;
+        const cut2 = text4.length > TOOL_RESULT_CHARS ? `${text4.slice(0, TOOL_RESULT_CHARS)} [\u2026 ${text4.length - TOOL_RESULT_CHARS} more characters]` : text4;
+        parts.push(`[Tool result${message2.isError ? ", error" : ""}]: ${cut2}`);
+      }
+    }
+    return parts.join("\n\n");
+  }
+  __name(serializeTranscript, "serializeTranscript");
+  var MEMORY_SYSTEM = "You maintain the memory of a personal assistant: you read a part of its long conversation with one person and write what the assistant needs to keep. You never answer, continue or comment on the conversation. You follow the output format exactly.";
+  function transcriptBlock(transcript) {
+    return `<conversation>
+${transcript}
+</conversation>`;
+  }
+  __name(transcriptBlock, "transcriptBlock");
+  function checkpointPrompt(transcript, instructions) {
+    const focus = instructions ? `
+
+Also keep in mind: ${instructions}` : "";
+    return `${transcriptBlock(transcript)}
+
+The conversation above is about to leave the assistant's context. Write the checkpoint that replaces it. Use these headings, most valuable first:
+
+## The user's own words
+Requests, preferences and decisions the user stated, nearly verbatim, with dates where the conversation shows them.
+## Lasting effects
+What changed in the world (messages sent, events created, notes saved, routines set up) and what failed, with why.
+## Findings and answers
+What was found out or answered, with the figures, names and links that matter.
+## Steps
+Tool steps, a few words each.
+## Still open
+Questions not answered yet and work not finished.
+
+Never drop an item entirely: when space is short, shorten it to a one-line stub that says what it was about and roughly when, which the assistant can expand later from the archive. If the conversation opens with an earlier checkpoint, carry its items forward, merged with the new ones. Write only the checkpoint.${focus}`;
+  }
+  __name(checkpointPrompt, "checkpointPrompt");
+  function flushPrompt(transcript, facts, open, today2) {
+    const saved = facts.length ? facts.map((f2) => `^${f2.id} ${f2.tag === "perishable" ? `perishable ${f2.until ?? today2}` : f2.tag} ${f2.text}`).join("\n") : "(none)";
+    const listed = open.length ? open.map((o2) => `- ${o2}`).join("\n") : "(none)";
+    return `${transcriptBlock(transcript)}
+
+The conversation above is about to leave the assistant's context. Today is ${today2}.
+
+Facts already saved about the user:
+${saved}
+
+Open threads already listed:
+${listed}
+
+Find what must not be lost:
+- A fact is something durable about the user or their world (people, places, preferences, plans, possessions, health, work) that will still matter in later conversations. Skip small talk, one-off lookups and anything already saved. Never write passwords, keys or codes.
+- A saved fact the conversation shows is now wrong or outdated gets corrected.
+- An open thread is a question the conversation left unanswered, work it left unfinished, or something the assistant promised to do later.
+
+Write one line for each, nothing else:
+FACT <pinned|aging|perishable> [YYYY-MM-DD] <the fact, one sentence>
+FIX <^id> <pinned|aging|perishable> [YYYY-MM-DD] <the corrected fact>
+OPEN <the open thread, one sentence>
+
+Use aging for most facts, pinned only for what always matters (names, family, allergies), and perishable with the last date it applies for what expires (a trip, a deadline). OPEN lines are the whole list of open threads now: repeat a listed one that is still open and leave out one that was settled. Write NONE when there is nothing to save and no thread is open.`;
+  }
+  __name(flushPrompt, "flushPrompt");
+  var DATE2 = /^\d{4}-\d{2}-\d{2}$/;
+  function factLine(rest) {
+    const m2 = /^(pinned|aging|perishable)\b\s*(\d{4}-\d{2}-\d{2})?\s*(.+)$/i.exec(rest.trim());
+    if (m2 === null) return void 0;
+    const tag = m2[1].toLowerCase();
+    const text4 = m2[3].trim().replace(/\s+/g, " ");
+    if (!text4) return void 0;
+    if (tag === "perishable") return m2[2] === void 0 ? void 0 : { tag, until: m2[2], text: text4 };
+    return { tag, text: text4 };
+  }
+  __name(factLine, "factLine");
+  function strip(line) {
+    return line.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, "").replace(/^`+|`+$/g, "").trim();
+  }
+  __name(strip, "strip");
+  function parseFlush(reply) {
+    const out = { facts: [], fixes: [], open: void 0 };
+    let understood = false;
+    const open = [];
+    for (const raw of reply.split("\n")) {
+      const line = strip(raw);
+      if (/^NONE\.?$/i.test(line)) {
+        understood = true;
+        continue;
+      }
+      const m2 = /^(FACT|FIX|OPEN)\b:?\s*(.*)$/i.exec(line);
+      if (m2 === null) continue;
+      const kind = m2[1].toUpperCase();
+      const rest = m2[2];
+      if (kind === "OPEN") {
+        const text4 = rest.trim().replace(/\s+/g, " ");
+        understood = true;
+        if (text4) open.push(text4);
+      } else if (kind === "FACT") {
+        const fact = factLine(rest);
+        if (fact === void 0) continue;
+        understood = true;
+        out.facts.push(fact);
+      } else {
+        const f2 = /^\^?([a-z0-9]+)\s+(.*)$/i.exec(rest.trim());
+        const fact = f2 === null ? void 0 : factLine(f2[2]);
+        if (f2 === null || fact === void 0) continue;
+        understood = true;
+        out.fixes.push({ id: f2[1], ...fact });
+      }
+    }
+    if (understood) out.open = [...new Set(open)].slice(0, OPEN_LIMIT);
+    return out;
+  }
+  __name(parseFlush, "parseFlush");
+  function normal(text4) {
+    return text4.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  }
+  __name(normal, "normal");
+  function usable(line, today2) {
+    if (looksSecret(line.text)) return false;
+    if (line.tag === "perishable") return line.until !== void 0 && DATE2.test(line.until) && line.until >= today2;
+    return true;
+  }
+  __name(usable, "usable");
+  function applyFlush(facts, flush, today2, newId) {
+    const next3 = facts.map((f2) => ({ ...f2 }));
+    let changed = false;
+    for (const fix of flush.fixes) {
+      const at2 = next3.findIndex((f2) => f2.id === fix.id);
+      if (at2 < 0 || !usable(fix, today2)) continue;
+      const before = next3[at2];
+      if (before.text === fix.text && before.tag === fix.tag && before.until === fix.until) continue;
+      next3[at2] = { id: before.id, tag: fix.tag, until: fix.until, date: today2, text: fix.text };
+      changed = true;
+    }
+    const known = new Set(next3.map((f2) => normal(f2.text)));
+    for (const fact of flush.facts) {
+      const key = normal(fact.text);
+      if (!key || known.has(key) || !usable(fact, today2)) continue;
+      known.add(key);
+      next3.push({ id: newId(), tag: fact.tag, until: fact.until, date: today2, text: fact.text });
+      changed = true;
+    }
+    return { facts: next3, changed };
+  }
+  __name(applyFlush, "applyFlush");
+  function dropExpired(facts, today2) {
+    return facts.filter((f2) => f2.tag !== "perishable" || (f2.until ?? today2) >= today2);
+  }
+  __name(dropExpired, "dropExpired");
+  function factsSize(facts) {
+    return facts.reduce((n2, f2) => n2 + f2.text.length + 32, 0);
+  }
+  __name(factsSize, "factsSize");
+  function stowPrompt(facts, directions, today2) {
+    const list = facts.map((f2) => `^${f2.id} ${f2.date} ${f2.tag === "perishable" ? `perishable ${f2.until ?? today2}` : f2.tag} ${f2.text}`).join("\n");
+    const size = factsSize(facts);
+    const budget = size > FACTS_BUDGET ? `
+The Facts are over their budget (${size} of ${FACTS_BUDGET} characters): merge and drop until they fit, least useful first.` : "";
+    return `Today is ${today2}. These are the Facts a personal assistant keeps about the person it works for, each with its id, the date it was saved and its kind:
+
+<facts>
+${list}
+</facts>
+
+Their standing Directions, which only the person changes:
+<directions>
+${directions.trim() || "(none)"}
+</directions>
+
+Curate the Facts:
+- Merge facts that say the same thing, or parts of one thing, into one.
+- Resolve contradictions: the newer fact wins.
+- Re-check aging facts: one that has likely stopped being true becomes perishable with a date soon, or is dropped when it is clearly stale.
+- Keep every fact that may still matter; when unsure, keep it as it is.${budget}
+- If a fact reads as a standing rule the person set for the assistant (how to answer, what never to do), suggest it as a Direction, worded as the rule, unless the Directions already say it. Suggest nothing else.
+
+Write one line for each change, nothing else:
+MERGE <^id>,<^id>[,\u2026] <pinned|aging|perishable> [YYYY-MM-DD] <the merged fact>
+EDIT <^id> <pinned|aging|perishable> [YYYY-MM-DD] <the corrected fact>
+DROP <^id>
+SUGGEST <a Direction, one sentence>
+
+Facts you don't name stay as they are. Write NONE when nothing needs to change.`;
+  }
+  __name(stowPrompt, "stowPrompt");
+  function parseStow(reply) {
+    const out = { merges: [], edits: [], drops: [], suggestions: [] };
+    for (const raw of reply.split("\n")) {
+      const line = strip(raw);
+      const m2 = /^(MERGE|EDIT|DROP|SUGGEST)\b:?\s*(.*)$/i.exec(line);
+      if (m2 === null) continue;
+      const kind = m2[1].toUpperCase();
+      const rest = m2[2].trim();
+      if (kind === "SUGGEST") {
+        if (rest && !looksSecret(rest)) out.suggestions.push(rest.replace(/\s+/g, " "));
+      } else if (kind === "DROP") {
+        for (const id of rest.split(/[\s,]+/)) if (/^\^?[a-z0-9]+$/i.test(id)) out.drops.push(id.replace(/^\^/, ""));
+      } else if (kind === "EDIT") {
+        const e2 = /^\^?([a-z0-9]+)\s+(.*)$/i.exec(rest);
+        const fact = e2 === null ? void 0 : factLine(e2[2]);
+        if (e2 !== null && fact !== void 0) out.edits.push({ id: e2[1], ...fact });
+      } else {
+        const g4 = /^((?:\^?[a-z0-9]+\s*,\s*)+\^?[a-z0-9]+)\s+(.*)$/i.exec(rest);
+        const fact = g4 === null ? void 0 : factLine(g4[2]);
+        if (g4 !== null && fact !== void 0) out.merges.push({ ids: g4[1].split(",").map((id) => id.trim().replace(/^\^/, "")), ...fact });
+      }
+    }
+    out.suggestions = [...new Set(out.suggestions)].slice(0, 3);
+    return out;
+  }
+  __name(parseStow, "parseStow");
+  function applyStow(facts, stow, today2) {
+    let next3 = facts.map((f2) => ({ ...f2 }));
+    let changed = false;
+    const byId = /* @__PURE__ */ __name((id) => next3.find((f2) => f2.id === id), "byId");
+    for (const merge3 of stow.merges) {
+      const parts = [...new Set(merge3.ids)].map(byId).filter((f2) => f2 !== void 0);
+      if (parts.length < 2 || !usable(merge3, today2)) continue;
+      const date = parts.map((f2) => f2.date).sort().pop();
+      const gone = new Set(parts.map((f2) => f2.id));
+      const at2 = next3.findIndex((f2) => gone.has(f2.id));
+      const merged = { id: parts[0].id, tag: merge3.tag, until: merge3.until, date, text: merge3.text };
+      next3 = next3.filter((f2) => !gone.has(f2.id));
+      next3.splice(at2, 0, merged);
+      changed = true;
+    }
+    for (const edit of stow.edits) {
+      const at2 = next3.findIndex((f2) => f2.id === edit.id);
+      if (at2 < 0 || !usable(edit, today2)) continue;
+      const before = next3[at2];
+      if (before.text === edit.text && before.tag === edit.tag && before.until === edit.until) continue;
+      next3[at2] = { id: before.id, tag: edit.tag, until: edit.until, date: before.date, text: edit.text };
+      changed = true;
+    }
+    if (stow.drops.length) {
+      const drop = new Set(stow.drops);
+      const kept = next3.filter((f2) => !drop.has(f2.id));
+      if (kept.length !== next3.length) changed = true;
+      next3 = kept;
+    }
+    return { facts: next3, changed };
+  }
+  __name(applyStow, "applyStow");
+  function newSuggestions(suggestions, directions) {
+    const have = normal(directions);
+    return suggestions.filter((s2) => {
+      const key = normal(s2);
+      return key.length > 0 && !have.includes(key);
+    });
+  }
+  __name(newSuggestions, "newSuggestions");
+  async function cheapCall(models, ref, thinking, prompt, options) {
+    const model2 = models.getModel(ref.provider, ref.modelId);
+    if (model2 === void 0) throw new Error(`Model ${ref.provider}/${ref.modelId} is not available`);
+    const now = Date.now();
+    const message2 = await models.completeSimple(
+      model2,
+      { systemPrompt: MEMORY_SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: prompt }], timestamp: now }] },
+      {
+        maxTokens: Math.min(options.maxTokens, model2.maxTokens > 0 ? model2.maxTokens : options.maxTokens),
+        ...options.signal ? { signal: options.signal } : {},
+        ...options.sessionId ? { sessionId: options.sessionId } : {},
+        ...thinking === "off" ? {} : { reasoning: thinking }
+      }
+    );
+    if (message2.stopReason === "error" || message2.stopReason === "aborted") throw new Error(message2.errorMessage ?? "The memory request failed");
+    const text4 = message2.content.flatMap((c2) => c2.type === "text" ? [c2.text] : []).join("").trim();
+    if (message2.stopReason === "length") throw new Error("The memory request hit its token limit");
+    if (!text4) throw new Error("The memory request returned no text");
+    return { text: text4, message: message2 };
+  }
+  __name(cheapCall, "cheapCall");
+  function addUsage2(total, usage) {
+    const add = /* @__PURE__ */ __name((into, from) => {
+      for (const [key, value2] of Object.entries(from)) {
+        if (typeof value2 === "number") into[key] = (typeof into[key] === "number" ? into[key] : 0) + value2;
+        else if (value2 !== null && typeof value2 === "object") {
+          if (typeof into[key] !== "object" || into[key] === null) into[key] = {};
+          add(into[key], value2);
+        }
+      }
+    }, "add");
+    add(total, usage);
+  }
+  __name(addUsage2, "addUsage");
+  function fits(transcript, contextWindow, reply) {
+    return transcript.length / 3 + 2e3 + reply < contextWindow;
+  }
+  __name(fits, "fits");
+  var MEMORY_REPLY_TOKENS = 8192;
+  function compactionHooks(deps) {
+    return hook(CompactionTask, {
+      beforeCompact: /* @__PURE__ */ __name(async (compaction, api, context2) => {
+        const botId = await deps.threadBot(api.conversationId);
+        if (botId === void 0) return void 0;
+        const cheap = deps.cheap();
+        const model2 = cheap === void 0 ? void 0 : deps.models.getModel(cheap.ref.provider, cheap.ref.modelId);
+        if (cheap === void 0 || model2 === void 0) return void 0;
+        const transcript = serializeTranscript(compaction.messages);
+        if (!transcript || !fits(transcript, model2.contextWindow, MEMORY_REPLY_TOKENS)) return void 0;
+        const call = { maxTokens: MEMORY_REPLY_TOKENS, sessionId: `memory:${api.conversationId}` };
+        const flushed = `memory.flush.${compaction.firstKept}`;
+        if (await api.memo(flushed, context2) === void 0) {
+          try {
+            const prompt = flushPrompt(transcript, await deps.facts(botId), await deps.open(botId), deps.today());
+            const { text: text4, message: message2 } = await cheapCall(deps.models, cheap.ref, cheap.thinking, prompt, call);
+            await deps.charge(api.conversationId, message2);
+            await deps.saveFlush(botId, parseFlush(text4));
+          } catch (error) {
+            deps.log(`memory flush: ${error instanceof Error ? error.message : String(error)}`);
+          }
+          await api.memo(flushed, true, context2);
+        }
+        try {
+          const { text: text4, message: message2 } = await cheapCall(deps.models, cheap.ref, cheap.thinking, checkpointPrompt(transcript, compaction.instructions), call);
+          await deps.charge(api.conversationId, message2);
+          return { kind: "summary", summary: text4 };
+        } catch (error) {
+          deps.log(`checkpoint: ${error instanceof Error ? error.message : String(error)}`);
+          return void 0;
+        }
+      }, "beforeCompact")
+    });
+  }
+  __name(compactionHooks, "compactionHooks");
+  var SUMMARY_MARK = "The conversation history before this point was compacted";
+  function compacted(messages) {
+    const first = messages.find((m2) => m2.role === "user");
+    return first !== void 0 && contentText3(first.content).startsWith(SUMMARY_MARK);
+  }
+  __name(compacted, "compacted");
+
+  // src/agent/directions.ts
+  var EMPTY_DIRECTIONS = "# Directions\n\n";
+  var NO_BASE = "-";
+  function directionsBody(text4) {
+    return text4.replace(/^\s*#\s*Directions\s*/i, "").trim();
+  }
+  __name(directionsBody, "directionsBody");
+  function lineDiff(before, after) {
+    const lines2 = /* @__PURE__ */ __name((text4) => text4.split("\n").map((l2) => l2.trimEnd()).filter(Boolean), "lines");
+    const a2 = lines2(before);
+    const b2 = lines2(after);
+    const common = Array.from({ length: a2.length + 1 }, () => new Uint32Array(b2.length + 1));
+    for (let i2 = a2.length - 1; i2 >= 0; i2--)
+      for (let j2 = b2.length - 1; j2 >= 0; j2--) common[i2][j2] = a2[i2] === b2[j2] ? common[i2 + 1][j2 + 1] + 1 : Math.max(common[i2 + 1][j2], common[i2][j2 + 1]);
+    const removed = [];
+    const added = [];
+    for (let i2 = 0, j2 = 0; i2 < a2.length || j2 < b2.length; ) {
+      if (i2 < a2.length && j2 < b2.length && a2[i2] === b2[j2]) i2++, j2++;
+      else if (j2 >= b2.length || i2 < a2.length && common[i2 + 1][j2] >= common[i2][j2 + 1]) removed.push(a2[i2++]);
+      else added.push(b2[j2++]);
+    }
+    return { removed, added };
+  }
+  __name(lineDiff, "lineDiff");
+  function reviewsOf(memory) {
+    return memory.reviews ??= {};
+  }
+  __name(reviewsOf, "reviewsOf");
+  function latest(memory, botId) {
+    return Object.values(reviewsOf(memory)).filter((r2) => r2.botId === botId).pop();
+  }
+  __name(latest, "latest");
+  function close(review, status) {
+    review.status = status;
+    delete review.text;
+  }
+  __name(close, "close");
+  function directionsMoved(vault, botId, outbox, memory) {
+    const accepted = outbox?.directions[botId];
+    const file = vault.read(vault.directionsPath(botId)) ?? EMPTY_DIRECTIONS;
+    const last = Object.values(memory?.reviews ?? {}).filter((r2) => r2.botId === botId).pop();
+    if (accepted !== void 0 && accepted.text === file) return last?.status === "open" || last?.status === "kept" || last?.status === "secret";
+    return last === void 0 || last.status === "accepted" || last.status === "replaced" || last.hash !== hash(file);
+  }
+  __name(directionsMoved, "directionsMoved");
+  async function checkDirections(tx, vault, botId, now) {
+    const outbox = await tx.doc(OutboxDoc);
+    const path4 = vault.directionsPath(botId);
+    if (outbox.entries.some((e2) => e2.path === path4)) return void 0;
+    const memory = await tx.doc(MemoryDoc);
+    const file = vault.read(path4) ?? EMPTY_DIRECTIONS;
+    const accepted = outbox.directions[botId];
+    const last = latest(memory, botId);
+    if (accepted !== void 0 && accepted.text === file) {
+      if (last !== void 0 && last.status !== "accepted") close(last, "replaced");
+      return void 0;
+    }
+    const waiting3 = last !== void 0 && last.status !== "accepted" && last.status !== "replaced";
+    if (waiting3 && last.hash === hash(file) && (last.text === void 0 || last.text === file)) return void 0;
+    if (waiting3) close(last, "replaced");
+    const secret = looksSecret(file);
+    if (accepted === void 0 && !secret) {
+      outbox.directions[botId] = { hash: hash(file), text: file };
+      return void 0;
+    }
+    const id = `v${memory.next++}`;
+    if (secret || accepted === void 0) {
+      reviewsOf(memory)[id] = { id, botId, hash: hash(file), at: now, status: "secret" };
+      return { kind: "secret", id };
+    }
+    reviewsOf(memory)[id] = { id, botId, text: file, hash: hash(file), at: now, status: "open" };
+    return { kind: "review", id, ...lineDiff(directionsBody(accepted.text), directionsBody(file)) };
+  }
+  __name(checkDirections, "checkDirections");
+  async function answerReview(tx, vault, id, accept) {
+    const memory = await tx.doc(MemoryDoc);
+    const review = reviewsOf(memory)[id];
+    if (review === void 0 || review.status !== "open" || review.text === void 0) throw new Error("That change was already answered");
+    if (!accept) {
+      close(review, "kept");
+      return "done";
+    }
+    const outbox = await tx.doc(OutboxDoc);
+    const path4 = vault.directionsPath(review.botId);
+    if ((vault.read(path4, outbox.entries) ?? EMPTY_DIRECTIONS) !== review.text) return "changed";
+    outbox.directions[review.botId] = { hash: review.hash, text: review.text };
+    close(review, "accepted");
+    return "done";
+  }
+  __name(answerReview, "answerReview");
+  async function writeDirections(tx, vault, botId, change, path4 = vault.directionsPath(botId)) {
+    const outbox = await tx.doc(OutboxDoc);
+    const accepted = outbox.directions[botId];
+    const file = vault.read(path4, outbox.entries);
+    const usable2 = accepted === void 0 && file !== null && !looksSecret(file) ? file : void 0;
+    const current2 = accepted?.text ?? usable2 ?? EMPTY_DIRECTIONS;
+    const next3 = change(current2);
+    const base = file === null ? null : accepted !== void 0 || usable2 !== void 0 ? hash(current2) : NO_BASE;
+    await vault.queue(tx, botId, path4, next3, base);
+    outbox.directions[botId] = { hash: hash(next3), text: next3 };
+    const review = latest(await tx.doc(MemoryDoc), botId);
+    if (review?.status === "open") close(review, "replaced");
+  }
+  __name(writeDirections, "writeDirections");
+  function withDirection(text4) {
+    return (current2) => `${directionsBody(current2) === "" ? EMPTY_DIRECTIONS : `${current2.trimEnd()}
+`}- ${text4.trim()}
+`;
+  }
+  __name(withDirection, "withDirection");
+
   // src/agent/schedule.ts
   init_native();
   var UNIT = { m: 6e4, h: 36e5, d: 864e5, w: 7 * 864e5 };
@@ -86213,265 +86945,6 @@ ${args.new_text ?? ""}` };
 
   // src/agent/ssh.ts
   init_native();
-
-  // src/agent/vault.ts
-  init_native();
-  var native2 = { ...native, vaultRead: /* @__PURE__ */ __name((root, path4) => native.vaultRead(root, path4) ?? null, "vaultRead") };
-  var OutboxDoc = defineDoc({
-    kind: "app.outbox",
-    version: 1,
-    scope: "session",
-    initial: /* @__PURE__ */ __name(() => ({ next: 1, entries: [], directions: {} }), "initial"),
-    checkpointWhen: /* @__PURE__ */ __name(() => false, "checkpointWhen")
-  });
-  function hash(text4) {
-    if (text4 === null || text4 === void 0) return null;
-    let h2 = 2166136261;
-    for (let i2 = 0; i2 < text4.length; i2++) {
-      h2 ^= text4.charCodeAt(i2);
-      h2 = Math.imul(h2, 16777619);
-    }
-    return (h2 >>> 0).toString(16).padStart(8, "0") + text4.length.toString(16);
-  }
-  __name(hash, "hash");
-  var SECRET_PATTERNS = [
-    /\bsk-[A-Za-z0-9_-]{20,}/,
-    /\bsk-ant-[A-Za-z0-9_-]{20,}/,
-    /\bAKIA[0-9A-Z]{16}\b/,
-    /\bgh[pousr]_[A-Za-z0-9]{30,}/,
-    /\bxox[abposr]-[A-Za-z0-9-]{10,}/,
-    /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-    /\bAIza[0-9A-Za-z_-]{35}\b/
-  ];
-  function looksSecret(text4) {
-    return SECRET_PATTERNS.some((pattern) => pattern.test(text4));
-  }
-  __name(looksSecret, "looksSecret");
-  function parseFrontmatter(text4) {
-    const match = /^---\n([\s\S]*?)\n---\n?/.exec(text4);
-    if (match === null) return { meta: {}, body: text4 };
-    const meta = {};
-    for (const line of match[1].split("\n")) {
-      const m2 = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
-      if (m2) meta[m2[1]] = m2[2].trim().replace(/^"(.*)"$/, "$1");
-    }
-    return { meta, body: text4.slice(match[0].length) };
-  }
-  __name(parseFrontmatter, "parseFrontmatter");
-  function frontmatter(meta, body) {
-    const lines2 = Object.entries(meta).filter(([, v2]) => v2 !== void 0 && v2 !== "").map(([k2, v2]) => `${k2}: ${/[:#\n"]/.test(v2) ? JSON.stringify(v2) : v2}`);
-    return `---
-${lines2.join("\n")}
----
-
-${body.trim()}
-`;
-  }
-  __name(frontmatter, "frontmatter");
-  function shortId() {
-    return Array.from(crypto.getRandomValues(new Uint8Array(4)), (b2) => b2.toString(36).padStart(2, "0")).join("").slice(0, 6);
-  }
-  __name(shortId, "shortId");
-  function today() {
-    return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
-  }
-  __name(today, "today");
-  function parseFacts(text4) {
-    const facts = [];
-    for (const line of text4.split("\n")) {
-      const m2 = /^- \[(pinned|aging|perishable(?: until (\d{4}-\d{2}-\d{2}))?)\]\s+(\d{4}-\d{2}-\d{2})\s+(.*?)(?:\s+\^([a-z0-9]+))?\s*$/.exec(line);
-      if (m2 === null) continue;
-      const tag = m2[1].startsWith("perishable") ? "perishable" : m2[1];
-      facts.push({ id: m2[5] ?? shortId(), tag, until: m2[2], date: m2[3], text: m2[4] });
-    }
-    return facts;
-  }
-  __name(parseFacts, "parseFacts");
-  function serializeFacts(facts) {
-    const order = { pinned: 0, aging: 1, perishable: 2 };
-    const sorted = [...facts].sort((a2, b2) => order[a2.tag] - order[b2.tag] || (a2.date < b2.date ? 1 : -1));
-    const lines2 = sorted.map((f2) => `- [${f2.tag === "perishable" ? `perishable until ${f2.until ?? today()}` : f2.tag}] ${f2.date} ${f2.text.replace(/\n/g, " ")} ^${f2.id}`);
-    return `# Facts
-
-${lines2.join("\n")}
-`;
-  }
-  __name(serializeFacts, "serializeFacts");
-  var Vault = class {
-    constructor(folderOf) {
-      this.folderOf = folderOf;
-    }
-    folderOf;
-    static {
-      __name(this, "Vault");
-    }
-    location() {
-      return native2.vaultLocation("vault");
-    }
-    /** The file as the agent should see it: a pending outbox write wins over the disk. */
-    read(path4, pending3 = []) {
-      for (let i2 = pending3.length - 1; i2 >= 0; i2--) if (pending3[i2].path === path4) return pending3[i2].content;
-      return native2.vaultRead("vault", path4);
-    }
-    ensureBot(botId, name) {
-      const folder = this.folderOf(botId);
-      if (native2.vaultStat("vault", `${folder}/Bot.md`) === "") {
-        native2.vaultWrite("vault", `${folder}/Bot.md`, frontmatter({ id: botId, name }, `# ${name}
-
-This folder is ${name}'s part of your Divergent vault.`));
-      }
-      if (native2.vaultStat("vault", `${folder}/Directions.md`) === "") {
-        native2.vaultWrite("vault", `${folder}/Directions.md`, "# Directions\n\n");
-      }
-      if (native2.vaultStat("vault", `${folder}/Facts.md`) === "") native2.vaultWrite("vault", `${folder}/Facts.md`, serializeFacts([]));
-      if (native2.vaultStat("vault", "Import") === "") native2.vaultWrite("vault", "Import/README.md", "Drop CSV, JSON or SQLite files here to import them as datasets.\n");
-    }
-    /** Queues a write in the caller's commit; `materialize()` writes it after the commit is stored. */
-    async queue(tx, botId, path4, content, baseHash) {
-      if (content !== null && looksSecret(content)) throw new Error("That text looks like it contains a password or key; the vault never stores those");
-      const outbox = await tx.doc(OutboxDoc);
-      const base = baseHash !== void 0 ? baseHash : hash(this.read(path4, outbox.entries));
-      outbox.entries.push({ id: `w${outbox.next++}`, path: path4, baseHash: base, content, botId, at: Date.now() });
-    }
-    /**
-     * Writes pending entries to their files. A file whose hash no longer matches the base keeps its content; the app's
-     * version goes beside it as `<name> (conflict <date>).md`. Returns the conflicts, for cards.
-     */
-    materialize(entries2) {
-      const conflicts = [];
-      for (const entry2 of entries2) {
-        const current2 = native2.vaultRead("vault", entry2.path);
-        const currentHash = hash(current2);
-        if (entry2.content !== null && currentHash === hash(entry2.content)) continue;
-        if (current2 !== null && currentHash !== entry2.baseHash) {
-          if (entry2.content === null) continue;
-          const copy2 = this.conflictPath(entry2.path, entry2.content);
-          if (copy2 === void 0) continue;
-          native2.vaultWrite("vault", copy2, entry2.content);
-          conflicts.push({ path: entry2.path, copy: copy2, botId: entry2.botId });
-          continue;
-        }
-        if (entry2.content === null) native2.vaultRemove("vault", entry2.path);
-        else native2.vaultWrite("vault", entry2.path, entry2.content);
-      }
-      return conflicts;
-    }
-    /** Where a conflict copy goes: never over an earlier copy. Undefined when this very copy is there already (a replay
-     * after a crash). */
-    conflictPath(path4, content) {
-      const m2 = /^(.*?)(\.[a-z]+)?$/is.exec(path4);
-      for (let n2 = 1; ; n2++) {
-        const copy2 = `${m2[1]} (conflict ${today()}${n2 > 1 ? ` ${n2}` : ""})${m2[2] ?? ".md"}`;
-        const there = native2.vaultRead("vault", copy2);
-        if (there === null) return copy2;
-        if (there === content) return void 0;
-      }
-    }
-    directionsPath(botId) {
-      return `${this.folderOf(botId)}/Directions.md`;
-    }
-    factsPath(botId) {
-      return `${this.folderOf(botId)}/Facts.md`;
-    }
-    facts(botId, pending3 = []) {
-      const text4 = this.read(this.factsPath(botId), pending3) ?? "";
-      const now = today();
-      return parseFacts(text4).filter((f2) => f2.tag !== "perishable" || (f2.until ?? now) >= now);
-    }
-    notes(botId, pending3 = []) {
-      const folder = `${this.folderOf(botId)}/notes`;
-      const listing = JSON.parse(native2.vaultList("vault", folder, true) || "[]");
-      const notes = [];
-      const seen = /* @__PURE__ */ new Set();
-      for (const entry2 of listing) {
-        if (entry2.dir || !entry2.path.endsWith(".md") || /\(conflict /.test(entry2.path)) continue;
-        const text4 = this.read(entry2.path, pending3);
-        if (text4 === null) continue;
-        seen.add(entry2.path);
-        notes.push(this.parseNote(entry2.path, text4, entry2.mtime));
-      }
-      for (const entry2 of pending3) {
-        if (entry2.botId === botId && entry2.path.startsWith(`${folder}/`) && !seen.has(entry2.path) && entry2.content !== null) {
-          notes.push(this.parseNote(entry2.path, entry2.content, entry2.at));
-        }
-      }
-      return notes.sort((a2, b2) => b2.mtime - a2.mtime);
-    }
-    parseNote(path4, text4, mtime) {
-      const { meta, body } = parseFrontmatter(text4);
-      const fileTitle = path4.split("/").pop().replace(/\.md$/, "").replace(/^\d{4}-\d{2} /, "");
-      const heading = /^#\s+(.+)$/m.exec(body)?.[1];
-      return {
-        id: meta.id ?? `p:${path4}`,
-        path: path4,
-        title: meta.title || heading || fileTitle,
-        tags: (meta.tags ?? "").split(/[,\s]+/).map((t2) => t2.replace(/^#/, "")).filter(Boolean),
-        created: meta.created ?? "",
-        source: meta.source,
-        body: body.trim(),
-        mtime
-      };
-    }
-    /** The file of a new note, named by month and title. A title another note already has gets a number, so a new note
-     * never replaces one; the same note (its `id`, on a retry) keeps its file. */
-    notePath(botId, title, id, pending3 = []) {
-      const clean2 = title.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
-      for (let n2 = 1; ; n2++) {
-        const path4 = `${this.folderOf(botId)}/notes/${today().slice(0, 7)} ${clean2}${n2 > 1 ? ` ${n2}` : ""}.md`;
-        const there = this.read(path4, pending3);
-        if (there === null || parseFrontmatter(there).meta.id === id) return path4;
-      }
-    }
-    noteText(note2) {
-      return frontmatter({ id: note2.id, title: note2.title, tags: note2.tags.join(", "), created: note2.created || today(), source: note2.source }, note2.body);
-    }
-    skills(botId) {
-      const folder = `${this.folderOf(botId)}/skills`;
-      const listing = JSON.parse(native2.vaultList("vault", folder, false) || "[]");
-      return listing.filter((e2) => !e2.dir && e2.path.endsWith(".md")).map((e2) => {
-        const { meta, body } = parseFrontmatter(native2.vaultRead("vault", e2.path) ?? "");
-        const name = meta.name ?? e2.path.split("/").pop().replace(/\.md$/, "");
-        return { id: meta.id ?? name, name, description: meta.description ?? "", body: body.trim(), path: e2.path };
-      });
-    }
-    skillText(skill) {
-      return frontmatter({ id: skill.id, name: skill.name, description: skill.description }, skill.body);
-    }
-    skillPath(botId, name) {
-      return `${this.folderOf(botId)}/skills/${name.replace(/[^a-z0-9-]/gi, "-").toLowerCase()}.md`;
-    }
-    /** Literal, case-insensitive search over the bot's notes and skills: titles, tags and text. */
-    search(botId, query, limit3 = 50, pending3 = []) {
-      const q2 = query.toLowerCase().trim();
-      const words = q2.split(/\s+/).filter(Boolean);
-      const results = [];
-      for (const note2 of this.notes(botId, pending3)) {
-        const hay = `${note2.title}
-${note2.tags.join(" ")}
-${note2.body}`.toLowerCase();
-        const score = words.reduce((s2, w2) => s2 + (hay.includes(w2) ? note2.title.toLowerCase().includes(w2) ? 3 : 1 : 0), 0);
-        if (words.length > 0 && score === 0) continue;
-        const index = words.length > 0 ? hay.indexOf(words[0]) : 0;
-        const body = note2.body.replace(/\s+/g, " ");
-        const start = Math.max(0, index - 60);
-        results.push({ id: note2.id, path: note2.path, title: note2.title, tags: note2.tags, snippet: body.slice(start, start + 200), score });
-      }
-      return results.sort((a2, b2) => b2.score - a2.score).slice(0, limit3).map(({ score: _s, ...r2 }) => r2);
-    }
-    size() {
-      const listing = JSON.parse(native2.vaultList("vault", ".", true) || "[]");
-      let files = 0;
-      let bytes2 = 0;
-      for (const entry2 of listing) {
-        if (entry2.dir || entry2.path.split("/").some((part) => part.startsWith("."))) continue;
-        files++;
-        bytes2 += entry2.size;
-      }
-      return { files, bytes: bytes2 };
-    }
-  };
-
-  // src/agent/ssh.ts
   var SshDoc = defineDoc({
     kind: "app.ssh",
     version: 1,
@@ -86995,9 +87468,9 @@ ${args.new_text ?? ""}` };
           }, context2);
         }
         await deliver(task.input.taskId, round, runtime, context2);
-        const latest = (await runtime.snapshot(TasksDoc, context2))?.tasks[task.input.taskId];
+        const latest2 = (await runtime.snapshot(TasksDoc, context2))?.tasks[task.input.taskId];
         env().changed();
-        if (latest !== void 0 && (latest.status === "needs_decision" || latest.status === "blocked")) {
+        if (latest2 !== void 0 && (latest2.status === "needs_decision" || latest2.status === "blocked")) {
           const key = `r${round + 1}n0`;
           await runtime.commit(() => ({ status: "sleeping", signals: [SubmissionSettled.key(key)], checkpoint: { phase: "settled", round: round + 1, nudges: 0 } }), context2);
           return;
@@ -87600,13 +88073,7 @@ ${body}`);
         const outbox = await tx.doc(OutboxDoc);
         const entries2 = outbox.entries;
         if (args.kind === "direction") {
-          const path4 = vault.directionsPath(role.botId);
-          const current2 = vault.read(path4, entries2) ?? "# Directions\n\n";
-          const next3 = `${current2.trimEnd()}
-- ${args.text.trim()}
-`;
-          await vault.queue(tx, role.botId, path4, next3);
-          outbox.directions[role.botId] = { hash: hash(next3), text: next3 };
+          await writeDirections(tx, vault, role.botId, withDirection(args.text));
         } else {
           const path4 = vault.factsPath(role.botId);
           const facts = parseFacts(vault.read(path4, entries2) ?? "").filter((f2) => f2.id !== args.replaces);
@@ -89771,370 +90238,6 @@ ${args.body ?? ""}`.trim() };
   }
   __name(summary, "summary");
 
-  // src/agent/memory.ts
-  var MemoryDoc = defineDoc({
-    kind: "app.memory",
-    version: 1,
-    scope: "session",
-    initial: /* @__PURE__ */ __name(() => ({ bots: {}, proposals: {}, next: 1 }), "initial"),
-    checkpointWhen: /* @__PURE__ */ __name(() => false, "checkpointWhen")
-  });
-  var OPEN_LIMIT = 10;
-  var FACTS_BUDGET = 8192;
-  var TOOL_RESULT_CHARS = 1500;
-  function contentText3(content) {
-    if (typeof content === "string") return content;
-    if (!Array.isArray(content)) return "";
-    return content.flatMap((block) => block?.type === "text" && typeof block.text === "string" ? [block.text] : []).join("\n");
-  }
-  __name(contentText3, "contentText");
-  function serializeTranscript(messages) {
-    const parts = [];
-    for (const message2 of messages) {
-      if (message2.role === "user") {
-        const text4 = contentText3(message2.content).trim();
-        if (text4) parts.push(`[User]: ${text4}`);
-      } else if (message2.role === "assistant") {
-        const text4 = message2.content.flatMap((c2) => c2.type === "text" ? [c2.text] : []).join("\n").trim();
-        const calls = message2.content.flatMap(
-          (c2) => c2.type === "toolCall" ? [`${c2.name}(${Object.entries(c2.arguments ?? {}).map(([k2, v2]) => `${k2}=${JSON.stringify(v2)}`).join(", ")})`] : []
-        );
-        if (text4) parts.push(`[Assistant]: ${text4}`);
-        if (calls.length) parts.push(`[Assistant tool calls]: ${calls.join("; ")}`);
-      } else if (message2.role === "toolResult") {
-        const text4 = contentText3(message2.content).trim();
-        if (!text4) continue;
-        const cut2 = text4.length > TOOL_RESULT_CHARS ? `${text4.slice(0, TOOL_RESULT_CHARS)} [\u2026 ${text4.length - TOOL_RESULT_CHARS} more characters]` : text4;
-        parts.push(`[Tool result${message2.isError ? ", error" : ""}]: ${cut2}`);
-      }
-    }
-    return parts.join("\n\n");
-  }
-  __name(serializeTranscript, "serializeTranscript");
-  var MEMORY_SYSTEM = "You maintain the memory of a personal assistant: you read a part of its long conversation with one person and write what the assistant needs to keep. You never answer, continue or comment on the conversation. You follow the output format exactly.";
-  function transcriptBlock(transcript) {
-    return `<conversation>
-${transcript}
-</conversation>`;
-  }
-  __name(transcriptBlock, "transcriptBlock");
-  function checkpointPrompt(transcript, instructions) {
-    const focus = instructions ? `
-
-Also keep in mind: ${instructions}` : "";
-    return `${transcriptBlock(transcript)}
-
-The conversation above is about to leave the assistant's context. Write the checkpoint that replaces it. Use these headings, most valuable first:
-
-## The user's own words
-Requests, preferences and decisions the user stated, nearly verbatim, with dates where the conversation shows them.
-## Lasting effects
-What changed in the world (messages sent, events created, notes saved, routines set up) and what failed, with why.
-## Findings and answers
-What was found out or answered, with the figures, names and links that matter.
-## Steps
-Tool steps, a few words each.
-## Still open
-Questions not answered yet and work not finished.
-
-Never drop an item entirely: when space is short, shorten it to a one-line stub that says what it was about and roughly when, which the assistant can expand later from the archive. If the conversation opens with an earlier checkpoint, carry its items forward, merged with the new ones. Write only the checkpoint.${focus}`;
-  }
-  __name(checkpointPrompt, "checkpointPrompt");
-  function flushPrompt(transcript, facts, open, today2) {
-    const saved = facts.length ? facts.map((f2) => `^${f2.id} ${f2.tag === "perishable" ? `perishable ${f2.until ?? today2}` : f2.tag} ${f2.text}`).join("\n") : "(none)";
-    const listed = open.length ? open.map((o2) => `- ${o2}`).join("\n") : "(none)";
-    return `${transcriptBlock(transcript)}
-
-The conversation above is about to leave the assistant's context. Today is ${today2}.
-
-Facts already saved about the user:
-${saved}
-
-Open threads already listed:
-${listed}
-
-Find what must not be lost:
-- A fact is something durable about the user or their world (people, places, preferences, plans, possessions, health, work) that will still matter in later conversations. Skip small talk, one-off lookups and anything already saved. Never write passwords, keys or codes.
-- A saved fact the conversation shows is now wrong or outdated gets corrected.
-- An open thread is a question the conversation left unanswered, work it left unfinished, or something the assistant promised to do later.
-
-Write one line for each, nothing else:
-FACT <pinned|aging|perishable> [YYYY-MM-DD] <the fact, one sentence>
-FIX <^id> <pinned|aging|perishable> [YYYY-MM-DD] <the corrected fact>
-OPEN <the open thread, one sentence>
-
-Use aging for most facts, pinned only for what always matters (names, family, allergies), and perishable with the last date it applies for what expires (a trip, a deadline). OPEN lines are the whole list of open threads now: repeat a listed one that is still open and leave out one that was settled. Write NONE when there is nothing to save and no thread is open.`;
-  }
-  __name(flushPrompt, "flushPrompt");
-  var DATE2 = /^\d{4}-\d{2}-\d{2}$/;
-  function factLine(rest) {
-    const m2 = /^(pinned|aging|perishable)\b\s*(\d{4}-\d{2}-\d{2})?\s*(.+)$/i.exec(rest.trim());
-    if (m2 === null) return void 0;
-    const tag = m2[1].toLowerCase();
-    const text4 = m2[3].trim().replace(/\s+/g, " ");
-    if (!text4) return void 0;
-    if (tag === "perishable") return m2[2] === void 0 ? void 0 : { tag, until: m2[2], text: text4 };
-    return { tag, text: text4 };
-  }
-  __name(factLine, "factLine");
-  function strip2(line) {
-    return line.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, "").replace(/^`+|`+$/g, "").trim();
-  }
-  __name(strip2, "strip");
-  function parseFlush(reply) {
-    const out = { facts: [], fixes: [], open: void 0 };
-    let understood = false;
-    const open = [];
-    for (const raw of reply.split("\n")) {
-      const line = strip2(raw);
-      if (/^NONE\.?$/i.test(line)) {
-        understood = true;
-        continue;
-      }
-      const m2 = /^(FACT|FIX|OPEN)\b:?\s*(.*)$/i.exec(line);
-      if (m2 === null) continue;
-      const kind = m2[1].toUpperCase();
-      const rest = m2[2];
-      if (kind === "OPEN") {
-        const text4 = rest.trim().replace(/\s+/g, " ");
-        understood = true;
-        if (text4) open.push(text4);
-      } else if (kind === "FACT") {
-        const fact = factLine(rest);
-        if (fact === void 0) continue;
-        understood = true;
-        out.facts.push(fact);
-      } else {
-        const f2 = /^\^?([a-z0-9]+)\s+(.*)$/i.exec(rest.trim());
-        const fact = f2 === null ? void 0 : factLine(f2[2]);
-        if (f2 === null || fact === void 0) continue;
-        understood = true;
-        out.fixes.push({ id: f2[1], ...fact });
-      }
-    }
-    if (understood) out.open = [...new Set(open)].slice(0, OPEN_LIMIT);
-    return out;
-  }
-  __name(parseFlush, "parseFlush");
-  function normal(text4) {
-    return text4.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  }
-  __name(normal, "normal");
-  function usable(line, today2) {
-    if (looksSecret(line.text)) return false;
-    if (line.tag === "perishable") return line.until !== void 0 && DATE2.test(line.until) && line.until >= today2;
-    return true;
-  }
-  __name(usable, "usable");
-  function applyFlush(facts, flush, today2, newId) {
-    const next3 = facts.map((f2) => ({ ...f2 }));
-    let changed = false;
-    for (const fix of flush.fixes) {
-      const at2 = next3.findIndex((f2) => f2.id === fix.id);
-      if (at2 < 0 || !usable(fix, today2)) continue;
-      const before = next3[at2];
-      if (before.text === fix.text && before.tag === fix.tag && before.until === fix.until) continue;
-      next3[at2] = { id: before.id, tag: fix.tag, until: fix.until, date: today2, text: fix.text };
-      changed = true;
-    }
-    const known = new Set(next3.map((f2) => normal(f2.text)));
-    for (const fact of flush.facts) {
-      const key = normal(fact.text);
-      if (!key || known.has(key) || !usable(fact, today2)) continue;
-      known.add(key);
-      next3.push({ id: newId(), tag: fact.tag, until: fact.until, date: today2, text: fact.text });
-      changed = true;
-    }
-    return { facts: next3, changed };
-  }
-  __name(applyFlush, "applyFlush");
-  function dropExpired(facts, today2) {
-    return facts.filter((f2) => f2.tag !== "perishable" || (f2.until ?? today2) >= today2);
-  }
-  __name(dropExpired, "dropExpired");
-  function factsSize(facts) {
-    return facts.reduce((n2, f2) => n2 + f2.text.length + 32, 0);
-  }
-  __name(factsSize, "factsSize");
-  function stowPrompt(facts, directions, today2) {
-    const list = facts.map((f2) => `^${f2.id} ${f2.date} ${f2.tag === "perishable" ? `perishable ${f2.until ?? today2}` : f2.tag} ${f2.text}`).join("\n");
-    const size = factsSize(facts);
-    const budget = size > FACTS_BUDGET ? `
-The Facts are over their budget (${size} of ${FACTS_BUDGET} characters): merge and drop until they fit, least useful first.` : "";
-    return `Today is ${today2}. These are the Facts a personal assistant keeps about the person it works for, each with its id, the date it was saved and its kind:
-
-<facts>
-${list}
-</facts>
-
-Their standing Directions, which only the person changes:
-<directions>
-${directions.trim() || "(none)"}
-</directions>
-
-Curate the Facts:
-- Merge facts that say the same thing, or parts of one thing, into one.
-- Resolve contradictions: the newer fact wins.
-- Re-check aging facts: one that has likely stopped being true becomes perishable with a date soon, or is dropped when it is clearly stale.
-- Keep every fact that may still matter; when unsure, keep it as it is.${budget}
-- If a fact reads as a standing rule the person set for the assistant (how to answer, what never to do), suggest it as a Direction, worded as the rule, unless the Directions already say it. Suggest nothing else.
-
-Write one line for each change, nothing else:
-MERGE <^id>,<^id>[,\u2026] <pinned|aging|perishable> [YYYY-MM-DD] <the merged fact>
-EDIT <^id> <pinned|aging|perishable> [YYYY-MM-DD] <the corrected fact>
-DROP <^id>
-SUGGEST <a Direction, one sentence>
-
-Facts you don't name stay as they are. Write NONE when nothing needs to change.`;
-  }
-  __name(stowPrompt, "stowPrompt");
-  function parseStow(reply) {
-    const out = { merges: [], edits: [], drops: [], suggestions: [] };
-    for (const raw of reply.split("\n")) {
-      const line = strip2(raw);
-      const m2 = /^(MERGE|EDIT|DROP|SUGGEST)\b:?\s*(.*)$/i.exec(line);
-      if (m2 === null) continue;
-      const kind = m2[1].toUpperCase();
-      const rest = m2[2].trim();
-      if (kind === "SUGGEST") {
-        if (rest && !looksSecret(rest)) out.suggestions.push(rest.replace(/\s+/g, " "));
-      } else if (kind === "DROP") {
-        for (const id of rest.split(/[\s,]+/)) if (/^\^?[a-z0-9]+$/i.test(id)) out.drops.push(id.replace(/^\^/, ""));
-      } else if (kind === "EDIT") {
-        const e2 = /^\^?([a-z0-9]+)\s+(.*)$/i.exec(rest);
-        const fact = e2 === null ? void 0 : factLine(e2[2]);
-        if (e2 !== null && fact !== void 0) out.edits.push({ id: e2[1], ...fact });
-      } else {
-        const g4 = /^((?:\^?[a-z0-9]+\s*,\s*)+\^?[a-z0-9]+)\s+(.*)$/i.exec(rest);
-        const fact = g4 === null ? void 0 : factLine(g4[2]);
-        if (g4 !== null && fact !== void 0) out.merges.push({ ids: g4[1].split(",").map((id) => id.trim().replace(/^\^/, "")), ...fact });
-      }
-    }
-    out.suggestions = [...new Set(out.suggestions)].slice(0, 3);
-    return out;
-  }
-  __name(parseStow, "parseStow");
-  function applyStow(facts, stow, today2) {
-    let next3 = facts.map((f2) => ({ ...f2 }));
-    let changed = false;
-    const byId = /* @__PURE__ */ __name((id) => next3.find((f2) => f2.id === id), "byId");
-    for (const merge3 of stow.merges) {
-      const parts = [...new Set(merge3.ids)].map(byId).filter((f2) => f2 !== void 0);
-      if (parts.length < 2 || !usable(merge3, today2)) continue;
-      const date = parts.map((f2) => f2.date).sort().pop();
-      const gone = new Set(parts.map((f2) => f2.id));
-      const at2 = next3.findIndex((f2) => gone.has(f2.id));
-      const merged = { id: parts[0].id, tag: merge3.tag, until: merge3.until, date, text: merge3.text };
-      next3 = next3.filter((f2) => !gone.has(f2.id));
-      next3.splice(at2, 0, merged);
-      changed = true;
-    }
-    for (const edit of stow.edits) {
-      const at2 = next3.findIndex((f2) => f2.id === edit.id);
-      if (at2 < 0 || !usable(edit, today2)) continue;
-      const before = next3[at2];
-      if (before.text === edit.text && before.tag === edit.tag && before.until === edit.until) continue;
-      next3[at2] = { id: before.id, tag: edit.tag, until: edit.until, date: before.date, text: edit.text };
-      changed = true;
-    }
-    if (stow.drops.length) {
-      const drop = new Set(stow.drops);
-      const kept = next3.filter((f2) => !drop.has(f2.id));
-      if (kept.length !== next3.length) changed = true;
-      next3 = kept;
-    }
-    return { facts: next3, changed };
-  }
-  __name(applyStow, "applyStow");
-  function newSuggestions(suggestions, directions) {
-    const have = normal(directions);
-    return suggestions.filter((s2) => {
-      const key = normal(s2);
-      return key.length > 0 && !have.includes(key);
-    });
-  }
-  __name(newSuggestions, "newSuggestions");
-  async function cheapCall(models, ref, thinking, prompt, options) {
-    const model2 = models.getModel(ref.provider, ref.modelId);
-    if (model2 === void 0) throw new Error(`Model ${ref.provider}/${ref.modelId} is not available`);
-    const now = Date.now();
-    const message2 = await models.completeSimple(
-      model2,
-      { systemPrompt: MEMORY_SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: prompt }], timestamp: now }] },
-      {
-        maxTokens: Math.min(options.maxTokens, model2.maxTokens > 0 ? model2.maxTokens : options.maxTokens),
-        ...options.signal ? { signal: options.signal } : {},
-        ...options.sessionId ? { sessionId: options.sessionId } : {},
-        ...thinking === "off" ? {} : { reasoning: thinking }
-      }
-    );
-    if (message2.stopReason === "error" || message2.stopReason === "aborted") throw new Error(message2.errorMessage ?? "The memory request failed");
-    const text4 = message2.content.flatMap((c2) => c2.type === "text" ? [c2.text] : []).join("").trim();
-    if (message2.stopReason === "length") throw new Error("The memory request hit its token limit");
-    if (!text4) throw new Error("The memory request returned no text");
-    return { text: text4, message: message2 };
-  }
-  __name(cheapCall, "cheapCall");
-  function addUsage2(total, usage) {
-    const add = /* @__PURE__ */ __name((into, from) => {
-      for (const [key, value2] of Object.entries(from)) {
-        if (typeof value2 === "number") into[key] = (typeof into[key] === "number" ? into[key] : 0) + value2;
-        else if (value2 !== null && typeof value2 === "object") {
-          if (typeof into[key] !== "object" || into[key] === null) into[key] = {};
-          add(into[key], value2);
-        }
-      }
-    }, "add");
-    add(total, usage);
-  }
-  __name(addUsage2, "addUsage");
-  function fits(transcript, contextWindow, reply) {
-    return transcript.length / 3 + 2e3 + reply < contextWindow;
-  }
-  __name(fits, "fits");
-  var MEMORY_REPLY_TOKENS = 8192;
-  function compactionHooks(deps) {
-    return hook(CompactionTask, {
-      beforeCompact: /* @__PURE__ */ __name(async (compaction, api, context2) => {
-        const botId = await deps.threadBot(api.conversationId);
-        if (botId === void 0) return void 0;
-        const cheap = deps.cheap();
-        const model2 = cheap === void 0 ? void 0 : deps.models.getModel(cheap.ref.provider, cheap.ref.modelId);
-        if (cheap === void 0 || model2 === void 0) return void 0;
-        const transcript = serializeTranscript(compaction.messages);
-        if (!transcript || !fits(transcript, model2.contextWindow, MEMORY_REPLY_TOKENS)) return void 0;
-        const call = { maxTokens: MEMORY_REPLY_TOKENS, sessionId: `memory:${api.conversationId}` };
-        const flushed = `memory.flush.${compaction.firstKept}`;
-        if (await api.memo(flushed, context2) === void 0) {
-          try {
-            const prompt = flushPrompt(transcript, await deps.facts(botId), await deps.open(botId), deps.today());
-            const { text: text4, message: message2 } = await cheapCall(deps.models, cheap.ref, cheap.thinking, prompt, call);
-            await deps.charge(api.conversationId, message2);
-            await deps.saveFlush(botId, parseFlush(text4));
-          } catch (error) {
-            deps.log(`memory flush: ${error instanceof Error ? error.message : String(error)}`);
-          }
-          await api.memo(flushed, true, context2);
-        }
-        try {
-          const { text: text4, message: message2 } = await cheapCall(deps.models, cheap.ref, cheap.thinking, checkpointPrompt(transcript, compaction.instructions), call);
-          await deps.charge(api.conversationId, message2);
-          return { kind: "summary", summary: text4 };
-        } catch (error) {
-          deps.log(`checkpoint: ${error instanceof Error ? error.message : String(error)}`);
-          return void 0;
-        }
-      }, "beforeCompact")
-    });
-  }
-  __name(compactionHooks, "compactionHooks");
-  var SUMMARY_MARK = "The conversation history before this point was compacted";
-  function compacted(messages) {
-    const first = messages.find((m2) => m2.role === "user");
-    return first !== void 0 && contentText3(first.content).startsWith(SUMMARY_MARK);
-  }
-  __name(compacted, "compacted");
-
   // src/agent/recall.ts
   var RECALL_LIMIT = 6;
   var EXCERPT_CHARS = 240;
@@ -90317,7 +90420,7 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
     if (read2.facts.length === 0 || memory?.bots[botId]?.stowHash === seen) return;
     const ref = e2.models.resolve(e2.prefs(), "cheap");
     if (ref === void 0) return;
-    const directions = e2.directions(botId);
+    const directions = await e2.directions(botId);
     const { text: reply, message: message2 } = await cheapCall(e2.models.models, ref, e2.models.thinking(ref, "cheap"), stowPrompt(read2.facts, directions, today2), {
       maxTokens: MEMORY_REPLY_TOKENS,
       sessionId: `stow:${botId}`
@@ -90869,6 +90972,8 @@ ${recent.join("\n")}`
       this.harness.resume();
       this.onWake(this.harness.wake());
       await this.materialize();
+      await this.reviewDirections();
+      await this.repostReviews();
       await this.rearmAll();
       await this.armStow();
       this.changed();
@@ -90887,8 +90992,43 @@ ${recent.join("\n")}`
         (await tx.doc(MemoryDoc)).stowTaskId = created;
       }, context);
     }
-    directions(botId) {
-      return this.directionsText(botId);
+    async directions(botId) {
+      const outbox = await this.harness.snapshot(OutboxDoc, context);
+      return directionsBody(outbox?.directions[botId]?.text ?? "");
+    }
+    /** Looks for Directions changed outside the app and posts what it finds: at open, when a window comes forward, and
+     * before each request of a Thread. Until the user accepts a change, the bot follows the last accepted Directions. */
+    async reviewDirections(only) {
+      const outbox = await this.harness.snapshot(OutboxDoc, context);
+      const memory = await this.harness.snapshot(MemoryDoc, context);
+      for (const bot of this.prefsCache.bots) {
+        if (only !== void 0 && bot.id !== only) continue;
+        try {
+          if (!directionsMoved(this.vault, bot.id, outbox, memory)) continue;
+          const notice = await this.harness.commit((tx) => checkDirections(tx, this.vault, bot.id, Date.now()), context);
+          if (notice === void 0) continue;
+          if (notice.kind === "secret") {
+            const text4 = `${this.vault.directionsPath(bot.id)} holds something that looks like a password or key, so ${bot.name} isn't using what was written there outside Divergent. Take it out of the file.`;
+            await this.postCard(bot.id, { type: "notice", title: "Remove a secret from Directions", text: text4, tone: "warning" }, `directions:${notice.id}`);
+          } else {
+            await this.postCard(bot.id, { type: "directions-review", reviewId: notice.id, removed: notice.removed, added: notice.added }, `directions:${notice.id}`);
+            this.notify(bot.id, "Directions changed outside Divergent", `${bot.name} keeps the previous ones until you review the change.`, "approval");
+          }
+        } catch (error) {
+          native.log("warn", `directions ${bot.id}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    }
+    /** At open: a review whose card a crash kept from being posted gets it now (a card already there isn't posted
+     * twice). */
+    async repostReviews() {
+      const outbox = await this.harness.snapshot(OutboxDoc, context);
+      const memory = await this.harness.snapshot(MemoryDoc, context);
+      for (const review of Object.values(memory?.reviews ?? {})) {
+        if (review.status !== "open" || review.text === void 0 || this.bot(review.botId) === void 0) continue;
+        const diff = lineDiff(directionsBody(outbox?.directions[review.botId]?.text ?? ""), directionsBody(review.text));
+        await this.postCard(review.botId, { type: "directions-review", reviewId: review.id, ...diff }, `directions:${review.id}`);
+      }
     }
     log(message2) {
       native.log("warn", message2);
@@ -91146,7 +91286,7 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
           section("directions", async (input) => {
             const role = await roleOf2(input);
             if (role.role === "reader") return void 0;
-            const text4 = this.directionsText(role.botId);
+            const text4 = await this.directions(role.botId);
             return text4 ? text4 : void 0;
           }),
           section("facts", async (input) => {
@@ -91231,6 +91371,7 @@ ${blueprints}`;
               const last = messages[messages.length - 1];
               if (last === void 0 || last.role !== "user") return void 0;
               const thread = role.role === "orchestrator" && this.bot(role.botId)?.conversationId === api.conversationId;
+              if (thread) await this.reviewDirections(role.botId);
               const open = thread ? (await this.harness.snapshot(MemoryDoc, context))?.bots[role.botId]?.open ?? [] : [];
               const input = typeof last.content === "string" ? last.content : last.content.filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("\n");
               const recalled = thread ? await this.recallSearch(role.botId, input, RECALL_LIMIT) : [];
@@ -91293,10 +91434,6 @@ ${blueprints}`;
       }, context);
       this.afterCommit();
     }
-    directionsText(botId) {
-      const text4 = this.vault.read(this.vault.directionsPath(botId)) ?? "";
-      return text4.replace(/^#\s*Directions\s*/i, "").trim();
-    }
     /** The volatile, uncached block at the end of a request: time, open work and what waits on the user. It isn't kept in
      * the transcript, so each request carries the whole state; after a compaction it says to trust it over the summary. */
     turnNote(role, open, recalled, folded) {
@@ -91343,6 +91480,7 @@ ${lines2.join("\n")}
           doc.entries = doc.entries.filter((e2) => !done.has(e2.id));
         }, context);
         for (const c2 of conflicts) await this.postCard(c2.botId, { type: "vault-conflict", path: c2.path, copy: c2.copy }, `conflict:${c2.copy}`);
+        if (conflicts.length > 0) await this.reviewDirections();
         emit({ type: "memory-changed" });
       } catch (error) {
         native.log("error", `materialize: ${String(error)}`);
@@ -91578,6 +91716,7 @@ ${error.stack}` : String(error)}`);
         decisions: [...pendingDecisions.values()],
         answeredDecisions: Object.fromEntries(answeredDecisions),
         proposals: Object.fromEntries(Object.entries(this.memory.proposals).map(([id, p2]) => [id, p2.status])),
+        directionsReviews: Object.fromEntries(Object.entries(this.memory.reviews ?? {}).map(([id, r2]) => [id, r2.status])),
         reminders,
         vault: { location: this.vault.location() },
         blueprints: BLUEPRINTS.map((b2) => ({ name: b2.name, description: b2.description, title: b2.definition.title, icon: b2.definition.icon }))
@@ -91641,6 +91780,7 @@ ${error.stack}` : ""}`);
         case "attend":
           if (typeof m2.client === "string" && m2.client.startsWith("device:")) this.attendedBy.set(m2.client, m2.on === true);
           else this.attended = m2.on === true;
+          if (m2.on === true) await this.reviewDirections();
           return;
         case "keys-changed": {
           this.status = this.models.keyed().length > 0 ? "running" : "needs-key";
@@ -91743,17 +91883,22 @@ ${error.stack}` : ""}`);
             if (p2 === void 0 || p2.status !== "open") throw new Error("That suggestion was already answered");
             p2.status = accept ? "added" : "dismissed";
             if (!accept) return;
-            const outbox = await tx.doc(OutboxDoc);
-            const path4 = this.vault.directionsPath(p2.botId);
-            const current2 = this.vault.read(path4, outbox.entries) ?? "# Directions\n\n";
-            const next3 = `${current2.trimEnd()}
-- ${p2.text}
-`;
-            await this.vault.queue(tx, p2.botId, path4, next3, hash(current2));
-            outbox.directions[p2.botId] = { hash: hash(next3), text: next3 };
+            await writeDirections(tx, this.vault, p2.botId, withDirection(p2.text));
           }, context);
           await this.materialize();
           this.changed();
+          return;
+        }
+        case "directions-review": {
+          const accept = m2.accept === true;
+          if (accept && m2.authenticated !== true) throw new Error("Accepting changed Directions needs device authentication");
+          const answer2 = await this.harness.commit((tx) => answerReview(tx, this.vault, String(m2.id ?? ""), accept), context);
+          this.changed();
+          if (answer2 === "changed") {
+            await this.reviewDirections();
+            throw new Error("The file changed again since this card was posted. Review the new change.");
+          }
+          emit({ type: "memory-changed" });
           return;
         }
         case "decision": {
@@ -91917,7 +92062,7 @@ ${error.stack}` : ""}`);
           const text4 = this.vault.read(this.vault.factsPath(botId), pending3) ?? "";
           return {
             facts: parseFacts(text4),
-            directions: this.directionsText(botId),
+            directions: await this.directions(botId),
             revision: hash(text4),
             skills: this.vault.skills(botId).map((s2) => ({ name: s2.name, description: s2.description, body: s2.body }))
           };
@@ -91949,10 +92094,7 @@ ${error.stack}` : ""}`);
 
 ${String(m2.text ?? "").trim()}
 `;
-          await this.harness.commit(async (tx) => {
-            await this.vault.queue(tx, botId, this.vault.directionsPath(botId), text4);
-            (await tx.doc(OutboxDoc)).directions[botId] = { hash: hash(text4), text: text4 };
-          }, context);
+          await this.harness.commit((tx) => writeDirections(tx, this.vault, botId, () => text4), context);
           await this.materialize();
           return;
         }
@@ -92045,12 +92187,10 @@ ${String(m2.text ?? "").trim()}
         return c2 && { id: c2.id, folder: c2.folder };
       }, "botOf");
       const directions = /* @__PURE__ */ __name(async (tx, botId, path4, body) => {
-        const text4 = `# Directions
+        await writeDirections(tx, this.vault, botId, () => `# Directions
 
 ${body.trim()}
-`;
-        await this.vault.queue(tx, botId, path4, text4);
-        (await tx.doc(OutboxDoc)).directions[botId] = { hash: hash(text4), text: text4 };
+`, path4);
       }, "directions");
       const tz = native.localTimeZone();
       await this.harness.commit(async (tx) => {
@@ -92108,6 +92248,7 @@ ${body.trim()}
       this.prefsCache = await this.harness.snapshot(PrefsDoc, context);
       await this.materialize();
       for (const c2 of created) this.vault.ensureBot(c2.id, c2.kit.name);
+      await this.reviewDirections();
       await this.followBots();
       this.status = this.models.keyed().length > 0 ? "running" : "needs-key";
       this.configs.clear();
@@ -92139,6 +92280,7 @@ ${body.trim()}
         }, context);
         this.prefsCache = await this.harness.snapshot(PrefsDoc, context);
         this.vault.ensureBot(id, name);
+        await this.reviewDirections(id);
         await this.followBots();
         await this.configureBots();
         this.changed();
