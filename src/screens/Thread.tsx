@@ -1,18 +1,23 @@
 // The Thread: one long conversation with the bot (docs/architecture/app.md "Surfaces"). Rows are keyed and recycled;
 // the live run sits at the end; the composer floats on glass over the end of the list and follows the keyboard.
 
-import { effect, type InputRef, keyboardFrame, linkedSignal, List, type ListRef, platform, safeArea, signal, Text, untracked, View } from "nsh";
+import { cleanup, computed, effect, type InputRef, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { Input } from "nsh/base";
 import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, request, selectBot, submit, threadItems } from "../agent";
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
-import { composerSeed, openPlace } from "../nav";
-import { Arrive, Button, glass, glassFill, Icon, IconButton, liquidGlass, pointer, toastError } from "../ui";
+import { plainStart } from "../format";
+import { composerSeed, messageStep, openPlace } from "../nav";
+import { Arrive, Button, glass, glassFill, Icon, IconButton, liquidGlass, pointer, TickRail, tickRailWidth, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
+const COLUMN_WIDTH = 768;
 const COLUMN = "w-full max-w-[768px] self-center";
 
 /** Within this many points of its end the Thread follows it; further up, Jump to Latest shows. */
 const NEAR_END = 80;
+
+/** The message rail shows from this many of your messages. */
+const RAIL_FROM = 3;
 
 type RowData = Item | { kind: "live"; id: "live" } | { kind: "failure"; id: "failure" } | { kind: "empty"; id: "empty" };
 
@@ -189,9 +194,24 @@ export function Composer(props: { onSent?: () => void }) {
 
 export function ThreadView(props: { topInset?: number }) {
 	let list: ListRef | undefined;
-	const atEnd = signal(true);
+	/** Whose Thread it is: a bot of this device's, or of a hub's. */
+	const thread = () => `${currentHub() ?? ""}/${currentBot()}`;
+	/** It opens at its end, whichever bot's it is. */
+	const atEnd = linkedSignal(() => {
+		thread();
+		return true;
+	});
 	const dock = signal(120);
 	let lastOffset = 0;
+	let lastMost = 0;
+	// Another bot's Thread has other rows: nothing measured in the last one holds.
+	effect(() => {
+		thread();
+		lastOffset = 0;
+		lastMost = 0;
+		going = undefined;
+		wheeled = undefined;
+	});
 	const rows = (): RowData[] => {
 		const items = threadItems() as RowData[];
 		const out: RowData[] = items.length === 0 && !liveState().busy ? [{ kind: "empty", id: "empty" }] : [...items];
@@ -200,9 +220,113 @@ export function ThreadView(props: { topInset?: number }) {
 		return out;
 	};
 	const empty = () => threadItems().length === 0 && !liveState().busy;
+
+	// ---- the message rail and ⌥⌘↑ ⌥⌘↓ (the Mac; DESIGN.md "Message rail") ----
+	const width = signal(0);
+	const gutter = () => (width() - COLUMN_WIDTH) / 2;
+	/** Your messages and the row each is in. */
+	const messages = computed(() => {
+		if (!platform.desktop) return [];
+		const out: { key: string; label: string; row: number }[] = [];
+		threadItems().forEach((item, row) => {
+			if (item.kind === "user") out.push({ key: item.id, label: item.text.slice(0, 200).replace(/\s+/g, " ").trim(), row });
+		});
+		return out;
+	});
+	const railShown = () => messages().length >= RAIL_FROM && gutter() >= tickRailWidth + 8;
+	/** The row at the top of the view, by its id: rows before it come and go. */
+	const topRow = signal<string | null>(null);
+	const reading = computed(() => {
+		const all = messages();
+		if (atEnd()) return all.length - 1;
+		// The live run and a failure are rows after your last message too.
+		const row = rows().findIndex((item) => item.id === topRow());
+		// Leaving the end, until the top row is read.
+		if (row < 0) return all.length - 1;
+		return Math.max(0, all.findLastIndex((m) => m.row <= row));
+	});
+	/** The start of the answer to a message: of the one being written, for the last. */
+	const answerTo = (index: number) => {
+		const all = messages();
+		const from = all[index]?.row;
+		if (from === undefined) return "";
+		const answer = threadItems().slice(from + 1, all[index + 1]?.row).find((item) => item.kind === "answer");
+		if (answer?.kind === "answer") return plainStart(answer.text || answer.preamble || "");
+		const live = index === all.length - 1 ? liveState().live : null;
+		return live ? plainStart(live.text ?? live.preamble ?? live.label) : "";
+	};
+	const moving = signal(false);
+	let settle: ReturnType<typeof setTimeout> | undefined;
+	cleanup(() => clearTimeout(settle));
+	const wake = () => {
+		moving.set(true);
+		clearTimeout(settle);
+		settle = setTimeout(() => moving.set(false), 1000);
+	};
+	/** Reads which row is at the top, one reading at a time: a scroll meanwhile asks for one more after it. */
+	let measuring = false;
+	let again = false;
+	const follow = async () => {
+		again = true;
+		if (measuring) return;
+		measuring = true;
+		try {
+			while (again) {
+				again = false;
+				const at = await list?.measureScrollPosition();
+				if (at) topRow.set(rows()[at.index]?.id ?? null);
+			}
+		} finally {
+			measuring = false;
+		}
+	};
+	/** Where a jump is going while it scrolls, so a quick second press starts from there. */
+	let going: { row: number; until: number } | undefined;
+	const jump = (row: number, animated = true) => {
+		going = { row, until: Date.now() + 500 };
+		// A point past the row's start, so the row at the top is the message and not the end of the one before.
+		list?.scrollToIndex({ index: row, viewOffset: -1, animated: animated && !reduceMotion() });
+	};
+	const step = async (to: "previous" | "next") => {
+		const at = going && Date.now() < going.until ? { index: going.row, offset: 1 } : await list?.measureScrollPosition();
+		if (!at) return;
+		const rowsOfMessages = messages().map((m) => m.row);
+		if (to === "previous") {
+			// Partway through an answer, the message it answers comes first.
+			const row = rowsOfMessages.findLast((r) => r < at.index || (r === at.index && at.offset > 4));
+			if (row !== undefined) jump(row);
+			return;
+		}
+		const row = rowsOfMessages.find((r) => r > at.index);
+		if (row !== undefined) jump(row);
+		else toEnd(!reduceMotion());
+	};
+	const toEnd = (animated = true) => {
+		going = undefined;
+		wheeled = undefined;
+		atEnd.set(true);
+		list?.scrollToEnd({ animated });
+	};
+	/** Where the wheel over the rail has taken the Thread: the list may still report the turns before the last. */
+	let wheeled: { offset: number; until: number } | undefined;
+	const wheel = (delta: number) => {
+		going = undefined;
+		const from = wheeled && Date.now() < wheeled.until ? wheeled.offset : lastOffset;
+		const offset = Math.max(0, Math.min(lastMost, from + delta));
+		wheeled = { offset, until: Date.now() + 100 };
+		list?.scrollToOffset({ offset, animated: false });
+	};
+	effect(() => {
+		const asked = messageStep();
+		if (!asked) return;
+		untracked(() => {
+			messageStep.set(null);
+			void step(asked.to);
+		});
+	});
 	const bottomInset = () => (pointer ? 12 : Math.max(safeArea().bottom, keyboardFrame().height) + 8);
 	return (
-		<View class="flex-1">
+		<View class="flex-1" onLayout={({ bounds }) => width.set(bounds.size.width)}>
 			<If
 				when={!empty()}
 				else={
@@ -211,40 +335,73 @@ export function ThreadView(props: { topInset?: number }) {
 					</View>
 				}
 			>
-				<List
-					ref={list}
-					each={rows()}
-					keyExtractor={(row) => row.id}
-					estimatedItemSize={80}
-					initialScrollAtEnd
-					// The list follows its end while the reader is there: a streamed answer, a new card, a taller dock.
-					maintainVisibleContentPosition={{ autoscrollToBottomThreshold: NEAR_END, animated: true }}
-					keyboardDismissMode="interactive"
-					onScroll={({ offset, contentSize, size }) => {
-						// Following stops only when the reader scrolls up; content growing under them never stops it.
-						const near = contentSize.height - (offset.y + size.height) < NEAR_END;
-						if (near) atEnd.set(true);
-						else if (offset.y < lastOffset - 2) atEnd.set(false);
-						lastOffset = offset.y;
-					}}
-					contentStyle={{ paddingTop: (props.topInset ?? 0) + 8, paddingBottom: dock() + 16 }}
-					class="flex-1"
-					testID="thread"
-				>
-					{(row) => <ThreadRow row={row()} />}
-				</List>
+				{/* A list of its own for each bot, so its Thread opens at the end and never where the last one was. */}
+				<Each of={[thread()]} key={(id) => id}>
+					{() => (
+						<List
+							ref={list}
+							each={rows()}
+							keyExtractor={(row) => row.id}
+							estimatedItemSize={80}
+							initialScrollAtEnd
+							// The list follows its end while the reader is there: a streamed answer, a new card, a taller dock.
+							maintainVisibleContentPosition={{ autoscrollToBottomThreshold: NEAR_END, animated: true }}
+							keyboardDismissMode="interactive"
+							// The reader scrolls: the next step starts from where that leaves them.
+							onWheel={() => { going = undefined; }}
+							onScroll={({ offset, contentSize, size }) => {
+								// Following stops only when the reader scrolls up; content growing under them never stops it.
+								const near = contentSize.height - (offset.y + size.height) < NEAR_END;
+								if (near) atEnd.set(true);
+								else if (offset.y < lastOffset - 2) atEnd.set(false);
+								if (platform.desktop) {
+									lastMost = contentSize.height - size.height;
+									if (!near && offset.y !== lastOffset) wake();
+									// At the end it is the last message, whatever the top row.
+									if (near) topRow.set(null);
+									else void follow();
+								}
+								lastOffset = offset.y;
+							}}
+							contentStyle={{ paddingTop: (props.topInset ?? 0) + 8, paddingBottom: dock() + 16 }}
+							class="flex-1"
+							testID="thread"
+						>
+							{(row) => <ThreadRow row={row()} />}
+						</List>
+					)}
+				</Each>
+			</If>
+			<If when={railShown()}>
+				{/* Its height is its own: the dock grows in the column, never in the margin, and ticks that moved with it would
+				    slip from under the pointer. */}
+				<View class="absolute top-4 bottom-20" style={{ left: gutter() - tickRailWidth - 4, width: tickRailWidth, pointerEvents: "box-none" }}>
+					<TickRail
+						ticks={messages()}
+						current={reading()}
+						awake={moving()}
+						detail={answerTo}
+						onSelect={(index, scrub) => {
+							const message = messages()[index];
+							if (message) jump(message.row, !scrub);
+						}}
+						onWheel={wheel}
+						label="Your Messages"
+						testID="message-rail"
+					/>
+				</View>
 			</If>
 			<View class="absolute right-0 bottom-0 left-0" style={{ paddingBottom: bottomInset(), pointerEvents: "box-none" }} onLayout={({ bounds }) => dock.set(bounds.size.height)}>
 				<If when={!atEnd() && !empty()}>
 					<View class="items-center pb-2" style={{ pointerEvents: "box-none" }}>
-						<IconButton icon="arrow-down" label="Jump to Latest" variant="glass" shape="round" onPress={() => { atEnd.set(true); list?.scrollToEnd({ animated: true }); }} testID="jump-latest" />
+						<IconButton icon="arrow-down" label="Jump to Latest" variant="glass" shape="round" onPress={() => toEnd()} testID="jump-latest" />
 					</View>
 				</If>
 				<OtherBotWaiting />
 				<PendingApproval />
 				<View class="px-3">
 					<View class={COLUMN}>
-						<Composer onSent={() => { atEnd.set(true); list?.scrollToEnd({ animated: true }); }} />
+						<Composer onSent={() => toEnd()} />
 					</View>
 				</View>
 			</View>

@@ -104,6 +104,12 @@ export function openArtifact(id: string) {
 /** A draft to put in the composer (Ask About This). */
 export const composerSeed = signal<{ text: string; at: number } | null>(null);
 
+/** Previous Message or Next Message was chosen in the Go menu: the Thread goes there, then clears it. */
+export const messageStep = signal<{ to: "previous" | "next" } | null>(null);
+
+/** The desktop shows the Thread itself: not another place, nor a page above it. */
+export const onThread = computed(() => place() === "thread" && placeNav.routes().length === 1);
+
 /** The phone's Places sheet. */
 export const placesOpen = signal(false);
 

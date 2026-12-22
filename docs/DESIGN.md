@@ -22,7 +22,7 @@ routines. A phone or tablet paired to a Mac also opens the Mac's bots, and an An
 - **macOS**: a sidebar workspace: the title bar is hidden, a glass
   sidebar (the traffic lights at its top) holds the assistant, the places (Thread, Search, Board, Tasks, Routines, Notes),
   pinned pages and Settings, and the stack shows beside it. The Thread reads in a centred column of at most 768pt.
-  The menu bar has Settings… (⌘,), a Go menu (⌘1–⌘5, ⌘F) and a Bot menu (each bot by its place in the list, ⌃1–⌃9).
+  The menu bar has Settings… (⌘,), a Go menu (⌘1–⌘5, ⌘F, and ⌥⌘↑ ⌥⌘↓ through your messages) and a Bot menu (each bot by its place in the list, ⌃1–⌃9).
   Menu items that open a place or a window carry its SF Symbol. A mouse's back button leaves a page, as Back does.
   Keep the current Thread selection local to each window.
   Settings is its own window (⌘, or the sidebar's Settings), floating over the main one, never a place in its stack.
@@ -34,7 +34,8 @@ How deep an action sits follows how often it is done. From the Thread:
 
 - **One tap** (one click or one key on the Mac): send, stop, dictate, Talk, attach, Allow or Deny the approval in this
   Thread, answer a decision, Copy or Read Aloud an answer, Try Again, Jump to Latest, Search. On the Mac and a wide
-  iPad, every place in the sidebar too, and on the Mac a shortcut for each place (⌘1–⌘5, ⌘F, ⌘,) and each bot (⌃1–⌃9).
+  iPad, every place in the sidebar too, and on the Mac a shortcut for each place (⌘1–⌘5, ⌘F, ⌘,) and each bot (⌃1–⌃9), and any
+  of your loaded messages through the [message rail](#message-rail) or ⌥⌘↑ and ⌥⌘↓.
 - **Two taps**: every place (Board, Tasks, Routines, Notes) and Settings through Places; a control on a pinned page
   (check an item, log a reading) in its live card in Places; switching bots or opening a room from the bot menu; the
   approval another bot waits on (**Review** above the composer, then Allow or Deny); a photo or a document from the
@@ -120,7 +121,8 @@ with a hairline and its trailing handle and menu), `DataGrid` (text rows over `D
 are named sort buttons, numbers in tabular figures at the end; as tall as its rows up to ten), `Avatar` (a picture or
 initials on the accent fill, over NSH's `Avatar`), `DateField` (its label, then a trigger like a Picker's that
 opens `DatePicker`: months and weekdays by name, today in the accent, the chosen day on the accent fill, the months
-around muted; aligned to the trigger's end) and `Progress` (a bar, or a ring or gauge of `Plot` arcs over a
+around muted; aligned to the trigger's end), `TickRail` (a column of short ticks in the margin of a long page, one per
+place to jump to, with a preview card: the [message rail](#message-rail)) and `Progress` (a bar, or a ring or gauge of `Plot` arcs over a
 track on the translucent `fill`, in a tone). Charts take the categorical `chart-1` … `chart-5` in order (validated for
 color vision in light and dark; never cycled, the rest is Other); status colors stay for status. Features never style
 controls themselves.
@@ -146,7 +148,8 @@ the `page` view when there is one, else the card.
 - **Rooms** are not places. A room opens from **Settings → Bots** (choose the room) and from the handoff items in the
   Thread that came from it.
 - **Returning to the Thread** from a place keeps the Thread where you left it: at the latest message if you were there,
-  at your reading position if you had scrolled up. A tap on the status bar never scrolls the Thread to its top.
+  at your reading position if you had scrolled up. Choosing another bot opens its Thread at the latest message. A tap on
+  the status bar never scrolls the Thread to its top.
 - **Settings** is one catalog in four groups under the assistant's identity card. The identity card at the top opens
   **Running and Keys** (every device), as an Apple Account opens from the top of iOS Settings, so the index doesn't list
   it again. The groups and their categories, with these exact names:
@@ -201,7 +204,7 @@ the `page` view when there is one, else the card.
   forward walk everything it showed.
 - **Quick Ask and Shortcuts (Mac)**: **Quick Ask** (Open…, and the **Global Shortcut** switch for ⌥⌘J, off at first;
   when another app holds the keystroke, the row says so and the menu bar still opens Quick Ask), then **Shortcuts in
-  Divergent**, the app's own keystrokes (⌘1–⌘5, ⌘F, ⌃1–⌃9, ⌘,) for reference.
+  Divergent**, the app's own keystrokes (⌘1–⌘5, ⌘F, ⌥⌘↑ ⌥⌘↓, ⌃1–⌃9, ⌘,) for reference.
 - **The welcome screen (every device)**: before the device has a model key, the Thread shows **Set Up Jarvis**: the
   mark, one line saying it runs on this device, the model provider (OpenAI, OpenRouter or DeepSeek, in a
   segmented control), the key field, where the key stays, on the Mac the vault folder (by default Divergent's own,
@@ -210,6 +213,27 @@ the `page` view when there is one, else the card.
   [Setup kits](architecture/setup-kits.md#applying-a-kit)) and **Connect to a Mac** (scan the hub's pairing code,
   [Pairing](architecture/devices.md#pairing)). A scanned or opened link skips the welcome screen and goes straight to
   its sheet. On Android the welcome screen is **Connect to a Mac** alone.
+
+### Message rail
+
+The Mac only. A column of short ticks in the margin left of the Thread's column, one for each of your messages loaded
+in the Thread, in order and evenly spaced: a way back to something you asked without reading past every answer.
+
+- **The tick of the message you are reading** is in the foreground color, the others `faint`: the last one at the end
+  of the Thread, otherwise the message whose answer is at the top of the view. The rail rests at half strength and
+  comes to full while the Thread scrolls or the pointer is on it.
+- **Under the pointer** the nearest ticks lengthen, and one card beside them shows the message on one line and the
+  start of its answer on up to three (for the message being answered, what is written so far). The card is on
+  `popover`, takes no pointer, and stays while the pointer moves along the ticks, changing in place.
+- **A click** scrolls the message to the top of the view, its answer under it. **A drag** along the rail goes to each
+  message as the pointer passes it, and follows the pointer off the rail too. The wheel over the rail scrolls the Thread.
+- **When it shows**: from three messages, and only where the margin has room for it; a narrow window has none. Its
+  place doesn't change with what is above the composer. Ticks sit 9pt apart, closer (down to 4pt) when there are many;
+  past that the rail follows the message you are reading, and holds still under the pointer.
+- **From the keyboard**: **Previous Message** (⌥⌘↑) and **Next Message** (⌥⌘↓) in the Go menu, at any window width,
+  dimmed while another place or page covers the Thread. Partway through an answer, Previous goes first to the message
+  it answers; Next past your last message goes to the end. The ticks are buttons named by their message for screen
+  readers, but not stops of the Tab key.
 
 ## Motion tokens
 
@@ -256,6 +280,10 @@ Easing: ease-out entering, ease-in leaving, ease-in-out between places. Reduced 
 | List grows at the end | the list stays at the end while you are there; the Thread also returns it to the end after any change while you read there (an approval card leaving as rows arrive) | same |
 | You send a message | the list scrolls to it (animated), then follows the answer | jumps |
 | Jump to Latest appears (scrolled more than 80pt from the end) / leaves | a down-arrow icon button, named Jump to Latest (Follow Reply while reviewing a live answer) for screen readers, in a separate row of the dock above the composer keeps messages unobscured. While reviewing a live answer, reserve this row with Follow Reply before the end scrolls away. The button rises 4pt and fades in, `slow`, ease-out; leaves at once as you reach the end | appears / disappears |
+| Pointer moves along the [message rail](#message-rail) (Mac) | ticks lengthen by distance from it and shorten behind it, `instant`, ease-out (a transform, never layout) | lengths change at once |
+| The rail's preview card appears / changes / leaves | fades in, `instant`; then its text and place change at once, with the pointer; leaves at once | appears |
+| The rail wakes (scrolling, pointer on it) / rests a second after | opacity between half and full, `base` | instant |
+| A tick clicked, ⌥⌘↑ or ⌥⌘↓ | the Thread scrolls to the message (animated); while dragging along the rail it jumps, following the pointer | jumps |
 | Jump to Latest pressed | press scale 0.95, `fast`; the list scrolls to the end (animated) | no scale; jumps |
 
 ### Places, sidebar and Settings

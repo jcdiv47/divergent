@@ -46,3 +46,28 @@ export function bytes(n: number): string {
 	if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
 	return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
+
+/** The start of a Markdown text as plain words on one line, for a preview. */
+export function plainStart(markdown: string, length = 240): string {
+	const code: string[] = [];
+	const plain = markdown
+		.slice(0, length * 4)
+		.replace(/^[ \t]*(```|~~~).*$/gm, "")
+		// Code keeps its own asterisks and underscores.
+		.replace(/(`+)([^`]+)\1/g, (_, __, inner: string) => `\u0000${code.push(inner.trim()) - 1}\u0000`)
+		.replace(/^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$/gm, "")
+		.replace(/^[ \t]*([-*_])([ \t]*\1){2,}[ \t]*$/gm, "")
+		.replace(/^[ \t]*\|(.*?)\|?[ \t]*$/gm, (_, cells: string) => cells.split("|").map((c) => c.trim()).filter(Boolean).join(" · "))
+		.replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
+		.replace(/^([ \t]*>)+/gm, "")
+		.replace(/^[ \t]*(#{1,6}|[-*+]|\d+[.)])[ \t]+/gm, "");
+	// Emphasis starts and ends at a word's edge: `2*x + 3*y` and `snake_case` have none. Twice, for one inside another.
+	const emphasis = /(?<![\w*])(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\1(?![\w*])/g;
+	return plain
+		.replace(emphasis, "$2")
+		.replace(emphasis, "$2")
+		.replace(/\u0000(\d+)\u0000/g, (_, i: string) => code[Number(i)] ?? "")
+		.replace(/\s+/g, " ")
+		.trim()
+		.slice(0, length);
+}

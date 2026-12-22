@@ -7,7 +7,7 @@ import { NavStack } from "nsh/base";
 import { appState, currentBotRecord, deviceState, selectBot } from "../agent";
 import { BotCard } from "../components/BotMenu";
 import { PageHeader } from "../components/Page";
-import { back, openPlace, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage } from "../nav";
+import { back, messageStep, onThread, openPlace, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage } from "../nav";
 import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
 import { categories, deviceName, IdentityCard, SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor, mcpEditing } from "../screens/McpServers";
@@ -152,7 +152,7 @@ function ThreadPane() {
 
 let menuKey = "";
 
-function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: string; name: string }[]) {
+function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: string; name: string }[], thread: boolean) {
 	if (!desktopAvailable) return;
 	AppMenu.setApplicationMenu([
 		{
@@ -173,7 +173,12 @@ function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: s
 		{ label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
 		{
 			label: "Go",
-			submenu: PLACES.map((p) => ({ label: p.label, symbol: p.symbol, shortcut: p.key, onSelect: () => openPlace(p.place) })),
+			submenu: [
+				...PLACES.map((p) => ({ label: p.label, symbol: p.symbol, shortcut: p.key, onSelect: () => openPlace(p.place) })),
+				{ type: "separator" },
+				{ label: "Previous Message", symbol: "chevron.up", shortcut: "mod+alt+up", disabled: !thread, onSelect: () => messageStep.set({ to: "previous" }) },
+				{ label: "Next Message", symbol: "chevron.down", shortcut: "mod+alt+down", disabled: !thread, onSelect: () => messageStep.set({ to: "next" }) },
+			],
 		},
 		{
 			label: "Bot",
@@ -189,14 +194,16 @@ function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: s
 }
 
 export function DesktopShell() {
-	// The Bot menu lists the bots by their place in the list (⌃1–⌃9), so it follows the list.
+	// The Bot menu lists the bots by their place in the list (⌃1–⌃9), so it follows the list; the Go menu steps through
+	// your messages only while the Thread shows.
 	effect(() => {
 		const bots = (deviceState()?.bots ?? [{ id: "jarvis", name: "Jarvis" }]).map((b) => ({ id: b.id, name: b.name }));
 		const rooms = (deviceState()?.rooms ?? []).map((r) => ({ id: r.id, name: r.name }));
-		const key = JSON.stringify([bots, rooms]);
+		const thread = onThread();
+		const key = JSON.stringify([bots, rooms, thread]);
 		if (key === menuKey) return;
 		menuKey = key;
-		setApplicationMenu(bots, rooms);
+		setApplicationMenu(bots, rooms, thread);
 	});
 	return (
 		<View class="flex-1 flex-row bg-background">
