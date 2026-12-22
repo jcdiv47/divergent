@@ -120,28 +120,33 @@ fn push(out: &mut Vec<u8>, root: &str, path: &str, bytes: &[u8]) {
     out.extend_from_slice(bytes);
 }
 
-/// Regular files below `dir`, relative, skipping links and `.divergent/`.
-fn files(dir: &Path) -> Vec<String> {
-    fn walk(base: &Path, dir: &Path, out: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
-        for entry in entries.flatten() {
-            let Ok(kind) = entry.file_type() else { continue };
+/// Regular files below `dir`, relative, skipping links and `.divergent/`; none when there is no `dir`. A folder that
+/// can't be read is an error: a backup without it would look complete.
+fn files(dir: &Path) -> Result<Vec<String>, String> {
+    fn walk(base: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
+        let unreadable = |e: std::io::Error| format!("{} can't be read: {e}", dir.display());
+        for entry in std::fs::read_dir(dir).map_err(unreadable)? {
+            let entry = entry.map_err(unreadable)?;
+            let kind = entry.file_type().map_err(unreadable)?;
             let path = entry.path();
             let relative = path.strip_prefix(base).unwrap_or(&path).to_string_lossy().into_owned();
             if kind.is_symlink() || relative == ".divergent" {
                 continue;
             }
             if kind.is_dir() {
-                walk(base, &path, out);
+                walk(base, &path, out)?;
             } else if kind.is_file() {
                 out.push(relative);
             }
         }
+        Ok(())
     }
     let mut out = Vec::new();
-    walk(dir, dir, &mut out);
+    if dir.exists() {
+        walk(dir, dir, &mut out)?;
+    }
     out.sort();
-    out
+    Ok(out)
 }
 
 /// A consistent copy of a SQLite database that passes an integrity check.
@@ -171,7 +176,7 @@ fn seal(paths: &Paths) -> Result<Vec<u8>, String> {
     let scratch = paths.tenant.join("backup-snapshot.sqlite");
     let store = paths.tenant.join("store/runtime.sqlite");
     push(&mut plain, "store", "runtime.sqlite", &snapshot(&store, &scratch)?);
-    for relative in files(&paths.datasets) {
+    for relative in files(&paths.datasets)? {
         // SQLite's own side files belong to the live database: beside a snapshot they would damage it.
         if ["-wal", "-shm", "-journal"].iter().any(|side| relative.ends_with(side)) {
             continue;
@@ -180,7 +185,7 @@ fn seal(paths: &Paths) -> Result<Vec<u8>, String> {
         let bytes = if relative.ends_with(".sqlite") { snapshot(&path, &scratch)? } else { std::fs::read(&path).map_err(|e| e.to_string())? };
         push(&mut plain, "data", &relative, &bytes);
     }
-    for relative in files(&paths.vault) {
+    for relative in files(&paths.vault)? {
         let bytes = std::fs::read(paths.vault.join(&relative)).map_err(|e| e.to_string())?;
         push(&mut plain, "vault", &relative, &bytes);
     }
@@ -541,6 +546,22 @@ mod tests {
         sealed.extend_from_slice(&nonce);
         sealed.extend_from_slice(&cipher(&key).encrypt(Nonce::from_slice(&nonce), evil.as_slice()).unwrap());
         assert!(open(&sealed, &key).is_err());
+    }
+
+    #[test]
+    fn a_folder_that_cant_be_read_fails_the_backup() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("divergent-files-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("Jarvis")).unwrap();
+        std::fs::write(dir.join("Jarvis/Facts.md"), "").unwrap();
+        assert_eq!(files(&dir).unwrap(), ["Jarvis/Facts.md"]);
+        assert!(files(&dir.join("missing")).unwrap().is_empty());
+        let mode = |m| std::fs::set_permissions(dir.join("Jarvis"), std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0o000);
+        let refused = files(&dir);
+        mode(0o755);
+        assert!(refused.unwrap_err().contains("can't be read"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
