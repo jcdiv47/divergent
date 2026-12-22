@@ -4,6 +4,10 @@
 //   bun run release ios | mac     one of them
 //   bun run release ota           the UI's code alone, to installed apps, without a new app
 //   bun run release --dry-run     says what it would do, and changes nothing
+//   bun run release ios --unless-released    nothing, when HEAD only records a release already on TestFlight
+//
+// A push to main runs the last one on GitHub (.github/workflows/testflight.yml). It commits nothing, so numbers taken
+// there follow from App Store Connect and never from release.json.
 //
 // The version is nsh.json's. A Mac takes a new app only for a higher version, so a release of the Mac app raises the last
 // digit there, unless nsh.json already has a higher version than Macs were offered. The build number is one more than the
@@ -13,8 +17,8 @@
 //
 // `ota` ships TSX, icons and the theme (docs/architecture/platforms.md "Updates"). It refuses when anything native
 // changed since the last app: the agent core, the Rust module, or what nsh.json says of the installed app. When a new
-// app changes the native part, the module's version goes up, so apps with an older one are never offered code that
-// needs the newer.
+// app changes the native part, the module's version goes up to the app's build number, so apps with an older one are
+// never offered code that needs the newer, and no two native parts share a version, wherever they were built.
 //
 // `mac` and `ota` publish to the GitHub repository nsh.json's `updater` names, signed with the keys in
 // ~/.config/divergent/update-keys (or DIVERGENT_UPDATE_KEYS).
@@ -39,7 +43,8 @@ const EXECUTABLE = `${INSTALLED}/Contents/MacOS/Divergent`;
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
-const targets = args.filter((a) => a !== "--dry-run");
+const unlessReleased = args.includes("--unless-released");
+const targets = args.filter((a) => a !== "--dry-run" && a !== "--unless-released");
 const unknown = targets.find((t) => !["ios", "mac", "ota"].includes(t));
 if (unknown !== undefined) stop(`Unknown target "${unknown}": use ios, mac, ota, or none for both apps.`);
 const ota = targets.includes("ota");
@@ -123,6 +128,15 @@ async function uploaded(id: string): Promise<number> {
 	const builds = (await list(`builds?filter[app]=${id}&fields[builds]=version&limit=200`)).map((b) => b.attributes.version!);
 	const uploads = (await list(`apps/${id}/buildUploads?limit=200`)).map((u) => u.attributes.cfBundleVersion!);
 	return Math.max(0, ...[...builds, ...uploads].map((n) => Number.parseInt(n, 10) || 0));
+}
+
+/** Whether HEAD is the commit after a release, which records it, and that build is on TestFlight: what came before the
+ * commit is in the build. */
+async function recordsRelease(id: string): Promise<boolean> {
+	const changed = read("git", "-C", root, "diff", "--name-only", "HEAD^", "HEAD").split("\n");
+	const records = ["release.json", "nsh.json", ...VERSIONED];
+	if (last === null || !changed.includes("release.json") || !changed.every((f) => records.includes(f))) return false;
+	return (await list(`builds?filter[app]=${id}&filter[version]=${last.build}&filter[processingState]=VALID&fields[builds]=version`)).length > 0;
 }
 
 /** Waits until Apple has processed the build just uploaded, and stops with its reasons when it was rejected. */
@@ -260,9 +274,9 @@ function nativeHash(): string {
 }
 
 /** Raises the native module's version, so an update made for this app isn't offered to one with the older module. */
-function raiseNativeVersion() {
-	const [major, minor, patch] = nativeVersion().split(".").map(Number);
-	const next = `${major}.${minor}.${patch! + 1}`;
+function raiseNativeVersion(build: number) {
+	const [major, minor] = nativeVersion().split(".");
+	const next = `${major}.${minor}.${build}`;
 	for (const file of VERSIONED) {
 		const text = readFileSync(join(root, file), "utf8");
 		if (!OWN_VERSION.test(text)) stop(`No version of divergent-native in ${file}.`);
@@ -339,11 +353,15 @@ function published(): { version: string; build: number } | null {
 
 if (ota) await releaseOta();
 
-const id = ios ? await appId() : null;
+const id = await appId();
+if (unlessReleased && (await recordsRelease(id))) {
+	console.log(`Nothing to release: this commit records build ${last?.build}, which is on TestFlight.`);
+	process.exit(0);
+}
 const installed = mac ? Number.parseInt(plist("CFBundleVersion"), 10) || 0 : 0;
 const offered = published();
 // The record and the installed app count only once they have been released with this script: earlier builds were all 1.
-const build = Math.max(id === null ? 0 : await uploaded(id), last === null ? 0 : Math.max(last.build, installed), offered?.build ?? 0) + 1;
+const build = Math.max(await uploaded(id), last === null ? 0 : Math.max(last.build, installed), offered?.build ?? 0) + 1;
 const store = ios ? await storeSigning() : null;
 const xcode = ios ? releasedXcode() : null;
 const identity = mac ? macIdentity() : null;
@@ -364,7 +382,7 @@ if (app.version !== before) writeFileSync(CONFIG, withVersion(readFileSync(CONFI
 // Both apps carry the agent core as it is now, and both are built before anything leaves this Mac.
 buildCore();
 const hash = nativeHash();
-if (last !== null && hash !== last.native.hash && nativeVersion() === last.native.version) raiseNativeVersion();
+if (last !== null && hash !== last.native.hash) raiseNativeVersion(build);
 run(["nsh", "check"]);
 if (store !== null) {
 	const profile = store.profile ?? (await createProfile(store.bundle, store.certificate));
@@ -384,7 +402,7 @@ if (identity !== null) {
 }
 
 const record = () => writeFileSync(RECORD, `${JSON.stringify({ version: app.version, build, native: { version: nativeVersion(), hash } } satisfies Release, null, 2)}\n`);
-if (id !== null) {
+if (ios) {
 	run(["nsh", "publish", "ios", join(out, "Divergent.ipa"), "--app-id", id, "--testflight-only", "--no-wait"]);
 	await processed(id, build);
 	record();
