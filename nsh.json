@@ -1,8 +1,17 @@
 {
   "name": "Divergent",
   "id": "dev.divergent.app",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "build": 1,
+  "icon": {
+    "ios": "assets/app-icon/ios.svg",
+    "macos": "assets/app-icon/macos.svg"
+  },
+  "store": {
+    "ios": {
+      "usesNonExemptEncryption": false
+    }
+  },
   "dependencies": {
     "divergent-native": {
       "path": "ext/divergent-native"
