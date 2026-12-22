@@ -2,7 +2,7 @@
 // and the pages pushed from them.
 
 import { AlertDialog } from "nsh/base";
-import { effect, resource, signal, Text, View } from "nsh";
+import { effect, type InputRef, keymap, platform, resource, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { appState, type Artifact, currentBotRecord, request, type Routine, type Task } from "../agent";
 import { errorText } from "../errors";
@@ -12,7 +12,7 @@ import { headerMenu, Page } from "../components/Page";
 import { ago, dayAndTime, elapsed, sentence } from "../format";
 import { back, composerSeed, openArtifact, openPlace, push } from "../nav";
 import { type Said, say } from "../said";
-import { type Action, ActionMenu, Badge, Button, Empty, Field, Group, Icon, type IconName, IconButton, KeyValue, Markdown, pointer, Pressable, Row, SearchField, Segmented, Spinner, Switch, TextArea, toast, toastError } from "../ui";
+import { type Action, ActionMenu, Badge, Button, Empty, Field, Group, Icon, type IconName, IconButton, KeyValue, Markdown, pointer, Pressable, Row, SearchField, Segmented, Separator, Spinner, Switch, TextArea, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
 import { TIERS } from "./ModelTier";
 
@@ -427,12 +427,14 @@ export function Notes() {
 	};
 	return (
 		<Page title={t("place.notes")} grouped trailing={<IconButton icon="square-pen" label={t("notes.new")} onPress={() => push({ name: "note" })} testID="new-note" />} iosItems={[{ key: "new-note", symbol: "square.and.pencil", label: t("notes.new"), onPress: () => push({ name: "note" }) }]} testID="notes">
-			<SearchField value={query()} onChange={query.set} placeholder={t("notes.search")} label={t("notes.search")} />
+			<If when={(notes()?.length ?? 0) > 0}>
+				<SearchField value={query()} onChange={query.set} placeholder={t("notes.search")} label={t("notes.search")} />
+			</If>
 			<If when={notes()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
-				<If when={filtered().length > 0} else={<Empty icon="notebook" title={query() ? t("notes.noMatch") : t("notes.empty")} description={t("notes.emptyDetail")} action={<Button label={t("notes.new")} variant="primary" onPress={() => push({ name: "note" })} />} />}>
+				<If when={filtered().length > 0} else={<Empty icon="notebook" title={query() ? t("notes.noMatch") : t("notes.empty")} description={query() ? undefined : t("notes.emptyDetail")} action={<Button label={t("notes.new")} variant="primary" icon="square-pen" onPress={() => push({ name: "note" })} />} />}>
 					<Group>
 						<Each of={filtered()} key={(n) => n.id}>
-							{(n, i) => <Row first={i() === 0} title={n().title} detail={n().excerpt || ago(n().mtime)} value={n().tags[0] ? `#${n().tags[0]}` : undefined} icon="file-text" chevron onPress={() => push({ name: "note", id: n().id })} />}
+							{(n, i) => <Row first={i() === 0} title={n().title} titleLines={1} detail={[ago(n().mtime), n().excerpt].filter(Boolean).join(" · ")} detailLines={pointer ? 1 : 2} action={n().tags[0] ? <Badge label={`#${n().tags[0]}`} /> : undefined} icon="file-text" chevron onPress={() => push({ name: "note", id: n().id })} />}
 						</Each>
 					</Group>
 				</If>
@@ -455,19 +457,30 @@ export function NoteEditor(props: { id?: string }) {
 	const loaded = signal(props.id === undefined);
 	if (props.id) {
 		void request<{ title: string; body: string; tags: string[]; version: string }>("note", { id: props.id }).then((note) => {
+			const saved = { title: note.title, body: note.body.replace(/^#\s+.*\n+/, ""), tags: note.tags.join(", ") };
+			original.set(JSON.stringify([saved.title, saved.body, saved.tags]));
 			if (!drafts.has(key)) {
-				title.set(note.title);
-				body.set(note.body.replace(/^#\s+.*\n+/, ""));
-				tags.set(note.tags.join(", "));
+				title.set(saved.title);
+				body.set(saved.body);
+				tags.set(saved.tags);
 			}
 			version.set(note.version);
 			loaded.set(true);
 		}, (e) => toastError(t("notes.openFailed"), errorText(e)));
 	}
+	let text: InputRef | undefined;
+	/** The note as it was last saved: nothing to save until something differs from it. */
+	const original = signal<string | null>(props.id ? null : JSON.stringify(["", "", ""]));
+	const changed = () => loaded() && original() !== null && JSON.stringify([title(), body(), tags()]) !== original();
 	effect(() => {
-		if (loaded()) drafts.set(key, { title: title(), body: body(), tags: tags() });
+		if (!loaded()) return;
+		// Only what differs is a draft: opening a note and leaving it keeps nothing.
+		if (changed()) drafts.set(key, { title: title(), body: body(), tags: tags() });
+		else drafts.delete(key);
 	});
+	if (platform.desktop) keymap.bind("mod+s", () => void save());
 	const save = async () => {
+		if (!changed() || saving()) return;
 		saving.set(true);
 		try {
 			await request("note-save", { id: props.id, draftId, title: title(), body: body(), tags: tags().split(",").map((t) => t.trim()).filter(Boolean), version: version() });
@@ -505,14 +518,24 @@ export function NoteEditor(props: { id?: string }) {
 					<If when={props.id}>
 						<IconButton icon="trash-2" label={t("notes.delete")} onPress={() => void remove()} />
 					</If>
-					<Button label={t("notes.save")} variant="primary" size="sm" loading={saving()} onPress={() => void save()} testID="save-note" />
+					<Button label={t("notes.save")} variant="primary" size="sm" loading={saving()} disabled={!changed()} onPress={() => void save()} testID="save-note" />
 				</View>
 			}
+			iosItems={[
+				{ key: "save", symbol: "checkmark", label: t("notes.save"), disabled: !changed() || saving(), onPress: () => void save() },
+				...(props.id ? [{ key: "delete", symbol: "trash", label: t("notes.delete"), onPress: () => void remove() }] : []),
+			]}
 			testID="note-editor"
 		>
-			<Field label={t("notes.titleField")} value={title()} onChange={title.set} placeholder={t("notes.untitled")} testID="note-title" />
-			<Field label={t("notes.tags")} value={tags()} onChange={tags.set} placeholder={t("notes.tagsPlaceholder")} autoCapitalize="none" />
-			<TextArea label={t("notes.text")} value={body()} onChange={body.set} placeholder={t("notes.textPlaceholder")} testID="note-body" />
+			<View class="gap-3">
+				<TextArea label={t("notes.titleField")} textSize="title" value={title()} onChange={(v) => title.set(v.replace(/\n/g, " "))} placeholder={t("notes.untitled")} submitBehavior="submit" onSubmit={() => text?.focus()} autoFocus={!props.id} testID="note-title" />
+				<View class="flex-row items-center gap-1.5 px-1">
+					<Icon name="tag" size={pointer ? 13 : 16} tone="muted" />
+					<TextArea label={t("notes.tags")} value={tags()} onChange={(v) => tags.set(v.replace(/\n/g, " "))} placeholder={t("notes.tagsPlaceholder")} submitBehavior="submit" onSubmit={() => text?.focus()} class="flex-1" />
+				</View>
+				<Separator quiet />
+				<TextArea ref={(input) => (text = input)} label={t("notes.text")} textSize="reading" value={body()} onChange={body.set} placeholder={t("notes.textPlaceholder")} class="min-h-96" testID="note-body" />
+			</View>
 		</Page>
 	);
 }

@@ -301,7 +301,8 @@ export function TextArea(props: {
   /** What the user pasted: its text still goes in; pictures and files are the caller's (`files`). */
   onPaste?: (e: PasteEvent) => void;
   /** `reading`: the size a phone reads memos at (17pt), so writing one looks as reading it does. */
-  textSize?: "reading";
+  /** `title`: the first line of a document, large and bold. */
+  textSize?: "reading" | "title";
   /** Layout only: flex, min and max heights. */
   class?: string;
 }) {
@@ -324,7 +325,7 @@ export function TextArea(props: {
       testID={props.testID}
       scrollbar={props.maxHeight !== undefined}
       style={props.maxHeight !== undefined ? { maxHeight: props.maxHeight, ...(!pointer && field() ? { borderCurve: "continuous" as const } : {}) } : !pointer && field() ? { borderCurve: "continuous" } : undefined}
-      class={`${props.textSize === "reading" && !pointer ? "leading-[1.55]" : "leading-relaxed"} text-foreground ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${pointer ? "text-sm" : props.textSize === "reading" ? "text-[17px]" : "text-base"} ${
+      class={`${props.textSize === "reading" && !pointer ? "leading-[1.55]" : "leading-relaxed"} text-foreground ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${props.textSize === "title" ? `font-semibold tracking-tight ${pointer ? "text-xl" : "text-2xl"}` : pointer ? "text-sm" : props.textSize === "reading" ? "text-[17px]" : "text-base"} ${
         field()
           ? `${pointer ? "rounded-(--radius)" : "rounded-(--radius-card)"} border border-input bg-card px-3 py-2 focus:border-ring ${transition.wash}`
           : "bg-transparent px-1"

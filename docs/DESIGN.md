@@ -371,6 +371,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | A control on a pinned card in Places | as on the Board: optimistic, box fill crossfade `fast`; the sheet stays open | instant |
 | Sidebar place chosen | selection fill moves and the page swaps at once, no slide; hover wash `instant` | same |
 | Mac Settings window opens / closes (⌘,, the sidebar's Settings, ⌘W) | the system's window animation | the system's |
+| A note changes from what is saved | Save Note takes the accent (⌘S on the Mac); it is dimmed while there is nothing to save | same |
 | Mac Settings category chosen, Back or Forward | selection fill and detail swap at once (the content is already there) | same |
 | Mac Settings search typed | the categories narrow at once; No results when none match | same |
 | Appearance chosen | segment crossfade, `fast`; every window takes the new appearance at once | instant |
