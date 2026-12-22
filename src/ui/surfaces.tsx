@@ -404,17 +404,21 @@ export function ScrollEdge(props: {
   height: number;
   /** How far past the toolbar the fade runs out. */
   fade?: number;
+  /** `bottom`: under what floats at the foot of the page (a composer), the fade rising above it. */
+  edge?: "top" | "bottom";
+  /** The page's own ground, which the fade is made of. */
+  ground?: "background" | "grouped";
   visible: boolean;
   class?: string;
 }) {
   const fade = () => props.fade ?? 24;
   // Solid under the title's row, nearly so at the toolbar's foot, then easing out to nothing.
   const mask = () =>
-    `linear-gradient(to bottom, rgb(0 0 0 / 1) 0px, rgb(0 0 0 / 1) ${Math.round(props.height * 0.7)}px, rgb(0 0 0 / 0.85) ${props.height}px, rgb(0 0 0 / 0.3) ${props.height + Math.round(fade() * 0.55)}px, rgb(0 0 0 / 0) ${props.height + fade()}px)`;
+    `linear-gradient(${props.edge === "bottom" ? "to top" : "to bottom"}, rgb(0 0 0 / 1) 0px, rgb(0 0 0 / 1) ${Math.round(props.height * 0.7)}px, rgb(0 0 0 / 0.85) ${props.height}px, rgb(0 0 0 / 0.3) ${props.height + Math.round(fade() * 0.55)}px, rgb(0 0 0 / 0) ${props.height + fade()}px)`;
   return (
     <View
       accessibilityElementsHidden
-      class={`absolute top-0 right-0 left-0 bg-background transition-opacity duration-180 ease-settle motion-reduce:transition-none ${
+      class={`absolute ${props.edge === "bottom" ? "bottom-0" : "top-0"} right-0 left-0 ${props.ground === "grouped" ? "bg-grouped" : "bg-background"} transition-opacity duration-180 ease-settle motion-reduce:transition-none ${
         props.visible ? "opacity-100" : "opacity-0"
       } ${props.class ?? ""}`}
       style={{ height: props.height + fade(), pointerEvents: "none", maskImage: mask() }}

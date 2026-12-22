@@ -6,18 +6,19 @@ import { currentWindow, isAvailable as desktopAvailable } from "nsh/desktop";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import { back, phoneNav, placeNav, wide } from "../nav";
-import { IconButton, liquidGlass, pointer } from "../ui";
+import { IconButton, liquidGlass, pointer, ScrollEdge } from "../ui";
 
 export const TITLE_BAR = 52;
 /** The iOS navigation bar's height under the status bar. */
 export const NAV_BAR_HEIGHT = 54;
-/** Where content starts under a transparent (Liquid Glass) phone header. */
+/** Where the Thread starts under its transparent phone header. Every other page has an opaque one, on its own ground: the
+ * system draws a transparent header over a pale material of its own. */
 export const topClearance = () => (liquidGlass && !wide() ? safeArea().top + NAV_BAR_HEIGHT : 0);
 
 export function PageHeader(props: { title: string; trailing?: JSX.Element; canGoBack?: boolean; onBack?: () => void }) {
 	const win = desktopAvailable ? currentWindow() : null;
 	return (
-		<View class="flex-row items-center gap-2 px-4" style={{ height: win?.titleBar().height || TITLE_BAR }}>
+		<View class="flex-row items-center gap-2 px-4" style={{ height: win?.titleBar().height || TITLE_BAR + safeArea().top, paddingTop: win ? 0 : safeArea().top }}>
 			<If when={props.canGoBack}>
 				<IconButton icon="chevron-left" label={t("common.back")} onPress={props.onBack ?? back} />
 			</If>
@@ -48,11 +49,11 @@ export function Page(props: {
 	const ground = () => (props.grouped && !pointer ? "bg-grouped" : "bg-background");
 	const content = () =>
 		props.scroll === false ? (
-			<View class="flex-1" style={{ paddingTop: topClearance() }}>{props.children}</View>
+			<View class="flex-1">{props.children}</View>
 		) : (
 			<Scroll class="flex-1" contentClass={`gap-6 ${pointer ? "px-6 pt-2 pb-10" : "px-4 pt-3"}`}
 				// On phones the content clears the home indicator and, while it shows, the keyboard, so a focused field can scroll above it.
-				contentStyle={{ paddingTop: topClearance() + (pointer ? 8 : 12), paddingBottom: pointer ? undefined : Math.max(safeArea().bottom, 24) + keyboardFrame().height }} keyboardShouldPersistTaps="handled">
+				contentStyle={{ paddingTop: pointer ? 8 : 12, paddingBottom: pointer ? undefined : Math.max(safeArea().bottom, 24) + keyboardFrame().height }} keyboardShouldPersistTaps="handled">
 				<View class={`w-full gap-6 ${pointer ? "max-w-[720px] self-center" : ""}`}>{props.children}</View>
 			</Scroll>
 		);
@@ -67,12 +68,15 @@ export function Page(props: {
 			title={props.title}
 			headerClass={`${ground()} text-foreground tint-primary`}
 			headerShadowVisible={false}
-			headerTransparent={liquidGlass}
 			ios={props.iosItems ? { headerRightItems: props.iosItems } : undefined}
 			headerRight={props.trailing}
 			testID={props.testID}
 		>
-			<View class={`flex-1 ${ground()}`}>{content()}</View>
+			<View class={`flex-1 ${ground()}`}>
+				{content()}
+				{/* What scrolls under the bar dissolves into the page instead of being cut at a line. */}
+				<ScrollEdge height={0} fade={12} ground={props.grouped ? "grouped" : "background"} visible={props.scroll !== false} />
+			</View>
 		</NavPage>
 	);
 }

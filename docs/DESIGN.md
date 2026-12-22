@@ -61,13 +61,15 @@ rare one never takes a frequent one's place. Any change to where something lives
   filled tile in an Apple system color (blue, orange, pink, green, indigo, gray, cyan, purple) with a white glyph,
   fixed per category so it can be found by color. These colors identify; they never signal state, and they appear
   nowhere else.
-- Liquid Glass only for what floats over content: the Thread's header buttons (the system's glass bar items), the
-  composer, the approval waiting on you, and the Mac sidebar. `Glass` and `IconButton variant="glass"` draw Apple's
+- Liquid Glass only for what floats over content: the Thread's header buttons (the system's glass bar items) and its
+  title, the composer, the approval waiting on you, and the Mac sidebar. `Glass` and `IconButton variant="glass"` draw Apple's
   Liquid Glass material. Never glass on lists, settings rows or cards in the flow.
 - Surfaces: `background` for the Thread and plain pages, `grouped` behind settings and lists on phones, `card` for the
   cards on it. With a pointer every page is plain, as macOS System Settings is (the grouped ground is `background`
   there): cards take `muted`, with no hairline. On a plain page (the Thread) cards take `muted`. The system header takes
-  the page's ground, never the system's black or white.
+  the page's ground, never the system's black or white: it is opaque on every page but the Thread.
+- Scroll edges: what scrolls under the Thread's header and composer, or a phone page's header, dissolves into the page's ground
+  (`ScrollEdge`), so no control is read through text and nothing is cut at a line.
 - Lists are inset grouped, as in iOS Settings: consecutive `Row`s go in one `Group`, never loose on the page. A
   `Surface` inside a `Group` becomes one more item of its card (no card in a card). Destructive row actions sit apart
   at the trailing edge and confirm with `AlertDialog`.

@@ -3,7 +3,7 @@
 
 import { effect, keymap, Scroll, signal, Text, View } from "nsh";
 import { currentWindow, isAvailable as desktopAvailable, Menu as AppMenu, type MenuItem, Window } from "nsh/desktop";
-import { NavStack } from "nsh/base";
+import { NavPage, NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
 import { appState, currentBotRecord, deviceState, selectBot } from "../agent";
 import { BotCard } from "../components/BotMenu";
@@ -216,7 +216,8 @@ export function DesktopShell() {
 			{/* A mouse's back button goes back a page, as the header's Back does. */}
 			<View class="flex-1" onAuxClick={(e) => e.button === "back" && placeNav.routes().length > 1 && back()}>
 				<NavStack state={placeNav} class="flex-1">
-					{(route) => <PlacePage route={route} />}
+					{/* The iPad's pages draw the header here too: without this the system's own, empty, sits above it. */}
+					{(route) => (desktopAvailable ? <PlacePage route={route} /> : <NavPage headerVisible={false}><View class="flex-1"><PlacePage route={route} /></View></NavPage>)}
 				</NavStack>
 			</View>
 		</View>

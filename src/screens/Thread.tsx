@@ -12,7 +12,7 @@ import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, Us
 import { plainStart } from "../format";
 import { composerSeed, messageStep, openPlace } from "../nav";
 import { say } from "../said";
-import { Arrive, Button, glass, glassFill, Icon, IconButton, liquidGlass, pointer, TickRail, tickRailWidth, toastError } from "../ui";
+import { Arrive, Button, glass, glassFill, Icon, IconButton, liquidGlass, pointer, ScrollEdge, TickRail, tickRailWidth, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
 const COLUMN_WIDTH = 768;
@@ -347,7 +347,9 @@ export function ThreadView(props: { topInset?: number }) {
 			list?.scrollToIndex({ index, viewPosition: 0, viewOffset: -((props.topInset ?? 0) + 8) });
 		});
 	});
-	const bottomInset = () => (pointer ? 12 : Math.max(safeArea().bottom, keyboardFrame().height) + 8);
+	/** The row Jump to Latest adds to the dock: nothing fades behind it. */
+	const jumpRow = () => (!atEnd() && !empty() ? (pointer ? 40 : 52) : 0);
+	const bottomInset = () => (pointer ? 14 : Math.max(safeArea().bottom, keyboardFrame().height + 8));
 	return (
 		<View class="flex-1" onLayout={({ bounds }) => width.set(bounds.size.width)}>
 			<If
@@ -394,6 +396,11 @@ export function ThreadView(props: { topInset?: number }) {
 						</List>
 					)}
 				</Each>
+			</If>
+			{/* What scrolls under the header and the composer dissolves into the page, so neither is read through text. */}
+			<If when={!empty()}>
+				<ScrollEdge height={props.topInset ?? 0} fade={pointer ? 14 : 20} visible />
+				<ScrollEdge edge="bottom" height={Math.max(0, dock() - jumpRow() - 12)} fade={28} visible />
 			</If>
 			<If when={railShown()}>
 				{/* Its height is its own: the dock grows in the column, never in the margin, and ticks that moved with it would
