@@ -13,6 +13,7 @@ import { McpEditor } from "../screens/McpServers";
 import { SshEditor } from "../screens/SshHosts";
 import { ModelTierPage } from "../screens/ModelTier";
 import { RoomPage } from "../screens/Room";
+import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
 import { topClearance } from "../components/Page";
 import { Icon, type IconName, IconButton, liquidGlass } from "../ui";
@@ -113,6 +114,8 @@ function page(route: Route) {
 			return <ThreadPage />;
 		case "search":
 			return <SearchPage />;
+		case "message":
+			return <MessagePage citation={route.citation} />;
 		case "board":
 			return <Board />;
 		case "artifact":

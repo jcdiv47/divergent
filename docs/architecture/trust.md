@@ -99,6 +99,10 @@ Web pages, emails, webhook payloads, MCP results from third-party servers, attac
 - Event-origin runs can never reach `admin` tools, so a webhook payload cannot enable or edit a routine, save a Direction, or create a grant, and no tool can add a connector.
 - Artifacts carry taint like tool results, their `ask` actions arrive as `source: artifact` with data fenced, and a `write`-class `tool` action needs your confirmation when it is added ([Artifacts](artifacts.md#trust)).
 
+### Citations
+
+A passage you cite from an earlier answer is the assistant's text, and may repeat what a web page or a file said. It is stored apart from your message and reaches the model in a nonce fence of its own (`<cited id="k3f9…" marker="[^1]" answer="r12">…</cited id="k3f9…">`). It never counts as your own words: not for a Direction, an approval or a `review`. Your message and your comments do. Citing doesn't taint a run, since the answer is already part of the conversation.
+
 ## Secrets
 
 - Each device stores its provider and service credentials in its own Keychain, entered in **Settings → Running and Keys** or brought by a [setup kit](setup-kits.md#keys-in-a-kit), and never readable back. Settings shows only that a key is set. System OpenSSH on the Mac uses the login’s existing SSH configuration, identity files, key agent and known hosts.

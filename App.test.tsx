@@ -892,7 +892,7 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 	// The Mac goes away: the composer is off and says so. (The poll would reconnect; this Mac stays away.)
 	native["Agent.hubConnect"] = () => undefined;
 	reach.value = "unreachable";
-	await app.waitFor("Studio can't be reached", { timeout: 8000 });
+	await app.waitFor("text:/Studio can't be reached/", { timeout: 8000 });
 	// Settings lists the Mac's bots read-only: they are changed on the Mac.
 	await app.press("id:nav-settings");
 	await app.press("Bots");

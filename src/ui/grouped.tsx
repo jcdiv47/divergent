@@ -2,7 +2,7 @@
 // cards are drawn with. Features compose these; they never style controls themselves.
 
 import { type JSX, signal, Text, View } from "nsh";
-import { Button as BaseButton, Checkbox as BaseCheckbox, Collapsible, Input, type MarkdownExtension, TextView } from "nsh/base";
+import { Button as BaseButton, Checkbox as BaseCheckbox, Collapsible, Input, type MarkdownExtension, TextView, type TextViewRef } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
 import { transition } from "./motion";
 import { pointer } from "./size";
@@ -275,9 +275,23 @@ const markdownClasses = {
 };
 
 /** Markdown as the app draws it: answers, notes, routine results. `streaming` draws an open `**` as if closed. */
-export function Markdown(props: { text: string; streaming?: boolean; selectable?: boolean; muted?: boolean; onLink?: (url: string) => void; extensions?: MarkdownExtension[]; testID?: string }) {
+export function Markdown(props: {
+	text: string;
+	streaming?: boolean;
+	selectable?: boolean;
+	muted?: boolean;
+	onLink?: (url: string) => void;
+	extensions?: MarkdownExtension[];
+	/** A range of its plain text to mark, as a found passage. */
+	mark?: { start: number; end: number };
+	ref?: (view: TextViewRef) => void;
+	testID?: string;
+}) {
 	return (
 		<TextView
+			ref={props.ref}
+			searchMatches={props.mark ? [props.mark] : []}
+			currentSearchMatch={props.mark ? 0 : null}
 			markdown={props.text}
 			options={{ streaming: props.streaming }}
 			links={props.onLink ? "report" : "open"}

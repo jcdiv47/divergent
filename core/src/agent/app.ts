@@ -23,6 +23,7 @@ import { codemodeSandbox, sandboxEvent } from "../host/sandboxes.ts";
 import { native } from "../host/native.ts";
 import { decodeRows, encodeParams, openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
+import { citedInput, readCitations } from "./citations.ts";
 import { artifactView, logicContext } from "./artifacts.ts";
 import { applyWrite, datasetIndex, type DatasetWrite, listDatasets, transient } from "./datasets.ts";
 import { answerReview, checkDirections, directionsBody, directionsMoved, lineDiff, withDirection, writeDirections } from "./directions.ts";
@@ -1207,6 +1208,11 @@ export class App implements AppEnv {
 			case "submit": {
 				const text = String(m.text ?? "").trim();
 				if (!text) throw new Error("Nothing to send");
+				const citations = readCitations(m.citations);
+				for (const c of citations) {
+					const [cited] = (await root.entries({ minEntryId: c.entry as never, maxEntryId: c.entry as never }, 1, undefined, context)).items;
+					if (cited?.kind !== "pi.assistant") throw new Error("A cited answer isn't in this Thread");
+				}
 				if (this.models.resolve(this.prefsCache, "fast") === undefined) throw new Error("Add a model key in Settings → Running and Keys to start.");
 				await this.configureBots();
 				// A run another bot started keeps its own input: yours queues and starts its own turn, so private input
@@ -1216,11 +1222,11 @@ export class App implements AppEnv {
 				await root.submit(
 					{
 						type: "input",
-						content: text,
+						content: citedInput(text, citations),
 						requestId: m.requestId,
 						whenBusy: fromBot ? "followUp" : "steer",
 						// Input from a paired device is yours, marked with the device it came from (trust.md "Run origin").
-						entry: { kind: "app.input", data: { origin: "user", source: String(m.source ?? "typed"), text, ...(typeof m.pairedDevice === "string" ? { pairedDevice: m.pairedDevice } : {}) } },
+						entry: { kind: "app.input", data: { origin: "user", source: String(m.source ?? "typed"), text, ...(citations.length ? { citations } : {}), ...(typeof m.pairedDevice === "string" ? { pairedDevice: m.pairedDevice } : {}) } },
 					},
 					context,
 				);
@@ -1501,6 +1507,16 @@ export class App implements AppEnv {
 				}, context);
 				await this.materialize();
 				return;
+			}
+			case "thread-history": {
+				// A message with its neighbors, for a citation whose answer the live list no longer holds. Only messages:
+				// a card read here never triggers anything.
+				const around = Number(m.around);
+				if (!Number.isInteger(around) || around < 0) throw new Error("Which message?");
+				const before = await root.entries({ order: "descending", maxEntryId: around as never }, 60, undefined, context);
+				const after = await root.entries({ order: "ascending", minEntryId: (around + 1) as never }, 60, undefined, context);
+				const items = buildThread([...before.items].reverse().concat(after.items) as never, undefined, false, undefined, (id) => this.bot(id)?.name ?? "another bot").items;
+				return items.filter((i) => i.kind === "user" || i.kind === "answer");
 			}
 			case "search": {
 				const query = String(m.query ?? "").toLowerCase().trim();

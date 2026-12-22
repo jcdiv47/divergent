@@ -1,0 +1,133 @@
+// The composer's text: plain words with citations sitting among them as chips. It is a rich editor with no formatting,
+// since a text input can't hold a chip: each citation is one character the caret steps over and Backspace deletes.
+
+import { effect, signal, untracked } from "nsh";
+import { createRichEditor, defineExtension, Document, History, Paragraph, richExtension, RichEditor, RichEditorPlugin, type RichNodeJSON, type RichNodeViewProps } from "nsh/base";
+import type { Citation } from "../agent";
+import { CITATION_LIMIT, openCitation } from "../citations";
+import { pointer, toastError } from "../ui";
+import { CitationChip } from "./Citation";
+
+const attrsOf = (attrs: Record<string, any>): Citation => ({ entry: Number(attrs.entry), text: String(attrs.text), ...(attrs.comment ? { comment: String(attrs.comment) } : {}) });
+
+const CitationNode = defineExtension({
+	name: "citation",
+	node: { group: "inline", inline: true, atom: true, selectable: true, attrs: { entry: { default: 0 }, text: { default: "" }, comment: { default: "" } } },
+	addNodeView: () => (props: RichNodeViewProps) => (
+		<CitationChip
+			citation={attrsOf(props.node.attrs)}
+			tone="composer"
+			selected={props.selected}
+			onPress={() =>
+				openCitation.set({
+					citation: attrsOf(props.node.attrs),
+					draft: { setComment: (comment) => props.updateAttributes({ comment }), remove: () => props.deleteNode() },
+				})
+			}
+			testID="composer-citation"
+		/>
+	),
+});
+
+/** What a draft sends: its text with `[^1]` where each citation sits, and the citations in that order. */
+export type Message = { text: string; citations: Citation[] };
+
+export function messageOf(doc: RichNodeJSON): Message {
+	const citations: Citation[] = [];
+	const lines = (doc.content ?? []).map((block) =>
+		(block.content ?? [])
+			.map((node) => {
+				if (node.type !== "citation") return node.text ?? "";
+				citations.push(attrsOf(node.attrs ?? {}));
+				return `[^${citations.length}]`;
+			})
+			.join(""),
+	);
+	return { text: lines.join("\n").trim(), citations };
+}
+
+export type ComposerFieldRef = {
+	focus: () => void;
+	message: () => Message;
+	/** The draft as it is, to put back when sending fails. */
+	take: () => RichNodeJSON;
+	restore: (draft: RichNodeJSON) => void;
+	setText: (text: string) => void;
+	insertCitation: (citation: Citation) => void;
+};
+
+export function ComposerField(props: { ref: (field: ComposerFieldRef) => void; onChange: (hasContent: boolean) => void; onSubmit: () => void; placeholder: string; disabled?: boolean }) {
+	// With a keyboard Return sends and Shift-Return breaks the line; on phones Return breaks it. Above the default
+	// priority (100), so Return is taken before the editor's own keymap splits the paragraph.
+	const sendKeys = defineExtension({
+		name: "sendKeys",
+		priority: 1000,
+		addKeyboardShortcuts: () => ({ "Shift-Enter": { command: "splitBlock" }, "Alt-Enter": { command: "splitBlock" } }),
+		addProseMirrorPlugins: () => {
+			const submit = new RichEditorPlugin("submit").captureKeys(["Enter"], () => props.onSubmit());
+			submit.capturing = true;
+			return [submit];
+		},
+	});
+	const editor = createRichEditor({ extensions: [Document, Paragraph, richExtension("text"), History, CitationNode, ...(pointer ? [sendKeys] : [])] });
+	const empty = signal(true);
+	editor.on("revision", () => {
+		const { text } = messageOf(editor.getJSON());
+		empty.set(text === "");
+		props.onChange(text !== "");
+	});
+	effect(() => {
+		const editable = !props.disabled;
+		untracked(() => editor.setEditable(editable));
+	});
+	/** Replaces the draft, with the caret after its last word. */
+	const replace = (content: string | RichNodeJSON) => {
+		editor.setContent(content);
+		// Positions count a step into and out of each paragraph, a character or a citation as one.
+		const size = (editor.getJSON().content ?? []).reduce((n, block) => n + 2 + (block.content ?? []).reduce((m, node) => m + (node.text?.length ?? 1), 0), 0);
+		editor.run({ command: "setTextSelection", pos: Math.max(1, size - 1) });
+	};
+	props.ref({
+		focus: () => editor.focus(),
+		message: () => messageOf(editor.getJSON()),
+		take: () => {
+			const draft = editor.getJSON();
+			editor.setContent("");
+			return draft;
+		},
+		restore: replace,
+		setText: (text) => {
+			replace(text);
+			editor.focus();
+		},
+		insertCitation: (citation) => {
+			if (messageOf(editor.getJSON()).citations.length >= CITATION_LIMIT) {
+				toastError("That's enough citations", `A message holds up to ${CITATION_LIMIT}.`);
+				return;
+			}
+			const { anchor = 1, head = anchor } = editor.selection;
+			const at = Math.min(anchor, head);
+			const before = at > 1 ? editor.textBetween(at - 1, at) : "";
+			editor.insertContent([
+				...(before && !/\s/.test(before) ? [{ type: "text", text: " " }] : []),
+				{ type: "citation", attrs: { entry: citation.entry, text: citation.text, comment: citation.comment ?? "" } },
+				{ type: "text", text: " " },
+			]);
+			editor.focus();
+		},
+	});
+	return (
+		<RichEditor
+			editor={editor}
+			placeholder={props.placeholder}
+			showOnlyWhenEditable={false}
+			showOnlyCurrent={false}
+			autoCorrect
+			autoCapitalize="sentences"
+			accessibilityLabel="Message"
+			testID="composer-input"
+			class={`max-h-40 flex-1 text-foreground ${pointer ? "min-h-9 text-[14px]" : "min-h-10 text-base"}`}
+			classes={{ content: `px-3 ${pointer ? "py-2" : "py-2.5"}`, nodes: { paragraph: pointer ? "text-[14px] leading-[1.6]" : "text-base leading-[1.55]" } }}
+		/>
+	);
+}

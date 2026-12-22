@@ -3,6 +3,7 @@
 // tool calls fold into the steps; text after the last tool call is the answer. Cards are their own rows.
 
 import type { LiveState } from "@earendil-works/pi-durable";
+import type { Citation } from "./citations.ts";
 import { stepLabel } from "./tools.ts";
 
 type Block = { type: string; text?: string; thinking?: string; id?: string; name?: string; arguments?: Record<string, unknown> };
@@ -11,10 +12,12 @@ type Entry = { id: number; kind: string; data?: unknown; model?: { role: string;
 export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: string; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
 
 export type Item =
-	| { kind: "user"; id: string; text: string; source: string }
+	/** `[^1]` in the text marks where the first of the citations sits. */
+	| { kind: "user"; id: string; text: string; source: string; citations?: Citation[] }
 	/** A request another of the user's bots handed to this one: read-only, collapsed. */
 	| { kind: "handoff"; id: string; from: string; fromName: string; text: string; roomId?: string }
-	| { kind: "answer"; id: string; preamble?: string; steps: Step[]; text: string; failed?: { reason: string; detail?: string } }
+	/** `entry` and `preambleEntry` are the entries that hold its text and its preamble, which a citation names. */
+	| { kind: "answer"; id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number; failed?: { reason: string; detail?: string } }
 	| { kind: "card"; id: string; card: unknown };
 
 export type Live = {
@@ -59,7 +62,7 @@ export function failureText(reason: string): string {
 	return FAILURES[reason] ?? "The run ended without an answer";
 }
 
-type Group = { id: string; preamble?: string; steps: Step[]; text: string; sawTool: boolean; firstEntry: number; hidden: boolean };
+type Group = { id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number; sawTool: boolean; firstEntry: number; hidden: boolean };
 
 /** Merges identical steps in a row that have nothing of their own to say ("Searching notes ×3"). */
 function mergeSteps(steps: Step[]): Step[] {
@@ -90,7 +93,7 @@ export function buildThread(
 			if (text === "NO_REPLY" && !group.preamble) {
 				// A silent reply posts nothing.
 			} else {
-				items.push({ kind: "answer", id: group.id, preamble: group.preamble, steps: mergeSteps(group.steps), text: text === "NO_REPLY" ? "" : text });
+				items.push({ kind: "answer", id: group.id, preamble: group.preamble, preambleEntry: group.preambleEntry, steps: mergeSteps(group.steps), text: text === "NO_REPLY" ? "" : text, entry: group.entry });
 			}
 		}
 		group = undefined;
@@ -103,12 +106,12 @@ export function buildThread(
 	for (const entry of entries) {
 		const message = entry.model?.[0];
 		if (entry.kind === "app.input" || entry.kind === "pi.user") {
-			const data = (entry.data ?? {}) as { origin?: string; source?: string; text?: string; from?: string; roomId?: string; roomName?: string };
+			const data = (entry.data ?? {}) as { origin?: string; source?: string; text?: string; from?: string; roomId?: string; roomName?: string; citations?: Citation[] };
 			const origin = data.origin ?? "user";
 			start(entry);
 			if (origin === "user") {
 				const text = data.text ?? textOf(message?.content);
-				items.push({ kind: "user", id: `u${entry.id}`, text, source: data.source ?? "typed" });
+				items.push({ kind: "user", id: `u${entry.id}`, text, source: data.source ?? "typed", ...(data.citations?.length ? { citations: data.citations } : {}) });
 			} else if (origin === "bot" && data.roomId !== undefined) {
 				items.push({ kind: "handoff", id: `h${entry.id}`, from: "room", fromName: data.roomName ?? "a room", text: data.text ?? "", roomId: data.roomId });
 			} else if (origin === "bot" && data.from !== undefined) {
@@ -130,10 +133,14 @@ export function buildThread(
 					g.steps.push({ id: `${entry.id}:think:${g.steps.length}`, kind: "thinking", label: "Thought process", icon: "sparkles", status: "done", detail: block.thinking!.trim() });
 				} else if (block.type === "text" && (block.text ?? "").trim()) {
 					if (calls.length > 0) {
-						if (!g.sawTool && g.preamble === undefined) g.preamble = block.text!.trim();
+						if (!g.sawTool && g.preamble === undefined) {
+							g.preamble = block.text!.trim();
+							g.preambleEntry = entry.id;
+						}
 						else g.steps.push({ id: `${entry.id}:note:${g.steps.length}`, kind: "note", label: block.text!.trim(), icon: "message-square", status: "done" });
 					} else {
 						g.text = block.text!;
+						g.entry = entry.id;
 					}
 				} else if (block.type === "toolCall") {
 					g.sawTool = true;

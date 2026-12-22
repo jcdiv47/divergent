@@ -49,6 +49,12 @@ To keep the assistant up on the Mac, turn on **Keep Running** in **Settings → 
 
 Type a follow-up while the assistant works. **Stop** ends the current run and keeps the draft. **Send** submits the draft. Open an answer’s steps to read them while the next answer grows. Choose **Jump to Latest** (the down arrow above the composer) to resume following the conversation. Every answer has **Read Aloud** and **Copy**.
 
+### Refer back to an answer
+
+Select part of an answer (hold your finger on it, or drag with the mouse and right-click) and choose **Cite**. The passage lands in your message where the caret is; keep typing around it, and cite as many as ten. **Copy** in the same menu copies plain text, and **Copy as Markdown** keeps the formatting and links.
+
+Press a citation to read it in context, add a comment, or remove it from your message. **Go to Message** takes you to the passage in the conversation, also from messages you have already sent.
+
 ### Use a dedicated Mac workspace
 
 Local shell is optional and starts off. It needs a **separate standard macOS account** with no administrator privileges, personal files or personal credentials. Use an account reserved for this purpose. Leave this feature off if you don’t have one.

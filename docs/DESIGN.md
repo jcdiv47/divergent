@@ -33,9 +33,9 @@ routines. A phone or tablet paired to a Mac also opens the Mac's bots, and an An
 How deep an action sits follows how often it is done. From the Thread:
 
 - **One tap** (one click or one key on the Mac): send, stop, dictate, Talk, attach, Allow or Deny the approval in this
-  Thread, answer a decision, Copy or Read Aloud an answer, Try Again, Jump to Latest, Search. On the Mac and a wide
-  iPad, every place in the sidebar too, and on the Mac a shortcut for each place (⌘1–⌘5, ⌘F, ⌘,) and each bot (⌃1–⌃9), and any
-  of your loaded messages through the [message rail](#message-rail) or ⌥⌘↑ and ⌥⌘↓.
+  Thread, answer a decision, Copy or Read Aloud an answer, open a citation, Try Again, Jump to Latest, Search. On the Mac
+  and a wide iPad, every place in the sidebar too, and on the Mac a shortcut for each place (⌘1–⌘5, ⌘F, ⌘,) and each bot
+  (⌃1–⌃9), and any of your loaded messages through the [message rail](#message-rail) or ⌥⌘↑ and ⌥⌘↓.
 - **Two taps**: every place (Board, Tasks, Routines, Notes) and Settings through Places; a control on a pinned page
   (check an item, log a reading) in its live card in Places; switching bots or opening a room from the bot menu; the
   approval another bot waits on (**Review** above the composer, then Allow or Deny); a photo or a document from the
@@ -222,9 +222,10 @@ in the Thread, in order and evenly spaced: a way back to something you asked wit
 - **The tick of the message you are reading** is in the foreground color, the others `faint`: the last one at the end
   of the Thread, otherwise the message whose answer is at the top of the view. The rail rests at half strength and
   comes to full while the Thread scrolls or the pointer is on it.
-- **Under the pointer** the nearest ticks lengthen, and one card beside them shows the message on one line and the
-  start of its answer on up to three (for the message being answered, what is written so far). The card is on
-  `popover`, takes no pointer, and stays while the pointer moves along the ticks, changing in place.
+- **Under the pointer** the nearest ticks lengthen, and one card beside them shows the message on one line, a
+  [citation](#citing-an-answer) in it as its passage in quotes, and the start of its answer on up to three (for the
+  message being answered, what is written so far). The card is on `popover`, takes no pointer, and stays while the
+  pointer moves along the ticks, changing in place.
 - **A click** scrolls the message to the top of the view, its answer under it. **A drag** along the rail goes to each
   message as the pointer passes it, and follows the pointer off the rail too. The wheel over the rail scrolls the Thread.
 - **When it shows**: from three messages, and only where the margin has room for it; a narrow window has none. Its
@@ -266,6 +267,9 @@ Easing: ease-out entering, ease-in leaving, ease-in-out between places. Reduced 
 | Live progress (a run is going) | a breathing dot leads what it is doing and the elapsed seconds, which tick in place; the running step's icon is a turning spinner and its own seconds tick beside its label; a new step rises 4pt and fades in, `slow` (rows there when the trace opened just show; a row the run drops and brings back, as after the agent restarts, is new again, with a new clock); older ones fold into "N more steps"; the header opens and closes the rest, reflowing at once | dot rests; static spinner icon; steps appear |
 | The model's thinking streams | a short card keeps its newest words bottom-aligned; once it overflows, its older lines fade out at the top (a mask), so it reads what it is thinking now | same |
 | The answer starts streaming | the trace folds to its "N steps" header above the text, at once | same |
+| Passage cited | the selection clears; the chip appears at the caret with a selection haptic on phones, and the composer grows as with any text | same |
+| Citation chip pressed | wash + scale 0.97, `fast`; its sheet comes up (a dialog with a pointer) | wash only; the system's |
+| Go to Message | the sheet closes, the Thread goes to the passage at once and marks it for 3 s | same |
 | Copy answer, Copy table, Copy code pressed | the glyph becomes a check for 1.5 s (code blocks use the text view's own copy control). Tables copy as tab-separated rows and scroll sideways when wider than the column | same |
 | A run fails | the explanation and Try Again replace the trace; Try Again shows a spinner until the run starts | static spinner icon |
 | Card arrives (any [card type](architecture/app.md#cards)) | rises 8pt and fades, `slow` | appears |
@@ -285,6 +289,14 @@ Easing: ease-out entering, ease-in leaving, ease-in-out between places. Reduced 
 | The rail wakes (scrolling, pointer on it) / rests a second after | opacity between half and full, `base` | instant |
 | A tick clicked, ⌥⌘↑ or ⌥⌘↓ | the Thread scrolls to the message (animated); while dragging along the rail it jumps, following the pointer | jumps |
 | Jump to Latest pressed | press scale 0.95, `fast`; the list scrolls to the end (animated) | no scale; jumps |
+
+#### Citing an answer
+
+A citation is a chip among the words of a message: a quote icon and the passage on one line, cut short at 220pt. In the
+composer it is the accent on `primary-wash`; in your sent message it is `bubble-foreground` on a translucent wash of
+itself. An icon of a message with text says it has a comment. The chip's sheet shows the passage in `foreground` among
+the words around it in `muted-foreground`, behind an accent bar. Selecting text never shows buttons of the app's own:
+**Cite** and **Copy as Markdown** are items of the system's selection menu, after the system's.
 
 ### Places, sidebar and Settings
 
