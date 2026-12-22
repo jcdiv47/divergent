@@ -343,7 +343,7 @@ Easing: ease-out entering, ease-in leaving, ease-in-out between places. Reduced 
 | Suggested direction answered | Add / Dismiss give way to "Answered" | same |
 | Keyboard opens | the composer follows the keyboard (system) | same |
 | Search query changes | Replace results after a brief pause in typing. Highlight the matching phrase in bold blue. | Same |
-| Open a search result | Use page navigation and center the matching passage immediately. Keep a border and a Match label on it. | No animated scrolling |
+| Open a search result, one of yours or an answer | Use page navigation and center the matching passage immediately. Keep a border and a Match label on it. | No animated scrolling |
 | List grows at the end | the list stays at the end while you are there; the Thread also returns it to the end after any change while you read there (an approval card leaving as rows arrive) | same |
 | You send a message | the list scrolls to it (animated), then follows the answer | jumps |
 | Jump to Latest appears (scrolled more than 80pt from the end) / leaves | a down-arrow icon button, named Jump to Latest (Follow Reply while reviewing a live answer) for screen readers, in a separate row of the dock above the composer keeps messages unobscured. While reviewing a live answer, reserve this row with Follow Reply before the end scrolls away. The button rises 4pt and fades in, `slow`, ease-out; leaves at once as you reach the end | appears / disappears |

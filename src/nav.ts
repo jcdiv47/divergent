@@ -31,7 +31,7 @@ export type SettingsPage =
 export type Route =
 	| { name: "thread" }
 	| { name: "search" }
-	| { name: "message"; citation: Citation }
+	| { name: "message"; citation: Citation; /** Found by a search: it keeps a border and a Match label. */ match?: boolean }
 	| { name: "board" }
 	| { name: "artifact"; id: string }
 	| { name: "tasks" }

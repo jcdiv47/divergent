@@ -56,7 +56,9 @@ export function showPassage(citation: Citation) {
 	timer = setTimeout(() => spotlight.set(null), 3000);
 }
 
-export const holdsEntry = (item: { kind: string; entry?: number; preambleEntry?: number }, entry: number) => item.kind === "answer" && (item.entry === entry || item.preambleEntry === entry);
+/** Whether an item is the message at `entry`: one of an answer's, or one of yours, whose id carries it. */
+export const holdsEntry = (item: { kind: string; id?: string; entry?: number; preambleEntry?: number }, entry: number) =>
+	item.kind === "answer" ? item.entry === entry || item.preambleEntry === entry : item.kind === "user" && item.id === `u${entry}`;
 
 /** Goes to the cited passage: in the Thread while it holds the answer, else on a page of its own. */
 export function goToCitation(citation: Citation) {

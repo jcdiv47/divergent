@@ -1621,6 +1621,22 @@ test("Load Earlier puts the messages before the live window above it, once each,
 	a.close();
 });
 
+test("a search result opens its message on a page of its own, marked", async () => {
+	const history = [{ kind: "user", id: "u7", text: "When is Lisbon warm?", source: "typed" }, { kind: "answer", id: "a7", steps: [], text: "Lisbon is warm in March.", entry: 8 }];
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "search" ? [{ entryId: 8, text: "Lisbon is warm in March.", role: "assistant" }, { entryId: 7, text: "When is Lisbon warm?", role: "user" }] : m.type === "thread-history" ? history : undefined), "mac");
+	const app = await open("./App.tsx", { platform: "macos", width: 1180, height: 800, modules: a.modules });
+	await app.press("id:nav-search");
+	await app.type("label:Search this Thread", "lisbon");
+	for (const [entry, words] of [[8, "Lisbon is warm in March."], [7, "When is Lisbon warm?"]] as const) {
+		await app.press(`id:result-${entry}`);
+		await app.waitFor("id:search-match >> text:Match");
+		expect(app.count(`id:search-match >> ${words}`)).toBe(1);
+		await app.press("Back");
+		await app.waitFor("id:result-8");
+	}
+	a.close();
+});
+
 test("an artifact's screen controls work in any language: a search narrows as you type, a title sorts, a step ticks", async () => {
 	const page = { Stack: [
 		{ Search: { name: "q", placeholder: "查找" } },

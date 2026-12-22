@@ -113,7 +113,7 @@ function PlacePage(props: { route: Route }) {
 		case "search":
 			return <SearchPage />;
 		case "message":
-			return <MessagePage citation={r.citation} />;
+			return <MessagePage citation={r.citation} match={r.match} />;
 		case "board":
 			return <Board />;
 		case "artifact":

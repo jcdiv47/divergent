@@ -1156,7 +1156,9 @@
     "thread": "搜索此对话",
     "empty": "没有匹配结果",
     "emptyDetail": "搜索范围为此对话中的消息和回答。",
-    "you": "你"
+    "you": "你",
+    "match": "匹配",
+    "start": "查找聊过的内容"
   },
   "interval": {
     "minutes": "%{count} 分钟",

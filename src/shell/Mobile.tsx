@@ -116,7 +116,7 @@ function page(route: Route) {
 		case "search":
 			return <SearchPage />;
 		case "message":
-			return <MessagePage citation={route.citation} />;
+			return <MessagePage citation={route.citation} match={route.match} />;
 		case "board":
 			return <Board />;
 		case "artifact":

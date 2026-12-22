@@ -1156,7 +1156,9 @@
     "thread": "Search this Thread",
     "empty": "No matches",
     "emptyDetail": "Search looks at messages and answers in this Thread.",
-    "you": "You"
+    "you": "You",
+    "match": "Match",
+    "start": "Find something you talked about"
   },
   "interval": {
     "minutes": "%{count}m",

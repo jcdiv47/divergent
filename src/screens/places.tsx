@@ -485,13 +485,19 @@ export function NoteEditor(props: { id?: string }) {
 
 // ---- Search ---------------------------------------------------------------
 
+/** The words of `text` a query matched, in the case they were written in. */
+function foundIn(text: string, query: string): string {
+	const at = text.toLowerCase().indexOf(query.trim().toLowerCase());
+	return at < 0 ? query.trim() : text.slice(at, at + query.trim().length);
+}
+
 export function SearchPage() {
 	const query = signal("");
 	const debounced = signal("");
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const results = resource(debounced, (q) => (q.trim() ? request<{ entryId: number; text: string; role: string }[]>("search", { query: q }) : Promise.resolve([])));
 	return (
-		<Page title={t("place.search")} testID="search">
+		<Page title={t("place.search")} grouped testID="search">
 			<SearchField
 				value={query()}
 				onChange={(v) => {
@@ -504,13 +510,26 @@ export function SearchPage() {
 				size="lg"
 				autoFocus
 			/>
-			<If when={debounced().trim()}>
-				<If when={results()} else={<Spinner size={16} />}>
+			<If when={debounced().trim()} else={<Empty icon="search" title={t("search.start")} description={t("search.emptyDetail")} />}>
+				<If when={results()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
 					{(list) => (
 						<If when={list().length > 0} else={<Empty icon="search" title={t("search.empty")} description={t("search.emptyDetail")} />}>
 							<Group>
 								<Each of={list()} key={(r) => String(r.entryId)}>
-									{(r, i) => <Row first={i() === 0} title={r().text} detail={r().role === "user" ? t("search.you") : (currentBotRecord()?.name ?? "Jarvis")} icon={r().role === "user" ? "user-round" : "sparkles"} />}
+									{(r, i) => (
+										<Row
+											first={i() === 0}
+											title={r().text}
+											titleLines={3}
+											highlight={debounced()}
+											detail={r().role === "user" ? t("search.you") : (currentBotRecord()?.name ?? "Jarvis")}
+											icon={r().role === "user" ? "user-round" : "sparkles"}
+											iconTone={r().role === "user" ? "muted" : "primary"}
+											chevron
+											onPress={() => push({ name: "message", citation: { entry: r().entryId, text: foundIn(r().text, debounced()) }, match: true })}
+											testID={`result-${r().entryId}`}
+										/>
+									)}
 								</Each>
 							</Group>
 						</If>
