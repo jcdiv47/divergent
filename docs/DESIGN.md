@@ -23,6 +23,7 @@ routines. A phone or tablet paired to a Mac also opens the Mac's bots, and an An
   sidebar (the traffic lights at its top) holds the assistant, the places (Thread, Search, Board, Tasks, Routines, Notes),
   pinned pages and Settings, and the stack shows beside it. The Thread reads in a centred column of at most 768pt.
   The menu bar has Settings… (⌘,), a Go menu (⌘1–⌘5, ⌘F) and a Bot menu (each bot by its place in the list, ⌃1–⌃9).
+  Menu items that open a place or a window carry its SF Symbol. A mouse's back button leaves a page, as Back does.
   Keep the current Thread selection local to each window.
   Settings is its own window (⌘, or the sidebar's Settings), floating over the main one, never a place in its stack.
 - Web and TUI: not targets.

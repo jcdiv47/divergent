@@ -433,6 +433,22 @@ test("switching bots clears the draft; the Vault and a conflict offer Show in Fi
 	a.close();
 });
 
+test("a mouse's back button leaves a page on the Mac, as Back does", async () => {
+	const a = agent({ deepseek: true }, [
+		{ type: "ready" },
+		{ ...state, tasks: [{ id: "t1", botId: "jarvis", role: "researcher", tier: "fast", title: "Find ferries", brief: "Look up the ferries", status: "done", reports: [], createdAt: 1, updatedAt: 2 }] },
+		{ type: "thread", items: [], hasEarlier: false },
+	], (m) => (m.type === "task-transcript" ? [] : undefined));
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-tasks");
+	await app.press("Find ferries");
+	await app.waitFor("id:task-detail");
+	await app.press("id:task-detail", { button: "back" });
+	await app.waitFor("id:task-detail", { state: "gone" });
+	await app.waitFor("id:tasks");
+	a.close();
+});
+
 const twoBots = {
 	...state,
 	bots: [

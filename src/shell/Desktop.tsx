@@ -1,13 +1,13 @@
 // The Mac (and wide iPad) workspace: a glass sidebar with the assistant, the places and the pinned pages, the Thread in
 // a centred column beside it, and Settings in a window of its own (docs/DESIGN.md "Targets").
 
-import { effect, keymap, Scroll, signal, Text, untracked, View } from "nsh";
-import { currentWindow, isAvailable as desktopAvailable, Menu as AppMenu, Window } from "nsh/desktop";
+import { effect, keymap, Scroll, signal, Text, View } from "nsh";
+import { currentWindow, isAvailable as desktopAvailable, Menu as AppMenu, type MenuItem, Window } from "nsh/desktop";
 import { NavStack } from "nsh/base";
 import { appState, currentBotRecord, deviceState, selectBot } from "../agent";
 import { BotCard } from "../components/BotMenu";
 import { PageHeader } from "../components/Page";
-import { openPlace, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage } from "../nav";
+import { back, openPlace, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage } from "../nav";
 import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
 import { categories, deviceName, IdentityCard, SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor, mcpEditing } from "../screens/McpServers";
@@ -17,13 +17,14 @@ import { RoomPage } from "../screens/Room";
 import { ThreadView } from "../screens/Thread";
 import { Icon, type IconName, IconTile, pointer, SearchField } from "../ui";
 
-const PLACES: { place: Place; label: string; icon: IconName; key?: string }[] = [
-	{ place: "thread", label: "Thread", icon: "message-circle", key: "mod+1" },
-	{ place: "search", label: "Search", icon: "search", key: "mod+f" },
-	{ place: "board", label: "Board", icon: "layout-grid", key: "mod+2" },
-	{ place: "tasks", label: "Tasks", icon: "send", key: "mod+3" },
-	{ place: "routines", label: "Routines", icon: "alarm-clock", key: "mod+4" },
-	{ place: "notes", label: "Notes", icon: "notebook", key: "mod+5" },
+/** `symbol`: its SF Symbol in the Go menu. */
+const PLACES: { place: Place; label: string; icon: IconName; symbol: string; key?: string }[] = [
+	{ place: "thread", label: "Thread", icon: "message-circle", symbol: "bubble.left", key: "mod+1" },
+	{ place: "search", label: "Search", icon: "search", symbol: "magnifyingglass", key: "mod+f" },
+	{ place: "board", label: "Board", icon: "layout-grid", symbol: "square.grid.2x2", key: "mod+2" },
+	{ place: "tasks", label: "Tasks", icon: "send", symbol: "paperplane", key: "mod+3" },
+	{ place: "routines", label: "Routines", icon: "alarm-clock", symbol: "alarm", key: "mod+4" },
+	{ place: "notes", label: "Notes", icon: "notebook", symbol: "note.text", key: "mod+5" },
 ];
 
 function SidebarRow(props: { label: string; icon: IconName; selected: boolean; detail?: string; onPress: () => void; testID?: string }) {
@@ -59,7 +60,7 @@ export function openSettings(page: SettingsPage = "running") {
 		defaultPosition: "center",
 		restoreBounds: true,
 		titleBar: { style: "hidden", height: 52, controlsOffset: { x: 20, y: 19 } },
-	} as never);
+	});
 }
 
 function Sidebar() {
@@ -148,7 +149,7 @@ function ThreadPane() {
 	);
 }
 
-const menuKey = signal("");
+let menuKey = "";
 
 function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: string; name: string }[]) {
 	if (!desktopAvailable) return;
@@ -158,7 +159,7 @@ function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: s
 			submenu: [
 				{ role: "about" },
 				{ type: "separator" },
-				{ label: "Settings…", shortcut: "mod+,", onSelect: () => openSettings() },
+				{ label: "Settings…", symbol: "gearshape", shortcut: "mod+,", onSelect: () => openSettings() },
 				{ type: "separator" },
 				{ role: "hide" },
 				{ role: "hideOthers" },
@@ -170,21 +171,19 @@ function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: s
 		{ label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
 		{
 			label: "Go",
-			submenu: [
-				...PLACES.map((p) => ({ label: p.label, shortcut: p.key, onSelect: () => openPlace(p.place) })),
-			],
+			submenu: PLACES.map((p) => ({ label: p.label, symbol: p.symbol, shortcut: p.key, onSelect: () => openPlace(p.place) })),
 		},
 		{
 			label: "Bot",
 			submenu: [
 				...bots.slice(0, 9).map((b, i) => ({ label: b.name, shortcut: `ctrl+${i + 1}`, onSelect: () => selectBot(b.id) })),
-				...(rooms.length ? [{ type: "separator" }, ...rooms.map((r) => ({ label: r.name, onSelect: () => openRoom(r.id) }))] : []),
+				...(rooms.length ? [{ type: "separator" } satisfies MenuItem, ...rooms.map((r) => ({ label: r.name, onSelect: () => openRoom(r.id) }))] : []),
 				{ type: "separator" },
 				{ label: "Manage Bots…", onSelect: () => openSettings("bots") },
 			],
 		},
 		{ label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }] },
-	] as never);
+	]);
 }
 
 export function DesktopShell() {
@@ -193,15 +192,16 @@ export function DesktopShell() {
 		const bots = (deviceState()?.bots ?? [{ id: "jarvis", name: "Jarvis" }]).map((b) => ({ id: b.id, name: b.name }));
 		const rooms = (deviceState()?.rooms ?? []).map((r) => ({ id: r.id, name: r.name }));
 		const key = JSON.stringify([bots, rooms]);
-		if (key === untracked(menuKey)) return;
-		menuKey.set(key);
+		if (key === menuKey) return;
+		menuKey = key;
 		setApplicationMenu(bots, rooms);
 	});
 	return (
 		<View class="flex-1 flex-row bg-background">
 			<View focusable accessibilityElementsHidden class="absolute top-0 left-0 size-px opacity-0" />
 			<Sidebar />
-			<View class="flex-1">
+			{/* A mouse's back button goes back a page, as the header's Back does. */}
+			<View class="flex-1" onAuxClick={(e) => e.button === "back" && placeNav.routes().length > 1 && back()}>
 				<NavStack state={placeNav} class="flex-1">
 					{(route) => <PlacePage route={route} />}
 				</NavStack>

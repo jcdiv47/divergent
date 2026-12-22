@@ -1,9 +1,10 @@
 // The Mac's menu bar item (docs/architecture/app.md "On the Mac"): a sparkle with the number of running tasks beside
 // it; its menu shows the agent's state, running tasks, pending approvals, and opens the places and Settings. Closing
-// the window never quits: the agent keeps working, and the Dock or this menu brings the window back.
+// the window never quits: the agent keeps working, and the Dock or this menu brings the window back. The Dock icon's
+// menu has the same shortcuts.
 
 import { effect } from "nsh";
-import { Application, isAvailable, Tray, Window } from "nsh/desktop";
+import { Application, isAvailable, Menu as AppMenu, type MenuItem, Tray, Window } from "nsh/desktop";
 import sparkles from "../../assets/icons/sparkles.svg";
 import { appState, liveState } from "../agent";
 import { openPlace, type Place } from "../nav";
@@ -29,24 +30,30 @@ export function installMenuBar() {
 		const running = (s?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
 		const approvals = s?.approvals.length ?? 0;
 		const state = !s ? "Starting…" : s.keyed.length === 0 ? "Needs a model key" : liveState().busy ? "Working" : "Running";
+		const waiting: MenuItem | false = approvals > 0 && { label: approvals === 1 ? "1 approval waiting" : `${approvals} approvals waiting`, symbol: "hand.raised", onSelect: () => go("thread") };
+		const quickAsk: MenuItem = { label: "Quick Ask…", symbol: "sparkles", shortcut: shortcutOn() ? QUICK_ASK_SHORTCUT : undefined, onSelect: openQuickAsk };
+		const places: MenuItem[] = [
+			{ label: "Board", symbol: "square.grid.2x2", onSelect: () => go("board") },
+			{ label: "Tasks", symbol: "paperplane", onSelect: () => go("tasks") },
+			{ label: "Routines", symbol: "alarm", onSelect: () => go("routines") },
+		];
+		AppMenu.setDockMenu([waiting, quickAsk, { type: "separator" }, ...places]);
 		Tray.set({
 			icon: sparkles,
 			tooltip: "Divergent",
 			title: running > 0 ? [{ text: String(running) }] : [],
 			menu: [
-				{ label: `Jarvis · ${state}`, enabled: false },
-				{ label: running === 1 ? "1 task running" : `${running} tasks running`, enabled: false },
-				...(approvals > 0 ? [{ label: approvals === 1 ? "1 approval waiting" : `${approvals} approvals waiting`, onSelect: () => go("thread") }] : []),
+				{ label: `Jarvis · ${state}`, disabled: true },
+				{ label: running === 1 ? "1 task running" : `${running} tasks running`, disabled: true },
+				waiting,
 				{ type: "separator" },
-				{ label: "Quick Ask…", shortcut: shortcutOn() ? QUICK_ASK_SHORTCUT : undefined, onSelect: openQuickAsk },
-				{ label: "Open Divergent", onSelect: () => go("thread") },
-				{ label: "Board", onSelect: () => go("board") },
-				{ label: "Tasks", onSelect: () => go("tasks") },
-				{ label: "Routines", onSelect: () => go("routines") },
-				{ label: "Settings…", onSelect: () => openSettings() },
+				quickAsk,
+				{ label: "Open Divergent", symbol: "macwindow", onSelect: () => go("thread") },
+				...places,
+				{ label: "Settings…", symbol: "gearshape", onSelect: () => openSettings() },
 				{ type: "separator" },
 				{ label: "Quit Divergent", onSelect: () => Application.quit() },
-			] as never,
+			],
 		});
 	});
 }

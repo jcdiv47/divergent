@@ -195,7 +195,7 @@ On iPhone and iPad, for the default bot. Widgets are read-only: a tap opens the 
 The Mac app runs its own agent like every device, and adds:
 
 - **A window** with a sidebar (the bot menu on the assistant card, Thread, Search, Board, Tasks, Routines, Notes, up to eight pinned pages, Settings) and a separate Settings window. Approvals there need Touch ID or the account password. Closing the window leaves the app running, so routines and tasks keep working; **Open Divergent** or the Dock brings it back. All windows share one client connection to the agent and one attendance flag, and each keeps its own view state.
-- **The menu bar item**: a sparkle with the number of running tasks beside it. Its menu shows the agent's state, running tasks, pending approvals and today's cost, and opens the Board, Tasks, Routines, Settings and Quick Ask.
+- **The menu bar item**: a sparkle with the number of running tasks beside it. Its menu shows the agent's state, running tasks, pending approvals and today's cost, and opens the Board, Tasks, Routines, Settings and Quick Ask. The Dock icon's menu has Quick Ask, the Board, Tasks and Routines, and any approvals waiting on you.
 - **Quick Ask**: its own window, with the bot selected in the main window and a separate per-bot draft. Its global shortcut, ⌥⌘J, is optional and registers only when you turn it on.
 - **Mac Status and Activity**: a local activity log (status changes and counts only, no message text or error details; it clears when the bot changes), then this Mac's connector permissions: Calendar, Reminders, Full Disk Access, Automation.
 - **Keep Running**, Backups, webhooks, the local shell, stdio MCP servers, SSH, and the Mac services ([Host](host.md#the-mac)).
