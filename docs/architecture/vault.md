@@ -59,8 +59,10 @@ Private (app storage, not in the folder above):
 
 | Device | Location |
 | --- | --- |
-| Mac | A folder you choose during setup, by default `~/Documents/Divergent Vault`. **Show in Finder** opens it. |
+| Mac | A folder you choose during setup, by default `~/Library/Application Support/dev.divergent.app/Divergent Vault`. **Show in Finder** opens it. |
 | iPhone, iPad | The app's Documents folder, visible in the Files app under **On My iPhone** (or iPad) **→ Divergent**. |
+
+The Mac's default is the app's own directory because macOS guards Documents, Desktop and Downloads: a vault there is unreadable until you allow it, on each Mac. A vault in `~/Documents/Divergent Vault` stays in use until you move its folder. Backups go to `~/Divergent Backups` by default, apart from the app's directory, so removing the app with its files leaves them.
 
 Datasets are not in this folder; they live in the app's private storage ([Private datasets](#private-datasets)).
 

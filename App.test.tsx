@@ -1,7 +1,7 @@
 // The app's main flows headless, with the native module replaced by a scripted agent.
 import { expect, open, test } from "nsh/test";
 
-const device = { kind: "phone", platform: "ios", simulator: true, dataDir: "/tmp", vaultDir: "/tmp/vault", defaultVault: "/tmp/vault" };
+const device = { kind: "phone", platform: "ios", simulator: true, dataDir: "/Users/ana/Library/Application Support/dev.divergent.app/tenants/me", vaultDir: "/tmp/vault", defaultVault: "/tmp/vault" };
 
 function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (message: { type: string; [key: string]: unknown }) => unknown, kind = "phone") {
 	const queue: string[] = messages.map((m) => JSON.stringify(m));
@@ -618,6 +618,8 @@ test("Mac webhooks show the signing key once; backups show the recovery code onc
 	await app.press("Backups");
 	await app.press("id:backups-enable");
 	await app.waitFor("ABCD-EFGH-JKMN-PQRS");
+	// By default apart from the vault, which is in the app's own directory.
+	await app.waitUntil(() => app.texts().includes("/Users/ana/Divergent Backups"));
 	await app.press("id:backups-saved");
 	await app.waitFor("ABCD-EFGH-JKMN-PQRS", { state: "gone" });
 	await app.press("id:backups-now");

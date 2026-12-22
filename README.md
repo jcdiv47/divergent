@@ -81,7 +81,7 @@ Back keeps unfinished edits in memory for this session. If the saved skill chang
 
 ### Your vault
 
-Your directions, facts, notes, skills and the files you attach are plain files in a folder on this device, the **vault**. On the Mac you choose the folder during setup (by default **Documents → Divergent Vault**); **Settings → Vault → Show in Finder** opens it. On iPhone and iPad it is in the Files app under **On My iPhone → Divergent** (**On My iPad** on iPad). Each bot has its own folder; `data/` holds tables the bots share.
+Your directions, facts, notes, skills and the files you attach are plain files in a folder on this device, the **vault**. On the Mac you choose the folder during setup (by default **Divergent Vault** in Divergent's own folder, in your Library); **Settings → Vault → Show in Finder** opens it. Tools that uninstall an app with its files delete that folder too. On iPhone and iPad it is in the Files app under **On My iPhone → Divergent** (**On My iPad** on iPad). Each bot has its own folder; `data/` holds tables the bots share.
 
 Open and edit the files in any app. Divergent notices and uses your changes to notes, facts and skills. A change to **Directions.md** made outside Divergent is not used until you review it: the bot keeps your previous directions and shows the difference in the Thread. Choose **Accept** and authenticate, or **Keep Current**. Keep passwords and keys out of the vault: a file that contains one is withheld from the assistant until you remove it.
 

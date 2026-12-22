@@ -13,8 +13,11 @@ type Status = { enabled: boolean; folder: string | null; lastAt: number | null; 
 
 export function BackupsPage() {
 	const status = signal<Status>({ enabled: false, folder: null, lastAt: null, lastFile: null, lastError: null, running: false, restoreStaged: false });
-	/** Beside the vault folder by default: `…/Divergent Backups` next to `…/Divergent Vault`. */
-	const beside = () => `${(currentDevice()?.vaultDir ?? "").replace(/\/[^/]*$/, "")}/Divergent Backups`;
+	/** In the home folder by default: apart from the vault it copies, and where macOS asks nothing. */
+	const usual = () => {
+		const home = /^\/Users\/[^/]+/.exec(currentDevice()?.dataDir ?? "")?.[0];
+		return home ? `${home}/Divergent Backups` : "";
+	};
 	const folder = signal("");
 	const busy = signal(false);
 	const error = signal<string | null>(null);
@@ -23,7 +26,7 @@ export function BackupsPage() {
 	const refresh = () =>
 		void backups.status().then((s) => {
 			status.set(s);
-			if (!folder()) folder.set(s.folder ?? beside());
+			if (!folder()) folder.set(s.folder ?? usual());
 		});
 	refresh();
 	const enable = async () => {
@@ -83,7 +86,7 @@ export function BackupsPage() {
 				else={
 					<Group title="Nightly Backups" note="The Mac backs up your vault, datasets and conversation history once a night after 3 AM, encrypted. Keys and tokens stay in the Keychain and are never in a backup. It keeps 7 daily and 4 weekly backups.">
 						<View class={`gap-3 ${pad}`}>
-							<Field label="Folder" value={folder()} onChange={(v) => { folder.set(v); error.set(null); }} placeholder="/Users/you/Documents/Divergent Backups" autoCapitalize="none" error={error()} testID="backups-folder" />
+							<Field label="Folder" value={folder()} onChange={(v) => { folder.set(v); error.set(null); }} placeholder="/Users/you/Divergent Backups" autoCapitalize="none" error={error()} testID="backups-folder" />
 							<Button label="Turn On Backups" variant="primary" size="sm" loading={busy()} onPress={() => void enable()} class="self-start" testID="backups-enable" />
 						</View>
 					</Group>

@@ -172,7 +172,7 @@ Each device keeps its own [vault](vault.md), next to the runtime store but outsi
 
 | Device | Location | Coordination |
 | --- | --- | --- |
-| Mac | A folder you choose during setup, by default `~/Documents/Divergent Vault`; **Move Vault…** moves it with its index. The Mac warns when the folder is in iCloud Drive or another synced folder. | File coordination and file presenters for edits made through other apps, plus a file-system event stream for changes made by any process |
+| Mac | A folder you choose during setup, by default `Divergent Vault` in the app's data directory ([Vault](vault.md#where-the-vault-lives)); **Move Vault…** moves it with its index. The Mac warns when the folder is in iCloud Drive or another synced folder. | File coordination and file presenters for edits made through other apps, plus a file-system event stream for changes made by any process |
 | iPhone, iPad | The app's Documents folder, shown in the Files app under **On My iPhone** (or iPad) **→ Divergent**, and kept out of iCloud Drive | File coordination and file presenters, so edits made in the Files app and other apps are seen |
 | Android (**Later**) | The app's files directory, exposed through a documents provider | — |
 

@@ -204,7 +204,7 @@ the `page` view when there is one, else the card.
   Divergent**, the app's own keystrokes (⌘1–⌘5, ⌘F, ⌃1–⌃9, ⌘,) for reference.
 - **The welcome screen (every device)**: before the device has a model key, the Thread shows **Set Up Jarvis**: the
   mark, one line saying it runs on this device, the model provider (OpenAI, OpenRouter or DeepSeek, in a
-  segmented control), the key field, where the key stays, on the Mac the vault folder (**Documents → Divergent Vault**
+  segmented control), the key field, where the key stays, on the Mac the vault folder (by default Divergent's own,
   with Choose…, [Vault](architecture/vault.md#where-the-vault-lives)), then **Start Jarvis** (primary) and **Open
   Settings** (ghost). Below them, two plain links: **Use a Setup Link** (scan or paste, then the kit's preview,
   [Setup kits](architecture/setup-kits.md#applying-a-kit)) and **Connect to a Mac** (scan the hub's pairing code,

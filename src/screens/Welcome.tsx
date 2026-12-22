@@ -40,6 +40,7 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 	};
 	const vaultLabel = () => {
 		const path = device()?.vaultDir ?? "";
+		if (path.includes("/Library/Application Support/")) return "In Divergent's own folder. Settings → Vault shows it in the Finder.";
 		return path.includes("/Documents/") ? `Documents → ${path.split("/Documents/")[1]}` : path;
 	};
 	return (

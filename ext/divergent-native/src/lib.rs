@@ -62,10 +62,18 @@ fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// The default vault folder: Documents → Divergent Vault on the Mac, the
-/// app's Documents folder on iPhone and iPad.
-fn default_vault() -> PathBuf {
-    if cfg!(target_os = "ios") { home().join("Documents") } else { home().join("Documents").join("Divergent Vault") }
+/// The default vault folder: `Divergent Vault` in the app's own directory on the Mac, which macOS lets the app read
+/// without asking; the app's Documents folder on iPhone and iPad.
+fn default_vault(data_dir: &std::path::Path) -> PathBuf {
+    if cfg!(target_os = "ios") { home().join("Documents") } else { mac_vault(data_dir, &home()) }
+}
+
+/// A vault still in Documents, the default of earlier versions, stays the vault until its folder is moved: the app
+/// never starts on an empty one while the user's files are there.
+fn mac_vault(data_dir: &std::path::Path, home: &std::path::Path) -> PathBuf {
+    let own = data_dir.join("Divergent Vault");
+    let earlier = home.join("Documents").join("Divergent Vault");
+    if earlier.is_dir() && !own.exists() { earlier } else { own }
 }
 
 /// Saves a provider or service key, typed into the secure key field, to this device's Keychain. The key goes
@@ -216,11 +224,10 @@ impl Agent {
             .or(restored_vault)
             .or(saved_vault)
             .or_else(|| {
-                // Development runs whose host can't be granted Documents access (an unattended Mac) point the vault
-                // elsewhere; packaged builds always use the folder the user chose.
+                // Development runs can point the vault elsewhere; packaged builds always use the user's.
                 if cfg!(debug_assertions) { std::env::var_os("DIVERGENT_DEV_VAULT").map(PathBuf::from) } else { None }
             })
-            .unwrap_or_else(default_vault);
+            .unwrap_or_else(|| default_vault(&data_dir));
         let platform = if cfg!(target_os = "ios") { "ios" } else { "macos" };
         let kind = options.get("kind").and_then(|v| v.as_str()).unwrap_or(if cfg!(target_os = "ios") { "phone" } else { "mac" });
         let device = serde_json::json!({
@@ -230,7 +237,7 @@ impl Agent {
             "dataDir": tenant.display().to_string(),
             "vaultDir": vault_dir.display().to_string(),
             "datasetsDir": datasets_dir.display().to_string(),
-            "defaultVault": default_vault().display().to_string(),
+            "defaultVault": default_vault(&data_dir).display().to_string(),
         });
         let tenant_dir = tenant.clone();
         let config = host::HostConfig {
@@ -886,7 +893,23 @@ impl Agent {
 
 #[cfg(test)]
 mod tests {
-    use super::in_vault;
+    use super::{in_vault, mac_vault};
+
+    #[test]
+    fn a_vault_in_documents_stays_until_its_folder_moves() {
+        let dir = std::env::temp_dir().join(format!("divergent-vault-{}", std::process::id()));
+        let (data, home) = (dir.join("data"), dir.join("home"));
+        std::fs::create_dir_all(&data).unwrap();
+        let (own, earlier) = (data.join("Divergent Vault"), home.join("Documents/Divergent Vault"));
+        assert_eq!(mac_vault(&data, &home), own);
+        std::fs::create_dir_all(&earlier).unwrap();
+        assert_eq!(mac_vault(&data, &home), earlier);
+        std::fs::rename(&earlier, &own).unwrap();
+        assert_eq!(mac_vault(&data, &home), own);
+        std::fs::create_dir_all(&earlier).unwrap();
+        assert_eq!(mac_vault(&data, &home), own);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn finder_shows_only_what_is_in_the_vault() {
