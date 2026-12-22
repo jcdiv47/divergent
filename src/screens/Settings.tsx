@@ -3,7 +3,7 @@
 
 import { AlertDialog } from "nsh/base";
 import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, untracked, View } from "nsh";
-import { Application } from "nsh/desktop";
+import { Application, openPath } from "nsh/desktop";
 import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmedFor, currentBot, currentBotRecord, currentDevice, currentHub, currentHubReach, DEFAULT_BOT, deviceState, hubState, keyState, refreshKeys, removeKey, requestFor, selectBot } from "../agent";
 import { botActivity } from "../components/BotMenu";
 
@@ -775,10 +775,11 @@ type Dataset = { name: string; title: string; rows: number; bytes: number; table
 
 function Vault() {
 	const info = resource(() => request<{ location: string; datasets: string; datasetList?: Dataset[]; files: number; bytes: number }>("vault"));
+	const show = () => void openPath(currentDevice()!.vaultDir).catch((e) => toastError("Couldn't open the vault folder", e instanceof Error ? e.message : String(e)));
 	return (
 		<>
 			<Group title="Location" note="Your directions, facts, notes and skills are plain files here. Edit them in any app; Divergent notices. Each device has its own vault and never syncs it.">
-				<Row first title={currentDevice()?.kind === "mac" ? "Vault folder" : "Files → On My iPhone → Divergent"} detail={info()?.location ?? "…"} icon="folder" />
+				<Row first title={currentDevice()?.kind === "mac" ? "Vault folder" : "Files → On My iPhone → Divergent"} detail={info()?.location ?? "…"} icon="folder" action={currentDevice()?.kind === "mac" ? <Button label="Show in Finder" size="sm" onPress={show} testID="vault-show" /> : undefined} />
 				<Row title="Size" value={info() ? `${info()!.files} files · ${bytes(info()!.bytes)}` : "…"} icon="hard-drive" />
 			</Group>
 			<Group

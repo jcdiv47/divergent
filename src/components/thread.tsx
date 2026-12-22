@@ -2,7 +2,8 @@
 // answer per run with its folded steps, the cards, and the live progress of a run that is going.
 
 import { Clipboard, createMotion, effect, cleanup, type JSX, signal, Text, View } from "nsh";
-import { appState, type Approval, type Card, confirmed, confirmedFor, currentBot, currentHub, deviceState, type Item, type Live, request, type Step, type Task } from "../agent";
+import { isAvailable as desktopAvailable, revealPath } from "nsh/desktop";
+import { appState, type Approval, type Card, confirmed, confirmedFor, currentBot, currentDevice, currentHub, deviceState, type Item, type Live, request, type Step, type Task } from "../agent";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { openArtifact, push } from "../nav";
 import { Badge, Button, Disclosure, Icon, type IconName, IconButton, Markdown, pointer, Spinner, toast, toastError } from "../ui";
@@ -19,6 +20,11 @@ function Arrive(props: { children: JSX.Element; distance?: number }) {
 
 function iconFor(name: string): IconName {
 	return (name in icons ? name : "wrench") as IconName;
+}
+
+/** Selects a vault file in the Finder; its conflict copy sits beside it. */
+function showInVault(path: string) {
+	void revealPath(`${currentDevice()?.vaultDir}/${path}`).catch((e) => toastError("Couldn't show it in the Finder", e instanceof Error ? e.message : String(e)));
 }
 
 function linkHandler(url: string) {
@@ -541,6 +547,10 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }> }) {
 							<CardFrame>
 								<CardHeader icon="triangle-alert" title="A file changed while saving" tone="warning" />
 								<Text class="text-[13px] text-muted-foreground">{`Nothing was overwritten. Compare ${c.path} with ${c.copy} and keep what you want.`}</Text>
+								{/* A paired Mac's files aren't on this device. */}
+								<If when={desktopAvailable && currentHub() === null}>
+									<Button label="Show in Finder" size="sm" onPress={() => showInVault(c.copy)} class="self-start" testID="conflict-reveal" />
+								</If>
 							</CardFrame>
 						);
 					case "kit-applied":

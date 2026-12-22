@@ -414,6 +414,25 @@ test("live progress shows the newest thinking", async () => {
 	expect(box.height > 0 && box.height <= 96).toBe(true);
 });
 
+test("switching bots clears the draft; the Vault and a conflict offer Show in Finder on the Mac", async () => {
+	const a = agent({ deepseek: true }, [
+		{ type: "ready" },
+		twoBots,
+		{ type: "thread", botId: "jarvis", items: [{ kind: "card", id: "c1", card: { type: "vault-conflict", path: "Jarvis/Notes/Trip.md", copy: "Jarvis/Notes/Trip (conflict 2026-12-22).md" } }], hasEarlier: false },
+		{ type: "live", botId: "jarvis", live: null, busy: false, failure: null },
+	], (m) => (m.type === "vault" ? { location: "/tmp/vault", datasets: "/tmp/datasets", files: 3, bytes: 2048 } : undefined), "mac");
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.waitFor("id:conflict-reveal");
+	await app.type("id:composer-input", "For Jarvis only");
+	await app.press("id:bot-card");
+	await app.press("id:bot-homelab");
+	await app.waitFor("For Jarvis only", { state: "gone" });
+	await app.press("id:nav-settings");
+	await app.press("Vault");
+	await app.waitFor("id:vault-show");
+	a.close();
+});
+
 const twoBots = {
 	...state,
 	bots: [
