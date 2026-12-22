@@ -1,0 +1,356 @@
+// Releases the app: the iPhone and iPad app to TestFlight, and the Mac app into /Applications on this Mac.
+//
+//   bun run release               both, from core/
+//   bun run release ios | mac     one of them
+//   bun run release ota           the UI's code alone, to installed apps, without a new app
+//   bun run release --dry-run     says what it would do, and changes nothing
+//
+// The version is nsh.json's. The build number is one more than the highest used by any version: an installed app runs
+// an update only when its build is higher than the app's own, so the number never starts over. release.json, which is
+// committed, records the last release of an app: its version and build, and what its native part was made from.
+//
+// `ota` ships TSX, icons and the theme (docs/architecture/platforms.md "Updates"). It refuses when anything native
+// changed since the last app: the agent core, the Rust module, or what nsh.json says of the installed app. When a new
+// app changes the native part, the module's version goes up, so apps with an older one are never offered code that
+// needs the newer.
+//
+// `mac` and `ota` publish to the GitHub repository nsh.json's `updater` names, signed with the keys in
+// ~/.config/divergent/update-keys (or DIVERGENT_UPDATE_KEYS). A Mac takes a new app only for a higher version.
+//
+// The Mac app isn't on TestFlight, which takes only sandboxed apps: SSH, local MCP programs, the local shell and Keep
+// Running can't work in the sandbox.
+//
+// It needs NSH_APP_STORE_KEY_ID and NSH_APP_STORE_ISSUER_ID, the key in ~/.appstoreconnect/private_keys, an Apple
+// Distribution certificate in the keychain, and the app's record in App Store Connect. A missing App Store provisioning
+// profile is created.
+
+import { createHash, createPrivateKey, sign } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+
+const root = join(import.meta.dir, "../..");
+const out = join(root, ".nsh/out");
+const INSTALLED = "/Applications/Divergent.app";
+const EXECUTABLE = `${INSTALLED}/Contents/MacOS/Divergent`;
+
+const args = process.argv.slice(2);
+const dryRun = args.includes("--dry-run");
+const targets = args.filter((a) => a !== "--dry-run");
+const unknown = targets.find((t) => !["ios", "mac", "ota"].includes(t));
+if (unknown !== undefined) stop(`Unknown target "${unknown}": use ios, mac, ota, or none for both apps.`);
+const ota = targets.includes("ota");
+if (ota && targets.length > 1) stop("Release ota by itself: a new app already has the UI's code.");
+const ios = targets.length === 0 || targets.includes("ios");
+const mac = targets.length === 0 || targets.includes("mac");
+
+const app = JSON.parse(readFileSync(join(root, "nsh.json"), "utf8")) as { id: string; name: string; version: string; updater: { github: string } } & Record<string, unknown>;
+
+function stop(message: string): never {
+	console.error(`release: ${message}`);
+	process.exit(1);
+}
+
+/** Runs a command, showing its output, and stops the release when it fails. */
+function run(command: string[], cwd = root) {
+	console.log(`\n$ ${command.join(" ")}`);
+	const { exitCode } = Bun.spawnSync(command, { cwd, stdin: "ignore", stdout: "inherit", stderr: "inherit" });
+	if (exitCode !== 0) stop(`${command[0]} failed (exit ${exitCode}).`);
+}
+
+/** A command's output; "" when it fails. */
+function read(...command: string[]): string {
+	const { exitCode, stdout } = Bun.spawnSync(command, { stdin: "ignore", stderr: "ignore" });
+	return exitCode === 0 ? stdout.toString().trim() : "";
+}
+
+// ---- App Store Connect ----------------------------------------------------------
+
+type Resource = { type: string; id: string; attributes: Record<string, string>; relationships?: Record<string, { data?: { id: string } | { id: string }[] }> };
+type Answer = { data: Resource[] | Resource; links?: { next?: string }; errors?: { code: string; detail: string }[] };
+
+const API = "https://api.appstoreconnect.apple.com/v1/";
+
+function token(): string {
+	const kid = process.env.NSH_APP_STORE_KEY_ID;
+	const iss = process.env.NSH_APP_STORE_ISSUER_ID;
+	if (!kid || !iss) stop("Set NSH_APP_STORE_KEY_ID and NSH_APP_STORE_ISSUER_ID.");
+	const path = process.env.NSH_APP_STORE_PRIVATE_KEY ?? join(homedir(), `.appstoreconnect/private_keys/AuthKey_${kid}.p8`);
+	if (!existsSync(path)) stop(`No App Store Connect key at ${path}.`);
+	const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+	const now = Math.floor(Date.now() / 1000);
+	const body = `${part({ alg: "ES256", kid, typ: "JWT" })}.${part({ iss, iat: now, exp: now + 600, aud: "appstoreconnect-v1" })}`;
+	const signature = sign("sha256", Buffer.from(body), { key: createPrivateKey(readFileSync(path)), dsaEncoding: "ieee-p1363" });
+	return `${body}.${signature.toString("base64url")}`;
+}
+
+async function call(path: string, body?: unknown): Promise<Answer> {
+	const response = await fetch(path.startsWith(API) ? path : API + path, {
+		method: body === undefined ? "GET" : "POST",
+		headers: { authorization: `Bearer ${token()}`, "content-type": "application/json" },
+		body: body === undefined ? undefined : JSON.stringify(body),
+	});
+	const answer = (await response.json()) as Answer;
+	if (!response.ok) stop(`App Store Connect answered ${response.status}: ${answer.errors?.map((e) => e.detail).join(" ") ?? ""}`);
+	return answer;
+}
+
+/** Every page of a list. */
+async function list(path: string): Promise<Resource[]> {
+	const all: Resource[] = [];
+	for (let next: string | undefined = path; next !== undefined; ) {
+		const answer: Answer = await call(next);
+		all.push(...(answer.data as Resource[]));
+		next = answer.links?.next;
+	}
+	return all;
+}
+
+const idsOf = (resource: Resource, name: string) => [resource.relationships?.[name]?.data ?? []].flat().map((d) => d.id);
+
+async function appId(): Promise<string> {
+	// The filter matches identifiers that start with it too.
+	const record = (await list(`apps?filter[bundleId]=${app.id}&fields[apps]=bundleId`)).find((a) => a.attributes.bundleId === app.id);
+	return record?.id ?? stop(`${app.id} has no app record. Create it in App Store Connect: My Apps → + → New App.`);
+}
+
+/** The highest build number uploaded, of any version; 0 when there is none. */
+async function uploaded(id: string): Promise<number> {
+	const builds = await list(`builds?filter[app]=${id}&fields[builds]=version&limit=200`);
+	return Math.max(0, ...builds.map((b) => Number.parseInt(b.attributes.version!, 10) || 0));
+}
+
+const sha1 = (content: string) => createHash("sha1").update(Buffer.from(content, "base64")).digest("hex").toUpperCase();
+
+/** The SHA-1 of each code signing certificate whose private key is on this Mac. */
+const identities = () => [...read("security", "find-identity", "-v", "-p", "codesigning").matchAll(/\) ([0-9A-F]{40}) "([^"]+)"/g)].map((m) => ({ hash: m[1]!, name: m[2]! }));
+
+/** The certificate to sign for the App Store with, and its App Store profile for this app, or null when none exists yet. */
+async function storeSigning() {
+	const local = new Set(identities().map((i) => i.hash));
+	const certificates = (await list("certificates?filter[certificateType]=DISTRIBUTION&limit=200")).filter((c) => local.has(sha1(c.attributes.certificateContent!)));
+	if (certificates.length === 0) stop("No Apple Distribution certificate with its private key on this Mac.");
+	const bundle = (await list(`bundleIds?filter[identifier]=${app.id}&limit=200`)).find((b) => b.attributes.identifier === app.id);
+	if (bundle === undefined) stop(`${app.id} is not registered as an identifier.`);
+	const soon = Date.now() + 7 * 86_400_000;
+	for (const profile of await list("profiles?filter[profileType]=IOS_APP_STORE&filter[profileState]=ACTIVE&include=bundleId,certificates&limit=200")) {
+		if (!idsOf(profile, "bundleId").includes(bundle.id) || Date.parse(profile.attributes.expirationDate!) < soon) continue;
+		const certificate = certificates.find((c) => idsOf(profile, "certificates").includes(c.id));
+		if (certificate !== undefined) return { certificate, bundle, profile };
+	}
+	return { certificate: certificates[0]!, bundle, profile: null };
+}
+
+async function createProfile(bundle: Resource, certificate: Resource): Promise<Resource> {
+	const name = `${app.name} App Store ${new Date().toISOString().slice(0, 10)}`;
+	console.log(`Creating the provisioning profile "${name}"`);
+	const answer = await call("profiles", {
+		data: {
+			type: "profiles",
+			attributes: { name, profileType: "IOS_APP_STORE" },
+			relationships: { bundleId: { data: { type: "bundleIds", id: bundle.id } }, certificates: { data: [{ type: "certificates", id: certificate.id }] } },
+		},
+	});
+	return answer.data as Resource;
+}
+
+// ---- the Mac app ------------------------------------------------------------------
+
+const plist = (key: string) => read("/usr/libexec/PlistBuddy", "-c", `Print :${key}`, `${INSTALLED}/Contents/Info.plist`);
+
+/** The certificate the installed app is signed with, so its keys in the Keychain and its macOS permissions carry over. */
+function macIdentity(): string {
+	const development = identities().filter((i) => i.name.startsWith("Apple Development:"));
+	const dir = mkdtempSync(join(tmpdir(), "divergent-certificate-"));
+	try {
+		Bun.spawnSync(["codesign", "-d", `--extract-certificates=${dir}/c`, INSTALLED], { stderr: "ignore" });
+		const current = existsSync(`${dir}/c0`) ? createHash("sha1").update(readFileSync(`${dir}/c0`)).digest("hex").toUpperCase() : null;
+		const same = development.find((i) => i.hash === current);
+		if (same !== undefined) return same.hash;
+	} finally {
+		rmSync(dir, { recursive: true });
+	}
+	if (development.length === 1) return development[0]!.hash;
+	return process.env.DIVERGENT_MAC_IDENTITY ?? stop("Can't tell which certificate signs the Mac app: set DIVERGENT_MAC_IDENTITY to its SHA-1.");
+}
+
+const running = () => read("pgrep", "-f", `^${EXECUTABLE}`) !== "";
+
+/** Replaces the installed app, asking a running one to quit first and opening the new one after. The app it replaces
+ * stays in .nsh/previous. */
+async function install() {
+	const wasRunning = running();
+	if (wasRunning) {
+		console.log("Quitting Divergent");
+		// Its own result says little: the app can report the request cancelled and still quit.
+		read("osascript", "-e", `tell application id "${app.id}" to quit`);
+		for (let i = 0; i < 60 && running(); i++) await Bun.sleep(500);
+		if (running()) stop(`Divergent is still running, so nothing was installed. Quit it and run: bun run release mac`);
+	}
+	const previous = join(root, ".nsh/previous");
+	if (existsSync(INSTALLED)) {
+		rmSync(previous, { recursive: true, force: true });
+		run(["ditto", INSTALLED, join(previous, "Divergent.app")]);
+		rmSync(INSTALLED, { recursive: true });
+	}
+	run(["ditto", join(out, "Divergent.app"), INSTALLED]);
+	run(["codesign", "--verify", "--deep", "--strict", INSTALLED]);
+	if (wasRunning) run(["open", INSTALLED]);
+}
+
+// ---- updates of installed apps ---------------------------------------------------------
+
+const RECORD = join(root, "release.json");
+type Release = { version: string; build: number; native: { version: string; hash: string } };
+const last = existsSync(RECORD) ? (JSON.parse(readFileSync(RECORD, "utf8")) as Release) : null;
+
+const CRATE = "ext/divergent-native/Cargo.toml";
+/** The files that carry the native module's own version. */
+const VERSIONED = [CRATE, "ext/divergent-native/Cargo.lock", "nsh.lock"];
+/** The module's version in each of them: after its name, however the file writes the pair. */
+const OWN_VERSION = /("?name"?\s*[:=]\s*"divergent-native",?\s*"?version"?\s*[:=]\s*")([^"]+)(")/;
+const nativeVersion = () => OWN_VERSION.exec(readFileSync(join(root, CRATE), "utf8"))?.[2] ?? stop(`No version in ${CRATE}.`);
+
+/** What an installed app has that an update of the UI's code can't change, as one hash. The module's own version is
+ * left out: it follows from the rest. */
+function nativeHash(): string {
+	const hash = createHash("sha256");
+	const files = read("git", "-C", root, "ls-files", "-co", "--exclude-standard", "ext", "assets/app-icon", "nsh.lock").split("\n").filter((f) => existsSync(join(root, f))).sort();
+	for (const file of files) {
+		const content = readFileSync(join(root, file));
+		hash.update(`${file}\0`).update(VERSIONED.includes(file) ? content.toString().replace(OWN_VERSION, "$1$3") : content).update("\0");
+	}
+	// The parts of nsh.json a package brings with it, or that only name a release.
+	const { version: _version, build: _build, theme: _theme, tailwind: _tailwind, store: _store, ...installed } = app;
+	return hash.update(JSON.stringify(installed)).digest("hex");
+}
+
+/** Raises the native module's version, so an update made for this app isn't offered to one with the older module. */
+function raiseNativeVersion() {
+	const [major, minor, patch] = nativeVersion().split(".").map(Number);
+	const next = `${major}.${minor}.${patch! + 1}`;
+	for (const file of VERSIONED) {
+		const text = readFileSync(join(root, file), "utf8");
+		if (!OWN_VERSION.test(text)) stop(`No version of divergent-native in ${file}.`);
+		writeFileSync(join(root, file), text.replace(OWN_VERSION, `$1${next}$3`));
+	}
+	console.log(`The native part changed: divergent-native is ${next} now`);
+}
+
+const keysDir = process.env.DIVERGENT_UPDATE_KEYS ?? join(homedir(), ".config/divergent/update-keys");
+function key(name: string): string {
+	const path = join(keysDir, name);
+	return existsSync(path) ? path : stop(`No ${name} in ${keysDir}. Installed apps take only updates signed with it.`);
+}
+
+/** Why updates can't be published, or null when they can: installed apps download them without signing in. */
+function feedProblem(): string | null {
+	const visibility = read("gh", "repo", "view", app.updater.github, "--json", "visibility", "--jq", ".visibility");
+	if (visibility === "PUBLIC") return null;
+	return visibility === "" ? `the repository ${app.updater.github} doesn't exist (nsh.json's updater.github)` : `the repository ${app.updater.github} isn't public, so apps can't download from it`;
+}
+
+const archives = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.startsWith(`${app.name}-`) && f.includes("-macos-") && f.endsWith(".tar.gz")).map((f) => join(dir, f)) : []);
+
+/** Publishes one release for installed apps: the Mac app's archive, a package of the UI's code, or both. */
+function publish(build: number, files: { archives: string[]; package?: string }) {
+	const dist = join(out, "update");
+	const tag = `v${app.version}-${build}`;
+	run(["nsh", "update-manifest", ...files.archives, ...(files.package === undefined ? [] : ["--package", files.package]), "--key", key("update.secret"), "--base-url", `https://github.com/${app.updater.github}/releases/download/${tag}`, "-o", dist]);
+	const assets = [...files.archives, ...(files.package === undefined ? [] : [files.package]), join(dist, "latest.json"), join(dist, "latest.json.sig")];
+	// gh uploads the files to a draft and publishes it last, so no app finds a manifest before its files.
+	run(["gh", "release", "create", tag, ...assets, "--repo", app.updater.github, "--title", `${app.name} ${app.version} (${build})`, "--notes", ""]);
+}
+
+/** An empty folder for what `publish` uploads. */
+function freshDist(): string {
+	const dist = join(out, "update");
+	rmSync(dist, { recursive: true, force: true });
+	mkdirSync(dist, { recursive: true });
+	return dist;
+}
+
+const buildCore = () => run(["bun", "build.ts"], join(root, "core"));
+
+async function releaseOta(): Promise<never> {
+	if (last === null) stop("No release.json: release the apps first (bun run release). Apps from before updates can't take one.");
+	const build = Math.max(await uploaded(await appId()), last.build, publishedBuild()) + 1;
+	if (!dryRun) buildCore();
+	const problems = [
+		...(app.version === last.version ? [] : [`nsh.json says ${app.version}, but the installed app is ${last.version}: a new version is a new app`]),
+		...(nativeHash() === last.native.hash ? [] : ["the native part changed since the last app: release the apps instead"]),
+		...[feedProblem()].filter((p) => p !== null),
+	];
+	console.log(`${app.name} ${app.version} (${build}), the UI's code → ${app.updater.github}`);
+	if (problems.length > 0) stop(`It can't be an update: ${problems.join("; ")}.`);
+	if (dryRun) process.exit(0);
+	run(["nsh", "check"]);
+	const dist = freshDist();
+	const file = join(dist, `${app.id}-${build}.nshpkg`);
+	run(["nsh", "publish", "--key", key("release.secret"), "--cert", key("release.cert"), "--build", String(build), "-o", file]);
+	// Apps read only the newest release, so this one still offers the Mac app to Macs that don't have it yet.
+	read("gh", "release", "download", "--repo", app.updater.github, "--pattern", "*-macos-*.tar.gz", "--dir", dist);
+	publish(build, { archives: archives(dist), package: file });
+	console.log(`\nReleased ${app.name} ${app.version} (${build}). Apps download it within six hours and run it from their next start.`);
+	process.exit(0);
+}
+
+/** The build of the newest published update, 0 when there is none. */
+function publishedBuild(): number {
+	const tag = read("gh", "release", "view", "--repo", app.updater.github, "--json", "tagName", "--jq", ".tagName");
+	return Number.parseInt(tag.split("-").at(-1) ?? "", 10) || 0;
+}
+
+// ---- the release --------------------------------------------------------------------
+
+if (ota) await releaseOta();
+
+const id = ios ? await appId() : null;
+const installed = mac ? Number.parseInt(plist("CFBundleVersion"), 10) || 0 : 0;
+// The record and the installed app count only once they have been released with this script: earlier builds were all 1.
+const build = Math.max(id === null ? 0 : await uploaded(id), last === null ? 0 : Math.max(last.build, installed), publishedBuild()) + 1;
+const store = ios ? await storeSigning() : null;
+const identity = mac ? macIdentity() : null;
+const feed = mac ? feedProblem() : null;
+
+console.log(`${app.name} ${app.version} (${build})`);
+if (store !== null) console.log(`  iPhone and iPad → TestFlight, ${store.profile === null ? "with a new App Store profile" : `with the profile "${store.profile.attributes.name}"`}`);
+if (identity !== null) console.log(`  Mac → ${INSTALLED}, signed by ${identity.slice(0, 8)}`);
+if (mac) console.log(feed === null ? `  Other Macs → ${app.updater.github}` : `  Other Macs get no update: ${feed}`);
+if (dryRun) process.exit(0);
+
+// Both apps carry the agent core as it is now, and both are built before anything leaves this Mac.
+buildCore();
+const hash = nativeHash();
+if (last !== null && hash !== last.native.hash && nativeVersion() === last.native.version) raiseNativeVersion();
+run(["nsh", "check"]);
+if (store !== null) {
+	const profile = store.profile ?? (await createProfile(store.bundle, store.certificate));
+	const dir = mkdtempSync(join(tmpdir(), "divergent-profile-"));
+	try {
+		const path = join(dir, "store.mobileprovision");
+		writeFileSync(path, Buffer.from(profile.attributes.profileContent!, "base64"));
+		run(["nsh", "package", "--target", "ios", "--build", String(build), "--sign", sha1(store.certificate.attributes.certificateContent!), "--profile", path]);
+	} finally {
+		rmSync(dir, { recursive: true });
+	}
+}
+if (identity !== null) {
+	for (const old of archives(out)) rmSync(old);
+	run(["nsh", "package", "--target", "macos", "--build", String(build), "--sign", identity]);
+}
+
+const record = () => writeFileSync(RECORD, `${JSON.stringify({ version: app.version, build, native: { version: nativeVersion(), hash } } satisfies Release, null, 2)}\n`);
+if (id !== null) {
+	run(["nsh", "publish", "ios", join(out, "Divergent.ipa"), "--app-id", id, "--testflight-only"]);
+	record();
+}
+if (mac) {
+	await install();
+	record();
+	if (feed === null) {
+		freshDist();
+		publish(build, { archives: archives(out) });
+	}
+}
+console.log(`\nReleased ${app.name} ${app.version} (${build}). Commit release.json: the next update is checked against it.`);

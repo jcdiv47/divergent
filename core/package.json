@@ -6,6 +6,7 @@
     "build": "bun build.ts",
     "check": "tsc -p . && tsc -p tsconfig.tools.json",
     "check:catalog": "bun scripts/check-catalog.ts",
+    "release": "bun scripts/release.ts",
     "sync:models": "bun scripts/sync-models.ts",
     "test": "bun test"
   },

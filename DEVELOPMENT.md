@@ -93,6 +93,38 @@ cd helper/divergent-shell && cargo build
 ./target/debug/divergent-shell --app-uid <the app user's ID>
 ```
 
+## Release
+
+From `core/`, with everything to ship in the working tree:
+
+```sh
+bun run release               # iPhone and iPad to TestFlight, the Mac app into /Applications and to other Macs
+bun run release ios           # or one of them: ios, mac
+bun run release ota           # only the UI's code changed: to installed apps, without a new app
+bun run release --dry-run     # the version, build number and signing it would use
+```
+
+How updates reach apps is in [Platforms](docs/architecture/platforms.md#updates). The version is `version` in `nsh.json`;
+a Mac takes a new app only for a higher one. The build number is one more than the highest used so far, and never starts
+over; `build` in `nsh.json` is only for builds made without the script. `release.json` records the last app released.
+Commit it: `ota` compares the native part with it, and refuses when that changed.
+
+What it needs:
+
+- **App Store Connect:** `NSH_APP_STORE_KEY_ID` and `NSH_APP_STORE_ISSUER_ID`, the key in
+  `~/.appstoreconnect/private_keys`, an Apple Distribution certificate in the keychain, and the app's record, which only a
+  person can create. It creates the App Store provisioning profile when there is none.
+- **Update keys** in `~/.config/divergent/update-keys` (or the folder `DIVERGENT_UPDATE_KEYS` names): `update.secret`,
+  `release.secret` and `release.cert`. Keep a copy of the folder: without these keys, apps already installed can never
+  be updated again. `root.secret` isn't used to release; keep it offline. The certificate lasts a year, and is renewed
+  with it: `nsh certify --root root.secret --key release.pub --apps dev.divergent.app -o release.cert`.
+- **The feed:** the public GitHub repository `updater.github` in `nsh.json` names. Until it exists, `mac` installs on this
+  Mac only and `ota` refuses.
+
+The Mac app isn't on TestFlight, which takes only sandboxed apps. Installing it quits a running Divergent, keeps the app
+it replaces in `.nsh/previous`, and signs with the certificate of the installed one, so its keys and permissions carry
+over.
+
 ## Development switches
 
 Debug builds only; packaged builds ignore them.
