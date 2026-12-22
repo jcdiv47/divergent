@@ -308,6 +308,22 @@ test("Directions changed outside the app show the difference, and only Accept au
 	a.close();
 });
 
+test("Settings → Vault lists each dataset, and says why one isn't being written", async () => {
+	const datasetList = [
+		{ name: "spending", title: "Spending", rows: 1204, bytes: 40960, tables: [{ name: "expenses", rows: 1204 }] },
+		{ name: "weight", title: "Weight", rows: 0, bytes: 8192, tables: [], problem: "days has no kg column" },
+	];
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "vault" ? { location: "/tmp/vault", datasets: "/tmp/data", datasetList, files: 3, bytes: 2048 } : undefined));
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("Places");
+	await app.press("id:places-settings");
+	await app.press("id:settings-vault");
+	await app.waitFor("Spending");
+	await app.waitFor("1,204 rows · 40.0 KB");
+	await app.waitFor("Not being written: days has no kg column");
+	a.close();
+});
+
 test("on the Mac, Settings opens in its own window with the categories", async () => {
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
 	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });

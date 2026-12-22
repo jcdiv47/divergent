@@ -771,16 +771,34 @@ function Usage() {
 	);
 }
 
+type Dataset = { name: string; title: string; rows: number; bytes: number; tables: { name: string; rows: number }[]; problem?: string };
+
 function Vault() {
-	const info = resource(() => request<{ location: string; datasets: string; files: number; bytes: number }>("vault"));
+	const info = resource(() => request<{ location: string; datasets: string; datasetList?: Dataset[]; files: number; bytes: number }>("vault"));
 	return (
 		<>
 			<Group title="Location" note="Your directions, facts, notes and skills are plain files here. Edit them in any app; Divergent notices. Each device has its own vault and never syncs it.">
 				<Row first title={currentDevice()?.kind === "mac" ? "Vault folder" : "Files → On My iPhone → Divergent"} detail={info()?.location ?? "…"} icon="folder" />
 				<Row title="Size" value={info() ? `${info()!.files} files · ${bytes(info()!.bytes)}` : "…"} icon="hard-drive" />
 			</Group>
-			<Group title="Datasets" note="Datasets are kept in the app's private storage, apart from the vault.">
-				<Row first title="Private storage" detail={info()?.datasets ?? "…"} icon="database" />
+			<Group
+				title="Datasets"
+				note={`Tables of your data, kept in the app's private storage, where other apps can't read them.${currentDevice()?.kind === "mac" ? "" : " Deleting the app deletes them."} To bring in a CSV, JSON or SQLite file, put it in the vault's Import folder and ask your assistant.`}
+			>
+				<If when={(info()?.datasetList?.length ?? 0) > 0} else={<Row first title={info() ? "No datasets yet" : "…"} icon="database" />}>
+					<Each of={info()!.datasetList!} key={(d) => d.name}>
+						{(d, i) => (
+							<Row
+								first={i() === 0}
+								title={d().title}
+								detail={d().problem ? `Not being written: ${d().problem}` : `${d().rows.toLocaleString()} ${d().rows === 1 ? "row" : "rows"} · ${bytes(d().bytes)}`}
+								icon={d().problem ? "triangle-alert" : "database"}
+								iconTone={d().problem ? "destructive" : "muted"}
+								testID={`dataset-${d().name}`}
+							/>
+						)}
+					</Each>
+				</If>
 			</Group>
 		</>
 	);
