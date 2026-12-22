@@ -241,6 +241,8 @@ export function ThreadView(props: { topInset?: number }) {
 		if (atEnd()) return all.length - 1;
 		// The live run and a failure are rows after your last message too.
 		const row = rows().findIndex((item) => item.id === topRow());
+		// Leaving the end, until the top row is read.
+		if (row < 0) return all.length - 1;
 		return Math.max(0, all.findLastIndex((m) => m.row <= row));
 	});
 	/** The start of the answer to a message: of the one being written, for the last. */
@@ -356,7 +358,8 @@ export function ThreadView(props: { topInset?: number }) {
 									lastMost = contentSize.height - size.height;
 									if (!near && offset.y !== lastOffset) wake();
 									// At the end it is the last message, whatever the top row.
-									if (!near) void follow();
+									if (near) topRow.set(null);
+									else void follow();
 								}
 								lastOffset = offset.y;
 							}}
