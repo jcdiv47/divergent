@@ -4,7 +4,7 @@ import { type JSX, Text, View } from "nsh";
 import type { IOSProps } from "nsh/types";
 import { Avatar as BaseAvatar, Button as BaseButton } from "nsh/base";
 import { IconButtonShapeContext } from "./Button";
-import { Icon, type IconName } from "./Icon";
+import { Icon, type IconName, type IconTone } from "./Icon";
 import { glass, glassFill, type GlassKind, liquidGlass } from "./glass";
 import { transition } from "./motion";
 import { pointer } from "./size";
@@ -53,6 +53,24 @@ export function Card(props: {
 }
 
 const continuous = { borderCurve: "continuous" } as const;
+
+/** Content that is itself the button (a suggestion, a tile's head, a card that opens something): one press feedback and
+ * focus ring for all of them. `class` is its layout and surface. */
+export function Pressable(props: { label: string; hint?: string; onPress: () => void; children: JSX.Element; role?: "button" | "link"; testID?: string; class?: string }) {
+  return (
+    <BaseButton
+      onPress={props.onPress}
+      role={props.role}
+      accessibilityLabel={props.label}
+      accessibilityHint={props.hint}
+      testID={props.testID}
+      style={continuous}
+      class={`${transition.press} hover:opacity-85 active:opacity-70 active:scale-98 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${props.class ?? ""}`}
+    >
+      {props.children}
+    </BaseButton>
+  );
+}
 
 /** A row that opens something or changes a setting: an icon in a fixed slot, a label (and a value), a trailing
  * chevron or accessory. Rows wash on hover and deepen when pressed; they do not scale. */
@@ -286,15 +304,26 @@ export function ReactionOption(props: { emoji: string; mine?: boolean; onPress: 
   );
 }
 
-/** A short state beside a title (Pinned, Archived): neutral unless it means something. */
-export function Badge(props: { label: string; icon?: IconName; tone?: "neutral" | "primary" }) {
-  const primary = () => props.tone === "primary";
+export type BadgeTone = "neutral" | "primary" | "success" | "warning" | "danger";
+
+const badges: Record<BadgeTone, { box: string; text: string; icon: IconTone }> = {
+  neutral: { box: "bg-well", text: "text-muted-foreground", icon: "muted" },
+  primary: { box: "bg-primary-wash", text: "text-accent-foreground", icon: "primary" },
+  success: { box: "bg-success/15", text: "text-success-foreground", icon: "success" },
+  warning: { box: "bg-warning/20", text: "text-warning-foreground", icon: "warning" },
+  danger: { box: "bg-destructive-wash", text: "text-danger-foreground", icon: "destructive" },
+};
+
+/** A short state beside a title (Pinned, Archived): neutral unless it means something. It never wraps or shrinks: the
+ * words beside it do. */
+export function Badge(props: { label: string; icon?: IconName; tone?: BadgeTone }) {
+  const look = () => badges[props.tone ?? "neutral"];
   return (
-    <View class={`flex-row items-center gap-1 rounded-(--radius-tight) px-1.5 py-0.5 ${primary() ? "bg-primary-wash" : "bg-well"}`}>
+    <View class={`shrink-0 flex-row items-center gap-1 rounded-full px-2 py-0.5 transition-colors duration-180 motion-reduce:transition-none ${look().box}`}>
       <If when={props.icon}>
-        <Icon name={props.icon!} size={12} tone={primary() ? "primary" : "muted"} />
+        <Icon name={props.icon!} size={12} tone={look().icon} />
       </If>
-      <Text class={`text-xs ${primary() ? "text-primary" : "text-muted-foreground"}`}>{props.label}</Text>
+      <Text class={`text-xs font-medium ${look().text}`}>{props.label}</Text>
     </View>
   );
 }

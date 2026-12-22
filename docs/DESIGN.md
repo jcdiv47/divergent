@@ -53,8 +53,10 @@ rare one never takes a frequent one's place. Any change to where something lives
   `systemBlue`: `#0088FF` light, `#0091FF` dark. It keeps white text on fills as
   Apple's own apps do. Text that is the accent on a tint uses `accent-foreground`: Apple's link blue `#0068DA` in
   light, its Increase Contrast blue `#5CB8FF` in dark. Widgets, the share sheet and the Live Activity use
-  `UIColor.systemBlue` itself. Status colors only for their meaning: `destructive` (errors, Deny), `warning`
-  (`warning-surface`) for approvals waiting on you, `success` for done tasks.
+  `UIColor.systemBlue` itself. Status colors only for their meaning, on a state's icon and its badge alike:
+  `destructive` (errors, a failed task), `warning` (`warning-surface`) for what waits on you or is blocked,
+  `success` for what is done, allowed or connected. Their words on a tint take `danger-foreground`,
+  `warning-foreground` and `success-foreground`, which read in light and dark.
 - One place names things by color: the Mac Settings categories, as in macOS System Settings. Each category has a
   filled tile in an Apple system color (blue, orange, pink, green, indigo, gray, cyan, purple) with a white glyph,
   fixed per category so it can be found by color. These colors identify; they never signal state, and they appear
@@ -69,7 +71,7 @@ rare one never takes a frequent one's place. Any change to where something lives
 - Lists are inset grouped, as in iOS Settings: consecutive `Row`s go in one `Group`, never loose on the page. A
   `Surface` inside a `Group` becomes one more item of its card (no card in a card). Destructive row actions sit apart
   at the trailing edge and confirm with `AlertDialog`.
-- Radii from the theme: `radius-sm` (8pt) icon tiles and sidebar rows, `radius` (12pt) controls, `radius-md` (14pt)
+- Radii from the theme: `radius-xs` (6pt) the Mac's icon tiles, `radius-sm` (8pt) phone icon tiles and sidebar rows, `radius` (12pt) controls, `radius-md` (14pt)
   Mac cards and groups, `radius-lg` (22pt) bubbles and the composer field, `radius-xl` (26pt) phone cards, groups and sheets. The composer capsule
   is `radius-lg` + its 4pt ring, so field and buttons stay concentric. Pills (`rounded-full`) for status dots, icon
   buttons, badges and buttons on glass (`Button pill`).
@@ -83,6 +85,7 @@ rare one never takes a frequent one's place. Any change to where something lives
   articles, coordinating conjunctions and short prepositions, unless first or last ("Set Up", "Turn On" keep their
   particle). Sentences take sentence case: descriptions, notes, errors, status badges and labels ("Asks first",
   "Needs a model key"), input field labels and checklist statements.
+  A section title never repeats its page's title, and phones show section titles as iOS 26 does, never in capitals.
   Title case and sentence case are English's; Chinese copy follows [Language](#language).
 - Mac rows (`Row` with `action`): an icon alone in a narrow lane (muted, or a state's color: a saved key's check), the
   title and its detail, and one small pill button in a fixed trailing lane (Add…, Remove…, Open…), as System Settings.
@@ -154,9 +157,10 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
 ## The `ui` layer
 
 `Icon`, `Glass`, `Button` (primary, secondary, ghost, outline, danger; sm, md; `pill`), `IconButton` (ghost, primary,
-floating, glass; sm, md, bar), `Field` (label, input, help, error), `Surface` (card), `Badge` (neutral, accent,
+floating, glass; sm, md, bar), `Field` (label, input, help, error), `Surface` (card), `Badge` (neutral, primary,
 success, warning, danger), `Row` (pressable list row: icon tile, title and detail, trailing `value`, chevron, in fixed
-lanes), `ActionRow` (one centered action alone in a `Group`, as Sign Out), `ChoiceCard` (a large choice among a few:
+lanes; a found phrase marked in its title, a spinner for its icon while its work goes on), `Pressable` (content that is itself the button:
+a card, a tile's head, a suggestion), `ActionRow` (one centered action alone in a `Group`, as Sign Out), `ChoiceCard` (a large choice among a few:
 icon tile, title with a badge, one line), `Group` (an inset grouped section: title, one card of rows divided by inset hairlines, note), `Spinner`,
 `Empty`, `SectionTitle`, `IconTile` (a Mac Settings category's colored tile), `SearchField` (a sidebar's search),
 `Page` (every pushed page: the system header on the page's ground, `PageHeader` on the
@@ -165,7 +169,7 @@ drags the window), `Pane` (hosts a page without its header, for the Mac's Settin
 options, over `ToggleGroup`; `sm` is the Mac's compact control beside a card's title), `Modal` (a centred card on a scrim, over `Dialog`), and for artifacts: `Checkbox` (a box and its
 label, over `Checkbox`), `Switch` (its label and an optional detail leading, the switch trailing, as Apple's), `Slider`, `Picker` (over `Select`), `Stepper`, `InlineField` (one line with a
 submit button), `Progress`, `MenuButton` (the system's menu from an icon button), `ActionMenu` (a menu its content opens: the
-system's menu on phones, a popup anchored under the trigger on the desktops; triggers `title`, `card`, `icon`, `glass`),
+system's menu on phones, a popup anchored under the trigger on the desktops), `ScrollEdge` (the fade under what floats),
 `PlaceTile` and `SearchTrigger` (a place's tile with its live state, and the field that opens a search page, in Places), `Chip` (an artifact reference: icon
 and title in a pill), `Panel` (a hairline panel inside a card, with an optional icon, title and detail: an artifact's
 `Card`), `TabBar` (tabs over NSH's `Tabs` and `Tab`, with a `primary` underline that springs to the chosen tab)
@@ -173,10 +177,10 @@ and `Disclosure` (a titled trigger over `Collapsible`, whose reveal springs the 
 `LaneCard` (a kanban's lane on the translucent `fill`, which shows on any card in light and dark, and a card on `card`
 with a hairline and its trailing handle and menu), `DataGrid` (text rows over `DataTable`: hairline rows, muted titles that
 are named sort buttons, numbers in tabular figures at the end; as tall as its rows up to ten), `Avatar` (a picture or
-initials on the accent fill, over NSH's `Avatar`), `DateField` (its label, then a trigger like a Picker's that
+initials on the accent fill, over NSH's `Avatar`), `Chart` (line, area, bar, dots, heatmap or donut over `Plot`: lines take the range of their values, bars start at zero), `Ring` (progress as a ring or gauge), `DateField` (its label, then a trigger like a Picker's that
 opens `DatePicker`: months and weekdays by name, today in the accent, the chosen day on the accent fill, the months
 around muted; aligned to the trigger's end), `TickRail` (a column of short ticks in the margin of a long page, one per
-place to jump to, with a preview card: the [message rail](#message-rail)) and `Progress` (a bar, or a ring or gauge of `Plot` arcs over a
+place to jump to, with a preview card: the [message rail](#message-rail)) and `Progress` (a bar over a
 track on the translucent `fill`, in a tone). Charts take the categorical `chart-1` … `chart-5` in order (validated for
 color vision in light and dark; never cycled, the rest is Other); status colors stay for status. Features never style
 controls themselves.

@@ -38,7 +38,7 @@ function SidebarRow(props: { label: string; icon: IconName; selected: boolean; d
 			accessibilityState={{ selected: props.selected }}
 			onPress={props.onPress}
 			testID={props.testID}
-			class={`flex-row items-center gap-2.5 rounded-(--radius-sm) px-2.5 ${pointer ? "h-8" : "h-11"} transition-colors duration-120 motion-reduce:transition-none ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}`}
+			class={`flex-row items-center gap-2.5 rounded-(--radius-sm) px-2.5 ${pointer ? "h-8" : "h-11"} transition-colors duration-120 motion-reduce:transition-none ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"} focus-visible:outline-2 focus-visible:outline-ring`}
 		>
 			<Icon name={props.icon} size={pointer ? 15 : 18} tone={props.selected ? "primary" : "muted"} />
 			<Text class={`flex-1 truncate ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{props.label}</Text>

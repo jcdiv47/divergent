@@ -1025,7 +1025,9 @@
   },
   "chart": {
     "label": "Chart of %{count} values",
-    "recentDays": "Recent days"
+    "recentDays": "Recent days",
+    "other": "Other",
+    "spoken": "%{name}: from %{low} to %{high}, latest %{latest}"
   },
   "sidebar": {
     "label": "Sidebar",
@@ -1713,5 +1715,10 @@
       "unreachable": "%{mac} can't be reached.",
       "requestId": "A signed message needs a request ID."
     }
+  },
+  "control": {
+    "less": "Less %{name}",
+    "more": "More %{name}",
+    "chooseDate": "Choose a Date"
   }
 }

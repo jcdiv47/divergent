@@ -133,7 +133,8 @@ export function Button(props: ButtonProps) {
         <Spinner size={dims().icon} tone={iconTones[variant()]} label={props.label} />
       </If>
       <Text
-        class={`truncate ${dims().text} font-medium ${idle() ? "text-faint/80" : props.selected ? "text-primary" : labels[variant()]}`}
+        // A label too long for a phone (or its text size) takes a second line inside the button; a desktop's is cut short.
+        class={`shrink ${pointer ? "truncate" : "text-center line-clamp-2"} ${dims().text} font-medium ${idle() ? "text-faint/80" : props.selected ? "text-primary" : labels[variant()]}`}
       >
         {props.label}
       </Text>
