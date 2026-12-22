@@ -385,7 +385,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 |---|---|---|
 | Rows pressed | wash + scale 0.97, `fast`; rows in a `Group` wash only (they are flush with the card) | wash only |
 | Page push / pop | phones: the system's navigation transition (the swipe back follows it); Mac: the page swaps in place, no slide | the system's / same |
-| Routine paused / resumed | badge crossfade, `fast` | instant |
+| Routine paused / resumed | its switch's thumb springs over; its icon and words change in place, `fast` | instant |
 | Routine deleted | `AlertDialog` (system), then the row leaves with `LayoutAnimation` `base` | jumps |
 | Settings saved | button label swap "Save" → "Saved", rising 4pt, `fast` | instant |
 | Away mode started / ended | the form and the "Away until" card swap with `LayoutAnimation` `base` | instant |
@@ -454,7 +454,7 @@ moves between fields, arrows select policy, and Enter or Space activates buttons
 | Start or stop dictating | The microphone crossfades to a stop control | Instant |
 | Start or end Talk (iPhone) | The listening controls take the place of the composer | Instant |
 | Confirm an approval | Keep the card visible and both buttons disabled until system authentication ends; once answered, the card says Allowed or Denied · sending… until the assistant takes it away | System setting |
-| Edit a routine | Fields replace that routine’s action row, keeping the saved schedule in view | Instant |
+| Choose from a routine's menu (Test Now, Edit, Delete…) | The system's menu on phones, a popup on the Mac. Edit opens the fields under that routine, keeping the saved schedule in view | Instant |
 | Save a routine | The editor stays open while waiting for the assistant. An error leaves the draft in place | Instant |
 
 ### Forecasts

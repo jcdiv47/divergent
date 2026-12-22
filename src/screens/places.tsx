@@ -12,7 +12,7 @@ import { headerMenu, Page } from "../components/Page";
 import { ago, dayAndTime, elapsed, sentence } from "../format";
 import { back, composerSeed, openArtifact, openPlace, push } from "../nav";
 import { type Said, say } from "../said";
-import { type Action, ActionMenu, Badge, Button, Empty, Field, Group, Icon, type IconName, IconButton, KeyValue, Markdown, pointer, Pressable, Row, SearchField, Segmented, Spinner, TextArea, toast, toastError } from "../ui";
+import { type Action, ActionMenu, Badge, Button, Empty, Field, Group, Icon, type IconName, IconButton, KeyValue, Markdown, pointer, Pressable, Row, SearchField, Segmented, Spinner, Switch, TextArea, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
 import { TIERS } from "./ModelTier";
 
@@ -320,6 +320,25 @@ function RoutineRow(props: { routine: Routine; first: boolean }) {
 	const body = signal(props.routine.action.kind === "notify" ? props.routine.action.text : props.routine.action.instruction);
 	const saving = signal(false);
 	const r = () => props.routine;
+	/** When it runs next, and how it went last. */
+	const when = () => [r().nextAt && r().status === "enabled" && r().trigger.kind !== "at" ? t("routine.next", { time: dayAndTime(r().nextAt!) }) : null, r().lastOutcome ? t("routine.last", { outcome: say(r().lastOutcome) }) : null].filter(Boolean).join(" · ");
+	const busy = signal(false);
+	const change = async (op: string) => {
+		busy.set(true);
+		try {
+			await request("routine", { id: r().id, op });
+			if (op === "test") toast({ title: t("routine.testing") });
+		} catch (error) {
+			toastError(t("routine.changeFailed"), errorText(error));
+		} finally {
+			busy.set(false);
+		}
+	};
+	const actions = (): Action[] => [
+		{ id: "test", label: t("routine.test"), icon: "play", symbol: "play", onSelect: () => void change("test") },
+		{ id: "edit", label: t("routine.edit"), icon: "pencil", symbol: "pencil", onSelect: () => editing.set(true) },
+		{ id: "delete", label: t("common.deleteAsk"), icon: "trash-2", symbol: "trash", destructive: true, separated: true, onSelect: () => void remove() },
+	];
 	const save = async () => {
 		saving.set(true);
 		try {
@@ -344,35 +363,30 @@ function RoutineRow(props: { routine: Routine; first: boolean }) {
 	return (
 		<View class={`gap-2 ${pointer ? "px-3 py-2.5" : "px-4 py-3"} ${props.first ? "" : "border-t border-hairline"}`} testID={`routine-${r().id}`}>
 			<View class="flex-row items-start gap-3">
-				<Icon name={r().action.kind === "notify" ? "bell-ring" : "repeat"} size={pointer ? 16 : 20} tone="muted" />
-				<View class="flex-1 gap-0.5">
-					<Text class={`${pointer ? "text-[13px]" : "text-base"} font-medium text-foreground`}>{r().name}</Text>
-					<Text class="text-xs text-muted-foreground">
-						{[say(r().schedule), r().nextAt && r().status === "enabled" && r().trigger.kind !== "at" ? t("routine.next", { time: dayAndTime(r().nextAt!) }) : null, r().lastOutcome ? t("routine.last", { outcome: say(r().lastOutcome) }) : null].filter(Boolean).join(" · ")}
-					</Text>
+				<View class={`items-center pt-0.5 ${pointer ? "w-5" : "w-7"}`}>
+					<Icon name={r().action.kind === "notify" ? "bell-ring" : "repeat"} size={pointer ? 16 : 20} tone={r().status === "enabled" ? "primary" : "muted"} />
 				</View>
-				<Badge label={r().status === "enabled" ? t("routine.on") : r().status === "paused" ? t("routine.paused") : t("routine.draft")} tone={r().status === "enabled" ? "primary" : "neutral"} />
+				<View class="min-w-0 flex-1 gap-0.5">
+					<Text class={`${pointer ? "text-[13px]" : "text-base"} font-medium text-foreground`}>{r().name}</Text>
+					<Text class={`${pointer ? "text-xs" : "text-[13px]"} text-muted-foreground`}>{[say(r().schedule), r().status === "draft" ? t("routine.draft") : r().status === "paused" ? t("routine.paused") : null].filter(Boolean).join(" · ")}</Text>
+					<If when={when()}>
+						<Text class={`${pointer ? "text-xs" : "text-[13px]"} text-muted-foreground`}>{when()}</Text>
+					</If>
+				</View>
+				<View class="flex-row items-center gap-1">
+					<If when={r().status === "draft"} else={<Switch hideLabel label={r().name} checked={r().status === "enabled"} disabled={busy()} onChange={(on) => void change(on ? "resume" : "pause")} testID={`routine-on-${r().id}`} />}>
+						<Button label={t("routine.enable")} variant="primary" size="sm" loading={busy()} onPress={() => void change("enable")} />
+					</If>
+					<ActionMenu label={t("artifact.options", { title: r().name })} actions={actions()} class={pointer ? "" : "-mr-2"} testID={`routine-more-${r().id}`} />
+				</View>
 			</View>
-			<If
-				when={editing()}
-				else={
-					<View class="flex-row flex-wrap gap-2 pl-7">
-						<If when={r().status === "draft"}>
-							<Button label={t("routine.enable")} variant="primary" size="sm" onPress={() => void request("routine", { id: r().id, op: "enable" })} />
-						</If>
-						<Button label={r().status === "paused" ? t("routine.resume") : t("routine.pause")} size="sm" onPress={() => void request("routine", { id: r().id, op: r().status === "paused" ? "resume" : "pause" })} />
-						<Button label={t("routine.test")} size="sm" onPress={() => void request("routine", { id: r().id, op: "test" }).then(() => toast({ title: t("routine.testing") }))} />
-						<Button label={t("routine.edit")} size="sm" onPress={() => editing.set(true)} />
-						<Button label={t("common.deleteAsk")} size="sm" variant="danger" onPress={() => void remove()} />
-					</View>
-				}
-			>
-				<View class="gap-2 pl-7">
+			<If when={editing()}>
+				<View class={`gap-3 pt-1 ${pointer ? "pl-8" : ""}`}>
 					<Field label={t("common.name")} value={name()} onChange={name.set} />
-					<TextArea label={r().action.kind === "notify" ? t("routine.reminderText") : t("routine.instructions")} value={body()} onChange={body.set} />
+					<TextArea variant="field" label={r().action.kind === "notify" ? t("routine.reminderText") : t("routine.instructions")} value={body()} onChange={body.set} maxHeight={240} class="min-h-20" />
 					<View class="flex-row gap-2">
 						<Button label={t("common.cancel")} size="sm" onPress={() => editing.set(false)} />
-						<Button label={t("common.save")} variant="primary" size="sm" loading={saving()} onPress={() => void save()} />
+						<Button label={t("common.save")} variant="primary" size="sm" loading={saving()} disabled={!name().trim() || !body().trim()} onPress={() => void save()} />
 					</View>
 				</View>
 			</If>
@@ -385,7 +399,7 @@ export function Routines() {
 	return (
 		<Page title={t("place.routines")} grouped testID="routines">
 			<If when={routines().length > 0} else={<Empty icon="alarm-clock" title={t("routine.empty")} description={t("routine.emptyDetail")} />}>
-				<Group title={t("place.routines")} note={t("routine.note")}>
+				<Group note={t("routine.note")}>
 					<Each of={routines()} key={(r) => r.id}>
 						{(r, i) => <RoutineRow routine={r()} first={i() === 0} />}
 					</Each>

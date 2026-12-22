@@ -1011,9 +1011,6 @@
     "enable": "启用",
     "discard": "放弃",
     "saveFailed": "未能保存自动化",
-    "on": "已开启",
-    "resume": "继续",
-    "pause": "暂停",
     "test": "立即测试",
     "testing": "正在运行",
     "edit": "编辑",
@@ -1021,7 +1018,8 @@
     "instructions": "说明",
     "empty": "还没有自动化",
     "emptyDetail": "可以要求设置提醒或每日简报，例如“每个工作日 8 点告诉我天气”。",
-    "note": "提醒会准时触发。其他自动化在 App 运行时执行；开启了“保持运行”的 Mac 会准时执行。"
+    "note": "提醒会准时触发。其他自动化在 App 运行时执行；开启了“保持运行”的 Mac 会准时执行。",
+    "changeFailed": "无法更改自动化"
   },
   "agent": {
     "requestFailed": "请求失败",

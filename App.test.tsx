@@ -633,11 +633,15 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 	test(`Routines and Notes in Chinese on ${where} have no English left`, async () => {
 		const { a, app, go } = await start();
 		await go("routines");
-		await app.waitFor("立即测试");
-		await app.press("id:routine-1 >> text:编辑");
-		await app.waitFor("说明");
-		expect(englishIn(app)).toEqual([]);
-		if (kind === "phone") await app.back();
+		await app.waitFor("id:routine-on-1");
+		if (kind === "mac") {
+			await app.press("id:routine-more-1");
+			await app.waitFor("立即测试");
+			expect(englishIn(app)).toEqual([]);
+			await app.press("编辑");
+			await app.waitFor("说明");
+			expect(englishIn(app)).toEqual([]);
+		} else await app.back();
 		await go("notes");
 		await app.waitFor("渡轮");
 		expect(englishIn(app)).toEqual([]);
