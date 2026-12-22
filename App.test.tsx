@@ -369,6 +369,51 @@ test("the first key starts Jarvis: the secure field saves it itself and only say
 	a.close();
 });
 
+const longThread = (count: number) =>
+	Array.from({ length: count }, (_, i) => ({ kind: "answer", id: `a${i}`, steps: [], text: `Answer number ${i}` }));
+
+test("the Thread follows its end while you are there, and stays put once you scroll up", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: longThread(40), hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined);
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	/** Whether the reader sees all of it: a row below the fold is on screen, but clipped. */
+	const inView = (text: string) => app.waitUntil(() => app.layout(`text:${text}`)?.clipped === false);
+	await inView("Answer number 39");
+	a.push({ type: "thread", items: longThread(44), hasEarlier: false });
+	await inView("Answer number 43");
+	const live = (text: string) => ({ type: "live", live: { id: "r1", label: "Writing", startedAt: Date.now(), steps: [], text }, busy: true, failure: null });
+	a.push(live("First line"));
+	await app.waitFor("First line");
+	const long = Array.from({ length: 60 }, (_, i) => `Paragraph ${i}`).join("\n\n");
+	a.push(live(`${long}\n\nThe newest line`));
+	await inView("The newest line");
+	await app.waitFor("id:jump-latest", { state: "gone" });
+	// Scrolled up, new rows never move what you are reading.
+	await app.scroll("id:thread", -900);
+	await app.waitFor("id:jump-latest");
+	const reading = app.texts().find((t) => t.startsWith("Paragraph "))!;
+	const before = app.layout(`text:${reading}`)!;
+	a.push(live("The answer, shorter now"));
+	a.push(live(`${long}\n\nAnd more after it`));
+	await app.waitUntil(() => app.texts().length > 0);
+	expect(app.layout(`text:${reading}`)).toEqual(before);
+	await app.press("id:jump-latest");
+	await app.waitFor("id:jump-latest", { state: "gone" });
+	a.close();
+});
+
+test("live progress shows the newest thinking", async () => {
+	const a = agent({ deepseek: true }, [
+		{ type: "ready" },
+		state,
+		{ type: "thread", items: [{ kind: "user", id: "u1", text: "Plan a trip", source: "typed" }], hasEarlier: false },
+		{ type: "live", live: { id: "r1", label: "Thinking", startedAt: Date.now(), steps: [], thinking: "Comparing ferries. ".repeat(30) }, busy: true, failure: null },
+	]);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.waitFor("id:live-thinking");
+	const box = app.layout("id:live-thinking")!;
+	expect(box.height > 0 && box.height <= 96).toBe(true);
+});
+
 const twoBots = {
 	...state,
 	bots: [

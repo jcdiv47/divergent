@@ -579,6 +579,24 @@ function BreathingDot() {
 	return <View style={motion.style} class="size-2 rounded-full bg-primary" />;
 }
 
+/** The tallest the thinking box's text gets, in points. */
+const THINKING_HEIGHT = 96;
+
+/** What the model is thinking now: its newest lines, the older ones fading out at the top once it overflows. */
+function Thinking(props: { text: string }) {
+	const height = signal(0);
+	const overflows = () => height() > THINKING_HEIGHT;
+	return (
+		<View class="overflow-hidden rounded-(--radius) bg-fill px-3" style={continuous} testID="live-thinking">
+			<View class="justify-end overflow-hidden" style={{ maxHeight: THINKING_HEIGHT, maskImage: overflows() ? "linear-gradient(to bottom, rgb(0 0 0 / 0) 0px, rgb(0 0 0 / 1) 32px)" : undefined }}>
+				<View class="shrink-0 py-2" onLayout={({ bounds }) => height.set(bounds.size.height)}>
+					<Text class="text-xs leading-snug text-muted-foreground">{props.text}</Text>
+				</View>
+			</View>
+		</View>
+	);
+}
+
 export function LiveProgress(props: { live: Live }) {
 	const now = signal(Date.now());
 	const id = setInterval(() => now.set(Date.now()), 1000);
@@ -594,7 +612,7 @@ export function LiveProgress(props: { live: Live }) {
 			<If when={!props.live.text}>
 				<View class="flex-row items-center gap-2">
 					<BreathingDot />
-					<Text class="text-[13px] font-medium text-foreground">{props.live.label}</Text>
+					<Text role="status" class="text-[13px] font-medium text-foreground">{props.live.label}</Text>
 					<Text class="text-[13px] tabular-nums text-muted-foreground">{elapsed(now() - props.live.startedAt)}</Text>
 				</View>
 				<If when={props.live.waiting}>
@@ -613,9 +631,7 @@ export function LiveProgress(props: { live: Live }) {
 					</Each>
 				</View>
 				<If when={props.live.thinking}>
-					<View class="max-h-24 overflow-hidden rounded-(--radius) bg-fill px-3 py-2" style={continuous}>
-						<Text class="text-xs leading-snug text-muted-foreground line-clamp-5">{props.live.thinking}</Text>
-					</View>
+					<Thinking text={props.live.thinking!} />
 				</If>
 			</If>
 			<If when={props.live.text}>

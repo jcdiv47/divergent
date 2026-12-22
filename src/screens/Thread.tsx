@@ -1,7 +1,7 @@
 // The Thread: one long conversation with the bot (docs/architecture/app.md "Surfaces"). Rows are keyed and recycled;
 // the live run sits at the end; the composer floats on glass over the end of the list and follows the keyboard.
 
-import { cleanup, effect, type InputRef, keyboardFrame, List, type ListRef, platform, safeArea, signal, Text, untracked, View } from "nsh";
+import { effect, type InputRef, keyboardFrame, linkedSignal, List, type ListRef, platform, safeArea, signal, Text, untracked, View } from "nsh";
 import { Input } from "nsh/base";
 import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, request, selectBot, submit, threadItems } from "../agent";
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
@@ -10,6 +10,9 @@ import { Arrive, Button, glass, glassFill, Icon, IconButton, liquidGlass, pointe
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
 const COLUMN = "w-full max-w-[768px] self-center";
+
+/** Within this many points of its end the Thread follows it; further up, Jump to Latest shows. */
+const NEAR_END = 80;
 
 type RowData = Item | { kind: "live"; id: "live" } | { kind: "failure"; id: "failure" } | { kind: "empty"; id: "empty" };
 
@@ -105,14 +108,14 @@ function PendingApproval() {
 }
 
 export function Composer(props: { onSent?: () => void }) {
-	const draft = signal("");
+	// Switching bots, this device's or a hub's, replaces the history, the draft and the Board together.
+	const draft = linkedSignal(() => {
+		currentBot();
+		currentHub();
+		return "";
+	});
 	const sending = signal(false);
 	let input: InputRef | undefined;
-	// Switching bots replaces the history, the draft and the Board together.
-	effect(() => {
-		currentBot();
-		untracked(() => draft.set(""));
-	});
 	effect(() => {
 		const seed = composerSeed();
 		if (!seed) return;
@@ -197,19 +200,6 @@ export function ThreadView(props: { topInset?: number }) {
 		return out;
 	};
 	const empty = () => threadItems().length === 0 && !liveState().busy;
-	// Follow the end while the reader is there.
-	effect(() => {
-		rows();
-		liveState().live?.text;
-		if (!untracked(atEnd)) return;
-		const t = setTimeout(() => list?.scrollToEnd({ animated: true }), 30);
-		// Rows measure after they arrive: follow once more when they have.
-		const late = setTimeout(() => untracked(atEnd) && list?.scrollToEnd({ animated: true }), 300);
-		cleanup(() => {
-			clearTimeout(t);
-			clearTimeout(late);
-		});
-	});
 	const bottomInset = () => (pointer ? 12 : Math.max(safeArea().bottom, keyboardFrame().height) + 8);
 	return (
 		<View class="flex-1">
@@ -227,10 +217,12 @@ export function ThreadView(props: { topInset?: number }) {
 					keyExtractor={(row) => row.id}
 					estimatedItemSize={80}
 					initialScrollAtEnd
+					// The list follows its end while the reader is there: a streamed answer, a new card, a taller dock.
+					maintainVisibleContentPosition={{ autoscrollToBottomThreshold: NEAR_END, animated: true }}
 					keyboardDismissMode="interactive"
 					onScroll={({ offset, contentSize, size }) => {
 						// Following stops only when the reader scrolls up; content growing under them never stops it.
-						const near = contentSize.height - (offset.y + size.height) < 80;
+						const near = contentSize.height - (offset.y + size.height) < NEAR_END;
 						if (near) atEnd.set(true);
 						else if (offset.y < lastOffset - 2) atEnd.set(false);
 						lastOffset = offset.y;
