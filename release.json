@@ -1,8 +1,9 @@
 {
-  "version": "0.0.3",
-  "build": 5,
+  "version": "0.0.4",
+  "build": 8,
+  "commit": "72d8ef1d698c82aa9e1f605a615c344a6cbffcf3",
   "native": {
-    "version": "0.1.1",
-    "hash": "545542867dfd850cd8d1e3395b61a0a94460a2f4b707669508852fa32c3ed300"
+    "version": "0.1.8",
+    "hash": "66b4f9828d1463645e91c69408aa2ac699f89e5b9fb7f3fbe7f3d3cc94e08de0"
   }
 }

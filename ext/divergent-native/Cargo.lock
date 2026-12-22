@@ -737,7 +737,7 @@ dependencies = [
 
 [[package]]
 name = "divergent-native"
-version = "0.1.1"
+version = "0.1.8"
 dependencies = [
  "aes-gcm",
  "argon2",

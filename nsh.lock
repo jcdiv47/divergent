@@ -3,7 +3,7 @@
   "packages": [
     {
       "name": "divergent-native",
-      "version": "0.1.1",
+      "version": "0.1.8",
       "path": "ext/divergent-native",
       "module": "divergent-native"
     }
