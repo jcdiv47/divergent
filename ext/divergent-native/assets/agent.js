@@ -91287,13 +91287,13 @@ ${blueprints}`;
       const weekday = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(now);
       const lines2 = [`now: ${localIso(now)} (${weekday}, ${tz})`];
       if (role.role === "orchestrator") {
-        const open2 = Object.values(this.tasks.tasks).filter((t2) => t2.botId === role.botId && !["done", "failed", "stopped"].includes(t2.status));
-        if (open2.length) lines2.push(`open tasks: ${open2.map((t2) => `${t2.id} "${t2.title}" ${t2.status}`).join("; ")}`);
+        const tasks = Object.values(this.tasks.tasks).filter((t2) => t2.botId === role.botId && !["done", "failed", "stopped"].includes(t2.status));
+        if (tasks.length) lines2.push(`open tasks: ${tasks.map((t2) => `${t2.id} "${t2.title}" ${t2.status}`).join("; ")}`);
         const approvals = [...pendingApprovals.values()].filter((a2) => a2.botId === role.botId);
         if (approvals.length) lines2.push(`waiting for the user's approval: ${approvals.map((a2) => a2.title).join("; ")}`);
         const upcoming = Object.values(this.routines.routines).filter((r2) => r2.botId === role.botId && r2.status === "enabled" && r2.nextAt !== void 0).sort((a2, b2) => a2.nextAt - b2.nextAt).slice(0, 5);
         if (upcoming.length) lines2.push(`upcoming routines: ${upcoming.map((r2) => `${r2.id} "${r2.name}" at ${localIso(r2.nextAt)}`).join("; ")}`);
-        if (open2.length) lines2.push(`open threads: ${open2.join("; ")}`);
+        if (open.length) lines2.push(`open threads: ${open.join("; ")}`);
         if (recalled.length) lines2.push(`recall (older messages matching this input; recall_zoom opens one):
 ${recalled.map((r2) => `- ${r2.id} \xB7 ${r2.date} \xB7 ${r2.who}: ${r2.text}`).join("\n")}`);
         const pinned = Object.values(this.artifacts.artifacts).filter((a2) => a2.botId === role.botId && a2.pin && a2.status === "active");

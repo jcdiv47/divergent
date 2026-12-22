@@ -693,8 +693,8 @@ export class App implements AppEnv {
 		const weekday = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(now);
 		const lines = [`now: ${localIso(now)} (${weekday}, ${tz})`];
 		if (role.role === "orchestrator") {
-			const open = Object.values(this.tasks.tasks).filter((t) => t.botId === role.botId && !["done", "failed", "stopped"].includes(t.status));
-			if (open.length) lines.push(`open tasks: ${open.map((t) => `${t.id} "${t.title}" ${t.status}`).join("; ")}`);
+			const tasks = Object.values(this.tasks.tasks).filter((t) => t.botId === role.botId && !["done", "failed", "stopped"].includes(t.status));
+			if (tasks.length) lines.push(`open tasks: ${tasks.map((t) => `${t.id} "${t.title}" ${t.status}`).join("; ")}`);
 			const approvals = [...pendingApprovals.values()].filter((a) => a.botId === role.botId);
 			if (approvals.length) lines.push(`waiting for the user's approval: ${approvals.map((a) => a.title).join("; ")}`);
 			const upcoming = Object.values(this.routines.routines)
