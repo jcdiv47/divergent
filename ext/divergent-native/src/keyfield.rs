@@ -7,8 +7,8 @@
 //! the kit is sealed, never written to this device's Keychain; `relay`: the relay's token for Settings → Devices),
 //! `origin` (for an MCP server's token, the address it is bound to), `placeholder`, `label` (for screen readers), `fontSize`, `returnKey`
 //! (`done` or `go`, iOS). Events: `filled` `{ filled }`, `editing` `{ active }`, `submit`, `saved` `{ service }`,
-//! `failed` `{ message }`. Commands: `save` (authenticates unless it is the first key, then stores it), `clear`,
-//! `focus`.
+//! `failed` `{ message }`. Commands: `save` (authenticates unless it is the first key, then stores it), `clear`.
+//! With `focusable` on its element it is a Tab stop, and `ref.focus()` puts the caret in it.
 
 /// The name TSX declares it under (`nativeComponent`).
 pub const NAME: &str = "divergent.key-field";
@@ -45,13 +45,13 @@ mod imp {
     use std::cell::Cell;
 
     use nsh_core::JsonValue;
-    use nsh_platform_macos::{ComponentContext, NativeComponent};
+    use nsh_platform_macos::{ComponentContext, FocusDirection, NativeComponent};
     use objc2::rc::Retained;
-    use objc2::runtime::{AnyObject, ProtocolObject};
+    use objc2::runtime::{AnyObject, ProtocolObject, Sel};
     use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
     use objc2_app_kit::{
         NSColor, NSControl, NSControlTextEditingDelegate, NSFocusRingType, NSFont, NSResponder, NSSecureTextField,
-        NSTextField, NSTextFieldDelegate, NSView,
+        NSTextField, NSTextFieldDelegate, NSTextView, NSView,
     };
     use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSRect, NSSize, NSString};
 
@@ -80,6 +80,18 @@ mod imp {
             #[unsafe(method(controlTextDidEndEditing:))]
             fn control_text_did_end_editing(&self, _notification: &NSNotification) {
                 self.report_editing(false);
+            }
+
+            /// Tab and Shift-Tab leave the field for the app's next or previous stop, not AppKit's.
+            #[unsafe(method(control:textView:doCommandBySelector:))]
+            fn control_do_command(&self, _control: &NSControl, _editor: &NSTextView, command: Sel) -> bool {
+                let (next, previous) = (command == sel!(insertTab:), command == sel!(insertBacktab:));
+                if next {
+                    self.ivars().context.focus_next();
+                } else if previous {
+                    self.ivars().context.focus_previous();
+                }
+                next || previous
             }
         }
 
@@ -223,16 +235,15 @@ mod imp {
                     self.field.setStringValue(&NSString::new());
                     self.field.report_filled();
                 }
-                "focus" => {
-                    // SAFETY: NSView's window and NSWindow's first responder, on the main thread.
-                    unsafe {
-                        let window: Option<Retained<AnyObject>> = msg_send![&*self.field, window];
-                        if let Some(window) = window {
-                            let _: bool = msg_send![&*window, makeFirstResponder: &*self.field];
-                        }
-                    }
-                }
                 _ => {}
+            }
+        }
+
+        fn focus(&mut self, _direction: FocusDirection) -> bool {
+            // SAFETY: NSView's window and NSWindow's first responder, on the main thread.
+            unsafe {
+                let window: Option<Retained<AnyObject>> = msg_send![&*self.field, window];
+                window.is_some_and(|window| msg_send![&*window, makeFirstResponder: &*self.field])
             }
         }
     }
@@ -243,7 +254,7 @@ mod imp {
     use std::cell::Cell;
 
     use nsh_core::JsonValue;
-    use nsh_platform_ios::{ComponentContext, NativeComponent};
+    use nsh_platform_ios::{ComponentContext, FocusDirection, NativeComponent};
     use objc2::rc::Retained;
     use objc2::runtime::ProtocolObject;
     use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -405,14 +416,16 @@ mod imp {
                     self.field.setText(None);
                     self.delegate.report_filled(&self.field);
                 }
-                "focus" => {
-                    self.field.becomeFirstResponder();
-                }
-                "blur" => {
-                    self.field.resignFirstResponder();
-                }
                 _ => {}
             }
+        }
+
+        fn focus(&mut self, _direction: FocusDirection) -> bool {
+            self.field.becomeFirstResponder()
+        }
+
+        fn blur(&mut self) {
+            self.field.resignFirstResponder();
         }
     }
 }

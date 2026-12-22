@@ -42,7 +42,7 @@ objc2-local-authentication = { version = "0.3", features = ["LAContext", "LAErro
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nsh-platform-macos = { version = "0.10.1", default-features = false }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSControl", "NSTextField", "NSSecureTextField", "NSColor", "NSFont", "NSGraphics"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSControl", "NSTextField", "NSSecureTextField", "NSText", "NSTextView", "NSColor", "NSFont", "NSGraphics"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 nsh-platform-ios = { version = "0.10.1", default-features = false }

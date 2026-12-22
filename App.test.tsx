@@ -351,6 +351,24 @@ test("a key is added in a secure field that saves it itself", async () => {
 	expect(a.sent.some((m) => m.includes("key"))).toBe(false);
 });
 
+test("the first key starts Jarvis: the secure field saves it itself and only says how that went", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }], (m) => (m.type === "setup" ? null : undefined));
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.waitFor("id:welcome-key");
+	expect(app.nativeProps("id:welcome-key")).toMatchObject({ name: "divergent.key-field", props: { service: "deepseek", label: "DeepSeek API key" } });
+	// The native view's own events, which a headless run plays: it holds something, then the Keychain answers.
+	await app.nativeEvent("id:welcome-key", "filled", { filled: true });
+	await app.press("id:start-jarvis");
+	await app.waitUntil(() => a.sent.some((m) => m.includes('"type":"setup"')));
+	await app.nativeEvent("id:welcome-key", "failed", { message: "The Keychain refused the key" });
+	await app.waitFor("The Keychain refused the key");
+	await app.press("id:start-jarvis");
+	await app.waitFor("The Keychain refused the key", { state: "gone" });
+	await app.waitUntil(() => a.sent.filter((m) => m.includes('"type":"setup"')).length === 2);
+	await app.nativeEvent("id:welcome-key", "saved", { service: "deepseek" });
+	a.close();
+});
+
 const twoBots = {
 	...state,
 	bots: [

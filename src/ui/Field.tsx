@@ -130,7 +130,7 @@ export function KeyField(props: {
   };
   props.control?.({
     save: () => node?.command("save"),
-    focus: () => node?.command("focus"),
+    focus: () => node?.focus(),
     filled: () => filled(),
   });
   return (
@@ -144,6 +144,7 @@ export function KeyField(props: {
       >
         <NativeKeyField
           ref={(n) => (node = n)}
+          focusable
           service={props.service}
           origin={props.origin ?? ""}
           purpose={props.purpose ?? ""}
@@ -169,7 +170,7 @@ export function KeyField(props: {
             // Focus once it is on screen: a native view can only take the focus inside a window.
             if (props.autoFocus && !focused) {
               focused = true;
-              node?.command("focus");
+              node?.focus();
             }
           }}
           testID={props.testID}
