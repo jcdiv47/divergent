@@ -5,14 +5,18 @@
 
 import { AlertDialog } from "nsh/base";
 import { cleanup, Clipboard, effect, Image, resource, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
+import { t } from "nsh/i18n";
 import { currentDevice, DEFAULT_BOT, type CreatedKit, devices, type DevicesStatus, deviceState, hubLink, type HubLinkStatus, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, requestFor } from "../agent";
+import { errorText, hostText } from "../errors";
 import { Page } from "../components/Page";
 import { ago } from "../format";
+import { say } from "../said";
+import { formatLocale } from "../language";
+import type { TierName } from "./ModelTier";
 import { Badge, Button, Checkbox, Field, FormSheet, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, toast, toastError } from "../ui";
 
 const PROVIDERS: Record<string, string> = { openai: "OpenAI", openrouter: "OpenRouter", deepseek: "DeepSeek", brave: "Brave Search", amap: "Amap" };
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const until = (at: number) => new Date(at * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const until = (at: number) => new Date(at * 1000).toLocaleDateString(formatLocale(), { month: "short", day: "numeric" });
 
 // ---- Settings → Devices ---------------------------------------------------------------------------------------
 
@@ -35,20 +39,20 @@ export function DevicesPage() {
 		try {
 			relay.set(await kits.setRelay(address()));
 			address.set(relay().address ?? "");
-			toast({ title: relay().address ? "Relay saved" : "Relay removed" });
+			toast({ title: relay().address ? t("devices.relay.saved") : t("devices.relay.removed") });
 		} catch (e) {
-			error.set(message(e));
+			error.set(errorText(e));
 		} finally {
 			saving.set(false);
 		}
 	};
 	const revoke = async (kit: MadeKit) => {
 		const { action } = await AlertDialog.show({
-			title: `Revoke "${kit.name}"?`,
-			description: kit.state === "claimed" ? "It was already used. Revoking removes it from the list; revoke any key it held at its provider." : "The link stops working at once.",
+			title: t("kits.revokeTitle", { name: kit.name }),
+			description: kit.state === "claimed" ? t("kits.revokeUsed") : t("kits.revokeUnused"),
 			actions: [
-				{ id: "cancel", label: "Cancel", role: "cancel" },
-				{ id: "revoke", label: "Revoke", role: "destructive" },
+				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+				{ id: "revoke", label: t("kits.revoke"), role: "destructive" },
 			],
 		});
 		if (action !== "revoke") return;
@@ -56,51 +60,51 @@ export function DevicesPage() {
 			await kits.revoke(kit.id);
 			version.update((v) => v + 1);
 		} catch (e) {
-			toastError("The kit wasn't revoked", message(e));
+			toastError(t("kits.revokeFailed"), errorText(e));
 		}
 	};
 	const pad = pointer ? "p-3" : "p-4";
 	return (
-		<Page title="Devices" grouped testID="devices-page">
-			<Group title="Relay" note="A relay you run holds setup links until they're used, and later connects your devices. It only ever holds encrypted data. Copy its token with `divergent-relay token`.">
+		<Page title={t("settings.category.devices")} grouped testID="devices-page">
+			<Group title={t("devices.relay.title")} note={t("devices.relay.note")}>
 				<View class={`gap-3 ${pad}`}>
-					<Field label="Address" value={address()} onChange={(v) => { address.set(v); error.set(null); }} placeholder="relay.example.com" keyboardType="url" autoCapitalize="none" error={error()} testID="relay-address" />
-					<Button label={address().trim() ? "Save Address" : "Remove Relay"} size="sm" loading={saving()} disabled={address().trim() === (relay().address ?? "")} onPress={() => void saveAddress()} class="self-start" testID="relay-save" />
+					<Field label={t("common.address")} value={address()} onChange={(v) => { address.set(v); error.set(null); }} placeholder="relay.example.com" keyboardType="url" autoCapitalize="none" error={error()} testID="relay-address" />
+					<Button label={address().trim() ? t("devices.relay.saveAddress") : t("devices.relay.remove")} size="sm" loading={saving()} disabled={address().trim() === (relay().address ?? "")} onPress={() => void saveAddress()} class="self-start" testID="relay-save" />
 					<If when={relay().address}>
 						<KeyField
 							service="relay"
 							purpose="relay"
-							label="Relay token"
-							placeholder={relay().token ? "Saved · paste a new one to replace it" : "Paste the relay's token"}
+							label={t("devices.relay.token")}
+							placeholder={relay().token ? t("devices.relay.tokenSaved") : t("devices.relay.tokenPlaceholder")}
 							error={tokenError()}
-							help="It stays in this device's Keychain."
+							help={t("devices.relay.tokenHelp")}
 							onSubmit={() => token?.save()}
 							onFilledChange={() => tokenError.set(null)}
 							onSaved={() => {
 								relay.set(kits.relay());
-								toast({ title: "Relay token saved" });
+								toast({ title: t("devices.relay.tokenToast") });
 							}}
 							onFailed={(m) => tokenError.set(m)}
 							control={(c) => (token = c)}
 							testID="relay-token"
 						/>
-						<Button label="Save Token" size="sm" onPress={() => token?.save()} class="self-start" testID="relay-token-save" />
+						<Button label={t("devices.relay.saveToken")} size="sm" onPress={() => token?.save()} class="self-start" testID="relay-token-save" />
 					</If>
 				</View>
 			</Group>
 			<If when={currentDevice()?.kind === "mac"} else={<HubLinkGroup />}>
 				<HubDevices />
 			</If>
-			<Group title="Setup Kits" note="A setup kit prefills a new assistant: models, Jarvis, bots, skills and routines, and keys you type for it. Send it as a link; whoever opens it first can use it, once.">
-				<Row first title="Make Setup Kit…" icon="package" chevron onPress={() => making.set(true)} testID="kit-make" />
-				<Row title="Use a Setup Link" icon="link" chevron onPress={() => kitLink.set("")} testID="kit-use" />
+			<Group title={t("kits.title")} note={t("kits.note")}>
+				<Row first title={t("kits.makeButton")} icon="package" chevron onPress={() => making.set(true)} testID="kit-make" />
+				<Row title={t("welcome.useSetupLink")} icon="link" chevron onPress={() => kitLink.set("")} testID="kit-use" />
 				<Each of={made() ?? []} key={(k) => k.id}>
 					{(kit) => (
 						<Row
 							title={kit().name}
-							detail={kit().state === "claimed" ? `Used ${kit().claimedAt ? ago(kit().claimedAt! * 1000).toLowerCase() : ""}` : kit().state === "unknown" ? "The relay can't be reached" : `Waiting · expires ${until(kit().expiresAt)}`}
+							detail={kit().state === "claimed" ? (kit().claimedAt ? t("kits.used", { ago: ago(kit().claimedAt! * 1000).toLowerCase() }) : t("kits.usedAlready")) : kit().state === "unknown" ? t("kits.relayUnreachable") : t("kits.waiting", { date: until(kit().expiresAt) })}
 							icon={kit().state === "claimed" ? "circle-check" : "clock"}
-							action={<Button label="Revoke…" size="sm" variant="secondary" onPress={() => void revoke(kit())} testID={`kit-revoke-${kit().id}`} />}
+							action={<Button label={t("common.revoke")} size="sm" variant="secondary" onPress={() => void revoke(kit())} testID={`kit-revoke-${kit().id}`} />}
 						/>
 					)}
 				</Each>
@@ -112,7 +116,7 @@ export function DevicesPage() {
 
 // ---- the Mac hub's devices ------------------------------------------------------------------------------------
 
-const PLATFORMS: Record<string, string> = { ios: "iPhone or iPad", android: "Android" };
+const platformName = (platform: string) => (platform === "ios" ? t("devices.platform.ios") : platform === "android" ? "Android" : platform);
 
 /** On the Mac: whether it can connect devices, its paired devices with Unpair…, and Pair a Device…. */
 function HubDevices() {
@@ -124,44 +128,44 @@ function HubDevices() {
 	cleanup(() => clearInterval(id));
 	const unpair = async (device: { id: string; name: string }) => {
 		const { action } = await AlertDialog.show({
-			title: `Unpair "${device.name}"?`,
-			description: "It can't open this Mac's bots or answer its approvals any more. Pair it again to bring it back.",
+			title: t("devices.unpairTitle", { name: device.name }),
+			description: t("devices.unpairDetail"),
 			actions: [
-				{ id: "cancel", label: "Cancel", role: "cancel" },
-				{ id: "unpair", label: "Unpair", role: "destructive" },
+				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+				{ id: "unpair", label: t("devices.unpair"), role: "destructive" },
 			],
 		});
 		if (action !== "unpair") return;
 		try {
 			await devices.unpair(device.id);
 			refresh();
-			toast({ title: `${device.name} unpaired` });
+			toast({ title: t("devices.unpaired", { name: device.name }) });
 		} catch (e) {
-			toastError("The device wasn't unpaired", message(e));
+			toastError(t("devices.unpairFailed"), errorText(e));
 		}
 	};
 	const tunnelDetail = () => {
 		const s = status();
-		if (s.tunnel === "running") return "Your iPhone, iPad or Android device can open this Mac's bots from anywhere.";
-		if (s.tunnel === "starting") return "Connecting to your relay…";
-		if (s.tunnel === "error") return s.error ?? "The relay can't be reached.";
-		if (s.tunnel === "unavailable") return "This build of Divergent has no tunnel.";
-		return "Add your relay above to pair devices.";
+		if (s.tunnel === "running") return t("devices.tunnel.running");
+		if (s.tunnel === "starting") return t("devices.tunnel.starting");
+		if (s.tunnel === "error") return s.error ? hostText(s.error) : t("devices.tunnel.error");
+		if (s.tunnel === "unavailable") return t("devices.tunnel.unavailable");
+		return t("devices.tunnel.off");
 	};
 	return (
-		<Group title="Paired Devices" note="A paired device opens this Mac's bots through an encrypted tunnel and keeps nothing it shows. Its Allow is signed by a key only its Face ID, Touch ID or passcode unlocks.">
-			<Row first title={status().tunnel === "running" ? "Ready to pair" : status().tunnel === "error" ? "Can't connect devices" : "Not connecting devices"} detail={tunnelDetail()} icon={status().tunnel === "running" ? "circle-check" : status().tunnel === "error" ? "triangle-alert" : "circle-dot"} iconTone={status().tunnel === "error" ? "destructive" : status().tunnel === "running" ? "success" : "muted"} testID="hub-state" />
+		<Group title={t("devices.paired.title")} note={t("devices.paired.note")}>
+			<Row first title={status().tunnel === "running" ? t("devices.state.ready") : status().tunnel === "error" ? t("devices.state.error") : t("devices.state.off")} detail={tunnelDetail()} icon={status().tunnel === "running" ? "circle-check" : status().tunnel === "error" ? "triangle-alert" : "circle-dot"} iconTone={status().tunnel === "error" ? "destructive" : status().tunnel === "running" ? "success" : "muted"} testID="hub-state" />
 			<Each of={status().paired} key={(d) => d.id}>
 				{(device) => (
 					<Row
 						title={device().name}
-						detail={`${PLATFORMS[device().platform] ?? device().platform} · ${device().connected ? "Connected now" : "Not connected"}`}
+						detail={`${platformName(device().platform)} · ${device().connected ? t("devices.connected") : t("devices.notConnected")}`}
 						icon="smartphone"
-						action={<Button label="Unpair…" size="sm" variant="secondary" onPress={() => void unpair(device())} testID={`unpair-${device().id}`} />}
+						action={<Button label={t("devices.unpairButton")} size="sm" variant="secondary" onPress={() => void unpair(device())} testID={`unpair-${device().id}`} />}
 					/>
 				)}
 			</Each>
-			<Row title="Pair a Device…" icon="plus" chevron onPress={() => status().tunnel === "running" && pairing.set(true)} testID="pair-device" />
+			<Row title={t("devices.pairButton")} icon="plus" chevron onPress={() => status().tunnel === "running" && pairing.set(true)} testID="pair-device" />
 			<PairSheet open={pairing()} onClose={() => { pairing.set(false); refresh(); }} />
 		</Group>
 	);
@@ -200,12 +204,12 @@ function PairSheet(props: { open: boolean; onClose: () => void }) {
 						state.set(next);
 						if (next.state === "paired") {
 							stop();
-							toast({ title: `${next.name} is paired` });
+							toast({ title: t("devices.pair.done", { name: next.name }) });
 							close();
 						} else if (next.state === "cancelled" || next.state === "expired" || next.state === "failed") stop();
 					}, 1000);
 				} catch (e) {
-					error.set(message(e));
+					error.set(errorText(e));
 				}
 			})();
 		});
@@ -215,7 +219,7 @@ function PairSheet(props: { open: boolean; onClose: () => void }) {
 		try {
 			await devices.pairAccept();
 		} catch (e) {
-			error.set(message(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -227,13 +231,13 @@ function PairSheet(props: { open: boolean; onClose: () => void }) {
 		<FormSheet
 			open={props.open}
 			onClose={close}
-			title={confirming() ? "Pair This Device?" : "Pair a Device"}
+			title={confirming() ? t("devices.pair.confirmTitle") : t("devices.pair.title")}
 			description={
 				confirming()
-					? "Check that the other device shows the same six digits."
-					: "On your iPhone, iPad or Android device, choose Connect to a Mac and scan this code, or open the link. It works once, for ten minutes."
+					? t("devices.pair.confirmDetail")
+					: t("devices.pair.detail")
 			}
-			commitLabel={confirming() ? `Pair "${(s() as { name: string }).name}"` : finished() ? "Done" : "Cancel"}
+			commitLabel={confirming() ? t("devices.pair.commit", { name: (s() as { name: string }).name }) : finished() ? t("common.done") : t("common.cancel")}
 			commitOnly={!confirming()}
 			busy={busy()}
 			onCommit={() => (confirming() ? void accept() : close())}
@@ -242,22 +246,22 @@ function PairSheet(props: { open: boolean; onClose: () => void }) {
 		>
 			<View class="items-center gap-4">
 				<If when={code() && s().state === "waiting"}>
-					<Image src={code()!.qr} accessibilityLabel="The pairing code as a QR code" class="size-56" />
-					<Button label="Copy Link" size="sm" onPress={() => void Clipboard.writeText(code()!.link).then(() => toast({ title: "Pairing link copied" }))} testID="pair-copy" />
-					<Text class="text-xs text-muted-foreground">Waiting for the device…</Text>
+					<Image src={code()!.qr} accessibilityLabel={t("devices.pair.qr")} class="size-56" />
+					<Button label={t("kits.copyLink")} size="sm" onPress={() => void Clipboard.writeText(code()!.link).then(() => toast({ title: t("devices.pair.copied") }))} testID="pair-copy" />
+					<Text class="text-xs text-muted-foreground">{t("devices.pair.waiting")}</Text>
 				</If>
 				<If when={confirming()}>
-					<Text class="text-[15px] text-foreground">{`${(s() as { name: string }).name} · ${PLATFORMS[(s() as { platform: string }).platform] ?? ""}`}</Text>
+					<Text class="text-[15px] text-foreground">{`${(s() as { name: string }).name} · ${platformName((s() as { platform: string }).platform)}`}</Text>
 					<Text class="select-text font-mono text-3xl tracking-widest text-foreground" testID="pair-code">{(s() as { code: string }).code}</Text>
 				</If>
 				<If when={s().state === "expired"}>
-					<Text class="text-[13px] text-muted-foreground">The code expired. Start again to pair.</Text>
+					<Text class="text-[13px] text-muted-foreground">{t("devices.pair.expired")}</Text>
 				</If>
 				<If when={s().state === "cancelled"}>
-					<Text class="text-[13px] text-muted-foreground">Pairing was cancelled.</Text>
+					<Text class="text-[13px] text-muted-foreground">{t("devices.pair.cancelled")}</Text>
 				</If>
 				<If when={s().state === "failed" || error()}>
-					<Text class="text-[13px] text-destructive" testID="pair-error">{error() ?? (s() as { error?: string }).error ?? ""}</Text>
+					<Text class="text-[13px] text-destructive" testID="pair-error">{error() ?? hostText((s() as { error?: string }).error ?? "")}</Text>
 				</If>
 			</View>
 		</FormSheet>
@@ -274,41 +278,41 @@ function HubLinkGroup() {
 	const id = setInterval(refresh, 2000);
 	cleanup(() => clearInterval(id));
 	const unpair = async () => {
-		const name = status().hubName ?? "the Mac";
+		const name = status().hubName ?? t("settings.hub.theMac");
 		const { action } = await AlertDialog.show({
-			title: `Unpair from ${name}?`,
-			description: `This device stops opening ${name}'s bots, and ${name} is told if it can be reached.`,
+			title: t("devices.link.unpairTitle", { mac: name }),
+			description: t("devices.link.unpairDetail", { mac: name }),
 			actions: [
-				{ id: "cancel", label: "Cancel", role: "cancel" },
-				{ id: "unpair", label: "Unpair", role: "destructive" },
+				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+				{ id: "unpair", label: t("devices.unpair"), role: "destructive" },
 			],
 		});
 		if (action !== "unpair") return;
 		try {
 			const { told } = await hubLink.unpair();
 			refresh();
-			if (told) toast({ title: `Unpaired from ${name}` });
-			else toast({ title: `Unpaired from ${name}`, description: `${name} couldn't be told: unpair this device in its Settings → Devices too.` });
+			if (told) toast({ title: t("devices.link.unpaired", { mac: name }) });
+			else toast({ title: t("devices.link.unpaired", { mac: name }), description: t("devices.link.notTold", { mac: name }) });
 		} catch (e) {
-			toastError("This device wasn't unpaired", message(e));
+			toastError(t("devices.link.unpairFailed"), errorText(e));
 		}
 	};
 	const detail = () => {
 		const s = status();
-		if (s.reach === "connected") return "Connected: its bots are in the bot menu.";
-		if (s.reach === "connecting") return "Connecting…";
-		if (s.reach === "mismatch") return s.message ?? "Update Divergent so both run the same version.";
-		const seen = s.lastSeen ? ` Last seen ${ago(s.lastSeen * 1000).toLowerCase()}.` : "";
-		return `${s.message ?? "Can't be reached."}${seen}`;
+		if (s.reach === "connected") return t("devices.link.connected");
+		if (s.reach === "connecting") return t("common.connecting");
+		if (s.reach === "mismatch") return s.message ? hostText(s.message) : t("devices.link.mismatch");
+		const reason = s.message ? hostText(s.message) : t("devices.link.unreachable");
+		return s.lastSeen ? t("devices.link.lastSeen", { message: reason, ago: ago(s.lastSeen * 1000).toLowerCase() }) : reason;
 	};
 	return (
-		<Group title="Mac" note="A Mac you pair this device with keeps its bots and runs them; this device opens them through an encrypted tunnel and keeps nothing it shows.">
+		<Group title="Mac" note={t("devices.link.note")}>
 			<If
 				when={status().paired}
-				else={<Row first title="Connect to a Mac" detail="Scan the code from Settings → Devices → Pair a Device on the Mac." icon="monitor" chevron onPress={() => pairLink.set("")} testID="connect-mac" />}
+				else={<Row first title={t("welcome.connectToMac")} detail={t("devices.link.connectDetail")} icon="monitor" chevron onPress={() => pairLink.set("")} testID="connect-mac" />}
 			>
 				<Row first title={status().hubName ?? "Mac"} detail={detail()} icon="monitor" iconTone={status().reach === "connected" ? "success" : status().reach === "connecting" ? "muted" : "destructive"} testID="hub-link" />
-				<Row title={`Unpair from ${status().hubName ?? "the Mac"}…`} destructive onPress={() => void unpair()} testID="hub-unpair" />
+				<Row title={t("devices.link.unpairButton", { mac: status().hubName ?? t("settings.hub.theMac") })} destructive onPress={() => void unpair()} testID="hub-unpair" />
 			</If>
 		</Group>
 	);
@@ -346,12 +350,12 @@ export function ConnectSheet() {
 				status.set(next);
 				if (next.joining?.state === "paired") {
 					stop();
-					toast({ title: `Paired with ${next.joining.hubName}`, description: "Its bots are in the bot menu." });
+					toast({ title: t("devices.join.done", { mac: next.joining.hubName }), description: t("devices.join.doneDetail") });
 					close();
 				} else if (next.joining?.state === "failed") stop();
 			}, 1000);
 		} catch (e) {
-			error.set(message(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -368,20 +372,20 @@ export function ConnectSheet() {
 	});
 	const joining = () => status().joining;
 	const started = () => joining() !== null;
-	const failed = () => (joining()?.state === "failed" ? (joining() as { error: string }).error : null);
+	const failed = () => (joining()?.state === "failed" ? hostText((joining() as { error: string }).error) : null);
 	return (
 		<FormSheet
 			open={pairLink() !== null}
 			onClose={close}
-			title="Connect to a Mac"
+			title={t("welcome.connectToMac")}
 			description={
 				joining()?.state === "confirm"
-					? "Check that the Mac shows the same six digits, then choose Pair on the Mac."
+					? t("devices.join.confirm")
 					: started()
-						? "Connecting to the Mac…"
-						: "On the Mac, open Settings → Devices → Pair a Device, then scan its code with the camera or paste its link here."
+						? t("devices.join.connecting")
+						: t("devices.join.detail")
 			}
-			commitLabel={failed() ? "Done" : started() ? "Cancel" : "Connect"}
+			commitLabel={failed() ? t("common.done") : started() ? t("common.cancel") : t("devices.join.connect")}
 			commitOnly={started()}
 			busy={busy()}
 			disabled={!started() && !code().trim()}
@@ -391,7 +395,7 @@ export function ConnectSheet() {
 		>
 			<View class="gap-4">
 				<If when={!started()}>
-					<Field label="Pairing link" value={code()} onChange={(v) => { code.set(v); error.set(null); }} placeholder="divergent://pair?…" autoCapitalize="none" autoComplete="off" testID="connect-code" />
+					<Field label={t("devices.join.link")} value={code()} onChange={(v) => { code.set(v); error.set(null); }} placeholder="divergent://pair?…" autoCapitalize="none" autoComplete="off" testID="connect-code" />
 				</If>
 				<If when={joining()?.state === "confirm"}>
 					<Text class="select-text self-center font-mono text-3xl tracking-widest text-foreground" testID="connect-digits">{(joining() as { code: string }).code}</Text>
@@ -415,32 +419,32 @@ function choices(memories: Record<string, Memory>): Choice[] {
 	if (s === null) return [];
 	const out: Choice[] = [];
 	if (s.primaryProvider) {
-		const tiers = Object.entries(s.tiers).filter(([, ref]) => ref?.saved).map(([tier, ref]) => `${tier}: ${ref!.name}`);
-		out.push({ key: "models", section: "Models", title: PROVIDERS[s.primaryProvider] ?? s.primaryProvider, detail: tiers.join(" · ") || "The provider's default models" });
+		const tiers = Object.entries(s.tiers).filter(([, ref]) => ref?.saved).map(([tier, ref]) => `${t(`tier.word.${tier as TierName}`)}: ${ref!.name}`);
+		out.push({ key: "models", section: t("kits.section.models"), title: PROVIDERS[s.primaryProvider] ?? s.primaryProvider, detail: tiers.join(" · ") || t("kits.defaultModels") });
 	}
 	const jarvis = s.bots.find((b) => b.id === DEFAULT_BOT);
-	if (jarvis?.persona) out.push({ key: "jarvis:persona", section: "Jarvis", title: "Persona", text: jarvis.persona });
+	if (jarvis?.persona) out.push({ key: "jarvis:persona", section: "Jarvis", title: t("settings.persona.title"), text: jarvis.persona });
 	const directions = memories[DEFAULT_BOT]?.directions.replace(/^# Directions\s*/, "").trim();
-	if (directions) out.push({ key: "jarvis:directions", section: "Jarvis", title: "Directions", text: directions });
+	if (directions) out.push({ key: "jarvis:directions", section: "Jarvis", title: t("settings.category.directions"), text: directions });
 	for (const bot of s.bots.filter((b) => b.id !== DEFAULT_BOT)) {
-		out.push({ key: `bot:${bot.id}`, section: "Bots", title: bot.name, detail: bot.description || undefined, text: bot.persona || undefined });
+		out.push({ key: `bot:${bot.id}`, section: t("settings.category.bots"), title: bot.name, detail: bot.description || undefined, text: bot.persona || undefined });
 	}
 	for (const bot of s.bots) {
 		for (const skill of memories[bot.id]?.skills ?? []) {
-			out.push({ key: `skill:${bot.id}:${skill.name}`, section: "Skills", title: skill.name, detail: `${bot.name}${skill.description ? ` · ${skill.description}` : ""}`, text: skill.body });
+			out.push({ key: `skill:${bot.id}:${skill.name}`, section: t("kits.section.skills"), title: skill.name, detail: `${bot.name}${skill.description ? ` · ${skill.description}` : ""}`, text: skill.body });
 		}
 	}
 	for (const r of s.routines) {
 		if (r.action.kind !== "run" || (r.trigger.kind !== "every" && r.trigger.kind !== "cron")) continue;
-		out.push({ key: `routine:${r.id}`, section: "Routines", title: r.name, detail: `${s.bots.find((b) => b.id === r.botId)?.name ?? ""} · ${r.schedule} · arrives paused`, text: r.action.instruction });
+		out.push({ key: `routine:${r.id}`, section: t("kits.section.routines"), title: r.name, detail: t("kits.routineDetail", { bot: s.bots.find((b) => b.id === r.botId)?.name ?? "", schedule: say(r.schedule) }), text: r.action.instruction });
 	}
 	for (const [group, on] of Object.entries(s.toolGroups ?? {})) {
-		if (on && group !== "weather") out.push({ key: `tool:${group}`, section: "Tools", title: group[0]!.toUpperCase() + group.slice(1) });
+		if (on && group !== "weather") out.push({ key: `tool:${group}`, section: t("settings.group.tools"), title: group[0]!.toUpperCase() + group.slice(1) });
 	}
-	if (s.tasksProvider) out.push({ key: "tasks", section: "Tasks Provider", title: s.tasksProvider, detail: "Without your account" });
-	if (s.homeArea) out.push({ key: "home", section: "Home Area", title: s.homeArea.name });
+	if (s.tasksProvider) out.push({ key: "tasks", section: t("kits.section.tasksProvider"), title: s.tasksProvider, detail: t("kits.withoutAccount") });
+	if (s.homeArea) out.push({ key: "home", section: t("settings.home.title"), title: s.homeArea.name });
 	for (const server of (s.mcp ?? []).filter((m) => m.kind === "http" && !m.builtin && m.url)) {
-		out.push({ key: `mcp:${server.id}`, section: "MCP Servers", title: server.name, detail: `${server.url} · arrives off, without its token` });
+		out.push({ key: `mcp:${server.id}`, section: t("settings.category.mcp"), title: server.name, detail: t("kits.serverDetail", { url: server.url ?? "" }) });
 	}
 	return out;
 }
@@ -549,7 +553,7 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 			drafted.set([]);
 			void Clipboard.writeText(result.link);
 		} catch (e) {
-			error.set(message(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -560,9 +564,9 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 		<FormSheet
 			open={props.open}
 			onClose={close}
-			title={made() ? "Setup Link Ready" : "Make Setup Kit"}
-			description={made() ? "The link is copied. Send it, and tell the PIN separately." : "Check what the kit holds. Whoever opens the link sees all of it before anything is set up."}
-			commitLabel={made() ? "Done" : "Create Link"}
+			title={made() ? t("kits.readyTitle") : t("kits.makeTitle")}
+			description={made() ? t("kits.readyDetail") : t("kits.makeDetail")}
+			commitLabel={made() ? t("common.done") : t("kits.create")}
 			commitOnly={made() !== null}
 			busy={busy()}
 			onCommit={() => void create()}
@@ -574,7 +578,7 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 					when={made()}
 					else={
 						<View class="gap-4">
-							<Field label="Name" value={name()} onChange={(v) => name.set(v)} placeholder="Family setup" testID="kit-name" />
+							<Field label={t("common.name")} value={name()} onChange={(v) => name.set(v)} placeholder={t("kits.namePlaceholder")} testID="kit-name" />
 							<Each of={sections()}>
 								{(section) => (
 									<Group title={section()}>
@@ -595,7 +599,7 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 								)}
 							</Each>
 							<If when={providers().length > 0}>
-								<Group title="Keys" note="Make a separate key for each person, with a spending cap (an OpenRouter key with a credit limit), so you can revoke it alone. Your own stored keys are never put in a kit. A kit with a key gets a PIN.">
+								<Group title={t("kits.keys")} note={t("kits.keysNote")}>
 									<Each of={providers()}>
 										{(provider, i) => (
 											<View class={`gap-2 ${pointer ? "p-3" : "p-4"} ${i() === 0 ? "" : "border-t border-hairline"}`}>
@@ -605,15 +609,15 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 														<Row
 															first
 															title={PROVIDERS[provider()] ?? provider()}
-															detail={drafted().includes(provider()) ? "A key is added for this kit" : "No key: they add their own"}
-															action={<Button label={drafted().includes(provider()) ? "Replace…" : "Add Key for This Kit…"} size="sm" onPress={() => { keyError.set(null); adding.set(provider()); }} testID={`kit-key-${provider()}`} />}
+															detail={drafted().includes(provider()) ? t("kits.keyAdded") : t("kits.keyNone")}
+															action={<Button label={drafted().includes(provider()) ? t("kits.keyReplace") : t("kits.keyAdd")} size="sm" onPress={() => { keyError.set(null); adding.set(provider()); }} testID={`kit-key-${provider()}`} />}
 														/>
 													}
 												>
 													<KeyField
 														service={provider()}
 														purpose="kit"
-														label={`${PROVIDERS[provider()] ?? provider()} key for this kit`}
+														label={t("kits.keyLabel", { provider: PROVIDERS[provider()] ?? provider() })}
 														error={keyError()}
 														autoFocus
 														onSubmit={() => keyField?.save()}
@@ -626,8 +630,8 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 														testID={`kit-key-field-${provider()}`}
 													/>
 													<View class="flex-row gap-2">
-														<Button label="Cancel" size="sm" variant="secondary" onPress={() => adding.set(null)} />
-														<Button label="Add to Kit" size="sm" variant="primary" onPress={() => keyField?.save()} testID={`kit-key-add-${provider()}`} />
+														<Button label={t("common.cancel")} size="sm" variant="secondary" onPress={() => adding.set(null)} />
+														<Button label={t("kits.keyAddToKit")} size="sm" variant="primary" onPress={() => keyField?.save()} testID={`kit-key-add-${provider()}`} />
 													</View>
 												</If>
 											</View>
@@ -636,8 +640,8 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 								</Group>
 							</If>
 							<View class="gap-1.5">
-								<Text class={`font-medium text-foreground ${pointer ? "text-[13px]" : "text-sm"}`}>Expires</Text>
-								<Segmented label="Expires" options={[{ value: "1", label: "1 Day" }, { value: "3", label: "3 Days" }, { value: "7", label: "7 Days" }]} value={days()} onChange={(v) => days.set(v)} />
+								<Text class={`font-medium text-foreground ${pointer ? "text-[13px]" : "text-sm"}`}>{t("kits.expires")}</Text>
+								<Segmented label={t("kits.expires")} options={[{ value: "1", label: t("kits.days1") }, { value: "3", label: t("kits.days3") }, { value: "7", label: t("kits.days7") }]} value={days()} onChange={(v) => days.set(v)} />
 							</View>
 							<If when={error()}>
 								<Text class="text-[13px] text-destructive" testID="kit-error">{error()!}</Text>
@@ -646,15 +650,15 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 					}
 				>
 					<View class="items-center gap-4" testID="kit-made">
-						<Image src={kits.qr(made()!.appLink)} accessibilityLabel="The setup link as a QR code" class="size-56" />
+						<Image src={kits.qr(made()!.appLink)} accessibilityLabel={t("kits.qr")} class="size-56" />
 						<Text class="select-text text-center font-mono text-xs text-muted-foreground" testID="kit-link">{made()!.link}</Text>
 						<If when={made()!.pin}>
 							<View class="items-center gap-1">
-								<Text class="text-xs text-muted-foreground">PIN, shown only now. Tell it apart from the link.</Text>
+								<Text class="text-xs text-muted-foreground">{t("kits.pinNote")}</Text>
 								<Text class="select-text font-mono text-3xl tracking-widest text-foreground" testID="kit-pin">{made()!.pin!}</Text>
 							</View>
 						</If>
-						<Button label="Copy Link" size="sm" onPress={() => void Clipboard.writeText(made()!.link).then(() => toast({ title: "Link copied" }))} testID="kit-copy" />
+						<Button label={t("kits.copyLink")} size="sm" onPress={() => void Clipboard.writeText(made()!.link).then(() => toast({ title: t("kits.linkCopied") }))} testID="kit-copy" />
 					</View>
 				</If>
 			</Scroll>
@@ -663,8 +667,6 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 }
 
 // ---- Use a Setup Link ------------------------------------------------------------------------------------------
-
-const STATE_LABELS: Record<string, string> = { set: "Set", added: "Added", paused: "Paused", off: "Off", included: "Included", skipped: "Skipped" };
 
 /** The sheet a setup link opens (from the welcome screen, Settings → Devices, or the link itself): paste, the PIN
  * when the kit holds a key, the preview card by card, and Set Up Divergent. */
@@ -695,7 +697,7 @@ export function SetupLinkSheet() {
 		try {
 			await work();
 		} catch (e) {
-			error.set(message(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -715,7 +717,7 @@ export function SetupLinkSheet() {
 		run(async () => {
 			const done = await kits.apply(preview()!.digest);
 			applied = true;
-			toast({ title: "Divergent is set up", description: done.waiting[0] });
+			toast({ title: t("kits.applied"), description: say(done.waiting[0]) || undefined });
 			close();
 		});
 	// A link that opened the app starts at once.
@@ -746,17 +748,17 @@ export function SetupLinkSheet() {
 		<FormSheet
 			open={kitLink() !== null}
 			onClose={close}
-			title={step() === "preview" ? (preview()?.plan.name ?? "Setup kit") : "Use a Setup Link"}
+			title={step() === "preview" ? (say(preview()?.plan.name) || t("kits.untitled")) : t("welcome.useSetupLink")}
 			description={
 				step() === "link"
-					? "Paste the link you were sent. It works once."
+					? t("kits.linkDetail")
 					: step() === "pin"
-						? "This kit holds a key, so it needs the six-digit PIN that came with the link."
+						? t("kits.pinDetail")
 						: preview()?.plan.fresh
-							? "Everything this kit sets up. Nothing changes until you choose Set Up Divergent."
-							: "This device is already set up, so the kit only adds what it can. Nothing changes until you choose Set Up Divergent."
+							? t("kits.previewFresh")
+							: t("kits.previewAdds")
 			}
-			commitLabel={step() === "link" ? "Continue" : step() === "pin" ? "Open" : "Set Up Divergent"}
+			commitLabel={step() === "link" ? t("common.continue") : step() === "pin" ? t("common.open") : t("kits.apply")}
 			busy={busy()}
 			disabled={step() === "link" ? !link().trim() : step() === "pin" ? pin().trim().length !== 6 : false}
 			onCommit={commit}
@@ -765,27 +767,27 @@ export function SetupLinkSheet() {
 		>
 			<Scroll class="shrink" style={{ maxHeight: maxHeight() }} contentClass="gap-4" keyboardShouldPersistTaps="handled">
 				<If when={step() === "link"}>
-					<Field label="Setup link" value={link()} onChange={(v) => { link.set(v); error.set(null); }} placeholder="https://relay.example.com/k/…" keyboardType="url" autoCapitalize="none" autoComplete="off" testID="setup-link-field" />
+					<Field label={t("kits.link")} value={link()} onChange={(v) => { link.set(v); error.set(null); }} placeholder="https://relay.example.com/k/…" keyboardType="url" autoCapitalize="none" autoComplete="off" testID="setup-link-field" />
 				</If>
 				<If when={step() === "pin"}>
-					<Field label="PIN" value={pin()} onChange={(v) => { pin.set(v.replace(/\D/g, "").slice(0, 6)); error.set(null); }} placeholder="000000" autoComplete="off" testID="setup-link-pin" />
+					<Field label={t("kits.pin")} value={pin()} onChange={(v) => { pin.set(v.replace(/\D/g, "").slice(0, 6)); error.set(null); }} placeholder="000000" autoComplete="off" testID="setup-link-pin" />
 				</If>
 				<If when={step() === "preview" && preview()}>
 					<Each of={preview()?.plan.sections ?? []} key={(s) => s.id}>
 						{(section) => (
-							<Group title={section().title}>
+							<Group title={say(section().title)}>
 								<Each of={section().rows}>
 									{(row, i) => (
 										<View class={`gap-1 ${pointer ? "px-3 py-2" : "px-4 py-3"} ${i() === 0 ? "" : "border-t border-hairline"}`}>
 											<View class="flex-row items-center gap-2">
-												<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} ${row().state === "skipped" ? "text-muted-foreground" : "text-foreground"}`}>{row().label}</Text>
-												<Badge label={STATE_LABELS[row().state] ?? row().state} tone={row().state === "skipped" ? "neutral" : "primary"} />
+												<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} ${row().state === "skipped" ? "text-muted-foreground" : "text-foreground"}`}>{say(row().label)}</Text>
+												<Badge label={t(`kits.state.${row().state}`)} tone={row().state === "skipped" ? "neutral" : "primary"} />
 											</View>
 											<If when={row().detail || row().reason}>
-												<Text class="text-xs text-muted-foreground">{[row().detail, row().reason].filter(Boolean).join(" · ")}</Text>
+												<Text class="text-xs text-muted-foreground">{[say(row().detail), say(row().reason)].filter(Boolean).join(" · ")}</Text>
 											</If>
 											<If when={row().text}>
-												<Text class="select-text text-[13px] leading-snug text-foreground">{row().text!}</Text>
+												<Text class="select-text text-[13px] leading-snug text-foreground">{say(row().text)}</Text>
 											</If>
 										</View>
 									)}
@@ -794,7 +796,7 @@ export function SetupLinkSheet() {
 						)}
 					</Each>
 					<If when={currentDevice()?.kind === "mac" && preview()?.plan.fresh}>
-						<Text class="text-xs text-muted-foreground">{`Your vault stays in ${currentDevice()?.vaultDir ?? "Documents"}.`}</Text>
+						<Text class="text-xs text-muted-foreground">{t("kits.vaultStays", { folder: currentDevice()?.vaultDir ?? t("kits.documents") })}</Text>
 					</If>
 				</If>
 				<If when={error()}>

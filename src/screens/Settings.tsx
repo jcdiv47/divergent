@@ -4,7 +4,9 @@
 import { AlertDialog } from "nsh/base";
 import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, untracked, View } from "nsh";
 import { Application } from "nsh/desktop";
-import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmedFor, currentBot, currentBotRecord, currentDevice, currentHub, currentHubReach, DEFAULT_BOT, deviceState, hubState, keyState, refreshKeys, removeKey, requestFor, selectBot, showInFinder } from "../agent";
+import { t } from "nsh/i18n";
+import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmedFor, currentBot, currentBotRecord, currentDevice, currentHub, currentHubReach, DEFAULT_BOT, deviceKind, deviceState, hubState, keyState, refreshKeys, removeKey, requestFor, selectBot, showInFinder } from "../agent";
+import { errorText } from "../errors";
 import { botActivity } from "../components/BotMenu";
 
 const botName = () => currentBotRecord()?.name ?? "Jarvis";
@@ -25,53 +27,56 @@ import { DevicesPage } from "./Kits";
 import { SshPage } from "./SshHosts";
 import { UpdatesPage } from "./Updates";
 import { WebhooksPage } from "./Webhooks";
-import { ModelTierPage, openTier, TIER_INFO, tierEditing } from "./ModelTier";
+import { ModelTierPage, openTier, tierEditing, TIERS } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
 import { bytes } from "../format";
+import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
 import { openRoom, type SettingsPage, settingsPage } from "../nav";
+import { type Said, say } from "../said";
 import { Badge, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, Segmented, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
 import type { IconName } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
 
-export type Category = { page: SettingsPage; title: string; icon: IconName; color: TileColor; group: "Assistant" | "Device" | "Tools" | "App" };
+export type Category = { page: SettingsPage; title: string; icon: IconName; color: TileColor; group: SettingsGroup };
+export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
+export const SETTINGS_GROUPS = ["assistant", "device", "tools", "app"] as const;
 
 export function deviceName(): string {
-	const kind = currentDevice()?.kind;
-	return kind === "mac" ? "This Mac" : kind === "tablet" ? "This iPad" : "This iPhone";
+	return t(`device.this.${deviceKind()}`);
 }
 
 export function categories(): Category[] {
 	return [
-		{ page: "profile", title: "Profile and Models", icon: "user-round", color: "blue", group: "Assistant" },
-		{ page: "directions", title: "Directions", icon: "shield-check", color: "orange", group: "Assistant" },
-		{ page: "memory", title: "Memory", icon: "brain", color: "pink", group: "Assistant" },
-		{ page: "bots", title: "Bots", icon: "bot", color: "indigo", group: "Assistant" },
-		{ page: "usage", title: "Usage and Budgets", icon: "gauge", color: "green", group: "Assistant" },
-		{ page: "vault", title: "Vault", icon: "folder", color: "cyan", group: "Device" },
-		...(currentDevice()?.kind === "mac" ? [{ page: "backups" as const, title: "Backups", icon: "archive" as const, color: "orange" as const, group: "Device" as const }] : []),
-		{ page: "devices", title: "Devices", icon: "smartphone", color: "blue", group: "Device" },
-		{ page: "mcp", title: "MCP Servers", icon: "plug", color: "blue", group: "Tools" },
+		{ page: "profile", title: t("settings.category.profile"), icon: "user-round", color: "blue", group: "assistant" },
+		{ page: "directions", title: t("settings.category.directions"), icon: "shield-check", color: "orange", group: "assistant" },
+		{ page: "memory", title: t("settings.category.memory"), icon: "brain", color: "pink", group: "assistant" },
+		{ page: "bots", title: t("settings.category.bots"), icon: "bot", color: "indigo", group: "assistant" },
+		{ page: "usage", title: t("settings.category.usage"), icon: "gauge", color: "green", group: "assistant" },
+		{ page: "vault", title: t("settings.category.vault"), icon: "folder", color: "cyan", group: "device" },
+		...(currentDevice()?.kind === "mac" ? [{ page: "backups" as const, title: t("settings.category.backups"), icon: "archive" as const, color: "orange" as const, group: "device" as const }] : []),
+		{ page: "devices", title: t("settings.category.devices"), icon: "smartphone", color: "blue", group: "device" },
+		{ page: "mcp", title: t("settings.category.mcp"), icon: "plug", color: "blue", group: "tools" },
 		...(currentDevice()?.kind === "mac"
 			? [
-					{ page: "ssh" as const, title: "SSH Hosts", icon: "server" as const, color: "gray" as const, group: "Tools" as const },
-					{ page: "webhooks" as const, title: "Webhooks", icon: "link" as const, color: "purple" as const, group: "Tools" as const },
+					{ page: "ssh" as const, title: t("settings.category.ssh"), icon: "server" as const, color: "gray" as const, group: "tools" as const },
+					{ page: "webhooks" as const, title: t("settings.category.webhooks"), icon: "link" as const, color: "purple" as const, group: "tools" as const },
 				]
 			: []),
-		{ page: "tools", title: `${deviceName()}'s Tools`, icon: "wrench", color: "gray", group: "Tools" },
-		{ page: "always", title: "Always Allowed", icon: "badge-check", color: "green", group: "Tools" },
-		{ page: "appearance", title: "Appearance", icon: "palette", color: "purple", group: "App" },
-		{ page: "notifications", title: "Notifications", icon: "bell", color: "orange", group: "App" },
-		...(currentDevice()?.kind === "mac" ? [{ page: "quickask" as const, title: "Quick Ask and Shortcuts", icon: "command" as const, color: "gray" as const, group: "App" as const }] : []),
-		{ page: "updates", title: "Updates", icon: "refresh-cw", color: "blue", group: "App" },
+		{ page: "tools", title: t(`settings.category.tools.${deviceKind()}`), icon: "wrench", color: "gray", group: "tools" },
+		{ page: "always", title: t("settings.category.always"), icon: "badge-check", color: "green", group: "tools" },
+		{ page: "appearance", title: t("settings.appearance.title"), icon: "palette", color: "purple", group: "app" },
+		{ page: "notifications", title: t("settings.category.notifications"), icon: "bell", color: "orange", group: "app" },
+		...(currentDevice()?.kind === "mac" ? [{ page: "quickask" as const, title: t("settings.category.quickAsk"), icon: "command" as const, color: "gray" as const, group: "app" as const }] : []),
+		{ page: "updates", title: t("settings.category.updates"), icon: "refresh-cw", color: "blue", group: "app" },
 	];
 }
 
 export function statusText(): { label: string; tone: "success" | "warning" | "muted" } {
 	const s = deviceState();
-	if (!s) return { label: "Starting…", tone: "muted" };
-	if (s.keyed.length === 0) return { label: "Needs a model key", tone: "warning" };
-	return { label: "Running", tone: "success" };
+	if (!s) return { label: t("settings.status.starting"), tone: "muted" };
+	if (s.keyed.length === 0) return { label: t("settings.status.needsKey"), tone: "warning" };
+	return { label: t("settings.status.running"), tone: "success" };
 }
 
 /** The assistant's identity card: where it runs and, only when it isn't running, a dot on the avatar and the state
@@ -81,7 +86,7 @@ export function IdentityCard(props: { onPress: () => void; compact?: boolean }) 
 	const running = () => statusText().tone === "success";
 	const dot = () => (statusText().tone === "warning" ? "bg-warning" : "bg-faint");
 	return (
-		<View role="button" accessibilityLabel={`${name()}, runs on ${deviceName().replace("This", "this")}. ${statusText().label}`} onPress={props.onPress} class={`flex-row items-center gap-3 rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"} active:opacity-80`} style={continuous} testID="identity-card">
+		<View role="button" accessibilityLabel={t(`settings.identity.label.${deviceKind()}`, { name: name(), status: statusText().label })} onPress={props.onPress} class={`flex-row items-center gap-3 rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"} active:opacity-80`} style={continuous} testID="identity-card">
 			<View>
 				<View class={`items-center justify-center rounded-full bg-primary ${props.compact ? "size-9" : "size-12"}`}>
 					<Text class={`${props.compact ? "text-base" : "text-xl"} font-semibold text-primary-foreground`}>{name().slice(0, 1)}</Text>
@@ -92,22 +97,23 @@ export function IdentityCard(props: { onPress: () => void; compact?: boolean }) 
 			</View>
 			<View class="flex-1 gap-0.5">
 				<Text class={`line-clamp-1 ${pointer ? "text-[14px]" : "text-lg"} font-semibold text-foreground`}>{name()}</Text>
-				<Text class="text-[13px] text-muted-foreground">{running() ? `Runs on ${deviceName().replace("This", "this")}` : statusText().label}</Text>
+				<Text class="text-[13px] text-muted-foreground">{running() ? t(`settings.identity.runsOn.${deviceKind()}`) : statusText().label}</Text>
 			</View>
 			<Icon name="chevron-right" size={14} tone="faint" />
 		</View>
 	);
 }
 
+const groupTitle = (group: SettingsGroup) => (group === "device" ? deviceName() : t(`settings.group.${group}`));
+
 /** The phone's Settings index. */
 export function SettingsIndex(props: { open: (page: SettingsPage) => void }) {
-	const groups = ["Assistant", "Device", "Tools", "App"] as const;
 	return (
-		<Page title="Settings" grouped testID="settings">
+		<Page title={t("settings.title")} grouped testID="settings">
 			<IdentityCard onPress={() => props.open("running")} />
-			<Each of={[...groups]}>
+			<Each of={[...SETTINGS_GROUPS]}>
 				{(group) => (
-					<Group title={group() === "Device" ? deviceName() : group()}>
+					<Group title={groupTitle(group())}>
 						<Each of={categories().filter((c) => c.group === group())} key={(c) => c.page}>
 							{(c, i) => <Row first={i() === 0} title={c().title} icon={c().icon} tile={c().color} chevron onPress={() => props.open(c().page)} testID={`settings-${c().page}`} />}
 						</Each>
@@ -119,8 +125,8 @@ export function SettingsIndex(props: { open: (page: SettingsPage) => void }) {
 }
 
 export function titleOf(page: SettingsPage): string {
-	if (page === "running") return "Running and Keys";
-	return categories().find((c) => c.page === page)?.title ?? "Settings";
+	if (page === "running") return t("settings.category.running");
+	return categories().find((c) => c.page === page)?.title ?? t("settings.title");
 }
 
 /** One Settings category's content. */
@@ -155,75 +161,72 @@ function CategoryPage(props: { page: SettingsPage }) {
 /** A paired Mac's bot, read-only: where it runs, what it is, and where its settings are changed. */
 function HubBotSettings() {
 	const bot = () => currentBotRecord();
-	const mac = () => currentHubReach()?.hubName ?? "the Mac";
+	const mac = () => currentHubReach()?.hubName ?? t("settings.hub.theMac");
 	return (
 		<Group
-			title={bot()?.name ?? "Bot"}
-			note={`${bot()?.name ?? "This bot"} runs on ${mac()}, which keeps its models, Directions, memory, usage and grants. Open Settings on ${mac()} to see or change them.`}
+			title={bot()?.name ?? t("settings.hub.bot")}
+			note={t("settings.hub.note", { bot: bot()?.name ?? t("settings.hub.thisBot"), mac: mac() })}
 			testID="hub-bot-settings"
 		>
-			<Row first title="Runs on" value={mac()} icon="monitor" />
+			<Row first title={t("settings.hub.runsOn")} value={mac()} icon="monitor" />
 			<If when={bot()?.description}>
-				<Row title="Description" detail={bot()!.description} icon="text-quote" />
+				<Row title={t("common.description")} detail={bot()!.description} icon="text-quote" />
 			</If>
 			<If when={bot()?.persona}>
-				<Row title="Persona" detail={bot()!.persona} icon="user-round" />
+				<Row title={t("settings.persona.title")} detail={bot()!.persona} icon="user-round" />
 			</If>
 		</Group>
 	);
 }
 
-/** One page's content, for this device's own bot or this device. */
+/** One page's content, for this device's own bot or this device. The page is picked in the body, which runs once: picked
+ * by a function in the JSX, it would be built again, its drafts and open forms lost, whenever an `If` at its top changed. */
 function BotOrDevicePage(props: { page: SettingsPage }) {
-	return (
-		<>
-			{(() => {
-				switch (props.page) {
-					case "running":
-						return <RunningAndKeys />;
-					case "profile":
-						return <ProfileAndModels />;
-					case "directions":
-						return <Directions />;
-					case "memory":
-						return <Memory />;
-					case "bots":
-						return <Bots />;
-					case "usage":
-						return <Usage />;
-					case "vault":
-						return <Vault />;
-					case "tools":
-						return <DeviceTools />;
-					case "always":
-						return <AlwaysAllowed />;
-					case "appearance":
-						return <Appearance />;
-					case "notifications":
-						return <NotificationsPage />;
-					case "quickask":
-						return <QuickAskAndShortcuts />;
-					default:
-						return <Empty icon="settings" title="Coming later" />;
-				}
-			})()}
-		</>
-	);
+	switch (props.page) {
+		case "running":
+			return <RunningAndKeys />;
+		case "profile":
+			return <ProfileAndModels />;
+		case "directions":
+			return <Directions />;
+		case "memory":
+			return <Memory />;
+		case "bots":
+			return <Bots />;
+		case "usage":
+			return <Usage />;
+		case "vault":
+			return <Vault />;
+		case "tools":
+			return <DeviceTools />;
+		case "always":
+			return <AlwaysAllowed />;
+		case "appearance":
+			return <Appearance />;
+		case "notifications":
+			return <NotificationsPage />;
+		case "quickask":
+			return <QuickAskAndShortcuts />;
+		default:
+			return <Empty icon="settings" title={t("settings.comingLater")} />;
+	}
 }
 
 // ---- Running and Keys -------------------------------------------------------
 
-const MODEL_KEYS: { service: string; title: string; unlocks: string }[] = [
-	{ service: "openai", title: "OpenAI", unlocks: "Chat models, Read Aloud voices and Talk's Realtime mode" },
-	{ service: "openrouter", title: "OpenRouter", unlocks: "Models from many providers" },
-	{ service: "deepseek", title: "DeepSeek", unlocks: "DeepSeek models, web search and page reading" },
+type KeyService = { service: "openai" | "openrouter" | "deepseek" | "brave" | "amap"; title: string };
+const MODEL_KEYS: KeyService[] = [
+	{ service: "openai", title: "OpenAI" },
+	{ service: "openrouter", title: "OpenRouter" },
+	{ service: "deepseek", title: "DeepSeek" },
 ];
-const SERVICE_KEYS: { service: string; title: string; unlocks: string }[] = [
-	{ service: "brave", title: "Brave", unlocks: "Web search" },
-	{ service: "amap", title: "Amap", unlocks: "Places and routes" },
+const SERVICE_KEYS: KeyService[] = [
+	{ service: "brave", title: "Brave" },
+	{ service: "amap", title: "Amap" },
 ];
 
-function KeyRow(props: { service: string; title: string; unlocks: string; first: boolean }) {
+function KeyRow(props: KeyService & { first: boolean }) {
+	const unlocks = () => t(`settings.keys.unlocks.${props.service}`);
 	const open = signal(false);
 	const busy = signal(false);
 	const error = signal<string | null>(null);
@@ -232,7 +235,7 @@ function KeyRow(props: { service: string; title: string; unlocks: string; first:
 	const save = () => {
 		if (busy()) return;
 		if (!field?.filled()) {
-			error.set("Paste the key first.");
+			error.set(t("settings.keys.missing"));
 			return;
 		}
 		busy.set(true);
@@ -244,22 +247,22 @@ function KeyRow(props: { service: string; title: string; unlocks: string; first:
 		busy.set(false);
 		open.set(false);
 		refreshKeys();
-		toast({ title: `${props.title} key saved` });
+		toast({ title: t("settings.keys.savedToast", { service: props.title }) });
 	};
 	const remove = async () => {
 		const { action } = await AlertDialog.show({
-			title: `Remove the ${props.title} key?`,
-			description: "It's deleted from this device's Keychain.",
+			title: t("settings.keys.removeTitle", { service: props.title }),
+			description: t("settings.keys.removeDetail"),
 			actions: [
-				{ id: "cancel", label: "Cancel", role: "cancel" },
-				{ id: "remove", label: "Remove", role: "destructive" },
+				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+				{ id: "remove", label: t("common.remove"), role: "destructive" },
 			],
 		});
 		if (action !== "remove") return;
 		try {
 			await removeKey(props.service);
 		} catch (error) {
-			toastError("The key wasn't removed", error instanceof Error ? error.message : String(error));
+			toastError(t("settings.keys.removeFailed"), errorText(error));
 		}
 	};
 	return (
@@ -267,10 +270,10 @@ function KeyRow(props: { service: string; title: string; unlocks: string; first:
 			<Row
 				first={props.first}
 				title={props.title}
-				detail={has() ? `Saved · ${props.unlocks}` : props.unlocks}
+				detail={has() ? t("settings.keys.saved", { unlocks: unlocks() }) : unlocks()}
 				icon={has() ? "circle-check" : "key-round"}
 				iconTone={has() ? "success" : "muted"}
-				action={has() ? <Button label="Remove…" size="sm" onPress={() => void remove()} /> : <Button label={open() ? "Cancel" : "Add…"} size="sm" onPress={() => {
+				action={has() ? <Button label={t("settings.keys.remove")} size="sm" onPress={() => void remove()} /> : <Button label={open() ? t("common.cancel") : t("settings.keys.add")} size="sm" onPress={() => {
 							error.set(null);
 							open.update((v) => !v);
 						}} testID={`add-${props.service}`} />}
@@ -279,8 +282,8 @@ function KeyRow(props: { service: string; title: string; unlocks: string; first:
 				<View class={`gap-2 ${pointer ? "px-3 pb-3" : "px-4 pb-4"}`}>
 					<KeyField
 						service={props.service}
-						label={`${props.title} key`}
-						placeholder="Paste the key"
+						label={t("settings.keys.label", { service: props.title })}
+						placeholder={t("settings.keys.placeholder")}
 						error={error()}
 						returnKeyType="done"
 						autoFocus
@@ -294,7 +297,7 @@ function KeyRow(props: { service: string; title: string; unlocks: string; first:
 						control={(c) => (field = c)}
 						testID={`key-${props.service}`}
 					/>
-					<Button label="Save Key" variant="primary" size="sm" loading={busy()} onPress={save} class="self-start" />
+					<Button label={t("settings.keys.save")} variant="primary" size="sm" loading={busy()} onPress={save} class="self-start" />
 				</View>
 			</If>
 		</View>
@@ -309,17 +312,17 @@ function RunningAndKeys() {
 					<Text class="text-lg font-semibold text-primary-foreground">{(deviceState()?.bots[0]?.name ?? "J").slice(0, 1)}</Text>
 				</View>
 				<View class="flex-1 gap-1">
-					<Text class="text-[15px] font-semibold text-foreground">{`${deviceState()?.bots[0]?.name ?? "Jarvis"} runs on ${deviceName().replace("This", "this")}`}</Text>
+					<Text class="text-[15px] font-semibold text-foreground">{t(`settings.running.runsOn.${deviceKind()}`, { name: deviceState()?.bots[0]?.name ?? "Jarvis" })}</Text>
 					<StatusDot tone={statusText().tone} label={statusText().label} />
 				</View>
 			</View>
 			<If when={currentDevice()?.kind === "mac"}>
 				<OnThisMac />
 			</If>
-			<Group title="Model Keys" note="Keys go to this device's Keychain and never leave it. The assistant only knows which services have one.">
+			<Group title={t("settings.keys.model")} note={t("settings.keys.modelNote")}>
 				<Each of={MODEL_KEYS}>{(k, i) => <KeyRow {...k()} first={i() === 0} />}</Each>
 			</Group>
-			<Group title="Service Keys">
+			<Group title={t("settings.keys.service")}>
 				<Each of={SERVICE_KEYS}>{(k, i) => <KeyRow {...k()} first={i() === 0} />}</Each>
 			</Group>
 		</>
@@ -339,11 +342,11 @@ function OnThisMac() {
 	const keepRunning = async (on: boolean) => {
 		if (on) {
 			const { action } = await AlertDialog.show({
-				title: "Turn on Keep Running?",
-				description: "Divergent quits and starts again in a moment, then starts at login and again after a crash. Quit still stops it.",
+				title: t("settings.running.keepTitle"),
+				description: t("settings.running.keepConfirm"),
 				actions: [
-					{ id: "cancel", label: "Cancel", role: "cancel" },
-					{ id: "on", label: "Turn On and Restart" },
+					{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+					{ id: "on", label: t("settings.running.keepAction") },
 				],
 			});
 			if (action !== "on") return;
@@ -357,9 +360,9 @@ function OnThisMac() {
 				Application.quit();
 				return;
 			}
-			toast({ title: on ? "Keep Running is on" : "Keep Running is off" });
+			toast({ title: on ? t("settings.running.keepOn") : t("settings.running.keepOff") });
 		} catch (e) {
-			toastError(on ? "Keep Running didn't turn on" : "Keep Running didn't turn off", e instanceof Error ? e.message : String(e));
+			toastError(on ? t("settings.running.keepOnFailed") : t("settings.running.keepOffFailed"), errorText(e));
 		} finally {
 			busy.set(false);
 			refresh();
@@ -370,7 +373,7 @@ function OnThisMac() {
 		try {
 			await Application.setLaunchAtLogin(on);
 		} catch (e) {
-			toastError(on ? "Open at Login didn't turn on" : "Open at Login didn't turn off", e instanceof Error ? e.message : String(e));
+			toastError(on ? t("settings.running.loginOnFailed") : t("settings.running.loginOffFailed"), errorText(e));
 		} finally {
 			busy.set(false);
 			refresh();
@@ -378,19 +381,19 @@ function OnThisMac() {
 	};
 	const available = () => status()?.available === true;
 	return (
-		<Group title="On This Mac" note={available() ? "Routines and tasks run only while Divergent runs. Closing the window leaves it running in the menu bar." : "Keep Running and Open at Login work in the installed app."} testID="on-this-mac">
+		<Group title={t("settings.running.onThisMac")} note={available() ? t("settings.running.onThisMacNote") : t("settings.running.installedOnly")} testID="on-this-mac">
 			<Row
 				first
-				title="Keep Running"
-				detail="Starts Divergent at login, and again after a crash. Quit stops it."
+				title={t("settings.running.keep")}
+				detail={t("settings.running.keepDetail")}
 				icon="refresh-cw"
-				action={<Switch label="Keep Running" hideLabel checked={status()?.keepRunning === true} disabled={!available() || busy()} onChange={(on) => void keepRunning(on)} testID="keep-running" />}
+				action={<Switch label={t("settings.running.keep")} hideLabel checked={status()?.keepRunning === true} disabled={!available() || busy()} onChange={(on) => void keepRunning(on)} testID="keep-running" />}
 			/>
 			<Row
-				title="Open at Login"
-				detail={status()?.keepRunning ? "Keep Running already starts Divergent at login." : "Opens Divergent when you log in."}
+				title={t("settings.running.login")}
+				detail={status()?.keepRunning ? t("settings.running.loginCovered") : t("settings.running.loginDetail")}
 				icon="log-in"
-				action={<Switch label="Open at Login" hideLabel checked={atLogin() && status()?.keepRunning !== true} disabled={!available() || busy() || status()?.keepRunning === true} onChange={(on) => void openAtLogin(on)} testID="open-at-login" />}
+				action={<Switch label={t("settings.running.login")} hideLabel checked={atLogin() && status()?.keepRunning !== true} disabled={!available() || busy() || status()?.keepRunning === true} onChange={(on) => void openAtLogin(on)} testID="open-at-login" />}
 			/>
 		</Group>
 	);
@@ -410,7 +413,7 @@ function ProfileAndModels() {
 		const longitude = Number(lon().replace(",", "."));
 		const home = homeName().trim() && Number.isFinite(latitude) && Number.isFinite(longitude) && lat().trim() && lon().trim() ? { name: homeName().trim(), latitude, longitude } : homeName().trim() === "" ? null : undefined;
 		if (home === undefined) {
-			toastError("Check the home area", "Enter a name and both coordinates, like 30.27 and 120.15.");
+			toastError(t("settings.home.check"), t("settings.home.checkDetail"));
 			return;
 		}
 		await request("preferences", { persona: persona(), homeArea: home });
@@ -419,26 +422,26 @@ function ProfileAndModels() {
 	};
 	return (
 		<>
-			<Group title="Persona" note={`Added to ${botName()}'s own voice. Keep it short.`}>
+			<Group title={t("settings.persona.title")} note={t("settings.persona.note", { bot: botName() })}>
 				<View class={pointer ? "p-3" : "p-4"}>
-					<TextArea label="Persona" variant="field" value={persona()} onChange={persona.set} placeholder="Call me JC. Be playful." />
+					<TextArea label={t("settings.persona.title")} variant="field" value={persona()} onChange={persona.set} placeholder={t("settings.persona.placeholder")} />
 				</View>
 			</Group>
-			<Group title="Home Area" note="Weather uses it when no place is named. The assistant sees the name.">
+			<Group title={t("settings.home.title")} note={t("settings.home.note")}>
 				<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
-					<Field label="Name" value={homeName()} onChange={homeName.set} placeholder="Home" />
+					<Field label={t("common.name")} value={homeName()} onChange={homeName.set} placeholder={t("settings.home.placeholder")} />
 					<View class="flex-row gap-3">
-						<Field label="Latitude" value={lat()} onChange={lat.set} placeholder="30.27" class="flex-1" />
-						<Field label="Longitude" value={lon()} onChange={lon.set} placeholder="120.15" class="flex-1" />
+						<Field label={t("settings.home.latitude")} value={lat()} onChange={lat.set} placeholder="30.27" class="flex-1" />
+						<Field label={t("settings.home.longitude")} value={lon()} onChange={lon.set} placeholder="120.15" class="flex-1" />
 					</View>
 				</View>
 			</Group>
-			<Button label={saved() ? "Saved" : "Save Preferences"} variant="primary" onPress={() => void savePrefs()} class="self-start" />
-			<Group title="Model Tiers" note="With one key, every tier uses that provider. A saved choice always wins.">
-				<Each of={TIER_INFO}>
-					{(t, i) => {
-						const current = () => appState()?.tiers[t().tier];
-						return <Row first={i() === 0} title={t().title} detail={t().detail} value={current()?.name} chevron onPress={() => openTier(t().tier)} testID={`tier-${t().tier}`} />;
+			<Button label={saved() ? t("common.saved") : t("settings.savePreferences")} variant="primary" onPress={() => void savePrefs()} class="self-start" />
+			<Group title={t("settings.tiers.title")} note={t("settings.tiers.note")}>
+				<Each of={TIERS}>
+					{(tier, i) => {
+						const current = () => appState()?.tiers[tier()];
+						return <Row first={i() === 0} title={t(`tier.${tier()}.title`)} detail={t(`tier.${tier()}.detail`)} value={current()?.name} chevron onPress={() => openTier(tier())} testID={`tier-${tier()}`} />;
 					}}
 				</Each>
 			</Group>
@@ -460,9 +463,9 @@ function Directions() {
 	const save = async () => {
 		saving.set(true);
 		try {
-			const sent = (await confirmedFor(untracked(localBot), "directions", { text: value() }, `Change ${botName()}'s Directions`)) !== undefined;
+			const sent = (await confirmedFor(untracked(localBot), "directions", { text: value() }, t("settings.directions.reason", { bot: botName() }))) !== undefined;
 			if (sent) {
-				toast({ title: "Directions saved" });
+				toast({ title: t("settings.directions.saved") });
 				text.set(null);
 				memoryVersion.update((v) => v + 1);
 			}
@@ -472,12 +475,12 @@ function Directions() {
 	};
 	return (
 		<>
-			<Group title="Directions" note="Standing rules in your own words, like “use metric units”. Saved as Directions.md in your vault. Saving asks you to authenticate.">
+			<Group title={t("settings.category.directions")} note={t("settings.directions.note")}>
 				<View class={pointer ? "p-3" : "p-4"}>
-					<TextArea label="Directions" variant="field" value={value()} onChange={(v) => text.set(v)} placeholder="- Use metric units&#10;- Call me JC" testID="directions-text" />
+					<TextArea label={t("settings.category.directions")} variant="field" value={value()} onChange={(v) => text.set(v)} placeholder={t("settings.directions.placeholder")} testID="directions-text" />
 				</View>
 			</Group>
-			<Button label="Save" variant="primary" loading={saving()} disabled={text() === null} onPress={() => void save()} class="self-start" />
+			<Button label={t("common.save")} variant="primary" loading={saving()} disabled={text() === null} onPress={() => void save()} class="self-start" />
 		</>
 	);
 }
@@ -496,7 +499,7 @@ function Memory() {
 			newFact.set("");
 			memoryVersion.update((v) => v + 1);
 		} catch (error) {
-			toastError("The fact wasn't saved", error instanceof Error ? error.message : String(error));
+			toastError(t("settings.facts.failed"), errorText(error));
 		}
 	};
 	const saveSkill = async () => {
@@ -506,43 +509,43 @@ function Memory() {
 			skillDescription.set("");
 			skillBody.set("");
 			memoryVersion.update((v) => v + 1);
-			toast({ title: "Skill saved" });
+			toast({ title: t("settings.skills.saved") });
 		} catch (error) {
-			toastError("The skill wasn't saved", error instanceof Error ? error.message : String(error));
+			toastError(t("settings.skills.failed"), errorText(error));
 		}
 	};
 	return (
 		<>
-			<Group title={`Facts · ${botName()}`} note={`What ${botName()} knows about you, from Facts.md in its vault folder. Pinned facts come first; temporary ones expire.`}>
-				<If when={(memory()?.facts.length ?? 0) > 0} else={<Row first title="No facts yet" detail={`${botName()} remembers what you tell it, or add one below.`} />}>
+			<Group title={t("settings.facts.title", { bot: botName() })} note={t("settings.facts.note", { bot: botName() })}>
+				<If when={(memory()?.facts.length ?? 0) > 0} else={<Row first title={t("settings.facts.empty")} detail={t("settings.facts.emptyDetail", { bot: botName() })} />}>
 					<Each of={memory()?.facts ?? []} key={(f) => f.id}>
 						{(f, i) => (
 							<Row
 								first={i() === 0}
 								title={f().text}
-								detail={`${f().tag === "pinned" ? "Pinned" : f().tag === "perishable" ? `Until ${f().until}` : "Standard"} · ${f().date}`}
-								action={<Button label="Forget" size="sm" variant="ghost" onPress={() => void request("memory-edit", { op: "forget", id: f().id, revision: memory()?.revision }).then(() => memoryVersion.update((v) => v + 1))} />}
+								detail={`${f().tag === "pinned" ? t("settings.facts.pinned") : f().tag === "perishable" ? t("settings.facts.until", { date: f().until ?? "" }) : t("settings.facts.standard")} · ${f().date}`}
+								action={<Button label={t("settings.facts.forget")} size="sm" variant="ghost" onPress={() => void request("memory-edit", { op: "forget", id: f().id, revision: memory()?.revision }).then(() => memoryVersion.update((v) => v + 1))} />}
 							/>
 						)}
 					</Each>
 				</If>
 			</Group>
-			<Group title="Add Fact">
+			<Group title={t("settings.facts.add")}>
 				<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
-					<Field label="Fact" value={newFact()} onChange={newFact.set} placeholder="Allergic to peanuts" onSubmit={() => void add()} />
-					<Segmented label="Retention" options={[{ value: "pinned", label: "Pinned" }, { value: "aging", label: "Standard" }, { value: "perishable", label: "Temporary" }]} value={tag()} onChange={(v) => tag.set(v as never)} />
-					<Button label="Add Fact" variant="primary" size="sm" onPress={() => void add()} class="self-start" />
+					<Field label={t("settings.facts.label")} value={newFact()} onChange={newFact.set} placeholder={t("settings.facts.placeholder")} onSubmit={() => void add()} />
+					<Segmented label={t("settings.facts.retention")} options={[{ value: "pinned", label: t("settings.facts.pinned") }, { value: "aging", label: t("settings.facts.standard") }, { value: "perishable", label: t("settings.facts.temporary") }]} value={tag()} onChange={(v) => tag.set(v as never)} />
+					<Button label={t("settings.facts.add")} variant="primary" size="sm" onPress={() => void add()} class="self-start" />
 				</View>
 			</Group>
-			<Group title={`Skills · ${botName()}`} note={`Saved procedures ${botName()} can follow. Keep passwords and keys out of them.`}>
+			<Group title={t("settings.skills.title", { bot: botName() })} note={t("settings.skills.note", { bot: botName() })}>
 				<Each of={memory()?.skills ?? []} key={(s) => s.name}>
 					{(s, i) => <Row first={i() === 0} title={s().name} detail={s().description} icon="book-open" />}
 				</Each>
 				<View class={`gap-3 ${pointer ? "p-3" : "p-4"} ${(memory()?.skills.length ?? 0) > 0 ? "border-t border-hairline" : ""}`}>
-					<Field label="New Skill" value={skillName()} onChange={skillName.set} placeholder="ferry-check" autoCapitalize="none" />
-					<Field label="When to use it" value={skillDescription()} onChange={skillDescription.set} placeholder="Checking ferry times to the island" />
-					<TextArea label="Steps" variant="field" value={skillBody()} onChange={skillBody.set} placeholder="1. Search the ferry company's timetable…" />
-					<Button label="Save Skill" variant="primary" size="sm" disabled={!skillName().trim()} onPress={() => void saveSkill()} class="self-start" />
+					<Field label={t("settings.skills.new")} value={skillName()} onChange={skillName.set} placeholder="ferry-check" autoCapitalize="none" />
+					<Field label={t("settings.skills.when")} value={skillDescription()} onChange={skillDescription.set} placeholder={t("settings.skills.whenPlaceholder")} />
+					<TextArea label={t("settings.skills.steps")} variant="field" value={skillBody()} onChange={skillBody.set} placeholder={t("settings.skills.stepsPlaceholder")} />
+					<Button label={t("settings.skills.save")} variant="primary" size="sm" disabled={!skillName().trim()} onPress={() => void saveSkill()} class="self-start" />
 				</View>
 			</Group>
 		</>
@@ -559,7 +562,7 @@ function Bots() {
 	const removed = signal<string | null>(null);
 	return (
 		<>
-			<Group title="Bots" note={removed() ?? "Each bot has its own Thread, Board, memory, tasks and routines. They share this device's keys and budget."}>
+			<Group title={t("settings.category.bots")} note={removed() ?? t("settings.bots.note")}>
 				<Each of={bots()} key={(b) => b.id}>
 					{(b, i) => (
 						<Row
@@ -568,17 +571,17 @@ function Bots() {
 							detail={[b().description, botActivity(b())].filter(Boolean).join(" · ") || undefined}
 							icon="bot"
 							iconTone={!currentHub() && b().id === currentBot() ? "primary" : "muted"}
-							value={!currentHub() && b().id === currentBot() ? "Current" : b().id === DEFAULT_BOT ? "Default" : undefined}
+							value={!currentHub() && b().id === currentBot() ? t("settings.bots.current") : b().id === DEFAULT_BOT ? t("common.default") : undefined}
 							onPress={() => selectBot(b().id)}
 							testID={`bots-${b().id}`}
 						/>
 					)}
 				</Each>
-				<Row title="New Bot" icon="plus" iconTone="primary" onPress={() => creating.update((v) => !v)} testID="new-bot" />
+				<Row title={t("settings.bots.new")} icon="plus" iconTone="primary" onPress={() => creating.update((v) => !v)} testID="new-bot" />
 			</Group>
 			<If when={currentHubReach()?.paired && hubState()}>
 				{/* A paired Mac's bots, read-only: their settings are changed on the Mac (devices.md "Using a hub's bots"). */}
-				<Group title={`On ${currentHubReach()?.hubName ?? "the Mac"}`} note={`These bots run on ${currentHubReach()?.hubName ?? "the Mac"}. Open Settings there to change a connector, a key, a bot's access or its Directions.`}>
+				<Group title={t("bots.onHub", { mac: currentHubReach()?.hubName ?? t("settings.hub.theMac") })} note={t("settings.bots.onHubNote", { mac: currentHubReach()?.hubName ?? t("settings.hub.theMac") })}>
 					<Each of={hubState()?.bots ?? []} key={(b) => b.id}>
 						{(b, i) => (
 							<Row
@@ -586,7 +589,7 @@ function Bots() {
 								title={b().name}
 								detail={b().description || undefined}
 								icon="monitor"
-								value={currentHub() && b().id === currentBot() ? "Current" : undefined}
+								value={currentHub() && b().id === currentBot() ? t("settings.bots.current") : undefined}
 								onPress={() => selectBot(b().id, currentHubReach()?.hubId ?? null)}
 								testID={`hub-bots-${b().id}`}
 							/>
@@ -594,11 +597,11 @@ function Bots() {
 					</Each>
 				</Group>
 			</If>
-			<Group title="Rooms" note="Two to eight of your bots discuss what you post. Each member needs Ask and Answer Other Bots on.">
+			<Group title={t("settings.rooms.title")} note={t("settings.rooms.note")}>
 				<Each of={deviceState()?.rooms ?? []} key={(r) => r.id}>
-					{(r, i) => <Row first={i() === 0} title={r().name} detail={r().members.map((m) => m.name).join(", ")} icon="users" chevron onPress={() => openRoom(r().id)} testID={`rooms-${r().id}`} />}
+					{(r, i) => <Row first={i() === 0} title={r().name} detail={r().members.map((m) => say(m.name)).join(t("list.separator"))} icon="users" chevron onPress={() => openRoom(r().id)} testID={`rooms-${r().id}`} />}
 				</Each>
-				<Row first={(deviceState()?.rooms ?? []).length === 0} title="New Room" icon="plus" iconTone="primary" onPress={() => newRoom.update((v) => !v)} testID="new-room" />
+				<Row first={(deviceState()?.rooms ?? []).length === 0} title={t("settings.rooms.new")} icon="plus" iconTone="primary" onPress={() => newRoom.update((v) => !v)} testID="new-room" />
 			</Group>
 			<If when={newRoom()}>
 				<NewRoom onDone={(id) => {
@@ -641,34 +644,34 @@ function NewRoom(props: { onDone: (id?: string) => void }) {
 			const { id } = await request<{ id: string }>("room", { op: "create", name: name(), members: members() });
 			props.onDone(id);
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
 	};
 	return (
-		<Group title="New Room" note="Choose two to eight bots. Bots with Ask and Answer Other Bots off can't join.">
+		<Group title={t("settings.rooms.new")} note={t("settings.rooms.newNote")}>
 			<View class={pointer ? "p-3" : "p-4"}>
-				<Field label="Name" value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder="House" autoCapitalize="sentences" error={error()} testID="new-room-name" />
+				<Field label={t("common.name")} value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder={t("settings.rooms.placeholder")} autoCapitalize="sentences" error={error()} testID="new-room-name" />
 			</View>
 			<Each of={deviceState()?.bots ?? []} key={(b) => b.id}>
 				{(b) => (
 					<Row
 						title={b().name}
-						detail={b().handoffs ? b().description || undefined : "Ask and Answer Other Bots is off"}
+						detail={b().handoffs ? b().description || undefined : t("settings.rooms.handoffsOff")}
 						action={<Switch hideLabel label={b().name} disabled={!b().handoffs} checked={members().includes(b().id)} onChange={(on) => members.update((list) => (on ? [...list, b().id] : list.filter((id) => id !== b().id)))} testID={`room-member-${b().id}`} />}
 					/>
 				)}
 			</Each>
 			<View class={`flex-row gap-2 ${pointer ? "p-3" : "p-4"}`}>
-				<Button label="Create Room" variant="primary" size="sm" loading={busy()} disabled={!name().trim() || members().length < 2} onPress={() => void create()} testID="create-room" />
-				<Button label="Cancel" size="sm" onPress={() => props.onDone()} />
+				<Button label={t("settings.rooms.create")} variant="primary" size="sm" loading={busy()} disabled={!name().trim() || members().length < 2} onPress={() => void create()} testID="create-room" />
+				<Button label={t("common.cancel")} size="sm" onPress={() => props.onDone()} />
 			</View>
 		</Group>
 	);
 }
 
-function NewBot(props: { groups: { id: string; title: string; detail: string }[]; onDone: (id?: string) => void }) {
+function NewBot(props: { groups: { id: string; title: Said; detail: Said }[]; onDone: (id?: string) => void }) {
 	const name = signal("");
 	const description = signal("");
 	const access = signal<Record<string, boolean>>({});
@@ -686,74 +689,73 @@ function NewBot(props: { groups: { id: string; title: string; detail: string }[]
 				handoffs: handoffs(),
 				access: Object.entries(access()).filter(([, on]) => on).map(([g]) => g),
 			});
-			toast({ title: `${name().trim()} is ready`, description: "Set its persona in Profile and Models and its standing instructions in Directions." });
+			toast({ title: t("settings.bots.ready", { name: name().trim() }), description: t("settings.bots.readyDetail") });
 			props.onDone(id);
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
 	};
 	return (
-		<Group title="New Bot" note="Enable just the tools it needs. You can change its access later.">
+		<Group title={t("settings.bots.new")} note={t("settings.bots.newNote")}>
 			<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
-				<Field label="Name" value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder="Homelab" autoCapitalize="sentences" error={error()} autoFocus testID="new-bot-name" />
-				<Field label="How other bots see it" value={description()} onChange={description.set} placeholder="Looks after the home server and network" testID="new-bot-description" />
+				<Field label={t("common.name")} value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder={t("settings.bots.namePlaceholder")} autoCapitalize="sentences" error={error()} autoFocus testID="new-bot-name" />
+				<Field label={t("settings.bots.seenAs")} value={description()} onChange={description.set} placeholder={t("settings.bots.seenAsPlaceholder")} testID="new-bot-description" />
 			</View>
 			<Each of={props.groups}>
-				{(g) => <Row title={g().title} detail={g().detail} action={<Switch hideLabel label={g().title} checked={access()[g().id] === true} onChange={(on) => access.update((a) => ({ ...a, [g().id]: on }))} />} />}
+				{(g) => <Row title={say(g().title)} detail={say(g().detail)} action={<Switch hideLabel label={say(g().title)} checked={access()[g().id] === true} onChange={(on) => access.update((a) => ({ ...a, [g().id]: on }))} />} />}
 			</Each>
-			<Row title="Ask and Answer Other Bots" detail="Lets it hand requests to your other bots and answer theirs" action={<Switch hideLabel label="Ask and Answer Other Bots" checked={handoffs()} onChange={handoffs.set} testID="new-bot-handoffs" />} />
+			<Row title={t("settings.bots.handoffs")} detail={t("settings.bots.handoffsNew")} action={<Switch hideLabel label={t("settings.bots.handoffs")} checked={handoffs()} onChange={handoffs.set} testID="new-bot-handoffs" />} />
 			<View class={`flex-row gap-2 ${pointer ? "p-3" : "p-4"}`}>
-				<Button label="Create Bot" variant="primary" size="sm" loading={busy()} disabled={!name().trim()} onPress={() => void create()} testID="create-bot" />
-				<Button label="Cancel" size="sm" onPress={() => props.onDone()} />
+				<Button label={t("settings.bots.create")} variant="primary" size="sm" loading={busy()} disabled={!name().trim()} onPress={() => void create()} testID="create-bot" />
+				<Button label={t("common.cancel")} size="sm" onPress={() => props.onDone()} />
 			</View>
 		</Group>
 	);
 }
 
-function BotAccess(props: { bot: Bot; groups: { id: string; title: string; detail: string }[]; onRemoved: (text: string) => void }) {
+function BotAccess(props: { bot: Bot; groups: { id: string; title: Said; detail: Said }[]; onRemoved: (text: string) => void }) {
 	const description = signal(props.bot.description);
 	const removing = signal(false);
-	const save = (body: Record<string, unknown>) => void request("bot-save", { op: "edit", botId: props.bot.id, ...body }).catch((e) => toastError("The change wasn't saved", e instanceof Error ? e.message : String(e)));
+	const save = (body: Record<string, unknown>) => void request("bot-save", { op: "edit", botId: props.bot.id, ...body }).catch((e) => toastError(t("settings.bots.changeFailed"), errorText(e)));
 	const remove = async () => {
 		const name = props.bot.name;
 		const { action } = await AlertDialog.show({
-			title: `Remove ${name}?`,
-			description: `Its routines and tasks end, it leaves its rooms, and the window goes back to Jarvis. Its folder moves from the vault to the Trash, where you can put it back.`,
+			title: t("settings.bots.removeTitle", { name }),
+			description: t("settings.bots.removeDetail"),
 			actions: [
-				{ id: "cancel", label: "Cancel", role: "cancel" },
-				{ id: "remove", label: "Remove Bot", role: "destructive" },
+				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+				{ id: "remove", label: t("settings.bots.remove"), role: "destructive" },
 			],
 		});
 		if (action !== "remove") return;
 		removing.set(true);
 		try {
-			const reply = await confirmedFor<{ name: string; folder: string; where: string }>(DEFAULT_BOT, "bot-save", { op: "remove", botId: props.bot.id }, `Remove ${name}`);
+			const reply = await confirmedFor<{ name: string; folder: string; where: string }>(DEFAULT_BOT, "bot-save", { op: "remove", botId: props.bot.id }, t("auth.remove", { name }));
 			if (reply === undefined) return;
 			const { folder, where } = reply.result;
-			const trash = currentDevice()?.kind === "mac" ? "the Trash" : "Recently Deleted in Files";
-			props.onRemoved(where === "trash" ? `${name} was removed. Its folder “${folder}” is in ${trash}.` : `${name} was removed. Its folder “${folder}” stays in the vault.`);
+			props.onRemoved(t(`settings.bots.removed.${where !== "trash" ? "kept" : deviceKind() === "mac" ? "trash" : "files"}`, { name, folder }));
 		} catch (e) {
-			toastError(`${name} wasn't removed`, e instanceof Error ? e.message : String(e));
+			toastError(t("settings.bots.removeFailed", { name }), errorText(e));
 		} finally {
 			removing.set(false);
 		}
 	};
 	return (
 		<>
-			<Group title={`Edit Current Bot Access · ${props.bot.name}`} note="Turning a tool group off applies on the next call; it can't recall a command already sent.">
+			<Group title={t("settings.bots.access", { bot: props.bot.name })} note={t("settings.bots.accessNote")}>
 				<View class={pointer ? "p-3" : "p-4"}>
-					<Field label="How other bots see it" value={description()} onChange={description.set} onBlur={() => description() !== props.bot.description && save({ description: description() })} placeholder="What this bot is for" testID="bot-description" />
+					<Field label={t("settings.bots.seenAs")} value={description()} onChange={description.set} onBlur={() => description() !== props.bot.description && save({ description: description() })} placeholder={t("settings.bots.descriptionPlaceholder")} testID="bot-description" />
 				</View>
 				<Each of={props.groups}>
-					{(g) => <Row title={g().title} detail={g().detail} action={<Switch hideLabel label={g().title} checked={props.bot.access[g().id] === true} onChange={(on) => save({ access: { [g().id]: on } })} testID={`access-${g().id}`} />} />}
+					{(g) => <Row title={say(g().title)} detail={say(g().detail)} action={<Switch hideLabel label={say(g().title)} checked={props.bot.access[g().id] === true} onChange={(on) => save({ access: { [g().id]: on } })} testID={`access-${g().id}`} />} />}
 				</Each>
-				<Row title="Ask and Answer Other Bots" detail="Needed on both bots for a handoff" action={<Switch hideLabel label="Ask and Answer Other Bots" checked={props.bot.handoffs} onChange={(on) => save({ handoffs: on })} testID="bot-handoffs" />} />
+				<Row title={t("settings.bots.handoffs")} detail={t("settings.bots.handoffsBoth")} action={<Switch hideLabel label={t("settings.bots.handoffs")} checked={props.bot.handoffs} onChange={(on) => save({ handoffs: on })} testID="bot-handoffs" />} />
 			</Group>
 			<If when={props.bot.id !== DEFAULT_BOT}>
 				<View class="items-start">
-					<Button label="Remove Bot…" variant="danger" size="sm" loading={removing()} onPress={() => void remove()} testID="remove-bot" />
+					<Button label={t("settings.bots.removeButton")} variant="danger" size="sm" loading={removing()} onPress={() => void remove()} testID="remove-bot" />
 				</View>
 			</If>
 		</>
@@ -764,10 +766,10 @@ function Usage() {
 	const usage = resource(() => request<{ models?: Record<string, { cost?: { total?: number }; input?: number; output?: number }> }>("usage"));
 	const rows = () => Object.entries(usage()?.models ?? {}).map(([model, u]) => ({ model, cost: u.cost?.total ?? 0, tokens: (u.input ?? 0) + (u.output ?? 0) }));
 	return (
-		<Group title="Spend by Model" note="Estimated from each provider's prices. Budgets come later.">
-			<If when={rows().length > 0} else={<Row first title="No usage yet" />}>
+		<Group title={t("settings.usage.title")} note={t("settings.usage.note")}>
+			<If when={rows().length > 0} else={<Row first title={t("settings.usage.empty")} />}>
 				<Each of={rows()} key={(r) => r.model}>
-					{(r, i) => <Row first={i() === 0} title={r().model} detail={`${r().tokens.toLocaleString()} tokens`} value={`$${r().cost.toFixed(4)}`} icon="cpu" />}
+					{(r, i) => <Row first={i() === 0} title={r().model} detail={t("settings.usage.tokens", { count: r().tokens.toLocaleString(formatLocale()) })} value={`$${r().cost.toFixed(4)}`} icon="cpu" />}
 				</Each>
 			</If>
 		</Group>
@@ -778,24 +780,24 @@ type Dataset = { name: string; title: string; rows: number; bytes: number; table
 
 function Vault() {
 	const info = resource(() => request<{ location: string; datasets: string; datasetList?: Dataset[]; files: number; bytes: number }>("vault"));
-	const show = () => void showInFinder().catch((e) => toastError("Couldn't open the vault folder", e instanceof Error ? e.message : String(e)));
+	const show = () => void showInFinder().catch((e) => toastError(t("settings.vault.openFailed"), errorText(e)));
 	return (
 		<>
-			<Group title="Location" note="Your directions, facts, notes and skills are plain files here. Edit them in any app; Divergent notices. Each device has its own vault and never syncs it.">
-				<Row first title={currentDevice()?.kind === "mac" ? "Vault folder" : "Files → On My iPhone → Divergent"} detail={info()?.location ?? "…"} icon="folder" action={currentDevice()?.kind === "mac" ? <Button label="Show in Finder" size="sm" onPress={show} testID="vault-show" /> : undefined} />
-				<Row title="Size" value={info() ? `${info()!.files} files · ${bytes(info()!.bytes)}` : "…"} icon="hard-drive" />
+			<Group title={t("settings.vault.location")} note={t("settings.vault.note")}>
+				<Row first title={t(`settings.vault.where.${deviceKind()}`)} detail={info()?.location ?? "…"} icon="folder" action={currentDevice()?.kind === "mac" ? <Button label={t("settings.vault.show")} size="sm" onPress={show} testID="vault-show" /> : undefined} />
+				<Row title={t("settings.vault.size")} value={info() ? t("settings.vault.files", { count: info()!.files, size: bytes(info()!.bytes) }) : "…"} icon="hard-drive" />
 			</Group>
 			<Group
-				title="Datasets"
-				note={`Tables of your data, kept in the app's private storage, where other apps can't read them.${currentDevice()?.kind === "mac" ? "" : " Deleting the app deletes them."} To bring in a CSV, JSON or SQLite file, put it in the vault's Import folder and ask your assistant.`}
+				title={t("settings.vault.datasets.title")}
+				note={t(`settings.vault.datasets.note.${deviceKind() === "mac" ? "mac" : "other"}`)}
 			>
-				<If when={(info()?.datasetList?.length ?? 0) > 0} else={<Row first title={info() ? "No datasets yet" : "…"} icon="database" />}>
+				<If when={(info()?.datasetList?.length ?? 0) > 0} else={<Row first title={info() ? t("settings.vault.datasets.empty") : "…"} icon="database" />}>
 					<Each of={info()!.datasetList!} key={(d) => d.name}>
 						{(d, i) => (
 							<Row
 								first={i() === 0}
 								title={d().title}
-								detail={d().problem ? `Not being written: ${d().problem}` : `${d().rows.toLocaleString()} ${d().rows === 1 ? "row" : "rows"} · ${bytes(d().bytes)}`}
+								detail={d().problem ? t("settings.vault.datasets.problem", { problem: d().problem ?? "" }) : t(`settings.vault.rows.${plural(d().rows)}`, { count: d().rows.toLocaleString(formatLocale()), size: bytes(d().bytes) })}
 								icon={d().problem ? "triangle-alert" : "database"}
 								iconTone={d().problem ? "destructive" : "muted"}
 								testID={`dataset-${d().name}`}
@@ -811,19 +813,19 @@ function Vault() {
 function DeviceTools() {
 	return (
 		<>
-			<Group title="Built In" note="Weather uses Open-Meteo and needs no key. Web search and page reading use your DeepSeek or Brave key.">
-				<Row first title="Weather" detail="Forecasts for a named place or your home area" icon="cloud-sun" value="Allow" />
-				<Row title="Web" detail={keyState().brave ? "Brave search" : keyState().deepseek ? "DeepSeek search and Fetch" : "Needs a DeepSeek or Brave key"} icon="globe" value={keyState().brave || keyState().deepseek ? "Allow" : "Off"} />
-				<Row title="Vault" detail="Notes, facts, skills" icon="notebook" value="Allow" />
-				<Row title="Board" detail="Artifacts you keep" icon="layout-grid" value="Allow" />
+			<Group title={t("settings.tools.builtIn")} note={t("settings.tools.builtInNote")}>
+				<Row first title={t("settings.tools.weather")} detail={t("settings.tools.weatherDetail")} icon="cloud-sun" value={t("policy.allow")} />
+				<Row title={t("settings.tools.web")} detail={keyState().brave ? t("settings.tools.brave") : keyState().deepseek ? t("settings.tools.deepseek") : t("settings.tools.webNeedsKey")} icon="globe" value={keyState().brave || keyState().deepseek ? t("policy.allow") : t("common.off")} />
+				<Row title={t("settings.category.vault")} detail={t("settings.tools.vaultDetail")} icon="notebook" value={t("policy.allow")} />
+				<Row title={t("settings.tools.board")} detail={t("settings.tools.boardDetail")} icon="layout-grid" value={t("policy.allow")} />
 			</Group>
 			<If when={currentDevice()?.kind === "mac"}>
 				<LocalShell />
 			</If>
-			<Group title="Device Tools" note="Location, Calendar, Reminders and Health come later; a tool this device doesn't offer is never used.">
-				<Row first title="Location" icon="map-pin" value="Later" />
-				<Row title="Calendar" icon="calendar" value="Later" />
-				<Row title="Reminders" icon="list-checks" value="Later" />
+			<Group title={t("settings.tools.device")} note={t("settings.tools.deviceNote")}>
+				<Row first title={t("settings.tools.location")} icon="map-pin" value={t("settings.tools.later")} />
+				<Row title={t("settings.tools.calendar")} icon="calendar" value={t("settings.tools.later")} />
+				<Row title={t("settings.tools.reminders")} icon="list-checks" value={t("settings.tools.later")} />
 			</Group>
 		</>
 	);
@@ -849,7 +851,7 @@ function LocalShell() {
 			setup.set({ user: result.user, appUid: result.appUid });
 			refresh();
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		}
 	};
 	const enable = async () => {
@@ -859,9 +861,9 @@ function LocalShell() {
 			await localShell.enable();
 			setup.set(null);
 			refresh();
-			toast({ title: "Local shell is on", description: "Every operation still asks you first." });
+			toast({ title: t("settings.shell.onToast"), description: t("settings.shell.onDetail") });
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -870,14 +872,14 @@ function LocalShell() {
 		try {
 			await localShell.disable();
 			refresh();
-			toast({ title: "Local shell is off", description: "Stop the helper in the dedicated account with Control-C." });
+			toast({ title: t("settings.shell.offToast"), description: t("settings.shell.offDetail") });
 		} catch (e) {
-			toastError("It wasn't turned off", e instanceof Error ? e.message : String(e));
+			toastError(t("settings.shell.offFailed"), errorText(e));
 		}
 	};
 	const pad = pointer ? "p-3" : "p-4";
 	return (
-		<Group title="Local Shell" note="Runs commands and edits files in a separate standard macOS account with no admin rights or personal files, never yours. Every operation asks you first, and only operator and coder tasks you start can use it.">
+		<Group title={t("settings.shell.title")} note={t("settings.shell.note")}>
 			<If
 				when={status().enabled}
 				else={
@@ -886,28 +888,28 @@ function LocalShell() {
 							when={setup()}
 							else={
 								<>
-									<Field label="Dedicated account's short name" value={account()} onChange={(v) => { account.set(v); error.set(null); }} placeholder="divergent" autoCapitalize="none" error={error()} testID="shell-user" />
-									<Button label="Set Up Local Shell" size="sm" onPress={() => void begin()} disabled={!account().trim()} class="self-start" testID="shell-setup" />
+									<Field label={t("settings.shell.account")} value={account()} onChange={(v) => { account.set(v); error.set(null); }} placeholder="divergent" autoCapitalize="none" error={error()} testID="shell-user" />
+									<Button label={t("settings.shell.setUp")} size="sm" onPress={() => void begin()} disabled={!account().trim()} class="self-start" testID="shell-setup" />
 								</>
 							}
 						>
-							<Text class="text-[13px] leading-snug text-foreground">{`Switch to the ${setup()?.user} account, open Terminal in the folder with divergent-shell, run this and leave it running:`}</Text>
+							<Text class="text-[13px] leading-snug text-foreground">{t("settings.shell.instructions", { user: setup()?.user ?? "" })}</Text>
 							<View class="rounded-(--radius-sm) bg-well px-3 py-2">
 								<Text class="select-text font-mono text-[13px] text-foreground" testID="shell-command">{`./divergent-shell --app-uid ${setup()?.appUid}`}</Text>
 							</View>
-							<Text class="text-[13px] text-muted-foreground">Then switch back here. No password goes into Divergent.</Text>
+							<Text class="text-[13px] text-muted-foreground">{t("settings.shell.switchBack")}</Text>
 							<If when={error()}>
 								<Text class="text-[13px] text-destructive">{error()}</Text>
 							</If>
 							<View class="flex-row gap-2">
-								<Button label="Verify and Enable" variant="primary" size="sm" loading={busy()} onPress={() => void enable()} testID="shell-enable" />
-								<Button label="Cancel" size="sm" onPress={() => setup.set(null)} />
+								<Button label={t("settings.shell.verify")} variant="primary" size="sm" loading={busy()} onPress={() => void enable()} testID="shell-enable" />
+								<Button label={t("common.cancel")} size="sm" onPress={() => setup.set(null)} />
 							</View>
 						</If>
 					</View>
 				}
 			>
-				<Row first title={`On · ${status().user}`} detail={`Works in ${status().user}'s Divergent folder`} icon="terminal" iconTone="success" action={<Button label="Disable Local Shell" size="sm" variant="danger" onPress={() => void disable()} testID="shell-disable" />} />
+				<Row first title={t("settings.shell.on", { user: status().user ?? "" })} detail={t("settings.shell.worksIn", { user: status().user ?? "" })} icon="terminal" iconTone="success" action={<Button label={t("settings.shell.disable")} size="sm" variant="danger" onPress={() => void disable()} testID="shell-disable" />} />
 			</If>
 		</Group>
 	);
@@ -916,10 +918,10 @@ function LocalShell() {
 function AlwaysAllowed() {
 	const grants = () => appState()?.grants ?? [];
 	return (
-		<Group title="Always Allowed" note="Tools you allowed from an approval card with Always Allow This. Revoke one to be asked again.">
-			<If when={grants().length > 0} else={<Row first title="Nothing yet" detail="Grants appear here when you choose Always Allow This." />}>
+		<Group title={t("settings.category.always")} note={t("settings.grants.note")}>
+			<If when={grants().length > 0} else={<Row first title={t("settings.grants.empty")} detail={t("settings.grants.emptyDetail")} />}>
 				<Each of={grants()} key={(g) => g.tool}>
-					{(g, i) => <Row first={i() === 0} title={g().tool} icon="badge-check" action={<Button label="Revoke…" size="sm" onPress={() => void request("preferences", { revokeGrant: g().tool })} />} />}
+					{(g, i) => <Row first={i() === 0} title={g().tool} icon="badge-check" action={<Button label={t("common.revoke")} size="sm" onPress={() => void request("preferences", { revokeGrant: g().tool })} />} />}
 				</Each>
 			</If>
 		</Group>
@@ -936,33 +938,45 @@ void Storage.getItem("appearance").then((v) => {
 
 function Appearance() {
 	return (
-		<Group title="Appearance" note="Kept on this device.">
-			<View class={pointer ? "p-3" : "p-4"}>
-				<Segmented
-					label="Appearance"
-					options={[{ value: "system", label: "Automatic" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]}
-					value={appearance()}
-					onChange={(v) => {
-						appearance.set(v);
-						setColorScheme(v);
-						void Storage.setItem("appearance", v);
-					}}
-				/>
-			</View>
-		</Group>
+		<>
+			<Group title={t("settings.appearance.title")} note={t("settings.appearance.note")}>
+				<View class={pointer ? "p-3" : "p-4"}>
+					<Segmented
+						label={t("settings.appearance.title")}
+						options={[{ value: "system", label: t("settings.appearance.system") }, { value: "light", label: t("settings.appearance.light") }, { value: "dark", label: t("settings.appearance.dark") }]}
+						value={appearance()}
+						onChange={(v) => {
+							appearance.set(v);
+							setColorScheme(v);
+							void Storage.setItem("appearance", v);
+						}}
+					/>
+				</View>
+			</Group>
+			<Group title={t("settings.language.title")} note={t("settings.language.note")} testID="language">
+				<View class={pointer ? "p-3" : "p-4"}>
+					<Segmented
+						label={t("settings.language.title")}
+						options={[{ value: "system", label: t("settings.language.system") }, ...LANGUAGES.map((l) => ({ value: l.value, label: l.name }))]}
+						value={language()}
+						onChange={chooseLanguage}
+					/>
+				</View>
+			</Group>
+		</>
 	);
 }
 
 function NotificationsPage() {
 	const permission = resource(() => Notifications.permission().catch(() => "unavailable" as const));
 	return (
-		<Group title="Notifications" note="Answers you didn't wait for, approvals, decisions, reminders and routine results arrive as notifications while the Thread isn't on screen.">
+		<Group title={t("settings.category.notifications")} note={t("settings.notifications.note")}>
 			<Row
 				first
-				title="Notifications"
-				detail={permission() === "granted" ? "On" : permission() === "denied" ? "Turned off in system settings" : permission() === "unavailable" ? "Not available in this build" : "Not set up"}
+				title={t("settings.category.notifications")}
+				detail={permission() === "granted" ? t("common.on") : permission() === "denied" ? t("settings.notifications.denied") : permission() === "unavailable" ? t("settings.notifications.unavailable") : t("settings.notifications.notSetUp")}
 				icon="bell"
-				action={permission() === "default" ? <Button label="Turn On" size="sm" variant="primary" onPress={() => void Notifications.requestPermission().then(() => permission.refetch())} /> : undefined}
+				action={permission() === "default" ? <Button label={t("settings.notifications.turnOn")} size="sm" variant="primary" onPress={() => void Notifications.requestPermission().then(() => permission.refetch())} /> : undefined}
 			/>
 		</Group>
 	);
@@ -970,17 +984,17 @@ function NotificationsPage() {
 
 // ---- Quick Ask and Shortcuts (Mac) ----------------------------------------------
 
-const APP_SHORTCUTS: { title: string; keys: string }[] = [
-	{ title: "Thread", keys: "⌘1" },
-	{ title: "Board", keys: "⌘2" },
-	{ title: "Tasks", keys: "⌘3" },
-	{ title: "Routines", keys: "⌘4" },
-	{ title: "Notes", keys: "⌘5" },
-	{ title: "Search", keys: "⌘F" },
-	{ title: "Previous or Next Message", keys: "⌥⌘↑ ⌥⌘↓" },
-	{ title: "Switch Bots", keys: "⌃1–⌃9" },
-	{ title: "Settings", keys: "⌘," },
-];
+const APP_SHORTCUTS = [
+	{ id: "thread", keys: "⌘1" },
+	{ id: "board", keys: "⌘2" },
+	{ id: "tasks", keys: "⌘3" },
+	{ id: "routines", keys: "⌘4" },
+	{ id: "notes", keys: "⌘5" },
+	{ id: "search", keys: "⌘F" },
+	{ id: "steps", keys: "⌥⌘↑ ⌥⌘↓" },
+	{ id: "switchBots", keys: "⌃1–⌃9" },
+	{ id: "settings", keys: "⌘," },
+] as const;
 
 function QuickAskAndShortcuts() {
 	const busy = signal(false);
@@ -988,24 +1002,24 @@ function QuickAskAndShortcuts() {
 		busy.set(true);
 		try {
 			const got = await setQuickAskShortcut(on);
-			if (on && !got) toastError("Another app uses ⌥⌘J", "The menu bar still opens Quick Ask.");
+			if (on && !got) toastError(t("settings.quickAsk.takenTitle"), t("settings.quickAsk.takenDetail"));
 		} finally {
 			busy.set(false);
 		}
 	};
 	return (
 		<>
-			<Group title="Quick Ask" note={`Asks ${botName()}, the bot selected in the main window. The answer and any approvals appear in the Thread.`}>
-				<Row first title="Quick Ask" detail="Also in the menu bar's sparkle menu." icon="sparkles" action={<Button label="Open" size="sm" onPress={openQuickAsk} testID="open-quick-ask" />} />
+			<Group title={t("settings.quickAsk.title")} note={t("settings.quickAsk.note", { bot: botName() })}>
+				<Row first title={t("settings.quickAsk.title")} detail={t("settings.quickAsk.detail")} icon="sparkles" action={<Button label={t("common.open")} size="sm" onPress={openQuickAsk} testID="open-quick-ask" />} />
 				<Row
-					title="Global Shortcut"
-					detail={shortcutTaken() ? "Another app uses ⌥⌘J. The menu bar still opens Quick Ask." : "⌥⌘J opens Quick Ask from any app."}
+					title={t("settings.quickAsk.shortcut")}
+					detail={shortcutTaken() ? t("settings.quickAsk.shortcutTaken") : t("settings.quickAsk.shortcutDetail")}
 					icon="command"
-					action={<Switch label="Global Shortcut, Option-Command-J" hideLabel checked={shortcutOn()} disabled={busy()} onChange={(on) => void toggle(on)} testID="quick-ask-shortcut" />}
+					action={<Switch label={t("settings.quickAsk.shortcutLabel")} hideLabel checked={shortcutOn()} disabled={busy()} onChange={(on) => void toggle(on)} testID="quick-ask-shortcut" />}
 				/>
 			</Group>
-			<Group title="Shortcuts in Divergent">
-				<Each of={APP_SHORTCUTS}>{(s, i) => <Row first={i() === 0} title={s().title} value={s().keys} />}</Each>
+			<Group title={t("settings.shortcuts.title")}>
+				<Each of={APP_SHORTCUTS}>{(s, i) => <Row first={i() === 0} title={t(`settings.shortcuts.${s().id}`)} value={s().keys} />}</Each>
 			</Group>
 		</>
 	);

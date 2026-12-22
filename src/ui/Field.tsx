@@ -2,7 +2,9 @@ import type { InputRef, NativeComponentRef, ViewRef } from "nsh";
 import type { PasteEvent } from "nsh/types";
 import { createMotion, effect, keyboardFrame, nativeComponent, signal, Text, View, windowSize } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
+import { t } from "nsh/i18n";
 import { Icon } from "./Icon";
+import { hostText } from "../errors";
 import { transition } from "./motion";
 import { pointer } from "./size";
 
@@ -165,7 +167,7 @@ export function KeyField(props: {
             node?.command("clear");
             props.onSaved();
           }}
-          onFailed={({ message: text }) => props.onFailed(text)}
+          onFailed={({ message: text }) => props.onFailed(hostText(text))}
           onLayout={() => {
             // Focus once it is on screen: a native view can only take the focus inside a window.
             if (props.autoFocus && !focused) {
@@ -207,7 +209,7 @@ function ClearButton(props: { onPress: () => void }) {
   return (
     <View style={enter.style}>
       <BaseButton
-        accessibilityLabel="Clear search"
+        accessibilityLabel={t("common.clearSearch")}
         onPress={props.onPress}
         // A small mark with a finger's 44 points around it.
         hitSlop={12}

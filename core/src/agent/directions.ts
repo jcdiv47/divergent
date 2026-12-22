@@ -6,6 +6,7 @@
 import type { Tx } from "@earendil-works/pi-durable";
 import { MemoryDoc, type MemoryState } from "./memory.ts";
 import { hash, looksSecret, OutboxDoc, type OutboxEntry, type OutboxState, type Vault } from "./vault.ts";
+import { refuse } from "./said.ts";
 
 export const EMPTY_DIRECTIONS = "# Directions\n\n";
 
@@ -114,7 +115,7 @@ export async function checkDirections(tx: Tx, vault: Vault, botId: string, now: 
 export async function answerReview(tx: Tx, vault: Vault, id: string, accept: boolean): Promise<"done" | "changed"> {
 	const memory = (await tx.doc(MemoryDoc)) as MemoryState;
 	const review = reviewsOf(memory)[id];
-	if (review === undefined || review.status !== "open" || review.text === undefined) throw new Error("That change was already answered");
+	if (review === undefined || review.status !== "open" || review.text === undefined) throw refuse("directions.answered");
 	if (!accept) {
 		close(review, "kept");
 		return "done";

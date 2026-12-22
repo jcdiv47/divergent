@@ -3,6 +3,7 @@
 
 import { lifecycle, effect, mount, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
+import { t } from "nsh/i18n";
 import { agentFatal, agentReady, currentHubReach, hasModelKey, setAttended, startAgent } from "./src/agent";
 import { place, push, wide } from "./src/nav";
 import { appearance } from "./src/screens/Settings";
@@ -35,12 +36,12 @@ function App() {
 				when={!agentFatal()}
 				else={
 					<View class="flex-1 items-center justify-center gap-2 p-8">
-						<Text class="text-lg font-semibold text-foreground">The assistant couldn't start</Text>
+						<Text class="text-lg font-semibold text-foreground">{t("agent.couldntStart")}</Text>
 						<Text class="text-center text-sm text-muted-foreground">{agentFatal() ?? ""}</Text>
 					</View>
 				}
 			>
-				<If when={agentReady() || hasModelKey()} else={<View class="flex-1 items-center justify-center"><Spinner size={22} label="Starting" /></View>}>
+				<If when={agentReady() || hasModelKey()} else={<View class="flex-1 items-center justify-center"><Spinner size={22} label={t("agent.starting")} /></View>}>
 					{/* A device paired to a Mac uses the Mac's bots even without a model key of its own. */}
 				<If when={hasModelKey() || currentHubReach() !== null} else={<Welcome onOpenSettings={() => (wide() ? openSettings("running") : push({ name: "settings-page", page: "running" }))} />}>
 						{wide() ? <DesktopShell /> : <MobileShell />}

@@ -4,9 +4,12 @@
 
 import { AlertDialog } from "nsh/base";
 import { platform, signal, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { approveSshHost, confirmedFor, DEFAULT_BOT, deviceState, request, type SshHost } from "../agent";
+import { errorText, hostText } from "../errors";
 import { Page } from "../components/Page";
 import { back, push } from "../nav";
+import { type Said, say } from "../said";
 import { Button, Field, Group, pointer, Row, Segmented, StatusDot, toast, toastError } from "../ui";
 
 /** The editor open in the Mac's Settings window, which has no page stack of its own (`{}` for a new host). */
@@ -18,8 +21,6 @@ function open(id?: string) {
 	if (platform.desktop) sshEditing.set({ id });
 	else push({ name: "ssh-host", id });
 }
-
-const POLICY_LABEL = { read: "Read Only", allow: "Allow", ask: "Ask", review: "Review" } as const;
 
 /** `sam@studio.local:2222` or `sam@[2001:db8::1]:2222` as separate fields. */
 export function splitDestination(text: string): { alias: string; user: string; port: string } | null {
@@ -40,12 +41,12 @@ export function SshPage() {
 
 function SshList() {
 	return (
-		<Page title="SSH Hosts" grouped>
-			<Group title="Hosts" note="The Mac signs in with your own SSH keys, agent and known hosts; it never asks for a password. Turn a host on for a bot in Settings → Bots.">
+		<Page title={t("settings.category.ssh")} grouped>
+			<Group title={t("ssh.hosts")} note={t("ssh.hostsNote")}>
 				<Each of={hosts()} key={(h) => h.id}>
-					{(h, i) => <Row first={i() === 0} title={h().alias} detail={`${destination(h())} · ${POLICY_LABEL[h().policy]}`} icon="server" chevron onPress={() => open(h().id)} testID={`ssh-${h().id}`} />}
+					{(h, i) => <Row first={i() === 0} title={h().alias} detail={`${destination(h())} · ${t(`policy.${h().policy}`)}`} icon="server" chevron onPress={() => open(h().id)} testID={`ssh-${h().id}`} />}
 				</Each>
-				<Row first={hosts().length === 0} title="Add SSH Host" icon="plus" iconTone="primary" onPress={() => open()} testID="add-ssh" />
+				<Row first={hosts().length === 0} title={t("ssh.add")} icon="plus" iconTone="primary" onPress={() => open()} testID="add-ssh" />
 			</Group>
 		</Page>
 	);
@@ -62,7 +63,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 	const busy = signal(false);
 	const error = signal<string | null>(null);
 	const testing = signal(false);
-	const tested = signal<{ ok: boolean; message: string } | null>(null);
+	const tested = signal<{ ok: boolean; message: Said } | null>(null);
 	const done = () => (props.onDone ? props.onDone() : back());
 	const saved = () => hosts().find((h) => h.id === id);
 	const pasted = () => /[@]|:\d+$|^\[/.test(alias().trim()) && splitDestination(alias()) !== null;
@@ -76,18 +77,18 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 	const save = async () => {
 		if (busy()) return;
 		error.set(null);
-		if (pasted()) return error.set("Split the host into SSH fields first, then review them.");
-		if (!alias().trim()) return error.set("Enter the host's alias or address.");
+		if (pasted()) return error.set(t("ssh.error.split"));
+		if (!alias().trim()) return error.set(t("ssh.error.alias"));
 		busy.set(true);
 		try {
 			const host = { id, alias: alias().trim(), user: user().trim(), port: port().trim(), policy: policy() };
-			const reply = await confirmedFor<{ id: string }>(DEFAULT_BOT, "ssh-save", { op: initial ? "edit" : "create", host }, initial ? `Change ${initial.alias}` : `Add ${host.alias}`);
+			const reply = await confirmedFor<{ id: string }>(DEFAULT_BOT, "ssh-save", { op: initial ? "edit" : "create", host }, initial ? t("auth.change", { name: initial.alias }) : t("auth.add", { name: host.alias }));
 			if (reply === undefined) return;
 			await approveSshHost(id, { alias: host.alias, ...(host.user ? { user: host.user } : {}), ...(host.port ? { port: Number(host.port) } : {}) });
-			toast({ title: `${host.alias} saved`, description: initial ? undefined : "Open it again and choose Test Connection to check the login." });
+			toast({ title: t("ssh.saved", { name: host.alias }), description: initial ? undefined : t("ssh.savedDetail") });
 			done();
 		} catch (e) {
-			error.set(e instanceof Error ? e.message : String(e));
+			error.set(errorText(e));
 		} finally {
 			busy.set(false);
 		}
@@ -97,11 +98,11 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 		tested.set(null);
 		const rev = saved()?.rev;
 		try {
-			const result = await request<{ ok: boolean; message: string; rev: number }>("ssh-test", { id });
+			const result = await request<{ ok: boolean; message: Said; rev: number }>("ssh-test", { id });
 			// A result for settings saved since is stale.
 			if (result.rev === rev) tested.set(result);
 		} catch (e) {
-			tested.set({ ok: false, message: e instanceof Error ? e.message : String(e) });
+			tested.set({ ok: false, message: errorText(e) });
 		} finally {
 			testing.set(false);
 		}
@@ -109,50 +110,50 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 	const remove = async () => {
 		if (!initial) return;
 		const { action } = await AlertDialog.show({
-			title: `Remove ${initial.alias}?`,
-			description: `Your bots can no longer reach ${destination(initial)}. Jobs already running there keep running.`,
+			title: t("ssh.removeTitle", { name: initial.alias }),
+			description: t("ssh.removeDetail", { destination: destination(initial) }),
 			actions: [
-				{ id: "cancel", label: "Cancel", role: "cancel" },
-				{ id: "remove", label: "Remove Host", role: "destructive" },
+				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+				{ id: "remove", label: t("ssh.remove"), role: "destructive" },
 			],
 		});
 		if (action !== "remove") return;
 		busy.set(true);
 		try {
-			const reply = await confirmedFor(DEFAULT_BOT, "ssh-save", { op: "remove", host: { id } }, `Remove ${initial.alias}`);
+			const reply = await confirmedFor(DEFAULT_BOT, "ssh-save", { op: "remove", host: { id } }, t("auth.remove", { name: initial.alias }));
 			if (reply === undefined) return;
-			toast({ title: `${initial.alias} removed` });
+			toast({ title: t("ssh.removed", { name: initial.alias }) });
 			done();
 		} catch (e) {
-			toastError(`${initial.alias} wasn't removed`, e instanceof Error ? e.message : String(e));
+			toastError(t("ssh.removeFailed", { name: initial.alias }), errorText(e));
 		} finally {
 			busy.set(false);
 		}
 	};
 	const pad = pointer ? "p-3" : "p-4";
 	return (
-		<Page title={initial ? initial.alias : "New SSH Host"} grouped onBack={props.onDone} testID="ssh-editor">
-			<Group title="Host" note="An alias from your SSH configuration, or an address. Host keys must already be trusted on this Mac; Divergent never updates known_hosts.">
+		<Page title={initial ? initial.alias : t("ssh.new")} grouped onBack={props.onDone} testID="ssh-editor">
+			<Group title={t("ssh.host")} note={t("ssh.hostNote")}>
 				<View class={`gap-3 ${pad}`}>
-					<Field label="Host" value={alias()} onChange={(v) => { alias.set(v); error.set(null); }} placeholder="studio.local" autoCapitalize="none" keyboardType="url" autoFocus={!initial} testID="ssh-alias" />
+					<Field label={t("ssh.host")} value={alias()} onChange={(v) => { alias.set(v); error.set(null); }} placeholder="studio.local" autoCapitalize="none" keyboardType="url" autoFocus={!initial} testID="ssh-alias" />
 					<If when={pasted()}>
-						<Button label="Split into SSH Fields" size="sm" onPress={split} class="self-start" testID="ssh-split" />
+						<Button label={t("ssh.split")} size="sm" onPress={split} class="self-start" testID="ssh-split" />
 					</If>
-					<Field label="User" value={user()} onChange={(v) => { user.set(v); error.set(null); }} placeholder="From your SSH configuration" autoCapitalize="none" testID="ssh-user" />
-					<Field label="Port" value={port()} onChange={(v) => { port.set(v); error.set(null); }} placeholder="22" autoCapitalize="none" testID="ssh-port" />
+					<Field label={t("ssh.user")} value={user()} onChange={(v) => { user.set(v); error.set(null); }} placeholder={t("ssh.userPlaceholder")} autoCapitalize="none" testID="ssh-user" />
+					<Field label={t("common.port")} value={port()} onChange={(v) => { port.set(v); error.set(null); }} placeholder="22" autoCapitalize="none" testID="ssh-port" />
 				</View>
 			</Group>
-			<Group title="Policy" note="Read Only runs commands without asking, so choose it only if the account itself can't change anything. Allow runs commands in requests you start; Ask asks each time; Review asks unless a command clearly matches your request. Workspace files and Bash always ask.">
+			<Group title={t("ssh.policy")} note={t("ssh.policyNote")}>
 				<View class={pad}>
-					<Segmented label="Policy" options={[{ value: "read", label: "Read Only" }, { value: "allow", label: "Allow" }, { value: "ask", label: "Ask" }, { value: "review", label: "Review" }]} value={policy()} onChange={policy.set} />
+					<Segmented label={t("ssh.policy")} options={[{ value: "read", label: t("policy.read") }, { value: "allow", label: t("policy.allow") }, { value: "ask", label: t("policy.ask") }, { value: "review", label: t("policy.review") }]} value={policy()} onChange={policy.set} />
 				</View>
 			</Group>
 			<If when={saved()}>
-				<Group title="Connection">
+				<Group title={t("ssh.connection")}>
 					<Row
 						first
-						title="Test Connection"
-						detail={tested()?.message ?? "Signs in and runs a fixed printf; no background job"}
+						title={t("ssh.test")}
+						detail={hostText(say(tested()?.message)) || t("ssh.testDetail")}
 						action={testing() ? undefined : tested() ? <StatusDot tone={tested()!.ok ? "success" : "destructive"} label="" /> : undefined}
 						icon="plug"
 						iconTone="primary"
@@ -165,11 +166,11 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 				<Text class="px-1 text-[13px] text-destructive" testID="ssh-error">{error()}</Text>
 			</If>
 			<View class="flex-row items-center gap-2">
-				<Button label="Save" variant="primary" size="sm" loading={busy()} onPress={() => void save()} testID="ssh-save" />
-				<Button label={initial ? "Done" : "Cancel"} size="sm" onPress={done} />
+				<Button label={t("common.save")} variant="primary" size="sm" loading={busy()} onPress={() => void save()} testID="ssh-save" />
+				<Button label={initial ? t("common.done") : t("common.cancel")} size="sm" onPress={done} />
 				<View class="flex-1" />
 				<If when={initial}>
-					<Button label="Remove Host…" variant="danger" size="sm" onPress={() => void remove()} testID="ssh-remove" />
+					<Button label={t("ssh.removeButton")} variant="danger" size="sm" onPress={() => void remove()} testID="ssh-remove" />
 				</If>
 			</View>
 		</Page>

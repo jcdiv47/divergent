@@ -12,6 +12,7 @@ import { checkShell, describeShell, SHELL_TOOLS, shellStatus } from "./shell.ts"
 import { describeSsh, SSH_WORKSPACE, sshHub } from "./ssh.ts";
 import { botAllows, botGroup, classOf } from "./tools.ts";
 import { hash } from "./vault.ts";
+import { said, type Said } from "./said.ts";
 
 export const ApprovalSignal = defineSignal({ name: "app.approval", version: 1, schema: obj({ allow: bool(), always: opt(bool()) }) });
 
@@ -22,8 +23,8 @@ export type PendingApproval = {
 	botId: string;
 	conversationId: number;
 	tool: string;
-	title: string;
-	detail: string;
+	title: Said;
+	detail: Said;
 	admin: boolean;
 	canAlways: boolean;
 	origin: string;
@@ -45,7 +46,7 @@ export const ApprovalsDoc = defineDoc<ApprovalsState>({
 	checkpointWhen: () => false,
 });
 /** Answers given this session, so the card can say Allowed or Denied. */
-export const answeredApprovals = new Map<string, { title: string; detail: string; allowed: boolean }>();
+export const answeredApprovals = new Map<string, { title: Said; detail: Said; allowed: boolean }>();
 
 /** The one always-ask list (trust.md "Always ask"), for the tools this device has. */
 const ALWAYS_ASK = new Set([
@@ -98,17 +99,17 @@ export function decide(name: string, args: Record<string, unknown>, role: RoleSt
 }
 
 /** What the card says: the exact action, in readable words. */
-export function describe(name: string, args: Record<string, unknown>): { title: string; detail: string } {
-	if (name === "remember") return { title: "Save a standing direction", detail: String(args.text ?? "") };
-	if (name === "skill_propose") return { title: `Save the skill “${args.name}”`, detail: `${args.description ?? ""}\n\n${args.body ?? ""}`.trim() };
+export function describe(name: string, args: Record<string, unknown>): { title: Said; detail: Said } {
+	if (name === "remember") return { title: said("approval.direction"), detail: String(args.text ?? "") };
+	if (name === "skill_propose") return { title: said("approval.skill", { name: String(args.name ?? "") }), detail: `${args.description ?? ""}\n\n${args.body ?? ""}`.trim() };
 	if (name === "routine") {
 		const op = String(args.op);
-		const verb = op === "delete" ? "Delete" : op === "resume" ? "Resume" : op === "edit" ? "Change" : "Update";
+		const verb = op === "delete" || op === "resume" || op === "edit" ? op : "update";
 		const changes = Object.entries(args)
 			.filter(([k, v]) => !["op", "id"].includes(k) && v !== undefined)
 			.map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : String(v)}`)
 			.join("\n");
-		return { title: `${verb} routine ${args.id ?? ""}`.trim(), detail: changes };
+		return { title: said(`approval.routine.${verb}`, { id: String(args.id ?? "") }), detail: changes };
 	}
 	const ssh = describeSsh(name, args) ?? describeShell(name, args);
 	if (ssh !== undefined) return ssh;
@@ -118,7 +119,7 @@ export function describe(name: string, args: Record<string, unknown>): { title: 
 		const values = Object.entries(args)
 			.map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
 			.join("\n");
-		return { title: `${server}: ${owner.tool}`, detail: values || "(no values)" };
+		return { title: `${server}: ${owner.tool}`, detail: values || said("approval.noValues") };
 	}
 	const detail = Object.entries(args)
 		.map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
@@ -208,7 +209,7 @@ export const ApprovalGate = defineExtension({
 						if (posted === undefined) {
 							await api.memo(`approval.posted.${key}`, true, context);
 							await e.postCard(role.botId, { type: "approval", approvalId: id }, `approval:${id}`);
-							e.notify(role.botId, decision.admin ? "Confirm a change" : "Approval needed", title, "approval");
+							e.notify(role.botId, decision.admin ? said("approval.confirm") : said("approval.needed"), title, "approval");
 						}
 					}
 					e.changed();

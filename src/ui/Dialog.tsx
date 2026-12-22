@@ -2,6 +2,7 @@
 
 import { type JSX, platform, Text, View } from "nsh";
 import { AlertDialog, Dialog as BaseDialog } from "nsh/base";
+import { t } from "nsh/i18n";
 import { Button, IconButton } from "./Button";
 import { pointer } from "./size";
 import { Toaster } from "./Toast";
@@ -56,7 +57,7 @@ export async function confirm(options: {
     title: options.title,
     description: options.description,
     actions: [
-      { id: "cancel", label: "Cancel", role: "cancel" },
+      { id: "cancel", label: t("common.cancel"), role: "cancel" },
       { id: "confirm", label: options.action, role: options.destructive ? "destructive" : "default" },
     ],
   });
@@ -124,7 +125,7 @@ export function FormSheet(props: {
         footer={
           <>
             <If when={!props.commitOnly}>
-              <Button label="Cancel" variant="secondary" onPress={props.onClose} testID={props.cancelTestID} />
+              <Button label={t("common.cancel")} variant="secondary" onPress={props.onClose} testID={props.cancelTestID} />
             </If>
             <Button label={props.commitLabel} variant="primary" loading={props.busy} disabled={props.disabled} onPress={props.onCommit} testID={props.commitTestID} />
           </>
@@ -140,7 +141,7 @@ export function FormSheet(props: {
         <View class="min-h-11 flex-row items-center gap-2">
           <View class="w-12 items-start">
             <If when={!props.commitOnly}>
-              <IconButton icon="x" label="Cancel" variant="glass" shape="round" onPress={props.onClose} testID={props.cancelTestID} />
+              <IconButton icon="x" label={t("common.cancel")} variant="glass" shape="round" onPress={props.onClose} testID={props.cancelTestID} />
             </If>
           </View>
           <Text role="header" class="flex-1 text-center text-[17px] font-semibold text-foreground">{props.title}</Text>

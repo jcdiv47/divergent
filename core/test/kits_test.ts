@@ -1,6 +1,7 @@
 // The setup-kit plan: what a kit sets, adds, pauses or skips on this device, and the credential filter.
 import { expect, test } from "bun:test";
 import { type Kit, type KitContext, planKit, summary } from "../src/agent/kits.ts";
+import { english } from "../src/agent/said.ts";
 
 const fresh: KitContext = { fresh: true, platform: "ios", botNames: ["Jarvis"], botLimit: 9, skills: { jarvis: [] }, routines: [], serverNames: ["Amap"], serverLimit: 24, keyed: [], modelName: (provider, id) => (provider === "openrouter" && id === "~deepseek/deepseek-flash-latest" ? "DeepSeek Flash Latest" : undefined) };
 
@@ -23,7 +24,7 @@ const kit: Kit = {
 	mcp_servers: [{ name: "Recipes", url: "https://recipes.example.com/mcp" }],
 };
 
-const state = (plan: ReturnType<typeof planKit>, section: string) => plan.sections.find((s) => s.id === section)?.rows.map((r) => `${r.label}:${r.state}`);
+const state = (plan: ReturnType<typeof planKit>, section: string) => plan.sections.find((s) => s.id === section)?.rows.map((r) => `${english(r.label)}:${r.state}`);
 
 test("a fresh device takes the whole kit, with routines paused and servers off", () => {
 	const plan = planKit(kit, fresh);
@@ -36,8 +37,8 @@ test("a fresh device takes the whole kit, with routines paused and servers off",
 	expect(state(plan, "mcp")).toEqual(["Recipes:off"]);
 	// A Mac-only group is skipped on an iPhone; Health is offered there.
 	expect(state(plan, "tools")).toEqual(["Calendar:set", "Shortcuts:skipped", "Apple Health:set"]);
-	expect(plan.waiting).toContain("Sign in to Google Tasks");
-	expect(plan.waiting).toContain("Review each MCP server in Settings before turning it on");
+	expect(plan.waiting.map(english)).toContain("Sign in to Google Tasks");
+	expect(plan.waiting.map(english)).toContain("Review each MCP server in Settings before turning it on");
 	expect(planKit(kit, { ...fresh, platform: "macos" }).sections.find((s) => s.id === "tools")!.rows[2]!.state).toBe("skipped");
 });
 
@@ -52,7 +53,7 @@ test("on a device already set up a kit only adds", () => {
 	expect(state(plan, "skills")).toEqual(["weekly-menu:skipped", "ferry-check:skipped"]);
 	expect(state(plan, "routines")).toEqual(["Morning brief:skipped"]);
 	expect(state(plan, "home")).toEqual(["Home:skipped"]);
-	expect(summary(plan).set).toEqual(["MCP Servers: Recipes"]);
+	expect(summary(plan).set.map(english)).toEqual(["MCP Servers: Recipes"]);
 });
 
 test("limits on bots and servers skip what doesn't fit", () => {

@@ -51,7 +51,7 @@ import {
 	type TasksState,
 } from "./state.ts";
 import { MCP_LIMITS, McpDoc, mcpHub, type McpServer, type McpState } from "./mcp.ts";
-import { applies, type Kit, type KitContext, planKit, summary, tierLabel } from "./kits.ts";
+import { applies, type Kit, type KitContext, planKit, summary } from "./kits.ts";
 import { SshDoc, sshHub, sshResult, type SshState } from "./ssh.ts";
 import { shellResult, shellStatus } from "./shell.ts";
 import { accessGroups, ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
@@ -62,6 +62,7 @@ import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId,
 import { buildThread, failureText, type Item } from "./view.ts";
 import { EventSignal, RoutineTask, WorkerTask } from "./workers.ts";
 import { DiscussionTask, PAGE, POST_LIMIT, type RoomLog, RoomLogDoc, type RoomMessage, ROOM_MAX, ROOM_MIN, RoomsDoc, type RoomsState, route } from "./rooms.ts";
+import { english, Refusal, refuse, said, saidOf, type Said } from "./said.ts";
 
 const context = BACKGROUND_CONTEXT;
 const JARVIS = "jarvis";
@@ -173,7 +174,7 @@ export class App implements AppEnv {
 		await conversation?.submit({ type: "write", entry: { kind: "app.card", data: card as never }, requestId }, context);
 	}
 
-	notify(botId: string, title: string, body: string, kind: string): void {
+	notify(botId: string, title: Said, body: Said, kind: string): void {
 		if (this.attended && kind !== "reminder") return;
 		emit({ type: "notify", botId, title, body, kind });
 	}
@@ -302,11 +303,11 @@ export class App implements AppEnv {
 				const notice = await this.harness.commit((tx) => checkDirections(tx, this.vault, bot.id, Date.now()), context);
 				if (notice === undefined) continue;
 				if (notice.kind === "secret") {
-					const text = `${this.vault.directionsPath(bot.id)} holds something that looks like a password or key, so ${bot.name} isn't using what was written there outside Divergent. Take it out of the file.`;
-					await this.postCard(bot.id, { type: "notice", title: "Remove a secret from Directions", text, tone: "warning" }, `directions:${notice.id}`);
+					const text = said("notice.secret.text", { path: this.vault.directionsPath(bot.id), bot: bot.name });
+					await this.postCard(bot.id, { type: "notice", title: said("notice.secret.title"), text, tone: "warning" }, `directions:${notice.id}`);
 				} else {
 					await this.postCard(bot.id, { type: "directions-review", reviewId: notice.id, removed: notice.removed, added: notice.added }, `directions:${notice.id}`);
-					this.notify(bot.id, "Directions changed outside Divergent", `${bot.name} keeps the previous ones until you review the change.`, "approval");
+					this.notify(bot.id, said("notice.directions.title"), said("notice.directions.text", { bot: bot.name }), "approval");
 				}
 			} catch (error) {
 				native.log("warn", `directions ${bot.id}: ${error instanceof Error ? error.message : String(error)}`);
@@ -759,7 +760,7 @@ export class App implements AppEnv {
 			const tasks = Object.values(this.tasks.tasks).filter((t) => t.botId === role.botId && !["done", "failed", "stopped"].includes(t.status));
 			if (tasks.length) lines.push(`open tasks: ${tasks.map((t) => `${t.id} "${t.title}" ${t.status}`).join("; ")}`);
 			const approvals = [...pendingApprovals.values()].filter((a) => a.botId === role.botId);
-			if (approvals.length) lines.push(`waiting for the user's approval: ${approvals.map((a) => a.title).join("; ")}`);
+			if (approvals.length) lines.push(`waiting for the user's approval: ${approvals.map((a) => english(a.title)).join("; ")}`);
 			const upcoming = Object.values(this.routines.routines)
 				.filter((r) => r.botId === role.botId && r.status === "enabled" && r.nextAt !== undefined)
 				.sort((a, b) => a.nextAt! - b.nextAt!)
@@ -822,7 +823,7 @@ export class App implements AppEnv {
 				}, context);
 				if (failure !== undefined) {
 					const botId = this.bot(entry.botId) === undefined ? JARVIS : entry.botId;
-					await this.postCard(botId, { type: "notice", title: `A change to ${entry.dataset} wasn't saved`, text: `${failure}.`, tone: "warning" }, `dataset:${entry.id}`);
+					await this.postCard(botId, { type: "notice", title: said("notice.dataset", { dataset: entry.dataset }), text: `${failure}.`, tone: "warning" }, `dataset:${entry.id}`);
 				}
 			}
 		} catch (error) {
@@ -968,7 +969,7 @@ export class App implements AppEnv {
 			const live = value?.docs["pi.live"] as LiveState | undefined;
 			const busy = live?.run !== undefined;
 			if (busy && !state.busy) state.runStartedAt = Date.now();
-			const thread = buildThread((value?.entries ?? []) as never, live, value?.before !== undefined, state.runStartedAt, (id) => this.bot(id)?.name ?? "another bot");
+			const thread = buildThread((value?.entries ?? []) as never, live, value?.before !== undefined, state.runStartedAt, (id) => this.bot(id)?.name ?? said("bot.another"));
 			const ended = !busy && state.busy;
 			if (busy !== state.busy) this.stateDirty = true;
 			state.busy = busy;
@@ -1032,13 +1033,13 @@ export class App implements AppEnv {
 			.sort((a, b) => (a.pin?.order ?? 999) - (b.pin?.order ?? 999) || b.updatedAt - a.updatedAt)
 			.map((a) => artifactView(a, ctx));
 		const now = Date.now();
-		const reminders: { id: string; at: number; title: string; body: string }[] = [];
+		const reminders: { id: string; at: number; title: Said; body: string }[] = [];
 		for (const r of Object.values(this.routines.routines)) {
 			if (r.status !== "enabled" || r.action.kind !== "notify") continue;
 			let at = r.nextAt;
 			let n = 0;
 			while (at !== undefined && at < now + 7 * 86_400_000 && reminders.length < 48 && n < 48) {
-				reminders.push({ id: `${r.id}@${at}`, at, title: r.name === r.action.text ? "Reminder" : r.name, body: r.action.text });
+				reminders.push({ id: `${r.id}@${at}`, at, title: r.name === r.action.text ? said("card.reminder") : r.name, body: r.action.text });
 				at = nextDue(r.trigger as never, r.tz, at, at);
 				n++;
 			}
@@ -1065,7 +1066,7 @@ export class App implements AppEnv {
 				.map((r) => ({
 					id: r.id,
 					name: r.name,
-					members: r.members.map((id) => ({ id, name: this.bot(id)?.name ?? "A removed bot" })),
+					members: r.members.map((id) => ({ id, name: this.bot(id)?.name ?? said("bot.removed") })),
 					rev: r.rev ?? 0,
 					discussion: r.discussion
 						? {
@@ -1082,7 +1083,7 @@ export class App implements AppEnv {
 				Object.values(this.handoffs.handoffs)
 					.sort((a, b) => b.at - a.at)
 					.slice(0, 60)
-					.map((h) => [h.id, { id: h.id, from: h.from, to: h.to, fromName: this.bot(h.from)?.name ?? "A removed bot", toName: this.bot(h.to)?.name ?? "A removed bot", request: h.request, answer: h.answer ?? null, status: h.status, at: h.at }]),
+					.map((h) => [h.id, { id: h.id, from: h.from, to: h.to, fromName: this.bot(h.from)?.name ?? said("bot.removed"), toName: this.bot(h.to)?.name ?? said("bot.removed"), request: h.request, answer: h.answer ?? null, status: h.status, at: h.at }]),
 			),
 			keyed: this.models.keyed(),
 			tiers,
@@ -1126,7 +1127,7 @@ export class App implements AppEnv {
 		} catch (error) {
 			const text = error instanceof Error ? error.message : String(error);
 			native.log("warn", `client ${message.type}: ${text}${error instanceof Error && error.stack ? `\n${error.stack}` : ""}`);
-			if (message.requestId !== undefined) reply({ ok: false, error: text });
+			if (message.requestId !== undefined) reply({ ok: false, error: saidOf(error) });
 		}
 	}
 
@@ -1143,14 +1144,14 @@ export class App implements AppEnv {
 
 	private async handle(m: ClientMessage, botId: string = JARVIS): Promise<unknown> {
 		const thread = this.threads.get(botId);
-		if (thread === undefined) throw new Error("That bot is gone");
+		if (thread === undefined) throw refuse("error.botGone");
 		const root = thread.conversation;
 		switch (m.type) {
 			case "bot-request": {
 				// Bot routing (host.md "Client protocol"): an unknown bot is refused, never the default Thread.
 				const target = String(m.botId ?? "");
 				const command = m.command as ClientMessage | undefined;
-				if (this.bot(target) === undefined) throw new Error("There is no such bot");
+				if (this.bot(target) === undefined) throw refuse("error.noBot");
 				if (command === undefined || typeof command.type !== "string" || command.type === "bot-request") throw new Error("Nothing to do");
 				return this.handle({ ...command, requestId: m.requestId, authenticated: m.authenticated, client: m.client }, target);
 			}
@@ -1215,13 +1216,13 @@ export class App implements AppEnv {
 			}
 			case "submit": {
 				const text = String(m.text ?? "").trim();
-				if (!text) throw new Error("Nothing to send");
+				if (!text) throw refuse("error.nothingToSend");
 				const citations = readCitations(m.citations);
 				for (const c of citations) {
 					const [cited] = (await root.entries({ minEntryId: c.entry as never, maxEntryId: c.entry as never }, 1, undefined, context)).items;
-					if (cited?.kind !== "pi.assistant") throw new Error("A cited answer isn't in this Thread");
+					if (cited?.kind !== "pi.assistant") throw refuse("error.citedElsewhere");
 				}
-				if (this.models.resolve(this.prefsCache, "fast") === undefined) throw new Error("Add a model key in Settings → Running and Keys to start.");
+				if (this.models.resolve(this.prefsCache, "fast") === undefined) throw refuse("error.needsKey");
 				await this.configureBots();
 				// A run another bot started keeps its own input: yours queues and starts its own turn, so private input
 				// never enters a shared reply (orchestration.md "Steer-only input").
@@ -1253,12 +1254,12 @@ export class App implements AppEnv {
 				return;
 			case "approval": {
 				const pending = pendingApprovals.get(String(m.id));
-				if (pending === undefined) throw new Error("That request is no longer waiting");
+				if (pending === undefined) throw refuse("error.notWaiting");
 				const allow = m.allow === true;
 				if (allow && m.authenticated !== true) throw new Error("Allow needs device authentication");
 				// A paired device's signature covers the approval's key: it must be this call's (devices.md "Approvals
 				// from a paired device").
-				if (allow && typeof m.client === "string" && m.client.startsWith("device:") && m.key !== pending.key) throw new Error("That request is no longer waiting");
+				if (allow && typeof m.client === "string" && m.client.startsWith("device:") && m.key !== pending.key) throw refuse("error.notWaiting");
 				if (allow && m.always === true && pending.canAlways) {
 					await this.harness.commit(async (tx) => {
 						const prefs = await tx.doc(PrefsDoc);
@@ -1271,7 +1272,7 @@ export class App implements AppEnv {
 					pendingApprovals.delete(pending.id);
 					this.keepApproval(pending.id, undefined);
 					this.changed();
-					throw new Error("That request is no longer waiting");
+					throw refuse("error.notWaiting");
 				}
 				// Answered: the gate reads the answer when it runs again, and a call that no longer runs can't leave it
 				// showing as waiting.
@@ -1286,13 +1287,13 @@ export class App implements AppEnv {
 				// it needs device authentication; from a paired device, the approval key's signature.
 				const id = String(m.id ?? "");
 				const proposal = this.memory.proposals[id];
-				if (proposal === undefined || proposal.status !== "open") throw new Error("That suggestion was already answered");
+				if (proposal === undefined || proposal.status !== "open") throw refuse("error.suggestionAnswered");
 				const accept = m.accept === true;
 				if (accept && m.authenticated !== true) throw new Error("Adding a Direction needs device authentication");
 				await this.harness.commit(async (tx) => {
 					const memory = (await tx.doc(MemoryDoc)) as MemoryState;
 					const p = memory.proposals[id];
-					if (p === undefined || p.status !== "open") throw new Error("That suggestion was already answered");
+					if (p === undefined || p.status !== "open") throw refuse("error.suggestionAnswered");
 					p.status = accept ? "added" : "dismissed";
 					if (!accept) return;
 					await writeDirections(tx, this.vault, p.botId, withDirection(p.text));
@@ -1309,21 +1310,21 @@ export class App implements AppEnv {
 				this.changed();
 				if (answer === "changed") {
 					await this.reviewDirections();
-					throw new Error("The file changed again since this card was posted. Review the new change.");
+					throw refuse("error.changedAgain");
 				}
 				emit({ type: "memory-changed" });
 				return;
 			}
 			case "decision": {
 				const pending = pendingDecisions.get(String(m.id));
-				if (pending === undefined) throw new Error("That question is no longer open");
+				if (pending === undefined) throw refuse("error.questionClosed");
 				await this.harness.signal(pending.taskId as never, DecisionSignal, pending.key, { option: String(m.option) }, context);
 				return;
 			}
 			case "act": {
 				if (!(await this.receipt(m.requestId))) return { duplicate: true };
-				const result = await this.harness.commit((tx) => runAction(tx, String(m.artifactId), String(m.action), m.args ?? {}, "you, tapping"), context);
-				if (!result.ok) throw new Error(result.error);
+				const result = await this.harness.commit((tx) => runAction(tx, String(m.artifactId), String(m.action), m.args ?? {}, said("by.tapping")), context);
+				if (!result.ok) throw new Refusal(result.error);
 				this.changed();
 				return { summary: result.summary };
 			}
@@ -1333,7 +1334,7 @@ export class App implements AppEnv {
 				await this.harness.commit(async (tx) => {
 					const state = await tx.doc(ArtifactsDoc);
 					const artifact = state.artifacts[id];
-					if (artifact === undefined) throw new Error("No such artifact");
+					if (artifact === undefined) throw refuse("error.noArtifact");
 					if (op === "pin") artifact.pin = { order: Object.values(state.artifacts).filter((a) => a.pin).length, size: (m.size as never) ?? "medium" };
 					else if (op === "unpin") artifact.pin = undefined;
 					else if (op === "resize" && artifact.pin) artifact.pin.size = m.size as never;
@@ -1346,11 +1347,11 @@ export class App implements AppEnv {
 					else if (op === "undo") {
 						const rev = Number(m.rev);
 						const entry = artifact.history.find((h) => h.rev === rev);
-						if (entry === undefined) throw new Error("That version is no longer kept");
+						if (entry === undefined) throw refuse("error.noVersion");
 						artifact.data = JSON.parse(JSON.stringify(entry.data));
 						artifact.rev += 1;
 						artifact.updatedAt = Date.now();
-						artifact.history.push({ rev: artifact.rev, at: artifact.updatedAt, by: "you", what: `Went back to version ${rev}`, data: JSON.parse(JSON.stringify(entry.data)) });
+						artifact.history.push({ rev: artifact.rev, at: artifact.updatedAt, by: said("by.you"), what: said("history.back", { rev }), data: JSON.parse(JSON.stringify(entry.data)) });
 					} else if (op === "move") {
 						const pinned = Object.values(state.artifacts).filter((a) => a.pin).sort((a, b) => a.pin!.order - b.pin!.order);
 						const from = pinned.findIndex((a) => a.id === id);
@@ -1380,7 +1381,7 @@ export class App implements AppEnv {
 				await this.harness.commit(async (tx) => {
 					const state = await tx.doc(RoutinesDoc);
 					const r = state.routines[id];
-					if (r === undefined) throw new Error("No such routine");
+					if (r === undefined) throw refuse("error.noRoutine");
 					if (op === "pause") r.status = "paused";
 					else if (op === "resume" || op === "enable") r.status = "enabled";
 					else if (op === "delete") r.status = "done";
@@ -1404,7 +1405,7 @@ export class App implements AppEnv {
 			}
 			case "task-transcript": {
 				const record = this.tasks.tasks[String(m.id)];
-				if (record?.conversationId === undefined) throw new Error("No such task");
+				if (record?.conversationId === undefined) throw refuse("error.noTask");
 				const conversation = await this.harness.conversation(record.conversationId as never, context);
 				const page = await conversation!.entries({ order: "ascending" }, 200, undefined, context);
 				return buildThread(page.items as never, undefined, false, undefined).items;
@@ -1422,7 +1423,7 @@ export class App implements AppEnv {
 					if (typeof m.inactivityDays === "number") prefs.inactivityDays = Math.max(1, Math.round(m.inactivityDays));
 					if (typeof m.persona === "string" || typeof m.name === "string") {
 						const bot = prefs.bots.find((b) => b.id === botId);
-						if (bot === undefined) throw new Error("That bot is gone");
+						if (bot === undefined) throw refuse("error.botGone");
 						if (typeof m.persona === "string") bot.persona = m.persona;
 						if (typeof m.name === "string" && m.name.trim()) bot.name = m.name.trim();
 					}
@@ -1439,7 +1440,7 @@ export class App implements AppEnv {
 			case "note": {
 				const pending = await this.pendingOutbox();
 				const note = this.vault.notes(botId, pending).find((n) => n.id === m.id);
-				if (note === undefined) throw new Error("That note is gone");
+				if (note === undefined) throw refuse("error.noteGone");
 				return { ...note, version: hash(this.vault.read(note.path, pending)) };
 			}
 			case "note-save": {
@@ -1453,7 +1454,7 @@ export class App implements AppEnv {
 					const id = existing?.id ?? (typeof m.draftId === "string" ? m.draftId : `n${shortId()}`);
 					const path = existing?.path ?? this.vault.notePath(botId, title, id, entries);
 					const current = this.vault.read(path, entries);
-					if (existing && typeof m.version === "string" && hash(current) !== m.version) throw new Error("This note changed since you opened it. Copy your edits, then reopen it.");
+					if (existing && typeof m.version === "string" && hash(current) !== m.version) throw refuse("error.noteChanged");
 					await this.vault.queue(tx, botId, path, this.vault.noteText({ id, title, tags, created: existing?.created, body }), hash(current));
 					return id;
 				}, context);
@@ -1485,13 +1486,13 @@ export class App implements AppEnv {
 					const entries = outbox.entries as OutboxEntry[];
 					const path = this.vault.factsPath(botId);
 					const current = this.vault.read(path, entries) ?? "";
-					if (typeof m.revision === "string" && hash(current) !== m.revision) throw new Error("Memory changed since you opened it; your text is kept. Reload to see the change.");
+					if (typeof m.revision === "string" && hash(current) !== m.revision) throw refuse("error.memoryChanged");
 					let facts = parseFacts(current);
 					const today = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
 					if (m.op === "forget") facts = facts.filter((f) => f.id !== m.id);
 					else if (m.op === "add" || m.op === "edit") {
 						const fact = { id: (m.id as string) ?? shortId(), tag: (m.tag as never) ?? "aging", until: m.until as string | undefined, date: today, text: String(m.text ?? "").trim() };
-						if (!fact.text) throw new Error("The fact is empty");
+						if (!fact.text) throw refuse("error.factEmpty");
 						facts = facts.filter((f) => f.id !== fact.id);
 						facts.push(fact);
 					}
@@ -1509,7 +1510,7 @@ export class App implements AppEnv {
 			}
 			case "skill-save": {
 				const name = String(m.name ?? "").trim();
-				if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(name)) throw new Error("Use a short name like ferry-check: lowercase letters, digits and hyphens");
+				if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(name)) throw refuse("error.skillName");
 				await this.harness.commit(async (tx) => {
 					await this.vault.queue(tx, botId, this.vault.skillPath(botId, name), this.vault.skillText({ id: name, name, description: String(m.description ?? ""), body: String(m.body ?? "") }));
 				}, context);
@@ -1523,7 +1524,7 @@ export class App implements AppEnv {
 				if (!Number.isInteger(around) || around < 0) throw new Error("Which message?");
 				const before = await root.entries({ order: "descending", maxEntryId: around as never }, 60, undefined, context);
 				const after = await root.entries({ order: "ascending", minEntryId: (around + 1) as never }, 60, undefined, context);
-				const items = buildThread([...before.items].reverse().concat(after.items) as never, undefined, false, undefined, (id) => this.bot(id)?.name ?? "another bot").items;
+				const items = buildThread([...before.items].reverse().concat(after.items) as never, undefined, false, undefined, (id) => this.bot(id)?.name ?? said("bot.another")).items;
 				return items.filter((i) => i.kind === "user" || i.kind === "answer");
 			}
 			case "search": {
@@ -1593,7 +1594,7 @@ export class App implements AppEnv {
 
 	/** Applies a kit as one change: bots, Directions, skills, paused routines, disabled servers and settings commit
 	 * together. A new bot's conversation is made first, ownerless and unreferenced until the commit names it. */
-	private async applyKit(kit: Kit, written: string[], digest: string): Promise<{ set: string[]; waiting: string[] }> {
+	private async applyKit(kit: Kit, written: string[], digest: string): Promise<{ set: Said[]; waiting: Said[] }> {
 		const plan = planKit(kit, this.kitContext(written));
 		const lower = (x: string) => x.trim().toLowerCase();
 		const servers = (kit.mcp_servers ?? [])
@@ -1622,7 +1623,7 @@ export class App implements AppEnv {
 			if (plan.fresh) {
 				if (kit.models) {
 					prefs.primaryProvider = kit.models.provider;
-					for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) if (applies(plan, "models", tierLabel(tier))) prefs.tiers[tier as Tier] = { provider: ref.provider, modelId: ref.model };
+					for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) if (applies(plan, "models", tier)) prefs.tiers[tier as Tier] = { provider: ref.provider, modelId: ref.model };
 				}
 				const jarvis = prefs.bots.find((b) => b.id === JARVIS);
 				if (jarvis && kit.jarvis?.persona) jarvis.persona = kit.jarvis.persona;
@@ -1688,10 +1689,10 @@ export class App implements AppEnv {
 		const op = String(m.op ?? "");
 		if (op === "create") {
 			const name = String(m.name ?? "").trim().replace(/\s+/g, " ");
-			if (!name || name.length > 32) throw new Error("Give the bot a name of up to 32 characters");
-			if (!folderName(name)) throw new Error("Use letters or digits in the name");
-			if (this.prefsCache.bots.some((b) => b.name.toLowerCase() === name.toLowerCase())) throw new Error(`There is already a bot named ${name}`);
-			if (this.prefsCache.bots.length >= 9) throw new Error("This device has nine bots, the most it keeps");
+			if (!name || name.length > 32) throw refuse("error.botName");
+			if (!folderName(name)) throw refuse("error.botLetters");
+			if (this.prefsCache.bots.some((b) => b.name.toLowerCase() === name.toLowerCase())) throw refuse("error.botTaken", { name });
+			if (this.prefsCache.bots.length >= 9) throw refuse("error.botLimit");
 			const description = String(m.description ?? "").trim().slice(0, 140);
 			// A new bot is a new identity: it never takes over another folder, even a removed bot's with its name.
 			let folder = folderName(name);
@@ -1714,14 +1715,14 @@ export class App implements AppEnv {
 		}
 		const botId = String(m.botId ?? "");
 		const bot = this.bot(botId);
-		if (bot === undefined) throw new Error("There is no such bot");
+		if (bot === undefined) throw refuse("error.noBot");
 		if (op === "edit") {
 			await this.harness.commit(async (tx) => {
 				const b = (await tx.doc(PrefsDoc)).bots.find((x) => x.id === botId);
-				if (b === undefined) throw new Error("There is no such bot");
+				if (b === undefined) throw refuse("error.noBot");
 				if (typeof m.description === "string") b.description = m.description.trim().slice(0, 140);
 				if (typeof m.handoffs === "boolean") b.handoffs = m.handoffs;
-				if (m.handoffs === false) await this.stopDiscussionsWith(tx, botId, "Handoffs are off", false);
+				if (m.handoffs === false) await this.stopDiscussionsWith(tx, botId, said("room.end.handoffs"), false);
 				if (m.access && typeof m.access === "object") {
 					const groups = accessGroups();
 					const access = { ...(b.access ?? Object.fromEntries(groups.map((g) => [g.id, b.id === JARVIS]))) };
@@ -1735,7 +1736,7 @@ export class App implements AppEnv {
 			return;
 		}
 		if (op === "remove") {
-			if (botId === JARVIS) throw new Error("Jarvis can't be removed");
+			if (botId === JARVIS) throw refuse("error.jarvisStays");
 			if (m.authenticated !== true) throw new Error("Removing a bot needs device authentication");
 			// Its routines stop, its run and tasks are stopped, and its workers' durable tasks end.
 			for (const r of Object.values(this.routines.routines)) {
@@ -1768,7 +1769,7 @@ export class App implements AppEnv {
 				const tasks = await tx.doc(TasksDoc);
 				for (const t of Object.values(tasks.tasks)) if (t.botId === botId && !["done", "failed"].includes(t.status)) t.status = "stopped";
 				// It leaves its rooms; a room left with fewer than two members closes.
-				await this.stopDiscussionsWith(tx, botId, "A member was removed", true);
+				await this.stopDiscussionsWith(tx, botId, said("room.end.removed"), true);
 			}, context);
 			this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
 			await this.followBots();
@@ -1790,7 +1791,7 @@ export class App implements AppEnv {
 	// ---- rooms --------------------------------------------------------------
 
 	/** Ends the running discussions a bot takes part in (it was removed, or its handoffs turned off). */
-	private async stopDiscussionsWith(tx: import("@earendil-works/pi-durable").Tx, botId: string, reason: string, leave: boolean): Promise<void> {
+	private async stopDiscussionsWith(tx: import("@earendil-works/pi-durable").Tx, botId: string, reason: Said, leave: boolean): Promise<void> {
 		const rooms = await tx.doc(RoomsDoc, this.rootId as never);
 		for (const room of Object.values(rooms.rooms)) {
 			if (!room.members.includes(botId)) continue;
@@ -1814,11 +1815,11 @@ export class App implements AppEnv {
 		const names = this.prefsCache.bots.map((b) => ({ id: b.id, name: b.name }));
 		if (op === "create") {
 			const name = String(m.name ?? "").trim().replace(/\s+/g, " ");
-			if (!name || name.length > 40) throw new Error("Give the room a name of up to 40 characters");
+			if (!name || name.length > 40) throw refuse("error.roomName");
 			const members = [...new Set(Array.isArray(m.members) ? (m.members as string[]) : [])].filter((id) => this.bot(id) !== undefined);
-			if (members.length < ROOM_MIN || members.length > ROOM_MAX) throw new Error(`Choose ${ROOM_MIN} to ${ROOM_MAX} bots`);
+			if (members.length < ROOM_MIN || members.length > ROOM_MAX) throw refuse("error.roomSize", { min: ROOM_MIN, max: ROOM_MAX });
 			const off = members.filter((id) => this.bot(id)?.handoffs !== true).map((id) => this.bot(id)!.name);
-			if (off.length) throw new Error(`Turn on Ask and Answer Other Bots for ${off.join(" and ")} first`);
+			if (off.length) throw refuse("error.handoffsOff", { bots: { list: off } });
 			const id = await this.harness.commit(async (tx) => {
 				const rooms = await tx.doc(RoomsDoc, this.rootId as never);
 				const id = `r${rooms.next++}`;
@@ -1831,23 +1832,23 @@ export class App implements AppEnv {
 		}
 		const roomId = String(m.roomId ?? "");
 		const room = this.rooms.rooms[roomId];
-		if (room === undefined || room.status !== "open") throw new Error("That room is closed");
+		if (room === undefined || room.status !== "open") throw refuse("error.roomClosed");
 		if (op === "read") {
 			const log = ((await this.harness.snapshot(RoomLogDoc, roomId, context)) as RoomLog | undefined) ?? { next: 1, messages: [] };
 			const before = typeof m.before === "string" ? log.messages.findIndex((x) => x.id === m.before) : -1;
 			const end = before >= 0 ? before : log.messages.length;
 			const page = log.messages.slice(Math.max(0, end - PAGE), end);
-			const label = (author: string) => (author === "user" ? "You" : author === "system" ? "" : (this.bot(author)?.name ?? "A removed bot"));
+			const label = (author: string) => (author === "user" ? said("by.youName") : author === "system" ? "" : (this.bot(author)?.name ?? said("bot.removed")));
 			return {
-				messages: page.map((x) => ({ id: x.id, author: x.author, authorName: label(x.author), text: x.text, replyTo: x.replyTo ?? null, replyToText: x.replyTo ? (log.messages.find((y) => y.id === x.replyTo)?.text.slice(0, 160) ?? null) : null, at: x.at })),
+				messages: page.map((x) => ({ id: x.id, author: x.author, authorName: label(x.author), text: x.text, replyTo: x.replyTo ?? null, replyToText: x.replyTo ? (log.messages.find((y) => y.id === x.replyTo)?.text ?? null) : null, at: x.at })),
 				hasEarlier: end - PAGE > 0,
 			};
 		}
 		if (op === "post") {
 			const text = String(m.text ?? "").trim();
-			if (!text) throw new Error("Nothing to post");
-			if (text.length > 4000) throw new Error(`A post holds up to ${POST_LIMIT} characters`);
-			if (this.models.resolve(this.prefsCache, "fast") === undefined) throw new Error("Add a model key in Settings → Running and Keys to start.");
+			if (!text) throw refuse("error.nothingToPost");
+			if (text.length > 4000) throw refuse("error.postLimit", { count: POST_LIMIT });
+			if (this.models.resolve(this.prefsCache, "fast") === undefined) throw refuse("error.needsKey");
 			if (!(await this.receipt(m.requestId))) return { duplicate: true };
 			await this.harness.commit(async (tx) => {
 				const rooms = await tx.doc(RoomsDoc, this.rootId as never);
@@ -1871,7 +1872,7 @@ export class App implements AppEnv {
 				const r = (await tx.doc(RoomsDoc, this.rootId as never)).rooms[roomId];
 				if (r?.discussion?.status !== "running") return;
 				r.discussion.status = "ended";
-				r.discussion.endedReason = "Stopped";
+				r.discussion.endedReason = said("room.end.stopped");
 				r.discussion.current = undefined;
 				r.rev = (r.rev ?? 0) + 1;
 			}, context);

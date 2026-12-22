@@ -9,6 +9,7 @@ import { defineDoc, defineDocFamily, defineTask, SubmissionSettled } from "@eare
 import { env } from "./env.ts";
 import { RoleDoc } from "./state.ts";
 import { fence } from "./tools.ts";
+import { english, said, type Said } from "./said.ts";
 
 export const ROOM_MIN = 2;
 export const ROOM_MAX = 8;
@@ -34,7 +35,7 @@ export type Discussion = {
 	/** The member answering now. */
 	current?: string;
 	status: "running" | "ended";
-	endedReason?: string;
+	endedReason?: Said;
 };
 
 export type Room = {
@@ -62,7 +63,7 @@ export const RoomsDoc = defineDoc<RoomsState>({
 	checkpointWhen: () => false,
 });
 
-export type RoomMessage = { id: string; author: string; text: string; replyTo?: string; at: number; discussionId?: string; requestId?: string; [key: string]: any };
+export type RoomMessage = { id: string; author: string; text: Said; replyTo?: string; at: number; discussionId?: string; requestId?: string; [key: string]: any };
 
 /** One room's transcript, keyed by room ID. */
 export type RoomLog = { next: number; messages: RoomMessage[]; [key: string]: any };
@@ -90,18 +91,18 @@ export function mentions(text: string, names: { id: string; name: string }[]): s
 /** Who speaks first after your post: a mention wins over the reply target, then the author of a question at the end of
  * the conversation; otherwise every member, in the room's order. */
 export function route(room: Room, log: RoomLog, post: RoomMessage, names: { id: string; name: string }[]): string[] {
-	const mentioned = mentions(post.text, names).filter((id) => room.members.includes(id));
+	const mentioned = mentions(english(post.text), names).filter((id) => room.members.includes(id));
 	if (mentioned.length) return mentioned;
 	const replied = post.replyTo ? log.messages.find((m) => m.id === post.replyTo) : undefined;
 	if (replied && room.members.includes(replied.author)) return [replied.author];
 	const before = log.messages.filter((m) => m.id !== post.id);
 	const last = before[before.length - 1];
-	if (last && last.author !== "user" && room.members.includes(last.author) && last.text.trim().endsWith("?")) return [last.author];
+	if (last && last.author !== "user" && room.members.includes(last.author) && english(last.text).trim().endsWith("?")) return [last.author];
 	return [...room.members];
 }
 
 function nameOf(botId: string): string {
-	return env().prefs().bots.find((b) => b.id === botId)?.name ?? "A removed bot";
+	return env().prefs().bots.find((b) => b.id === botId)?.name ?? english(said("bot.removed"));
 }
 
 /** What a member's model sees: the question that started the discussion, any quoted message, and up to 12 recent
@@ -109,12 +110,12 @@ function nameOf(botId: string): string {
 function roomContext(room: Room, log: RoomLog, discussion: Discussion, member: string): string {
 	const start = log.messages.find((m) => m.id === discussion.startedBy);
 	const quoted = start?.replyTo ? log.messages.find((m) => m.id === start.replyTo) : undefined;
-	const recent = log.messages.slice(-CONTEXT_LINES).map((m) => `${m.author === "user" ? "User" : nameOf(m.author)}: ${m.text.replace(/\s+/g, " ").slice(0, 600)}`);
+	const recent = log.messages.slice(-CONTEXT_LINES).map((m) => `${m.author === "user" ? "User" : nameOf(m.author)}: ${english(m.text).replace(/\s+/g, " ").slice(0, 600)}`);
 	const others = room.members.filter((id) => id !== member).map(nameOf);
 	const body = [
 		`Room: ${room.name}. Members besides you: ${others.join(", ")}.`,
-		start ? `The question that started this discussion: ${start.text}` : "",
-		quoted ? `It replies to ${quoted.author === "user" ? "the user" : nameOf(quoted.author)}: ${quoted.text.slice(0, 1200)}` : "",
+		start ? `The question that started this discussion: ${english(start.text)}` : "",
+		quoted ? `It replies to ${quoted.author === "user" ? "the user" : nameOf(quoted.author)}: ${english(quoted.text).slice(0, 1200)}` : "",
 		`Recent lines:\n${recent.join("\n")}`,
 	]
 		.filter(Boolean)
@@ -143,7 +144,7 @@ export const DiscussionTask = defineTask<{ roomId: string; discussionId: string;
 				await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
 				return;
 			}
-			const end = async (reason: string, notice?: string) => {
+			const end = async (reason: Said, notice?: Said) => {
 				await runtime.commit(async (tx) => {
 					const d = (await tx.doc(RoomsDoc, rootId as never)).rooms[roomId]?.discussion;
 					if (d?.id === discussionId) {
@@ -167,19 +168,19 @@ export const DiscussionTask = defineTask<{ roomId: string; discussionId: string;
 			let invited = [...discussion.invited];
 			if (queue.length === 0) {
 				// The round is over: a silent round, four rounds or no invitation ends it.
-				if (!spoke) return end("A silent round");
-				if (round >= MAX_ROUNDS) return end("Four rounds");
+				if (!spoke) return end(said("room.end.silent"));
+				if (round >= MAX_ROUNDS) return end(said("room.end.rounds"));
 				const next = invited.filter((id) => room.members.includes(id));
-				if (next.length === 0) return end("Done");
+				if (next.length === 0) return end(said("room.end.done"));
 				round += 1;
 				queue = next;
 				invited = [];
 				spoke = false;
 			}
-			if (discussion.turns >= MAX_TURNS) return end("Eight turns");
+			if (discussion.turns >= MAX_TURNS) return end(said("room.end.turns"));
 			const member = queue.shift()!;
 			const bot = e.prefs().bots.find((b) => b.id === member);
-			if (bot === undefined || bot.handoffs !== true) return end("Handoffs are off", `${bot?.name ?? "A member"} isn't answering other bots now, so the discussion stopped.`);
+			if (bot === undefined || bot.handoffs !== true) return end(said("room.end.handoffs"), said("room.notice.off", { bot: bot?.name ?? said("room.aMember") }));
 			if (e.isBusy(member)) {
 				// A member that just answered may still be finishing its run: give it a few seconds before ending.
 				const waits = (task.state.checkpoint as { waits?: number }).waits ?? 0;
@@ -187,11 +188,11 @@ export const DiscussionTask = defineTask<{ roomId: string; discussionId: string;
 					await runtime.commit(() => ({ status: "sleeping", until: Date.now() + 1000, checkpoint: { phase: "next", waits: waits + 1 } }), context);
 					return;
 				}
-				return end("A member is busy", `${bot.name} is busy elsewhere, so the discussion stopped. Try again later.`);
+				return end(said("room.end.busy"), said("room.notice.busy", { bot: bot.name }));
 			}
 			const conversationId = e.threadOf(member);
 			const conversation = await runtime.conversation(conversationId as never, context);
-			if (conversation === undefined) return end("A member is gone");
+			if (conversation === undefined) return end(said("room.end.gone"));
 			const log = ((await runtime.snapshot(RoomLogDoc, roomId, context)) as RoomLog | undefined) ?? { next: 1, messages: [] };
 			const turn = discussion.turns + 1;
 			const key = `${discussionId}t${turn}`;
@@ -208,7 +209,7 @@ export const DiscussionTask = defineTask<{ roomId: string; discussionId: string;
 					whenBusy: "reject",
 					onAbort: "keep",
 					notify: { taskId: runtime.taskId, key },
-					entry: { kind: "app.input", data: { origin: "bot", source: "room", text: `${room.name}: ${log.messages.find((m) => m.id === d.startedBy)?.text.slice(0, 300) ?? ""}`, from: "room", roomId, roomName: room.name, turnKey: key } },
+					entry: { kind: "app.input", data: { origin: "bot", source: "room", text: `${room.name}: ${english(log.messages.find((m) => m.id === d.startedBy)?.text ?? "").slice(0, 300)}`, from: "room", roomId, roomName: room.name, turnKey: key } },
 				});
 				d.queue = queue;
 				d.round = round;

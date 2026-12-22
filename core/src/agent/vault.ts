@@ -5,6 +5,7 @@
 import { defineDoc, type Tx } from "@earendil-works/pi-durable";
 import { native as host } from "../host/native.ts";
 import type { DatasetWrite } from "./datasets.ts";
+import { refuse } from "./said.ts";
 
 /** The host returns `undefined` for a missing file; the vault layer says `null`. */
 const native = { ...host, vaultRead: (root: "vault" | "data", path: string): string | null => host.vaultRead(root, path) ?? null };
@@ -145,7 +146,7 @@ export class Vault {
 
 	/** Queues a write in the caller's commit; `materialize()` writes it after the commit is stored. */
 	async queue(tx: Tx, botId: string, path: string, content: string | null, baseHash?: string | null): Promise<void> {
-		if (content !== null && looksSecret(content)) throw new Error("That text looks like it contains a password or key; the vault never stores those");
+		if (content !== null && looksSecret(content)) throw refuse("vault.secret");
 		const outbox = await tx.doc(OutboxDoc);
 		const base = baseHash !== undefined ? baseHash : hash(this.read(path, outbox.entries as OutboxEntry[]));
 		outbox.entries.push({ id: `w${outbox.next++}`, path, baseHash: base, content, botId, at: Date.now() });

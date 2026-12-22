@@ -10,6 +10,7 @@ import { env } from "./env.ts";
 import { RoleDoc, type RoleState } from "./state.ts";
 import { fence } from "./tools.ts";
 import { shortId } from "./vault.ts";
+import { english, refuse, said, saidOf, type Said } from "./said.ts";
 
 export type SshPolicy = "read" | "allow" | "ask" | "review";
 
@@ -64,16 +65,16 @@ export function runOnHost(id: string, script: string, timeoutMs: number): Promis
 }
 
 /** A line ssh prints when it refuses: the user's next step in words. */
-function sshFailure(result: SshResult, alias: string): string | undefined {
-	if (result.timedOut) return `${alias} didn't answer in time.`;
+function sshFailure(result: SshResult, alias: string): Said | undefined {
+	if (result.timedOut) return said("ssh.timedOut", { host: alias });
 	if (result.code !== 255) return undefined;
 	const err = result.stderr;
 	if (/Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|No .* host key is known/i.test(err))
-		return `The Mac doesn't trust ${alias}'s host key. Verify its fingerprint with the server's owner, then add it to known_hosts on the Mac.`;
-	if (/Permission denied/i.test(err)) return `${alias} refused the login. Check the saved user and which SSH key that account accepts.`;
-	if (/Could not resolve hostname/i.test(err)) return `The Mac can't find ${alias}. Check the alias or address.`;
-	if (/Connection refused|timed out|No route to host|Network is unreachable/i.test(err)) return `The Mac can't reach ${alias}: ${err.trim().split("\n").pop()}`;
-	return `ssh failed: ${err.trim().split("\n").pop() ?? "unknown error"}`;
+		return said("ssh.hostKey", { host: alias });
+	if (/Permission denied/i.test(err)) return said("ssh.refused", { host: alias });
+	if (/Could not resolve hostname/i.test(err)) return said("ssh.notFound", { host: alias });
+	if (/Connection refused|timed out|No route to host|Network is unreachable/i.test(err)) return said("ssh.unreachable", { host: alias, error: err.trim().split("\n").pop() ?? "" });
+	return said("ssh.failed", { error: err.trim().split("\n").pop() ?? "unknown error" });
 }
 
 /** A here-document delimiter that doesn't occur in `body`. */
@@ -280,14 +281,14 @@ export class SshHub {
 
 	/** One Settings change: create, edit or remove a host (each needs device authentication). */
 	async save(message: Record<string, unknown>, authenticated: boolean): Promise<{ id: string }> {
-		if (!this.enabled) throw new Error("SSH runs only on the Mac.");
+		if (!this.enabled) throw refuse("ssh.macOnly");
 		if (!authenticated) throw new Error("Changing SSH hosts needs device authentication.");
 		const op = String(message.op ?? "");
 		const input = (message.host ?? {}) as Record<string, unknown>;
 		const id = String(input.id ?? "");
 		const existing = this.state.hosts.find((h) => h.id === id);
 		if (op === "remove") {
-			if (existing === undefined) throw new Error("That host no longer exists.");
+			if (existing === undefined) throw refuse("ssh.gone");
 			await this.commit!((state) => {
 				state.hosts = state.hosts.filter((h) => h.id !== id);
 			});
@@ -295,21 +296,21 @@ export class SshHub {
 			return { id };
 		}
 		const alias = String(input.alias ?? "").trim();
-		if (!/^[A-Za-z0-9._:%-]{1,253}$/.test(alias) || alias.startsWith("-")) throw new Error("Enter a host alias or address: letters, digits, dots, dashes and colons only.");
+		if (!/^[A-Za-z0-9._:%-]{1,253}$/.test(alias) || alias.startsWith("-")) throw refuse("ssh.badAlias");
 		const user = String(input.user ?? "").trim();
-		if (user && (!/^[A-Za-z0-9._-]{1,64}$/.test(user) || user.startsWith("-"))) throw new Error("Enter a user name: letters, digits, dots, dashes and underscores only.");
+		if (user && (!/^[A-Za-z0-9._-]{1,64}$/.test(user) || user.startsWith("-"))) throw refuse("ssh.badUser");
 		const portText = String(input.port ?? "").trim();
 		const port = portText ? Number(portText) : undefined;
-		if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) throw new Error("Enter a port from 1 to 65535.");
+		if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) throw refuse("ssh.badPort");
 		const policy = String(input.policy ?? "ask") as SshPolicy;
-		if (!["read", "allow", "ask", "review"].includes(policy)) throw new Error("Choose Read Only, Allow, Ask or Review.");
+		if (!["read", "allow", "ask", "review"].includes(policy)) throw refuse("ssh.badPolicy");
 		const taken = this.state.hosts.find((h) => h.id !== id && h.alias.toLowerCase() === alias.toLowerCase());
-		if (taken) throw new Error(`${alias} is already saved.`);
+		if (taken) throw refuse("ssh.taken", { host: alias });
 		if (op === "create") {
-			if (!/^[a-z0-9]{6,16}$/.test(id) || existing !== undefined) throw new Error("That host ID can't be used.");
-			if (this.state.hosts.length >= 32) throw new Error("You can add up to 32 hosts.");
+			if (!/^[a-z0-9]{6,16}$/.test(id) || existing !== undefined) throw refuse("ssh.badId");
+			if (this.state.hosts.length >= 32) throw refuse("ssh.limit");
 		} else if (op !== "edit" || existing === undefined) {
-			throw new Error("That host no longer exists.");
+			throw refuse("ssh.gone");
 		}
 		const record: SshHost = { id, alias, ...(user ? { user } : {}), ...(port !== undefined ? { port } : {}), policy, createdAt: existing?.createdAt ?? Date.now(), rev: (existing?.rev ?? 0) + 1 };
 		await this.commit!((state) => {
@@ -321,18 +322,18 @@ export class SshHub {
 	}
 
 	/** Test Connection: a fixed `printf` through `sh -s`; the exact reply and a clean exit within 15 seconds. */
-	async test(id: string): Promise<{ ok: boolean; message: string; rev: number }> {
+	async test(id: string): Promise<{ ok: boolean; message: Said; rev: number }> {
 		const host = this.state.hosts.find((h) => h.id === id);
-		if (host === undefined) throw new Error("That host no longer exists.");
+		if (host === undefined) throw refuse("ssh.gone");
 		const nonce = shortId();
 		try {
 			const result = await runOnHost(id, `printf 'divergent-ok %s\\n' '${nonce}'\n`, 15_000);
 			const failure = sshFailure(result, host.alias);
 			if (failure) return { ok: false, message: failure, rev: host.rev };
-			if (result.code === 0 && result.stdout === `divergent-ok ${nonce}\n`) return { ok: true, message: `Signed in to ${host.alias}.`, rev: host.rev };
-			return { ok: false, message: `${host.alias} answered, but not as expected (exit ${result.code ?? "?"}). Its login shell may print extra text.`, rev: host.rev };
+			if (result.code === 0 && result.stdout === `divergent-ok ${nonce}\n`) return { ok: true, message: said("ssh.signedIn", { host: host.alias }), rev: host.rev };
+			return { ok: false, message: said("ssh.unexpected", { host: host.alias, code: result.code ?? "?" }), rev: host.rev };
 		} catch (error) {
-			return { ok: false, message: error instanceof Error ? error.message : String(error), rev: host.rev };
+			return { ok: false, message: saidOf(error), rev: host.rev };
 		}
 	}
 }
@@ -361,7 +362,7 @@ const waitParam = opt(num({ description: "Seconds to wait for it to finish, 1 to
 async function runJob(host: SshHost, script: string, wait: number): Promise<JobOutcome> {
 	const result = await runOnHost(host.id, script, (wait + 30) * 1000);
 	const failure = sshFailure(result, host.alias);
-	if (failure) return { state: "error", output: failure };
+	if (failure) return { state: "error", output: english(failure) };
 	return parseJob(result.stdout);
 }
 
@@ -430,7 +431,7 @@ const sshBash = defineTool({
 async function fileCall(host: SshHost, args: Record<string, unknown>): Promise<{ text?: string; ok?: boolean; error?: string; bytes?: number }> {
 	const result = await runOnHost(host.id, fileScript(args), 30_000);
 	const failure = sshFailure(result, host.alias);
-	if (failure) return { error: failure };
+	if (failure) return { error: english(failure) };
 	try {
 		return JSON.parse(result.stdout);
 	} catch {
@@ -481,7 +482,7 @@ const sshWorktree = defineTool({
 		await taint(api, context);
 		const result = await runOnHost(host.id, worktreeScript(repo, folder), 120_000);
 		const failure = sshFailure(result, host.alias);
-		if (failure) return text(failure, true);
+		if (failure) return text(english(failure), true);
 		const line = result.stdout.trim().split("\n").pop() ?? "";
 		if (line.startsWith("DIVERGENT-ERR ")) return text(line.slice("DIVERGENT-ERR ".length), true);
 		if (line !== "DIVERGENT-OK") return text(`git failed on ${host.alias}: ${(result.stderr || result.stdout).trim().slice(0, 300)}`, true);
@@ -492,22 +493,22 @@ const sshWorktree = defineTool({
 export const SSH_TOOL_LIST: ToolRegistration[] = [sshExec, sshJob, sshBash, sshRead, sshEdit, sshWorktree] as unknown as ToolRegistration[];
 
 /** What an approval card says for an SSH call: the host and the exact action. */
-export function describeSsh(tool: string, args: Record<string, unknown>): { title: string; detail: string } | undefined {
+export function describeSsh(tool: string, args: Record<string, unknown>): { title: Said; detail: Said } | undefined {
 	if (!SSH_TOOLS.has(tool)) return undefined;
 	const host = sshHub.host(args.host);
 	const where = host ? `${host.user ? `${host.user}@` : ""}${host.alias}${host.port ? `:${host.port}` : ""}` : String(args.host ?? "");
 	switch (tool) {
 		case "ssh_exec":
-			return { title: `Run on ${where}`, detail: String(args.command ?? "") };
+			return { title: said("approval.sshRun", { host: where }), detail: String(args.command ?? "") };
 		case "ssh_bash":
-			return { title: `Run in ~/Divergent on ${where}`, detail: String(args.command ?? "") };
+			return { title: said("approval.sshBash", { host: where }), detail: String(args.command ?? "") };
 		case "ssh_read":
-			return { title: `Read a file on ${where}`, detail: `~/Divergent/${args.path ?? ""}` };
+			return { title: said("approval.sshRead", { host: where }), detail: `~/Divergent/${args.path ?? ""}` };
 		case "ssh_edit":
-			return { title: `Edit a file on ${where}`, detail: `~/Divergent/${args.path ?? ""}\n\nReplace:\n${args.old_text ?? ""}\n\nWith:\n${args.new_text ?? ""}` };
+			return { title: said("approval.sshEdit", { host: where }), detail: said("approval.edit", { path: `~/Divergent/${args.path ?? ""}`, old: String(args.old_text ?? ""), new: String(args.new_text ?? "") }) };
 		case "ssh_worktree":
-			return { title: `Make a worktree on ${where}`, detail: `~/Divergent/${args.repository ?? ""} at HEAD` };
+			return { title: said("approval.sshWorktree", { host: where }), detail: said("approval.atHead", { repository: `~/Divergent/${args.repository ?? ""}` }) };
 		default:
-			return { title: `Check a job on ${where}`, detail: String(args.job ?? "") };
+			return { title: said("approval.sshJob", { host: where }), detail: String(args.job ?? "") };
 	}
 }

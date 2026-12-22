@@ -2,6 +2,7 @@
 // with the run that made it (docs/ARCHITECTURE.md, constraint 5). Knowledge lives in the vault, not here.
 
 import { defineDoc } from "@earendil-works/pi-durable";
+import { type Said } from "./said.ts";
 
 const never = () => false;
 
@@ -157,7 +158,7 @@ export type RoutineRecord = {
 	createdAt: number;
 	nextAt?: number;
 	lastAt?: number;
-	lastOutcome?: string;
+	lastOutcome?: Said;
 	runs: number;
 	sleeperTaskId?: number;
 	costUsd?: number;
@@ -206,7 +207,7 @@ export type ArtifactRecord = {
 	createdAt: number;
 	updatedAt: number;
 	createdBy: Origin;
-	history: { rev: number; at: number; by: string; what: string; data: any }[];
+	history: { rev: number; at: number; by: Said; what: Said; data: any }[];
 };
 
 export type ArtifactsState = { next: number; artifacts: Record<string, ArtifactRecord>; [key: string]: any };

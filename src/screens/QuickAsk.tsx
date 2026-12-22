@@ -5,7 +5,9 @@
 
 import { effect, signal, Storage, Text, untracked, View } from "nsh";
 import { currentWindow, GlobalShortcut, isAvailable, Window } from "nsh/desktop";
+import { t } from "nsh/i18n";
 import { bringToFront, currentBot, deviceState, hasModelKey, requestFor } from "../agent";
+import { errorText } from "../errors";
 import { IconButton, TextArea, toastError } from "../ui";
 
 /** ⌥⌘J. */
@@ -30,7 +32,7 @@ export function openQuickAsk() {
 	if (!isAvailable) return;
 	const win = Window.open(() => <QuickAsk />, {
 		id: "quick-ask",
-		title: "Quick Ask",
+		title: t("settings.quickAsk.title"),
 		kind: "normal",
 		defaultSize: { width: 560, height: 168 },
 		minSize: { width: 420, height: 168 },
@@ -83,7 +85,7 @@ function QuickAsk() {
 		const bot = untracked(botId);
 		if (!text || sending()) return;
 		if (!hasModelKey()) {
-			toastError("Add a model key first", "Open Settings → Running and Keys.");
+			toastError(t("thread.needsKey"), t("thread.needsKeyDetail"));
 			return;
 		}
 		sending.set(true);
@@ -96,7 +98,7 @@ function QuickAsk() {
 			});
 			win.close();
 		} catch (error) {
-			toastError("Couldn't send", error instanceof Error ? error.message : String(error));
+			toastError(t("common.sendFailed"), errorText(error));
 		} finally {
 			sending.set(false);
 		}
@@ -104,7 +106,7 @@ function QuickAsk() {
 	return (
 		<View class="flex-1 gap-2 bg-background px-4 pb-3" testID="quick-ask">
 			<View desktop={{ windowDrag: true }} class="h-11 flex-row items-center justify-center">
-				<Text role="header" class="text-[13px] font-semibold text-foreground">{`Ask ${botName()}`}</Text>
+				<Text role="header" class="text-[13px] font-semibold text-foreground">{t("quickAsk.ask", { bot: botName() })}</Text>
 			</View>
 			<View class="flex-1 flex-row items-end gap-2 rounded-(--radius-md) bg-muted p-1.5" style={{ borderCurve: "continuous" }}>
 				<TextArea
@@ -113,14 +115,14 @@ function QuickAsk() {
 					onSubmit={() => void send()}
 					submitBehavior="submit"
 					autoFocus
-					label={`Question for ${botName()}`}
-					placeholder={`Ask ${botName()} anything`}
+					label={t("quickAsk.question", { bot: botName() })}
+					placeholder={t("quickAsk.placeholder", { bot: botName() })}
 					testID="quick-ask-input"
 					class="flex-1 self-stretch bg-transparent px-2 py-1.5"
 				/>
-				<IconButton icon="arrow-up" label="Send" variant="primary" shape="round" disabled={!draft().trim()} loading={sending()} onPress={() => void send()} testID="quick-ask-send" />
+				<IconButton icon="arrow-up" label={t("common.send")} variant="primary" shape="round" disabled={!draft().trim()} loading={sending()} onPress={() => void send()} testID="quick-ask-send" />
 			</View>
-			<Text class="text-center text-[11px] text-muted-foreground">The answer appears in the Thread.</Text>
+			<Text class="text-center text-[11px] text-muted-foreground">{t("quickAsk.note")}</Text>
 		</View>
 	);
 }

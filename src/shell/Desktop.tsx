@@ -4,12 +4,13 @@
 import { effect, keymap, Scroll, signal, Text, View } from "nsh";
 import { currentWindow, isAvailable as desktopAvailable, Menu as AppMenu, type MenuItem, Window } from "nsh/desktop";
 import { NavStack } from "nsh/base";
+import { t } from "nsh/i18n";
 import { appState, currentBotRecord, deviceState, selectBot } from "../agent";
 import { BotCard } from "../components/BotMenu";
 import { PageHeader } from "../components/Page";
 import { back, messageStep, onThread, openPlace, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage } from "../nav";
 import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
-import { categories, deviceName, IdentityCard, SettingsContent, SettingsIndex } from "../screens/Settings";
+import { categories, IdentityCard, SETTINGS_GROUPS, SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
 import { ModelTierPage, tierEditing } from "../screens/ModelTier";
@@ -20,13 +21,13 @@ import { checkForUpdates } from "../updates";
 import { Icon, type IconName, IconTile, pointer, SearchField } from "../ui";
 
 /** `symbol`: its SF Symbol in the Go menu. */
-const PLACES: { place: Place; label: string; icon: IconName; symbol: string; key?: string }[] = [
-	{ place: "thread", label: "Thread", icon: "message-circle", symbol: "bubble.left", key: "mod+1" },
-	{ place: "search", label: "Search", icon: "search", symbol: "magnifyingglass", key: "mod+f" },
-	{ place: "board", label: "Board", icon: "layout-grid", symbol: "square.grid.2x2", key: "mod+2" },
-	{ place: "tasks", label: "Tasks", icon: "send", symbol: "paperplane", key: "mod+3" },
-	{ place: "routines", label: "Routines", icon: "alarm-clock", symbol: "alarm", key: "mod+4" },
-	{ place: "notes", label: "Notes", icon: "notebook", symbol: "note.text", key: "mod+5" },
+const PLACES: { place: Exclude<Place, `artifact:${string}`>; icon: IconName; symbol: string; key?: string }[] = [
+	{ place: "thread", icon: "message-circle", symbol: "bubble.left", key: "mod+1" },
+	{ place: "search", icon: "search", symbol: "magnifyingglass", key: "mod+f" },
+	{ place: "board", icon: "layout-grid", symbol: "square.grid.2x2", key: "mod+2" },
+	{ place: "tasks", icon: "send", symbol: "paperplane", key: "mod+3" },
+	{ place: "routines", icon: "alarm-clock", symbol: "alarm", key: "mod+4" },
+	{ place: "notes", icon: "notebook", symbol: "note.text", key: "mod+5" },
 ];
 
 function SidebarRow(props: { label: string; icon: IconName; selected: boolean; detail?: string; onPress: () => void; testID?: string }) {
@@ -56,7 +57,7 @@ export function openSettings(page: SettingsPage = "running") {
 	}
 	Window.open(() => <SettingsWindow />, {
 		id: "settings",
-		title: "Settings",
+		title: t("settings.title"),
 		defaultSize: { width: 820, height: 620 },
 		minSize: { width: 680, height: 460 },
 		defaultPosition: "center",
@@ -70,7 +71,7 @@ function Sidebar() {
 	const running = () => (appState()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
 	const pinned = () => (appState()?.artifacts ?? []).filter((a) => a.pin && a.status === "active").sort((a, b) => a.pin!.order - b.pin!.order).slice(0, 8);
 	return (
-		<View class="w-60 border-r border-sidebar-border bg-sidebar" accessibilityLabel="Sidebar" testID="sidebar">
+		<View class="w-60 border-r border-sidebar-border bg-sidebar" accessibilityLabel={t("sidebar.label")} testID="sidebar">
 			<View desktop={{ windowDrag: true }} style={{ minHeight: win?.titleBar().height || 52 }} />
 			<View class="px-2.5 pb-2">
 				<BotCard onManage={() => openSettings("bots")} />
@@ -80,7 +81,7 @@ function Sidebar() {
 					<Each of={PLACES}>
 						{(p) => (
 							<SidebarRow
-								label={p().label}
+								label={t(`place.${p().place}`)}
 								icon={p().icon}
 								selected={place() === p().place}
 								detail={p().place === "tasks" && running() > 0 ? String(running()) : undefined}
@@ -92,7 +93,7 @@ function Sidebar() {
 				</View>
 				<If when={pinned().length > 0}>
 					<View class="gap-0.5">
-						<Text class="px-2.5 pb-1 text-[11px] font-semibold text-muted-foreground">Pinned</Text>
+						<Text class="px-2.5 pb-1 text-[11px] font-semibold text-muted-foreground">{t("sidebar.pinned")}</Text>
 						<Each of={pinned()} key={(a) => a.id}>
 							{(a) => <SidebarRow label={a().title} icon={artifactIcon(a().icon)} selected={place() === `artifact:${a().id}`} onPress={() => openPlace(`artifact:${a().id}`)} />}
 						</Each>
@@ -100,7 +101,7 @@ function Sidebar() {
 				</If>
 			</Scroll>
 			<View class="px-2.5 pb-3">
-				<SidebarRow label="Settings" icon="settings" selected={false} onPress={() => openSettings()} testID="nav-settings" />
+				<SidebarRow label={t("settings.title")} icon="settings" selected={false} onPress={() => openSettings()} testID="nav-settings" />
 			</View>
 		</View>
 	);
@@ -162,9 +163,9 @@ function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: s
 			label: "Divergent",
 			submenu: [
 				{ role: "about" },
-				{ label: "Check for Updates…", onSelect: () => { openSettings("updates"); void checkForUpdates(true); } },
+				{ label: t("menu.checkForUpdates"), onSelect: () => { openSettings("updates"); void checkForUpdates(true); } },
 				{ type: "separator" },
-				{ label: "Settings…", symbol: "gearshape", shortcut: "mod+,", onSelect: () => openSettings() },
+				{ label: t("menu.settings"), symbol: "gearshape", shortcut: "mod+,", onSelect: () => openSettings() },
 				{ type: "separator" },
 				{ role: "hide" },
 				{ role: "hideOthers" },
@@ -173,37 +174,37 @@ function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: s
 				{ role: "quit" },
 			],
 		},
-		{ label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
+		{ label: t("menu.edit"), submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
 		{
-			label: "Go",
+			label: t("menu.go"),
 			submenu: [
-				...PLACES.map((p) => ({ label: p.label, symbol: p.symbol, shortcut: p.key, onSelect: () => openPlace(p.place) })),
+				...PLACES.map((p) => ({ label: t(`place.${p.place}`), symbol: p.symbol, shortcut: p.key, onSelect: () => openPlace(p.place) })),
 				{ type: "separator" },
-				{ label: "Previous Message", symbol: "chevron.up", shortcut: "mod+alt+up", disabled: !thread, onSelect: () => messageStep.set({ to: "previous" }) },
-				{ label: "Next Message", symbol: "chevron.down", shortcut: "mod+alt+down", disabled: !thread, onSelect: () => messageStep.set({ to: "next" }) },
+				{ label: t("menu.previousMessage"), symbol: "chevron.up", shortcut: "mod+alt+up", disabled: !thread, onSelect: () => messageStep.set({ to: "previous" }) },
+				{ label: t("menu.nextMessage"), symbol: "chevron.down", shortcut: "mod+alt+down", disabled: !thread, onSelect: () => messageStep.set({ to: "next" }) },
 			],
 		},
 		{
-			label: "Bot",
+			label: t("menu.bot"),
 			submenu: [
 				...bots.slice(0, 9).map((b, i) => ({ label: b.name, shortcut: `ctrl+${i + 1}`, onSelect: () => selectBot(b.id) })),
 				...(rooms.length ? [{ type: "separator" } satisfies MenuItem, ...rooms.map((r) => ({ label: r.name, onSelect: () => openRoom(r.id) }))] : []),
 				{ type: "separator" },
-				{ label: "Manage Bots…", onSelect: () => openSettings("bots") },
+				{ label: t("bots.menu.manage"), onSelect: () => openSettings("bots") },
 			],
 		},
-		{ label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }] },
+		{ label: t("menu.window"), submenu: [{ role: "minimize" }, { role: "zoom" }] },
 	]);
 }
 
 export function DesktopShell() {
 	// The Bot menu lists the bots by their place in the list (⌃1–⌃9), so it follows the list; the Go menu steps through
-	// your messages only while the Thread shows.
+	// your messages only while the Thread shows. Both follow the language.
 	effect(() => {
 		const bots = (deviceState()?.bots ?? [{ id: "jarvis", name: "Jarvis" }]).map((b) => ({ id: b.id, name: b.name }));
 		const rooms = (deviceState()?.rooms ?? []).map((r) => ({ id: r.id, name: r.name }));
 		const thread = onThread();
-		const key = JSON.stringify([bots, rooms, thread]);
+		const key = JSON.stringify([bots, rooms, thread, t("locale")]);
 		if (key === menuKey) return;
 		menuKey = key;
 		setApplicationMenu(bots, rooms, thread);
@@ -228,18 +229,17 @@ function SettingsWindow() {
 	const query = signal("");
 	const win = desktopAvailable ? currentWindow() : null;
 	const shown = () => categories().filter((c) => !query() || c.title.toLowerCase().includes(query().toLowerCase()));
-	const groups = ["Assistant", "Device", "Tools", "App"] as const;
 	return (
 		<View class="flex-1 flex-row bg-background" testID="settings-window">
 			<View class="w-56 border-r border-sidebar-border bg-sidebar">
 				<View desktop={{ windowDrag: true }} style={{ minHeight: win?.titleBar().height || 52 }} />
 				<View class="gap-3 px-2.5 pb-2">
-					<SearchField value={query()} onChange={query.set} placeholder="Search Settings" label="Search Settings" />
+					<SearchField value={query()} onChange={query.set} placeholder={t("settings.search")} label={t("settings.search")} />
 					<IdentityCard compact onPress={() => settingsPage.set("running")} />
 				</View>
 				<Scroll class="flex-1" contentClass="gap-4 px-2.5 pb-4">
-					<If when={shown().length > 0} else={<Text class="px-2 text-xs text-muted-foreground">No results</Text>}>
-						<Each of={[...groups]}>
+					<If when={shown().length > 0} else={<Text class="px-2 text-xs text-muted-foreground">{t("settings.noResults")}</Text>}>
+						<Each of={[...SETTINGS_GROUPS]}>
 							{(group) => (
 								<View class="gap-0.5">
 									<Each of={shown().filter((c) => c.group === group())} key={(c) => c.page}>

@@ -3,7 +3,9 @@
 // `act` with the action's name and bound args, and the agent runs it.
 
 import { type JSX, signal, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { type Artifact, request } from "../agent";
+import { errorText } from "../errors";
 import { openArtifact } from "../nav";
 import { BarChart, Button, Checkbox, Disclosure, Icon, type IconName, InlineField, KeyValue, Markdown, Metric, Progress, Segmented, Switch, toastError } from "../ui";
 import { icons } from "../ui/icons";
@@ -74,7 +76,7 @@ async function perform(ctx: Ctx, action: unknown, scope: Scope, extra: Record<st
 		else if (a.ask) await request("artifact-ask", { id: ctx.artifact.id, label: a.label ?? a.ask, args: { ...args(a.args, scope), ...extra } });
 		else if (a.open) openArtifact(text(a.open, scope) || ctx.artifact.id);
 	} catch (error) {
-		toastError("That didn't work", error instanceof Error ? error.message : String(error));
+		toastError(t("artifact.actionFailed"), errorText(error));
 	}
 }
 
@@ -154,7 +156,7 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 			);
 		case "Disclosure":
 			return (
-				<Disclosure title={text(p.title, scope) || "More"}>
+				<Disclosure title={text(p.title, scope) || t("artifact.more")}>
 					<Nodes nodes={children(p.children)} scope={scope} ctx={ctx} />
 				</Disclosure>
 			);
@@ -164,7 +166,7 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 			const current = () => ctx.ui()[name] ?? "0";
 			return (
 				<View class="gap-2.5">
-					<Segmented label="View" options={tabs.map((t, i) => ({ value: String(i), label: t.label }))} value={current()} onChange={(v) => ctx.setUi(name, v)} />
+					<Segmented label={t("artifact.view")} options={tabs.map((t, i) => ({ value: String(i), label: t.label }))} value={current()} onChange={(v) => ctx.setUi(name, v)} />
 					<ViewNode node={tabs[Number(current())]?.view} scope={scope} ctx={ctx} />
 				</View>
 			);
@@ -232,7 +234,7 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 				});
 			};
 			return (
-				<If when={filtered().length > 0} else={<Text class="py-1 text-sm text-muted-foreground">{text(p.empty ?? "Nothing yet", scope)}</Text>}>
+				<If when={filtered().length > 0} else={<Text class="py-1 text-sm text-muted-foreground">{text(p.empty ?? t("artifact.nothing"), scope)}</Text>}>
 					<View class={kind === "Timeline" ? "gap-0" : p.columns ? "flex-row flex-wrap gap-2" : "gap-0.5"}>
 						<Each of={filtered()} key={(row) => String((row as { id?: string })?.id ?? JSON.stringify(row))}>
 							{(row) =>
@@ -257,7 +259,7 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 					<View class="flex-row border-b border-hairline pb-1">
 						<Each of={columns}>{(c) => <Text class="flex-1 text-xs font-medium text-muted-foreground">{c().label}</Text>}</Each>
 					</View>
-					<If when={rows.length > 0} else={<Text class="py-2 text-sm text-muted-foreground">{text(p.empty ?? "No rows", scope)}</Text>}>
+					<If when={rows.length > 0} else={<Text class="py-2 text-sm text-muted-foreground">{text(p.empty ?? t("artifact.noRows"), scope)}</Text>}>
 						<Each of={rows.slice(0, 50)}>
 							{(row) => (
 								<View class="flex-row border-b border-hairline py-1.5">
@@ -274,7 +276,7 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 		case "Check": {
 			const checked = !!bind(p.value, scope);
 			const label = text(p.label ?? "", scope);
-			const name = label || text("$.name", scope) || text("$.title", scope) || text("$.text", scope) || "Done";
+			const name = label || text("$.name", scope) || text("$.title", scope) || text("$.text", scope) || t("artifact.done");
 			return <Checkbox checked={checked} label={name} hideLabel={!label} onChange={() => void perform(ctx, p.action, scope)} />;
 		}
 		case "Toggle":
@@ -284,7 +286,7 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 			return <Button label={text(p.label, scope)} variant={variant} size="sm" icon={p.icon ? iconOf(p.icon) : undefined} onPress={() => void perform(ctx, p.action, scope)} class="self-start" />;
 		}
 		case "TextField":
-			return <InlineField placeholder={text(p.placeholder ?? "Add", scope)} onSubmit={(value) => void perform(ctx, p.action, scope, { value, text: value })} />;
+			return <InlineField placeholder={text(p.placeholder ?? t("common.add"), scope)} onSubmit={(value) => void perform(ctx, p.action, scope, { value, text: value })} />;
 		case "Stepper": {
 			const v = Number(bind(p.value, scope) ?? 0);
 			return (
@@ -310,9 +312,9 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 				/>
 			);
 		}
-		case "Search": {
+		case t("place.search"): {
 			const name = String(p.name ?? "q");
-			return <InlineField icon="search" placeholder={text(p.placeholder ?? "Search", scope)} onSubmit={(v) => ctx.setUi(name, v)} />;
+			return <InlineField icon="search" placeholder={text(p.placeholder ?? t("place.search"), scope)} onSubmit={(v) => ctx.setUi(name, v)} />;
 		}
 		case "Form":
 			return <FormNode p={p} scope={scope} ctx={ctx} />;
@@ -375,10 +377,10 @@ function Lanes(props: { p: Node; scope: Scope; ctx: Ctx }) {
 											<ViewNode node={props.p.card ?? { Text: "$.title" }} scope={cs()} ctx={props.ctx} />
 											<View class="flex-row justify-end gap-1">
 												<If when={index() > 0}>
-													<Button label="←" size="sm" variant="ghost" onPress={() => moveTo(index() - 1)} accessibilityLabel="Move left" />
+													<Button label="←" size="sm" variant="ghost" onPress={() => moveTo(index() - 1)} accessibilityLabel={t("artifact.moveLeft")} />
 												</If>
 												<If when={index() < lanes().length - 1}>
-													<Button label="→" size="sm" variant="ghost" onPress={() => moveTo(index() + 1)} accessibilityLabel="Move right" />
+													<Button label="→" size="sm" variant="ghost" onPress={() => moveTo(index() + 1)} accessibilityLabel={t("artifact.moveRight")} />
 												</If>
 											</View>
 										</View>
@@ -386,7 +388,7 @@ function Lanes(props: { p: Node; scope: Scope; ctx: Ctx }) {
 								}}
 							</Each>
 							<If when={cards().length === 0}>
-								<Text class="px-1 py-2 text-xs text-muted-foreground">{text(props.p.empty ?? "Empty", ls())}</Text>
+								<Text class="px-1 py-2 text-xs text-muted-foreground">{text(props.p.empty ?? t("artifact.emptyLane"), ls())}</Text>
 							</If>
 						</View>
 					);
@@ -418,7 +420,7 @@ function FormNode(props: { p: Node; scope: Scope; ctx: Ctx }) {
 				)}
 			</Each>
 			<If when={fields.length > 1}>
-				<Button label={text(props.p.submit ?? "Add", props.scope)} variant="primary" size="sm" onPress={send} class="self-start" />
+				<Button label={text(props.p.submit ?? t("common.add"), props.scope)} variant="primary" size="sm" onPress={send} class="self-start" />
 			</If>
 		</View>
 	);
@@ -440,7 +442,7 @@ export function ArtifactBody(props: { artifact: Artifact; view: "card" | "page";
 	};
 	const node = () => (props.view === "page" ? (props.artifact.views.page ?? props.artifact.views.card) : props.artifact.views.card);
 	return (
-		<If when={!props.artifact.error} else={<Text class="text-sm text-destructive">{`This view couldn't be drawn: ${props.artifact.error}`}</Text>}>
+		<If when={!props.artifact.error} else={<Text class="text-sm text-destructive">{t("artifact.broken", { error: props.artifact.error ?? "" })}</Text>}>
 			{/* Rebuilt whenever the view model or the screen state changes: a new revision redraws the tree. */}
 			{(() => {
 				const model = props.artifact.model;

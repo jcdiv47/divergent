@@ -6,6 +6,7 @@
 import { native } from "../host/native.ts";
 import { decodeRows, encodeParams } from "../host/sqlite.ts";
 import { looksSecret } from "./vault.ts";
+import { said, type Said } from "./said.ts";
 
 export type ColumnType = "text" | "integer" | "real" | "date" | "datetime" | "boolean";
 export type Column = { type: ColumnType; nullable: boolean };
@@ -442,7 +443,7 @@ export function previewImport(file: string, from?: string): string {
 
 export type DefineArgs = { dataset: string; title?: string; tables?: Record<string, unknown>; description?: string; import?: { file: string; from?: string; table: string; columns: Record<string, unknown> } };
 
-export type Plan = { title: string; detail: string; /** What the approval covers beyond the arguments. */ stamp: string };
+export type Plan = { title: Said; detail: Said; /** What the approval covers beyond the arguments. */ stamp: string };
 
 /** Checks a `vault_define` against what exists: a new dataset, or an existing one that gains tables and nullable
  * columns. What the call leaves out stays, so nothing is ever dropped here. */
@@ -452,7 +453,7 @@ export function planDefine(args: DefineArgs): Plan & { declaration: Declaration;
 	const known = native.vaultRead("data", `${name}.md`) ?? null;
 	const before = known === null ? undefined : parseDeclaration(known);
 	const tables: Tables = Object.fromEntries(Object.entries(before?.tables ?? {}).map(([t, c]) => [t, { ...c }]));
-	const lines: string[] = [];
+	const lines: Said[] = [];
 	for (const [table, value] of Object.entries(args.tables ?? {})) {
 		if (value === null || typeof value !== "object" || Array.isArray(value)) throw new DatasetError(`give ${table} as an object of column names and types`);
 		// The declaration file nests columns under `columns`; accept that shape too.
@@ -461,7 +462,7 @@ export function planDefine(args: DefineArgs): Plan & { declaration: Declaration;
 		const old = own(tables, table);
 		if (old === undefined) {
 			tables[table] = columns;
-			lines.push(`${before === undefined ? "" : "New table "}${table}: ${Object.entries(columns).map(([c, t]) => `${c} (${t.type}${t.nullable ? ", optional" : ""})`).join(", ")}`);
+			lines.push(said(before === undefined ? "dataset.table" : "dataset.newTable", { table, columns: { list: Object.entries(columns).map(([c, t]) => said(t.nullable ? "dataset.columnOptional" : "dataset.column", { name: c, type: t.type })) } }));
 			continue;
 		}
 		for (const [c, column] of Object.entries(columns)) {
@@ -469,7 +470,7 @@ export function planDefine(args: DefineArgs): Plan & { declaration: Declaration;
 			if (was === undefined) {
 				if (!column.nullable) throw new DatasetError(`${table}.${c} would be empty in the rows already there; add it as ${column.type}?`);
 				old[c] = column;
-				lines.push(`New column ${table}.${c} (${column.type}, optional)`);
+				lines.push(said("dataset.newColumn", { table, column: c, type: column.type }));
 			} else if (typeText(was) !== typeText(column)) throw new DatasetError(`${table}.${c} is ${typeText(was)}; a column's type can't be changed here`);
 		}
 	}
@@ -479,7 +480,7 @@ export function planDefine(args: DefineArgs): Plan & { declaration: Declaration;
 	if (!title) throw new DatasetError("give the dataset a title");
 	const description = (args.description ?? before?.description ?? "").trim().slice(0, 2000);
 	if (looksSecret(`${title}\n${description}`)) throw new DatasetError("the description looks like it contains a password or key; the vault never stores those");
-	if (before !== undefined && title !== before.title) lines.push(`New title: ${title}`);
+	if (before !== undefined && title !== before.title) lines.push(said("dataset.newTitle", { title }));
 	if (description !== (before?.description ?? "")) lines.push(description);
 	const declaration: Declaration = { id: before?.id || `ds-${name}`, title, tables, description };
 	if (exists(name))
@@ -503,18 +504,18 @@ export function planDefine(args: DefineArgs): Plan & { declaration: Declaration;
 			// The file's own tables count, not the declared ones: it may not be declared yet.
 			const updated = withDb(name, true, (db) => (hasTable(db, target) ? replacedIds(db, target, rows) : []));
 			spec.replaces = digest(updated);
-			if (updated.length > 0) lines.push(`${updated.length.toLocaleString("en-US")} of them replace rows already there with the same id`);
+			if (updated.length > 0) lines.push(said("dataset.replaces", { count: updated.length.toLocaleString("en-US") }));
 		}
-		lines.push(`Import ${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "row" : "rows"} from ${source.file}${source.from ? ` (${source.from})` : ""} into ${spec.table}`);
+		lines.push(said(rows.length === 1 ? "dataset.import.one" : "dataset.import.other", { count: rows.length.toLocaleString("en-US"), file: `${source.file}${source.from ? ` (${source.from})` : ""}`, table: spec.table }));
 		lines.push(mapped.map((c) => `${c} ← ${spec!.columns[c]}`).join(", "));
 		const unused = source.headers.filter((h) => !Object.values(spec!.columns).includes(h));
-		if (unused.length) lines.push(`Left out: ${unused.join(", ")}`);
+		if (unused.length) lines.push(said("dataset.leftOut", { columns: unused.join(", ") }));
 		lines.push(...rows.slice(0, 3).map((r) => mapped.map((c) => short(r[c])).join(" · ")));
 	}
 	if (lines.length === 0) throw new DatasetError("that changes nothing");
 	// The approval covers the change the card shows: what is declared now, what will be, and what an import replaces.
 	const stamp = digest([known, declarationText(declaration), spec?.hash ?? null, spec?.replaces ?? null]);
-	return { title: `${before === undefined ? "Create" : "Change"} the dataset “${title}”`, detail: lines.join("\n"), stamp, declaration, before: known === null ? null : digest(known), ...(spec !== undefined ? { import: spec } : {}) };
+	return { title: said(before === undefined ? "dataset.create" : "dataset.change", { title }), detail: { lines }, stamp, declaration, before: known === null ? null : digest(known), ...(spec !== undefined ? { import: spec } : {}) };
 }
 
 /** Checks a `vault_remove_rows` and shows the rows it would delete. */
@@ -530,9 +531,9 @@ export function planRemove(args: { dataset: string; table: string; ids: string[]
 		const rows = rowsById(db, args.table, ids);
 		if (rows.length === 0) throw new DatasetError(`${args.table} has none of those rows`);
 		const shown = rows.slice(0, 10).map((r) => columns.map((c) => short(r[c])).join(" · "));
-		const more = rows.length > 10 ? [`and ${rows.length - 10} more`] : [];
+		const more = rows.length > 10 ? [said("dataset.more", { count: rows.length - 10 })] : [];
 		// The card shows these rows as they are: one edited while it waits is a different question.
-		return { title: `Delete ${rows.length} ${rows.length === 1 ? "row" : "rows"} from “${d.title}” (${args.table})`, detail: [...shown, ...more].join("\n"), stamp: digest(rows), ids: rows.map((r) => String(r.id)) };
+		return { title: said(rows.length === 1 ? "dataset.delete.one" : "dataset.delete.other", { count: rows.length, title: d.title, table: args.table }), detail: { lines: [...shown, ...more] }, stamp: digest(rows), ids: rows.map((r) => String(r.id)) };
 	});
 }
 

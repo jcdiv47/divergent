@@ -9,6 +9,7 @@ pub mod host;
 mod keyfield;
 pub mod kit;
 mod login;
+mod reason;
 mod reminders;
 pub mod secrets;
 pub mod tunnel;
@@ -97,7 +98,7 @@ pub(crate) async fn store_key(service: &str, value: &str, origin: Option<&str>) 
         return Err("That doesn't look like a key: it has spaces or line breaks in it.".into());
     }
     let first = secrets::SERVICES.iter().all(|s| !secrets::has(s));
-    if !first && !auth::authenticate(format!("Save the {service} key")).await {
+    if !first && !auth::authenticate(reason::reason("saveKey", &[("service", service)])).await {
         return Err("Authentication was cancelled".into());
     }
     secrets::set(service, value)?;
@@ -111,7 +112,7 @@ pub(crate) async fn store_relay_token(value: &str) -> Result<(), String> {
     if value.is_empty() || value.len() > 256 || value.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err("Paste the token the relay shows (divergent-relay token).".into());
     }
-    if !auth::authenticate_recent("Save the relay's token".into(), std::time::Duration::from_secs(60)).await {
+    if !auth::authenticate_recent(reason::reason("saveRelayToken", &[]), std::time::Duration::from_secs(60)).await {
         return Err("Authentication was cancelled".into());
     }
     secrets::private_set(kit::relay::TOKEN, value)?;
@@ -154,7 +155,7 @@ async fn store_token(service: &str, value: &str, origin: Option<&str>) -> Result
         _ => return Err("That doesn't look like a token: enter it alone, or a scheme and the token.".into()),
     };
     let host = url.host_str().unwrap_or_default().to_owned();
-    if !auth::authenticate_recent(format!("Save the token for {host}"), std::time::Duration::from_secs(60)).await {
+    if !auth::authenticate_recent(reason::reason("saveToken", &[("host", &host)]), std::time::Duration::from_secs(60)).await {
         return Err("Authentication was cancelled".into());
     }
     secrets::set_mcp_token(service, &secrets::origin_of(&url), &header)?;
@@ -316,6 +317,11 @@ impl Agent {
         reminders::mirror(alerts) as u32
     }
 
+    /// The language the app shows (`en`, `zh`), for what device authentication says it is for.
+    pub fn set_language(language: String) {
+        reason::set_language(&language);
+    }
+
     /// Asks the device owner to authenticate, then sends `message` marked as
     /// authenticated (Allow on an approval, a Directions change). Resolves
     /// whether it was sent; cancelling leaves the request pending.
@@ -354,7 +360,7 @@ impl Agent {
 
     /// Removes a service's key from this device's Keychain.
     pub async fn remove_key(service: String) -> Result<(), String> {
-        if !Self::authenticate(format!("Remove the {service} key")).await {
+        if !Self::authenticate(reason::reason("removeKey", &[("service", &service)])).await {
             return Err("Authentication was cancelled".into());
         }
         secrets::delete(&service)?;
@@ -373,7 +379,7 @@ impl Agent {
         let shown = program.get("command").and_then(|v| v.as_str()).unwrap_or_default().to_owned();
         let (sender, receiver) = tokio::sync::oneshot::channel();
         host::runtime().spawn(async move {
-            let _ = sender.send(auth::authenticate_recent(format!("Run {shown} as an MCP server"), std::time::Duration::from_secs(60)).await);
+            let _ = sender.send(auth::authenticate_recent(reason::reason("runProgram", &[("program", &shown)]), std::time::Duration::from_secs(60)).await);
         });
         if !receiver.await.unwrap_or(false) {
             return Err("Authentication was cancelled".into());
@@ -394,7 +400,7 @@ impl Agent {
         let shown = host.get("alias").and_then(|v| v.as_str()).unwrap_or_default().to_owned();
         let (sender, receiver) = tokio::sync::oneshot::channel();
         host::runtime().spawn(async move {
-            let _ = sender.send(auth::authenticate_recent(format!("Let your assistant use {shown} over SSH"), std::time::Duration::from_secs(60)).await);
+            let _ = sender.send(auth::authenticate_recent(reason::reason("useSsh", &[("host", &shown)]), std::time::Duration::from_secs(60)).await);
         });
         if !receiver.await.unwrap_or(false) {
             return Err("Authentication was cancelled".into());
@@ -412,7 +418,7 @@ impl Agent {
         if !cfg!(target_os = "macos") {
             return Err("Backups run only on the Mac.".into());
         }
-        if !Self::authenticate("Turn on backups".into()).await {
+        if !Self::authenticate(reason::reason("backupsOn", &[])).await {
             return Err("Authentication was cancelled".into());
         }
         host::backup::enable(&folder)
@@ -435,7 +441,7 @@ impl Agent {
     /// Restore, after device authentication: checks the backup with the recovery code, writes the vault into a new or
     /// empty folder, and stages the store and datasets for the next launch.
     pub async fn backups_restore(file: String, code: String, vault_dir: String) -> Result<JsonValue, String> {
-        if !Self::authenticate("Restore a backup".into()).await {
+        if !Self::authenticate(reason::reason("restore", &[])).await {
             return Err("Authentication was cancelled".into());
         }
         let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -459,7 +465,7 @@ impl Agent {
         if !(1024..=65535).contains(&port) {
             return Err("Choose a port from 1024 to 65535.".into());
         }
-        if !Self::authenticate("Turn on webhooks".into()).await {
+        if !Self::authenticate(reason::reason("webhooksOn", &[])).await {
             return Err("Authentication was cancelled".into());
         }
         let result = host::webhook::enable(port as u16)?;
@@ -524,7 +530,7 @@ impl Agent {
 
     /// Verify and Enable, after device authentication: the helper must answer as the dedicated account.
     pub async fn shell_enable() -> Result<JsonValue, String> {
-        if !Self::authenticate("Turn on the local shell".into()).await {
+        if !Self::authenticate(reason::reason("shellOn", &[])).await {
             return Err("Authentication was cancelled".into());
         }
         let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -551,9 +557,8 @@ impl Agent {
     /// Saves the relay's address, after device authentication. An empty address removes the relay and its token.
     pub async fn relay_set_address(address: String) -> Result<JsonValue, String> {
         let checked = if address.trim().is_empty() { None } else { Some(kit::relay::check_address(&address)?) };
-        let reason = if checked.is_some() { "Use this relay" } else { "Remove the relay" };
+        let reason = if checked.is_some() { reason::reason("useRelay", &[]) } else { reason::reason("removeRelay", &[]) };
         let (sender, receiver) = tokio::sync::oneshot::channel();
-        let reason = reason.to_owned();
         host::runtime().spawn(async move {
             let _ = sender.send(auth::authenticate_recent(reason, std::time::Duration::from_secs(60)).await);
         });
@@ -574,7 +579,7 @@ impl Agent {
     pub async fn kit_create(kit: String, days: u32) -> Result<JsonValue, String> {
         let client = kit::relay::Client::configured()?;
         let address = kit::relay::address().unwrap_or_default();
-        if !Self::authenticate("Create a setup link".into()).await {
+        if !Self::authenticate(reason::reason("createKit", &[])).await {
             return Err("Authentication was cancelled".into());
         }
         let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -663,7 +668,7 @@ impl Agent {
     /// Resolves `{ written, skipped }`; the agent replies to `request_id` once the rest is applied.
     pub async fn kit_apply(digest: String, request_id: String) -> Result<JsonValue, String> {
         let running = RUNNING.get().ok_or("The agent is not running")?;
-        if !Self::authenticate("Set up Divergent with this kit".into()).await {
+        if !Self::authenticate(reason::reason("applyKit", &[])).await {
             return Err("Authentication was cancelled".into());
         }
         let mut applied = kit::custody().apply(&digest, secrets::has, |provider, key| secrets::set(provider, key))?;
@@ -689,7 +694,7 @@ impl Agent {
         #[cfg(all(tailcat, target_os = "macos"))]
         {
             let service = hub_service()?;
-            if !Self::authenticate("Pair a device with this Mac".into()).await {
+            if !Self::authenticate(reason::reason("pairAny", &[])).await {
                 return Err("Authentication was cancelled".into());
             }
             let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -718,7 +723,7 @@ impl Agent {
         {
             let service = hub_service()?;
             let name = service.pair_waiting_name().ok_or("No device is waiting to pair.")?;
-            if !Self::authenticate(format!("Pair \"{name}\" with this Mac")).await {
+            if !Self::authenticate(reason::reason("pair", &[("name", &name)])).await {
                 return Ok(false);
             }
             service.pair_accept();
@@ -741,7 +746,7 @@ impl Agent {
         #[cfg(all(tailcat, target_os = "macos"))]
         {
             let service = hub_service()?;
-            if !Self::authenticate("Unpair a device from this Mac".into()).await {
+            if !Self::authenticate(reason::reason("unpairAny", &[])).await {
                 return Err("Authentication was cancelled".into());
             }
             let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -837,7 +842,7 @@ impl Agent {
         #[cfg(all(tailcat, target_os = "ios"))]
         {
             let link = tunnel::link::get().ok_or("The agent is not running")?;
-            if !Self::authenticate("Unpair from the Mac".into()).await {
+            if !Self::authenticate(reason::reason("unpairMac", &[])).await {
                 return Err("Authentication was cancelled".into());
             }
             let (sender, receiver) = tokio::sync::oneshot::channel();
