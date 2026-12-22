@@ -385,6 +385,14 @@ export class App implements AppEnv {
 		return [found.before && `(before)\n${line(found.before)}`, line(found.doc), found.after && `(after)\n${line(found.after)}`].filter(Boolean).join("\n\n");
 	}
 
+	/** Stops the timers with the harness: either one firing later would use a closed session. */
+	async close(): Promise<void> {
+		this.hello = false; // Nothing schedules a view from here on.
+		clearTimeout(this.emitTimer);
+		clearTimeout(this.wakeTimer);
+		await this.harness.close(context);
+	}
+
 	private onWake(wake: Wake): void {
 		clearTimeout(this.wakeTimer);
 		if (wake.at !== undefined) this.wakeTimer = setTimeout(() => this.harness.resume(), Math.max(0, wake.at - Date.now()) + 50);
@@ -964,7 +972,7 @@ export class App implements AppEnv {
 			const ended = !busy && state.busy;
 			if (busy !== state.busy) this.stateDirty = true;
 			state.busy = busy;
-			if (ended) void this.onRunEnded(botId, thread.items);
+			if (ended) void this.onRunEnded(botId, thread.items).catch((error) => native.log("warn", `run end: ${String(error)}`));
 			const itemsJson = JSON.stringify(thread.items);
 			if (itemsJson !== state.lastItemsJson) {
 				state.lastItemsJson = itemsJson;

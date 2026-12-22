@@ -91858,6 +91858,13 @@ ${d2.text}`, "line");
 ${line(found.before)}`, line(found.doc), found.after && `(after)
 ${line(found.after)}`].filter(Boolean).join("\n\n");
     }
+    /** Stops the timers with the harness: either one firing later would use a closed session. */
+    async close() {
+      this.hello = false;
+      clearTimeout(this.emitTimer);
+      clearTimeout(this.wakeTimer);
+      await this.harness.close(context);
+    }
     onWake(wake) {
       clearTimeout(this.wakeTimer);
       if (wake.at !== void 0) this.wakeTimer = setTimeout(() => this.harness.resume(), Math.max(0, wake.at - Date.now()) + 50);
@@ -92424,7 +92431,7 @@ ${error.stack}` : String(error)}`);
         const ended = !busy && state2.busy;
         if (busy !== state2.busy) this.stateDirty = true;
         state2.busy = busy;
-        if (ended) void this.onRunEnded(botId, thread.items);
+        if (ended) void this.onRunEnded(botId, thread.items).catch((error) => native.log("warn", `run end: ${String(error)}`));
         const itemsJson = JSON.stringify(thread.items);
         if (itemsJson !== state2.lastItemsJson) {
           state2.lastItemsJson = itemsJson;

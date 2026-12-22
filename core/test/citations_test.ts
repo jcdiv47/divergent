@@ -1,6 +1,5 @@
 // Citations: what the model reads, what stays your own words, and what is refused.
 import { expect, test } from "bun:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { clean, emitted, keyed } from "./support/host.ts";
 import { App } from "../src/agent/app.ts";
@@ -91,5 +90,5 @@ test("a cited answer goes to the model with your message, and its context can be
 	const around = reply("around")!.result as Row[];
 	expect(around.map((r) => r.text)).toEqual(["Flights to Lisbon?", "TAP, direct on 12 March.", "Is [^1] refundable?", "Yes."]);
 	expect(around[1]!.entry).toBe(answer.entry!);
-	await app.harness.close(context);
+	await app.close();
 });
