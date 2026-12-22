@@ -4,6 +4,7 @@
 
 import { AlertDialog } from "nsh/base";
 import { Clipboard, signal, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { backups, currentDevice } from "../agent";
 import { Page } from "../components/Page";
 import { ago } from "../format";
@@ -46,9 +47,9 @@ export function BackupsPage() {
 		busy.set(true);
 		try {
 			await backups.run();
-			toast({ title: "Backed up" });
+			toast({ title: t("backups.done") });
 		} catch (e) {
-			toastError("The backup didn't finish", e instanceof Error ? e.message : String(e));
+			toastError(t("backups.failed"), e instanceof Error ? e.message : String(e));
 		} finally {
 			busy.set(false);
 			refresh();
@@ -56,11 +57,11 @@ export function BackupsPage() {
 	};
 	const disable = async () => {
 		const { action } = await AlertDialog.show({
-			title: "Turn off backups?",
-			description: "Nightly backups stop. Backups already made stay in their folder and can still be restored with your recovery code.",
+			title: t("backups.offTitle"),
+			description: t("backups.offDetail"),
 			actions: [
-				{ id: "cancel", label: "Cancel", role: "cancel" },
-				{ id: "off", label: "Turn Off", role: "destructive" },
+				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+				{ id: "off", label: t("backups.off"), role: "destructive" },
 			],
 		});
 		if (action !== "off") return;
@@ -69,14 +70,14 @@ export function BackupsPage() {
 	};
 	const pad = pointer ? "p-3" : "p-4";
 	return (
-		<Page title="Backups" grouped>
+		<Page title={t("settings.category.backups")} grouped>
 			<If when={code()}>
-				<Group title="Recovery Code" note="Save it somewhere apart from the backups, such as a password manager. It's shown only this once, and without it no backup can be opened, on this Mac or another.">
+				<Group title={t("backups.code")} note={t("backups.codeNote")}>
 					<View class={`gap-3 ${pad}`}>
 						<Text class="select-text font-mono text-[15px] leading-relaxed text-foreground" testID="backups-code">{code()!}</Text>
 						<View class="flex-row gap-2">
-							<Button label="Copy Code" size="sm" onPress={() => void Clipboard.writeText(code()!).then(() => toast({ title: "Recovery code copied" }))} testID="backups-copy" />
-							<Button label="I Saved It" variant="primary" size="sm" onPress={() => code.set(null)} testID="backups-saved" />
+							<Button label={t("backups.copyCode")} size="sm" onPress={() => void Clipboard.writeText(code()!).then(() => toast({ title: t("backups.codeCopied") }))} testID="backups-copy" />
+							<Button label={t("backups.codeSaved")} variant="primary" size="sm" onPress={() => code.set(null)} testID="backups-saved" />
 						</View>
 					</View>
 				</Group>
@@ -84,26 +85,26 @@ export function BackupsPage() {
 			<If
 				when={status().enabled}
 				else={
-					<Group title="Nightly Backups" note="The Mac backs up your vault, datasets and conversation history once a night after 3 AM, encrypted. Keys and tokens stay in the Keychain and are never in a backup. It keeps 7 daily and 4 weekly backups.">
+					<Group title={t("backups.nightly")} note={t("backups.note")}>
 						<View class={`gap-3 ${pad}`}>
-							<Field label="Folder" value={folder()} onChange={(v) => { folder.set(v); error.set(null); }} placeholder="/Users/you/Divergent Backups" autoCapitalize="none" error={error()} testID="backups-folder" />
-							<Button label="Turn On Backups" variant="primary" size="sm" loading={busy()} onPress={() => void enable()} class="self-start" testID="backups-enable" />
+							<Field label={t("backups.folder")} value={folder()} onChange={(v) => { folder.set(v); error.set(null); }} placeholder="/Users/you/Divergent Backups" autoCapitalize="none" error={error()} testID="backups-folder" />
+							<Button label={t("backups.turnOn")} variant="primary" size="sm" loading={busy()} onPress={() => void enable()} class="self-start" testID="backups-enable" />
 						</View>
 					</Group>
 				}
 			>
-				<Group title="Nightly Backups" note="Encrypted copies can go anywhere (Time Machine, an external disk, a synced folder): without the recovery code they can't be read.">
-					<Row first title={status().folder ?? ""} detail="Folder" icon="folder" />
+				<Group title={t("backups.nightly")} note={t("backups.onNote")}>
+					<Row first title={status().folder ?? ""} detail={t("backups.folder")} icon="folder" />
 					<Row
-						title={status().lastError ? "The last backup failed" : status().lastAt ? `Last backup ${ago(status().lastAt!).toLowerCase()}` : "No backup yet"}
-						detail={status().lastError ?? (status().lastFile?.split("/").pop() ?? "The first one runs tonight after 3 AM")}
+						title={status().lastError ? t("backups.lastFailed") : status().lastAt ? t("backups.last", { ago: ago(status().lastAt!).toLowerCase() }) : t("backups.none")}
+						detail={status().lastError ?? (status().lastFile?.split("/").pop() ?? t("backups.first"))}
 						icon={status().lastError ? "triangle-alert" : "archive"}
 						iconTone={status().lastError ? "destructive" : "muted"}
-						action={<Button label="Back Up Now" size="sm" loading={busy() || status().running} onPress={() => void now()} testID="backups-now" />}
+						action={<Button label={t("backups.now")} size="sm" loading={busy() || status().running} onPress={() => void now()} testID="backups-now" />}
 					/>
 				</Group>
 				<View class="items-start">
-					<Button label="Turn Off Backups…" variant="danger" size="sm" onPress={() => void disable()} testID="backups-disable" />
+					<Button label={t("backups.offButton")} variant="danger" size="sm" onPress={() => void disable()} testID="backups-disable" />
 				</View>
 			</If>
 			<Restore staged={status().restoreStaged} onStaged={refresh} />
@@ -118,13 +119,13 @@ function Restore(props: { staged: boolean; onStaged: () => void }) {
 	const busy = signal(false);
 	const error = signal<string | null>(null);
 	const restore = async () => {
-		if (!file().trim() || !code().trim() || !vault().trim()) return error.set("Fill in the backup file, the recovery code and a folder for the restored vault.");
+		if (!file().trim() || !code().trim() || !vault().trim()) return error.set(t("restore.incomplete"));
 		const { action } = await AlertDialog.show({
-			title: "Restore this backup?",
-			description: "It takes effect when Divergent starts again. Your current conversation history moves to a private recovery folder. Always Allowed grants are cleared, SSH hosts go back to Ask, MCP servers and webhooks turn off, and local programs need approval again.",
+			title: t("restore.confirmTitle"),
+			description: t("restore.confirmDetail"),
 			actions: [
-				{ id: "cancel", label: "Cancel", role: "cancel" },
-				{ id: "restore", label: "Restore", role: "destructive" },
+				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+				{ id: "restore", label: t("restore.title"), role: "destructive" },
 			],
 		});
 		if (action !== "restore") return;
@@ -133,7 +134,7 @@ function Restore(props: { staged: boolean; onStaged: () => void }) {
 		try {
 			const result = await backups.restore(file().trim(), code().trim(), vault().trim());
 			code.set("");
-			toast({ title: "Ready to restore", description: `${result.vaultFiles} vault files were written. Quit and reopen Divergent to finish.` });
+			toast({ title: t("restore.ready"), description: t("restore.readyDetail", { count: result.vaultFiles }) });
 			props.onStaged();
 		} catch (e) {
 			error.set(e instanceof Error ? e.message : String(e));
@@ -146,17 +147,17 @@ function Restore(props: { staged: boolean; onStaged: () => void }) {
 		<If
 			when={!props.staged}
 			else={
-				<Group title="Restore">
-					<Row first title="A restore is ready" detail="Quit and reopen Divergent to finish it." icon="archive-restore" iconTone="primary" />
+				<Group title={t("restore.title")}>
+					<Row first title={t("restore.staged")} detail={t("restore.stagedDetail")} icon="archive-restore" iconTone="primary" />
 				</Group>
 			}
 		>
-			<Group title="Restore" note="Restore on this Mac or a new one. Keys stay in each Mac's Keychain, so add them again on a new Mac, and review MCP servers and SSH policies afterwards.">
+			<Group title={t("restore.title")} note={t("restore.note")}>
 				<View class={`gap-3 ${pad}`}>
-					<Field label="Backup file" value={file()} onChange={(v) => { file.set(v); error.set(null); }} placeholder="/Volumes/Backup/Divergent 2026-12-20 0300.divergentbackup" autoCapitalize="none" testID="restore-file" />
-					<Field label="Recovery code" value={code()} onChange={(v) => { code.set(v); error.set(null); }} placeholder="XXXX-XXXX-…" autoCapitalize="none" autoComplete="off" testID="restore-code" />
-					<Field label="Folder for the restored vault" value={vault()} onChange={(v) => { vault.set(v); error.set(null); }} placeholder="A new or empty folder" autoCapitalize="none" error={error()} testID="restore-vault" />
-					<Button label="Restore…" size="sm" loading={busy()} onPress={() => void restore()} class="self-start" testID="restore" />
+					<Field label={t("restore.file")} value={file()} onChange={(v) => { file.set(v); error.set(null); }} placeholder="/Volumes/Backup/Divergent 2026-12-20 0300.divergentbackup" autoCapitalize="none" testID="restore-file" />
+					<Field label={t("restore.code")} value={code()} onChange={(v) => { code.set(v); error.set(null); }} placeholder="XXXX-XXXX-…" autoCapitalize="none" autoComplete="off" testID="restore-code" />
+					<Field label={t("restore.vault")} value={vault()} onChange={(v) => { vault.set(v); error.set(null); }} placeholder={t("restore.vaultPlaceholder")} autoCapitalize="none" error={error()} testID="restore-vault" />
+					<Button label={t("restore.button")} size="sm" loading={busy()} onPress={() => void restore()} class="self-start" testID="restore" />
 				</View>
 			</Group>
 		</If>

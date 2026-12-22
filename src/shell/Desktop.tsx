@@ -4,12 +4,13 @@
 import { effect, keymap, Scroll, signal, Text, View } from "nsh";
 import { currentWindow, isAvailable as desktopAvailable, Menu as AppMenu, type MenuItem, Window } from "nsh/desktop";
 import { NavStack } from "nsh/base";
+import { t } from "nsh/i18n";
 import { appState, currentBotRecord, deviceState, selectBot } from "../agent";
 import { BotCard } from "../components/BotMenu";
 import { PageHeader } from "../components/Page";
 import { back, messageStep, onThread, openPlace, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage } from "../nav";
 import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
-import { categories, deviceName, IdentityCard, SettingsContent, SettingsIndex } from "../screens/Settings";
+import { categories, IdentityCard, SETTINGS_GROUPS, SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
 import { ModelTierPage, tierEditing } from "../screens/ModelTier";
@@ -56,7 +57,7 @@ export function openSettings(page: SettingsPage = "running") {
 	}
 	Window.open(() => <SettingsWindow />, {
 		id: "settings",
-		title: "Settings",
+		title: t("settings.title"),
 		defaultSize: { width: 820, height: 620 },
 		minSize: { width: 680, height: 460 },
 		defaultPosition: "center",
@@ -228,18 +229,17 @@ function SettingsWindow() {
 	const query = signal("");
 	const win = desktopAvailable ? currentWindow() : null;
 	const shown = () => categories().filter((c) => !query() || c.title.toLowerCase().includes(query().toLowerCase()));
-	const groups = ["Assistant", "Device", "Tools", "App"] as const;
 	return (
 		<View class="flex-1 flex-row bg-background" testID="settings-window">
 			<View class="w-56 border-r border-sidebar-border bg-sidebar">
 				<View desktop={{ windowDrag: true }} style={{ minHeight: win?.titleBar().height || 52 }} />
 				<View class="gap-3 px-2.5 pb-2">
-					<SearchField value={query()} onChange={query.set} placeholder="Search Settings" label="Search Settings" />
+					<SearchField value={query()} onChange={query.set} placeholder={t("settings.search")} label={t("settings.search")} />
 					<IdentityCard compact onPress={() => settingsPage.set("running")} />
 				</View>
 				<Scroll class="flex-1" contentClass="gap-4 px-2.5 pb-4">
-					<If when={shown().length > 0} else={<Text class="px-2 text-xs text-muted-foreground">No results</Text>}>
-						<Each of={[...groups]}>
+					<If when={shown().length > 0} else={<Text class="px-2 text-xs text-muted-foreground">{t("settings.noResults")}</Text>}>
+						<Each of={[...SETTINGS_GROUPS]}>
 							{(group) => (
 								<View class="gap-0.5">
 									<Each of={shown().filter((c) => c.group === group())} key={(c) => c.page}>

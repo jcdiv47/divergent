@@ -1,6 +1,7 @@
 // Settings → Updates: the version that runs, whether a newer one waits, and Check for Updates.
 
 import { platform } from "nsh";
+import { t } from "nsh/i18n";
 import { Page } from "../components/Page";
 import { Button, Group, Row } from "../ui";
 import { canUpdate, checkForUpdates, restartIntoUpdate, runningVersion, updateState } from "../updates";
@@ -11,29 +12,29 @@ export function UpdatesPage() {
 		const s = updateState();
 		switch (s.step) {
 			case "checking":
-				return { title: "Checking for updates…" };
+				return { title: t("updates.checking") };
 			case "downloading":
-				return { title: `Downloading ${s.version}…`, detail: s.progress === null ? undefined : `${Math.round(s.progress * 100)}%` };
+				return { title: t("updates.downloading", { version: s.version }), detail: s.progress === null ? undefined : `${Math.round(s.progress * 100)}%` };
 			case "ready":
-				return { title: `${s.version} is ready`, detail: platform.desktop ? "Restart to use it now, or it starts the next time Divergent opens." : "It starts the next time Divergent opens. Close it in the app switcher to do that now." };
+				return { title: t("updates.ready", { version: s.version }), detail: platform.desktop ? t("updates.readyMac") : t("updates.readyMobile") };
 			case "current":
-				return { title: "Divergent is up to date" };
+				return { title: t("updates.current") };
 			case "failed":
-				return { title: "The check didn't finish", detail: s.message };
+				return { title: t("updates.failed"), detail: s.message };
 			default:
-				return { title: "Checked automatically", detail: "Every six hours while Divergent is open" };
+				return { title: t("updates.idle"), detail: t("updates.idleDetail") };
 		}
 	};
 	return (
-		<Page title="Updates" grouped testID="updates">
+		<Page title={t("settings.category.updates")} grouped testID="updates">
 			<Group
 				note={
 					canUpdate()
-						? `Updates download by themselves and start when Divergent does. Each is checked against Divergent's signature before it runs.${platform.desktop ? "" : " Larger ones come through TestFlight or the App Store."}`
-						: "Updates work in the installed app."
+						? t(`updates.note.${platform.desktop ? "desktop" : "mobile"}`)
+						: t("updates.installedOnly")
 				}
 			>
-				<Row first title="Version" value={runningVersion() ?? "Development build"} icon="info" />
+				<Row first title={t("updates.version")} value={runningVersion() ?? t("updates.development")} icon="info" />
 				<If when={canUpdate()}>
 					<Row
 						title={status().title}
@@ -42,9 +43,9 @@ export function UpdatesPage() {
 						iconTone={updateState().step === "failed" ? "destructive" : updateState().step === "ready" ? "success" : "muted"}
 						action={
 							updateState().step === "ready" ? (
-								platform.desktop ? <Button label="Restart" variant="primary" size="sm" onPress={() => void restartIntoUpdate()} testID="update-restart" /> : undefined
+								platform.desktop ? <Button label={t("updates.restart")} variant="primary" size="sm" onPress={() => void restartIntoUpdate()} testID="update-restart" /> : undefined
 							) : (
-								<Button label="Check for Updates" size="sm" loading={busy()} onPress={() => void checkForUpdates(true)} testID="update-check" />
+								<Button label={t("updates.check")} size="sm" loading={busy()} onPress={() => void checkForUpdates(true)} testID="update-check" />
 							)
 						}
 						testID="update-status"

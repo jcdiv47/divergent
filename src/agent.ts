@@ -290,6 +290,12 @@ export async function confirmed(type: string, body: Record<string, unknown>, rea
 	return Agent.confirm(message, reason);
 }
 
+/** The kind of device this is, as texts that name it are keyed ("this Mac", "this iPad", "this iPhone"). */
+export function deviceKind(): "mac" | "tablet" | "phone" {
+	const kind = currentDevice()?.kind;
+	return kind === "mac" ? "mac" : kind === "tablet" ? "tablet" : "phone";
+}
+
 /** As `confirmed`, for one bot, and waits for the agent's reply: `undefined` when authentication was cancelled. */
 export async function confirmedFor<T = unknown>(botId: string, type: string, body: Record<string, unknown>, reason: string): Promise<{ result: T } | undefined> {
 	const id = requestId(type);

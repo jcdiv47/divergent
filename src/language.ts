@@ -29,6 +29,10 @@ void Storage.getItem("language").then((v) => {
 	if (v === "system" || LANGUAGES.some((l) => l.value === v)) show(v as Language);
 });
 
+/** Which form of a counted text to show: its `.one` or its `.other` key. NSH has no `Intl.PluralRules`; English and
+ * Chinese need no other forms. */
+export const plural = (count: number) => (count === 1 ? "one" : "other");
+
 /** The locale dates and numbers are written in: the device's region where it is of the language the text shows in, so
  * "Yesterday" never stands beside a date in another language. */
 export function formatLocale(): string {

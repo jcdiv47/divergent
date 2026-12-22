@@ -4,8 +4,10 @@
 
 import { AlertDialog } from "nsh/base";
 import { platform, signal, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { approveProgram, confirmedFor, currentDevice, DEFAULT_BOT, deviceState, type McpServer, requestFor } from "../agent";
 import { Page } from "../components/Page";
+import { plural } from "../language";
 import { back, push } from "../nav";
 import { Badge, Button, Disclosure, Field, Group, KeyField, type KeyFieldControl, Menu, MenuItem, pointer, Row, Segmented, StatusDot, Switch, TextArea, toast, toastError } from "../ui";
 
@@ -22,27 +24,27 @@ function open(editing: Editing) {
 	else push({ name: "mcp-server", ...editing });
 }
 
-const tools = (n: number) => `${n} ${n === 1 ? "tool" : "tools"}`;
+const tools = (n: number) => t(`mcp.tools.${plural(n)}`, { count: n });
 
 /** A server's state in a few words, with its tone. */
 export function mcpStatus(s: McpServer): { tone: "success" | "warning" | "destructive" | "muted"; label: string } {
 	switch (s.status) {
 		case "online":
-			return { tone: "success", label: `Connected · ${tools(s.toolCount)}` };
+			return { tone: "success", label: t("mcp.status.connected", { tools: tools(s.toolCount) }) };
 		case "connecting":
-			return { tone: "muted", label: "Connecting…" };
+			return { tone: "muted", label: t("common.connecting") };
 		case "offline":
-			return { tone: "warning", label: s.toolCount > 0 ? `Offline · ${tools(s.toolCount)} saved` : "Offline" };
+			return { tone: "warning", label: s.toolCount > 0 ? t("mcp.status.offlineSaved", { tools: tools(s.toolCount) }) : t("mcp.status.offline") };
 		case "refused":
-			return { tone: "destructive", label: "The server refused the token" };
+			return { tone: "destructive", label: t("mcp.status.refused") };
 		case "off":
-			return { tone: "muted", label: "Off" };
+			return { tone: "muted", label: t("common.off") };
 		case "needs-key":
-			return { tone: "warning", label: "Needs the Amap key" };
+			return { tone: "warning", label: t("mcp.status.needsAmap") };
 		case "skipped":
-			return { tone: "warning", label: "Tools skipped" };
+			return { tone: "warning", label: t("mcp.status.skipped") };
 		case "not-here":
-			return { tone: "muted", label: "Runs only on the Mac" };
+			return { tone: "muted", label: t("mcp.status.notHere") };
 	}
 }
 
@@ -64,28 +66,28 @@ function McpList() {
 		try {
 			await requestFor(DEFAULT_BOT, "mcp-reconnect", {});
 		} catch (e) {
-			toastError("Couldn't reconnect", e instanceof Error ? e.message : String(e));
+			toastError(t("mcp.reconnectFailed"), e instanceof Error ? e.message : String(e));
 		} finally {
 			reconnecting.set(false);
 		}
 	};
 	const addTrigger = (
-		<View role="button" accessibilityLabel="Add MCP Server" testID="add-mcp" class="min-h-10 flex-row items-center gap-3 border-t border-hairline px-3 py-1.5 hover:bg-hover active:bg-pressed">
-			<Text class="flex-1 text-[13px] text-primary">Add MCP Server</Text>
+		<View role="button" accessibilityLabel={t("mcp.add")} testID="add-mcp" class="min-h-10 flex-row items-center gap-3 border-t border-hairline px-3 py-1.5 hover:bg-hover active:bg-pressed">
+			<Text class="flex-1 text-[13px] text-primary">{t("mcp.add")}</Text>
 		</View>
 	);
 	return (
-		<Page title="MCP Servers" grouped>
-			<Group title="Servers" note="Each server's tools go to your bots through its policy. Tokens stay in this device's Keychain; turn a server on for a bot in Settings → Bots.">
+		<Page title={t("settings.category.mcp")} grouped>
+			<Group title={t("mcp.servers")} note={t("mcp.serversNote")}>
 				<Each of={servers()} key={(s) => s.id}>
 					{(s, i) => (
 						<Row
 							first={i() === 0}
 							title={s().name}
-							detail={[s().builtin ? "Built in" : s().kind === "stdio" ? s().command ?? "" : s().url ?? "", mcpStatus(s()).label].filter(Boolean).join(" · ")}
+							detail={[s().builtin ? t("mcp.builtIn") : s().kind === "stdio" ? s().command ?? "" : s().url ?? "", mcpStatus(s()).label].filter(Boolean).join(" · ")}
 							icon={s().kind === "stdio" ? "terminal" : "plug"}
 							iconTone={s().status === "online" ? "success" : "muted"}
-							action={unavailable(s()) ? <Badge label={s().status === "refused" ? "Refused" : "Offline"} /> : undefined}
+							action={unavailable(s()) ? <Badge label={s().status === "refused" ? t("mcp.refusedBadge") : t("mcp.status.offline")} /> : undefined}
 							chevron
 							onPress={() => open({ id: s().id, kind: s().kind })}
 							testID={`mcp-${s().id}`}
@@ -94,17 +96,17 @@ function McpList() {
 				</Each>
 				<If
 					when={isMac()}
-					else={<Row first={servers().length === 0} title="Add MCP Server" icon="plus" iconTone="primary" onPress={() => open({ kind: "http" })} testID="add-mcp" />}
+					else={<Row first={servers().length === 0} title={t("mcp.add")} icon="plus" iconTone="primary" onPress={() => open({ kind: "http" })} testID="add-mcp" />}
 				>
 					<Menu align="start" placement="bottom" trigger={addTrigger}>
-						<MenuItem label="Remote Server" icon="globe" onSelect={() => open({ kind: "http" })} testID="add-mcp-http" />
-						<MenuItem label="Local Program" icon="terminal" onSelect={() => open({ kind: "stdio" })} testID="add-mcp-stdio" />
+						<MenuItem label={t("mcp.remote")} icon="globe" onSelect={() => open({ kind: "http" })} testID="add-mcp-http" />
+						<MenuItem label={t("mcp.local")} icon="terminal" onSelect={() => open({ kind: "stdio" })} testID="add-mcp-stdio" />
 					</Menu>
 				</If>
 			</Group>
 			<If when={servers().some(unavailable)}>
 				<View class="items-start">
-					<Button label="Reconnect Unavailable Servers" size="sm" loading={reconnecting()} onPress={() => void reconnect()} testID="mcp-reconnect" />
+					<Button label={t("mcp.reconnect")} size="sm" loading={reconnecting()} onPress={() => void reconnect()} testID="mcp-reconnect" />
 				</View>
 			</If>
 		</Page>
@@ -156,15 +158,15 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 		if (busy()) return;
 		error.set(null);
 		tokenError.set(null);
-		if (!builtin && !name().trim()) return error.set("Give the server a name.");
-		if (kind === "http" && !builtin && !origin()) return error.set("Enter the server's full address, starting with https://.");
-		if (kind === "stdio" && !command().trim().startsWith("/")) return error.set("Enter the absolute path to the program, starting with /.");
+		if (!builtin && !name().trim()) return error.set(t("mcp.error.name"));
+		if (kind === "http" && !builtin && !origin()) return error.set(t("mcp.error.address"));
+		if (kind === "stdio" && !command().trim().startsWith("/")) return error.set(t("mcp.error.path"));
 		busy.set(true);
 		try {
 			const server = builtin
 				? { id, policy: policy(), enabled: enabled() }
 				: { id, kind, name: name(), description: description(), policy: policy(), enabled: enabled(), ...(kind === "http" ? { url: url() } : program()) };
-			const reason = initial ? `Change ${initial.name}` : `Add ${name().trim() || "an MCP server"}`;
+			const reason = initial ? t("auth.change", { name: initial.name }) : t("auth.add", { name: name().trim() || t("mcp.aServer") });
 			const reply = await confirmedFor<{ id: string }>(DEFAULT_BOT, "mcp-save", { op: initial ? "edit" : "create", server }, reason);
 			if (reply === undefined) return;
 			// The token, when one was typed, goes from the field to the Keychain, bound to this address.
@@ -175,7 +177,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 				});
 			}
 			if (kind === "stdio") await approveProgram(id, program());
-			toast({ title: initial ? `${name().trim() || initial.name} saved` : `${name().trim()} added`, description: "Its tools are found in a moment." });
+			toast({ title: initial ? t("mcp.saved", { name: name().trim() || initial.name }) : t("mcp.added", { name: name().trim() }), description: t("mcp.savedDetail") });
 			done();
 		} catch (e) {
 			error.set(e instanceof Error ? e.message : String(e));
@@ -186,65 +188,65 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 	const remove = async () => {
 		if (!initial) return;
 		const { action } = await AlertDialog.show({
-			title: `Remove ${initial.name}?`,
-			description: kind === "stdio" ? `${initial.command} stops running as an MCP server, and your bots lose its tools.` : `Your bots lose its tools, and its token is deleted from this device's Keychain.`,
+			title: t("mcp.removeTitle", { name: initial.name }),
+			description: kind === "stdio" ? t("mcp.removeLocal", { command: initial.command ?? "" }) : t("mcp.removeRemote"),
 			actions: [
-				{ id: "cancel", label: "Cancel", role: "cancel" },
-				{ id: "remove", label: "Remove Server", role: "destructive" },
+				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+				{ id: "remove", label: t("mcp.remove"), role: "destructive" },
 			],
 		});
 		if (action !== "remove") return;
 		busy.set(true);
 		try {
-			const reply = await confirmedFor(DEFAULT_BOT, "mcp-save", { op: "remove", server: { id } }, `Remove ${initial.name}`);
+			const reply = await confirmedFor(DEFAULT_BOT, "mcp-save", { op: "remove", server: { id } }, t("auth.remove", { name: initial.name }));
 			if (reply === undefined) return;
-			toast({ title: `${initial.name} removed` });
+			toast({ title: t("mcp.removed", { name: initial.name }) });
 			done();
 		} catch (e) {
-			toastError(`${initial.name} wasn't removed`, e instanceof Error ? e.message : String(e));
+			toastError(t("mcp.removeFailed", { name: initial.name }), e instanceof Error ? e.message : String(e));
 		} finally {
 			busy.set(false);
 		}
 	};
-	const title = initial ? initial.name : kind === "stdio" ? "New Local Program" : "New MCP Server";
+	const title = () => (initial ? initial.name : kind === "stdio" ? t("mcp.newLocal") : t("mcp.newRemote"));
 	const pad = pointer ? "p-3" : "p-4";
 	return (
-		<Page title={title} grouped onBack={props.onDone} testID="mcp-editor">
+		<Page title={title()} grouped onBack={props.onDone} testID="mcp-editor">
 			<If when={saved()}>
-				<Group title="Status">
+				<Group title={t("mcp.statusTitle")}>
 					<Row first title={mcpStatus(saved()!).label} detail={saved()!.error ?? undefined} action={<StatusDot tone={mcpStatus(saved()!).tone} label="" />} />
 				</Group>
 			</If>
 			<If
 				when={!builtin}
 				else={
-					<Group title="Server" note="The built-in Amap server uses your Amap key, which the host sends only to Amap's own addresses.">
+					<Group title={t("mcp.server")} note={t("mcp.amapNote")}>
 						<Row first title="Amap" detail="https://mcp.amap.com/mcp" icon="map" />
 					</Group>
 				}
 			>
-				<Group title={kind === "stdio" ? "Program" : "Server"} note={kind === "stdio" ? "Approved programs run with your Mac account's permissions. Keep secrets out of arguments; set key references as NAME=pi-host-key:service." : "Keep credentials out of addresses and descriptions."}>
+				<Group title={kind === "stdio" ? t("mcp.program") : t("mcp.server")} note={kind === "stdio" ? t("mcp.programNote") : t("mcp.serverNote")}>
 					<View class={`gap-3 ${pad}`}>
-						<Field label="Name" value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder={kind === "stdio" ? "Files" : "Home Assistant"} autoCapitalize="sentences" returnKeyType="next" autoFocus={!initial} testID="mcp-name" />
+						<Field label={t("common.name")} value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder={kind === "stdio" ? t("mcp.filesPlaceholder") : "Home Assistant"} autoCapitalize="sentences" returnKeyType="next" autoFocus={!initial} testID="mcp-name" />
 						<If when={kind === "http"}>
-							<Field label="Address" value={url()} onChange={(v) => { url.set(v); error.set(null); }} placeholder="https://example.com/mcp" keyboardType="url" autoCapitalize="none" autoComplete="url" returnKeyType="next" help={plainHttp() ? "Plain HTTP: the token travels unencrypted on your network." : undefined} testID="mcp-url" />
+							<Field label={t("common.address")} value={url()} onChange={(v) => { url.set(v); error.set(null); }} placeholder="https://example.com/mcp" keyboardType="url" autoCapitalize="none" autoComplete="url" returnKeyType="next" help={plainHttp() ? t("mcp.plainHttp") : undefined} testID="mcp-url" />
 						</If>
 						<If when={kind === "stdio"}>
-							<Field label="Program" value={command()} onChange={(v) => { command.set(v); error.set(null); }} placeholder="/opt/homebrew/bin/mcp-server" autoCapitalize="none" testID="mcp-command" />
-							<TextArea label="Arguments, one per line" variant="field" value={args()} onChange={args.set} placeholder="--root\n/Users/me/Projects" testID="mcp-args" />
-							<TextArea label="Key references, one per line" variant="field" value={keys()} onChange={keys.set} placeholder="API_KEY=pi-host-key:amap" testID="mcp-keys" />
+							<Field label={t("mcp.program")} value={command()} onChange={(v) => { command.set(v); error.set(null); }} placeholder="/opt/homebrew/bin/mcp-server" autoCapitalize="none" testID="mcp-command" />
+							<TextArea label={t("mcp.args")} variant="field" value={args()} onChange={args.set} placeholder="--root\n/Users/me/Projects" testID="mcp-args" />
+							<TextArea label={t("mcp.keyRefs")} variant="field" value={keys()} onChange={keys.set} placeholder="API_KEY=pi-host-key:amap" testID="mcp-keys" />
 						</If>
-						<Field label="Description" value={description()} onChange={description.set} placeholder="What its tools are for" autoCapitalize="sentences" testID="mcp-description" />
+						<Field label={t("common.description")} value={description()} onChange={description.set} placeholder={t("mcp.descriptionPlaceholder")} autoCapitalize="sentences" testID="mcp-description" />
 					</View>
 				</Group>
 				<If when={kind === "http"}>
-					<Group title="Authorization" note="A bare token is sent as Bearer <token>; include a scheme yourself (Token …) if the server wants another. It's saved in this device's Keychain and never shown again; to change the address, enter the token again.">
+					<Group title={t("mcp.authorization")} note={t("mcp.authorizationNote")}>
 						<View class={pad}>
 							<KeyField
 								service={`mcp-${id}`}
 								origin={origin()}
-								label="Token"
-								placeholder={saved()?.hasToken ? "Saved. Paste a new token to replace it" : "Paste the server's token, if it needs one"}
+								label={t("mcp.token")}
+								placeholder={saved()?.hasToken ? t("mcp.tokenSaved") : t("mcp.tokenPlaceholder")}
 								error={tokenError()}
 								returnKeyType="done"
 								onFilledChange={() => tokenError.set(null)}
@@ -255,7 +257,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 								}}
 								onFailed={(message) => {
 									tokenError.set(message);
-									tokenWait?.reject(new Error(`The server was saved, but not its token: ${message}`));
+									tokenWait?.reject(new Error(t("mcp.tokenFailed", { message })));
 									tokenWait = undefined;
 								}}
 								control={(c) => (token = c)}
@@ -265,24 +267,24 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 					</Group>
 				</If>
 			</If>
-			<Group title="Write Policy" note="Tools that only read run without asking. For the others: Allow runs them in conversations you start, Ask shows each call for approval, and Review asks unless the call clearly matches your request.">
+			<Group title={t("mcp.policy")} note={t("mcp.policyNote")}>
 				<View class={`gap-3 ${pad}`}>
-					<Segmented label="Write policy" options={[{ value: "allow", label: "Allow" }, { value: "ask", label: "Ask" }, { value: "review", label: "Review" }]} value={policy()} onChange={policy.set} />
+					<Segmented label={t("mcp.policyLabel")} options={[{ value: "allow", label: t("policy.allow") }, { value: "ask", label: t("policy.ask") }, { value: "review", label: t("policy.review") }]} value={policy()} onChange={policy.set} />
 				</View>
 				<If when={initial}>
-					<Row title="On" detail="Turned off, its tools are unavailable to every bot" action={<Switch hideLabel label="On" checked={enabled()} onChange={enabled.set} testID="mcp-enabled" />} />
+					<Row title={t("mcp.on")} detail={t("mcp.onDetail")} action={<Switch hideLabel label={t("mcp.on")} checked={enabled()} onChange={enabled.set} testID="mcp-enabled" />} />
 				</If>
 			</Group>
 			<If when={(saved()?.tools.length ?? 0) > 0}>
 				<Group>
 					<View class={pad}>
-						<Disclosure title={tools(saved()!.tools.length)} detail="Read tools run without asking" testID="mcp-tools">
+						<Disclosure title={tools(saved()!.tools.length)} detail={t("mcp.readTools")} testID="mcp-tools">
 							<View class="gap-1.5 pt-2">
 								<Each of={saved()!.tools} key={(t) => t.name}>
-									{(t) => (
+									{(tool) => (
 										<View class="flex-row items-center gap-2">
-											<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-[15px]"} text-foreground`}>{t().title ?? t().name}</Text>
-											<Badge label={t().readOnly ? "Read" : "Write"} tone={t().readOnly ? "neutral" : "primary"} />
+											<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-[15px]"} text-foreground`}>{tool().title ?? tool().name}</Text>
+											<Badge label={tool().readOnly ? t("mcp.read") : t("mcp.write")} tone={tool().readOnly ? "neutral" : "primary"} />
 										</View>
 									)}
 								</Each>
@@ -295,11 +297,11 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 				<Text class="px-1 text-[13px] text-destructive" testID="mcp-error">{error()}</Text>
 			</If>
 			<View class="flex-row items-center gap-2">
-				<Button label={initial ? "Save" : "Add Server"} variant="primary" size="sm" loading={busy()} onPress={() => void save()} testID="mcp-save" />
-				<Button label="Cancel" size="sm" onPress={done} />
+				<Button label={initial ? t("common.save") : t("mcp.addServer")} variant="primary" size="sm" loading={busy()} onPress={() => void save()} testID="mcp-save" />
+				<Button label={t("common.cancel")} size="sm" onPress={done} />
 				<View class="flex-1" />
 				<If when={initial && !builtin}>
-					<Button label="Remove Server…" variant="danger" size="sm" onPress={() => void remove()} testID="mcp-remove" />
+					<Button label={t("mcp.removeButton")} variant="danger" size="sm" onPress={() => void remove()} testID="mcp-remove" />
 				</If>
 			</View>
 		</Page>

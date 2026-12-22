@@ -4,6 +4,7 @@
 import { type JSX, keyboardFrame, safeArea, Scroll, Text, View } from "nsh";
 import { currentWindow, isAvailable as desktopAvailable } from "nsh/desktop";
 import { NavPage } from "nsh/base";
+import { t } from "nsh/i18n";
 import { back, phoneNav, placeNav, wide } from "../nav";
 import { IconButton, liquidGlass, pointer } from "../ui";
 
@@ -18,7 +19,7 @@ export function PageHeader(props: { title: string; trailing?: JSX.Element; canGo
 	return (
 		<View class="flex-row items-center gap-2 px-4" style={{ height: win?.titleBar().height || TITLE_BAR }}>
 			<If when={props.canGoBack}>
-				<IconButton icon="chevron-left" label="Back" onPress={props.onBack ?? back} />
+				<IconButton icon="chevron-left" label={t("common.back")} onPress={props.onBack ?? back} />
 			</If>
 			{/* Only the title drags the window, so the header's buttons always take presses. */}
 			<View desktop={{ windowDrag: true }} class="h-full flex-1 justify-center">

@@ -4,7 +4,7 @@
 
 import { keyboardFrame, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { currentDevice, kitLink, pairLink, refreshKeys, request } from "../agent";
+import { currentDevice, deviceKind, kitLink, pairLink, refreshKeys, request } from "../agent";
 import { Button, Icon, KeyField, type KeyFieldControl, pointer, Segmented } from "../ui";
 
 type Provider = "openai" | "openrouter" | "deepseek";
@@ -21,7 +21,6 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 	const error = signal<string | null>(null);
 	const saving = signal(false);
 	const device = () => currentDevice();
-	const kind = () => (device()?.kind === "mac" ? "mac" : device()?.kind === "tablet" ? "tablet" : "phone");
 	const start = async () => {
 		if (saving()) return;
 		if (!field?.filled()) {
@@ -52,7 +51,7 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 						<Icon name="sparkles" size={40} tone="onSolid" />
 					</View>
 					<Text role="header" class={`${pointer ? "text-2xl" : "text-3xl"} font-semibold tracking-tight text-foreground`}>{t("welcome.title")}</Text>
-					<Text class="text-center text-[15px] leading-snug text-muted-foreground">{t(`welcome.intro.${kind()}`)}</Text>
+					<Text class="text-center text-[15px] leading-snug text-muted-foreground">{t(`welcome.intro.${deviceKind()}`)}</Text>
 				</View>
 				<View class="gap-4">
 					<View class="gap-1.5">
@@ -64,7 +63,7 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 						label={t("welcome.key.label", { provider: PROVIDERS.find((p) => p.value === provider())!.label })}
 						placeholder={PROVIDERS.find((p) => p.value === provider())!.hint}
 						error={error()}
-						help={t(`welcome.key.help.${kind()}`)}
+						help={t(`welcome.key.help.${deviceKind()}`)}
 						returnKeyType="go"
 						onFilledChange={() => error.set(null)}
 						onSubmit={() => void start()}

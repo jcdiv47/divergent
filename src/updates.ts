@@ -4,6 +4,7 @@
 
 import { effect, lifecycle, platform, signal, untracked } from "nsh";
 import { checkForPackage, checkForUpdate, downloadPackage, downloadUpdate, installAndRestart, installOnQuit, restartToPackage, runningPackage, shellInfo } from "nsh/updater";
+import { t } from "nsh/i18n";
 import { deviceState } from "./agent";
 import { confirm, toast, toastError } from "./ui";
 
@@ -69,7 +70,7 @@ const progressOf = (version: string) => (p: { received: number; total?: number |
 function ready(version: string, kind: "code" | "app") {
 	state.set({ step: "ready", version, kind });
 	// iPhone and iPad can't restart an app: the new code runs the next time it starts.
-	if (platform.desktop) toast({ title: "An update is ready", description: "It starts the next time Divergent opens.", action: { label: "Restart", onPress: () => void restartIntoUpdate() }, duration: 10_000 });
+	if (platform.desktop) toast({ title: t("updates.readyToast"), description: t("updates.readyToastDetail"), action: { label: t("updates.restart"), onPress: () => void restartIntoUpdate() }, duration: 10_000 });
 }
 
 /** Restarts the Mac app into the update, asking first while the assistant works. */
@@ -78,11 +79,11 @@ export async function restartIntoUpdate() {
 	if (update.step !== "ready") return;
 	const device = untracked(deviceState);
 	const working = device?.bots.some((b) => b.busy) || device?.tasks.some((t) => t.status === "running" || t.status === "queued");
-	if (working && !(await confirm({ title: "Restart now?", description: "Your assistant is working. It picks up where it left off after the restart.", action: "Restart" }))) return;
+	if (working && !(await confirm({ title: t("updates.restartTitle"), description: t("updates.restartDetail"), action: t("updates.restart") }))) return;
 	try {
 		await (update.kind === "code" ? restartToPackage() : installAndRestart());
 	} catch (error) {
-		toastError("The update didn't start", error instanceof Error ? error.message : String(error));
+		toastError(t("updates.startFailed"), error instanceof Error ? error.message : String(error));
 	}
 }
 

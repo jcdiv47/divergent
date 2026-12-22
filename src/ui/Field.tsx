@@ -2,6 +2,7 @@ import type { InputRef, NativeComponentRef, ViewRef } from "nsh";
 import type { PasteEvent } from "nsh/types";
 import { createMotion, effect, keyboardFrame, nativeComponent, signal, Text, View, windowSize } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
+import { t } from "nsh/i18n";
 import { Icon } from "./Icon";
 import { transition } from "./motion";
 import { pointer } from "./size";
@@ -207,7 +208,7 @@ function ClearButton(props: { onPress: () => void }) {
   return (
     <View style={enter.style}>
       <BaseButton
-        accessibilityLabel="Clear search"
+        accessibilityLabel={t("common.clearSearch")}
         onPress={props.onPress}
         // A small mark with a finger's 44 points around it.
         hitSlop={12}

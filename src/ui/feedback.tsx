@@ -1,6 +1,7 @@
 // Waiting, nothing to show, things gone wrong and things arriving: `Spinner`, `Skeleton`, `Empty`, `Banner`, `Arrive`.
 
 import { createMotion, type JSX, reduceMotion, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { Icon, type IconName, type IconTone } from "./Icon";
 import { distance, duration } from "./motion";
 
@@ -12,7 +13,7 @@ export function Spinner(props: { size?: number; tone?: IconTone; label?: string 
   return (
     <View
       role="progressbar"
-      accessibilityLabel={props.label ?? "Loading"}
+      accessibilityLabel={props.label ?? t("common.loading")}
       accessibilityState={{ busy: true }}
       style={{ width: props.size ?? 16, height: props.size ?? 16, ...spin.style }}
     >

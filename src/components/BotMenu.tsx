@@ -4,6 +4,7 @@
 // system's menu; on the desktops the assistant card at the top of the sidebar opens it as a popup under the card.
 
 import { Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { type Bot, currentBot, currentBotTitle, currentHub, currentHubReach, deviceState, hubState, selectBot } from "../agent";
 import { ago } from "../format";
 import { openRoom } from "../nav";
@@ -12,8 +13,8 @@ import { Icon, Menu, MenuItem, MenuSeparator, pointer, TitleMenu } from "../ui";
 /** What a bot is doing that needs words in the menu: waiting on you comes first. */
 export function botActivity(bot: Bot): string | undefined {
 	const s = deviceState();
-	if (s?.approvals.some((a) => a.botId === bot.id) || s?.decisions.some((d) => d.botId === bot.id)) return "waits on you";
-	if (bot.busy) return "working";
+	if (s?.approvals.some((a) => a.botId === bot.id) || s?.decisions.some((d) => d.botId === bot.id)) return t("bots.activity.waiting");
+	if (bot.busy) return t("bots.activity.working");
 	return undefined;
 }
 
