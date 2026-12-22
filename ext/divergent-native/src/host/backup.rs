@@ -172,6 +172,10 @@ fn seal(paths: &Paths) -> Result<Vec<u8>, String> {
     let store = paths.tenant.join("store/runtime.sqlite");
     push(&mut plain, "store", "runtime.sqlite", &snapshot(&store, &scratch)?);
     for relative in files(&paths.datasets) {
+        // SQLite's own side files belong to the live database: beside a snapshot they would damage it.
+        if ["-wal", "-shm", "-journal"].iter().any(|side| relative.ends_with(side)) {
+            continue;
+        }
         let path = paths.datasets.join(&relative);
         let bytes = if relative.ends_with(".sqlite") { snapshot(&path, &scratch)? } else { std::fs::read(&path).map_err(|e| e.to_string())? };
         push(&mut plain, "data", &relative, &bytes);
