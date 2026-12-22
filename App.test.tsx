@@ -989,3 +989,104 @@ test("a development run doesn't update itself, and Settings says so", async () =
 	await app.waitFor("Updates work in the installed app.");
 	a.close();
 });
+
+/** A Thread of `count` messages, each with an answer a few screens' worth of them can't show at once. */
+const conversation = (count: number) =>
+	Array.from({ length: count }, (_, i) => [
+		{ kind: "user", id: `u${i}`, text: `Question ${i}`, source: "typed" },
+		{ kind: "answer", id: `a${i}`, steps: [], text: `**Answer ${i}** begins here.\n\n${"A line of the answer that goes on for a while. ".repeat(60)}` },
+	]).flat();
+
+const threadOf = (items: unknown[]) => [{ type: "ready" }, state, { type: "thread", items, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
+
+test("on the Mac, the message rail previews a message and jumps to it", async () => {
+	const a = agent({ deepseek: true }, threadOf(conversation(12)), () => undefined, "mac");
+	const app = await open("./App.tsx", { platform: "macos", width: 1180, height: 800, modules: a.modules });
+	await app.waitFor("id:message-rail");
+	const tick = (i: number) => `id:message-rail >> label:Question ${i}`;
+	expect(app.accessibility(tick(11))?.selected).toBe(true);
+	await app.hover(tick(3));
+	await app.waitFor("id:message-rail-card >> Question 3");
+	expect(app.texts().some((t) => t.startsWith("Answer 3 begins here. A line"))).toBe(true);
+	const at = app.layout(tick(3))!.y;
+	await app.press(tick(3));
+	await app.waitUntil(() => app.accessibility(tick(3))?.selected === true);
+	await app.wait(600);
+	// The message itself is at the top of the Thread.
+	const top = app.layout("id:thread")!.y;
+	const row = app.layout("id:thread >> Question 3")!;
+	expect(row.y - top >= 0 && row.y - top < 40).toBe(true);
+	// The ticks stay where they were when Jump to Latest arrives.
+	await app.waitFor("id:jump-latest");
+	expect(app.layout(tick(3))!.y).toBe(at);
+	a.close();
+});
+
+test("on the Mac, the wheel over the message rail scrolls the Thread, and a drag along it scrubs", async () => {
+	const a = agent({ deepseek: true }, threadOf(conversation(12)), () => undefined, "mac");
+	const app = await open("./App.tsx", { platform: "macos", width: 1180, height: 800, modules: a.modules });
+	await app.waitFor("id:message-rail");
+	const selected = (i: number) => app.accessibility(`id:message-rail >> label:Question ${i}`)?.selected === true;
+	await app.wheel("id:message-rail", { x: 0, y: -900 });
+	await app.waitFor("id:jump-latest");
+	await app.waitUntil(() => !selected(11));
+	await app.wheel("id:message-rail", { x: 0, y: 5000 });
+	await app.waitFor("id:jump-latest", { state: "gone" });
+	await app.drag("id:message-rail >> label:Question 8", { x: 0, y: -45 });
+	await app.waitUntil(() => selected(3));
+	a.close();
+});
+
+test("on the Mac, ⌥⌘↑ and ⌥⌘↓ step through your messages", async () => {
+	const a = agent({ deepseek: true }, threadOf(conversation(6)), () => undefined, "mac");
+	const app = await open("./App.tsx", { platform: "macos", width: 1180, height: 800, modules: a.modules });
+	const read = (i: number) => app.waitUntil(() => app.accessibility(`id:message-rail >> label:Question ${i}`)?.selected === true);
+	const atTop = (i: number) => app.waitUntil(() => {
+		const row = app.layout(`id:thread >> Question ${i}`);
+		const gap = row ? row.y - app.layout("id:thread")!.y : -1;
+		return gap >= 0 && gap < 40;
+	});
+	await app.waitFor("id:message-rail");
+	// From the end of the last answer, first to the message it answers.
+	await app.keyboard.press("Meta+Alt+ArrowUp");
+	await atTop(5);
+	// Two quick presses go two messages back.
+	await app.keyboard.press("Meta+Alt+ArrowUp");
+	await app.keyboard.press("Meta+Alt+ArrowUp");
+	await atTop(3);
+	await read(3);
+	await app.keyboard.press("Meta+Alt+ArrowDown");
+	await atTop(4);
+	await app.keyboard.press("Meta+Alt+ArrowDown");
+	await app.keyboard.press("Meta+Alt+ArrowDown");
+	await app.waitFor("id:jump-latest", { state: "gone" });
+	a.close();
+});
+
+test("a message rail with more ticks than fit keeps the message being read in view", async () => {
+	const a = agent({ deepseek: true }, threadOf(conversation(140)), () => undefined, "mac");
+	const app = await open("./App.tsx", { platform: "macos", width: 1180, height: 520, modules: a.modules });
+	await app.waitFor("id:message-rail");
+	const inside = (i: number) => {
+		const rail = app.layout("id:message-rail")!;
+		const tick = app.layout(`id:message-rail >> label:Question ${i}`);
+		return tick !== null && tick.y >= rail.y - 1 && tick.y + tick.height <= rail.y + rail.height + 1;
+	};
+	await app.waitUntil(() => inside(139) && !inside(0));
+	a.close();
+});
+
+test("the message rail is only the Mac's, with three messages and room beside the column", async () => {
+	const phone = agent({ deepseek: true }, threadOf(conversation(12)));
+	const onPhone = await open("./App.tsx", { modules: phone.modules });
+	await onPhone.waitFor("id:thread");
+	expect(onPhone.count("id:message-rail")).toBe(0);
+	const few = agent({ deepseek: true }, threadOf(conversation(2)), undefined, "mac");
+	const withFew = await open("./App.tsx", { platform: "macos", width: 1180, height: 800, modules: few.modules });
+	await withFew.waitFor("id:thread");
+	expect(withFew.count("id:message-rail")).toBe(0);
+	const narrow = agent({ deepseek: true }, threadOf(conversation(12)), undefined, "mac");
+	const inNarrow = await open("./App.tsx", { platform: "macos", width: 900, height: 700, modules: narrow.modules });
+	await inNarrow.waitFor("id:thread");
+	expect(inNarrow.count("id:message-rail")).toBe(0);
+});

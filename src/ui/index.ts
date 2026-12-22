@@ -24,6 +24,7 @@ export { Segmented, type SegmentedOption } from "./Segmented";
 export { dimensions, pointer, type Size } from "./size";
 export { Avatar, Badge, Card, Chip, GlassBar, GlassPanel, ListRow, Pill, ReactionChip, ReactionOption, ScopeButton, ScrollEdge, SectionHeader, Separator } from "./surfaces";
 export { glass, glassDestructiveFill, glassFill, glassProminentFill, type GlassKind, type GlassTint, liquidGlass } from "./glass";
+export { type Tick, TickRail, tickRailWidth } from "./TickRail";
 export { toast, toastError, Toaster } from "./Toast";
 export { hint } from "./Tooltip";
 export { BarChart, Checkbox, Disclosure, Group, IconTile, InlineField, KeyValue, Markdown, Metric, Progress, Row, StatusDot, type TileColor } from "./grouped";

@@ -977,6 +977,7 @@ const APP_SHORTCUTS: { title: string; keys: string }[] = [
 	{ title: "Routines", keys: "⌘4" },
 	{ title: "Notes", keys: "⌘5" },
 	{ title: "Search", keys: "⌘F" },
+	{ title: "Previous or Next Message", keys: "⌥⌘↑ ⌥⌘↓" },
 	{ title: "Switch Bots", keys: "⌃1–⌃9" },
 	{ title: "Settings", keys: "⌘," },
 ];

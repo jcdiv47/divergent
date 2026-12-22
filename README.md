@@ -18,6 +18,8 @@ Someone may have sent you a setup link or QR code instead: choose **Use a Setup 
 
 The Thread is home, and what you do every day is a tap or two from it. On iPhone, **Places** (top left) opens one sheet: Search and Settings at the top, then **Board**, **Tasks**, **Routines** and **Notes**, then your pinned pages as live cards. Check an item or log a reading right there; tap a card's title to open its page. The search button (top right) searches the Thread. On the Mac, the sidebar keeps the same places beside the Thread; the menu bar's **Go** menu reaches them with ⌘1–⌘5 and ⌘F, and the **Bot** menu switches bots with ⌃1–⌃9. **Settings…** is ⌘,.
 
+In a long Thread on the Mac, the ticks to the left of the conversation are your messages. Point at one to see what you asked and how the answer starts, click it to go there, or drag along them. ⌥⌘↑ and ⌥⌘↓ go to your previous and next message. The ticks need some margin, so widen the window if you don't see them.
+
 On an iPad in a wide window, the sidebar has your assistant, the Thread, Search, Board, Tasks, Routines, Notes, up to eight pinned pages in Board order, and Settings. Tap a title to open the page, then choose Thread to continue your draft. Narrow the window to reach the same places from **Places** in the navigation bar, as on iPhone.
 
 The card at the top of Settings shows that the assistant runs on this device and opens **Running and Keys**, which holds **Model Keys** (OpenAI, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for maps). Below it, Settings is grouped by what it is about:

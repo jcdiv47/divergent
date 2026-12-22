@@ -46,3 +46,20 @@ export function bytes(n: number): string {
 	if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
 	return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
+
+/** The start of a Markdown text as plain words on one line, for a preview. */
+export function plainStart(markdown: string, length = 240): string {
+	return markdown
+		.slice(0, length * 4)
+		.replace(/^\s*(```|~~~).*$/gm, "")
+		.replace(/^\s*\|?[\s:|-]*-{3,}[\s:|-]*$/gm, "")
+		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "")
+		.replace(/(\*\*|__|`)/g, "")
+		.replace(/\*(\S[^*\n]*)\*/g, "$1")
+		.replace(/^\s*\||\|\s*$/gm, "")
+		.replace(/\s*\|\s*/g, " · ")
+		.replace(/\s+/g, " ")
+		.trim()
+		.slice(0, length);
+}
