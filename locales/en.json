@@ -34,7 +34,8 @@
         "mac": "The key goes straight to this Mac's Keychain and never leaves it.",
         "tablet": "The key goes straight to this iPad's Keychain and never leaves it.",
         "phone": "The key goes straight to this iPhone's Keychain and never leaves it."
-      }
+      },
+      "get": "Get a Key from %{provider}"
     },
     "vault": {
       "title": "Vault",

@@ -272,7 +272,7 @@ the `page` view when there is one, else the card.
   mark, one line saying it runs on this device, the model provider (OpenAI, OpenRouter or DeepSeek, in a
   segmented control), the key field, where the key stays, on the Mac the vault folder (by default Divergent's own,
   with Choose…, [Vault](architecture/vault.md#where-the-vault-lives)), then **Start Jarvis** (primary) and **Open
-  Settings** (ghost). Below them, two plain links: **Use a Setup Link** (scan or paste, then the kit's preview,
+  Settings** (ghost). Under the key field a link opens the provider's own page where a key is made. Below them, two plain links: **Use a Setup Link** (scan or paste, then the kit's preview,
   [Setup kits](architecture/setup-kits.md#applying-a-kit)) and **Connect to a Mac** (scan the hub's pairing code,
   [Pairing](architecture/devices.md#pairing)). A scanned or opened link skips the welcome screen and goes straight to
   its sheet. On Android the welcome screen is **Connect to a Mac** alone.
