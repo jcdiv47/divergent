@@ -1,0 +1,81 @@
+# Sends the iPhone and iPad app to TestFlight on every push to main, with the release script a person uses
+# (DEVELOPMENT.md "Release"). It commits nothing. The Mac app is released by hand: it is installed on the Mac that builds
+# it, and the keys that sign updates stay off GitHub.
+name: TestFlight
+
+on:
+  push:
+    branches: [main]
+    # What the app doesn't carry. The Markdown in agent/ is in it: those are the prompts.
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - "relay/**"
+      - "helper/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, so build numbers don't collide. Of the pushes that wait, GitHub runs the newest.
+concurrency:
+  group: testflight
+
+jobs:
+  release:
+    runs-on: xcode-27
+    # Holds the secrets, and lets only main use them.
+    environment: testflight
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The commit before, to tell what this one changed.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: ext/divergent-native/tailcat/go.mod
+          cache: false
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun test
+      - name: Install NSH and the iOS target
+        run: |
+          version=$(sed -n 's/^nsh-core = "\(.*\)"$/\1/p' ../ext/divergent-native/Cargo.toml)
+          curl -fsSL https://nsh.dev/install.sh | NSH_VERSION="v$version" sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          rustup target add aarch64-apple-ios
+      - name: Signing certificate and App Store Connect key
+        env:
+          APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
+          APP_STORE_KEY: ${{ secrets.APP_STORE_KEY }}
+          DISTRIBUTION_P12: ${{ secrets.DISTRIBUTION_P12 }}
+          DISTRIBUTION_P12_PASSWORD: ${{ secrets.DISTRIBUTION_P12_PASSWORD }}
+        run: |
+          umask 077
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s\n' "$APP_STORE_KEY" > ~/.appstoreconnect/private_keys/"AuthKey_$APP_STORE_KEY_ID.p8"
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          password=$(openssl rand -hex 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 10800 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$DISTRIBUTION_P12" | base64 --decode > "$RUNNER_TEMP/distribution.p12"
+          security import "$RUNNER_TEMP/distribution.p12" -k "$keychain" -P "$DISTRIBUTION_P12_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/distribution.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security find-identity -v -p codesigning "$keychain"
+      - name: Release
+        env:
+          NSH_APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
+          NSH_APP_STORE_ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}
+          GH_TOKEN: ${{ github.token }}
+        run: bun run release ios --unless-released

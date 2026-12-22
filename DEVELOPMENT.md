@@ -104,6 +104,10 @@ bun run release ota           # only the UI's code changed: to installed apps, w
 bun run release --dry-run     # the version, build number and signing it would use
 ```
 
+Every push to `main` also sends the iPhone and iPad app to TestFlight, from GitHub (`.github/workflows/testflight.yml`),
+unless it changes only docs, the relay or the shell helper, or its last commit only records a release made with the
+script. Pushes that arrive while one is being released share the next build. The Mac app is released only by hand.
+
 How updates reach apps is in [Platforms](docs/architecture/platforms.md#updates). The version is `version` in `nsh.json`.
 A release with the Mac app raises its last digit there, unless you already set a higher one, such as `0.1.0` for a
 milestone; `ios` and `ota` leave it alone. The build number is one more than the highest used so far; `build` in
@@ -122,6 +126,11 @@ What it needs:
   with it: `nsh certify --root root.secret --key release.pub --apps dev.divergent.app -o release.cert`.
 - **The feed:** the public GitHub repository `updater.github` in `nsh.json` names. Until it exists, `mac` installs on this
   Mac only and `ota` refuses.
+
+GitHub keeps what the workflow signs and uploads with in its `testflight` environment, which only `main` can use:
+`APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` and `APP_STORE_KEY` (the `.p8` file's text), and `DISTRIBUTION_P12` (the
+certificate with its private key, in Base64) with `DISTRIBUTION_P12_PASSWORD`. Replace them when the key or the
+certificate is renewed. The update keys stay off GitHub.
 
 The Mac app isn't on TestFlight, which takes only sandboxed apps. Installing it quits a running Divergent, keeps the app
 it replaces in `.nsh/previous`, and signs with the certificate of the installed one, so its keys and permissions carry
