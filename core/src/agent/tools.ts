@@ -8,7 +8,7 @@ import { arr, bool, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema"
 /** A JSON object of any shape: typed, so every provider's strict tool calling accepts it. */
 const anyObject = (description?: string) => obj({}, { open: true, ...(description ? { description } : {}) });
 import { act, artifactView, derive, prepare, validate } from "./artifacts.ts";
-import { checkRows, dataset, type DefineArgs, declarationText, importFiles, planDefine, planRemove, previewImport, queryDataset, ROWS_LIMIT } from "./datasets.ts";
+import { checkRows, dataset, type ConfirmedImport, type DefineArgs, declarationText, importFiles, PLAN_STAMP, planDefine, planRemove, previewImport, queryDataset, ROWS_LIMIT } from "./datasets.ts";
 import { withDirection, writeDirections } from "./directions.ts";
 import { env, type Card } from "./env.ts";
 import { BLUEPRINTS } from "./prompts.ts";
@@ -390,9 +390,10 @@ const vaultRead = defineTool({
 				return refused(error);
 			}
 		}
-		const note = env().vault.notes(role.botId, await pending(api as never, context)).find((n) => n.id === args.id || n.path === args.id || n.title === args.id);
+		const entries = await pending(api as never, context);
+		const note = env().vault.notes(role.botId, entries).find((n) => n.id === args.id || n.path === args.id || n.title === args.id);
 		if (note === undefined) return text(`No note ${args.id}.`, true);
-		const version = hash(env().vault.read(note.path)) ?? "";
+		const version = hash(env().vault.read(note.path, entries)) ?? "";
 		const body = note.source === "outside" ? fence(note.path, note.body) : note.body;
 		return text(`# ${note.title}\nid: ${note.id} · version: ${version}${note.tags.length ? ` · tags: ${note.tags.join(", ")}` : ""}\n\n${body}`);
 	},
@@ -443,6 +444,8 @@ async function settled(id: string, done: string) {
 	if (outcome.status === "failed") return text(`Not saved: ${outcome.reason}.`, true);
 	return text(outcome.status === "waiting" ? `${done} It is stored, and will be written to the dataset's file once the device lets it.` : done);
 }
+
+const CHANGED = "The data changed after the user confirmed, so it was not done. Ask the user before trying again.";
 
 const vaultQuery = defineTool({
 	name: "vault_query",
@@ -506,12 +509,13 @@ const vaultDefine = defineTool({
 	async execute(args, api, context) {
 		const role = await roleOf(api);
 		// The plan is kept, so a run again after a crash queues the same change instead of checking it against its result.
-		let plan = await api.memo<{ title: string; declaration: string; import?: ReturnType<typeof planDefine>["import"] }>("plan", context);
+		let plan = await api.memo<{ title: string; declaration: string; before: string | null; import?: ConfirmedImport }>("plan", context);
 		if (plan === undefined) {
 			await env().materialize();
 			try {
 				const made = planDefine(args as DefineArgs);
-				plan = { title: made.title, declaration: declarationText(made.declaration), ...(made.import ? { import: made.import } : {}) };
+				if (made.stamp !== (await api.memo<string>(PLAN_STAMP, context))) return text(CHANGED, true);
+				plan = { title: made.title, declaration: declarationText(made.declaration), before: made.before, ...(made.import ? { import: made.import } : {}) };
 			} catch (error) {
 				return refused(error);
 			}
@@ -530,18 +534,20 @@ const vaultRemoveRows = defineTool({
 	replay: "safe",
 	async execute(args, api, context) {
 		const role = await roleOf(api);
-		let ids = await api.memo<string[]>("ids", context);
-		if (ids === undefined) {
+		let plan = await api.memo<{ ids: string[]; rows: string }>("plan", context);
+		if (plan === undefined) {
 			await env().materialize();
 			try {
-				ids = planRemove(args).ids;
+				const made = planRemove(args);
+				if (made.stamp !== (await api.memo<string>(PLAN_STAMP, context))) return text(CHANGED, true);
+				plan = { ids: made.ids, rows: made.stamp };
 			} catch (error) {
 				return refused(error);
 			}
-			await api.memo("ids", ids, context);
+			await api.memo("plan", plan, context);
 		}
-		const removed = ids;
-		const id = await api.commit((tx) => queueData(tx, { kind: "remove", dataset: args.dataset, table: args.table, ids: removed, botId: role.botId }), context);
+		const { ids: removed, rows } = plan;
+		const id = await api.commit((tx) => queueData(tx, { kind: "remove", dataset: args.dataset, table: args.table, ids: removed, rows, botId: role.botId }), context);
 		return settled(id, `Deleted ${removed.length} ${removed.length === 1 ? "row" : "rows"}.`);
 	},
 });

@@ -33,7 +33,7 @@ const SPENDING: DefineArgs = { dataset: "spending", title: "Spending", descripti
 
 function define(args: DefineArgs): DatasetWrite {
 	const plan = planDefine(args);
-	const entry: DatasetWrite = { ...base, kind: "define", dataset: args.dataset, declaration: declarationText(plan.declaration), ...(plan.import ? { import: plan.import } : {}) };
+	const entry: DatasetWrite = { ...base, kind: "define", dataset: args.dataset, declaration: declarationText(plan.declaration), before: plan.before, ...(plan.import ? { import: plan.import } : {}) };
 	applyWrite(entry);
 	return entry;
 }
@@ -94,9 +94,12 @@ test("adding, updating and deleting rows, each safe to apply twice", () => {
 	// The approval covers the row as shown.
 	applyWrite(put([{ id: "n1", date: "2026-12-21", amount: 99, currency: "CNY" }]));
 	expect(planRemove({ dataset: "spending", table: "expenses", ids: ["n1"] }).stamp).not.toBe(plan.stamp);
-	const remove: DatasetWrite = { ...base, kind: "remove", dataset: "spending", table: "expenses", ids: plan.ids };
-	applyWrite(remove);
-	applyWrite(remove);
+	const remove: DatasetWrite = { ...base, kind: "remove", dataset: "spending", table: "expenses", ids: plan.ids, rows: plan.stamp };
+	expect(() => applyWrite(remove)).toThrow("changed after you confirmed");
+	expect(rows().length).toBe(2);
+	const now = { ...remove, rows: planRemove({ dataset: "spending", table: "expenses", ids: ["n1"] }).stamp };
+	applyWrite(now);
+	applyWrite(now);
 	expect(rows().map((r) => r.id)).toEqual(["n0"]);
 	expect(() => planRemove({ dataset: "spending", table: "expenses", ids: ["n1"] })).toThrow("none of those rows");
 });
@@ -144,7 +147,10 @@ test("importing a file: shown first, every row or none, once", () => {
 	// Changed after it was confirmed: not imported.
 	outside("vault", "Import/bank.csv", "Date,Amount (CNY),Memo\n2026-12-03,1,\n");
 	expect(planDefine({ dataset: "spending", import: args.import! }).stamp).not.toBe(plan.stamp);
-	expect(() => applyWrite(entry)).toThrow("changed after you confirmed");
+	// Replaying the import that already went in needs the file no more.
+	applyWrite(entry);
+	expect(rows().length).toBe(2);
+	expect(() => applyWrite({ ...entry, at: entry.at + 1 } as DatasetWrite)).toThrow("changed after you confirmed");
 	expect(rows().length).toBe(2);
 
 	outside("vault", "Import/bank.csv", "Date,Amount (CNY),Memo\n2026-12-03,1,\n2026-12-04,lots,\n");
@@ -168,6 +174,32 @@ test("JSON and SQLite files import too, by their own key when one is mapped", ()
 	expect(() => planDefine(args)).toThrow("name one with import.from");
 	define({ ...args, import: { ...args.import!, from: "weights" } });
 	expect(JSON.parse(queryDataset("weight", "SELECT kg FROM weights")).rows).toEqual([{ kg: 70.5 }]);
+});
+
+test("a confirmed change is only made to what was confirmed", () => {
+	outside("vault", "Import/bank.csv", "Key,Date,Amount\nk1,2026-12-01,80\n");
+	define({ dataset: "spending", title: "Spending", tables: { expenses: { date: "date", amount: "real" } } });
+	const args: DefineArgs = { dataset: "spending", import: { file: "bank.csv", table: "expenses", columns: { id: "Key", date: "Date", amount: "Amount" } } };
+	const plan = planDefine(args);
+	const entry: DatasetWrite = { ...base, kind: "define", dataset: "spending", declaration: declarationText(plan.declaration), before: plan.before, import: plan.import! };
+	expect(plan.detail).not.toContain("replace");
+	// A row with the import's id arrives while the card waits.
+	applyWrite({ ...base, at: base.at + 5, kind: "put", dataset: "spending", table: "expenses", rows: [{ id: "k1", date: "2026-12-05", amount: 7 }], source: "assistant" });
+	expect(planDefine(args).stamp).not.toBe(plan.stamp);
+	expect(() => applyWrite(entry)).toThrow("same ids were added");
+	expect(rows()[0]).toMatchObject({ id: "k1", amount: 7 });
+
+	// Two changes made from the same declaration: the second would undo the first, so it isn't made.
+	const [a, b] = ["shop", "city"].map((column): DatasetWrite => {
+		const p = planDefine({ dataset: "spending", tables: { expenses: { [column]: "text?" } } });
+		return { ...base, kind: "define", dataset: "spending", declaration: declarationText(p.declaration), before: p.before };
+	});
+	const stamp = planDefine({ dataset: "spending", tables: { expenses: { city: "text?" } } }).stamp;
+	applyWrite(a!);
+	applyWrite(a!);
+	expect(planDefine({ dataset: "spending", tables: { expenses: { city: "text?" } } }).stamp).not.toBe(stamp);
+	expect(() => applyWrite(b!)).toThrow("changed after you confirmed");
+	expect(Object.keys(dataset("spending").tables.expenses!)).toEqual(["date", "amount", "shop"]);
 });
 
 test("a file that no longer matches its declaration is reported and not written", () => {

@@ -7,6 +7,7 @@ import { clean, emitted, file, keyed, outside } from "./support/host.ts";
 import { App } from "../src/agent/app.ts";
 import { MemoryDoc, type MemoryState } from "../src/agent/memory.ts";
 import { queryDataset } from "../src/agent/datasets.ts";
+import { queueData } from "../src/agent/vault.ts";
 
 async function until<T>(what: string, look: () => T | undefined | false): Promise<T> {
 	for (let i = 0; i < 400; i++) {
@@ -96,6 +97,27 @@ test("Directions, open threads and datasets, from the prompt to the confirm card
 	await idle(8);
 	expect(sent[7]).toContain("Refused: expenses has none of those rows");
 	expect(sent[6]).toContain("expenses(id, date date, amount real, source, updated_at)");
+
+	// Deleting asks with the row itself, and a row that changes while the card waits stays.
+	const [row] = JSON.parse(queryDataset("spending", "SELECT id FROM expenses WHERE amount = 12")).rows as { id: string }[];
+	const remove = fauxAssistantMessage([fauxToolCall("vault_remove_rows", { dataset: "spending", table: "expenses", ids: [row!.id] })], { stopReason: "toolUse" });
+	model(remove, fauxAssistantMessage("It changed."));
+	await client({ type: "submit", text: "Delete today's" });
+	const third = await waiting();
+	expect(third.detail).toBe("2026-12-22 · 12");
+	await app.harness.commit((tx) => queueData(tx, { kind: "put", dataset: "spending", table: "expenses", rows: [{ id: row!.id, date: "2026-12-22", amount: 13 }], source: "assistant", botId: "jarvis" }), context);
+	await client({ type: "approval", id: third.id, allow: true, authenticated: true });
+	await idle(10);
+	expect(sent[9]).toContain("The data changed while this waited");
+	const amounts = () => (JSON.parse(queryDataset("spending", "SELECT amount FROM expenses ORDER BY amount")).rows as { amount: number }[]).map((r) => r.amount);
+	expect(amounts()).toEqual([13, 80000]);
+	model(remove, fauxAssistantMessage("Deleted."));
+	await client({ type: "submit", text: "Yes, delete it" });
+	const fourth = await waiting();
+	await client({ type: "approval", id: fourth.id, allow: true, authenticated: true });
+	await idle(12);
+	expect(sent[11]).toContain("Deleted 1 row.");
+	expect(amounts()).toEqual([80000]);
 	keyed.clear();
 	await app.harness.close(context);
 }, 20_000);

@@ -83124,9 +83124,10 @@ This folder is ${name}'s part of your Divergent vault.`));
      */
     materialize(entries2) {
       const conflicts = [];
-      for (const entry2 of entries2) {
+      for (const [i2, entry2] of entries2.entries()) {
         const current2 = native2.vaultRead("vault", entry2.path);
         const currentHash = hash(current2);
+        if (entries2.slice(i2 + 1).some((later) => later.path === entry2.path && hash(later.content) === currentHash)) continue;
         if (entry2.content !== null && currentHash === hash(entry2.content)) continue;
         if (current2 !== null && currentHash !== entry2.baseHash) {
           if (entry2.content === null) continue;
@@ -83547,6 +83548,17 @@ ${d2.description.trim()}
   }
   __name(withDb, "withDb");
   var exists = /* @__PURE__ */ __name((name) => native.vaultStat("data", `${name}.sqlite`) !== "", "exists");
+  var digest = /* @__PURE__ */ __name((value2) => native.sha256Hex(JSON.stringify(value2)), "digest");
+  var hasTable = /* @__PURE__ */ __name((db, table) => db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]).length > 0, "hasTable");
+  function replacedIds(db, table, rows) {
+    const there = new Set(db.all(`SELECT id FROM ${quote(table)}`).map((r2) => String(r2.id)));
+    return rows.map((r2) => String(r2.id)).filter((id) => there.has(id)).sort();
+  }
+  __name(replacedIds, "replacedIds");
+  function rowsById(db, table, ids) {
+    return db.all(`SELECT * FROM ${quote(table)} WHERE id IN (${ids.map(() => "?").join(", ")}) ORDER BY id`, ids);
+  }
+  __name(rowsById, "rowsById");
   function mismatch(db, table, columns) {
     const actual = new Map(db.all(`PRAGMA table_info(${quote(table)})`).map((r2) => [String(r2.name), r2]));
     if (actual.size === 0) return `the table ${table} is missing`;
@@ -83582,8 +83594,7 @@ ${d2.description.trim()}
           const tables = Object.entries(d2.tables).map(([table, columns]) => {
             const wrong = mismatch(db, table, columns);
             problem ??= wrong;
-            const missing = db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]).length === 0;
-            return { name: table, rows: missing ? 0 : Number(db.all(`SELECT count(*) AS n FROM ${quote(table)}`)[0].n) };
+            return { name: table, rows: hasTable(db, table) ? Number(db.all(`SELECT count(*) AS n FROM ${quote(table)}`)[0].n) : 0 };
           });
           return { name, title: d2.title || name, rows: tables.reduce((n2, t2) => n2 + t2.rows, 0), bytes: bytes2, tables, ...problem !== void 0 ? { problem } : {} };
         });
@@ -83665,27 +83676,24 @@ ${description}`)) throw new DatasetError("the description looks like it contains
     if (exists(name))
       withDb(name, true, (db) => {
         for (const [table, columns] of Object.entries(before?.tables ?? tables)) {
-          const present = db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]).length > 0;
-          const wrong = before !== void 0 || present ? mismatch(db, table, columns) : void 0;
+          const wrong = before !== void 0 || hasTable(db, table) ? mismatch(db, table, columns) : void 0;
           if (wrong !== void 0) throw new DatasetError(`the dataset's file doesn't match its declaration: ${wrong}`);
         }
       });
-    let stamp = "";
     let spec;
     if (args.import !== void 0) {
       const { file, from, table, columns } = args.import;
       const source = readImport(String(file ?? ""), from);
       if (source.hash === "") throw new DatasetError(`${source.file} has several tables (${source.tables.join(", ")}); name one with import.from`);
-      spec = { file: source.file, ...source.from !== void 0 ? { from: source.from } : {}, table: String(table ?? ""), columns: Object.fromEntries(Object.entries(columns ?? {}).map(([k2, v2]) => [k2, String(v2)])), hash: source.hash };
+      spec = { file: source.file, ...source.from !== void 0 ? { from: source.from } : {}, table: String(table ?? ""), columns: Object.fromEntries(Object.entries(columns ?? {}).map(([k2, v2]) => [k2, String(v2)])), hash: source.hash, replaces: digest([]) };
       const rows = importRows(declaration, spec, source);
       if (rows.length === 0) throw new DatasetError(`${source.file} has no rows`);
-      stamp = source.hash;
       const mapped = Object.keys(spec.columns);
       const target = spec.table;
       if (exists(name) && own(before?.tables ?? {}, target) !== void 0) {
-        const there = withDb(name, true, (db) => new Set(db.all(`SELECT id FROM ${quote(target)}`).map((r2) => String(r2.id))));
-        const updated = rows.filter((r2) => there.has(String(r2.id))).length;
-        if (updated > 0) lines2.push(`${updated.toLocaleString("en-US")} of them replace rows already there with the same id`);
+        const updated = withDb(name, true, (db) => replacedIds(db, target, rows));
+        spec.replaces = digest(updated);
+        if (updated.length > 0) lines2.push(`${updated.length.toLocaleString("en-US")} of them replace rows already there with the same id`);
       }
       lines2.push(`Import ${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "row" : "rows"} from ${source.file}${source.from ? ` (${source.from})` : ""} into ${spec.table}`);
       lines2.push(mapped.map((c2) => `${c2} \u2190 ${spec.columns[c2]}`).join(", "));
@@ -83694,7 +83702,8 @@ ${description}`)) throw new DatasetError("the description looks like it contains
       lines2.push(...rows.slice(0, 3).map((r2) => mapped.map((c2) => short(r2[c2])).join(" \xB7 ")));
     }
     if (lines2.length === 0) throw new DatasetError("that changes nothing");
-    return { title: `${before === void 0 ? "Create" : "Change"} the dataset \u201C${title}\u201D`, detail: lines2.join("\n"), stamp, declaration, ...spec !== void 0 ? { import: spec } : {} };
+    const stamp = digest([known, declarationText(declaration), spec?.hash ?? null, spec?.replaces ?? null]);
+    return { title: `${before === void 0 ? "Create" : "Change"} the dataset \u201C${title}\u201D`, detail: lines2.join("\n"), stamp, declaration, before: known === null ? null : digest(known), ...spec !== void 0 ? { import: spec } : {} };
   }
   __name(planDefine, "planDefine");
   function planRemove(args) {
@@ -83706,15 +83715,16 @@ ${description}`)) throw new DatasetError("the description looks like it contains
     return withDb(args.dataset, true, (db) => {
       const wrong = mismatch(db, args.table, tableOf(d2, args.table));
       if (wrong !== void 0) throw new DatasetError(`the dataset's file doesn't match its declaration: ${wrong}`);
-      const rows = db.all(`SELECT * FROM ${quote(args.table)} WHERE id IN (${ids.map(() => "?").join(", ")}) ORDER BY id`, ids);
+      const rows = rowsById(db, args.table, ids);
       if (rows.length === 0) throw new DatasetError(`${args.table} has none of those rows`);
       const shown = rows.slice(0, 10).map((r2) => columns.map((c2) => short(r2[c2])).join(" \xB7 "));
       const more = rows.length > 10 ? [`and ${rows.length - 10} more`] : [];
-      return { title: `Delete ${rows.length} ${rows.length === 1 ? "row" : "rows"} from \u201C${d2.title}\u201D (${args.table})`, detail: [...shown, ...more].join("\n"), stamp: native.sha256Hex(JSON.stringify(rows)), ids: rows.map((r2) => String(r2.id)) };
+      return { title: `Delete ${rows.length} ${rows.length === 1 ? "row" : "rows"} from \u201C${d2.title}\u201D (${args.table})`, detail: [...shown, ...more].join("\n"), stamp: digest(rows), ids: rows.map((r2) => String(r2.id)) };
     });
   }
   __name(planRemove, "planRemove");
   var PLANNED_TOOLS = /* @__PURE__ */ new Set(["vault_define", "vault_remove_rows"]);
+  var PLAN_STAMP = "data.stamp";
   function planDataset(tool, args) {
     if (tool === "vault_define") return planDefine(args);
     if (tool === "vault_remove_rows") return planRemove(args);
@@ -83749,11 +83759,17 @@ ${description}`)) throw new DatasetError("the description looks like it contains
     }), "transaction");
     if (entry2.kind === "define") {
       const d2 = parseDeclaration(entry2.declaration);
+      const current2 = native.vaultRead("data", `${entry2.dataset}.md`) ?? null;
+      if (current2 !== entry2.declaration && (current2 === null ? null : digest(current2)) !== entry2.before) throw new DatasetError("the dataset changed after you confirmed this");
+      const { import: spec } = entry2;
+      const source = spec && `import:${spec.file}`;
+      const imported = /* @__PURE__ */ __name((db) => hasTable(db, spec.table) && db.all(`SELECT 1 FROM ${quote(spec.table)} WHERE "source" = ? AND "updated_at" = ? LIMIT 1`, [source, at2]).length > 0, "imported");
+      const done = spec !== void 0 && exists(entry2.dataset) && withDb(entry2.dataset, true, imported);
       let rows = [];
-      if (entry2.import !== void 0) {
-        const source = readImport(entry2.import.file, entry2.import.from);
-        if (source.hash !== entry2.import.hash) throw new DatasetError(`${source.file} changed after you confirmed the import`);
-        rows = importRows(d2, entry2.import, source);
+      if (entry2.import !== void 0 && !done) {
+        const source2 = readImport(entry2.import.file, entry2.import.from);
+        if (source2.hash !== entry2.import.hash) throw new DatasetError(`${source2.file} changed after you confirmed the import`);
+        rows = importRows(d2, entry2.import, source2);
       }
       transaction(entry2.dataset, (db) => {
         for (const [table, columns2] of Object.entries(d2.tables)) {
@@ -83764,7 +83780,10 @@ ${description}`)) throw new DatasetError("the description looks like it contains
           const wrong = mismatch(db, table, columns2);
           if (wrong !== void 0) throw new DatasetError(`the dataset's file doesn't match its declaration: ${wrong}`);
         }
-        if (entry2.import !== void 0) put2(db, entry2.import.table, rows, `import:${entry2.import.file}`, at2);
+        if (spec !== void 0 && !done) {
+          if (digest(replacedIds(db, spec.table, rows)) !== spec.replaces) throw new DatasetError("rows with the same ids were added or removed after you confirmed the import");
+          put2(db, spec.table, rows, source, at2);
+        }
       });
       native.vaultWrite("data", `${entry2.dataset}.md`, entry2.declaration);
       return;
@@ -83774,7 +83793,11 @@ ${description}`)) throw new DatasetError("the description looks like it contains
       const wrong = mismatch(db, entry2.table, columns);
       if (wrong !== void 0) throw new DatasetError(`the dataset's file doesn't match its declaration: ${wrong}`);
       if (entry2.kind === "put") put2(db, entry2.table, entry2.rows, entry2.source, at2);
-      else for (const id of entry2.ids) db.run(`DELETE FROM ${quote(entry2.table)} WHERE id = ?`, [id]);
+      else {
+        const there = rowsById(db, entry2.table, entry2.ids);
+        if (there.length > 0 && digest(there) !== entry2.rows) throw new DatasetError("those rows changed after you confirmed deleting them");
+        for (const id of entry2.ids) db.run(`DELETE FROM ${quote(entry2.table)} WHERE id = ?`, [id]);
+      }
     });
   }
   __name(applyWrite, "applyWrite");
@@ -88547,9 +88570,10 @@ ${lines2.join("\n")}
           return refused(error);
         }
       }
-      const note2 = env().vault.notes(role.botId, await pending2(api, context2)).find((n2) => n2.id === args.id || n2.path === args.id || n2.title === args.id);
+      const entries2 = await pending2(api, context2);
+      const note2 = env().vault.notes(role.botId, entries2).find((n2) => n2.id === args.id || n2.path === args.id || n2.title === args.id);
       if (note2 === void 0) return text3(`No note ${args.id}.`, true);
-      const version = hash(env().vault.read(note2.path)) ?? "";
+      const version = hash(env().vault.read(note2.path, entries2)) ?? "";
       const body = note2.source === "outside" ? fence(note2.path, note2.body) : note2.body;
       return text3(`# ${note2.title}
 id: ${note2.id} \xB7 version: ${version}${note2.tags.length ? ` \xB7 tags: ${note2.tags.join(", ")}` : ""}
@@ -88598,6 +88622,7 @@ ${body}`);
     return text3(outcome.status === "waiting" ? `${done} It is stored, and will be written to the dataset's file once the device lets it.` : done);
   }
   __name(settled2, "settled");
+  var CHANGED = "The data changed after the user confirmed, so it was not done. Ask the user before trying again.";
   var vaultQuery = defineTool({
     name: "vault_query",
     description: "Query one of the user's datasets (see DATASETS) with a read-only SQLite SELECT. Returns JSON: { rows, truncated }. Aggregate in SQL rather than reading every row.",
@@ -88660,7 +88685,8 @@ ${body}`);
         await env().materialize();
         try {
           const made = planDefine(args);
-          plan = { title: made.title, declaration: declarationText(made.declaration), ...made.import ? { import: made.import } : {} };
+          if (made.stamp !== await api.memo(PLAN_STAMP, context2)) return text3(CHANGED, true);
+          plan = { title: made.title, declaration: declarationText(made.declaration), before: made.before, ...made.import ? { import: made.import } : {} };
         } catch (error) {
           return refused(error);
         }
@@ -88678,18 +88704,20 @@ ${body}`);
     replay: "safe",
     async execute(args, api, context2) {
       const role = await roleOf(api);
-      let ids = await api.memo("ids", context2);
-      if (ids === void 0) {
+      let plan = await api.memo("plan", context2);
+      if (plan === void 0) {
         await env().materialize();
         try {
-          ids = planRemove(args).ids;
+          const made = planRemove(args);
+          if (made.stamp !== await api.memo(PLAN_STAMP, context2)) return text3(CHANGED, true);
+          plan = { ids: made.ids, rows: made.stamp };
         } catch (error) {
           return refused(error);
         }
-        await api.memo("ids", ids, context2);
+        await api.memo("plan", plan, context2);
       }
-      const removed = ids;
-      const id = await api.commit((tx) => queueData(tx, { kind: "remove", dataset: args.dataset, table: args.table, ids: removed, botId: role.botId }), context2);
+      const { ids: removed, rows } = plan;
+      const id = await api.commit((tx) => queueData(tx, { kind: "remove", dataset: args.dataset, table: args.table, ids: removed, rows, botId: role.botId }), context2);
       return settled2(id, `Deleted ${removed.length} ${removed.length === 1 ? "row" : "rows"}.`);
     }
   });
@@ -90034,10 +90062,10 @@ ${lines2.join("\n")}`;
     return Object.fromEntries(Object.keys(value2).sort().map((k2) => [k2, sortKeys(value2[k2])]));
   }
   __name(sortKeys, "sortKeys");
-  function digest(name, args) {
+  function digest2(name, args) {
     return hash(JSON.stringify([name, sortKeys(args)]));
   }
-  __name(digest, "digest");
+  __name(digest2, "digest");
   function attended2(role) {
     return role.origin === "user" || role.origin === "worker";
   }
@@ -90108,7 +90136,7 @@ ${args.body ?? ""}`.trim() };
           const decision = decide(call.name, args, role);
           if (decision.kind === "allow") return void 0;
           if (decision.kind === "block") return { block: decision.reason };
-          const key = digest(call.name, args);
+          const key = digest2(call.name, args);
           const id = `${api.taskId}:${key}`;
           const state2 = await api.readSignal(ApprovalSignal, key, context2);
           const until = await api.memo(`approval.until.${key}`, api.now() + (attended2(role) ? 24 * 36e5 : 30 * 6e4), context2);
@@ -90124,7 +90152,7 @@ ${args.body ?? ""}`.trim() };
             }
           }
           const { title, detail } = plan ?? describe3(call.name, args);
-          const askedStamp = plan === void 0 ? void 0 : await api.memo(`data.stamp.${key}`, plan.stamp, context2);
+          const askedStamp = plan === void 0 ? void 0 : await api.memo(PLAN_STAMP, plan.stamp, context2);
           const sshHost = sshHub.host(args.host);
           const askedRev = sshHost && call.name.startsWith("ssh_") ? await api.memo(`ssh.rev.${key}`, sshHost.rev, context2) : void 0;
           const askedShell = SHELL_TOOLS.has(call.name) ? await api.memo(`shell.rev.${key}`, shellStatus().revision ?? "", context2) : void 0;
@@ -91124,15 +91152,15 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
       const outbox = await tx.doc(OutboxDoc);
       const current2 = e2.vault.read(path4, outbox.entries) ?? "";
       const doc = await tx.doc(MemoryDoc);
-      let text4 = current2;
       if (current2 === read2.text) {
+        let text4 = current2;
         const result = applyStow(read2.facts, stow, today2);
         if (result.changed) {
           text4 = serializeFacts(result.facts);
           await e2.vault.queue(tx, botId, path4, text4, hash(current2));
         }
+        doc.bots[botId] = { ...doc.bots[botId], stowHash: hash(text4) ?? "" };
       }
-      doc.bots[botId] = { ...doc.bots[botId], stowHash: hash(text4) ?? "" };
       const open = new Set(Object.values(doc.proposals).filter((p2) => p2.botId === botId && p2.status === "open").map((p2) => p2.text));
       const made = [];
       for (const suggestion of suggestions) {
@@ -91657,11 +91685,11 @@ ${recent.join("\n")}`
       await this.configureBots();
       void mcpHub.refresh();
       this.status = this.models.keyed().length > 0 ? "running" : "needs-key";
-      this.harness.resume();
-      this.onWake(this.harness.wake());
       await this.materialize();
       await this.reviewDirections();
       await this.repostReviews();
+      this.harness.resume();
+      this.onWake(this.harness.wake());
       await this.rearmAll();
       await this.armStow();
       this.changed();
@@ -91980,7 +92008,7 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
           section("facts", async (input) => {
             const role = await roleOf2(input);
             if (role.role === "reader") return void 0;
-            const facts = this.vault.facts(role.botId);
+            const facts = this.vault.facts(role.botId, await this.pendingOutbox());
             if (facts.length === 0) return void 0;
             let out = "";
             for (const f2 of facts) {
@@ -92910,7 +92938,7 @@ ${String(m2.text ?? "").trim()}
     }
     /** Applies a kit as one change: bots, Directions, skills, paused routines, disabled servers and settings commit
      * together. A new bot's conversation is made first, ownerless and unreferenced until the commit names it. */
-    async applyKit(kit, written, digest2) {
+    async applyKit(kit, written, digest3) {
       const plan = planKit(kit, this.kitContext(written));
       const lower2 = /* @__PURE__ */ __name((x2) => x2.trim().toLowerCase(), "lower");
       const servers = (kit.mcp_servers ?? []).filter((x2) => applies(plan, "mcp", x2.name)).map((x2) => ({ ...x2, id: `k${shortId()}${shortId()}`.slice(0, 12) }));
@@ -92997,7 +93025,7 @@ ${body.trim()}
       await this.configureBots();
       await mcpHub.refresh();
       const done = summary(plan);
-      await this.postCard(JARVIS, { type: "kit-applied", name: plan.name, set: done.set, waiting: done.waiting }, `kit:${digest2}`);
+      await this.postCard(JARVIS, { type: "kit-applied", name: plan.name, set: done.set, waiting: done.waiting }, `kit:${digest3}`);
       this.changed();
       return done;
     }

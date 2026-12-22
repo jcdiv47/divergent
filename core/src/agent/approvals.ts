@@ -4,7 +4,7 @@
 
 import { defineDoc, defineExtension, defineSignal, hook, ToolTask } from "@earendil-works/pi-durable";
 import { bool, obj, opt } from "@earendil-works/pi-schema";
-import { PLANNED_TOOLS, planDataset } from "./datasets.ts";
+import { PLAN_STAMP, PLANNED_TOOLS, planDataset } from "./datasets.ts";
 import { env } from "./env.ts";
 import type { RoleState } from "./state.ts";
 import { mcpHub } from "./mcp.ts";
@@ -178,7 +178,7 @@ export const ApprovalGate = defineExtension({
 					}
 				}
 				const { title, detail } = plan ?? describe(call.name, args);
-				const askedStamp = plan === undefined ? undefined : (await api.memo(`data.stamp.${key}`, plan.stamp, context));
+				const askedStamp = plan === undefined ? undefined : (await api.memo(PLAN_STAMP, plan.stamp, context));
 				// A host saved again while its call waited: the call isn't sent (capabilities.md "SSH hosts").
 				const sshHost = sshHub.host(args.host);
 				const askedRev = sshHost && call.name.startsWith("ssh_") ? await api.memo(`ssh.rev.${key}`, sshHost.rev, context) : undefined;

@@ -15,13 +15,16 @@ export type Declaration = { id: string; title: string; tables: Tables; descripti
 /** Copies one table of a file in `Import/`: `columns` maps a dataset column (or `id`) to the file's column. */
 export type ImportSpec = { file: string; from?: string; table: string; columns: Record<string, string> };
 
+/** An import as you confirmed it: the file's content and the ids of the rows it replaces, both hashed. */
+export type ConfirmedImport = ImportSpec & { hash: string; replaces: string };
+
 export type Row = Record<string, string | number | null>;
 
 /** An outbox entry for a dataset, applied in order with the others. Applying one twice changes nothing. */
 export type DatasetWrite = { id: string; dataset: string; botId: string; at: number } & (
-	| { kind: "define"; declaration: string; import?: ImportSpec & { hash: string } }
+	| { kind: "define"; declaration: string; /** The declaration it changes, hashed; null for a new dataset. */ before: string | null; import?: ConfirmedImport }
 	| { kind: "put"; table: string; rows: Row[]; source: string }
-	| { kind: "remove"; table: string; ids: string[] }
+	| { kind: "remove"; table: string; ids: string[]; /** The rows as you confirmed them, hashed. */ rows: string }
 );
 
 /** Something about the request or the files that trying again won't change. */
@@ -335,6 +338,19 @@ function withDb<T>(name: string, readOnly: boolean, use: (db: Db) => T): T {
 
 const exists = (name: string) => native.vaultStat("data", `${name}.sqlite`) !== "";
 
+const digest = (value: unknown) => native.sha256Hex(JSON.stringify(value));
+const hasTable = (db: Db, table: string) => db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]).length > 0;
+
+/** The ids of the rows already in a table that an import would replace, in order. */
+function replacedIds(db: Db, table: string, rows: readonly Row[]): string[] {
+	const there = new Set(db.all(`SELECT id FROM ${quote(table)}`).map((r) => String(r.id)));
+	return rows.map((r) => String(r.id)).filter((id) => there.has(id)).sort();
+}
+
+function rowsById(db: Db, table: string, ids: readonly string[]): Record<string, unknown>[] {
+	return db.all(`SELECT * FROM ${quote(table)} WHERE id IN (${ids.map(() => "?").join(", ")}) ORDER BY id`, ids);
+}
+
 /** What of a table's file doesn't match its declaration, in words; undefined when it matches. */
 function mismatch(db: Db, table: string, columns: Record<string, Column>): string | undefined {
 	const actual = new Map(db.all(`PRAGMA table_info(${quote(table)})`).map((r) => [String(r.name), r]));
@@ -375,8 +391,7 @@ export function listDatasets(): DatasetInfo[] {
 				const tables = Object.entries(d.tables).map(([table, columns]) => {
 					const wrong = mismatch(db, table, columns);
 					problem ??= wrong;
-					const missing = db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]).length === 0;
-					return { name: table, rows: missing ? 0 : Number(db.all(`SELECT count(*) AS n FROM ${quote(table)}`)[0]!.n) };
+					return { name: table, rows: hasTable(db, table) ? Number(db.all(`SELECT count(*) AS n FROM ${quote(table)}`)[0]!.n) : 0 };
 				});
 				return { name, title: d.title || name, rows: tables.reduce((n, t) => n + t.rows, 0), bytes, tables, ...(problem !== undefined ? { problem } : {}) };
 			});
@@ -431,7 +446,7 @@ export type Plan = { title: string; detail: string; /** What the approval covers
 
 /** Checks a `vault_define` against what exists: a new dataset, or an existing one that gains tables and nullable
  * columns. What the call leaves out stays, so nothing is ever dropped here. */
-export function planDefine(args: DefineArgs): Plan & { declaration: Declaration; import?: ImportSpec & { hash: string } } {
+export function planDefine(args: DefineArgs): Plan & { declaration: Declaration; before: string | null; import?: ConfirmedImport } {
 	const name = String(args.dataset ?? "");
 	if (!NAME.test(name)) throw new DatasetError(`${name || "that"} can't be a dataset name: use a short lowercase name like spending`);
 	const known = native.vaultRead("data", `${name}.md`) ?? null;
@@ -470,27 +485,24 @@ export function planDefine(args: DefineArgs): Plan & { declaration: Declaration;
 	if (exists(name))
 		withDb(name, true, (db) => {
 			for (const [table, columns] of Object.entries(before?.tables ?? tables)) {
-				const present = db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]).length > 0;
-				const wrong = before !== undefined || present ? mismatch(db, table, columns) : undefined;
+				const wrong = before !== undefined || hasTable(db, table) ? mismatch(db, table, columns) : undefined;
 				if (wrong !== undefined) throw new DatasetError(`the dataset's file doesn't match its declaration: ${wrong}`);
 			}
 		});
-	let stamp = "";
-	let spec: (ImportSpec & { hash: string }) | undefined;
+	let spec: ConfirmedImport | undefined;
 	if (args.import !== undefined) {
 		const { file, from, table, columns } = args.import;
 		const source = readImport(String(file ?? ""), from);
 		if (source.hash === "") throw new DatasetError(`${source.file} has several tables (${source.tables.join(", ")}); name one with import.from`);
-		spec = { file: source.file, ...(source.from !== undefined ? { from: source.from } : {}), table: String(table ?? ""), columns: Object.fromEntries(Object.entries(columns ?? {}).map(([k, v]) => [k, String(v)])), hash: source.hash };
+		spec = { file: source.file, ...(source.from !== undefined ? { from: source.from } : {}), table: String(table ?? ""), columns: Object.fromEntries(Object.entries(columns ?? {}).map(([k, v]) => [k, String(v)])), hash: source.hash, replaces: digest([]) };
 		const rows = importRows(declaration, spec, source);
 		if (rows.length === 0) throw new DatasetError(`${source.file} has no rows`);
-		stamp = source.hash;
 		const mapped = Object.keys(spec.columns);
 		const target = spec.table;
 		if (exists(name) && own(before?.tables ?? {}, target) !== undefined) {
-			const there = withDb(name, true, (db) => new Set(db.all(`SELECT id FROM ${quote(target)}`).map((r) => String(r.id))));
-			const updated = rows.filter((r) => there.has(String(r.id))).length;
-			if (updated > 0) lines.push(`${updated.toLocaleString("en-US")} of them replace rows already there with the same id`);
+			const updated = withDb(name, true, (db) => replacedIds(db, target, rows));
+			spec.replaces = digest(updated);
+			if (updated.length > 0) lines.push(`${updated.length.toLocaleString("en-US")} of them replace rows already there with the same id`);
 		}
 		lines.push(`Import ${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "row" : "rows"} from ${source.file}${source.from ? ` (${source.from})` : ""} into ${spec.table}`);
 		lines.push(mapped.map((c) => `${c} ← ${spec!.columns[c]}`).join(", "));
@@ -499,7 +511,9 @@ export function planDefine(args: DefineArgs): Plan & { declaration: Declaration;
 		lines.push(...rows.slice(0, 3).map((r) => mapped.map((c) => short(r[c])).join(" · ")));
 	}
 	if (lines.length === 0) throw new DatasetError("that changes nothing");
-	return { title: `${before === undefined ? "Create" : "Change"} the dataset “${title}”`, detail: lines.join("\n"), stamp, declaration, ...(spec !== undefined ? { import: spec } : {}) };
+	// The approval covers the change the card shows: what is declared now, what will be, and what an import replaces.
+	const stamp = digest([known, declarationText(declaration), spec?.hash ?? null, spec?.replaces ?? null]);
+	return { title: `${before === undefined ? "Create" : "Change"} the dataset “${title}”`, detail: lines.join("\n"), stamp, declaration, before: known === null ? null : digest(known), ...(spec !== undefined ? { import: spec } : {}) };
 }
 
 /** Checks a `vault_remove_rows` and shows the rows it would delete. */
@@ -512,17 +526,20 @@ export function planRemove(args: { dataset: string; table: string; ids: string[]
 	return withDb(args.dataset, true, (db) => {
 		const wrong = mismatch(db, args.table, tableOf(d, args.table));
 		if (wrong !== undefined) throw new DatasetError(`the dataset's file doesn't match its declaration: ${wrong}`);
-		const rows = db.all(`SELECT * FROM ${quote(args.table)} WHERE id IN (${ids.map(() => "?").join(", ")}) ORDER BY id`, ids);
+		const rows = rowsById(db, args.table, ids);
 		if (rows.length === 0) throw new DatasetError(`${args.table} has none of those rows`);
 		const shown = rows.slice(0, 10).map((r) => columns.map((c) => short(r[c])).join(" · "));
 		const more = rows.length > 10 ? [`and ${rows.length - 10} more`] : [];
 		// The card shows these rows as they are: one edited while it waits is a different question.
-		return { title: `Delete ${rows.length} ${rows.length === 1 ? "row" : "rows"} from “${d.title}” (${args.table})`, detail: [...shown, ...more].join("\n"), stamp: native.sha256Hex(JSON.stringify(rows)), ids: rows.map((r) => String(r.id)) };
+		return { title: `Delete ${rows.length} ${rows.length === 1 ? "row" : "rows"} from “${d.title}” (${args.table})`, detail: [...shown, ...more].join("\n"), stamp: digest(rows), ids: rows.map((r) => String(r.id)) };
 	});
 }
 
 /** The tools whose calls ask first with a card drawn from the data. */
 export const PLANNED_TOOLS = new Set(["vault_define", "vault_remove_rows"]);
+
+/** The memo the gate keeps a call's stamp in; the tool, the same task, acts only on a plan that still has it. */
+export const PLAN_STAMP = "data.stamp";
 
 /** The card and the stamp for a dataset call that asks first; undefined for any other tool. */
 export function planDataset(tool: string, args: Record<string, unknown>): Plan | undefined {
@@ -562,8 +579,16 @@ export function applyWrite(entry: DatasetWrite): void {
 		});
 	if (entry.kind === "define") {
 		const d = parseDeclaration(entry.declaration);
+		// The file is as it was when you confirmed, or a run before a crash already wrote it.
+		const current = native.vaultRead("data", `${entry.dataset}.md`) ?? null;
+		if (current !== entry.declaration && (current === null ? null : digest(current)) !== entry.before) throw new DatasetError("the dataset changed after you confirmed this");
+		const { import: spec } = entry;
+		const source = spec && `import:${spec.file}`;
+		// Rows go in in one transaction, so one of them says all are there.
+		const imported = (db: Db) => hasTable(db, spec!.table) && db.all(`SELECT 1 FROM ${quote(spec!.table)} WHERE "source" = ? AND "updated_at" = ? LIMIT 1`, [source!, at]).length > 0;
+		const done = spec !== undefined && exists(entry.dataset) && withDb(entry.dataset, true, imported);
 		let rows: Row[] = [];
-		if (entry.import !== undefined) {
+		if (entry.import !== undefined && !done) {
 			const source = readImport(entry.import.file, entry.import.from);
 			if (source.hash !== entry.import.hash) throw new DatasetError(`${source.file} changed after you confirmed the import`);
 			rows = importRows(d, entry.import, source);
@@ -577,7 +602,10 @@ export function applyWrite(entry: DatasetWrite): void {
 				const wrong = mismatch(db, table, columns);
 				if (wrong !== undefined) throw new DatasetError(`the dataset's file doesn't match its declaration: ${wrong}`);
 			}
-			if (entry.import !== undefined) put(db, entry.import.table, rows, `import:${entry.import.file}`, at);
+			if (spec !== undefined && !done) {
+				if (digest(replacedIds(db, spec.table, rows)) !== spec.replaces) throw new DatasetError("rows with the same ids were added or removed after you confirmed the import");
+				put(db, spec.table, rows, source!, at);
+			}
 		});
 		native.vaultWrite("data", `${entry.dataset}.md`, entry.declaration);
 		return;
@@ -587,7 +615,12 @@ export function applyWrite(entry: DatasetWrite): void {
 		const wrong = mismatch(db, entry.table, columns);
 		if (wrong !== undefined) throw new DatasetError(`the dataset's file doesn't match its declaration: ${wrong}`);
 		if (entry.kind === "put") put(db, entry.table, entry.rows, entry.source, at);
-		else for (const id of entry.ids) db.run(`DELETE FROM ${quote(entry.table)} WHERE id = ?`, [id]);
+		else {
+			// None left: a run before a crash already deleted them.
+			const there = rowsById(db, entry.table, entry.ids);
+			if (there.length > 0 && digest(there) !== entry.rows) throw new DatasetError("those rows changed after you confirmed deleting them");
+			for (const id of entry.ids) db.run(`DELETE FROM ${quote(entry.table)} WHERE id = ?`, [id]);
+		}
 	});
 }
 

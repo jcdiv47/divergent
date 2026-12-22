@@ -248,11 +248,12 @@ export class App implements AppEnv {
 		await this.configureBots();
 		void mcpHub.refresh();
 		this.status = this.models.keyed().length > 0 ? "running" : "needs-key";
-		this.harness.resume();
-		this.onWake(this.harness.wake());
+		// Runs go on only once the files hold every committed write and Directions are checked.
 		await this.materialize();
 		await this.reviewDirections();
 		await this.repostReviews();
+		this.harness.resume();
+		this.onWake(this.harness.wake());
 		await this.rearmAll();
 		await this.armStow();
 		this.changed();
@@ -588,7 +589,7 @@ export class App implements AppEnv {
 				section("facts", async (input) => {
 					const role = await roleOf(input as never);
 					if (role.role === "reader") return undefined;
-					const facts = this.vault.facts(role.botId);
+					const facts = this.vault.facts(role.botId, await this.pendingOutbox());
 					if (facts.length === 0) return undefined;
 					let out = "";
 					for (const f of facts) {
