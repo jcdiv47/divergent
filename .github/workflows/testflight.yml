@@ -73,7 +73,8 @@ jobs:
           rm "$RUNNER_TEMP/distribution.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" login.keychain-db
-          security find-identity -v -p codesigning "$keychain"
+          # Not its name: the log is public, and the certificate carries a person's.
+          security find-identity -v -p codesigning "$keychain" | grep -o "1 valid identities found"
       - name: Release
         env:
           NSH_APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
