@@ -48,13 +48,15 @@ export function TickRail(props: {
 	/** How far the ticks are moved up when even packed they don't fit: they follow the place being read, and hold still
 	 * under the pointer. */
 	const shift = computed((previous: number | undefined) => {
-		if (pointed() !== null) return previous ?? 0;
-		return Math.max(0, Math.min(count() * pitch() - shown(), (props.current + 0.5) * pitch() - shown() / 2));
+		const wanted = pointed() !== null && previous !== undefined ? previous : (props.current + 0.5) * pitch() - shown() / 2;
+		return Math.max(0, Math.min(count() * pitch() - shown(), wanted));
 	});
 	const at = (y: number) => Math.min(count() - 1, Math.max(0, Math.floor((y + shift()) / pitch())));
 	/** The tick the button went down on, where, and the last one a drag from it reached. */
 	let held: { index: number; last: number; y: number } | undefined;
 	let inside = false;
+	/** The press became a drag, so letting go chooses nothing more: ticks are closer than a press may stray. */
+	let dragged = false;
 	const release = () => {
 		held = undefined;
 		if (!inside) pointed.set(null);
@@ -90,6 +92,7 @@ export function TickRail(props: {
 					const index = Math.min(count() - 1, Math.max(0, held.index + Math.round((e.pageY - held.y) / pitch())));
 					if (index === held.last) return;
 					held.last = index;
+					dragged = true;
 					pointed.set(index);
 					props.onSelect(index, true);
 				}}
@@ -107,9 +110,13 @@ export function TickRail(props: {
 								accessibilityLabel={tick().label}
 								accessibilityState={{ selected: index() === props.current }}
 								onTouchStart={(e) => {
+									dragged = false;
 									held = { index: index(), last: index(), y: e.pageY };
 								}}
-								onPress={() => props.onSelect(index(), false)}
+								onPress={() => {
+									if (!dragged) props.onSelect(index(), false);
+									dragged = false;
+								}}
 								class="justify-center pl-1.5"
 								style={{ height: pitch() }}
 							>

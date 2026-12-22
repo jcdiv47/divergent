@@ -1,5 +1,6 @@
 // The app's main flows headless, with the native module replaced by a scripted agent.
 import { expect, open, test } from "nsh/test";
+import { plainStart } from "./src/format";
 
 const device = { kind: "phone", platform: "ios", simulator: true, dataDir: "/Users/ana/Library/Application Support/dev.divergent.app/tenants/me", vaultDir: "/tmp/vault", defaultVault: "/tmp/vault" };
 
@@ -1077,16 +1078,62 @@ test("a message rail with more ticks than fit keeps the message being read in vi
 });
 
 test("the message rail is only the Mac's, with three messages and room beside the column", async () => {
-	const phone = agent({ deepseek: true }, threadOf(conversation(12)));
-	const onPhone = await open("./App.tsx", { modules: phone.modules });
-	await onPhone.waitFor("id:thread");
-	expect(onPhone.count("id:message-rail")).toBe(0);
-	const few = agent({ deepseek: true }, threadOf(conversation(2)), undefined, "mac");
-	const withFew = await open("./App.tsx", { platform: "macos", width: 1180, height: 800, modules: few.modules });
-	await withFew.waitFor("id:thread");
-	expect(withFew.count("id:message-rail")).toBe(0);
-	const narrow = agent({ deepseek: true }, threadOf(conversation(12)), undefined, "mac");
-	const inNarrow = await open("./App.tsx", { platform: "macos", width: 900, height: 700, modules: narrow.modules });
-	await inNarrow.waitFor("id:thread");
-	expect(inNarrow.count("id:message-rail")).toBe(0);
+	const rails = async (count: number, options: { platform?: "macos" | "ios"; width: number; height: number }) => {
+		const a = agent({ deepseek: true }, threadOf(conversation(count)), () => undefined, options.platform === "macos" ? "mac" : "phone");
+		const app = await open("./App.tsx", { ...options, modules: a.modules });
+		// Laid out, so a rail that belongs there has had its chance to show.
+		await app.waitUntil(() => (app.layout("id:thread")?.width ?? 0) > 0);
+		await app.wait(300);
+		const shown = app.count("id:message-rail");
+		a.close();
+		return shown;
+	};
+	expect(await rails(3, { platform: "macos", width: 1180, height: 800 })).toBe(1);
+	expect(await rails(2, { platform: "macos", width: 1180, height: 800 })).toBe(0);
+	expect(await rails(12, { platform: "macos", width: 900, height: 700 })).toBe(0);
+	expect(await rails(12, { platform: "ios", width: 393, height: 852 })).toBe(0);
+	// An iPad's wide window, with the sidebar.
+	expect(await rails(12, { platform: "ios", width: 1366, height: 1024 })).toBe(0);
+});
+
+test("the message rail stays on the last message inside a long answer being written", async () => {
+	const items = conversation(6).slice(0, -1);
+	const live = { startedAt: Date.now(), label: "Answering", steps: [], text: "A streamed line that goes on for a while. ".repeat(300) };
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items, hasEarlier: false }, { type: "live", busy: true, failure: null, live }], () => undefined, "mac");
+	const app = await open("./App.tsx", { platform: "macos", width: 1180, height: 800, modules: a.modules });
+	await app.waitFor("id:message-rail");
+	await app.wait(300);
+	await app.wheel("id:thread", { x: 0, y: -300 });
+	await app.waitFor("id:jump-latest");
+	await app.wait(300);
+	expect(app.accessibility("id:message-rail >> label:Question 5")?.selected).toBe(true);
+	a.close();
+});
+
+test("⌥⌘↑ does nothing while another place covers the Thread", async () => {
+	const a = agent({ deepseek: true }, threadOf(conversation(6)), () => undefined, "mac");
+	const app = await open("./App.tsx", { platform: "macos", width: 1180, height: 800, modules: a.modules });
+	await app.waitFor("id:message-rail");
+	await app.press("id:nav-tasks");
+	await app.waitFor("id:message-rail", { state: "gone" });
+	await app.keyboard.press("mod+alt+up").catch(() => {});
+	await app.press("id:nav-thread");
+	await app.waitFor("id:message-rail");
+	await app.wait(500);
+	expect(app.count("id:jump-latest")).toBe(0);
+	a.close();
+});
+
+test("a preview's plain words keep code, arithmetic and links as they read", () => {
+	const cases: [string, string][] = [
+		["**Bold** and *it* and _this_ and ***both***.", "Bold and it and this and both."],
+		["Call `__init__` with `a | b` or snake_case_name", "Call __init__ with a | b or snake_case_name"],
+		["Compute 2*x + 3*y, then a * b * c", "Compute 2*x + 3*y, then a * b * c"],
+		["Run x || y, or cat a | grep b", "Run x || y, or cat a | grep b"],
+		["| A | B |\n| - | :-: |\n| 1 | 2 |", "A · B 1 · 2"],
+		["See [Python](https://en.wikipedia.org/wiki/Python_(lang)) now", "See Python now"],
+		["## Title\n\n> > Quoted\n\n---\n\n- one\n2. two", "Title Quoted one two"],
+		["```sh\ncat a | grep b\n```", "cat a | grep b"],
+	];
+	for (const [markdown, plain] of cases) expect(plainStart(markdown)).toBe(plain);
 });

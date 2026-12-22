@@ -222,12 +222,13 @@ export function ThreadView(props: { topInset?: number }) {
 	const railShown = () => messages().length >= RAIL_FROM && gutter() >= tickRailWidth + 8;
 	/** The row at the top of the view, by its id: rows before it come and go. */
 	const topRow = signal<string | null>(null);
-	const reading = () => {
+	const reading = computed(() => {
 		const all = messages();
 		if (atEnd()) return all.length - 1;
-		const row = threadItems().findIndex((item) => item.id === topRow());
+		// The live run and a failure are rows after your last message too.
+		const row = rows().findIndex((item) => item.id === topRow());
 		return Math.max(0, all.findLastIndex((m) => m.row <= row));
-	};
+	});
 	/** The start of the answer to a message: of the one being written, for the last. */
 	const answerTo = (index: number) => {
 		const all = messages();
@@ -246,9 +247,22 @@ export function ThreadView(props: { topInset?: number }) {
 		clearTimeout(settle);
 		settle = setTimeout(() => moving.set(false), 1000);
 	};
+	/** Reads which row is at the top, one reading at a time: a scroll meanwhile asks for one more after it. */
+	let measuring = false;
+	let again = false;
 	const follow = async () => {
-		const at = await list?.measureScrollPosition();
-		if (at) topRow.set(rows()[at.index]?.id ?? null);
+		again = true;
+		if (measuring) return;
+		measuring = true;
+		try {
+			while (again) {
+				again = false;
+				const at = await list?.measureScrollPosition();
+				if (at) topRow.set(rows()[at.index]?.id ?? null);
+			}
+		} finally {
+			measuring = false;
+		}
 	};
 	/** Where a jump is going while it scrolls, so a quick second press starts from there. */
 	let going: { row: number; until: number } | undefined;
@@ -269,13 +283,33 @@ export function ThreadView(props: { topInset?: number }) {
 		}
 		const row = rowsOfMessages.find((r) => r > at.index);
 		if (row !== undefined) jump(row);
-		else toEnd();
+		else toEnd(!reduceMotion());
 	};
-	const toEnd = () => {
+	const toEnd = (animated = true) => {
 		going = undefined;
+		wheeled = undefined;
 		atEnd.set(true);
-		list?.scrollToEnd({ animated: true });
+		list?.scrollToEnd({ animated });
 	};
+	/** Where the wheel over the rail has taken the Thread: the list may still report the turns before the last. */
+	let wheeled: { offset: number; until: number } | undefined;
+	const wheel = (delta: number) => {
+		going = undefined;
+		const from = wheeled && Date.now() < wheeled.until ? wheeled.offset : lastOffset;
+		const offset = Math.max(0, Math.min(lastMost, from + delta));
+		wheeled = { offset, until: Date.now() + 100 };
+		list?.scrollToOffset({ offset, animated: false });
+	};
+	// Another bot's Thread has other rows.
+	effect(() => {
+		currentBot();
+		currentHub();
+		untracked(() => {
+			going = undefined;
+			wheeled = undefined;
+			if (platform.desktop) void follow();
+		});
+	});
 	effect(() => {
 		const asked = messageStep();
 		if (!asked) return;
@@ -304,6 +338,8 @@ export function ThreadView(props: { topInset?: number }) {
 					// The list follows its end while the reader is there: a streamed answer, a new card, a taller dock.
 					maintainVisibleContentPosition={{ autoscrollToBottomThreshold: NEAR_END, animated: true }}
 					keyboardDismissMode="interactive"
+					// The reader scrolls: the next step starts from where that leaves them.
+					onWheel={() => { going = undefined; }}
 					onScroll={({ offset, contentSize, size }) => {
 						// Following stops only when the reader scrolls up; content growing under them never stops it.
 						const near = contentSize.height - (offset.y + size.height) < NEAR_END;
@@ -312,7 +348,8 @@ export function ThreadView(props: { topInset?: number }) {
 						if (platform.desktop) {
 							lastMost = contentSize.height - size.height;
 							if (!near && offset.y !== lastOffset) wake();
-							void follow();
+							// At the end it is the last message, whatever the top row.
+							if (!near) void follow();
 						}
 						lastOffset = offset.y;
 					}}
@@ -336,13 +373,7 @@ export function ThreadView(props: { topInset?: number }) {
 							const message = messages()[index];
 							if (message) jump(message.row, !scrub);
 						}}
-						onWheel={(delta) => {
-							// The next turn may come before the list reports this one.
-							const offset = Math.max(0, Math.min(lastMost, lastOffset + delta));
-							if (offset < lastOffset) atEnd.set(lastMost - offset < NEAR_END);
-							lastOffset = offset;
-							list?.scrollToOffset({ offset, animated: false });
-						}}
+						onWheel={wheel}
 						label="Your Messages"
 						testID="message-rail"
 					/>
@@ -351,14 +382,14 @@ export function ThreadView(props: { topInset?: number }) {
 			<View class="absolute right-0 bottom-0 left-0" style={{ paddingBottom: bottomInset(), pointerEvents: "box-none" }} onLayout={({ bounds }) => dock.set(bounds.size.height)}>
 				<If when={!atEnd() && !empty()}>
 					<View class="items-center pb-2" style={{ pointerEvents: "box-none" }}>
-						<IconButton icon="arrow-down" label="Jump to Latest" variant="glass" shape="round" onPress={toEnd} testID="jump-latest" />
+						<IconButton icon="arrow-down" label="Jump to Latest" variant="glass" shape="round" onPress={() => toEnd()} testID="jump-latest" />
 					</View>
 				</If>
 				<OtherBotWaiting />
 				<PendingApproval />
 				<View class="px-3">
 					<View class={COLUMN}>
-						<Composer onSent={toEnd} />
+						<Composer onSent={() => toEnd()} />
 					</View>
 				</View>
 			</View>
