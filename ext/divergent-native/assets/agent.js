@@ -82768,7 +82768,7 @@ ${loaded.map((name) => {
     return (hash2 >>> 0).toString(16).padStart(8, "0");
   }
   __name(fnv1a, "fnv1a");
-  var FINGERPRINT = `divergent-host native quickjs 0.14.2, prelude ${fnv1a(PRELUDE_SOURCE)}, deterministic 1`;
+  var FINGERPRINT = `divergent-host native quickjs 0.15.1, prelude ${fnv1a(PRELUDE_SOURCE)}, deterministic 1`;
   function sandboxEvent(id, json) {
     try {
       handlers.get(id)?.(JSON.parse(json));

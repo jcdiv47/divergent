@@ -36,7 +36,7 @@ export function Segmented<T extends string>(props: {
   const indexOf = (value: T) => Math.max(0, props.options.findIndex((o) => o.value === value));
   // The track's inset around the fill: 2 points on the desktop, 4 on phones (room for the fill's shadow).
   const inset = pointer ? 2 : 4;
-  const segment = () => (width() - inset * 2) / count();
+  const segment = () => Math.max(0, width() - inset * 2) / count();
   // The fill follows the owner's value: it slides when the value changes, and jumps when the width does.
   let placedWidth = 0;
   effect(() => {

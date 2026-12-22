@@ -21,7 +21,7 @@ nsh check && nsh build                            # type check and bundle the UI
 nsh test                                          # cargo tests, then the headless UI tests
 nsh run                                           # the Mac app
 nsh run --target ios                              # the iOS Simulator
-nsh package --target macos                        # Divergent.app
+nsh package --target macos --sign -               # Divergent.app, signed ad hoc (without --sign it is left unsigned)
 ```
 
 The agent core's own checks, from `core/`:
