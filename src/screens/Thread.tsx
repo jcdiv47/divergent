@@ -12,7 +12,7 @@ import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, Us
 import { plainStart } from "../format";
 import { composerSeed, messageStep, openPlace } from "../nav";
 import { say } from "../said";
-import { Arrive, Button, glass, glassFill, haptics, Icon, IconButton, liquidGlass, pointer, ScrollEdge, TickRail, tickRailWidth, toastError } from "../ui";
+import { Arrive, Button, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, TickRail, tickRailWidth, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
 const COLUMN_WIDTH = 768;
@@ -72,8 +72,14 @@ function LoadEarlier() {
 	return <Button label={t("thread.earlier")} icon="history" size="sm" variant="ghost" loading={loading()} onPress={() => void load()} class="self-center" testID="load-earlier" />;
 }
 
+const SUGGESTIONS: { key: "weather" | "packing" | "reminder" | "water"; icon: IconName }[] = [
+	{ key: "weather", icon: "cloud-sun" },
+	{ key: "packing", icon: "list-checks" },
+	{ key: "reminder", icon: "bell-ring" },
+	{ key: "water", icon: "droplets" },
+];
+
 function EmptyThread() {
-	const suggestions = () => [t("thread.suggestions.weather"), t("thread.suggestions.packing"), t("thread.suggestions.reminder"), t("thread.suggestions.water")];
 	return (
 		<View class="flex-1 items-center justify-center gap-5 px-6 py-16">
 			<View class="size-16 items-center justify-center rounded-full bg-primary-wash">
@@ -84,8 +90,17 @@ function EmptyThread() {
 				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{t("thread.emptyDetail")}</Text>
 			</View>
 			<View class="w-full max-w-[460px] gap-2">
-				<Each of={suggestions()}>
-					{(s) => <Button label={s()} variant="secondary" onPress={() => void submit(s()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class="self-stretch" />}
+				<Each of={SUGGESTIONS}>
+					{(s) => {
+						const words = () => t(`thread.suggestions.${s().key}`);
+						return (
+							<Pressable label={words()} onPress={() => void submit(words()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class={`flex-row items-center gap-3 rounded-(--radius-md) bg-muted ${pointer ? "min-h-10 px-3" : "min-h-13 px-4"}`}>
+								<Icon name={s().icon} size={pointer ? 16 : 20} tone="primary" />
+								<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{words()}</Text>
+								<Icon name="arrow-up" size={pointer ? 13 : 16} tone="faint" />
+							</Pressable>
+						);
+					}}
 				</Each>
 			</View>
 		</View>

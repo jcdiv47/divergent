@@ -917,7 +917,8 @@
     "stepFailed": "Failed",
     "declined": "%{count} declined",
     "failed": "%{count} failed",
-    "thought": "Thought process"
+    "thought": "Thought process",
+    "fewer": "Show Fewer Steps"
   },
   "weather": {
     "savedHome": "Saved home",
@@ -954,7 +955,9 @@
       "95": "Thunderstorm",
       "96": "Thunderstorm with hail",
       "99": "Thunderstorm with hail"
-    }
+    },
+    "today": "Today",
+    "linkFailed": "Couldn't open the link"
   },
   "review": {
     "accepted": "Accepted",
@@ -1098,7 +1101,8 @@
     "asked": "Asked %{bot}",
     "askedOther": "Asked another bot",
     "replyOther": "Reply from another bot",
-    "nothing": "Nothing was shared."
+    "nothing": "Nothing was shared.",
+    "openRoom": "Open Room"
   },
   "decision": {
     "closed": "That question is closed",

@@ -326,7 +326,7 @@ Easing: ease-out entering, ease-in leaving, ease-in-out between places. Reduced 
 | Answer streaming | text grows in place, drawn as the landed answer is (Markdown with `streaming`: an open `**` shows as if closed; a table waits until its `| --- |` row is complete, never showing its `|`s) | dot rests |
 | The answer lands | it takes the streamed text's place exactly: "N steps" above at the trace header's height (a reply with no steps streamed with no header), the room of its Read Aloud and Copy row already kept below the streaming text, and the empty working footer takes no height, so a Thread following its end does not scroll; no entrance fade | same |
 | The live header's label changes | label fades in rising 4pt, `fast` | instant |
-| Live progress (a run is going) | a breathing dot leads what it is doing and the elapsed seconds, which tick in place; the running step's icon is a turning spinner and its own seconds tick beside its label; a new step rises 4pt and fades in, `slow` (rows there when the trace opened just show; a row the run drops and brings back, as after the agent restarts, is new again, with a new clock); older ones fold into "N more steps"; the header opens and closes the rest, reflowing at once | dot rests; static spinner icon; steps appear |
+| Live progress (a run is going) | a breathing dot leads what it is doing and the elapsed seconds, which tick in place; the running step's icon is a turning spinner and its own seconds tick beside its label; a new step rises 4pt and fades in, `slow` (rows there when the trace opened just show; a row the run drops and brings back, as after the agent restarts, is new again, with a new clock); older ones fold into "N more steps", which opens and closes the rest, reflowing at once | dot rests; static spinner icon; steps appear |
 | The model's thinking streams | a short card keeps its newest words bottom-aligned; once it overflows, its older lines fade out at the top (a mask), so it reads what it is thinking now | same |
 | The answer starts streaming | the trace folds to its "N steps" header above the text, at once | same |
 | Passage cited | the selection clears; the chip appears at the caret with a selection haptic on phones, and the composer grows as with any text | same |
@@ -474,8 +474,8 @@ indicator or show controls on an old result. The existing Thread arrival is the 
 
 ### Weather in the Thread
 
-Lead with the place and its local time, then current conditions. Each day has a short date and temperature
-range, with conditions below. Let the range wrap on narrow screens. Omit missing rain chances so zero
+Lead with the place and its local time, then current conditions. Each day has a short date (**Today** for the
+place's own date), its conditions below, and its low and high at either end of a bar that sits where the day falls among all those shown. Omit missing rain chances so zero
 remains meaningful. Keep the provider link underlined in both themes, with the source named for VoiceOver.
 A new forecast respects an active draft and the Thread’s existing scroll position. Dragging down dismisses
 the iPhone keyboard interactively to reveal more of the card.

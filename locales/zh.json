@@ -917,7 +917,8 @@
     "stepFailed": "失败",
     "declined": "%{count} 个被拒绝",
     "failed": "%{count} 个失败",
-    "thought": "思考过程"
+    "thought": "思考过程",
+    "fewer": "收起部分步骤"
   },
   "weather": {
     "savedHome": "已保存的常住地区",
@@ -954,7 +955,9 @@
       "95": "雷暴",
       "96": "雷暴伴冰雹",
       "99": "雷暴伴冰雹"
-    }
+    },
+    "today": "今天",
+    "linkFailed": "无法打开链接"
   },
   "review": {
     "accepted": "已接受",
@@ -1098,7 +1101,8 @@
     "asked": "已询问 %{bot}",
     "askedOther": "已询问另一个机器人",
     "replyOther": "另一个机器人的回复",
-    "nothing": "没有共享任何内容。"
+    "nothing": "没有共享任何内容。",
+    "openRoom": "打开讨论组"
   },
   "decision": {
     "closed": "该问题已关闭",
