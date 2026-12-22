@@ -95,7 +95,7 @@ function ThreadPage() {
 			headerShadowVisible={false}
 			headerTransparent={liquidGlass}
 			ios={{
-				headerLeftItems: [{ key: "places", symbol: running() > 0 ? "square.grid.2x2.fill" : "square.grid.2x2", label: running() > 0 ? t("places.titleRunning", { count: running() }) : t("places.title"), onPress: () => placesOpen.set(true) }],
+				headerLeftItems: [{ key: "places", symbol: running() > 0 ? "square.grid.2x2.fill" : "square.grid.2x2", badge: running() > 0 ? String(running()) : undefined, label: running() > 0 ? t("places.titleRunning", { count: running() }) : t("places.title"), onPress: () => placesOpen.set(true) }],
 				headerRightItems: [{ key: "search", symbol: "magnifyingglass", label: t("place.search"), onPress: () => openPlace("search") }],
 			}}
 			headerLeft={<IconButton icon="layout-grid" label={t("places.title")} onPress={() => placesOpen.set(true)} testID="open-places" />}

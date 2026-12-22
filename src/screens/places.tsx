@@ -7,12 +7,12 @@ import { t } from "nsh/i18n";
 import { appState, type Artifact, currentBotRecord, request, type Routine, type Task } from "../agent";
 import { errorText } from "../errors";
 import { ArtifactBody } from "../components/ArtifactView";
-import { AnswerText } from "../components/thread";
+import { AnswerText, TASK_TONE } from "../components/thread";
 import { headerMenu, Page } from "../components/Page";
-import { ago, dayAndTime, elapsed } from "../format";
+import { ago, dayAndTime, elapsed, sentence } from "../format";
 import { back, composerSeed, openArtifact, openPlace, push } from "../nav";
 import { type Said, say } from "../said";
-import { type Action, ActionMenu, Badge, Button, Empty, Field, Group, Icon, type IconName, IconButton, Markdown, pointer, Pressable, Row, SearchField, Segmented, Spinner, TextArea, toast, toastError } from "../ui";
+import { type Action, ActionMenu, Badge, Button, Empty, Field, Group, Icon, type IconName, IconButton, KeyValue, Markdown, pointer, Pressable, Row, SearchField, Segmented, Spinner, TextArea, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
 import { TIERS } from "./ModelTier";
 
@@ -194,13 +194,16 @@ function taskIcon(status: Task["status"]): IconName {
 	return status === "done" ? "circle-check" : status === "failed" ? "circle-alert" : status === "stopped" ? "circle-stop" : status === "needs_decision" ? "circle-help" : status === "blocked" ? "octagon-x" : "loader";
 }
 
+const TASK_ICON = { neutral: "muted", primary: "primary", success: "success", warning: "warning", danger: "destructive" } as const;
+
 export function Tasks() {
 	const tasks = () => appState()?.tasks ?? [];
-	const groups = (): { title: string; list: Task[] }[] => [
+	/** `mixed`: tasks that ended in different ways, so each says how; the other titles say it for all of theirs. */
+	const groups = (): { title: string; list: Task[]; mixed?: boolean }[] => [
 		{ title: t("tasks.waiting"), list: tasks().filter((t) => t.status === "needs_decision") },
 		{ title: t("tasks.blocked"), list: tasks().filter((t) => t.status === "blocked") },
 		{ title: t("tasks.running"), list: tasks().filter((t) => t.status === "running" || t.status === "queued") },
-		{ title: t("tasks.done"), list: tasks().filter((t) => ["done", "failed", "stopped"].includes(t.status)) },
+		{ title: t("tasks.done"), mixed: true, list: tasks().filter((t) => ["done", "failed", "stopped"].includes(t.status)) },
 	];
 	return (
 		<Page title={t("place.tasks")} grouped testID="tasks">
@@ -213,9 +216,13 @@ export function Tasks() {
 									<Row
 										first={i() === 0}
 										title={task().title}
-										detail={task().reports.length ? task().reports[task().reports.length - 1]!.summary : `${roleName(task().role)} · ${ago(task().createdAt)}`}
+										titleLines={2}
+										detail={task().reports.length ? task().reports[task().reports.length - 1]!.summary : sentence(`${roleName(task().role)} · ${ago(task().createdAt)}`)}
+										detailLines={2}
 										icon={taskIcon(task().status)}
-										value={t(`task.status.${task().status}`)}
+										iconTone={TASK_ICON[TASK_TONE[task().status]]}
+										busy={task().status === "running"}
+										action={group().mixed || task().status === "queued" ? <Badge label={t(`task.status.${task().status}`)} tone={TASK_TONE[task().status]} /> : undefined}
 										chevron
 										onPress={() => push({ name: "task", id: task().id })}
 									/>
@@ -226,6 +233,21 @@ export function Tasks() {
 				</Each>
 			</If>
 		</Page>
+	);
+}
+
+/** A worker's typed result: plain fields as names and values, anything deeper as it came. */
+function TaskResult(props: { result: unknown }) {
+	const fields = () => (props.result !== null && typeof props.result === "object" && !Array.isArray(props.result) ? Object.entries(props.result) : null);
+	const plain = (value: unknown) => (Array.isArray(value) && value.every((v) => typeof v !== "object") ? value.map(String).join(t("list.separator")) : typeof value === "object" && value !== null ? null : String(value));
+	return (
+		<If when={fields()?.every(([, v]) => plain(v) !== null)} else={<Text class="select-text rounded-(--radius) bg-fill p-2.5 font-mono text-xs text-foreground" style={continuous}>{JSON.stringify(props.result, null, 2)}</Text>}>
+			<View class="gap-1 border-t border-hairline pt-2">
+				<Each of={fields() ?? []} key={([name]) => name}>
+					{(field) => <KeyValue label={sentence(field()[0].replace(/_/g, " "))} value={plain(field()[1]) ?? ""} />}
+				</Each>
+			</View>
+		</If>
 	);
 }
 
@@ -241,17 +263,15 @@ export function TaskDetail(props: { id: string }) {
 				{(task) => (
 					<>
 						<View class="flex-row flex-wrap items-center gap-2">
-							<Badge label={t(`task.status.${task().status}`)} tone={task().status === "done" ? "primary" : "neutral"} />
-							<Text class="text-xs text-muted-foreground">{t("task.detail", { role: roleName(task().role), tier: tierName(task().tier), ago: ago(task().createdAt), elapsed: elapsed(task().updatedAt - task().createdAt) })}</Text>
+							<Badge label={t(`task.status.${task().status}`)} tone={TASK_TONE[task().status]} />
+							<Text class="text-xs text-muted-foreground">{sentence(t("task.detail", { role: roleName(task().role), tier: tierName(task().tier), ago: ago(task().createdAt).toLowerCase(), elapsed: elapsed(task().updatedAt - task().createdAt) }))}</Text>
 						</View>
 						<If when={task().reports.length > 0}>
 							<Group title={t("task.result")}>
 								<View class="gap-2 p-3">
 									<Markdown text={task().reports[task().reports.length - 1]!.summary} />
 									<If when={task().reports[task().reports.length - 1]!.result !== undefined}>
-										<Text class="rounded-(--radius-sm) bg-fill p-2.5 font-mono text-xs text-foreground" style={continuous}>
-											{JSON.stringify(task().reports[task().reports.length - 1]!.result, null, 2)}
-										</Text>
+										<TaskResult result={task().reports[task().reports.length - 1]!.result} />
 									</If>
 								</View>
 							</Group>

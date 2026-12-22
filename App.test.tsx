@@ -619,7 +619,9 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 	test(`Tasks in Chinese on ${where} have no English left`, async () => {
 		const { a, app, go } = await start();
 		await go("tasks");
-		await app.waitFor("需要你处理");
+		// The title of a group says how its tasks stand; the ones that ended say it each.
+		await app.waitFor("等你处理");
+		await app.waitFor("已停止");
 		expect(englishIn(app)).toEqual([]);
 		await app.press("text:查渡轮1");
 		await app.waitFor("执行记录");

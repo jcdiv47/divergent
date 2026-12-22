@@ -16,7 +16,8 @@
   "elapsed": {
     "seconds": "%{seconds} 秒",
     "minutes": "%{minutes} 分 %{seconds} 秒",
-    "hours": "%{hours} 小时 %{minutes} 分"
+    "hours": "%{hours} 小时 %{minutes} 分",
+    "wholeHours": "%{hours} 小时"
   },
   "welcome": {
     "title": "设置 Jarvis",

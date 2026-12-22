@@ -16,7 +16,8 @@
   "elapsed": {
     "seconds": "%{seconds}s",
     "minutes": "%{minutes}m %{seconds}s",
-    "hours": "%{hours}h %{minutes}m"
+    "hours": "%{hours}h %{minutes}m",
+    "wholeHours": "%{hours}h"
   },
   "welcome": {
     "title": "Set Up Jarvis",
