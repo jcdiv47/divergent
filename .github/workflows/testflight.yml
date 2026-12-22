@@ -23,7 +23,8 @@ concurrency:
 
 jobs:
   release:
-    runs-on: xcode-27
+    # Its Xcode is 26. The xcode-27 machines have 27, but there are too few of them to count on.
+    runs-on: macos-26
     # Holds the secrets, and lets only main use them.
     environment: testflight
     timeout-minutes: 150
