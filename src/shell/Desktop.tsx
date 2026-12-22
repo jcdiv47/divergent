@@ -15,6 +15,7 @@ import { SshEditor, sshEditing } from "../screens/SshHosts";
 import { ModelTierPage, tierEditing } from "../screens/ModelTier";
 import { RoomPage } from "../screens/Room";
 import { ThreadView } from "../screens/Thread";
+import { checkForUpdates } from "../updates";
 import { Icon, type IconName, IconTile, pointer, SearchField } from "../ui";
 
 /** `symbol`: its SF Symbol in the Go menu. */
@@ -158,6 +159,7 @@ function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: s
 			label: "Divergent",
 			submenu: [
 				{ role: "about" },
+				{ label: "Check for Updates…", onSelect: () => { openSettings("updates"); void checkForUpdates(true); } },
 				{ type: "separator" },
 				{ label: "Settings…", symbol: "gearshape", shortcut: "mod+,", onSelect: () => openSettings() },
 				{ type: "separator" },

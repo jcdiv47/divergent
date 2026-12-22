@@ -115,7 +115,20 @@ pub fn adopt() -> bool {
     if launched_by_job() || !path.is_file() || packaged_executable().is_none() {
         return false;
     }
+    if let Some(data) = nsh_core::data_dir() {
+        keep_update_trial(&data.join("updates"));
+    }
     hand_over(&path).is_ok()
+}
+
+/// Gives a new package of the app's code its first run back. NSH runs a downloaded package on trial (`trying.nshpkg`)
+/// and deletes one whose run ended abruptly, as this copy's is about to; as `next.nshpkg` the copy launchd starts tries
+/// it instead. Only this copy's own trial is here: NSH clears an earlier one before the app's code runs.
+fn keep_update_trial(updates: &std::path::Path) {
+    let (trying, next) = (updates.join("trying.nshpkg"), updates.join("next.nshpkg"));
+    if trying.is_file() && !next.exists() {
+        let _ = std::fs::rename(trying, next);
+    }
 }
 
 /// Starts the detached helper that waits for this process to end, then loads the job or starts it again.
@@ -197,6 +210,23 @@ pub fn bring_to_front() {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_update_on_trial_gets_its_run_in_the_copy_launchd_starts() {
+        let dir = std::env::temp_dir().join(format!("divergent-trial-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (trying, next) = (dir.join("trying.nshpkg"), dir.join("next.nshpkg"));
+        keep_update_trial(&dir);
+        assert!(!next.exists());
+        std::fs::write(&trying, "5").unwrap();
+        keep_update_trial(&dir);
+        assert_eq!((trying.exists(), std::fs::read_to_string(&next).unwrap().as_str()), (false, "5"));
+        // A newer one already waits: it goes first, and NSH deletes the old trial.
+        std::fs::write(&trying, "4").unwrap();
+        keep_update_trial(&dir);
+        assert_eq!(std::fs::read_to_string(&next).unwrap(), "5");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn the_agent_restarts_only_after_a_failed_exit() {

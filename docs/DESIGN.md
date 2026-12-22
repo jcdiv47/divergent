@@ -159,7 +159,7 @@ the `page` view when there is one, else the card.
   - **Tools**: MCP Servers, SSH Hosts (Mac), Webhooks (Mac), Tasks Provider, Always Allowed, and the device's own tools
     as one category named for it: This Mac's Tools, This iPhone's Tools or This iPad's Tools.
   - **App**: Appearance, Notifications, Talk (iPhone), Widgets (iPhone, iPad), Quick Ask and Shortcuts (Mac),
-    Spotlight (iPhone, iPad).
+    Spotlight (iPhone, iPad), Updates.
 
   A category is visible only where it applies. Phones list the categories and push each. Paths are written
   **Settings → Category → Item**, as **Settings → This iPhone's Tools → Health**. **Always Allowed** lists the grants
@@ -494,6 +494,19 @@ Keep the home area beside the weather provider in **Settings → Profile and Mod
 In **Settings → Memory**, keep Skills and Add Fact together under the named bot. Show the retention choice or last applicable date on each fact. Use a native push for the editor, the existing segmented control for retention and an inline date field only for temporary facts. The assistant’s day governs expiry.
 
 Keep drafts visible on validation errors, an agent restart or a conflicting edit. Show a changed value alongside the draft and let the person load it explicitly. Confirm removal and explain what happens to the original conversation. Changes to status and errors appear immediately with no additional motion.
+
+### Updates
+
+**Settings → Updates** (every device; on the Mac also **Check for Updates…** in the app menu) shows the version that runs,
+then one row for where an update stands, with **Check for Updates**, or **Restart** on the Mac once one is ready. iPhone
+and iPad can't restart an app, so the row says it starts the next time Divergent opens. On the Mac a toast says once that
+an update is ready, with **Restart**. Restarting asks first only while the assistant works. A check nobody asked for fails
+silently.
+
+| Interaction | Motion | Reduce Motion |
+| --- | --- | --- |
+| Check, download, ready or failed | The row's words and icon change in place; the button shows its spinner while busy | Same, static spinner icon |
+| An update is ready (Mac) | The standard toast | Appears / disappears |
 
 ### Vault
 

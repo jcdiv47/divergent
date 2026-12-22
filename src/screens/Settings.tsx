@@ -23,6 +23,7 @@ import { McpPage } from "./McpServers";
 import { BackupsPage } from "./Backups";
 import { DevicesPage } from "./Kits";
 import { SshPage } from "./SshHosts";
+import { UpdatesPage } from "./Updates";
 import { WebhooksPage } from "./Webhooks";
 import { ModelTierPage, openTier, TIER_INFO, tierEditing } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
@@ -62,6 +63,7 @@ export function categories(): Category[] {
 		{ page: "appearance", title: "Appearance", icon: "palette", color: "purple", group: "App" },
 		{ page: "notifications", title: "Notifications", icon: "bell", color: "orange", group: "App" },
 		...(currentDevice()?.kind === "mac" ? [{ page: "quickask" as const, title: "Quick Ask and Shortcuts", icon: "command" as const, color: "gray" as const, group: "App" as const }] : []),
+		{ page: "updates", title: "Updates", icon: "refresh-cw", color: "blue", group: "App" },
 	];
 }
 
@@ -129,6 +131,7 @@ export function SettingsContent(props: { page: SettingsPage }) {
 	if (props.page === "webhooks") return <WebhooksPage />;
 	if (props.page === "backups") return <BackupsPage />;
 	if (props.page === "devices") return <DevicesPage />;
+	if (props.page === "updates") return <UpdatesPage />;
 	// A tier's model page takes Profile and Models' place in the Mac's Settings window, which has no page stack.
 	if (props.page === "profile")
 		return (

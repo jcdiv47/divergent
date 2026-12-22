@@ -944,3 +944,46 @@ test("a paired device without a model key of its own opens on the Mac's Jarvis",
 	await app.waitFor("Set Up Jarvis", { state: "gone" });
 	a.close();
 });
+
+test("Settings → Updates: a code update downloads by itself, waits, and restarts the Mac app when asked", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, tasks: [{ id: "t1", botId: "jarvis", role: "researcher", tier: "fast", title: "Find ferries", brief: "", status: "running", reports: [], createdAt: 1, updatedAt: 2 }] }, { type: "thread", items: [], hasEarlier: false }], () => undefined, "mac");
+	let restarts = 0;
+	let offered = false;
+	const updater = {
+		shellInfo: { version: "0.0.1", build: 1, nshVersion: "0.10.1", packages: true },
+		runningPackage: null,
+		checkForPackage: async () => (offered ? { version: "0.0.1", build: 2 } : null),
+		checkForUpdate: async () => null,
+		downloadPackage: async () => undefined,
+		restartToPackage: async () => {
+			restarts += 1;
+		},
+	};
+	const app = await open("./App.tsx", { platform: "macos", modules: { ...a.modules, "nsh/updater": updater } });
+	await app.press("id:nav-settings");
+	await app.press("Updates");
+	await app.waitFor("0.0.1 (1)");
+	await app.press("id:update-check");
+	await app.waitFor("Divergent is up to date");
+	offered = true;
+	await app.press("id:update-check");
+	await app.waitFor("0.0.1 is ready");
+	// A running task: it asks first.
+	app.onDialog((dialog) => (dialog.title === "Restart now?" ? "Cancel" : null));
+	await app.press("id:update-restart");
+	expect(restarts).toBe(0);
+	app.onDialog((dialog) => (dialog.title === "Restart now?" ? "Restart" : null));
+	await app.press("id:update-restart");
+	await app.waitUntil(() => restarts === 1);
+	a.close();
+});
+
+test("a development run doesn't update itself, and Settings says so", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }], () => undefined, "mac");
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("Updates");
+	await app.waitFor("Development build");
+	await app.waitFor("Updates work in the installed app.");
+	a.close();
+});

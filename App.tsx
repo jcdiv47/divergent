@@ -13,10 +13,12 @@ import { MobileShell } from "./src/shell/Mobile";
 import { installMenuBar } from "./src/shell/MenuBar";
 import { installQuickAsk } from "./src/screens/QuickAsk";
 import { Spinner, Toaster } from "./src/ui";
+import { startUpdates } from "./src/updates";
 
 startAgent();
 installMenuBar();
 installQuickAsk();
+startUpdates();
 void appearance;
 
 // The agent notifies only while no window shows the Thread.

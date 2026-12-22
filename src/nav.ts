@@ -25,7 +25,7 @@ export type SettingsPage =
 	| "appearance"
 	| "quickask"
 	| "notifications"
-	| "about";
+	| "updates";
 
 export type Route =
 	| { name: "thread" }

@@ -81,6 +81,23 @@ The native boundary is a small set of bindings: log, timers, clock, random, UTF-
 
 **If Android packaging fails, only that platform would move to a thin native shell** (a Gradle app) that embeds the NSH UI and the agent.
 
+### Updates
+
+An installed app looks for updates when it starts and every six hours while it is open, downloads one by itself, and
+runs it from its next start, or at once when you choose **Restart** on the Mac. Nothing changes under someone who is
+working.
+
+| Update | Carries | Reaches |
+| --- | --- | --- |
+| **Code** | The UI: TSX, icons, the theme | Mac, iPhone and iPad, without a new app |
+| **App** | Everything: the agent core, the Rust module, NSH, what the system reads from the app | The Mac through the same feed; iPhone and iPad through TestFlight or the App Store |
+
+- **Two signatures.** The feed's manifest is signed with the update key, and a code update with a release key that a root key certifies for this app. The app carries the two public keys and refuses anything else, so whoever holds the host can withhold updates but not make one. The private keys never enter the repository; the root's stays offline.
+- **The UI and the agent still match.** The client protocol has one version ([decision 9](../ARCHITECTURE.md#decisions)), so a code update is made only while nothing native changed since the last app. An app that changes the native part raises the Rust module's version, and a code update names the version it needs: an app with an older module isn't offered it.
+- **A bad update undoes itself.** NSH runs a code update on trial. One that fails to load, or whose first run ends abruptly, is deleted and the app goes back to what ran before. With Keep Running on, a copy that hands itself to launchd gives the trial back first, so the copy launchd starts is the one that tries it.
+- **Build numbers never start over**, whatever the version: an app runs a code update only with a higher build than its own.
+- **The feed is public** (a GitHub repository with releases only), since apps read it without signing in. A check sends nothing about you, but GitHub sees the device's address.
+
 ### Bundle identifiers and entitlements
 
 | Bundle | Identifier |
