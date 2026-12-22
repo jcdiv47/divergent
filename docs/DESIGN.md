@@ -114,27 +114,30 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
   buttons, a space between Chinese and Latin words or digits, 你 rather than 您, and Apple's own terms for what the system
   names (访达, 钥匙串, 面容 ID).
 - **Names stay as they are**: Divergent, Jarvis, the names of bots, models and services. Each language is listed by its own
-  name (English, 简体中文).
+  name (English, 简体中文). The tokens a model uses stay "token"; 令牌 is only what signs in.
 - **One term for each thing**:
 
   | Term | Chinese | Term | Chinese |
   | --- | --- | --- | --- |
   | Assistant | 助手 | Bot | 机器人 |
   | Thread | 对话 | Board | 看板 |
-  | Task | 任务 | Routine | 例行任务 |
+  | Task | 任务 | Routine | 自动化 |
   | Note | 笔记 | Vault | 资料库 |
-  | Persona | 个性 | Directions | 指示 |
-  | Fact | 要点 | Skill | 技能 |
+  | Persona | 个性 | Directions | 指令 |
+  | Fact | 记忆条目 | Skill | 技能 |
   | Room | 讨论组 | Handoff | 转交 |
   | Approval | 审批 | Grant | 授权 |
-  | Allow, Ask, Review, Read Only | 允许、询问、审查、只读 | Always Allowed | 始终允许 |
+  | Allow, Ask, Review, Read Only | 允许、询问、自动审核、只读 | Always Allowed | 始终允许 |
   | Model tier | 模型档位 | Fast, Smart, Cheap, Classifier | 快速、智能、经济、分类 |
-  | Model provider | 模型提供商 | Key, token | 密钥、令牌 |
-  | Relay | 中继 | Pair | 配对 |
-  | Setup kit | 设置包 | Setup link | 设置链接 |
+  | Model provider | 模型提供商 | Key, token (to sign in) | 密钥、令牌 |
+  | Relay | 中继服务器 | Pair | 配对 |
+  | Setup kit | 配置包 | Setup link | 配置链接 |
   | Recovery code | 恢复码 | Dataset | 数据集 |
   | Home area | 常住地区 | Keep Running | 保持运行 |
   | Quick Ask | 快速提问 | Local shell | 本地 Shell |
+  | Artifact | 页面 | Worker | 后台助手 |
+  | Pin, Unpin | 置顶、取消置顶 | Archive | 归档 |
+  | Places (the phone's sheet) | 菜单 | Suggested direction | 建议的指令 |
 
 - **Permission prompts** follow the device's language, which the system chooses, not the one chosen in the app.
 - **Bots** answer in the language you write in, whatever the app shows.

@@ -377,6 +377,21 @@ test("Settings → Appearance changes the language at once, with its dates, and 
 	await english.waitFor("Set Up Jarvis");
 });
 
+/** What an app shown in Simplified Chinese still has in English, on screen or said by screen readers, once `names` (and
+ * Apple's and Divergent's own) are taken out. */
+function englishIn(app: Awaited<ReturnType<typeof open>>, names: string[] = []): string[] {
+	const labels: string[] = [];
+	const walk = (node: { label?: string | null; children: unknown[] } | null) => {
+		if (node === null) return;
+		if (node.label) labels.push(node.label);
+		for (const child of node.children) walk(child as { label?: string | null; children: unknown[] });
+	};
+	walk(app.accessibility());
+	const own = ["Jarvis", "Divergent", "iPhone", "iPad", "Mac", "macOS", "Markdown", "App", "MCP", "SSH", "API", "ID", "KB", "CSV", "JSON", "SQLite"];
+	const bare = (text: string) => [...names, ...own].sort((a, b) => b.length - a.length).reduce((rest, name) => rest.split(name).join(""), text);
+	return [...new Set([...app.texts(), ...labels])].filter((text) => /[A-Za-z]{2,}/.test(bare(text)));
+}
+
 /** Opens Settings on a Mac in Simplified Chinese, visits each page by its label, then opens what `then` names on the last
  * one, and fails with the English left on any of them. */
 async function chineseSettings(pages: string[], then: { press: string; shows: string }[] = []) {
@@ -389,14 +404,11 @@ async function chineseSettings(pages: string[], then: { press: string; shows: st
 	const answers: Record<string, unknown> = { vault, memory, usage: { models: { "deepseek-chat": { cost: { total: 0.01 }, input: 10, output: 5 } } } };
 	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, ...own }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => answers[m.type], "mac");
 	const app = await open("./App.tsx", { platform: "macos", locale: "zh-Hans-CN", modules: a.modules });
-	await app.waitFor("id:sidebar");
-	const before = new Set(app.texts());
 	await app.press("id:nav-settings");
 	await app.waitFor("id:settings-window");
-	/** English words in a text with no Chinese in it, other than names, what the user typed, and the tool groups, which
-	 * the agent names (DESIGN.md "Language"). */
-	const names = [...state.accessGroups.flatMap((g) => [g.title, g.detail]), "Brave Search", "Home Assistant", "studio.local", "deepseek-chat", "/Users/", "/tmp/", "https://", "http://", "divergent"];
-	const english = () => app.texts().filter((text) => !before.has(text) && !/[\u4e00-\u9fff]/.test(text) && /[A-Za-z]{2,}[^A-Za-z]+[a-z]{2,}/.test(text) && !names.some((n) => text.includes(n)));
+	/** Names, addresses and what the user typed; and the tool groups, which the agent names (DESIGN.md "Language"). */
+	const names = [...state.accessGroups.flatMap((g) => [g.title, g.detail]), "OpenAI", "OpenRouter", "DeepSeek", "deepseek-chat", "Brave Search", "Brave", "Amap", "Home Assistant", "lights", "Peanuts", "Lunch", "studio.local", "sam@", "Facts.md", "Directions.md", "Open-Meteo", "Import", "Finder", "divergent-relay token", "divergent-shell", "Webhook", "Shell", "known_hosts", "printf", "Bash", "Bearer <token>", "Token", "token", "Option-Command-J", "Control-C", "Touch ID", "Face ID", "TestFlight", "App Store", "SHA256", "/tmp/vault", "https://ha.local/mcp", "Studio", "Old iPad", "Android", "English"];
+	const english = () => englishIn(app, names);
 	const left: Record<string, string[]> = {};
 	const look = (page: string) => {
 		const found = english();
@@ -417,13 +429,180 @@ async function chineseSettings(pages: string[], then: { press: string; shows: st
 	expect(left).toEqual({});
 }
 
-test("Settings in Chinese has no English left: the assistant", () => chineseSettings(["指示", "记忆", "用量与预算"]));
+test("Settings in Chinese has no English left: the assistant", () => chineseSettings(["指令", "记忆", "用量与预算"]));
 test("Settings in Chinese has no English left: bots", () => chineseSettings(["机器人"], [{ press: "id:new-room", shows: "创建讨论组" }, { press: "id:new-bot", shows: "创建机器人" }]));
-test("Settings in Chinese has no English left: the Mac", () => chineseSettings(["资料库", "备份", "这台 Mac 的工具", "设备"], [{ press: "id:kit-make", shows: "制作设置包" }]));
+test("Settings in Chinese has no English left: the Mac", () => chineseSettings(["资料库", "备份", "这台 Mac 的工具", "设备"], [{ press: "id:kit-make", shows: "制作配置包" }]));
 test("Settings in Chinese has no English left: the app", () => chineseSettings(["始终允许", "外观", "通知", "快速提问与快捷键", "更新", "Webhook"]));
+test("Settings in Chinese has no English left: Quick Ask and its window", () => chineseSettings(["快速提问与快捷键"], [{ press: "id:open-quick-ask", shows: "回答会显示在对话中。" }]));
 test("Settings in Chinese has no English left: a model tier", () => chineseSettings(["个性与模型"], [{ press: "id:tier-fast", shows: "快速档位的模型" }]));
 test("Settings in Chinese has no English left: an MCP server", () => chineseSettings(["MCP 服务器"], [{ press: "id:mcp-ha", shows: "写入策略" }]));
 test("Settings in Chinese has no English left: an SSH host", () => chineseSettings(["SSH 主机"], [{ press: "id:ssh-studio", shows: "测试连接" }]));
+
+/** The app in Simplified Chinese with everything it can show: what the agent and the user wrote is Chinese too, so any
+ * English left is the UI's own. */
+function chineseAgent(extra: { state?: Record<string, unknown>; items?: unknown[]; live?: Record<string, unknown> } = {}, kind = "phone", replies: (m: { type: string; [key: string]: unknown }) => unknown = () => undefined) {
+	const at = new Date(2026, 0, 5, 15, 5).getTime();
+	const bots = [state.bots[0], { ...state.bots[0], id: "home", name: "管家", folder: "home" }];
+	const task = (id: string, status: string, role: string, reports: unknown[] = []) => ({ id, botId: "jarvis", role, tier: "fast", title: `查渡轮${id}`, brief: "查一下渡轮", status, reports, createdAt: at, updatedAt: at + 65_000 });
+	const routine = (id: string, status: string, kind: string) => ({ id, botId: "jarvis", name: `简报${id}`, schedule: "每天", status, action: kind === "notify" ? { kind, text: "喝水" } : { kind, instruction: "写简报" }, delivery: "always", nextAt: at, lastOutcome: "正常", runs: 1, trigger: { kind: "cron" } });
+	const artifact = (id: string, more: Record<string, unknown> = {}) => ({ id, botId: "jarvis", title: `行李${id}`, icon: "list", status: "active", rev: 2, tainted: true, updatedAt: at, summary: "三件", model: { items: [] }, views: { card: { List: { each: "$.items" } } }, history: [{ rev: 1, at, by: "你", what: "新建" }, { rev: 2, at, by: "你", what: "更改" }], ...more });
+	const full = {
+		...state,
+		bots,
+		tasks: [task("1", "running", "researcher"), task("2", "done", "coder", [{ summary: "找到了", status: "done" }]), task("3", "needs_decision", "operator"), task("4", "blocked", "worker"), task("5", "failed", "reader"), task("6", "stopped", "worker"), task("7", "queued", "worker")],
+		routines: [routine("1", "enabled", "run"), routine("2", "paused", "notify"), routine("3", "draft", "run")],
+		artifacts: [artifact("1", { pin: { order: 1, size: "medium" } }), artifact("2", { status: "archived" }), artifact("3", { pin: { order: 2, size: "small" }, error: "出错" })],
+		rooms: [{ id: "r1", name: "家务", members: [{ id: "jarvis", name: "Jarvis" }, { id: "home", name: "管家" }], rev: 1, discussion: { status: "running", round: 2, turns: 3, current: "home", currentName: "管家", endedReason: null } }],
+		...extra.state,
+	};
+	return agent({ deepseek: true }, [{ type: "ready" }, full, { type: "thread", items: extra.items ?? [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null, ...extra.live }], replies, kind);
+}
+const inChinese = { locale: "zh-Hans-CN", height: 9000 } as const;
+
+test("the Thread in Chinese has no English left: messages and cards", async () => {
+	const at = new Date(2026, 0, 5, 15, 5).getTime();
+	const step = (id: string, status: string) => ({ id, kind: "tool", label: "查天气", icon: "cloud-sun", status });
+	const cards = [
+		{ type: "weather", place: "上海", source: "来源", sourceUrl: "", localTime: "2026-01-05T15:05", saved: true, current: { temp: 5, code: 1, label: "晴", wind: 3, feels: 2 }, days: [{ date: "2026-01-05", min: 1, max: 6, code: 1, label: "晴", rain: 10 }] },
+		...["1", "2", "3", "4", "5", "6", "7"].map((taskId) => ({ type: "task", taskId })),
+		...["1", "2", "3", "gone"].map((routineId) => ({ type: "routine-created", routineId, name: "简报", schedule: "每天", draft: routineId === "3" })),
+		{ type: "reminder", routineId: "2", text: "喝水", at },
+		{ type: "routine-result", routineId: "1", name: "简报", text: "没事", at },
+		{ type: "approval", approvalId: "a1" },
+		{ type: "approval", approvalId: "a2" },
+		{ type: "approval", approvalId: "a3" },
+		{ type: "decision", decisionId: "d1" },
+		{ type: "decision", decisionId: "d2" },
+		{ type: "direction-suggested", proposalId: "p1", text: "用公制" },
+		{ type: "direction-suggested", proposalId: "p2", text: "用公制" },
+		...["v1", "v2", "v3", "v4", "v5"].map((reviewId) => ({ type: "directions-review", reviewId, removed: reviewId === "v1" ? [] : ["旧"], added: reviewId === "v1" ? [] : ["新"] })),
+		{ type: "vault-conflict", path: "旧文件", copy: "新文件" },
+		{ type: "kit-applied", name: "家人", set: ["模型"], waiting: ["密钥"] },
+		{ type: "memory", text: "花生", kind: "fact" },
+		{ type: "memory", text: "公制", kind: "direction" },
+		...["h1", "h2", "none"].flatMap((handoffId) => ["asked", "reply"].map((direction) => ({ type: "handoff", handoffId, direction }))),
+	];
+	const handoff = { from: "jarvis", to: "home", fromName: "Jarvis", toName: "管家", request: "帮忙", answer: null, at };
+	const a = chineseAgent({
+		state: {
+			approvals: [{ id: "a1", botId: "jarvis", tool: "发信", title: "发一封信", detail: "内容", admin: false, canAlways: true, origin: "user", until: at, createdAt: at }],
+			answeredApprovals: { a2: { title: "发信", detail: "", allowed: true }, a3: { title: "发信", detail: "", allowed: false } },
+			decisions: [{ id: "d1", botId: "home", question: "哪天？", options: [{ id: "x", label: "周一" }], default: "x", until: at }],
+			answeredDecisions: { d1: { question: "哪天？", options: [{ id: "x", label: "周一" }] }, d2: { question: "哪天？", options: [{ id: "x", label: "周一" }] } },
+			proposals: { p1: "open", p2: "added" },
+			directionsReviews: { v1: "open", v2: "accepted", v3: "kept", v4: "replaced", v5: "secret" },
+			handoffs: { h1: { ...handoff, id: "h1", status: "answered" }, h2: { ...handoff, id: "h2", status: "unanswered" } },
+		},
+		items: [
+			{ kind: "user", id: "u1", text: "你好", source: "typed" },
+			{ kind: "handoff", id: "f1", from: "home", fromName: "管家", text: "请帮忙" },
+			{ kind: "handoff", id: "f2", from: "home", fromName: "家务", text: "", roomId: "r1" },
+			{ kind: "answer", id: "n1", steps: [step("1", "done"), step("2", "error"), step("3", "declined")], text: "好的\n\n![行李](artifact:gone)\n\n![行李](artifact:1)" },
+			{ kind: "answer", id: "n2", steps: [{ ...step("4", "done"), kind: "thinking" }], text: "好" },
+			...cards.map((card, i) => ({ kind: "card", id: `c${i}`, card })),
+		],
+	});
+	const app = await open("./App.tsx", { ...inChinese, modules: a.modules });
+	await app.waitFor("你好");
+	// The first row, above, and the last ones: every card is on screen.
+	await app.waitFor("已保存指令：公制");
+	await app.waitFor("另一个机器人的回复");
+	await app.waitFor("管家 在等你处理");
+	await app.press("text:3 个步骤 · 1 个失败 · 1 个被拒绝");
+	expect(englishIn(app, ["km/h"])).toEqual([]);
+	a.close();
+});
+
+test("the Thread in Chinese has no English left: empty, and a run that goes or fails", async () => {
+	const steps = ["1", "2", "3", "4", "5"].map((id) => ({ id, kind: "tool", label: "查天气", icon: "cloud-sun", status: "running" }));
+	for (const [live, shows] of [
+		[{}, "有什么可以帮你？"],
+		[{ busy: true, live: { startedAt: Date.now() - 65_000, label: "工作中", steps, waiting: "模型" } }, "还有 2 个步骤 · 显示全部"],
+		[{ failure: { reason: "error", text: "出错了" } }, "重试"],
+		[{ failure: { reason: "turn_limit", text: "到上限了" } }, "继续"],
+	] as const) {
+		const a = chineseAgent({ live, items: shows.startsWith("有") ? [] : [{ kind: "user", id: "u1", text: "你好", source: "typed" }] });
+		const app = await open("./App.tsx", { ...inChinese, modules: a.modules });
+		await app.waitFor(shows);
+		expect(englishIn(app)).toEqual([]);
+		a.close();
+	}
+});
+
+for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone", "ios", "phone"]] as const) {
+	const notes = [{ id: "n1", title: "渡轮", tags: ["旅行"], mtime: Date.now() - 120_000, excerpt: "", version: "1" }];
+	const answers = (m: { type: string }) => (m.type === "notes" ? notes : m.type === "note" ? { title: "渡轮", body: "正文", tags: [], version: "1" } : m.type === "task-transcript" ? [{ kind: "user", id: "1", text: "说明" }, { kind: "answer", id: "2", text: "找到了", steps: [{ label: "查询" }] }, { kind: "card", id: "3" }] : m.type === "search" ? [{ entryId: 1, text: "你好", role: "user" }] : undefined);
+	const start = async () => {
+		const a = chineseAgent({}, kind, answers);
+		const app = await open("./App.tsx", { ...inChinese, platform, modules: a.modules });
+		await app.waitFor("有什么可以帮你？");
+		const go = async (place: string) => {
+			if (kind === "mac") return app.press(`id:nav-${place}`);
+			await app.press("id:open-places");
+			await app.wait(50);
+			expect(englishIn(app)).toEqual([]);
+			await app.press(`id:${place === "search" ? "places-search" : `place-${place}`}`);
+		};
+		return { a, app, go };
+	};
+
+	test(`the Board in Chinese on ${where} has no English left`, async () => {
+		const { a, app, go } = await start();
+		await go("board");
+		await app.waitFor("全部页面");
+		expect(englishIn(app)).toEqual([]);
+		await app.press("label:“行李1”的选项");
+		await app.waitFor("取消置顶");
+		expect(englishIn(app)).toEqual([]);
+		a.close();
+	});
+
+	test(`Tasks in Chinese on ${where} have no English left`, async () => {
+		const { a, app, go } = await start();
+		await go("tasks");
+		await app.waitFor("需要你处理");
+		expect(englishIn(app)).toEqual([]);
+		await app.press("text:查渡轮1");
+		await app.waitFor("执行记录");
+		await app.waitFor("找到了");
+		expect(englishIn(app)).toEqual([]);
+		a.close();
+	});
+
+	test(`Routines and Notes in Chinese on ${where} have no English left`, async () => {
+		const { a, app, go } = await start();
+		await go("routines");
+		await app.waitFor("立即测试");
+		await app.press("id:routine-1 >> text:编辑");
+		await app.waitFor("说明");
+		expect(englishIn(app)).toEqual([]);
+		if (kind === "phone") await app.back();
+		await go("notes");
+		await app.waitFor("渡轮");
+		expect(englishIn(app)).toEqual([]);
+		await app.press("text:渡轮");
+		await app.waitFor("保存笔记");
+		expect(englishIn(app)).toEqual([]);
+		a.close();
+	});
+
+	test(`Search and the bot menu in Chinese on ${where} have no English left`, async () => {
+		const { a, app, go } = await start();
+		if (kind === "mac") {
+			await app.press("id:bot-card");
+			await app.waitFor("管理机器人…");
+			expect(englishIn(app)).toEqual([]);
+			await app.press("id:room-r1");
+			await app.waitFor("第 2 轮 · 管家 正在回答");
+			expect(englishIn(app)).toEqual([]);
+		}
+		await go("search");
+		await app.type("label:搜索此对话", "你");
+		await app.waitFor("你好");
+		expect(englishIn(app)).toEqual([]);
+		a.close();
+	});
+}
 
 test("dates are in the language the text shows, whatever the device's region formats", async () => {
 	const at = new Date(2026, 0, 5, 15, 5).getTime();

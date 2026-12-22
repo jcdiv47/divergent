@@ -42,7 +42,7 @@
     },
     "start": "启动 Jarvis",
     "openSettings": "打开设置",
-    "useSetupLink": "使用设置链接",
+    "useSetupLink": "使用配置链接",
     "connectToMac": "连接 Mac"
   },
   "settings": {
@@ -71,7 +71,7 @@
       },
       "backups": "备份",
       "devices": "设备",
-      "directions": "指示",
+      "directions": "指令",
       "bots": "机器人",
       "mcp": "MCP 服务器",
       "profile": "个性与模型",
@@ -114,7 +114,7 @@
       "loginOnFailed": "未能开启“登录时打开”",
       "loginOffFailed": "未能关闭“登录时打开”",
       "onThisMac": "在这台 Mac 上",
-      "onThisMacNote": "例行任务和任务只在 Divergent 运行时执行。关闭窗口后，它仍在菜单栏中运行。",
+      "onThisMacNote": "任务和自动化只在 Divergent 运行时执行。关闭窗口后，它仍在菜单栏中运行。",
       "installedOnly": "“保持运行”和“登录时打开”仅在已安装的 App 中可用。",
       "keep": "保持运行",
       "keepDetail": "登录时启动 Divergent，崩溃后自动重启。选择“退出”可停止。",
@@ -151,16 +151,15 @@
         "files": "已移除 %{name}。它的文件夹“%{folder}”在“文件”的“最近删除”中。",
         "kept": "已移除 %{name}。它的文件夹“%{folder}”仍留在资料库中。"
       },
-      "onHubNote": "这些机器人在 %{mac} 上运行。要更改连接器、密钥、机器人的权限或指示，请在那里打开“设置”。",
-      "onHub": "在 %{mac} 上",
+      "onHubNote": "这些机器人在 %{mac} 上运行。要更改连接器、密钥、机器人的权限或指令，请在那里打开“设置”。",
       "access": "编辑当前机器人的权限 · %{bot}",
       "ready": "%{name} 已就绪",
       "removeFailed": "未能移除 %{name}",
       "removeTitle": "移除 %{name}？",
-      "note": "每个机器人都有自己的对话、看板、记忆、任务和例行任务。它们共用本设备的密钥和预算。",
+      "note": "每个机器人都有自己的对话、看板、记忆、任务和自动化。它们共用本设备的密钥和预算。",
       "current": "当前",
       "new": "新建机器人",
-      "readyDetail": "可在“个性与模型”中设置它的个性，在“指示”中设置长期规则。",
+      "readyDetail": "可在“个性与模型”中设置它的个性，在“指令”中设置长期规则。",
       "newNote": "只开启它需要的工具。之后可以更改权限。",
       "namePlaceholder": "家庭服务器",
       "seenAs": "其他机器人看到的介绍",
@@ -169,7 +168,7 @@
       "handoffsNew": "允许它把请求转交给你的其他机器人，并回答它们的请求",
       "create": "创建机器人",
       "changeFailed": "未能保存更改",
-      "removeDetail": "它的例行任务和任务会结束，它会退出讨论组，窗口会回到 Jarvis。它的文件夹会从资料库移到废纸篓，你可以从那里放回。",
+      "removeDetail": "它的任务和自动化会结束，它会退出讨论组，窗口会回到 Jarvis。它的文件夹会从资料库移到废纸篓，你可以从那里放回。",
       "remove": "移除机器人",
       "accessNote": "关闭工具组会在下次调用时生效，无法撤回已发出的命令。",
       "descriptionPlaceholder": "这个机器人的用途",
@@ -198,7 +197,7 @@
       "files": "%{count} 个文件 · %{size}",
       "openFailed": "无法打开资料库文件夹",
       "location": "位置",
-      "note": "你的指示、要点、笔记和技能都是这里的普通文件。可以用任何 App 编辑，Divergent 会察觉更改。每台设备都有自己的资料库，不会同步。",
+      "note": "你的指令、记忆条目、笔记和技能都是这里的普通文件。可以用任何 App 编辑，Divergent 会察觉更改。每台设备都有自己的资料库，不会同步。",
       "show": "在访达中显示",
       "size": "大小"
     },
@@ -212,9 +211,9 @@
       "brave": "Brave 搜索",
       "deepseek": "DeepSeek 搜索和网页读取",
       "webNeedsKey": "需要 DeepSeek 或 Brave 密钥",
-      "vaultDetail": "笔记、要点、技能",
+      "vaultDetail": "笔记、记忆条目、技能",
       "board": "看板",
-      "boardDetail": "你保留的内容",
+      "boardDetail": "你保留的页面",
       "device": "设备工具",
       "deviceNote": "定位、日历、提醒事项和健康即将推出。本设备没有提供的工具不会被使用。",
       "later": "即将推出",
@@ -225,7 +224,7 @@
       "thread": "对话",
       "board": "看板",
       "tasks": "任务",
-      "routines": "例行任务",
+      "routines": "自动化",
       "notes": "笔记",
       "search": "搜索",
       "steps": "上一条或下一条消息",
@@ -240,7 +239,7 @@
     },
     "hub": {
       "theMac": "那台 Mac",
-      "note": "%{bot} 在 %{mac} 上运行，模型、指示、记忆、用量和授权都保存在那里。请在 %{mac} 上打开“设置”查看或更改。",
+      "note": "%{bot} 在 %{mac} 上运行，模型、指令、记忆、用量和授权都保存在那里。请在 %{mac} 上打开“设置”查看或更改。",
       "thisBot": "这个机器人",
       "bot": "机器人",
       "runsOn": "运行于"
@@ -288,17 +287,17 @@
       "disable": "停用本地 Shell"
     },
     "facts": {
-      "note": "%{bot} 对你的了解，来自它在资料库文件夹中的 Facts.md。置顶的要点排在最前，临时的会过期。",
+      "note": "%{bot} 对你的了解，来自它在资料库文件夹中的 Facts.md。置顶的记忆条目排在最前，临时的会过期。",
       "emptyDetail": "%{bot} 会记住你告诉它的事，你也可以在下面添加。",
-      "title": "要点 · %{bot}",
+      "title": "记忆条目 · %{bot}",
       "until": "有效至 %{date}",
-      "failed": "未能保存要点",
-      "empty": "还没有要点",
+      "failed": "未能保存记忆条目",
+      "empty": "还没有记忆条目",
       "pinned": "置顶",
       "standard": "标准",
       "forget": "忘记",
-      "add": "添加要点",
-      "label": "要点",
+      "add": "添加记忆条目",
+      "label": "记忆条目",
       "placeholder": "对花生过敏",
       "retention": "保留方式",
       "temporary": "临时"
@@ -322,8 +321,8 @@
       "empty": "还没有用量"
     },
     "directions": {
-      "reason": "更改 %{bot} 的指示",
-      "saved": "已保存指示",
+      "reason": "更改 %{bot} 的指令",
+      "saved": "已保存指令",
       "note": "用你自己的话写下长期规则，例如“使用公制单位”。以 Directions.md 保存在资料库中。保存时需要验证身份。",
       "placeholder": "- 使用公制单位\n- 叫我 JC"
     },
@@ -334,7 +333,6 @@
       "running": "运行中"
     },
     "comingLater": "即将推出",
-    "saved": "已保存",
     "savePreferences": "保存偏好设置",
     "tiers": {
       "title": "模型档位",
@@ -350,7 +348,7 @@
       "create": "创建讨论组"
     },
     "notifications": {
-      "note": "对话不在屏幕上时，你没有等到的回答、审批、待定事项、提醒和例行任务结果会以通知送达。",
+      "note": "对话不在屏幕上时，你没有等到的回答、审批、待定事项、提醒和自动化结果会以通知送达。",
       "denied": "已在系统设置中关闭",
       "unavailable": "此版本不可用",
       "notSetUp": "未设置",
@@ -369,7 +367,7 @@
   "tier": {
     "fast": {
       "title": "快速",
-      "detail": "Jarvis 本身、快速查询和例行任务"
+      "detail": "Jarvis 本身、快速查询和自动化"
     },
     "smart": {
       "title": "智能",
@@ -397,7 +395,13 @@
     "noKeyDetail": "在“运行与密钥”中添加密钥后即可选择模型。",
     "provider": "提供商",
     "noMatch": "没有匹配的模型",
-    "unlisted": "此档位已不再提供该模型；保持选中时仍可使用"
+    "unlisted": "此档位已不再提供该模型；保持选中时仍可使用",
+    "word": {
+      "fast": "快速",
+      "smart": "智能",
+      "cheap": "经济",
+      "classifier": "分类"
+    }
   },
   "mcp": {
     "tools": {
@@ -457,7 +461,7 @@
     "tokenSaved": "已保存。粘贴新令牌可替换",
     "tokenPlaceholder": "如果服务器需要令牌，请粘贴",
     "policy": "写入策略",
-    "policyNote": "只读取的工具无需询问即可运行。对于其他工具：“允许”会在你发起的对话中直接运行，“询问”会逐次请你批准，“审查”则在调用明显符合你的请求时放行，否则询问。",
+    "policyNote": "只读取的工具无需询问即可运行。对于其他工具：“允许”会在你发起的对话中直接运行，“询问”会逐次请你批准，“自动审核”则在调用明显符合你的请求时放行，否则询问。",
     "policyLabel": "写入策略",
     "on": "开启",
     "onDetail": "关闭后，所有机器人都无法使用它的工具",
@@ -471,10 +475,10 @@
     "read": "只读",
     "allow": "允许",
     "ask": "询问",
-    "review": "审查"
+    "review": "自动审核"
   },
   "webhooks": {
-    "onNote": "投递发往 http://127.0.0.1:%{port}/hooks/<source>，并对来源、投递 ID 和正文使用 HMAC-SHA256 签名。可以让助手创建事件类例行任务，例如“当 ci 事件的状态为 failed 时通知我”。",
+    "onNote": "投递发往 http://127.0.0.1:%{port}/hooks/<source>，并对来源、投递 ID 和正文使用 HMAC-SHA256 签名。可以让助手创建事件类自动化，例如“当 ci 事件的状态为 failed 时通知我”。",
     "portError": "请选择 1024 到 65535 之间的端口。",
     "disableTitle": "停用 Webhook 并删除密钥？",
     "disableDetail": "监听器会停止，使用此密钥的发送方会被拒绝。再次启用会生成新密钥。",
@@ -483,7 +487,7 @@
     "copied": "已拷贝签名密钥",
     "copiedDetail": "请立即粘贴到发送方的设置中；它不会再次显示。",
     "listener": "监听器",
-    "note": "Webhook 会在这台 Mac 上启动事件类例行任务。监听器只接受来自这台 Mac（127.0.0.1）的连接，且只接受用其密钥签名的投递。",
+    "note": "Webhook 会在这台 Mac 上启动事件类自动化。监听器只接受来自这台 Mac（127.0.0.1）的连接，且只接受用其密钥签名的投递。",
     "enable": "启用 Webhook",
     "listening": "正在监听",
     "notListening": "未在监听",
@@ -560,17 +564,17 @@
     "unpairTitle": "取消配对“%{name}”？",
     "unpaired": "已取消配对 %{name}",
     "relay": {
-      "saved": "已保存中继",
-      "removed": "已移除中继",
-      "title": "中继",
-      "note": "由你运行的中继会保存设置链接直到被使用，之后还会连接你的设备。它只保存加密数据。用 `divergent-relay token` 拷贝它的令牌。",
+      "saved": "已保存中继服务器",
+      "removed": "已移除中继服务器",
+      "title": "中继服务器",
+      "note": "由你运行的中继服务器会保存配置链接直到被使用，之后还会连接你的设备。它只保存加密数据。用 `divergent-relay token` 拷贝它的令牌。",
       "saveAddress": "保存地址",
-      "remove": "移除中继",
-      "token": "中继令牌",
+      "remove": "移除中继服务器",
+      "token": "中继服务器令牌",
       "tokenSaved": "已保存 · 粘贴新令牌可替换",
-      "tokenPlaceholder": "粘贴中继的令牌",
+      "tokenPlaceholder": "粘贴中继服务器的令牌",
       "tokenHelp": "保存在本设备的钥匙串中。",
-      "tokenToast": "已保存中继令牌",
+      "tokenToast": "已保存中继服务器令牌",
       "saveToken": "保存令牌"
     },
     "unpairDetail": "它将无法再打开这台 Mac 的机器人或处理审批。重新配对即可恢复。",
@@ -578,10 +582,10 @@
     "unpairFailed": "未能取消配对",
     "tunnel": {
       "running": "你的 iPhone、iPad 或 Android 设备可以随时随地打开这台 Mac 的机器人。",
-      "starting": "正在连接你的中继…",
-      "error": "无法连接中继。",
+      "starting": "正在连接你的中继服务器…",
+      "error": "无法连接中继服务器。",
       "unavailable": "此版本的 Divergent 不含隧道。",
-      "off": "在上方添加中继后即可配对设备。"
+      "off": "在上方添加中继服务器后即可配对设备。"
     },
     "paired": {
       "title": "已配对的设备",
@@ -600,12 +604,6 @@
   "kits": {
     "usedAlready": "已使用",
     "used": "已使用：%{ago}",
-    "tier": {
-      "fast": "快速",
-      "smart": "智能",
-      "cheap": "经济",
-      "classifier": "分类"
-    },
     "state": {
       "set": "已设置",
       "added": "已添加",
@@ -616,56 +614,55 @@
     },
     "routineDetail": "%{bot} · %{schedule} · 到达时为暂停状态",
     "vaultStays": "你的资料库保留在 %{folder}。",
-    "keyLabel": "此设置包的 %{provider} 密钥",
+    "keyLabel": "此配置包的 %{provider} 密钥",
     "serverDetail": "%{url} · 到达时为关闭状态，不含令牌",
     "waiting": "等待使用 · %{date} 过期",
     "revokeTitle": "撤销“%{name}”？",
     "revokeUsed": "它已被使用。撤销会将它从列表中移除；如果其中包含密钥，请到提供商处吊销。",
     "revokeUnused": "链接会立即失效。",
     "revoke": "撤销",
-    "revokeFailed": "未能撤销设置包",
-    "title": "设置包",
-    "note": "设置包可预先填好新助手的设置：模型、Jarvis、机器人、技能、例行任务，以及你为它输入的密钥。以链接形式发送；最先打开的人可以使用一次。",
-    "makeButton": "制作设置包…",
-    "relayUnreachable": "无法连接中继",
+    "revokeFailed": "未能撤销配置包",
+    "title": "配置包",
+    "note": "配置包可预先填好新助手的设置：模型、Jarvis、机器人、技能、自动化，以及你为它输入的密钥。以链接形式发送；最先打开的人可以使用一次。",
+    "makeButton": "制作配置包…",
+    "relayUnreachable": "无法连接中继服务器",
     "copyLink": "拷贝链接",
     "section": {
       "models": "模型",
       "skills": "技能",
-      "routines": "例行任务",
+      "routines": "自动化",
       "tasksProvider": "待办服务"
     },
     "defaultModels": "提供商的默认模型",
     "withoutAccount": "不含你的账户",
-    "readyTitle": "设置链接已就绪",
-    "makeTitle": "制作设置包",
+    "readyTitle": "配置链接已就绪",
+    "makeTitle": "制作配置包",
     "readyDetail": "链接已拷贝。请发送链接，并另行告知 PIN 码。",
-    "makeDetail": "请检查设置包的内容。打开链接的人会在设置前看到全部内容。",
+    "makeDetail": "请检查配置包的内容。打开链接的人会在设置前看到全部内容。",
     "create": "创建链接",
     "namePlaceholder": "家人的设置",
     "keys": "密钥",
-    "keysNote": "请为每个人单独创建一把有消费上限的密钥（例如设有额度的 OpenRouter 密钥），以便单独吊销。你自己保存的密钥绝不会放进设置包。含有密钥的设置包会带有 PIN 码。",
-    "keyAdded": "已为此设置包添加密钥",
+    "keysNote": "请为每个人单独创建一把有消费上限的密钥（例如设有额度的 OpenRouter 密钥），以便单独吊销。你自己保存的密钥绝不会放进配置包。带有密钥的配置包会附带 PIN 码。",
+    "keyAdded": "已为此配置包添加密钥",
     "keyNone": "不含密钥：由对方自行添加",
     "keyReplace": "替换…",
-    "keyAdd": "为此设置包添加密钥…",
-    "keyAddToKit": "添加到设置包",
+    "keyAdd": "为此配置包添加密钥…",
+    "keyAddToKit": "添加到配置包",
     "expires": "有效期",
     "days1": "1 天",
     "days3": "3 天",
     "days7": "7 天",
-    "qr": "设置链接二维码",
+    "qr": "配置链接二维码",
     "pinNote": "PIN 码，仅在此时显示。请与链接分开告知。",
     "linkCopied": "已拷贝链接",
     "applied": "Divergent 已设置完成",
-    "untitled": "设置包",
+    "untitled": "配置包",
     "linkDetail": "粘贴你收到的链接。仅可使用一次。",
-    "pinDetail": "此设置包含有密钥，需要输入随链接告知的六位 PIN 码。",
-    "previewFresh": "此设置包将设置的全部内容。在你选择“设置 Divergent”之前不会有任何更改。",
-    "previewAdds": "本设备已设置过，因此设置包只会添加可添加的内容。在你选择“设置 Divergent”之前不会有任何更改。",
-    "continue": "继续",
+    "pinDetail": "此配置包带有密钥，需要输入随链接告知的六位 PIN 码。",
+    "previewFresh": "此配置包将设置的全部内容。在你选择“设置 Divergent”之前不会有任何更改。",
+    "previewAdds": "本设备已设置过，因此配置包只会添加可添加的内容。在你选择“设置 Divergent”之前不会有任何更改。",
     "apply": "设置 Divergent",
-    "link": "设置链接",
+    "link": "配置链接",
     "pin": "PIN 码",
     "documents": "文稿"
   },
@@ -673,7 +670,14 @@
     "activity": {
       "waiting": "等你处理",
       "working": "工作中"
-    }
+    },
+    "menu": {
+      "away": "无法连接",
+      "awaySeen": "无法连接，上次连接：%{ago}",
+      "switch": "%{bot}，切换机器人",
+      "manage": "管理机器人…"
+    },
+    "onHub": "在 %{mac} 上"
   },
   "common": {
     "back": "返回",
@@ -692,7 +696,16 @@
     "off": "关闭",
     "default": "默认",
     "connecting": "正在连接…",
-    "on": "已开启"
+    "on": "已开启",
+    "send": "发送",
+    "sendFailed": "未能发送",
+    "undo": "撤销",
+    "deleteTitle": "删除“%{name}”？",
+    "delete": "删除",
+    "deleteAsk": "删除…",
+    "continue": "继续",
+    "saved": "已保存",
+    "add": "添加"
   },
   "restore": {
     "readyDetail": "已写入 %{count} 个资料库文件。退出并重新打开 Divergent 即可完成。",
@@ -760,10 +773,333 @@
     "user": "用户",
     "userPlaceholder": "来自你的 SSH 配置",
     "policy": "策略",
-    "policyNote": "“只读”运行命令时不会询问，因此仅在该账户本身无法更改任何内容时选择。“允许”会在你发起的请求中运行命令；“询问”每次都询问；“审查”在命令明显符合你的请求时放行，否则询问。工作区文件和 Bash 始终询问。",
+    "policyNote": "“只读”运行命令时不会询问，因此仅在该账户本身无法更改任何内容时选择。“允许”会在你发起的请求中运行命令；“询问”每次都询问；“自动审核”在命令明显符合你的请求时放行，否则询问。工作区文件和 Bash 始终询问。",
     "connection": "连接",
     "test": "测试连接",
     "testDetail": "登录并运行一条固定的 printf，不启动后台作业",
     "removeButton": "移除主机…"
+  },
+  "menu": {
+    "approvals": {
+      "one": "%{count} 项审批待处理",
+      "other": "%{count} 项审批待处理"
+    },
+    "tasks": {
+      "one": "%{count} 个任务运行中",
+      "other": "%{count} 个任务运行中"
+    },
+    "working": "工作中",
+    "quickAsk": "快速提问…",
+    "open": "打开 Divergent",
+    "settings": "设置…",
+    "quit": "退出 Divergent",
+    "checkForUpdates": "检查更新…",
+    "edit": "编辑",
+    "go": "前往",
+    "previousMessage": "上一条消息",
+    "nextMessage": "下一条消息",
+    "bot": "机器人",
+    "window": "窗口"
+  },
+  "place": {
+    "thread": "对话",
+    "search": "搜索",
+    "board": "看板",
+    "tasks": "任务",
+    "routines": "自动化",
+    "notes": "笔记"
+  },
+  "room": {
+    "status": {
+      "round": "第 %{round} 轮",
+      "answering": "第 %{round} 轮 · %{bot} 正在回答",
+      "endedReason": "讨论已结束：%{reason}。",
+      "start": "提出一个问题即可开始讨论。",
+      "stopped": "讨论已停止。",
+      "ended": "讨论已结束。"
+    },
+    "members": "成员：%{names}",
+    "replyingTo": "回复%{name}：%{text}",
+    "tooLong": "每条消息最多 %{count} 个字符。",
+    "title": "讨论组",
+    "stop": "停止讨论",
+    "stopFailed": "未能停止",
+    "earlier": "显示更早的消息",
+    "reply": "回复",
+    "aMessage": "一条消息",
+    "cancelReply": "取消回复",
+    "placeholder": "给讨论组发消息 · 用 @名称 指定谁先发言",
+    "message": "给讨论组发消息"
+  },
+  "thread": {
+    "suggestions": {
+      "weather": "这个周末天气怎么样？",
+      "packing": "帮我列一份旅行行李清单",
+      "reminder": "下午 6 点提醒我给妈妈打电话",
+      "water": "记录我每天的喝水量"
+    },
+    "needsKey": "请先添加模型密钥",
+    "needsKeyDetail": "打开“设置 → 运行与密钥”。",
+    "unreachable": "无法连接 %{mac}",
+    "otherWaiting": "%{bot} 在等你处理",
+    "placeholder": "给 %{bot} 发消息",
+    "retryFailed": "未能重试",
+    "empty": "有什么可以帮你？",
+    "emptyDetail": "尽管问。较大的工作会交给后台助手处理，完成后我会告诉你。",
+    "review": "查看",
+    "theMac": "Mac",
+    "redirect": "补充或调整…",
+    "message": "消息",
+    "stop": "停止",
+    "latest": "跳到最新",
+    "finderFailed": "无法在访达中显示",
+    "copied": "已拷贝",
+    "copy": "拷贝",
+    "modelUnavailable": "模型暂时不可用，稍后会重试。",
+    "tryAgain": "重试"
+  },
+  "task": {
+    "status": {
+      "queued": "排队中",
+      "running": "运行中",
+      "needs_decision": "需要你处理",
+      "blocked": "受阻",
+      "done": "已完成",
+      "failed": "失败",
+      "stopped": "已停止"
+    },
+    "detail": "%{role} · %{tier}档位 · %{ago}开始 · 用时 %{elapsed}",
+    "label": "任务：%{title}，%{status}",
+    "working": "工作中 · %{elapsed}",
+    "fallback": "任务",
+    "gone": "此任务已不存在",
+    "result": "结果",
+    "brief": "任务说明",
+    "review": "在对话中查看",
+    "transcript": "执行记录",
+    "transcriptNote": "只读。不含系统消息。",
+    "worker": "后台助手",
+    "card": "卡片"
+  },
+  "steps": {
+    "count": {
+      "one": "%{count} 个步骤",
+      "other": "%{count} 个步骤"
+    },
+    "more": {
+      "one": "还有 %{count} 个步骤 · 显示全部",
+      "other": "还有 %{count} 个步骤 · 显示全部"
+    },
+    "stepDeclined": "已拒绝",
+    "stepFailed": "失败",
+    "declined": "%{count} 个被拒绝",
+    "failed": "%{count} 个失败",
+    "thought": "思考过程"
+  },
+  "weather": {
+    "savedHome": "已保存的常住地区",
+    "localTime": "当地时间 %{time}",
+    "feelsLike": "体感 %{temp}°",
+    "wind": "风速 %{speed} km/h",
+    "source": "来源：%{source}"
+  },
+  "review": {
+    "accepted": "已接受",
+    "kept": "已保留当前版本",
+    "replaced": "又有更改",
+    "closed": "已关闭",
+    "addedLine": "新增：%{text}",
+    "removedLine": "移除：%{text}",
+    "reason": "接受更改后的指令",
+    "failed": "未能处理此更改",
+    "title": "指令在 Divergent 之外被更改",
+    "spacing": "只有空格或空行的顺序有变化。",
+    "note": "在你接受之前，机器人仍遵循原来的指令。",
+    "onMac": "请在 Mac 上查看。",
+    "keep": "保留当前版本",
+    "accept": "接受"
+  },
+  "card": {
+    "memory": {
+      "direction": "已保存指令：%{text}",
+      "fact": "已记住：%{text}"
+    },
+    "conflict": {
+      "detail": "没有覆盖任何内容。请比较 %{path} 和 %{copy}，保留你需要的部分。",
+      "title": "保存时文件发生了更改"
+    },
+    "kit": {
+      "title": "已使用 %{kit} 完成设置",
+      "waiting": "等你处理"
+    },
+    "reminder": "提醒"
+  },
+  "role": {
+    "orchestrator": "统筹",
+    "worker": "通用",
+    "routine": "自动化",
+    "researcher": "研究",
+    "reader": "阅读",
+    "operator": "操作",
+    "coder": "编程"
+  },
+  "routine": {
+    "next": "下次：%{time}",
+    "last": "上次：%{outcome}",
+    "paused": "已暂停",
+    "draft": "草稿",
+    "listening": "监听中",
+    "scheduled": "已安排",
+    "removed": "已移除",
+    "enable": "启用",
+    "discard": "放弃",
+    "saveFailed": "未能保存自动化",
+    "on": "已开启",
+    "resume": "继续",
+    "pause": "暂停",
+    "test": "立即测试",
+    "testing": "正在运行",
+    "edit": "编辑",
+    "reminderText": "提醒内容",
+    "instructions": "说明",
+    "empty": "还没有自动化",
+    "emptyDetail": "可以要求设置提醒或每日简报，例如“每个工作日 8 点告诉我天气”。",
+    "note": "提醒会准时触发。其他自动化在 App 运行时执行；开启了“保持运行”的 Mac 会准时执行。"
+  },
+  "agent": {
+    "requestFailed": "请求失败",
+    "startFailed": "助手启动失败",
+    "couldntStart": "助手无法启动",
+    "starting": "正在启动"
+  },
+  "chart": {
+    "label": "包含 %{count} 个数值的图表",
+    "recentDays": "最近几天"
+  },
+  "sidebar": {
+    "label": "边栏",
+    "pinned": "已置顶"
+  },
+  "places": {
+    "titleRunning": "菜单，%{count} 个任务运行中",
+    "pinned": "%{count} 个置顶",
+    "running": "%{count} 个运行中",
+    "routinesOn": "%{count} 个已开启",
+    "title": "菜单",
+    "noneRunning": "没有运行中的任务",
+    "notesDetail": "在你的资料库中"
+  },
+  "artifact": {
+    "open": "打开“%{title}”",
+    "missing": "此页面已不存在",
+    "options": "“%{title}”的选项",
+    "unpin": "取消置顶",
+    "archive": "归档",
+    "deleteDetail": "将永久删除它及其历史记录。",
+    "more": "更多",
+    "ask": "就此页面提问",
+    "pin": "置顶",
+    "history": "历史记录",
+    "trust": "信任内容",
+    "restore": "恢复",
+    "fallback": "页面",
+    "gone": "此页面已不存在",
+    "archived": "已归档",
+    "broken": "无法显示此视图：%{error}",
+    "actionFailed": "操作未成功",
+    "view": "视图",
+    "nothing": "暂无内容",
+    "noRows": "没有数据",
+    "done": "完成",
+    "moveLeft": "左移",
+    "moveRight": "右移",
+    "emptyLane": "空"
+  },
+  "quickAsk": {
+    "question": "向 %{bot} 提的问题",
+    "placeholder": "向 %{bot} 提问任何事",
+    "ask": "向 %{bot} 提问",
+    "note": "回答会显示在对话中。"
+  },
+  "approval": {
+    "always": "始终允许 %{tool}",
+    "reasonConfirm": "确认：%{title}",
+    "reasonAllow": "允许：%{title}",
+    "allowed": "已允许",
+    "denied": "已拒绝",
+    "waiting": "等你处理",
+    "gone": "该请求已不再等待处理",
+    "confirmTitle": "确认更改",
+    "needed": "需要审批",
+    "deny": "拒绝",
+    "confirm": "确认"
+  },
+  "handoff": {
+    "request": "%{bot} 的请求",
+    "noReply": "%{bot} 没有回复",
+    "inRoom": "在“%{room}”中",
+    "reply": "%{bot} 的回复",
+    "asked": "已询问 %{bot}",
+    "askedOther": "已询问另一个机器人",
+    "replyOther": "另一个机器人的回复",
+    "nothing": "没有共享任何内容。"
+  },
+  "decision": {
+    "closed": "该问题已关闭",
+    "expired": "此问题已过期。"
+  },
+  "direction": {
+    "reason": "添加指令",
+    "answered": "该建议已处理过",
+    "suggested": "建议的指令",
+    "answeredBadge": "已处理",
+    "dismiss": "忽略"
+  },
+  "board": {
+    "emptyDetail": "让 %{bot} 记录、列出或规划点什么，例如“列一份去东京的行李清单”。",
+    "archivedDetail": "已归档 · %{summary}",
+    "small": "小",
+    "medium": "中",
+    "large": "大",
+    "moveUp": "上移",
+    "moveDown": "下移",
+    "empty": "看板上还没有页面",
+    "all": "全部页面",
+    "search": "搜索页面",
+    "pinned": "已置顶"
+  },
+  "tasks": {
+    "emptyDetail": "%{bot} 把工作交给后台助手后，会显示在这里。",
+    "waiting": "等你处理",
+    "blocked": "受阻",
+    "running": "运行中",
+    "done": "已完成",
+    "empty": "还没有任务"
+  },
+  "notes": {
+    "new": "新建笔记",
+    "search": "搜索笔记",
+    "noMatch": "没有匹配的笔记",
+    "empty": "还没有笔记",
+    "emptyDetail": "笔记是资料库中的 Markdown 文件。Jarvis 也会把研究结果保存在这里。",
+    "openFailed": "无法打开笔记",
+    "saveFailed": "未能保存",
+    "deleteTitle": "删除此笔记？",
+    "deleteDetail": "文件会从你的资料库中移除。",
+    "fallback": "笔记",
+    "delete": "删除笔记",
+    "save": "保存笔记",
+    "titleField": "标题",
+    "untitled": "未命名",
+    "tags": "标签",
+    "tagsPlaceholder": "旅行, 想法",
+    "text": "正文",
+    "textPlaceholder": "用 Markdown 书写…"
+  },
+  "search": {
+    "thread": "搜索此对话",
+    "empty": "没有匹配结果",
+    "emptyDetail": "搜索范围为此对话中的消息和回答。",
+    "you": "你"
   }
 }

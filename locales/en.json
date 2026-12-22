@@ -152,7 +152,6 @@
         "kept": "%{name} was removed. Its folder “%{folder}” stays in the vault."
       },
       "onHubNote": "These bots run on %{mac}. Open Settings there to change a connector, a key, a bot's access or its Directions.",
-      "onHub": "On %{mac}",
       "access": "Edit Current Bot Access · %{bot}",
       "ready": "%{name} is ready",
       "removeFailed": "%{name} wasn't removed",
@@ -334,7 +333,6 @@
       "running": "Running"
     },
     "comingLater": "Coming later",
-    "saved": "Saved",
     "savePreferences": "Save Preferences",
     "tiers": {
       "title": "Model Tiers",
@@ -397,7 +395,13 @@
     "noKeyDetail": "Add a key in Running and Keys to choose a model.",
     "provider": "Provider",
     "noMatch": "No matching models",
-    "unlisted": "This tier no longer offers it; it keeps working while it stays chosen"
+    "unlisted": "This tier no longer offers it; it keeps working while it stays chosen",
+    "word": {
+      "fast": "fast",
+      "smart": "smart",
+      "cheap": "cheap",
+      "classifier": "classifier"
+    }
   },
   "mcp": {
     "tools": {
@@ -600,12 +604,6 @@
   "kits": {
     "usedAlready": "Used",
     "used": "Used %{ago}",
-    "tier": {
-      "fast": "fast",
-      "smart": "smart",
-      "cheap": "cheap",
-      "classifier": "classifier"
-    },
     "state": {
       "set": "Set",
       "added": "Added",
@@ -663,7 +661,6 @@
     "pinDetail": "This kit holds a key, so it needs the six-digit PIN that came with the link.",
     "previewFresh": "Everything this kit sets up. Nothing changes until you choose Set Up Divergent.",
     "previewAdds": "This device is already set up, so the kit only adds what it can. Nothing changes until you choose Set Up Divergent.",
-    "continue": "Continue",
     "apply": "Set Up Divergent",
     "link": "Setup link",
     "pin": "PIN",
@@ -673,7 +670,14 @@
     "activity": {
       "waiting": "waits on you",
       "working": "working"
-    }
+    },
+    "menu": {
+      "away": "can't be reached",
+      "awaySeen": "can't be reached, last seen %{ago}",
+      "switch": "%{bot}, switch bot",
+      "manage": "Manage Bots…"
+    },
+    "onHub": "On %{mac}"
   },
   "common": {
     "back": "Back",
@@ -692,7 +696,16 @@
     "off": "Off",
     "default": "Default",
     "connecting": "Connecting…",
-    "on": "On"
+    "on": "On",
+    "send": "Send",
+    "sendFailed": "Couldn't send",
+    "undo": "Undo",
+    "deleteTitle": "Delete “%{name}”?",
+    "delete": "Delete",
+    "deleteAsk": "Delete…",
+    "continue": "Continue",
+    "saved": "Saved",
+    "add": "Add"
   },
   "restore": {
     "readyDetail": "%{count} vault files were written. Quit and reopen Divergent to finish.",
@@ -765,5 +778,328 @@
     "test": "Test Connection",
     "testDetail": "Signs in and runs a fixed printf; no background job",
     "removeButton": "Remove Host…"
+  },
+  "menu": {
+    "approvals": {
+      "one": "%{count} approval waiting",
+      "other": "%{count} approvals waiting"
+    },
+    "tasks": {
+      "one": "%{count} task running",
+      "other": "%{count} tasks running"
+    },
+    "working": "Working",
+    "quickAsk": "Quick Ask…",
+    "open": "Open Divergent",
+    "settings": "Settings…",
+    "quit": "Quit Divergent",
+    "checkForUpdates": "Check for Updates…",
+    "edit": "Edit",
+    "go": "Go",
+    "previousMessage": "Previous Message",
+    "nextMessage": "Next Message",
+    "bot": "Bot",
+    "window": "Window"
+  },
+  "place": {
+    "thread": "Thread",
+    "search": "Search",
+    "board": "Board",
+    "tasks": "Tasks",
+    "routines": "Routines",
+    "notes": "Notes"
+  },
+  "room": {
+    "status": {
+      "round": "Round %{round}",
+      "answering": "Round %{round} · %{bot} is answering",
+      "endedReason": "Discussion ended: %{reason}.",
+      "start": "Ask a question to start a discussion.",
+      "stopped": "Discussion stopped.",
+      "ended": "Discussion ended."
+    },
+    "members": "Members: %{names}",
+    "replyingTo": "Replying to %{name}: %{text}",
+    "tooLong": "A post holds up to %{count} characters.",
+    "title": "Room",
+    "stop": "Stop Discussion",
+    "stopFailed": "Couldn't stop it",
+    "earlier": "Show Earlier Messages",
+    "reply": "Reply",
+    "aMessage": "a message",
+    "cancelReply": "Cancel reply",
+    "placeholder": "Message the room · @Name chooses who speaks first",
+    "message": "Message the room"
+  },
+  "thread": {
+    "suggestions": {
+      "weather": "What's the weather this weekend?",
+      "packing": "Make me a packing checklist for a trip",
+      "reminder": "Remind me at 6 pm to call Mum",
+      "water": "Track my daily water intake"
+    },
+    "needsKey": "Add a model key first",
+    "needsKeyDetail": "Open Settings → Running and Keys.",
+    "unreachable": "%{mac} can't be reached",
+    "otherWaiting": "%{bot} is waiting on you",
+    "placeholder": "Message %{bot}",
+    "retryFailed": "Couldn't try again",
+    "empty": "How can I help?",
+    "emptyDetail": "Ask anything. Bigger jobs go to workers, and I'll check in when they're done.",
+    "review": "Review",
+    "theMac": "The Mac",
+    "redirect": "Add or redirect…",
+    "message": "Message",
+    "stop": "Stop",
+    "latest": "Jump to Latest",
+    "finderFailed": "Couldn't show it in the Finder",
+    "copied": "Copied",
+    "copy": "Copy",
+    "modelUnavailable": "The model is unavailable right now; trying again shortly.",
+    "tryAgain": "Try Again"
+  },
+  "task": {
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "needs_decision": "Needs you",
+      "blocked": "Blocked",
+      "done": "Done",
+      "failed": "Failed",
+      "stopped": "Stopped"
+    },
+    "detail": "%{role} · %{tier} tier · started %{ago} · %{elapsed}",
+    "label": "Task: %{title}, %{status}",
+    "working": "Working · %{elapsed}",
+    "fallback": "Task",
+    "gone": "This task is gone",
+    "result": "Result",
+    "brief": "Brief",
+    "review": "Review in Thread",
+    "transcript": "Worker transcript",
+    "transcriptNote": "Read-only. System messages are left out.",
+    "worker": "Worker",
+    "card": "Card"
+  },
+  "steps": {
+    "count": {
+      "one": "%{count} step",
+      "other": "%{count} steps"
+    },
+    "more": {
+      "one": "%{count} more step · Show All",
+      "other": "%{count} more steps · Show All"
+    },
+    "stepDeclined": "Declined",
+    "stepFailed": "Failed",
+    "declined": "%{count} declined",
+    "failed": "%{count} failed",
+    "thought": "Thought process"
+  },
+  "weather": {
+    "savedHome": "Saved home",
+    "localTime": "Local time %{time}",
+    "feelsLike": "Feels like %{temp}°",
+    "wind": "Wind %{speed} km/h",
+    "source": "Source: %{source}"
+  },
+  "review": {
+    "accepted": "Accepted",
+    "kept": "Kept current",
+    "replaced": "Changed again",
+    "closed": "Closed",
+    "addedLine": "Added: %{text}",
+    "removedLine": "Removed: %{text}",
+    "reason": "Accept changed Directions",
+    "failed": "The change wasn't answered",
+    "title": "Directions changed outside Divergent",
+    "spacing": "Only spacing or the order of blank lines changed.",
+    "note": "Your bot follows the previous Directions until you accept this.",
+    "onMac": "Review it on the Mac.",
+    "keep": "Keep Current",
+    "accept": "Accept"
+  },
+  "card": {
+    "memory": {
+      "direction": "Direction saved: %{text}",
+      "fact": "Remembered: %{text}"
+    },
+    "conflict": {
+      "detail": "Nothing was overwritten. Compare %{path} with %{copy} and keep what you want.",
+      "title": "A file changed while saving"
+    },
+    "kit": {
+      "title": "Set up with %{kit}",
+      "waiting": "Waiting on you"
+    },
+    "reminder": "Reminder"
+  },
+  "role": {
+    "orchestrator": "orchestrator",
+    "worker": "worker",
+    "routine": "routine",
+    "researcher": "researcher",
+    "reader": "reader",
+    "operator": "operator",
+    "coder": "coder"
+  },
+  "routine": {
+    "next": "Next %{time}",
+    "last": "Last: %{outcome}",
+    "paused": "Paused",
+    "draft": "Draft",
+    "listening": "Listening",
+    "scheduled": "Scheduled",
+    "removed": "Removed",
+    "enable": "Enable",
+    "discard": "Discard",
+    "saveFailed": "Couldn't save the routine",
+    "on": "On",
+    "resume": "Resume",
+    "pause": "Pause",
+    "test": "Test Now",
+    "testing": "Running it now",
+    "edit": "Edit",
+    "reminderText": "Reminder text",
+    "instructions": "Instructions",
+    "empty": "No routines yet",
+    "emptyDetail": "Ask for a reminder or a daily brief: “Every weekday at 8, tell me the weather.”",
+    "note": "Reminders fire on time. Other routines run while the app runs; a Mac with Keep Running runs them on time."
+  },
+  "agent": {
+    "requestFailed": "The request failed",
+    "startFailed": "The assistant failed to start",
+    "couldntStart": "The assistant couldn't start",
+    "starting": "Starting"
+  },
+  "chart": {
+    "label": "Chart of %{count} values",
+    "recentDays": "Recent days"
+  },
+  "sidebar": {
+    "label": "Sidebar",
+    "pinned": "Pinned"
+  },
+  "places": {
+    "titleRunning": "Places, %{count} running",
+    "pinned": "%{count} pinned",
+    "running": "%{count} running",
+    "routinesOn": "%{count} on",
+    "title": "Places",
+    "noneRunning": "None running",
+    "notesDetail": "In your vault"
+  },
+  "artifact": {
+    "open": "Open %{title}",
+    "missing": "An artifact that no longer exists",
+    "options": "%{title} options",
+    "unpin": "Unpin",
+    "archive": "Archive",
+    "deleteDetail": "This deletes it and its history for good.",
+    "more": "More",
+    "ask": "Ask About This",
+    "pin": "Pin",
+    "history": "History",
+    "trust": "Trust Content",
+    "restore": "Restore",
+    "fallback": "Artifact",
+    "gone": "This artifact is gone",
+    "archived": "Archived",
+    "broken": "This view couldn't be drawn: %{error}",
+    "actionFailed": "That didn't work",
+    "view": "View",
+    "nothing": "Nothing yet",
+    "noRows": "No rows",
+    "done": "Done",
+    "moveLeft": "Move left",
+    "moveRight": "Move right",
+    "emptyLane": "Empty"
+  },
+  "quickAsk": {
+    "question": "Question for %{bot}",
+    "placeholder": "Ask %{bot} anything",
+    "ask": "Ask %{bot}",
+    "note": "The answer appears in the Thread."
+  },
+  "approval": {
+    "always": "Always Allow This for %{tool}",
+    "reasonConfirm": "Confirm: %{title}",
+    "reasonAllow": "Allow: %{title}",
+    "allowed": "Allowed",
+    "denied": "Denied",
+    "waiting": "Waiting for you",
+    "gone": "That request is no longer waiting",
+    "confirmTitle": "Confirm a change",
+    "needed": "Approval needed",
+    "deny": "Deny",
+    "confirm": "Confirm"
+  },
+  "handoff": {
+    "request": "Request from %{bot}",
+    "noReply": "No reply from %{bot}",
+    "inRoom": "In %{room}",
+    "reply": "Reply from %{bot}",
+    "asked": "Asked %{bot}",
+    "askedOther": "Asked another bot",
+    "replyOther": "Reply from another bot",
+    "nothing": "Nothing was shared."
+  },
+  "decision": {
+    "closed": "That question is closed",
+    "expired": "This question expired."
+  },
+  "direction": {
+    "reason": "Add a Direction",
+    "answered": "That suggestion was already answered",
+    "suggested": "Suggested direction",
+    "answeredBadge": "Answered",
+    "dismiss": "Dismiss"
+  },
+  "board": {
+    "emptyDetail": "Ask %{bot} to track, list or plan something: “Make a packing list for Tokyo”.",
+    "archivedDetail": "Archived · %{summary}",
+    "small": "Small",
+    "medium": "Medium",
+    "large": "Large",
+    "moveUp": "Move Up",
+    "moveDown": "Move Down",
+    "empty": "Nothing on the Board yet",
+    "all": "All Artifacts",
+    "search": "Search artifacts",
+    "pinned": "Pinned"
+  },
+  "tasks": {
+    "emptyDetail": "When %{bot} hands work to a worker, it shows here.",
+    "waiting": "Waiting on You",
+    "blocked": "Blocked",
+    "running": "Running",
+    "done": "Done",
+    "empty": "No tasks yet"
+  },
+  "notes": {
+    "new": "New Note",
+    "search": "Search notes",
+    "noMatch": "No matching notes",
+    "empty": "No notes yet",
+    "emptyDetail": "Notes are Markdown files in your vault. Jarvis saves research here too.",
+    "openFailed": "Couldn't open the note",
+    "saveFailed": "Couldn't save",
+    "deleteTitle": "Delete this note?",
+    "deleteDetail": "The file is removed from your vault.",
+    "fallback": "Note",
+    "delete": "Delete Note",
+    "save": "Save Note",
+    "titleField": "Title",
+    "untitled": "Untitled",
+    "tags": "Tags",
+    "tagsPlaceholder": "travel, ideas",
+    "text": "Text",
+    "textPlaceholder": "Write in Markdown…"
+  },
+  "search": {
+    "thread": "Search this Thread",
+    "empty": "No matches",
+    "emptyDetail": "Search looks at messages and answers in this Thread.",
+    "you": "You"
   }
 }

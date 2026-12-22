@@ -2,6 +2,7 @@
 // the live run sits at the end; the composer floats on glass over the end of the list and follows the keyboard.
 
 import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, request, selectBot, submit, threadItems } from "../agent";
 import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
 import { CitationSheet } from "../components/Citation";
@@ -41,7 +42,7 @@ function ThreadRow(props: { row: RowData }) {
 						case "live":
 							return liveState().live ? <LiveProgress live={liveState().live!} /> : null;
 						case "failure":
-							return liveState().failure ? <FailureRow failure={liveState().failure!} onRetry={() => void request("retry").catch((e) => toastError("Couldn't try again", String(e?.message ?? e)))} /> : null;
+							return liveState().failure ? <FailureRow failure={liveState().failure!} onRetry={() => void request("retry").catch((e) => toastError(t("thread.retryFailed"), String(e?.message ?? e)))} /> : null;
 						default:
 							return null;
 					}
@@ -52,19 +53,19 @@ function ThreadRow(props: { row: RowData }) {
 }
 
 function EmptyThread() {
-	const suggestions = ["What's the weather this weekend?", "Make me a packing checklist for a trip", "Remind me at 6 pm to call Mum", "Track my daily water intake"];
+	const suggestions = () => [t("thread.suggestions.weather"), t("thread.suggestions.packing"), t("thread.suggestions.reminder"), t("thread.suggestions.water")];
 	return (
 		<View class="flex-1 items-center justify-center gap-5 px-6 py-16">
 			<View class="size-16 items-center justify-center rounded-full bg-primary-wash">
 				<Icon name="sparkles" size={30} tone="primary" />
 			</View>
 			<View class="items-center gap-1.5">
-				<Text class={`${pointer ? "text-xl" : "text-2xl"} font-semibold text-foreground`}>How can I help?</Text>
-				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">Ask anything. Bigger jobs go to workers, and I'll check in when they're done.</Text>
+				<Text class={`${pointer ? "text-xl" : "text-2xl"} font-semibold text-foreground`}>{t("thread.empty")}</Text>
+				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{t("thread.emptyDetail")}</Text>
 			</View>
 			<View class="w-full max-w-[460px] gap-2">
-				<Each of={suggestions}>
-					{(s) => <Button label={s()} variant="secondary" onPress={() => void submit(s()).catch((e) => toastError("Couldn't send", String(e?.message ?? e)))} class="self-stretch" />}
+				<Each of={suggestions()}>
+					{(s) => <Button label={s()} variant="secondary" onPress={() => void submit(s()).catch((e) => toastError(t("common.sendFailed"), String(e?.message ?? e)))} class="self-stretch" />}
 				</Each>
 			</View>
 		</View>
@@ -87,8 +88,8 @@ function OtherBotWaiting() {
 						<Arrive>
 							<View class={`flex-row items-center gap-2 rounded-(--radius-card) bg-muted ${pointer ? "px-3 py-1.5" : "px-4 py-2"}`} style={{ borderCurve: "continuous" }} testID="other-bot-waiting">
 								<Icon name="bot" size={14} tone="muted" />
-								<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-sm"} text-foreground`}>{`${bot().name} is waiting on you`}</Text>
-								<Button label="Review" size="sm" variant="tinted" onPress={() => selectBot(bot().id)} testID="review-other-bot" />
+								<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-sm"} text-foreground`}>{t("thread.otherWaiting", { bot: bot().name })}</Text>
+								<Button label={t("thread.review")} size="sm" variant="tinted" onPress={() => selectBot(bot().id)} testID="review-other-bot" />
 							</View>
 						</Arrive>
 					</View>
@@ -141,7 +142,7 @@ export function Composer(props: { onSent?: () => void }) {
 		const message = field?.message();
 		if (!field || !message?.text || sending() || away()) return;
 		if (!currentHub() && !hasModelKey()) {
-			toastError("Add a model key first", "Open Settings → Running and Keys.");
+			toastError(t("thread.needsKey"), t("thread.needsKeyDetail"));
 			return;
 		}
 		sending.set(true);
@@ -152,7 +153,7 @@ export function Composer(props: { onSent?: () => void }) {
 			props.onSent?.();
 		} catch (error) {
 			from.restore(previous);
-			toastError("Couldn't send", error instanceof Error ? error.message : String(error));
+			toastError(t("common.sendFailed"), error instanceof Error ? error.message : String(error));
 		} finally {
 			sending.set(false);
 		}
@@ -175,18 +176,18 @@ export function Composer(props: { onSent?: () => void }) {
 						}}
 						onChange={(has) => hasDraft.set(has)}
 						onSubmit={() => void send()}
-						placeholder={away() ? `${currentHubReach()?.hubName ?? "The Mac"} can't be reached` : busy() ? "Add or redirect…" : `Message ${currentBotTitle()}`}
+						placeholder={away() ? t("thread.unreachable", { mac: currentHubReach()?.hubName ?? t("thread.theMac") }) : busy() ? t("thread.redirect") : t("thread.placeholder", { bot: currentBotTitle() })}
 						disabled={away()}
 					/>
 				)}
 			</Each>
 			<If when={busy()}>
-				<IconButton icon="square" label="Stop" variant="secondary" shape="round" onPress={stop} testID="stop" />
+				<IconButton icon="square" label={t("thread.stop")} variant="secondary" shape="round" onPress={stop} testID="stop" />
 			</If>
 			<If when={!busy() || hasDraft()}>
 				<IconButton
 					icon="arrow-up"
-					label="Send"
+					label={t("common.send")}
 					variant="primary"
 					shape="round"
 					disabled={!hasDraft() || away()}
@@ -414,7 +415,7 @@ export function ThreadView(props: { topInset?: number }) {
 			<View class="absolute right-0 bottom-0 left-0" style={{ paddingBottom: bottomInset(), pointerEvents: "box-none" }} onLayout={({ bounds }) => dock.set(bounds.size.height)}>
 				<If when={!atEnd() && !empty()}>
 					<View class="items-center pb-2" style={{ pointerEvents: "box-none" }}>
-						<IconButton icon="arrow-down" label="Jump to Latest" variant="glass" shape="round" onPress={() => toEnd()} testID="jump-latest" />
+						<IconButton icon="arrow-down" label={t("thread.latest")} variant="glass" shape="round" onPress={() => toEnd()} testID="jump-latest" />
 					</View>
 				</If>
 				<OtherBotWaiting />

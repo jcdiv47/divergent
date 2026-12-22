@@ -5,8 +5,10 @@
 
 import { effect } from "nsh";
 import { Application, isAvailable, Menu as AppMenu, type MenuItem, Tray, Window } from "nsh/desktop";
+import { t } from "nsh/i18n";
 import sparkles from "../../assets/icons/sparkles.svg";
 import { appState, liveState } from "../agent";
+import { plural } from "../language";
 import { openPlace, type Place } from "../nav";
 import { openSettings } from "./Desktop";
 import { openQuickAsk, QUICK_ASK_SHORTCUT, shortcutOn } from "../screens/QuickAsk";
@@ -29,13 +31,13 @@ export function installMenuBar() {
 		const s = appState();
 		const running = (s?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
 		const approvals = s?.approvals.length ?? 0;
-		const state = !s ? "Starting…" : s.keyed.length === 0 ? "Needs a model key" : liveState().busy ? "Working" : "Running";
-		const waiting: MenuItem | false = approvals > 0 && { label: approvals === 1 ? "1 approval waiting" : `${approvals} approvals waiting`, symbol: "hand.raised", onSelect: () => go("thread") };
-		const quickAsk: MenuItem = { label: "Quick Ask…", symbol: "sparkles", shortcut: shortcutOn() ? QUICK_ASK_SHORTCUT : undefined, onSelect: openQuickAsk };
+		const state = !s ? t("settings.status.starting") : s.keyed.length === 0 ? t("settings.status.needsKey") : liveState().busy ? t("menu.working") : t("settings.status.running");
+		const waiting: MenuItem | false = approvals > 0 && { label: t(`menu.approvals.${plural(approvals)}`, { count: approvals }), symbol: "hand.raised", onSelect: () => go("thread") };
+		const quickAsk: MenuItem = { label: t("menu.quickAsk"), symbol: "sparkles", shortcut: shortcutOn() ? QUICK_ASK_SHORTCUT : undefined, onSelect: openQuickAsk };
 		const places: MenuItem[] = [
-			{ label: "Board", symbol: "square.grid.2x2", onSelect: () => go("board") },
-			{ label: "Tasks", symbol: "paperplane", onSelect: () => go("tasks") },
-			{ label: "Routines", symbol: "alarm", onSelect: () => go("routines") },
+			{ label: t("place.board"), symbol: "square.grid.2x2", onSelect: () => go("board") },
+			{ label: t("place.tasks"), symbol: "paperplane", onSelect: () => go("tasks") },
+			{ label: t("place.routines"), symbol: "alarm", onSelect: () => go("routines") },
 		];
 		AppMenu.setDockMenu([waiting, quickAsk, { type: "separator" }, ...places]);
 		Tray.set({
@@ -44,15 +46,15 @@ export function installMenuBar() {
 			title: running > 0 ? [{ text: String(running) }] : [],
 			menu: [
 				{ label: `Jarvis · ${state}`, disabled: true },
-				{ label: running === 1 ? "1 task running" : `${running} tasks running`, disabled: true },
+				{ label: t(`menu.tasks.${plural(running)}`, { count: running }), disabled: true },
 				waiting,
 				{ type: "separator" },
 				quickAsk,
-				{ label: "Open Divergent", symbol: "macwindow", onSelect: () => go("thread") },
+				{ label: t("menu.open"), symbol: "macwindow", onSelect: () => go("thread") },
 				...places,
-				{ label: "Settings…", symbol: "gearshape", onSelect: () => openSettings() },
+				{ label: t("menu.settings"), symbol: "gearshape", onSelect: () => openSettings() },
 				{ type: "separator" },
-				{ label: "Quit Divergent", onSelect: () => Application.quit() },
+				{ label: t("menu.quit"), onSelect: () => Application.quit() },
 			],
 		});
 	});

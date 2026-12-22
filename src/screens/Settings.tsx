@@ -434,7 +434,7 @@ function ProfileAndModels() {
 					</View>
 				</View>
 			</Group>
-			<Button label={saved() ? t("settings.saved") : t("settings.savePreferences")} variant="primary" onPress={() => void savePrefs()} class="self-start" />
+			<Button label={saved() ? t("common.saved") : t("settings.savePreferences")} variant="primary" onPress={() => void savePrefs()} class="self-start" />
 			<Group title={t("settings.tiers.title")} note={t("settings.tiers.note")}>
 				<Each of={TIERS}>
 					{(tier, i) => {
@@ -579,7 +579,7 @@ function Bots() {
 			</Group>
 			<If when={currentHubReach()?.paired && hubState()}>
 				{/* A paired Mac's bots, read-only: their settings are changed on the Mac (devices.md "Using a hub's bots"). */}
-				<Group title={t("settings.bots.onHub", { mac: currentHubReach()?.hubName ?? t("settings.hub.theMac") })} note={t("settings.bots.onHubNote", { mac: currentHubReach()?.hubName ?? t("settings.hub.theMac") })}>
+				<Group title={t("bots.onHub", { mac: currentHubReach()?.hubName ?? t("settings.hub.theMac") })} note={t("settings.bots.onHubNote", { mac: currentHubReach()?.hubName ?? t("settings.hub.theMac") })}>
 					<Each of={hubState()?.bots ?? []} key={(b) => b.id}>
 						{(b, i) => (
 							<Row

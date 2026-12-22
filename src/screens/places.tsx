@@ -3,6 +3,7 @@
 
 import { AlertDialog } from "nsh/base";
 import { effect, resource, signal, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { appState, type Artifact, currentBotRecord, request, type Routine, type Task } from "../agent";
 import { ArtifactBody } from "../components/ArtifactView";
 import { AnswerText } from "../components/thread";
@@ -11,6 +12,7 @@ import { ago, dayAndTime, elapsed } from "../format";
 import { back, composerSeed, openArtifact, openPlace, push } from "../nav";
 import { Badge, Button, Empty, Field, Group, Icon, type IconName, IconButton, Markdown, Menu, MenuItem, MenuSeparator, pointer, Row, SearchField, Segmented, Spinner, TextArea, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
+import { TIERS } from "./ModelTier";
 
 const continuous = { borderCurve: "continuous" } as const;
 
@@ -30,19 +32,19 @@ function Tile(props: { artifact: Artifact }) {
 			testID={`tile-${props.artifact.id}`}
 		>
 			<View class="flex-row items-center gap-2">
-				<View role="button" accessibilityLabel={`Open ${props.artifact.title}`} onPress={() => openArtifact(props.artifact.id)} class="flex-1 flex-row items-center gap-2">
+				<View role="button" accessibilityLabel={t("artifact.open", { title: props.artifact.title })} onPress={() => openArtifact(props.artifact.id)} class="flex-1 flex-row items-center gap-2">
 					<Icon name={artifactIcon(props.artifact.icon)} size={16} tone="primary" />
 					<Text class="flex-1 truncate text-[15px] font-semibold text-foreground">{props.artifact.title}</Text>
 				</View>
-				<Menu trigger={<IconButton icon="ellipsis" label={`${props.artifact.title} options`} size="sm" tone="muted" hasPopup />}>
-					<MenuItem label="Small" checked={size() === "small"} onSelect={() => void request("artifact", { id: props.artifact.id, op: "resize", size: "small" })} />
-					<MenuItem label="Medium" checked={size() === "medium"} onSelect={() => void request("artifact", { id: props.artifact.id, op: "resize", size: "medium" })} />
-					<MenuItem label="Large" checked={size() === "large"} onSelect={() => void request("artifact", { id: props.artifact.id, op: "resize", size: "large" })} />
+				<Menu trigger={<IconButton icon="ellipsis" label={t("artifact.options", { title: props.artifact.title })} size="sm" tone="muted" hasPopup />}>
+					<MenuItem label={t("board.small")} checked={size() === "small"} onSelect={() => void request("artifact", { id: props.artifact.id, op: "resize", size: "small" })} />
+					<MenuItem label={t("board.medium")} checked={size() === "medium"} onSelect={() => void request("artifact", { id: props.artifact.id, op: "resize", size: "medium" })} />
+					<MenuItem label={t("board.large")} checked={size() === "large"} onSelect={() => void request("artifact", { id: props.artifact.id, op: "resize", size: "large" })} />
 					<MenuSeparator />
-					<MenuItem label="Move Up" onSelect={() => void request("artifact", { id: props.artifact.id, op: "move", delta: -1 })} />
-					<MenuItem label="Move Down" onSelect={() => void request("artifact", { id: props.artifact.id, op: "move", delta: 1 })} />
-					<MenuItem label="Unpin" onSelect={() => void request("artifact", { id: props.artifact.id, op: "unpin" })} />
-					<MenuItem label="Archive" onSelect={() => void request("artifact", { id: props.artifact.id, op: "archive" })} />
+					<MenuItem label={t("board.moveUp")} onSelect={() => void request("artifact", { id: props.artifact.id, op: "move", delta: -1 })} />
+					<MenuItem label={t("board.moveDown")} onSelect={() => void request("artifact", { id: props.artifact.id, op: "move", delta: 1 })} />
+					<MenuItem label={t("artifact.unpin")} onSelect={() => void request("artifact", { id: props.artifact.id, op: "unpin" })} />
+					<MenuItem label={t("artifact.archive")} onSelect={() => void request("artifact", { id: props.artifact.id, op: "archive" })} />
 				</Menu>
 			</View>
 			<Text class="text-xs text-muted-foreground">{props.artifact.summary}</Text>
@@ -62,11 +64,11 @@ export function Board() {
 			.sort((a, b) => (a.status === b.status ? b.updatedAt - a.updatedAt : a.status === "archived" ? 1 : -1));
 	};
 	return (
-		<Page title="Board" grouped testID="board">
+		<Page title={t("place.board")} grouped testID="board">
 			<If when={appState()} else={<View class="items-center py-12"><Spinner size={20} /></View>}>
 				<If
 					when={artifacts().length > 0}
-					else={<Empty icon="layout-grid" title="Nothing on the Board yet" description={`Ask ${currentBotRecord()?.name ?? "Jarvis"} to track, list or plan something: “Make a packing list for Tokyo”.`} />}
+					else={<Empty icon="layout-grid" title={t("board.empty")} description={t("board.emptyDetail", { bot: currentBotRecord()?.name ?? "Jarvis" })} />}
 				>
 					<If when={pinned().length > 0}>
 						<View class="flex-row flex-wrap gap-3">
@@ -75,17 +77,17 @@ export function Board() {
 							</Each>
 						</View>
 					</If>
-					<Group title="All Artifacts">
+					<Group title={t("board.all")}>
 						<View class={pointer ? "p-2" : "p-3"}>
-							<SearchField value={query()} onChange={query.set} placeholder="Search artifacts" label="Search artifacts" />
+							<SearchField value={query()} onChange={query.set} placeholder={t("board.search")} label={t("board.search")} />
 						</View>
 						<Each of={all()} key={(a) => a.id}>
 							{(a) => (
 								<Row
 									title={a().title}
-									detail={a().status === "archived" ? `Archived · ${a().summary}` : a().summary}
+									detail={a().status === "archived" ? t("board.archivedDetail", { summary: a().summary }) : a().summary}
 									icon={artifactIcon(a().icon)}
-									value={a().pin ? "Pinned" : undefined}
+									value={a().pin ? t("board.pinned") : undefined}
 									chevron
 									onPress={() => openArtifact(a().id)}
 								/>
@@ -105,11 +107,11 @@ export function ArtifactPage(props: { id: string }) {
 		const a = artifact();
 		if (!a) return;
 		const { action } = await AlertDialog.show({
-			title: `Delete “${a.title}”?`,
-			description: "This deletes it and its history for good.",
+			title: t("common.deleteTitle", { name: a.title }),
+			description: t("artifact.deleteDetail"),
 			actions: [
-				{ id: "cancel", label: "Cancel", role: "cancel" },
-				{ id: "delete", label: "Delete", role: "destructive" },
+				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+				{ id: "delete", label: t("common.delete"), role: "destructive" },
 			],
 		});
 		if (action !== "delete") return;
@@ -123,40 +125,40 @@ export function ArtifactPage(props: { id: string }) {
 		openPlace("thread");
 	};
 	const more = () => (
-		<Menu trigger={<IconButton icon="ellipsis" label="More" hasPopup testID="artifact-more" />}>
-			<MenuItem label="Ask About This" onSelect={askAbout} />
-			<MenuItem label={artifact()?.pin ? "Unpin" : "Pin"} onSelect={() => void request("artifact", { id: props.id, op: artifact()?.pin ? "unpin" : "pin" })} />
-			<MenuItem label="History" onSelect={() => showHistory.update((v) => !v)} />
+		<Menu trigger={<IconButton icon="ellipsis" label={t("artifact.more")} hasPopup testID="artifact-more" />}>
+			<MenuItem label={t("artifact.ask")} onSelect={askAbout} />
+			<MenuItem label={artifact()?.pin ? t("artifact.unpin") : t("artifact.pin")} onSelect={() => void request("artifact", { id: props.id, op: artifact()?.pin ? "unpin" : "pin" })} />
+			<MenuItem label={t("artifact.history")} onSelect={() => showHistory.update((v) => !v)} />
 			<If when={artifact()?.tainted}>
-				<MenuItem label="Trust Content" onSelect={() => void request("artifact", { id: props.id, op: "trust" })} />
+				<MenuItem label={t("artifact.trust")} onSelect={() => void request("artifact", { id: props.id, op: "trust" })} />
 			</If>
-			<MenuItem label={artifact()?.status === "archived" ? "Restore" : "Archive"} onSelect={() => void request("artifact", { id: props.id, op: artifact()?.status === "archived" ? "restore" : "archive" })} />
+			<MenuItem label={artifact()?.status === "archived" ? t("artifact.restore") : t("artifact.archive")} onSelect={() => void request("artifact", { id: props.id, op: artifact()?.status === "archived" ? "restore" : "archive" })} />
 			<MenuSeparator />
-			<MenuItem label="Delete…" destructive onSelect={() => void remove()} />
+			<MenuItem label={t("common.deleteAsk")} destructive onSelect={() => void remove()} />
 		</Menu>
 	);
 	return (
-		<Page title={artifact()?.title ?? "Artifact"} trailing={more()} testID="artifact-page">
-			<If when={artifact()} else={<Empty icon="layout-grid" title="This artifact is gone" />}>
+		<Page title={artifact()?.title ?? t("artifact.fallback")} trailing={more()} testID="artifact-page">
+			<If when={artifact()} else={<Empty icon="layout-grid" title={t("artifact.gone")} />}>
 				{(a) => (
 					<>
 						<View class="gap-1">
 							<Text class="text-sm text-muted-foreground">{a().summary}</Text>
 							<If when={a().status === "archived"}>
-								<Badge label="Archived" />
+								<Badge label={t("artifact.archived")} />
 							</If>
 						</View>
 						<View class={`gap-3 rounded-(--radius-lg) p-4 ${pointer ? "bg-muted" : "bg-card"}`} style={continuous}>
 							<ArtifactBody artifact={a()} view="page" />
 						</View>
 						<If when={showHistory()}>
-							<Group title="History">
+							<Group title={t("artifact.history")}>
 								<Each of={[...a().history].reverse()} key={(h) => String(h.rev)}>
 									{(h) => (
 										<Row
 											title={h().what}
 											detail={`${h().by} · ${dayAndTime(h().at)}`}
-											action={h().rev !== a().rev ? <Button label="Undo" size="sm" onPress={() => void request("artifact", { id: props.id, op: "undo", rev: h().rev })} /> : undefined}
+											action={h().rev !== a().rev ? <Button label={t("common.undo")} size="sm" onPress={() => void request("artifact", { id: props.id, op: "undo", rev: h().rev })} /> : undefined}
 										/>
 									)}
 								</Each>
@@ -171,15 +173,19 @@ export function ArtifactPage(props: { id: string }) {
 
 // ---- Tasks ----------------------------------------------------------------
 
-const STATUS_LABEL: Record<Task["status"], string> = {
-	queued: "Queued",
-	running: "Running",
-	needs_decision: "Needs you",
-	blocked: "Blocked",
-	done: "Done",
-	failed: "Failed",
-	stopped: "Stopped",
-};
+const ROLES = ["orchestrator", "worker", "routine", "researcher", "reader", "operator", "coder"] as const;
+
+/** A worker's role in words. */
+function roleName(role: string): string {
+	const known = ROLES.find((r) => r === role);
+	return known ? t(`role.${known}`) : role;
+}
+
+/** The model tier a task runs on, in words. */
+function tierName(tier: string): string {
+	const known = TIERS.find((x) => x === tier);
+	return known ? t(`tier.word.${known}`) : tier;
+}
 
 function taskIcon(status: Task["status"]): IconName {
 	return status === "done" ? "circle-check" : status === "failed" ? "circle-alert" : status === "stopped" ? "circle-stop" : status === "needs_decision" ? "circle-help" : status === "blocked" ? "octagon-x" : "loader";
@@ -188,27 +194,27 @@ function taskIcon(status: Task["status"]): IconName {
 export function Tasks() {
 	const tasks = () => appState()?.tasks ?? [];
 	const groups = (): { title: string; list: Task[] }[] => [
-		{ title: "Waiting on You", list: tasks().filter((t) => t.status === "needs_decision") },
-		{ title: "Blocked", list: tasks().filter((t) => t.status === "blocked") },
-		{ title: "Running", list: tasks().filter((t) => t.status === "running" || t.status === "queued") },
-		{ title: "Done", list: tasks().filter((t) => ["done", "failed", "stopped"].includes(t.status)) },
+		{ title: t("tasks.waiting"), list: tasks().filter((t) => t.status === "needs_decision") },
+		{ title: t("tasks.blocked"), list: tasks().filter((t) => t.status === "blocked") },
+		{ title: t("tasks.running"), list: tasks().filter((t) => t.status === "running" || t.status === "queued") },
+		{ title: t("tasks.done"), list: tasks().filter((t) => ["done", "failed", "stopped"].includes(t.status)) },
 	];
 	return (
-		<Page title="Tasks" grouped testID="tasks">
-			<If when={tasks().length > 0} else={<Empty icon="send" title="No tasks yet" description={`When ${currentBotRecord()?.name ?? "Jarvis"} hands work to a worker, it shows here.`} />}>
+		<Page title={t("place.tasks")} grouped testID="tasks">
+			<If when={tasks().length > 0} else={<Empty icon="send" title={t("tasks.empty")} description={t("tasks.emptyDetail", { bot: currentBotRecord()?.name ?? "Jarvis" })} />}>
 				<Each of={groups().filter((g) => g.list.length > 0)} key={(g) => g.title}>
 					{(group) => (
 						<Group title={group().title}>
-							<Each of={group().list} key={(t) => t.id}>
-								{(t, i) => (
+							<Each of={group().list} key={(task) => task.id}>
+								{(task, i) => (
 									<Row
 										first={i() === 0}
-										title={t().title}
-										detail={t().reports.length ? t().reports[t().reports.length - 1]!.summary : `${t().role} · ${ago(t().createdAt)}`}
-										icon={taskIcon(t().status)}
-										value={STATUS_LABEL[t().status]}
+										title={task().title}
+										detail={task().reports.length ? task().reports[task().reports.length - 1]!.summary : `${roleName(task().role)} · ${ago(task().createdAt)}`}
+										icon={taskIcon(task().status)}
+										value={t(`task.status.${task().status}`)}
 										chevron
-										onPress={() => push({ name: "task", id: t().id })}
+										onPress={() => push({ name: "task", id: task().id })}
 									/>
 								)}
 							</Each>
@@ -227,42 +233,42 @@ export function TaskDetail(props: { id: string }) {
 		(id) => request<unknown[]>("task-transcript", { id }),
 	);
 	return (
-		<Page title={task()?.title ?? "Task"} testID="task-detail">
-			<If when={task()} else={<Empty icon="send" title="This task is gone" />}>
-				{(t) => (
+		<Page title={task()?.title ?? t("task.fallback")} testID="task-detail">
+			<If when={task()} else={<Empty icon="send" title={t("task.gone")} />}>
+				{(task) => (
 					<>
 						<View class="flex-row flex-wrap items-center gap-2">
-							<Badge label={STATUS_LABEL[t().status]} tone={t().status === "done" ? "primary" : "neutral"} />
-							<Text class="text-xs text-muted-foreground">{`${t().role} · ${t().tier} tier · started ${ago(t().createdAt)} · ${elapsed(t().updatedAt - t().createdAt)}`}</Text>
+							<Badge label={t(`task.status.${task().status}`)} tone={task().status === "done" ? "primary" : "neutral"} />
+							<Text class="text-xs text-muted-foreground">{t("task.detail", { role: roleName(task().role), tier: tierName(task().tier), ago: ago(task().createdAt), elapsed: elapsed(task().updatedAt - task().createdAt) })}</Text>
 						</View>
-						<If when={t().reports.length > 0}>
-							<Group title="Result">
+						<If when={task().reports.length > 0}>
+							<Group title={t("task.result")}>
 								<View class="gap-2 p-3">
-									<Markdown text={t().reports[t().reports.length - 1]!.summary} />
-									<If when={t().reports[t().reports.length - 1]!.result !== undefined}>
+									<Markdown text={task().reports[task().reports.length - 1]!.summary} />
+									<If when={task().reports[task().reports.length - 1]!.result !== undefined}>
 										<Text class="rounded-(--radius-sm) bg-fill p-2.5 font-mono text-xs text-foreground" style={continuous}>
-											{JSON.stringify(t().reports[t().reports.length - 1]!.result, null, 2)}
+											{JSON.stringify(task().reports[task().reports.length - 1]!.result, null, 2)}
 										</Text>
 									</If>
 								</View>
 							</Group>
 						</If>
-						<Group title="Brief">
+						<Group title={t("task.brief")}>
 							<View class="p-3">
-								<Markdown text={t().brief} />
+								<Markdown text={task().brief} />
 							</View>
 						</Group>
-						<If when={["running", "queued", "needs_decision", "blocked"].includes(t().status)}>
-							<Button label="Review in Thread" icon="message-square" onPress={() => openPlace("thread")} class="self-start" />
+						<If when={["running", "queued", "needs_decision", "blocked"].includes(task().status)}>
+							<Button label={t("task.review")} icon="message-square" onPress={() => openPlace("thread")} class="self-start" />
 						</If>
-						<Group title="Worker transcript" note="Read-only. System messages are left out.">
+						<Group title={t("task.transcript")} note={t("task.transcriptNote")}>
 							<View class="gap-3 p-3">
 								<If when={transcript()} else={<Spinner size={16} />}>
 									{(items) => (
 										<Each of={items() as { kind: string; id: string; text?: string; steps?: { label: string }[] }[]} key={(i) => i.id}>
 											{(item) => (
 												<View class="gap-1">
-													<Text class="text-xs font-medium text-muted-foreground">{item().kind === "user" ? "Brief" : item().kind === "answer" ? "Worker" : "Card"}</Text>
+													<Text class="text-xs font-medium text-muted-foreground">{item().kind === "user" ? t("task.brief") : item().kind === "answer" ? t("task.worker") : t("task.card")}</Text>
 													<If when={item().steps && item().steps!.length > 0}>
 														<Text class="text-xs text-muted-foreground">{item().steps!.map((s) => s.label).join(" · ")}</Text>
 													</If>
@@ -297,17 +303,17 @@ function RoutineRow(props: { routine: Routine; first: boolean }) {
 			await request("routine", { id: r().id, op: "edit", name: name(), ...(r().action.kind === "notify" ? { text: body() } : { instruction: body() }) });
 			editing.set(false);
 		} catch (error) {
-			toastError("Couldn't save the routine", error instanceof Error ? error.message : String(error));
+			toastError(t("routine.saveFailed"), error instanceof Error ? error.message : String(error));
 		} finally {
 			saving.set(false);
 		}
 	};
 	const remove = async () => {
 		const { action } = await AlertDialog.show({
-			title: `Delete “${r().name}”?`,
+			title: t("common.deleteTitle", { name: r().name }),
 			actions: [
-				{ id: "cancel", label: "Cancel", role: "cancel" },
-				{ id: "delete", label: "Delete", role: "destructive" },
+				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+				{ id: "delete", label: t("common.delete"), role: "destructive" },
 			],
 		});
 		if (action === "delete") await request("routine", { id: r().id, op: "delete" });
@@ -319,31 +325,31 @@ function RoutineRow(props: { routine: Routine; first: boolean }) {
 				<View class="flex-1 gap-0.5">
 					<Text class={`${pointer ? "text-[13px]" : "text-base"} font-medium text-foreground`}>{r().name}</Text>
 					<Text class="text-xs text-muted-foreground">
-						{`${r().schedule}${r().nextAt && r().status === "enabled" && r().trigger.kind !== "at" ? ` · Next ${dayAndTime(r().nextAt!)}` : ""}${r().lastOutcome ? ` · Last: ${r().lastOutcome}` : ""}`}
+						{[r().schedule, r().nextAt && r().status === "enabled" && r().trigger.kind !== "at" ? t("routine.next", { time: dayAndTime(r().nextAt!) }) : null, r().lastOutcome ? t("routine.last", { outcome: r().lastOutcome! }) : null].filter(Boolean).join(" · ")}
 					</Text>
 				</View>
-				<Badge label={r().status === "enabled" ? "On" : r().status === "paused" ? "Paused" : "Draft"} tone={r().status === "enabled" ? "primary" : "neutral"} />
+				<Badge label={r().status === "enabled" ? t("routine.on") : r().status === "paused" ? t("routine.paused") : t("routine.draft")} tone={r().status === "enabled" ? "primary" : "neutral"} />
 			</View>
 			<If
 				when={editing()}
 				else={
 					<View class="flex-row flex-wrap gap-2 pl-7">
 						<If when={r().status === "draft"}>
-							<Button label="Enable" variant="primary" size="sm" onPress={() => void request("routine", { id: r().id, op: "enable" })} />
+							<Button label={t("routine.enable")} variant="primary" size="sm" onPress={() => void request("routine", { id: r().id, op: "enable" })} />
 						</If>
-						<Button label={r().status === "paused" ? "Resume" : "Pause"} size="sm" onPress={() => void request("routine", { id: r().id, op: r().status === "paused" ? "resume" : "pause" })} />
-						<Button label="Test Now" size="sm" onPress={() => void request("routine", { id: r().id, op: "test" }).then(() => toast({ title: "Running it now" }))} />
-						<Button label="Edit" size="sm" onPress={() => editing.set(true)} />
-						<Button label="Delete…" size="sm" variant="danger" onPress={() => void remove()} />
+						<Button label={r().status === "paused" ? t("routine.resume") : t("routine.pause")} size="sm" onPress={() => void request("routine", { id: r().id, op: r().status === "paused" ? "resume" : "pause" })} />
+						<Button label={t("routine.test")} size="sm" onPress={() => void request("routine", { id: r().id, op: "test" }).then(() => toast({ title: t("routine.testing") }))} />
+						<Button label={t("routine.edit")} size="sm" onPress={() => editing.set(true)} />
+						<Button label={t("common.deleteAsk")} size="sm" variant="danger" onPress={() => void remove()} />
 					</View>
 				}
 			>
 				<View class="gap-2 pl-7">
-					<Field label="Name" value={name()} onChange={name.set} />
-					<TextArea label={r().action.kind === "notify" ? "Reminder text" : "Instructions"} value={body()} onChange={body.set} />
+					<Field label={t("common.name")} value={name()} onChange={name.set} />
+					<TextArea label={r().action.kind === "notify" ? t("routine.reminderText") : t("routine.instructions")} value={body()} onChange={body.set} />
 					<View class="flex-row gap-2">
-						<Button label="Cancel" size="sm" onPress={() => editing.set(false)} />
-						<Button label="Save" variant="primary" size="sm" loading={saving()} onPress={() => void save()} />
+						<Button label={t("common.cancel")} size="sm" onPress={() => editing.set(false)} />
+						<Button label={t("common.save")} variant="primary" size="sm" loading={saving()} onPress={() => void save()} />
 					</View>
 				</View>
 			</If>
@@ -354,9 +360,9 @@ function RoutineRow(props: { routine: Routine; first: boolean }) {
 export function Routines() {
 	const routines = () => (appState()?.routines ?? []).filter((r) => r.status !== "done");
 	return (
-		<Page title="Routines" grouped testID="routines">
-			<If when={routines().length > 0} else={<Empty icon="alarm-clock" title="No routines yet" description={"Ask for a reminder or a daily brief: “Every weekday at 8, tell me the weather.”"} />}>
-				<Group title="Routines" note="Reminders fire on time. Other routines run while the app runs; a Mac with Keep Running runs them on time.">
+		<Page title={t("place.routines")} grouped testID="routines">
+			<If when={routines().length > 0} else={<Empty icon="alarm-clock" title={t("routine.empty")} description={t("routine.emptyDetail")} />}>
+				<Group title={t("place.routines")} note={t("routine.note")}>
 					<Each of={routines()} key={(r) => r.id}>
 						{(r, i) => <RoutineRow routine={r()} first={i() === 0} />}
 					</Each>
@@ -383,10 +389,10 @@ export function Notes() {
 		return (notes() ?? []).filter((n) => !q || n.title.toLowerCase().includes(q) || n.excerpt.toLowerCase().includes(q) || n.tags.some((t) => t.toLowerCase().includes(q)));
 	};
 	return (
-		<Page title="Notes" grouped trailing={<IconButton icon="square-pen" label="New Note" onPress={() => push({ name: "note" })} testID="new-note" />} iosItems={[{ key: "new-note", symbol: "square.and.pencil", label: "New Note", onPress: () => push({ name: "note" }) }]} testID="notes">
-			<SearchField value={query()} onChange={query.set} placeholder="Search notes" label="Search notes" />
+		<Page title={t("place.notes")} grouped trailing={<IconButton icon="square-pen" label={t("notes.new")} onPress={() => push({ name: "note" })} testID="new-note" />} iosItems={[{ key: "new-note", symbol: "square.and.pencil", label: t("notes.new"), onPress: () => push({ name: "note" }) }]} testID="notes">
+			<SearchField value={query()} onChange={query.set} placeholder={t("notes.search")} label={t("notes.search")} />
 			<If when={notes()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
-				<If when={filtered().length > 0} else={<Empty icon="notebook" title={query() ? "No matching notes" : "No notes yet"} description="Notes are Markdown files in your vault. Jarvis saves research here too." action={<Button label="New Note" variant="primary" onPress={() => push({ name: "note" })} />} />}>
+				<If when={filtered().length > 0} else={<Empty icon="notebook" title={query() ? t("notes.noMatch") : t("notes.empty")} description={t("notes.emptyDetail")} action={<Button label={t("notes.new")} variant="primary" onPress={() => push({ name: "note" })} />} />}>
 					<Group>
 						<Each of={filtered()} key={(n) => n.id}>
 							{(n, i) => <Row first={i() === 0} title={n().title} detail={n().excerpt || ago(n().mtime)} value={n().tags[0] ? `#${n().tags[0]}` : undefined} icon="file-text" chevron onPress={() => push({ name: "note", id: n().id })} />}
@@ -419,7 +425,7 @@ export function NoteEditor(props: { id?: string }) {
 			}
 			version.set(note.version);
 			loaded.set(true);
-		}, (e) => toastError("Couldn't open the note", String(e?.message ?? e)));
+		}, (e) => toastError(t("notes.openFailed"), String(e?.message ?? e)));
 	}
 	effect(() => {
 		if (loaded()) drafts.set(key, { title: title(), body: body(), tags: tags() });
@@ -430,10 +436,10 @@ export function NoteEditor(props: { id?: string }) {
 			await request("note-save", { id: props.id, draftId, title: title(), body: body(), tags: tags().split(",").map((t) => t.trim()).filter(Boolean), version: version() });
 			drafts.delete(key);
 			notesVersion.update((v) => v + 1);
-			toast({ title: "Saved" });
+			toast({ title: t("common.saved") });
 			back();
 		} catch (error) {
-			toastError("Couldn't save", error instanceof Error ? error.message : String(error));
+			toastError(t("notes.saveFailed"), error instanceof Error ? error.message : String(error));
 		} finally {
 			saving.set(false);
 		}
@@ -441,11 +447,11 @@ export function NoteEditor(props: { id?: string }) {
 	const remove = async () => {
 		if (!props.id) return back();
 		const { action } = await AlertDialog.show({
-			title: "Delete this note?",
-			description: "The file is removed from your vault.",
+			title: t("notes.deleteTitle"),
+			description: t("notes.deleteDetail"),
 			actions: [
-				{ id: "cancel", label: "Cancel", role: "cancel" },
-				{ id: "delete", label: "Delete", role: "destructive" },
+				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+				{ id: "delete", label: t("common.delete"), role: "destructive" },
 			],
 		});
 		if (action !== "delete") return;
@@ -456,20 +462,20 @@ export function NoteEditor(props: { id?: string }) {
 	};
 	return (
 		<Page
-			title={props.id ? "Note" : "New Note"}
+			title={props.id ? t("notes.fallback") : t("notes.new")}
 			trailing={
 				<View class="flex-row items-center gap-1">
 					<If when={props.id}>
-						<IconButton icon="trash-2" label="Delete Note" onPress={() => void remove()} />
+						<IconButton icon="trash-2" label={t("notes.delete")} onPress={() => void remove()} />
 					</If>
-					<Button label="Save Note" variant="primary" size="sm" loading={saving()} onPress={() => void save()} testID="save-note" />
+					<Button label={t("notes.save")} variant="primary" size="sm" loading={saving()} onPress={() => void save()} testID="save-note" />
 				</View>
 			}
 			testID="note-editor"
 		>
-			<Field label="Title" value={title()} onChange={title.set} placeholder="Untitled" testID="note-title" />
-			<Field label="Tags" value={tags()} onChange={tags.set} placeholder="travel, ideas" autoCapitalize="none" />
-			<TextArea label="Text" value={body()} onChange={body.set} placeholder="Write in Markdown…" testID="note-body" />
+			<Field label={t("notes.titleField")} value={title()} onChange={title.set} placeholder={t("notes.untitled")} testID="note-title" />
+			<Field label={t("notes.tags")} value={tags()} onChange={tags.set} placeholder={t("notes.tagsPlaceholder")} autoCapitalize="none" />
+			<TextArea label={t("notes.text")} value={body()} onChange={body.set} placeholder={t("notes.textPlaceholder")} testID="note-body" />
 		</Page>
 	);
 }
@@ -482,7 +488,7 @@ export function SearchPage() {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const results = resource(debounced, (q) => (q.trim() ? request<{ entryId: number; text: string; role: string }[]>("search", { query: q }) : Promise.resolve([])));
 	return (
-		<Page title="Search" testID="search">
+		<Page title={t("place.search")} testID="search">
 			<SearchField
 				value={query()}
 				onChange={(v) => {
@@ -490,18 +496,18 @@ export function SearchPage() {
 					clearTimeout(timer);
 					timer = setTimeout(() => debounced.set(v), 300);
 				}}
-				placeholder="Search this Thread"
-				label="Search this Thread"
+				placeholder={t("search.thread")}
+				label={t("search.thread")}
 				size="lg"
 				autoFocus
 			/>
 			<If when={debounced().trim()}>
 				<If when={results()} else={<Spinner size={16} />}>
 					{(list) => (
-						<If when={list().length > 0} else={<Empty icon="search" title="No matches" description="Search looks at messages and answers in this Thread." />}>
+						<If when={list().length > 0} else={<Empty icon="search" title={t("search.empty")} description={t("search.emptyDetail")} />}>
 							<Group>
 								<Each of={list()} key={(r) => String(r.entryId)}>
-									{(r, i) => <Row first={i() === 0} title={r().text} detail={r().role === "user" ? "You" : (currentBotRecord()?.name ?? "Jarvis")} icon={r().role === "user" ? "user-round" : "sparkles"} />}
+									{(r, i) => <Row first={i() === 0} title={r().text} detail={r().role === "user" ? t("search.you") : (currentBotRecord()?.name ?? "Jarvis")} icon={r().role === "user" ? "user-round" : "sparkles"} />}
 								</Each>
 							</Group>
 						</If>

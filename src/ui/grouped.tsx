@@ -3,6 +3,7 @@
 
 import { type JSX, signal, Text, View } from "nsh";
 import { Button as BaseButton, Checkbox as BaseCheckbox, Collapsible, Input, type MarkdownExtension, TextView, type TextViewRef } from "nsh/base";
+import { t } from "nsh/i18n";
 import { Icon, type IconName } from "./Icon";
 import { transition } from "./motion";
 import { pointer } from "./size";
@@ -200,14 +201,14 @@ export function BarChart(props: { values: (number | boolean | null)[]; kind?: "b
 		<If
 			when={props.kind === "dots"}
 			else={
-				<View class="h-16 flex-row items-end gap-0.5" accessibilityLabel={props.label ?? `Chart of ${props.values.length} values`}>
+				<View class="h-16 flex-row items-end gap-0.5" accessibilityLabel={props.label ?? t("chart.label", { count: props.values.length })}>
 					<Each of={nums()}>
 						{(v) => <View class="flex-1 rounded-t-[3px] bg-chart-1" style={{ height: `${Math.max(4, (v() / max()) * 100)}%`, opacity: v() === 0 ? 0.25 : 1 }} />}
 					</Each>
 				</View>
 			}
 		>
-			<View class="flex-row items-center gap-1" accessibilityLabel={props.label ?? "Recent days"}>
+			<View class="flex-row items-center gap-1" accessibilityLabel={props.label ?? t("chart.recentDays")}>
 				<Each of={props.values}>{(v) => <View class={`size-2.5 rounded-full ${v() ? "bg-success" : "bg-fill"}`} />}</Each>
 			</View>
 		</If>

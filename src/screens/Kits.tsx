@@ -418,7 +418,7 @@ function choices(memories: Record<string, Memory>): Choice[] {
 	if (s === null) return [];
 	const out: Choice[] = [];
 	if (s.primaryProvider) {
-		const tiers = Object.entries(s.tiers).filter(([, ref]) => ref?.saved).map(([tier, ref]) => `${t(`kits.tier.${tier as TierName}`)}: ${ref!.name}`);
+		const tiers = Object.entries(s.tiers).filter(([, ref]) => ref?.saved).map(([tier, ref]) => `${t(`tier.word.${tier as TierName}`)}: ${ref!.name}`);
 		out.push({ key: "models", section: t("kits.section.models"), title: PROVIDERS[s.primaryProvider] ?? s.primaryProvider, detail: tiers.join(" · ") || t("kits.defaultModels") });
 	}
 	const jarvis = s.bots.find((b) => b.id === DEFAULT_BOT);
@@ -757,7 +757,7 @@ export function SetupLinkSheet() {
 							? t("kits.previewFresh")
 							: t("kits.previewAdds")
 			}
-			commitLabel={step() === "link" ? t("kits.continue") : step() === "pin" ? t("common.open") : t("kits.apply")}
+			commitLabel={step() === "link" ? t("common.continue") : step() === "pin" ? t("common.open") : t("kits.apply")}
 			busy={busy()}
 			disabled={step() === "link" ? !link().trim() : step() === "pin" ? pin().trim().length !== 6 : false}
 			onCommit={commit}

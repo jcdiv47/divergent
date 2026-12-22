@@ -3,6 +3,7 @@
 
 import { safeArea, Scroll, Text, View } from "nsh";
 import { NavPage, NavStack, Sheet } from "nsh/base";
+import { t } from "nsh/i18n";
 import { appState, currentBotRecord, liveState } from "../agent";
 import { BotTitleMenu } from "../components/BotMenu";
 import { ArtifactBody } from "../components/ArtifactView";
@@ -49,28 +50,28 @@ function PlacesSheet() {
 			side="bottom"
 			detents={pinned().length > 0 ? ["medium", "large"] : ["medium"]}
 			grabber
-			accessibilityLabel="Places"
+			accessibilityLabel={t("places.title")}
 			popupClass="rounded-t-(--radius-xl) bg-grouped dark:bg-card"
 			backdropClass="bg-scrim"
 		>
 			<Scroll class="flex-1" contentClass="gap-4 px-4 pt-4" contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 20) }}>
 				<View class="flex-row gap-3">
-					<View role="button" accessibilityLabel="Search" onPress={() => go("search")} class="h-11 flex-1 flex-row items-center gap-2 rounded-full bg-fill dark:bg-raised px-4" testID="places-search">
+					<View role="button" accessibilityLabel={t("place.search")} onPress={() => go("search")} class="h-11 flex-1 flex-row items-center gap-2 rounded-full bg-fill dark:bg-raised px-4" testID="places-search">
 						<Icon name="search" size={17} tone="muted" />
-						<Text class="text-base text-muted-foreground">Search</Text>
+						<Text class="text-base text-muted-foreground">{t("place.search")}</Text>
 					</View>
-					<IconButton icon="settings" label="Settings" variant="secondary" shape="round" onPress={() => { placesOpen.set(false); setTimeout(() => push({ name: "settings" }), 250); }} testID="places-settings" />
+					<IconButton icon="settings" label={t("settings.title")} variant="secondary" shape="round" onPress={() => { placesOpen.set(false); setTimeout(() => push({ name: "settings" }), 250); }} testID="places-settings" />
 				</View>
 				<View class="flex-row flex-wrap gap-3">
-					<PlaceTile label="Board" icon="layout-grid" detail={`${pinned().length} pinned`} onPress={() => go("board")} testID="place-board" />
-					<PlaceTile label="Tasks" icon="send" detail={running() > 0 ? `${running()} running` : "None running"} onPress={() => go("tasks")} testID="place-tasks" />
-					<PlaceTile label="Routines" icon="alarm-clock" detail={`${routines()} on`} onPress={() => go("routines")} testID="place-routines" />
-					<PlaceTile label="Notes" icon="notebook" detail="In your vault" onPress={() => go("notes")} testID="place-notes" />
+					<PlaceTile label={t("place.board")} icon="layout-grid" detail={t("places.pinned", { count: pinned().length })} onPress={() => go("board")} testID="place-board" />
+					<PlaceTile label={t("place.tasks")} icon="send" detail={running() > 0 ? t("places.running", { count: running() }) : t("places.noneRunning")} onPress={() => go("tasks")} testID="place-tasks" />
+					<PlaceTile label={t("place.routines")} icon="alarm-clock" detail={t("places.routinesOn", { count: routines() })} onPress={() => go("routines")} testID="place-routines" />
+					<PlaceTile label={t("place.notes")} icon="notebook" detail={t("places.notesDetail")} onPress={() => go("notes")} testID="place-notes" />
 				</View>
 				<Each of={pinned()} key={(a) => a.id}>
 					{(a) => (
 						<View class="gap-2.5 rounded-(--radius-xl) bg-card dark:bg-raised p-4" style={continuous}>
-							<View role="button" accessibilityLabel={`Open ${a().title}`} onPress={() => go(`artifact:${a().id}`)} class="flex-row items-center gap-2">
+							<View role="button" accessibilityLabel={t("artifact.open", { title: a().title })} onPress={() => go(`artifact:${a().id}`)} class="flex-row items-center gap-2">
 								<Icon name={artifactIcon(a().icon)} size={17} tone="primary" />
 								<Text class="flex-1 text-base font-semibold text-foreground">{a().title}</Text>
 								<Text class="text-[13px] text-muted-foreground">{a().summary}</Text>
@@ -94,11 +95,11 @@ function ThreadPage() {
 			headerShadowVisible={false}
 			headerTransparent={liquidGlass}
 			ios={{
-				headerLeftItems: [{ key: "places", symbol: running() > 0 ? "square.grid.2x2.fill" : "square.grid.2x2", label: running() > 0 ? `Places, ${running()} running` : "Places", onPress: () => placesOpen.set(true) }],
-				headerRightItems: [{ key: "search", symbol: "magnifyingglass", label: "Search", onPress: () => openPlace("search") }],
+				headerLeftItems: [{ key: "places", symbol: running() > 0 ? "square.grid.2x2.fill" : "square.grid.2x2", label: running() > 0 ? t("places.titleRunning", { count: running() }) : t("places.title"), onPress: () => placesOpen.set(true) }],
+				headerRightItems: [{ key: "search", symbol: "magnifyingglass", label: t("place.search"), onPress: () => openPlace("search") }],
 			}}
-			headerLeft={<IconButton icon="layout-grid" label="Places" onPress={() => placesOpen.set(true)} testID="open-places" />}
-			headerRight={<IconButton icon="search" label="Search" onPress={() => openPlace("search")} testID="open-search" />}
+			headerLeft={<IconButton icon="layout-grid" label={t("places.title")} onPress={() => placesOpen.set(true)} testID="open-places" />}
+			headerRight={<IconButton icon="search" label={t("place.search")} onPress={() => openPlace("search")} testID="open-search" />}
 			testID="thread-page"
 		>
 			<View class="flex-1 bg-background">

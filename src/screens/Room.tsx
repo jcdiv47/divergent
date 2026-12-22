@@ -4,6 +4,7 @@
 
 import { effect, type InputRef, keyboardFrame, resource, safeArea, Scroll, type ScrollRef, signal, Text, untracked, View } from "nsh";
 import { Input } from "nsh/base";
+import { t } from "nsh/i18n";
 import { DEFAULT_BOT, deviceState, requestFor, requestId, type RoomMessage } from "../agent";
 import { Page } from "../components/Page";
 import { Arrive, Badge, Button, glass, glassFill, Icon, IconButton, pointer, Spinner, toastError } from "../ui";
@@ -48,16 +49,16 @@ export function RoomPage(props: { id: string }) {
 	const discussion = () => room()?.discussion ?? null;
 	const status = () => {
 		const d = discussion();
-		if (!d) return "Ask a question to start a discussion.";
-		if (d.status === "running") return d.currentName ? `Round ${d.round} · ${d.currentName} is answering` : `Round ${d.round}`;
-		return d.endedReason === "Stopped" ? "Discussion stopped." : d.endedReason ? `Discussion ended: ${d.endedReason.toLowerCase()}.` : "Discussion ended.";
+		if (!d) return t("room.status.start");
+		if (d.status === "running") return d.currentName ? t("room.status.answering", { round: d.round, bot: d.currentName }) : t("room.status.round", { round: d.round });
+		return d.endedReason === "Stopped" ? t("room.status.stopped") : d.endedReason ? t("room.status.endedReason", { reason: d.endedReason.toLowerCase() }) : t("room.status.ended");
 	};
 	return (
-		<Page title={room()?.name ?? "Room"} scroll={false} testID="room">
+		<Page title={room()?.name ?? t("room.title")} scroll={false} testID="room">
 			<View class="flex-1">
 				<View class={`border-b border-hairline ${pointer ? "px-6 py-3" : "px-4 py-3"}`}>
 					<View class="w-full max-w-[768px] self-center gap-2">
-					<View class="flex-row flex-wrap items-center gap-1.5" accessibilityLabel={`Members: ${(room()?.members ?? []).map((m) => m.name).join(", ")}`}>
+					<View class="flex-row flex-wrap items-center gap-1.5" accessibilityLabel={t("room.members", { names: (room()?.members ?? []).map((m) => m.name).join(", ") })}>
 						<Icon name="users" size={14} tone="muted" />
 						<Each of={room()?.members ?? []} key={(m) => m.id}>
 							{(m) => <Badge label={m().name} />}
@@ -71,7 +72,7 @@ export function RoomPage(props: { id: string }) {
 							{status()}
 						</Text>
 						<If when={discussion()?.status === "running"}>
-							<Button label="Stop Discussion" size="sm" variant="outline" onPress={() => void requestFor(DEFAULT_BOT, "room", { op: "stop", roomId: props.id }).catch((e) => toastError("Couldn't stop it", String(e?.message ?? e)))} testID="stop-discussion" />
+							<Button label={t("room.stop")} size="sm" variant="outline" onPress={() => void requestFor(DEFAULT_BOT, "room", { op: "stop", roomId: props.id }).catch((e) => toastError(t("room.stopFailed"), String(e?.message ?? e)))} testID="stop-discussion" />
 						</If>
 					</View>
 					</View>
@@ -87,7 +88,7 @@ export function RoomPage(props: { id: string }) {
 				>
 					<View class="w-full max-w-[768px] self-center gap-3">
 						<If when={hasEarlier()}>
-							<Button label="Show Earlier Messages" size="sm" variant="ghost" loading={loadingEarlier()} onPress={() => void loadEarlier()} class="self-center" />
+							<Button label={t("room.earlier")} size="sm" variant="ghost" loading={loadingEarlier()} onPress={() => void loadEarlier()} class="self-center" />
 						</If>
 						<If when={page() === undefined && messages().length === 0}>
 							<View class="items-center">
@@ -139,7 +140,7 @@ function RoomLine(props: { message: RoomMessage; onReply: () => void }) {
 					</View>
 					<Text class="text-[13px] font-semibold text-foreground">{m().authorName}</Text>
 					<View class="flex-1" />
-					<Button label="Reply" size="sm" variant="ghost" onPress={props.onReply} testID={`reply-${m().id}`} />
+					<Button label={t("room.reply")} size="sm" variant="ghost" onPress={props.onReply} testID={`reply-${m().id}`} />
 				</View>
 				{quote()}
 				<Text class={`${pointer ? "text-[14px] leading-[1.5]" : "text-base leading-[1.45]"} text-foreground`}>{m().text}</Text>
@@ -161,7 +162,7 @@ function RoomComposer(props: { roomId: string; replyTo: RoomMessage | null; onCa
 		const text = draft().trim();
 		if (!text || sending()) return;
 		if (text.length > POST_LIMIT) {
-			error.set(`A post holds up to ${POST_LIMIT} characters.`);
+			error.set(t("room.tooLong", { count: POST_LIMIT }));
 			return;
 		}
 		sending.set(true);
@@ -186,8 +187,8 @@ function RoomComposer(props: { roomId: string; replyTo: RoomMessage | null; onCa
 					{(r) => (
 						<View class="flex-row items-center gap-2 rounded-(--radius) bg-muted px-3 py-1.5" style={continuous} testID="room-reply-quote">
 							<Icon name="corner-down-right" size={13} tone="muted" />
-							<Text class="flex-1 text-xs text-muted-foreground line-clamp-1">{`Replying to ${r().authorName || "a message"}: ${r().text}`}</Text>
-							<IconButton icon="x" label="Cancel reply" size="sm" onPress={props.onCancelReply} />
+							<Text class="flex-1 text-xs text-muted-foreground line-clamp-1">{t("room.replyingTo", { name: r().authorName || t("room.aMessage"), text: r().text })}</Text>
+							<IconButton icon="x" label={t("room.cancelReply")} size="sm" onPress={props.onCancelReply} />
 						</View>
 					)}
 				</If>
@@ -205,12 +206,12 @@ function RoomComposer(props: { roomId: string; replyTo: RoomMessage | null; onCa
 						onSubmit={() => void send()}
 						multiline
 						submitBehavior={pointer ? "submit" : "newline"}
-						placeholder="Message the room · @Name chooses who speaks first"
-						accessibilityLabel="Message the room"
+						placeholder={t("room.placeholder")}
+						accessibilityLabel={t("room.message")}
 						testID="room-input"
 						class={`flex-1 bg-transparent px-3 text-foreground ${pointer ? "min-h-9 py-2 text-[14px]" : "min-h-10 py-2.5 text-base"} max-h-40`}
 					/>
-					<IconButton icon="arrow-up" label="Send" variant="primary" shape="round" disabled={!draft().trim()} loading={sending()} onPress={() => void send()} testID="room-send" />
+					<IconButton icon="arrow-up" label={t("common.send")} variant="primary" shape="round" disabled={!draft().trim()} loading={sending()} onPress={() => void send()} testID="room-send" />
 				</View>
 			</View>
 		</View>

@@ -2,6 +2,7 @@
 // copy of agent state the UI keeps; it changes them only from the agent's messages. Writes go through `send`/`request`.
 
 import { batch, computed, Notifications, platform, signal, untracked, UrlScheme } from "nsh";
+import { t } from "nsh/i18n";
 import { Agent } from "divergent-native";
 
 export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: string; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
@@ -197,7 +198,7 @@ export const hubState = () => hubStore.state();
 /** The bot's name as the composer and the title show it: a hub bot's carries the Mac's ("Jarvis · On Studio"). */
 export const currentBotTitle = () => {
 	const name = currentBotRecord()?.name ?? "Jarvis";
-	return selectedHub() ? `${name} · On ${hubReach()?.hubName ?? "Mac"}` : name;
+	return selectedHub() ? `${name} · ${t("bots.onHub", { mac: hubReach()?.hubName ?? "Mac" })}` : name;
 };
 /** Shows another bot's Thread, Board, tasks, routines and memory in this window: one of this device's, or with `hubId`
  * one of the paired Mac's, which opens the tunnel. */
@@ -376,7 +377,7 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 			if (!waiter) return;
 			pending.delete(String(message.requestId));
 			if (message.ok) waiter.resolve(message.result);
-			else waiter.reject(new Error(String(message.error ?? "The request failed")));
+			else waiter.reject(new Error(String(message.error ?? t("agent.requestFailed"))));
 			return;
 		}
 		case "notify":
@@ -388,7 +389,7 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 			ready.set(true);
 			return;
 		case "fatal":
-			fatal.set(String(message.message ?? "The assistant failed to start"));
+			fatal.set(String(message.message ?? t("agent.startFailed")));
 			return;
 		default:
 			return;
