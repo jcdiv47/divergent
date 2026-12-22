@@ -1,0 +1,38 @@
+# Starts a TestFlight run again when GitHub had no Mac free for it: GitHub cancels a job that waits 15 minutes for a
+# machine. A run that failed for any other reason stays failed, and so does one a newer run has replaced.
+name: TestFlight retry
+
+on:
+  workflow_run:
+    workflows: [TestFlight]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    # 24 attempts are six hours of waiting.
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 24
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - run: |
+          newest=$(gh run list --workflow testflight.yml --branch main --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ "$newest" != "$RUN" ]; then
+            echo "Run $newest is newer and carries the same changes."
+            exit 0
+          fi
+          job=$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --jq '.jobs[0].id')
+          messages=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" --jq '.[].message')
+          case "$messages" in
+            *"not acquired by Runner"*) gh run rerun "$RUN" && echo "GitHub had no machine: started again." ;;
+            *) echo "It failed for another reason, so it stays failed." ;;
+          esac

@@ -106,7 +106,8 @@ bun run release --dry-run     # the version, build number and signing it would u
 
 Every push to `main` also sends the iPhone and iPad app to TestFlight, from GitHub (`.github/workflows/testflight.yml`),
 unless it changes only docs, the relay or the shell helper, or its last commit only records a release made with the
-script. Pushes that arrive while one is being released share the next build. The Mac app is released only by hand.
+script. Pushes that arrive while one is being released share the next build. GitHub cancels a run it finds no Mac for
+within 15 minutes; `testflight-retry.yml` starts it again, up to 24 attempts. The Mac app is released only by hand.
 
 How updates reach apps is in [Platforms](docs/architecture/platforms.md#updates). The version is `version` in `nsh.json`.
 A release with the Mac app raises its last digit there, unless you already set a higher one, such as `0.1.0` for a
