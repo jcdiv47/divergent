@@ -10,9 +10,9 @@ import { ComposerField, type ComposerFieldRef } from "../components/ComposerFiel
 import { errorText } from "../errors";
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
 import { plainStart } from "../format";
-import { composerSeed, messageStep, openPlace } from "../nav";
+import { composerSeed, goToSettings, messageStep, openPlace } from "../nav";
 import { say } from "../said";
-import { Arrive, Button, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, TickRail, tickRailWidth, toastError } from "../ui";
+import { Arrive, Button, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, TickRail, tickRailWidth, toast, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
 const COLUMN_WIDTH = 768;
@@ -180,7 +180,7 @@ export function Composer(props: { onSent?: () => void }) {
 		const message = field?.message();
 		if (!field || !message?.text || sending() || away()) return;
 		if (!currentHub() && !hasModelKey()) {
-			toastError(t("thread.needsKey"), t("thread.needsKeyDetail"));
+			toast({ title: t("thread.needsKey"), tone: "error", action: { label: t("welcome.openSettings"), onPress: () => goToSettings("running") } });
 			return;
 		}
 		haptics.impact("light");

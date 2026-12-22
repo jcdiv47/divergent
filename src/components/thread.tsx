@@ -11,7 +11,7 @@ import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { cite, messageParts, openCitation, spotlight } from "../citations";
 import { plural } from "../language";
 import { locate, plainText, selectionMarkdown } from "../markdown";
-import { openArtifact, openRoom, push } from "../nav";
+import { goToSettings, openArtifact, openRoom, push } from "../nav";
 import { type Said, say, sky } from "../said";
 import { Badge, type BadgeTone, Button, Disclosure, haptics, Icon, type IconName, IconButton, type IconTone, Markdown, pointer, Pressable, Spinner, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
@@ -771,6 +771,15 @@ export function LiveProgress(props: { live: Live }) {
 	);
 }
 
+/** The Settings category that fixes a failure: a refused key in Running and Keys, a quota or a missing model in Profile
+ * and Models (app.md "When a run fails"). */
+function setupFor(failure: { reason: string; detail?: string }): "running" | "profile" | null {
+	const detail = failure.detail ?? "";
+	if (/\b(401|403)\b|api key|unauthori[sz]ed|authentication/i.test(detail)) return "running";
+	if (failure.reason === "no_model" || /\b(402|429)\b|quota|billing|insufficient|credit/i.test(detail)) return "profile";
+	return null;
+}
+
 export function FailureRow(props: { failure: { reason: string; detail?: string; text: Said }; onRetry: () => void }) {
 	const retrying = signal(false);
 	return (
@@ -782,17 +791,21 @@ export function FailureRow(props: { failure: { reason: string; detail?: string; 
 			<If when={props.failure.detail}>
 				<Text class="text-xs leading-snug text-muted-foreground line-clamp-4">{props.failure.detail}</Text>
 			</If>
-			<Button
-				label={props.failure.reason === "turn_limit" ? t("common.continue") : t("thread.tryAgain")}
-				icon="rotate-ccw"
-				size="sm"
-				loading={retrying()}
-				onPress={() => {
-					retrying.set(true);
-					props.onRetry();
-				}}
-				class="self-start"
-			/>
+			<View class="flex-row flex-wrap gap-2">
+				<Button
+					label={props.failure.reason === "turn_limit" ? t("common.continue") : t("thread.tryAgain")}
+					icon="rotate-ccw"
+					size="sm"
+					loading={retrying()}
+					onPress={() => {
+						retrying.set(true);
+						props.onRetry();
+					}}
+				/>
+				<If when={currentHub() === null ? setupFor(props.failure) : null}>
+					{(page) => <Button label={t(page() === "running" ? "settings.category.running" : "settings.category.profile")} icon="settings" size="sm" variant="ghost" onPress={() => goToSettings(page())} testID="failure-settings" />}
+				</If>
+			</View>
 		</View>
 	);
 }

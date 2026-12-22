@@ -91,6 +91,13 @@ export function back() {
 	} else phoneNav.pop();
 }
 
+/** Opens a Settings category: its own window on the Mac (the desktop shell says how), a pushed page elsewhere. */
+let settingsOpener = (page: SettingsPage) => push({ name: "settings-page", page });
+export const goToSettings = (page: SettingsPage) => settingsOpener(page);
+export function setSettingsOpener(open: (page: SettingsPage) => void) {
+	settingsOpener = open;
+}
+
 /** Opens a room above the Thread: rooms are not places (DESIGN.md "Navigation"). */
 export function openRoom(id: string) {
 	if (wide()) {

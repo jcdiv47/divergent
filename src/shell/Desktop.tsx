@@ -8,7 +8,7 @@ import { t } from "nsh/i18n";
 import { appState, currentBotRecord, deviceState, selectBot } from "../agent";
 import { BotCard } from "../components/BotMenu";
 import { PageHeader } from "../components/Page";
-import { back, messageStep, onThread, openPlace, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage } from "../nav";
+import { back, messageStep, onThread, openPlace, setSettingsOpener, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage } from "../nav";
 import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
 import { categories, IdentityCard, SETTINGS_GROUPS, SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor, mcpEditing } from "../screens/McpServers";
@@ -65,6 +65,8 @@ export function openSettings(page: SettingsPage = "running") {
 		titleBar: { style: "hidden", height: 52, controlsOffset: { x: 20, y: 19 } },
 	});
 }
+
+if (desktopAvailable) setSettingsOpener(openSettings);
 
 function Sidebar() {
 	const win = desktopAvailable ? currentWindow() : null;
