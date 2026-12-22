@@ -1,6 +1,6 @@
 # Sends the iPhone and iPad app to TestFlight on every push to main, with the release script a person uses
-# (DEVELOPMENT.md "Release"). It commits nothing. The Mac app is released by hand: it is installed on the Mac that builds
-# it, and the keys that sign updates stay off GitHub.
+# (DEVELOPMENT.md "Release"). It commits nothing. The Mac app is released from a Mac (core/scripts/daily.ts), so the keys
+# that sign updates stay off GitHub.
 name: TestFlight
 
 on:

@@ -109,13 +109,27 @@ bun run release --dry-run     # the version, build number and signing it would u
 Every push to `main` also sends the iPhone and iPad app to TestFlight, from GitHub (`.github/workflows/testflight.yml`),
 unless it changes only docs, the relay or the shell helper, or its last commit only records a release made with the
 script. Pushes that arrive while one is being released share the next build. GitHub cancels a run it finds no Mac for
-within 15 minutes; `testflight-retry.yml` starts it again, up to 24 attempts. The Mac app is released only by hand.
+within 15 minutes; `testflight-retry.yml` starts it again, up to 24 attempts.
+
+The Mac app can release itself too, once a day from one Mac, which keeps the keys that sign it:
+
+```sh
+bun run daily on              # every day at 05:00, or when this Mac next wakes; off stops it
+bun run daily now             # one run at once
+bun run daily status          # whether it is on, and how the last run ended
+```
+
+It works in its own copy of GitHub's `main`, in `~/.local/share/divergent-release`. When `main` changed the app, it runs
+every test and publishes a new version, which installed apps, this Mac's included, download and start with next. It
+commits nothing and closes nothing. A run that fails says so in a notification, and `Divergent Release.log` in the
+Console says why.
 
 How updates reach apps is in [Platforms](docs/architecture/platforms.md#updates). The version is `version` in `nsh.json`.
-A release with the Mac app raises its last digit there, unless you already set a higher one, such as `0.1.0` for a
-milestone; `ios` and `ota` leave it alone. The build number is one more than the highest used so far; `build` in
-`nsh.json` is only for builds made without the script. `release.json` records the last app released: `ota` compares the
-native part with it, and refuses when that changed. Commit it with the other files a release changes.
+A release with the Mac app is one patch above the version Macs were last offered, unless you already set a higher one,
+such as `0.1.0` for a milestone; `ios` and `ota` take the last release's when it is higher. The build number is one more
+than the highest used so far; `build` in `nsh.json` is only for builds made without the script. `release.json` records
+the last app released, here and with every published release, and the newer one counts: `ota` compares the native part
+with it, and refuses when that changed. After a release by hand, commit it with the other files the release changed.
 
 What it needs:
 
