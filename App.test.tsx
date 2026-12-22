@@ -1600,6 +1600,27 @@ for (const [name, options] of [["the Mac", { platform: "macos", width: 1180, hei
 		a.close();
 	});
 }
+
+test("Load Earlier puts the messages before the live window above it, once each, and goes when there are no more", async () => {
+	const live = [{ kind: "user", id: "u50", text: "Latest question", source: "typed" }, { kind: "answer", id: "a50", steps: [], text: "Latest answer", entry: 51 }];
+	const asked: number[] = [];
+	const older = (around: number) => (around >= 40 ? [{ kind: "user", id: "u40", text: "Older question", source: "typed" }, { kind: "answer", id: "a40", steps: [], text: "Older answer", entry: 41 }, live[0]] : []);
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: live, hasEarlier: true }, { type: "live", live: null, busy: false, failure: null }], (m) => {
+		if (m.type !== "thread-history") return undefined;
+		asked.push(Number(m.around));
+		return older(Number(m.around));
+	});
+	const app = await open("./App.tsx", { height: 1600, modules: a.modules });
+	await app.press("id:load-earlier");
+	await app.waitFor("Older answer");
+	expect(asked).toEqual([49]);
+	expect(app.texts().filter((text) => text === "Latest question").length).toBe(1);
+	await app.press("id:load-earlier");
+	await app.waitFor("id:load-earlier", { state: "gone" });
+	await app.waitFor("Older question");
+	a.close();
+});
+
 test("an artifact's screen controls work in any language: a search narrows as you type, a title sorts, a step ticks", async () => {
 	const page = { Stack: [
 		{ Search: { name: "q", placeholder: "查找" } },

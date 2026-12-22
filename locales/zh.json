@@ -877,7 +877,9 @@
     "copied": "已拷贝",
     "copy": "拷贝",
     "modelUnavailable": "模型暂时不可用，稍后会重试。",
-    "tryAgain": "重试"
+    "tryAgain": "重试",
+    "earlier": "载入更早的消息",
+    "earlierFailed": "无法载入更早的消息"
   },
   "task": {
     "status": {

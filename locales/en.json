@@ -877,7 +877,9 @@
     "copied": "Copied",
     "copy": "Copy",
     "modelUnavailable": "The model is unavailable right now; trying again shortly.",
-    "tryAgain": "Try Again"
+    "tryAgain": "Try Again",
+    "earlier": "Load Earlier",
+    "earlierFailed": "Couldn't load earlier messages"
   },
   "task": {
     "status": {

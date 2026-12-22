@@ -332,6 +332,7 @@ Easing: ease-out entering, ease-in leaving, ease-in-out between places. Reduced 
 | Passage cited | the selection clears; the chip appears at the caret with a selection haptic on phones, and the composer grows as with any text | same |
 | Citation chip pressed | wash + scale 0.97, `fast`; its sheet comes up (a dialog with a pointer) | wash only; the system's |
 | Go to Message | the sheet closes, the Thread goes to the passage at once and marks it for 3 s | same |
+| Load Earlier pressed (the top of a Thread that goes further back) | its spinner turns; the earlier messages take their place above and what you were reading stays put | static spinner icon |
 | Copy answer, Copy table, Copy code pressed | the glyph becomes a check for 1.5 s (code blocks use the text view's own copy control). Tables copy as tab-separated rows and scroll sideways when wider than the column | same |
 | A run fails | the explanation and Try Again replace the trace; Try Again shows a spinner until the run starts | static spinner icon |
 | Card arrives (any [card type](architecture/app.md#cards)) | rises 8pt and fades, `slow` | appears |

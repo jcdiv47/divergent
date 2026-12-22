@@ -3,7 +3,7 @@
 
 import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, request, selectBot, submit, threadItems } from "../agent";
+import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, loadEarlier, request, selectBot, submit, threadHasEarlier, threadItems } from "../agent";
 import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
@@ -24,7 +24,7 @@ const NEAR_END = 80;
 /** The message rail shows from this many of your messages. */
 const RAIL_FROM = 3;
 
-type RowData = Item | { kind: "live"; id: "live" } | { kind: "failure"; id: "failure" } | { kind: "empty"; id: "empty" };
+type RowData = Item | { kind: "earlier"; id: "earlier" } | { kind: "live"; id: "live" } | { kind: "failure"; id: "failure" } | { kind: "empty"; id: "empty" };
 
 function ThreadRow(props: { row: RowData }) {
 	return (
@@ -41,6 +41,8 @@ function ThreadRow(props: { row: RowData }) {
 							return <CardRow item={row} />;
 						case "handoff":
 							return <HandoffRow item={row} />;
+						case "earlier":
+							return <LoadEarlier />;
 						case "live":
 							return liveState().live ? <LiveProgress live={liveState().live!} /> : null;
 						case "failure":
@@ -52,6 +54,22 @@ function ThreadRow(props: { row: RowData }) {
 			</View>
 		</View>
 	);
+}
+
+/** The top of a long Thread: the messages before those the agent keeps at hand. */
+function LoadEarlier() {
+	const loading = signal(false);
+	const load = async () => {
+		loading.set(true);
+		try {
+			await loadEarlier();
+		} catch (e) {
+			toastError(t("thread.earlierFailed"), errorText(e));
+		} finally {
+			loading.set(false);
+		}
+	};
+	return <Button label={t("thread.earlier")} icon="history" size="sm" variant="ghost" loading={loading()} onPress={() => void load()} class="self-center" testID="load-earlier" />;
 }
 
 function EmptyThread() {
@@ -224,7 +242,7 @@ export function ThreadView(props: { topInset?: number }) {
 	});
 	const rows = (): RowData[] => {
 		const items = threadItems() as RowData[];
-		const out: RowData[] = items.length === 0 && !liveState().busy ? [{ kind: "empty", id: "empty" }] : [...items];
+		const out: RowData[] = items.length === 0 && !liveState().busy ? [{ kind: "empty", id: "empty" }] : [...(threadHasEarlier() ? [{ kind: "earlier", id: "earlier" } as const] : []), ...items];
 		if (liveState().live) out.push({ kind: "live", id: "live" });
 		if (liveState().failure && !liveState().busy) out.push({ kind: "failure", id: "failure" });
 		return out;
@@ -238,8 +256,10 @@ export function ThreadView(props: { topInset?: number }) {
 	const messages = computed(() => {
 		if (!platform.desktop) return [];
 		const out: { key: string; label: string; row: number }[] = [];
-		threadItems().forEach((item, row) => {
-			if (item.kind === "user") out.push({ key: item.id, label: plainMessage(item.text, item.citations).slice(0, 200).replace(/\s+/g, " ").trim(), row });
+		// Load Earlier is a row of its own above them.
+		const above = threadHasEarlier() ? 1 : 0;
+		threadItems().forEach((item, i) => {
+			if (item.kind === "user") out.push({ key: item.id, label: plainMessage(item.text, item.citations).slice(0, 200).replace(/\s+/g, " ").trim(), row: i + above });
 		});
 		return out;
 	});
@@ -260,7 +280,7 @@ export function ThreadView(props: { topInset?: number }) {
 		const all = messages();
 		const from = all[index]?.row;
 		if (from === undefined) return "";
-		const answer = threadItems().slice(from + 1, all[index + 1]?.row).find((item) => item.kind === "answer");
+		const answer = rows().slice(from + 1, all[index + 1]?.row).find((item) => item.kind === "answer");
 		if (answer?.kind === "answer") return plainStart(answer.text || answer.preamble || "");
 		const live = index === all.length - 1 ? liveState().live : null;
 		return live ? plainStart(live.text ?? live.preamble ?? say(live.label)) : "";
