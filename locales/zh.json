@@ -680,6 +680,7 @@
     "onHub": "在 %{mac} 上"
   },
   "common": {
+    "close": "关闭",
     "back": "返回",
     "cancel": "取消",
     "done": "完成",
@@ -831,6 +832,25 @@
     "placeholder": "给讨论组发消息 · 用 @名称 指定谁先发言",
     "message": "给讨论组发消息"
   },
+  "citation": {
+    "title": "引用",
+    "label": "引用：%{text}",
+    "labelWithComment": "引用：%{text}。批注：%{comment}",
+    "cite": "引用",
+    "copyMarkdown": "拷贝为 Markdown",
+    "tooLong": "内容太长，无法引用",
+    "tooLongDetail": "一处引用最多 %{count} 个字符。",
+    "full": "引用已达上限",
+    "fullDetail": "一条消息最多包含 %{count} 处引用。",
+    "comment": "批注",
+    "commentPlaceholder": "添加批注（可选）",
+    "go": "前往消息",
+    "copy": "拷贝引文",
+    "copied": "已拷贝引文",
+    "remove": "从消息中移除",
+    "missing": "找不到这条消息",
+    "missingDetail": "它可能属于另一个机器人的对话。"
+  },
   "thread": {
     "suggestions": {
       "weather": "这个周末天气怎么样？",
@@ -852,6 +872,7 @@
     "message": "消息",
     "stop": "停止",
     "latest": "跳到最新",
+    "yourMessages": "你的消息",
     "finderFailed": "无法在访达中显示",
     "copied": "已拷贝",
     "copy": "拷贝",
@@ -1353,6 +1374,11 @@
       "set": "%{section}：%{items}"
     },
     "error": {
+      "citations": "无法读取这些引用",
+      "citationLimit": "一条消息最多包含 %{count} 处引用",
+      "passageLimit": "一处引用最多 %{count} 个字符",
+      "commentLimit": "一条批注最多 %{count} 个字符",
+      "citedElsewhere": "引用的回答不在这个对话中",
       "postLimit": "每条消息最多 %{count} 个字符",
       "roomSize": "请选择 %{min} 到 %{max} 个机器人",
       "botTaken": "已有名为 %{name} 的机器人",

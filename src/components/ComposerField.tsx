@@ -3,6 +3,7 @@
 
 import { effect, signal, untracked } from "nsh";
 import { createRichEditor, defineExtension, Document, History, Paragraph, richExtension, RichEditor, RichEditorPlugin, type RichNodeJSON, type RichNodeViewProps } from "nsh/base";
+import { t } from "nsh/i18n";
 import type { Citation } from "../agent";
 import { CITATION_LIMIT, openCitation } from "../citations";
 import { pointer, toastError } from "../ui";
@@ -102,7 +103,7 @@ export function ComposerField(props: { ref: (field: ComposerFieldRef) => void; o
 		},
 		insertCitation: (citation) => {
 			if (messageOf(editor.getJSON()).citations.length >= CITATION_LIMIT) {
-				toastError("That's enough citations", `A message holds up to ${CITATION_LIMIT}.`);
+				toastError(t("citation.full"), t("citation.fullDetail", { count: CITATION_LIMIT }));
 				return;
 			}
 			const { anchor = 1, head = anchor } = editor.selection;
@@ -124,7 +125,7 @@ export function ComposerField(props: { ref: (field: ComposerFieldRef) => void; o
 			showOnlyCurrent={false}
 			autoCorrect
 			autoCapitalize="sentences"
-			accessibilityLabel="Message"
+			accessibilityLabel={t("thread.message")}
 			testID="composer-input"
 			class={`max-h-40 flex-1 text-foreground ${pointer ? "min-h-9 text-[14px]" : "min-h-10 text-base"}`}
 			classes={{ content: `px-3 ${pointer ? "py-2" : "py-2.5"}`, nodes: { paragraph: pointer ? "text-[14px] leading-[1.6]" : "text-base leading-[1.55]" } }}

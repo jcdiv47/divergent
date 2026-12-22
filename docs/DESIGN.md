@@ -136,6 +136,7 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
   | Home area | 常住地区 | Keep Running | 保持运行 |
   | Quick Ask | 快速提问 | Local shell | 本地 Shell |
   | Artifact | 页面 | Worker | 后台助手 |
+  | Citation, Cite | 引用 | Passage | 引文 |
   | Pin, Unpin | 置顶、取消置顶 | Archive | 归档 |
   | Places (the phone's sheet) | 菜单 | Suggested direction | 建议的指令 |
 

@@ -680,6 +680,7 @@
     "onHub": "On %{mac}"
   },
   "common": {
+    "close": "Close",
     "back": "Back",
     "cancel": "Cancel",
     "done": "Done",
@@ -831,6 +832,25 @@
     "placeholder": "Message the room · @Name chooses who speaks first",
     "message": "Message the room"
   },
+  "citation": {
+    "title": "Citation",
+    "label": "Citation: %{text}",
+    "labelWithComment": "Citation: %{text}. Comment: %{comment}",
+    "cite": "Cite",
+    "copyMarkdown": "Copy as Markdown",
+    "tooLong": "That's too long to cite",
+    "tooLongDetail": "A citation holds up to %{count} characters.",
+    "full": "That's enough citations",
+    "fullDetail": "A message holds up to %{count}.",
+    "comment": "Comment",
+    "commentPlaceholder": "Add a comment (optional)",
+    "go": "Go to Message",
+    "copy": "Copy Passage",
+    "copied": "Passage copied",
+    "remove": "Remove from Message",
+    "missing": "Can't find this message",
+    "missingDetail": "It may belong to another bot's Thread."
+  },
   "thread": {
     "suggestions": {
       "weather": "What's the weather this weekend?",
@@ -852,6 +872,7 @@
     "message": "Message",
     "stop": "Stop",
     "latest": "Jump to Latest",
+    "yourMessages": "Your Messages",
     "finderFailed": "Couldn't show it in the Finder",
     "copied": "Copied",
     "copy": "Copy",
@@ -1353,6 +1374,11 @@
       "set": "%{section}: %{items}"
     },
     "error": {
+      "citations": "Those citations can't be read",
+      "citationLimit": "A message holds up to %{count} citations",
+      "passageLimit": "A citation holds up to %{count} characters",
+      "commentLimit": "A comment holds up to %{count} characters",
+      "citedElsewhere": "A cited answer isn't in this Thread",
       "postLimit": "A post holds up to %{count} characters",
       "roomSize": "Choose %{min} to %{max} bots",
       "botTaken": "There is already a bot named %{name}",

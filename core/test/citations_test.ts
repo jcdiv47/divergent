@@ -83,7 +83,7 @@ test("a cited answer goes to the model with your message, and its context can be
 	// Your own message, or an entry that doesn't exist, is no answer to cite.
 	for (const entry of [answer.entry! + 100_000, 0]) {
 		await client({ type: "submit", text: "And [^1]?", citations: [{ entry, text: "x" }], requestId: `bad${entry}` });
-		expect(reply(`bad${entry}`)).toMatchObject({ ok: false, error: "A cited answer isn't in this Thread" });
+		expect(reply(`bad${entry}`)).toMatchObject({ ok: false, error: { key: "error.citedElsewhere" } });
 	}
 
 	await client({ type: "thread-history", around: answer.entry, requestId: "around" });

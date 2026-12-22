@@ -2,6 +2,7 @@
 // at. The message's text holds a marker, `[^1]`, where each one sits; the passages travel beside it, so they are never
 // stored, searched or read as your own words.
 
+import { refuse } from "./said.ts";
 import { shortId } from "./vault.ts";
 
 export type Citation = {
@@ -20,14 +21,14 @@ const COMMENT_LIMIT = 2000;
 /** The citations a `submit` carries, checked. */
 export function readCitations(value: unknown): Citation[] {
 	if (value === undefined || value === null) return [];
-	if (!Array.isArray(value)) throw new Error("Those citations can't be read");
-	if (value.length > CITATION_LIMIT) throw new Error(`A message holds up to ${CITATION_LIMIT} citations`);
+	if (!Array.isArray(value)) throw refuse("error.citations");
+	if (value.length > CITATION_LIMIT) throw refuse("error.citationLimit", { count: CITATION_LIMIT });
 	return value.map((raw: { entry?: unknown; text?: unknown; comment?: unknown } | null) => {
 		const text = typeof raw?.text === "string" ? raw.text.trim() : "";
 		const comment = typeof raw?.comment === "string" ? raw.comment.trim() : "";
-		if (!Number.isInteger(raw?.entry) || (raw!.entry as number) < 0 || !text) throw new Error("Those citations can't be read");
-		if (text.length > PASSAGE_LIMIT) throw new Error(`A citation holds up to ${PASSAGE_LIMIT} characters`);
-		if (comment.length > COMMENT_LIMIT) throw new Error(`A comment holds up to ${COMMENT_LIMIT} characters`);
+		if (!Number.isInteger(raw?.entry) || (raw!.entry as number) < 0 || !text) throw refuse("error.citations");
+		if (text.length > PASSAGE_LIMIT) throw refuse("error.passageLimit", { count: PASSAGE_LIMIT });
+		if (comment.length > COMMENT_LIMIT) throw refuse("error.commentLimit", { count: COMMENT_LIMIT });
 		return { entry: raw!.entry as number, text, ...(comment ? { comment } : {}) };
 	});
 }

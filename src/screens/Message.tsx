@@ -2,6 +2,7 @@
 // answer with the messages around it, read-only, opened at the passage.
 
 import { resource, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { type Citation, type Item, request } from "../agent";
 import { holdsEntry, showPassage } from "../citations";
 import { Page } from "../components/Page";
@@ -22,9 +23,9 @@ export function MessagePage(props: { citation: Citation }) {
 				.catch(() => failed),
 	);
 	return (
-		<Page title="Message" testID="message-page">
+		<Page title={t("thread.message")} testID="message-page">
 			<If when={items()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
-				<If when={items() !== failed} else={<Empty icon="message-square" title="Can't find this message" description="It may belong to another bot's Thread." />}>
+				<If when={items() !== failed} else={<Empty icon="message-square" title={t("citation.missing")} description={t("citation.missingDetail")} />}>
 					<Each of={items() === failed ? [] : (items() as Item[])} key={(i) => i.id}>
 						{(item) => {
 							const i = item();

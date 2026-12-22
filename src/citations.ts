@@ -2,7 +2,9 @@
 // open, and the passage being shown.
 
 import { signal, untracked } from "nsh";
+import { t } from "nsh/i18n";
 import { type Citation, threadItems } from "./agent";
+import { formatLocale } from "./language";
 import { openPlace, push } from "./nav";
 import { haptics, toastError } from "./ui";
 
@@ -33,7 +35,7 @@ export function cite(entry: number, passage: string) {
 	const text = passage.trim();
 	if (!text) return;
 	if (text.length > PASSAGE_LIMIT) {
-		toastError("That's too long to cite", `A citation holds up to ${PASSAGE_LIMIT.toLocaleString("en-US")} characters.`);
+		toastError(t("citation.tooLong"), t("citation.tooLongDetail", { count: PASSAGE_LIMIT.toLocaleString(formatLocale()) }));
 		return;
 	}
 	haptics.selection();

@@ -1220,7 +1220,7 @@ export class App implements AppEnv {
 				const citations = readCitations(m.citations);
 				for (const c of citations) {
 					const [cited] = (await root.entries({ minEntryId: c.entry as never, maxEntryId: c.entry as never }, 1, undefined, context)).items;
-					if (cited?.kind !== "pi.assistant") throw new Error("A cited answer isn't in this Thread");
+					if (cited?.kind !== "pi.assistant") throw refuse("error.citedElsewhere");
 				}
 				if (this.models.resolve(this.prefsCache, "fast") === undefined) throw refuse("error.needsKey");
 				await this.configureBots();
@@ -1524,7 +1524,7 @@ export class App implements AppEnv {
 				if (!Number.isInteger(around) || around < 0) throw new Error("Which message?");
 				const before = await root.entries({ order: "descending", maxEntryId: around as never }, 60, undefined, context);
 				const after = await root.entries({ order: "ascending", minEntryId: (around + 1) as never }, 60, undefined, context);
-				const items = buildThread([...before.items].reverse().concat(after.items) as never, undefined, false, undefined, (id) => this.bot(id)?.name ?? "another bot").items;
+				const items = buildThread([...before.items].reverse().concat(after.items) as never, undefined, false, undefined, (id) => this.bot(id)?.name ?? said("bot.another")).items;
 				return items.filter((i) => i.kind === "user" || i.kind === "answer");
 			}
 			case "search": {

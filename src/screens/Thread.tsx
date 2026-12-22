@@ -409,7 +409,7 @@ export function ThreadView(props: { topInset?: number }) {
 							if (message) jump(message.row, !scrub);
 						}}
 						onWheel={wheel}
-						label="Your Messages"
+						label={t("thread.yourMessages")}
 						testID="message-rail"
 					/>
 				</View>

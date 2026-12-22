@@ -116,6 +116,17 @@ test("a citation's sheet takes a comment, and removes it from the draft", async 
 	await app.waitUntil(() => app.count("id:composer-citation") === 0);
 });
 
+test("a draft's citation takes its comment in Chinese", async () => {
+	const a = agent();
+	const app = await open("./test/citations.tsx", { locale: "zh-Hans-CN", modules: a.modules });
+	await app.waitFor("id:sent-citation");
+	await app.press("Cite TAP");
+	await app.press("id:composer-citation");
+	await app.waitFor("id:citation-comment");
+	expect(app.accessibility("id:citation-comment")?.label).toBe("批注");
+	for (const text of ["引用", "前往消息", "拷贝引文", "从消息中移除"]) await app.waitFor(text);
+});
+
 test("a sent citation opens read-only and goes to its answer", async () => {
 	const a = agent();
 	const app = await open("./test/citations.tsx", { modules: a.modules });

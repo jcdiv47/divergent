@@ -1504,6 +1504,41 @@ test("the message rail stays on the last message inside a long answer being writ
 	a.close();
 });
 
+test("the message rail in Chinese previews a message whose answer hasn't begun with its step", async () => {
+	const items = Array.from({ length: 4 }, (_, i) => [
+		{ kind: "user", id: `u${i}`, text: `问题 ${i}`, source: "typed" },
+		{ kind: "answer", id: `a${i}`, steps: [], text: `回答 ${i}。` },
+	]).flat().slice(0, -1);
+	const a = chineseAgent({ items, live: { busy: true, live: { startedAt: Date.now(), label: { key: "step.search", values: { query: "天气" } }, steps: [] } } }, "mac");
+	const app = await open("./App.tsx", { ...inChinese, platform: "macos", width: 1180, height: 800, modules: a.modules });
+	await app.waitFor("id:message-rail");
+	expect(app.accessibility("id:message-rail")?.label).toBe("你的消息");
+	await app.hover("id:message-rail >> label:问题 3");
+	await app.waitFor("id:message-rail-card >> 问题 3");
+	await app.waitFor("id:message-rail-card >> 搜索“天气”");
+	expect(englishIn(app)).toEqual([]);
+	a.close();
+});
+
+test("citing an answer in Chinese has no English left: the chip, its sheet and the message it leads to", async () => {
+	const cited = (entry: number) => ({ entry, text: "三月里斯本很暖和", comment: "真的吗" });
+	const a = chineseAgent({ items: [
+		{ kind: "answer", id: "a1", steps: [], text: "三月里斯本很暖和。", entry: 12 },
+		{ kind: "user", id: "u1", text: "那 [^1] 呢？", source: "typed", citations: [cited(3)] },
+	] }, "phone", (m) => (m.type === "thread-history" ? [] : undefined));
+	const app = await open("./App.tsx", { ...inChinese, modules: a.modules });
+	await app.waitFor("id:sent-citation");
+	expect(app.accessibility("id:sent-citation")?.label).toBe("引用：三月里斯本很暖和。批注：真的吗");
+	await app.press("id:sent-citation");
+	await app.waitFor("前往消息");
+	await app.waitFor("拷贝引文");
+	expect(englishIn(app)).toEqual([]);
+	await app.press("id:citation-go");
+	await app.waitFor("找不到这条消息");
+	expect(englishIn(app)).toEqual([]);
+	a.close();
+});
+
 test("⌥⌘↑ does nothing while another place covers the Thread", async () => {
 	const a = agent({ deepseek: true }, threadOf(conversation(6)), () => undefined, "mac");
 	const app = await open("./App.tsx", { platform: "macos", width: 1180, height: 800, modules: a.modules });

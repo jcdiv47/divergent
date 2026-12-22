@@ -67,8 +67,8 @@ function AnswerProse(props: { text: string; streaming?: boolean; entry?: number 
 		if (pointer && !selecting()) return undefined;
 		const entry = props.entry;
 		return [
-			...(entry === undefined ? [] : [{ label: "Cite", onSelect: () => { cite(entry, selected.text); done(); } }]),
-			{ label: "Copy as Markdown", onSelect: () => void copyMarkdown() },
+			...(entry === undefined ? [] : [{ label: t("citation.cite"), onSelect: () => { cite(entry, selected.text); done(); } }]),
+			{ label: t("citation.copyMarkdown"), onSelect: () => void copyMarkdown() },
 		];
 	};
 	return (

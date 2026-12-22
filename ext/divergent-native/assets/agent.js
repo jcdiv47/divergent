@@ -83207,6 +83207,11 @@ ${loaded.map((name) => {
       set: "%{section}: %{items}"
     },
     error: {
+      citations: "Those citations can't be read",
+      citationLimit: "A message holds up to %{count} citations",
+      passageLimit: "A citation holds up to %{count} characters",
+      commentLimit: "A comment holds up to %{count} characters",
+      citedElsewhere: "A cited answer isn't in this Thread",
       postLimit: "A post holds up to %{count} characters",
       roomSize: "Choose %{min} to %{max} bots",
       botTaken: "There is already a bot named %{name}",
@@ -90599,14 +90604,14 @@ ${args.body ?? ""}`.trim() };
   var COMMENT_LIMIT = 2e3;
   function readCitations(value2) {
     if (value2 === void 0 || value2 === null) return [];
-    if (!Array.isArray(value2)) throw new Error("Those citations can't be read");
-    if (value2.length > CITATION_LIMIT) throw new Error(`A message holds up to ${CITATION_LIMIT} citations`);
+    if (!Array.isArray(value2)) throw refuse("error.citations");
+    if (value2.length > CITATION_LIMIT) throw refuse("error.citationLimit", { count: CITATION_LIMIT });
     return value2.map((raw) => {
       const text4 = typeof raw?.text === "string" ? raw.text.trim() : "";
       const comment2 = typeof raw?.comment === "string" ? raw.comment.trim() : "";
-      if (!Number.isInteger(raw?.entry) || raw.entry < 0 || !text4) throw new Error("Those citations can't be read");
-      if (text4.length > PASSAGE_LIMIT) throw new Error(`A citation holds up to ${PASSAGE_LIMIT} characters`);
-      if (comment2.length > COMMENT_LIMIT) throw new Error(`A comment holds up to ${COMMENT_LIMIT} characters`);
+      if (!Number.isInteger(raw?.entry) || raw.entry < 0 || !text4) throw refuse("error.citations");
+      if (text4.length > PASSAGE_LIMIT) throw refuse("error.passageLimit", { count: PASSAGE_LIMIT });
+      if (comment2.length > COMMENT_LIMIT) throw refuse("error.commentLimit", { count: COMMENT_LIMIT });
       return { entry: raw.entry, text: text4, ...comment2 ? { comment: comment2 } : {} };
     });
   }
@@ -93031,7 +93036,7 @@ ${error.stack}` : ""}`);
           const citations = readCitations(m2.citations);
           for (const c2 of citations) {
             const [cited] = (await root.entries({ minEntryId: c2.entry, maxEntryId: c2.entry }, 1, void 0, context)).items;
-            if (cited?.kind !== "pi.assistant") throw new Error("A cited answer isn't in this Thread");
+            if (cited?.kind !== "pi.assistant") throw refuse("error.citedElsewhere");
           }
           if (this.models.resolve(this.prefsCache, "fast") === void 0) throw refuse("error.needsKey");
           await this.configureBots();
@@ -93328,7 +93333,7 @@ ${String(m2.text ?? "").trim()}
           if (!Number.isInteger(around) || around < 0) throw new Error("Which message?");
           const before = await root.entries({ order: "descending", maxEntryId: around }, 60, void 0, context);
           const after = await root.entries({ order: "ascending", minEntryId: around + 1 }, 60, void 0, context);
-          const items = buildThread([...before.items].reverse().concat(after.items), void 0, false, void 0, (id) => this.bot(id)?.name ?? "another bot").items;
+          const items = buildThread([...before.items].reverse().concat(after.items), void 0, false, void 0, (id) => this.bot(id)?.name ?? said2("bot.another")).items;
           return items.filter((i2) => i2.kind === "user" || i2.kind === "answer");
         }
         case "search": {
