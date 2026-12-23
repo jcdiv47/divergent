@@ -43,7 +43,8 @@ jobs:
 
   native:
     name: Native tests
-    # The Mac the app is released from on GitHub (testflight.yml). When there is none free, retry.yml asks again.
+    # Not testflight.yml's machines: there are few of those, and these tests don't need the iOS SDK. When there is none
+    # free, retry.yml asks again.
     runs-on: macos-26
     timeout-minutes: 45
     defaults:

@@ -23,8 +23,9 @@ concurrency:
 
 jobs:
   release:
-    # Its Xcode is 26. The xcode-27 machines have 27, but there are too few of them to count on.
-    runs-on: macos-26
+    # The machines with Xcode 27, for the iOS 27 SDK that a person's Mac builds with too. There are few of them: when none
+    # is free, retry.yml asks again.
+    runs-on: xcode-27
     # Holds the secrets, and lets only main use them.
     environment: testflight
     timeout-minutes: 150
