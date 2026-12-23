@@ -110,8 +110,8 @@ bun run release --dry-run     # the version, build number and signing it would u
 
 Every push to `main` also sends the iPhone and iPad app to TestFlight, from GitHub (`.github/workflows/testflight.yml`),
 unless it changes only docs, the relay or the shell helper, or its last commit only records a release made with the
-script. Pushes that arrive while one is being released share the next build. GitHub cancels a run it finds no Mac for
-within 15 minutes; `testflight-retry.yml` starts it again, up to 24 attempts.
+script. Pushes that arrive while one is being released share the next build. GitHub cancels a job it finds no Mac for
+within 15 minutes; `retry.yml` starts it again, here and in the Tests workflow, up to 24 attempts.
 
 The Mac app can release itself too, once a day from one Mac, which keeps the keys that sign it:
 
