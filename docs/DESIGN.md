@@ -21,7 +21,8 @@ routines. A phone or tablet paired to a Mac also opens the Mac's bots, and an An
   device is named This iPad whatever the window size.
 - **macOS**: a sidebar workspace: the title bar is hidden, a glass
   sidebar (the traffic lights at its top) holds the [list of bots](#the-list-of-bots), then the places of the one shown
-  (Search, Board, Tasks, Routines, Notes) under its name with its pinned pages, and Settings; the stack shows beside it. The Thread reads in a centred column of at most 768pt.
+  (Search, Board, Tasks, Routines, Notes) under its name with its pinned pages, and Settings; the stack shows beside it. The Thread reads in a centred column of at most 768pt, and
+  the [details of its bot](#managing-bots) open beside it.
   The menu bar has Settings… (⌘,), a Go menu (⌘1–⌘5, ⌘F, and ⌥⌘↑ ⌥⌘↓ through your messages) and a Bot menu (the bots in the order they were made, ⌃1–⌃9, so a
   shortcut stays with its bot while the list moves; the rooms; New Bot… and New Room…).
   Menu items that open a place or a window carry its SF Symbol. A mouse's back button leaves a page, as Back does.
@@ -558,16 +559,30 @@ carries a check, and the chosen symbol stands on the chosen color. Choosing one 
 
 ### Managing bots
 
-**A bot's page** opens from its Thread's title and from **About <name>** in the list, never turns to the bot by itself, and is
-pushed like any page, on the Mac in the main window. It opens with the bot's avatar, name and purpose, then **Message**
-(primary), which shows its
-Thread, and **Edit…**. Below: **Primary Bot**, with what being primary means and **Make Primary**, or on the primary bot itself **Replace…**, a menu of the
+**A bot's page** opens from its Thread's title and from **About <name>** in the list. On a phone it is pushed like any page,
+and doesn't turn to the bot by itself.
+
+**In the sidebar layout the page is a panel beside the Thread**, 320pt wide at the trailing edge, so a bot can be changed
+while you talk to it:
+
+- **It is about the Thread it stands beside.** **About <name>** turns to that bot, and choosing another bot with the panel
+  open shows that one's details. It stays open until closed, by the Thread's title or its own close button. A place or a
+  room takes the whole width; the panel is there again back at the Thread.
+- **Directions and Memory** open inside it, with Back. From the keyboard, the page that opens has the focus on its first
+  button, and closing the panel returns it to the Thread's title.
+- **The Thread keeps at least 400pt.** With less room than both need, the details are a page above the Thread instead, with
+  Back, and a panel that is open gives way until the window is wide enough again.
+
+It opens with the bot's avatar, name and purpose, then **Message** (primary; not in the panel, where the Thread is already
+beside it), which shows its Thread, and **Edit…**. Below: **Primary Bot**, with what being primary means and **Make Primary**, or on the primary bot itself **Replace…**, a menu of the
 others;
-**Persona**, whose **Save** shows once the text differs; **Directions** and
+**Persona**, whose **Save** and **Cancel** show once the text differs; **Directions** and
 **Memory**, each with what is there (**None**, **3 facts**); **Other Bots** (**Ask and Answer Other Bots**); and apart at the
 end **Remove Bot…** (`danger`), which the primary bot doesn't have. **Tools and Skills** is one line, for they are
 the device's and set in Settings: the same for every bot, or that but for the servers and hosts limited to others, by name. The name stands under the avatar alone, not in the bar too. A
-paired Mac's bot has the same page read-only, with **Message** and where it runs.
+paired Mac's bot has the same page read-only, with **Message** and where it runs. A Persona or Directions typed and not saved
+is kept, for that bot, until it is saved, canceled or the app quits. What a bot remembers while you talk shows on its page once
+it has answered.
 
 **New Bot** and **Edit…** are one sheet (a dialog with a pointer): the avatar, **Name**, the picker and **What it's for**, which
 other bots read. Only the name is required, and a new bot starts with a color no other bot has. The agent's refusal (a name
@@ -588,8 +603,11 @@ chosen. **Create Room** opens it.
 | A symbol is chosen, or the name's first letter changes | No motion: the glyph is replaced at once, as the letter is on every key typed | Same |
 | A color or symbol pressed | Its disc scales to 0.95, `fast`; a wash under the pointer | Wash only |
 | The bot or room is created | The sheet closes, then its Thread or the room opens | Same |
-| About, Directions or Memory opens | As every page: the system push on phones, an in-place swap on the Mac | The system's / same |
-| Persona differs from what is saved | **Save** appears under the field at once, and shows its spinner until saved | Static spinner icon |
+| About, Directions or Memory opens as a page | As every page: the system push on phones, an in-place swap in the sidebar layout | The system's / same |
+| The details open beside the Thread | The Thread takes its new width at once; the panel slides 16pt in from the trailing edge and fades in, `base` | Appears |
+| The details close, or give way to a narrow window | Gone at once, with the Thread at its full width | Same |
+| Directions, Memory or Back in the panel; another bot's details | The panel's content is replaced at once, as the Thread is | Same |
+| Persona or Directions differs from what is saved | **Save** and **Cancel** appear under the field at once (Directions always shows **Save**, dimmed until then); Save shows its spinner until saved | Static spinner icon |
 | Change access | Shared switch feedback | System switch behavior |
 | Remove a bot | `AlertDialog` says what ends and that the folder goes to the Trash, then device authentication; the button shows its spinner until the assistant answers, then the list shows again and a toast says where the folder went. A window that showed the bot shows the primary one | System dialog; static spinner icon |
 

@@ -42,7 +42,7 @@ export type Route =
 	| { name: "settings" }
 	| { name: "settings-page"; page: SettingsPage }
 	| { name: "room"; id: string }
-	/** A bot's page, or its Directions or Memory above it. */
+	/** A bot's page, or its Directions or Memory above it: on phones, and with no room beside the Thread. */
 	| { name: "bot"; id: string; hub?: string; page?: "directions" | "memory" }
 	| { name: "mcp-server"; id?: string; kind: "http" | "stdio" }
 	| { name: "ssh-host"; id?: string }
@@ -89,6 +89,16 @@ export function showBot(botId: string, hubId: string | null = null) {
 	openPlace("thread");
 	if (platform.desktop) showMainWindow();
 }
+
+/** The width of what shows beside the sidebar, as laid out. */
+export const paneWidth = signal(0);
+/** A bot's details beside its Thread, and the least the Thread keeps (docs/DESIGN.md "Managing bots"). */
+export const DETAILS_WIDTH = 320;
+const THREAD_LEAST = 400;
+/** There is room for them side by side. */
+export const roomBeside = computed(() => wide() && paneWidth() >= DETAILS_WIDTH + THREAD_LEAST);
+/** The details are open: about whichever bot is shown, wherever its Thread shows with room beside it. */
+export const detailsOpen = signal(false);
 
 /** A place of the primary bot, from outside the window: the menu bar and the Dock. */
 export function showPrimary(p: Place) {

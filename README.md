@@ -249,7 +249,7 @@ To switch, choose a bot from the list: the first screen on iPhone and in a narro
 
 One bot is your **primary bot**: Jarvis, until you choose another. It is at the top of the list, with the others after it by their latest message, and it handles what starts outside the window: Quick Ask, Talk, widgets, Spotlight and the menu bar. To replace it, press and hold another bot (or right-click it) and choose **Make Primary**, or choose **Replace…** on the primary bot's page.
 
-To change a bot, tap its name at the top of its Thread, or choose **About** from the same press-and-hold menu. **Edit…** changes its name, avatar and what it's for; its persona, **Directions**, **Memory** and handoffs are on the page.
+To change a bot, tap its name at the top of its Thread, or choose **About** from the same press-and-hold menu. On the Mac, and on an iPad with room for it, its details open beside the chat, so you can change something and try it right away. **Edit…** changes its name, avatar and what it's for; its persona, **Directions**, **Memory** and handoffs are on the page.
 
 If a server or a host should stay with some bots, such as your work account with a work bot, open it in **Settings → MCP Servers** or **SSH Hosts**, and under **Available To** choose **Chosen Bots**. A change applies on the next call. It cannot recall a command already sent.
 

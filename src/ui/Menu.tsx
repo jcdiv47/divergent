@@ -1,7 +1,7 @@
 // Menus: one popup surface and one row geometry for `Menu` (a trigger's drop-down) and `ContextMenu` (the object
 // under the pointer or a held finger). Phones show both as sheets, by `nsh/base`.
 
-import { type JSX, Text, View } from "nsh";
+import { type JSX, Text, View, type ViewRef } from "nsh";
 import {
   Button as BaseButton,
   ContextMenu as BaseContextMenu,
@@ -227,10 +227,12 @@ export function SystemMenu(props: {
 }
 
 /** A page title that opens what it names (the Thread's, its bot's page): the avatar and the name, a full touch target. */
-export function TitleButton(props: { title: string; avatar: { name: string; look: Look }; label: string; onPress: () => void; testID?: string }) {
+export function TitleButton(props: { title: string; avatar: { name: string; look: Look }; label: string; /** Whether what it opens beside it is open. */ expanded?: boolean; onPress: () => void; ref?: (button: ViewRef) => void; testID?: string }) {
   return (
     <BaseButton
+      ref={props.ref}
       onPress={props.onPress}
+      expanded={props.expanded}
       accessibilityLabel={props.label}
       testID={props.testID}
       class={`flex-row items-center rounded-full ${pointer ? "min-h-8 gap-2 ps-1 pe-3 hover:bg-hover active:bg-pressed" : "min-h-11 gap-2 px-3 active:opacity-60"} focus-visible:outline-2 focus-visible:outline-ring ${transition.wash}`}

@@ -1,7 +1,7 @@
 // The Mac (and wide iPad) workspace: a glass sidebar with the bots, and the places and pinned pages of the one shown, its
 // Thread in a centred column beside it, and Settings in a window of its own (docs/DESIGN.md "Targets").
 
-import { effect, keymap, Scroll, signal, Text, View } from "nsh";
+import { computed, createMotion, effect, inputModality, keymap, reduceMotion, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { currentWindow, isAvailable as desktopAvailable, Menu as AppMenu, type MenuItem, Window } from "nsh/desktop";
 import { NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
@@ -9,18 +9,18 @@ import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, de
 import { AddMenu, BotList } from "../components/BotList";
 import { avatarOf } from "../components/look";
 import { PageHeader } from "../components/Page";
-import { back, messageStep, onThread, openPlace, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage, showBot, showMainWindow } from "../nav";
+import { back, DETAILS_WIDTH, detailsOpen, messageStep, onThread, openPlace, openRoom, paneWidth, type Place, place, placeNav, push, roomBeside, type Route, type SettingsPage, settingsPage, showBot, showMainWindow } from "../nav";
 import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
 import { categories, DeviceCard, SETTINGS_GROUPS, SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
 import { ModelTierPage, tierEditing } from "../screens/ModelTier";
-import { aboutBot, BotPage, BotSheet, newBot, newRoom, RoomSheet } from "../screens/Bots";
+import { aboutBot, BotDetails, BotPage, BotSheet, newBot, newRoom, RoomSheet } from "../screens/Bots";
 import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
 import { checkForUpdates } from "../updates";
-import { Icon, type IconName, IconTile, pointer, SearchField, TitleButton } from "../ui";
+import { distance, duration, Icon, type IconName, IconTile, pointer, SearchField, TitleButton } from "../ui";
 
 /** `symbol`: its SF Symbol in the Go menu. */
 const PLACES: { place: Exclude<Place, `artifact:${string}`>; icon: IconName; symbol: string; key?: string }[] = [
@@ -152,15 +152,52 @@ function PlacePage(props: { route: Route }) {
 	}
 }
 
+/** The Thread, and beside it while they are open the details of its bot. */
 function ThreadPane() {
 	const name = () => currentBotTitle();
+	const shown = computed(() => detailsOpen() && roomBeside());
+	let title: ViewRef | undefined;
+	const close = () => {
+		detailsOpen.set(false);
+		// The keyboard's place goes with the panel: back to what opened it.
+		if (inputModality() === "keyboard") title?.focus();
+	};
 	return (
-		<View class="flex-1 bg-background">
-			<PageHeader
-				title=""
-				leading={<TitleButton title={name()} avatar={avatarOf(currentBotRecord() ?? { id: currentBot(), name: name() })} label={t("bots.about", { bot: name() })} onPress={() => aboutBot(currentBot(), currentHub())} testID="about-bot" />}
-			/>
-			<ThreadView />
+		<View class="flex-1 flex-row bg-background">
+			<View class="min-w-0 flex-1">
+				<PageHeader
+					title=""
+					leading={
+						<TitleButton
+							ref={(button) => (title = button)}
+							title={name()}
+							avatar={avatarOf(currentBotRecord() ?? { id: currentBot(), name: name() })}
+							label={t("bots.about", { bot: name() })}
+							expanded={roomBeside() ? shown() : undefined}
+							onPress={() => (shown() ? close() : aboutBot(currentBot(), currentHub()))}
+							testID="about-bot"
+						/>
+					}
+				/>
+				<ThreadView />
+			</View>
+			<If when={shown()}>
+				<DetailsPane onClose={close} />
+			</If>
+		</View>
+	);
+}
+
+function DetailsPane(props: { onClose: () => void }) {
+	const enter = reduceMotion() ? undefined : createMotion({ enter: { keyframes: { opacity: [0, 1], translateX: [distance.item, 0] }, duration: duration.base, easing: [0.16, 1, 0.3, 1] } });
+	return (
+		<View class="border-l border-border" style={{ width: DETAILS_WIDTH }} accessibilityLabel={t("bots.about", { bot: currentBotTitle() })}>
+			<View class="flex-1" style={enter?.style}>
+				{/* Built anew for each bot, so one's page and scroll position never show under another's name. */}
+				<Each of={[`${currentHub() ?? ""}/${currentBot()}`]} key={(id) => id}>
+					{() => <BotDetails id={untracked(currentBot)} hub={untracked(currentHub) ?? undefined} onClose={props.onClose} />}
+				</Each>
+			</View>
 		</View>
 	);
 }
@@ -226,7 +263,7 @@ export function DesktopShell() {
 			<View focusable accessibilityElementsHidden class="absolute top-0 left-0 size-px opacity-0" />
 			<Sidebar />
 			{/* A mouse's back button goes back a page, as the header's Back does. */}
-			<View class="flex-1" onAuxClick={(e) => e.button === "back" && placeNav.routes().length > 1 && back()}>
+			<View class="min-w-0 flex-1" onLayout={({ bounds }) => paneWidth.set(bounds.size.width)} onAuxClick={(e) => e.button === "back" && placeNav.routes().length > 1 && back()}>
 				<NavStack state={placeNav} class="flex-1">
 					{(route) => <PlacePage route={route} />}
 				</NavStack>

@@ -1,17 +1,17 @@
-// A bot's page (bots.md, DESIGN.md "Managing bots"), the sheet that makes a bot or edits one's name, look and purpose,
-// and the one that makes a room. Opening a bot's page never turns to it: Message does.
+// A bot's page (bots.md, DESIGN.md "Managing bots"), which stands beside its Thread where there is room, the sheet that
+// makes a bot or edits one's name, look and purpose, and the one that makes a room.
 
 import { AlertDialog } from "nsh/base";
-import { computed, type InputRef, keyboardFrame, Scroll, signal, Text, untracked, View } from "nsh";
+import { computed, inputModality, type InputRef, keyboardFrame, Scroll, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type Bot, confirmedFor, currentHubReach, DEVICE, deviceKind, deviceState, hubState, inOrder, primaryBot, requestFor } from "../agent";
 import { avatarOf, botActivity, freeColor, lookOf } from "../components/look";
-import { Page } from "../components/Page";
+import { Page, SidePanel } from "../components/Page";
 import { errorText } from "../errors";
-import { openRoom, push, showBot, showBots } from "../nav";
+import { detailsOpen, openRoom, push, roomBeside, showBot, showBots, wide } from "../nav";
 import { plural } from "../language";
 import { say } from "../said";
-import { Directions, knowledgeOf, Memory } from "./Memory";
+import { Directions, draftFor, knowledgeOf, Memory } from "./Memory";
 import { BotAvatar, Button, Field, FormSheet, Group, type Look, LookPicker, Menu, MenuItem, pointer, Row, Switch, TextArea, toast, toastError } from "../ui";
 
 /** The most bots a device keeps; the agent refuses more. */
@@ -38,69 +38,120 @@ export const editBot = (bot: Bot) => sheet.set({ bot, name: bot.name, look: look
 
 export const newRoom = () => roomSheet.set(true);
 
-/** Opens a bot's page, or its Directions or Memory. */
-export const aboutBot = (id: string, hub?: string | null, page?: "directions" | "memory") => push({ name: "bot", id, hub: hub ?? undefined, page });
+/** Opens a bot's page. The sidebar layout turns to the bot, whose details open beside its Thread or, with no room there,
+ * above it; a phone only pushes the page. */
+export function aboutBot(id: string, hub?: string | null) {
+	if (wide()) {
+		showBot(id, hub ?? null);
+		if (roomBeside()) return detailsOpen.set(true);
+	}
+	push({ name: "bot", id, hub: hub ?? undefined });
+}
 
 /** Makes a bot the primary one, in place of the one there was. */
 export const makePrimary = (id: string) => void request("bot-save", { op: "primary", botId: id }).catch((e) => toastError(t("settings.bots.changeFailed"), errorText(e)));
 
 // ---- a bot's page ------------------------------------------------------------
 
-/** A bot's page, or its Directions or Memory above it. */
-export function BotPage(props: { id: string; hub?: string; page?: "directions" | "memory" }) {
+type Knowledge = "directions" | "memory";
+
+function KnowledgePage(props: { bot: string; page: Knowledge }) {
 	return (
-		<If when={props.page} else={<BotOverview id={props.id} hub={props.hub} />}>
-			<Page title={t("settings.bots.pageOf", { page: t(`settings.category.${props.page!}`), bot: deviceState()?.bots.find((b) => b.id === props.id)?.name ?? "" })} grouped testID={`bot-${props.page}`}>
-				<If when={props.page === "directions"} else={<Memory bot={props.id} />}>
-					<Directions bot={props.id} />
-				</If>
+		<If when={props.page === "directions"} else={<Memory bot={props.bot} />}>
+			<Directions bot={props.bot} />
+		</If>
+	);
+}
+
+const titleOf = (id: string, page: Knowledge) => t("settings.bots.pageOf", { page: t(`settings.category.${page}`), bot: deviceState()?.bots.find((b) => b.id === id)?.name ?? "" });
+
+/** A bot's page, or its Directions or Memory above it. */
+export function BotPage(props: { id: string; hub?: string; page?: Knowledge }) {
+	return (
+		<If
+			when={props.page}
+			else={
+				// No title in the bar: the name stands under the avatar.
+				<Page title="" grouped testID="bot-page">
+					<BotOverview id={props.id} hub={props.hub} message onOpen={(page) => push({ name: "bot", id: props.id, page })} />
+				</Page>
+			}
+		>
+			<Page title={titleOf(props.id, props.page!)} grouped testID={`bot-${props.page}`}>
+				<KnowledgePage bot={props.id} page={props.page!} />
 			</Page>
 		</If>
 	);
 }
 
-/** One bot: who it is, Message and Edit, then what this device's bots let you change. A paired Mac's is read-only. */
-function BotOverview(props: { id: string; hub?: string }) {
+/** The same beside the bot's Thread, with its Directions and Memory inside. */
+export function BotDetails(props: { id: string; hub?: string; onClose: () => void }) {
+	const page = signal<Knowledge | undefined>(undefined);
+	/** From the keyboard: the button it was on goes with the page, so the next page takes the focus. */
+	let byKeyboard = false;
+	const turn = (to?: Knowledge) => {
+		byKeyboard = inputModality() === "keyboard";
+		page.set(to);
+	};
+	return (
+		<If
+			when={page()}
+			else={
+				<SidePanel title="" onClose={props.onClose} takeFocus={byKeyboard} testID="bot-details">
+					<BotOverview id={props.id} hub={props.hub} onOpen={turn} />
+				</SidePanel>
+			}
+		>
+			<SidePanel title={titleOf(props.id, page()!)} onBack={() => turn()} onClose={props.onClose} takeFocus={byKeyboard} testID={`details-${page()}`}>
+				<KnowledgePage bot={props.id} page={page()!} />
+			</SidePanel>
+		</If>
+	);
+}
+
+/** One bot: who it is, Edit and (`message`, away from its Thread) Message, then what this device's bots let you change. A
+ * paired Mac's is read-only. */
+function BotOverview(props: { id: string; hub?: string; message?: boolean; onOpen: (page: Knowledge) => void }) {
 	// Kept while it is being removed: its record goes before the page does.
 	let last: Bot | undefined;
 	const bot = () => (last = (props.hub ? hubState() : deviceState())?.bots.find((b) => b.id === props.id) ?? last);
 	return (
-		// No title in the bar: the name stands under the avatar.
-		<Page title="" grouped testID="bot-page">
-			<If when={bot()}>
-				<View class="items-center gap-3 pt-2">
-					<BotAvatar {...avatarOf(bot()!)} size="xl" />
-					<View class="items-center gap-1 px-4">
-						<Text role="header" class={`${pointer ? "text-lg" : "text-2xl"} text-center font-semibold text-foreground`}>{bot()!.name}</Text>
-						<If when={bot()!.description}>
-							<Text class={`${pointer ? "text-[13px]" : "text-[15px]"} text-center leading-snug text-muted-foreground`}>{bot()!.description}</Text>
-						</If>
-						<If when={botActivity(bot()!, props.hub ? hubState() : deviceState())}>
-							{(activity) => <Text class={`${pointer ? "text-xs" : "text-[13px]"} font-medium text-primary`}>{activity()}</Text>}
-						</If>
-					</View>
-					<View class="flex-row gap-2">
-						<Button label={t("settings.bots.message")} icon="message-circle" variant="primary" onPress={() => showBot(props.id, props.hub ?? null)} testID="bot-message" />
-						<If when={!props.hub}>
-							<Button label={t("settings.bots.edit")} icon="pencil" onPress={() => editBot(bot()!)} testID="bot-edit" />
-						</If>
-					</View>
+		<If when={bot()}>
+			<View class="items-center gap-3 pt-2">
+				<BotAvatar {...avatarOf(bot()!)} size="xl" />
+				<View class="items-center gap-1 px-4">
+					<Text role="header" class={`${pointer ? "text-lg" : "text-2xl"} text-center font-semibold text-foreground`}>{bot()!.name}</Text>
+					<If when={bot()!.description}>
+						<Text class={`${pointer ? "text-[13px]" : "text-[15px]"} text-center leading-snug text-muted-foreground`}>{bot()!.description}</Text>
+					</If>
+					<If when={botActivity(bot()!, props.hub ? hubState() : deviceState())}>
+						{(activity) => <Text class={`${pointer ? "text-xs" : "text-[13px]"} font-medium text-primary`}>{activity()}</Text>}
+					</If>
 				</View>
-				<If when={props.hub} else={<BotControls bot={bot()!} />}>
-					<Group title={t("settings.hub.bot")} note={t("settings.hub.note", { bot: bot()!.name, mac: theMac() })} testID="hub-bot">
-						<Row first title={t("settings.hub.runsOn")} value={theMac()} icon="monitor" />
-						<If when={bot()!.persona}>
-							<Row title={t("settings.persona.title")} detail={bot()!.persona} icon="user-round" />
-						</If>
-					</Group>
-				</If>
+				<View class="flex-row gap-2">
+					<If when={props.message}>
+						<Button label={t("settings.bots.message")} icon="message-circle" variant="primary" onPress={() => showBot(props.id, props.hub ?? null)} testID="bot-message" />
+					</If>
+					<If when={!props.hub}>
+						<Button label={t("settings.bots.edit")} icon="pencil" onPress={() => editBot(bot()!)} testID="bot-edit" />
+					</If>
+				</View>
+			</View>
+			<If when={props.hub} else={<BotControls bot={bot()!} onOpen={props.onOpen} />}>
+				<Group title={t("settings.hub.bot")} note={t("settings.hub.note", { bot: bot()!.name, mac: theMac() })} testID="hub-bot">
+					<Row first title={t("settings.hub.runsOn")} value={theMac()} icon="monitor" />
+					<If when={bot()!.persona}>
+						<Row title={t("settings.persona.title")} detail={bot()!.persona} icon="user-round" />
+					</If>
+				</Group>
 			</If>
-		</Page>
+		</If>
 	);
 }
 
-function BotControls(props: { bot: Bot }) {
-	const persona = signal<string | null>(null);
+function BotControls(props: { bot: Bot; onOpen: (page: Knowledge) => void }) {
+	const persona = draftFor("persona", () => props.bot.id);
+	const changed = () => persona.text() !== null && persona.text() !== props.bot.persona;
 	const primary = computed(() => primaryBot()?.id === props.bot.id);
 	const others = () => inOrder(deviceState()).filter((b) => b.id !== props.bot.id);
 	/** The servers and hosts limited to other bots: what this one can't use of what the device has. */
@@ -118,10 +169,11 @@ function BotControls(props: { bot: Bot }) {
 	const save = (body: Record<string, unknown>) => request("bot-save", { op: "edit", botId: props.bot.id, ...body });
 	const change = (body: Record<string, unknown>) => void save(body).catch((e) => toastError(t("settings.bots.changeFailed"), errorText(e)));
 	const savePersona = async () => {
+		const { id } = props.bot;
 		saving.set(true);
 		try {
-			await save({ persona: persona() });
-			persona.set(null);
+			await save({ persona: persona.text() });
+			persona.drop(id);
 		} catch (e) {
 			toastError(t("settings.bots.changeFailed"), errorText(e));
 		} finally {
@@ -177,15 +229,18 @@ function BotControls(props: { bot: Bot }) {
 			</Group>
 			<Group title={t("settings.persona.title")} note={t("settings.persona.note", { bot: props.bot.name })}>
 				<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
-					<TextArea label={t("settings.persona.title")} variant="field" value={persona() ?? props.bot.persona} onChange={(v) => persona.set(v)} placeholder={t("settings.persona.placeholder")} testID="bot-persona" />
-					<If when={persona() !== null && persona() !== props.bot.persona}>
-						<Button label={t("common.save")} variant="primary" size="sm" loading={saving()} onPress={() => void savePersona()} class="self-start" testID="bot-persona-save" />
+					<TextArea label={t("settings.persona.title")} variant="field" value={persona.text() ?? props.bot.persona} onChange={persona.set} placeholder={t("settings.persona.placeholder")} testID="bot-persona" />
+					<If when={changed()}>
+						<View class="flex-row gap-2">
+							<Button label={t("common.save")} variant="primary" size="sm" loading={saving()} onPress={() => void savePersona()} testID="bot-persona-save" />
+							<Button label={t("common.cancel")} size="sm" disabled={saving()} onPress={() => persona.drop()} testID="bot-persona-cancel" />
+						</View>
 					</If>
 				</View>
 			</Group>
 			<Group>
-				<Row first title={t("settings.category.directions")} icon="shield-check" value={knowledge()?.directions.trim() === "" ? t("settings.bots.none") : undefined} chevron onPress={() => aboutBot(props.bot.id, null, "directions")} testID="bot-directions" />
-				<Row title={t("settings.category.memory")} icon="brain" value={facts()} chevron onPress={() => aboutBot(props.bot.id, null, "memory")} testID="bot-memory" />
+				<Row first title={t("settings.category.directions")} icon="shield-check" value={knowledge()?.directions.trim() === "" ? t("settings.bots.none") : undefined} chevron onPress={() => props.onOpen("directions")} testID="bot-directions" />
+				<Row title={t("settings.category.memory")} icon="brain" value={facts()} chevron onPress={() => props.onOpen("memory")} testID="bot-memory" />
 			</Group>
 			<Group>
 				<Row
