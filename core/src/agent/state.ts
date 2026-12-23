@@ -30,14 +30,15 @@ export type BotRecord = {
 	folder?: string;
 	/** Ask and Answer Other Bots: needed on both sides of a handoff (bots.md "Bot-to-bot"). */
 	handoffs?: boolean;
-	/** Per-bot tool access: which switchable tool groups this bot may use (absent: the default bot's are on, a new
-	 * bot's off). */
+	/** Only in a store from before every bot had the same tools: the groups turned on or off for this one. */
 	access?: Record<string, boolean>;
 	[key: string]: any;
 };
 
 export type Prefs = {
 	bots: BotRecord[];
+	/** The primary bot (bots.md "The primary bot"). Absent only in a store from before there was one. */
+	primary?: string;
 	/** The provider chosen on the welcome screen; tiers default to its models. */
 	primaryProvider?: string;
 	/** Saved tier choices; a saved choice always wins over the default. */
@@ -72,6 +73,17 @@ export const PrefsDoc = defineDoc<Prefs>({
 		grants: [],
 		lastUserMessageAt: {},
 	}),
+	checkpointWhen: never,
+});
+
+/** The last entry of each bot's Thread that came to the user and that they have seen, by bot: a later one is unread. */
+export type SeenState = { seen: Record<string, number>; [key: string]: any };
+
+export const SeenDoc = defineDoc<SeenState>({
+	kind: "app.seen",
+	version: 1,
+	scope: "session",
+	initial: () => ({ seen: {} }),
 	checkpointWhen: never,
 });
 

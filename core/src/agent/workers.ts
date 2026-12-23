@@ -205,8 +205,8 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 				await configure(tx, conversation.id, {
 					model,
 					thinkingLevel: e.models.thinking(model, tier),
-					tools: toolsFor("routine", e.prefs().bots.find((b) => b.id === routine.botId)).map((name) => ({ name })) as never,
-					modelTools: offeredFor(toolsFor("routine", e.prefs().bots.find((b) => b.id === routine.botId))).map((name) => ({ name })) as never,
+					tools: toolsFor("routine", routine.botId).map((name) => ({ name })) as never,
+					modelTools: offeredFor(toolsFor("routine", routine.botId)).map((name) => ({ name })) as never,
 					maxTurns: ROLES.routine!.maxTurns,
 				});
 				// A webhook's run has `origin: event`: its payload is untrusted, and its writes ask (trust.md "Policy matrix").

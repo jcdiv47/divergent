@@ -439,12 +439,15 @@ impl Hub {
         }
     }
 
-    /// A device's tunnel closed: its session ends, unless a newer connection from it already took its place.
-    pub fn disconnect(&self, device_id: &str, transport: &Arc<dyn Transport>) {
+    /// A device's tunnel closed: its session ends, unless a newer connection from it already took its place. Resolves
+    /// whether the device is gone.
+    pub fn disconnect(&self, device_id: &str, transport: &Arc<dyn Transport>) -> bool {
         let mut sessions = self.sessions.lock().unwrap();
-        if sessions.get(device_id).is_some_and(|(_, t)| Arc::ptr_eq(t, transport)) {
-            sessions.remove(device_id);
+        if sessions.get(device_id).is_some_and(|(_, t)| !Arc::ptr_eq(t, transport)) {
+            return false;
         }
+        sessions.remove(device_id);
+        true
     }
 
     /// Whether a device has a session now (Settings → Devices shows it connected).

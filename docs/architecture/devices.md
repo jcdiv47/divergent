@@ -13,7 +13,7 @@ Nothing syncs. A paired device shows the hub's Threads while it is connected and
 | Android phone, tablet | **Later** | — | ✓ (its only role) |
 
 - **Only a Mac is a hub.** It is the device that stays up (Keep Running, [The Mac](host.md#the-mac)), so its routines run on time and its bots answer while the phone is in a pocket.
-- **A paired iPhone or iPad keeps its own bots.** The bot menu lists them first, then each hub's bots under the hub's name ([Using a hub's bots](#using-a-hubs-bots)).
+- **A paired iPhone or iPad keeps its own bots.** The list of bots has them first, then each hub's bots under the hub's name ([Using a hub's bots](#using-a-hubs-bots)).
 - **An Android device is a client only.** It runs no agent of its own, holds no model keys, and has nothing to show until it pairs ([Platforms](platforms.md#decisions)).
 - A device pairs to at most one hub, and a hub accepts up to eight paired devices.
 
@@ -53,16 +53,16 @@ An encrypted point-to-point tunnel between a hub and one paired device, carried 
 
 ## Using a hub's bots
 
-- **The bot menu** lists this device's bots, then a section per hub, **On <Mac name>**, with its bots and rooms. Choosing one makes the window a client of that hub ([DESIGN](../DESIGN.md#switching-bots-and-reading-handoffs)).
-- **The client protocol runs over the tunnel** unchanged: the same messages, request IDs and `bot-request` routing as the app's own windows. The hub treats a paired device as one more client, with its own per-window view state and its own `attend` flag; the hub notifies a paired device only while none of that device's windows attend the Thread.
+- **The list of bots** has this device's bots, then a section per hub, **On <Mac name>**, with its bots. Choosing one makes the window a client of that hub ([DESIGN](../DESIGN.md#the-list-of-bots)).
+- **The client protocol runs over the tunnel** unchanged: the same messages, request IDs and `bot-request` routing as the app's own windows. The hub treats a paired device as one more client, with its own per-window view state and its own `attend`; the hub notifies a paired device only while none of that device's windows attend the Thread.
 - **One version.** A paired device must speak the hub's protocol version. On a mismatch the tunnel stays up, nothing else is exchanged, and the device says which app to update ([decision 9](../ARCHITECTURE.md#decisions)).
 - **Input is attended.** A message from a paired device is admitted on the hub as `origin: user` with its usual `source` and the paired device's ID, so the Thread shows where it came from ([Trust](trust.md#run-origin)).
 - **The hub's keys, tools and budget apply.** The paired device sends no key and needs none. A hub bot calls the hub's tools; the paired device's own device tools stay with its own bots (serving them to the hub is **Later**).
 - **Nothing is kept.** The paired device holds the hub's view only in memory while it shows it. Leaving the hub's bot, closing the app or unpairing drops it. Drafts stay on the device, per bot, like any draft.
 - **What a paired device may send.** The hub passes only `hello`, `bye`, `attend`, `submit`, `stop`, `retry`, `approval`, `decision`, `act`, `artifact-ask`, `artifact`, `artifact-reorder`, `artifact-undo`, `routine`, `earlier`, `transcript`, `thread-history`, `search`, `task-transcript`, `artifact-history` and `artifact-revision`, also inside `bot-request` ([Client protocol](host.md#client-protocol)), and `unpair` for itself ([Unpairing](#unpairing)). Anything else, including every Settings message, keys, connectors, the vault, Talk's voice session, Read Aloud, away mode and setup kits, is refused before it reaches the agent; a message added to the protocol later is refused until it is added here. A claimed `authenticated` is dropped.
-- **Without a model key of its own**, a paired iPhone or iPad skips the welcome screen and opens on the hub's Jarvis; its own bots wait until it has a key.
-- **Settings for a hub bot are made on the hub.** From a paired device, **Settings** shows the hub's bots read-only with **Open on <Mac name>**, and a hub bot's own pages (Profile and Models, Directions, Memory, Usage and Budgets, Always Allowed) say where it runs and that its settings are changed there; every other Settings page is this device's own; changing a connector, a key, a bot's access or its Directions in Settings happens on the Mac, with the Mac's authentication.
-- **Unreachable hub.** When the tunnel can't open, the hub's bots stay in the menu, marked unreachable with when the hub was last seen, and the composer is off. The device's own bots are unaffected.
+- **Without a model key of its own**, a paired iPhone or iPad skips the welcome screen. Its list has the hub's bots, and in the sidebar layout the window opens on the first of them; its own bots say they need a model key and wait until there is one.
+- **A hub bot is changed on the hub.** On a paired device its page is read-only and says where it runs and that it is changed there, and it can't be made primary, edited or removed; **Settings** is this device's own; changing a connector, a key, a bot's access or its Directions in Settings happens on the Mac, with the Mac's authentication.
+- **Unreachable hub.** When the tunnel can't open, the hub's bots stay in the list, marked unreachable with when the hub was last seen, and the composer is off. The device's own bots are unaffected.
 
 ## Approvals from a paired device
 

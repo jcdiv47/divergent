@@ -8,7 +8,7 @@ import { stepLabel } from "./tools.ts";
 import { english, said, type Said } from "./said.ts";
 
 type Block = { type: string; text?: string; thinking?: string; id?: string; name?: string; arguments?: Record<string, unknown> };
-type Entry = { id: number; kind: string; data?: unknown; model?: { role: string; content?: string | Block[]; toolCallId?: string; toolName?: string; isError?: boolean; stopReason?: string; errorMessage?: string }[] };
+type Entry = { id: number; kind: string; data?: unknown; model?: { role: string; content?: string | Block[]; toolCallId?: string; toolName?: string; isError?: boolean; stopReason?: string; errorMessage?: string; timestamp?: number }[] };
 
 export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: Said; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
 
@@ -18,7 +18,8 @@ export type Item =
 	/** A request another of the user's bots handed to this one: read-only, collapsed. */
 	| { kind: "handoff"; id: string; from: string; fromName: Said; text: string; roomId?: string }
 	/** `entry` and `preambleEntry` are the entries that hold its text and its preamble, which a citation names. */
-	| { kind: "answer"; id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number; failed?: { reason: string; detail?: string } }
+	/** `forBot`: it answers another bot or a room, not the user. */
+	| { kind: "answer"; id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number; forBot?: true; failed?: { reason: string; detail?: string } }
 	| { kind: "card"; id: string; card: unknown };
 
 export type Live = {
@@ -63,7 +64,7 @@ export function failureText(reason: string): Said {
 	return FAILURES[reason] ?? said("failure.other");
 }
 
-type Group = { id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number; sawTool: boolean; firstEntry: number; hidden: boolean };
+type Group = { id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number; sawTool: boolean; firstEntry: number; hidden: boolean; forBot: boolean };
 
 /** Merges identical steps in a row that have nothing of their own to say ("Searching notes ×3"). */
 function mergeSteps(steps: Step[]): Step[] {
@@ -94,14 +95,14 @@ export function buildThread(
 			if (text === "NO_REPLY" && !group.preamble) {
 				// A silent reply posts nothing.
 			} else {
-				items.push({ kind: "answer", id: group.id, preamble: group.preamble, preambleEntry: group.preambleEntry, steps: mergeSteps(group.steps), text: text === "NO_REPLY" ? "" : text, entry: group.entry });
+				items.push({ kind: "answer", id: group.id, preamble: group.preamble, preambleEntry: group.preambleEntry, steps: mergeSteps(group.steps), text: text === "NO_REPLY" ? "" : text, entry: group.entry, ...(group.forBot && { forBot: true as const }) });
 			}
 		}
 		group = undefined;
 	};
-	const start = (entry: Entry, hidden = false) => {
+	const start = (entry: Entry, forBot = false) => {
 		flush();
-		group = { id: `a${entry.id}`, steps: [], text: "", sawTool: false, firstEntry: entry.id, hidden };
+		group = { id: `a${entry.id}`, steps: [], text: "", sawTool: false, firstEntry: entry.id, hidden: false, forBot };
 	};
 
 	for (const entry of entries) {
@@ -109,7 +110,7 @@ export function buildThread(
 		if (entry.kind === "app.input" || entry.kind === "pi.user") {
 			const data = (entry.data ?? {}) as { origin?: string; source?: string; text?: string; from?: string; roomId?: string; roomName?: string; citations?: Citation[] };
 			const origin = data.origin ?? "user";
-			start(entry);
+			start(entry, origin === "bot");
 			if (origin === "user") {
 				const text = data.text ?? textOf(message?.content);
 				items.push({ kind: "user", id: `u${entry.id}`, text, source: data.source ?? "typed", ...(data.citations?.length ? { citations: data.citations } : {}) });
@@ -207,4 +208,29 @@ export function buildThread(
 		failure = { reason: live.runFailure.reason, detail: live.runFailure.detail };
 	}
 	return { items, live: liveView, busy: live?.run !== undefined, failure, hasEarlier };
+}
+
+/** What a bot's row in the list shows of its Thread: the last thing said there, by the user or to them. */
+export type LastSaid = { at: number; text: Said; mine: boolean };
+
+/** The last thing said in a Thread, and the entry of the last one that came to the user (0 for none), which tells
+ * whether they have seen it. What passed between bots counts for neither. `cardText`: a card in a line, if it has one. */
+export function lastSaid(items: readonly Item[], entries: readonly Entry[], cardText: (card: unknown) => Said | undefined): { last?: LastSaid; arrived: number } {
+	const written = new Map<number, number>();
+	let at = 0;
+	// Cards carry no time of their own: they came with what is before them.
+	for (const entry of entries) written.set(entry.id, (at = entry.model?.[0]?.timestamp ?? at));
+	let last: LastSaid | undefined;
+	let arrived = 0;
+	const said = (id: number, text: Said | undefined, mine: boolean, time?: number) => {
+		if (!mine) arrived = Math.max(arrived, id);
+		if (text) last = { at: time ?? written.get(id) ?? at, text: typeof text === "string" ? text.slice(0, 400) : text, mine };
+	};
+	for (const item of items) {
+		const id = Number(item.id.slice(1));
+		if (item.kind === "user") said(id, item.text, true);
+		else if (item.kind === "answer" && item.text && !item.forBot) said(item.entry ?? id, item.text, false);
+		else if (item.kind === "card" && (item.card as { type?: string }).type !== "handoff") said(id, cardText(item.card), false, (item.card as { at?: number }).at);
+	}
+	return { last, arrived };
 }

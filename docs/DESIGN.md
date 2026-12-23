@@ -1,6 +1,6 @@
 # Divergent app: design standards
 
-Jarvis is the default assistant. Each bot has a private Thread. Rooms show what members say
+The bots on a device are equal, and each has a private Thread. Rooms show what members say
 to the group. Keep [answers](architecture/orchestration.md#narration-and-answers)
 visible, with supporting details available on demand. Review each request in the Thread where it started.
 
@@ -16,13 +16,14 @@ routines. A phone or tablet paired to a Mac also opens the Mac's bots, and an An
 - **Minimum OS: iOS 26, iPadOS 26, macOS 26.** Liquid Glass is on every target, so nothing needs a fallback material.
 - **Mobile first: iOS** (Android's own agent is Later). System headers and back, 44pt touch targets, body text 16pt, safe areas,
   the keyboard following the composer.
-- **iPad**: a compact window uses the iPhone layout (the Thread title's menu switches bots, places open in the Places sheet).
+- **iPad**: a compact window uses the iPhone layout (the list of bots, a Thread above it, places in the Places sheet).
   A window of at least 760 × 540pt in the regular horizontal size class uses the sidebar layout of the Mac. The
   device is named This iPad whatever the window size.
 - **macOS**: a sidebar workspace: the title bar is hidden, a glass
-  sidebar (the traffic lights at its top) holds the assistant, the places (Thread, Search, Board, Tasks, Routines, Notes),
-  pinned pages and Settings, and the stack shows beside it. The Thread reads in a centred column of at most 768pt.
-  The menu bar has Settings… (⌘,), a Go menu (⌘1–⌘5, ⌘F, and ⌥⌘↑ ⌥⌘↓ through your messages) and a Bot menu (each bot by its place in the list, ⌃1–⌃9).
+  sidebar (the traffic lights at its top) holds the [list of bots](#the-list-of-bots), then the places of the one shown
+  (Search, Board, Tasks, Routines, Notes) under its name with its pinned pages, and Settings; the stack shows beside it. The Thread reads in a centred column of at most 768pt.
+  The menu bar has Settings… (⌘,), a Go menu (⌘1–⌘5, ⌘F, and ⌥⌘↑ ⌥⌘↓ through your messages) and a Bot menu (the bots in the order they were made, ⌃1–⌃9, so a
+  shortcut stays with its bot while the list moves; the rooms; New Bot… and New Room…).
   Menu items that open a place or a window carry its SF Symbol. A mouse's back button leaves a page, as Back does.
   Keep the current Thread selection local to each window.
   Settings is its own window (⌘, or the sidebar's Settings), floating over the main one, never a place in its stack.
@@ -36,14 +37,15 @@ How deep an action sits follows how often it is done. From the Thread:
   Thread, answer a decision, Copy or Read Aloud an answer, open a citation, Try Again, Jump to Latest, Search. On the Mac
   and a wide iPad, every place in the sidebar too, and on the Mac a shortcut for each place (⌘1–⌘5, ⌘F, ⌘,) and each bot
   (⌃1–⌃9), and any of your loaded messages through the [message rail](#message-rail) or ⌥⌘↑ and ⌥⌘↓.
-- **Two taps**: every place (Board, Tasks, Routines, Notes) and Settings through Places; a control on a pinned page
-  (check an item, log a reading) in its live card in Places; switching bots or opening a room from the bot menu; the
-  approval another bot waits on (**Review** above the composer, then Allow or Deny); a photo or a document from the
+- **Two taps**: every place (Board, Tasks, Routines, Notes) through Places; a control on a pinned page
+  (check an item, log a reading) in its live card in Places; another bot, a room or Settings by way of the list of bots
+  (one on the Mac and a wide iPad); the approval another bot waits on (**Review** above the composer, then Allow or Deny); a photo or a document from the
   attach menu.
 - Deeper: setting things up and changing them (Settings categories and their pages), history, archives.
 
-A frequent action never hides behind a page whose only job is choosing (a list pushed to pick one name is a menu); a
-rare one never takes a frequent one's place. Any change to where something lives keeps this table true.
+A frequent action never hides behind a page whose only job is choosing (a list pushed to pick one name is a menu): the
+list of bots also says what each has said and what waits, and a device with one bot opens in its Thread. A
+rare action never takes a frequent one's place. Any change to where something lives keeps this table true.
 
 ## Visual language
 
@@ -79,7 +81,7 @@ rare one never takes a frequent one's place. Any change to where something lives
   `text-lg font-semibold` page titles on phones. The Mac is denser, as System Settings: `text-base font-semibold`
   titles, `text-sm` row titles and section titles (in the foreground color), `text-xs` row details and group notes.
 - Copy: titles, buttons, menu items, section and category titles, segment labels and alert actions take title case,
-  as Apple writes them (Start Jarvis, Save Key, Running and Keys, Profile and Models): every word capitalized except
+  as Apple writes them (Start Jarvis, Save Key, Running and Keys, Always Allowed): every word capitalized except
   articles, coordinating conjunctions and short prepositions, unless first or last ("Set Up", "Turn On" keep their
   particle). Sentences take sentence case: descriptions, notes, errors, status badges and labels ("Asks first",
   "Needs a model key"), input field labels and checklist statements.
@@ -139,6 +141,7 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
   | Citation, Cite | 引用 | Passage | 引文 |
   | Pin, Unpin | 置顶、取消置顶 | Archive | 归档 |
   | Places (the phone's sheet) | 菜单 | Suggested direction | 建议的指令 |
+  | Primary bot | 主要机器人 | Available To | 可以使用的机器人 |
 
 - **Permission prompts** follow the device's language, which the system chooses, not the one chosen in the app.
 - **What Face ID, Touch ID or the password is asked for** is in the app's language. Where it names what is saved, run or
@@ -169,6 +172,8 @@ system's menu on phones, a popup anchored under the trigger on the desktops; tri
 `PlaceTile` and `SearchTrigger` (a place's tile with its live state, and the field that opens a search page, in Places), `Chip` (an artifact reference: icon
 and title in a pill), `Panel` (a hairline panel inside a card, with an optional icon, title and detail: an artifact's
 `Card`), `TabBar` (tabs over NSH's `Tabs` and `Tab`, with a `primary` underline that springs to the chosen tab)
+`ChatRow` (a row of the list of bots: avatar, name, the last thing said, time and unread dot; `compact` in the sidebar),
+`TitleButton` (a page's title that opens what it names, with its avatar)
 and `Disclosure` (a titled trigger over `Collapsible`, whose reveal springs the height; the chevron turns), `Lane` and
 `LaneCard` (a kanban's lane on the translucent `fill`, which shows on any card in light and dark, and a card on `card`
 with a hairline and its trailing handle and menu), `DataGrid` (text rows over `DataTable`: hairline rows, muted titles that
@@ -192,28 +197,33 @@ the `page` view when there is one, else the card.
 
 ## Navigation and Settings
 
-- **Places.** The Thread is home. On a phone (and a compact iPad window) its header has two glass buttons: Places (a
-  sheet: Search and Settings on its top row, the four places Board, Tasks, Routines and Notes as tiles with their live
+- **The list of bots is home** on a phone (and a compact iPad window): the first page of the stack, with Settings and
+  **+** in its header ([The list of bots](#the-list-of-bots)). A bot's Thread is pushed above it and its places above
+  the Thread. A device with one bot and no paired Mac opens in that bot's Thread, the list a step back.
+- **Places** belong to the bot shown. On a phone the Thread's header has two glass buttons: Places (a
+  sheet: Search on its top row, the four places Board, Tasks, Routines and Notes as tiles with their live
   state, then up to eight pinned pages as their live cards, whose controls work in the sheet and whose title opens the
-  page; with pinned pages it rests at half height and drags to full; a badge on the button counts running tasks) and
+  page; with pinned pages it rests at half height and drags to full; the button's symbol fills while tasks run) and
   Search. The Mac and a wide iPad keep the same places, with the same up to eight pinned pages, in the
-  sidebar; a place replaces the one above the Thread. The Board is a place like Tasks and Routines, never pushed from the
+  sidebar under the bot's name; a place replaces the one above the Thread. The Board is a place like Tasks and Routines, never pushed from the
   Thread header.
-- **Rooms** are not places. A room opens from **Settings → Bots** (choose the room) and from the handoff items in the
+- **Rooms** are not places: a room belongs to no one bot. It opens from the list of bots and from the handoff items in the
   Thread that came from it.
 - **Returning to the Thread** from a place keeps the Thread where you left it: at the latest message if you were there,
   at your reading position if you had scrolled up. Choosing another bot opens its Thread at the latest message. A tap on
   the status bar never scrolls the Thread to its top.
-- **Settings** is one catalog in four groups under the assistant's identity card. The identity card at the top opens
+- **Settings** holds what belongs to the device and all its bots; what belongs to one bot is on its page
+  ([Managing bots](#managing-bots)). It is one catalog in four groups under the device's card (This Mac, This iPhone or This
+  iPad, with how many bots run on it, or what keeps them from running). The card opens
   **Running and Keys** (every device), as an Apple Account opens from the top of iOS Settings, so the index doesn't list
   it again. The groups and their categories, with these exact names:
-  - **Assistant**: Profile and Models (persona, home area, Apple Weather, model tiers, the Inactivity pause),
-    Directions, Memory (facts, Skills), Bots, Away Mode, Usage and Budgets. Notes are a place, not a setting.
-  - **This Mac / This iPhone / This iPad**: Running and Keys (through the identity card), Vault, Backups (Mac only),
+  - **General**: Models and Home Area (home area, Apple Weather, model tiers, the Inactivity pause), Away Mode, Usage and
+    Budgets.
+  - **This Mac / This iPhone / This iPad**: Running and Keys (through the device's card), Vault, Backups (Mac only),
     Devices (the relay; on the Mac **Pair a Device** and the paired devices; elsewhere **Connect to a Mac** and the hub;
     everywhere **Make Setup Kit…**, **Setup Kits** and **Use a Setup Link**) ([Devices](architecture/devices.md),
     [Setup kits](architecture/setup-kits.md)). On Android, Settings holds only Devices, Notifications and Appearance.
-  - **Tools**: MCP Servers, SSH Hosts (Mac), Webhooks (Mac), Tasks Provider, Always Allowed, and the device's own tools
+  - **Tools**: Skills, MCP Servers, SSH Hosts (Mac), Webhooks (Mac), Tasks Provider, Always Allowed, and the device's own tools
     as one category named for it: This Mac's Tools, This iPhone's Tools or This iPad's Tools.
   - **App**: Appearance, Notifications, Talk (iPhone), Widgets (iPhone, iPad), Quick Ask and Shortcuts (Mac),
     Spotlight (iPhone, iPad), Updates.
@@ -230,11 +240,11 @@ the `page` view when there is one, else the card.
   ([Trust](architecture/trust.md#always-ask)); MCP servers and SSH hosts default to Ask.
 - **Mac Settings window**. Its sidebar is a column of the window, flush to its edges on
   `sidebar` with a hairline beside it, as System Settings (traffic lights at the top). It holds Search Settings, the
-  assistant's identity card (where it runs; only when it isn't running, a dot on the avatar and the state beside it; it opens Running and Keys) and the
+  device's card and the
   categories in clusters by group, separated by space rather than titles, each with its colored tile (`IconTile`); the
   selection takes `sidebar-selected`. The detail shows the selected category under a toolbar of back and forward (a
   capsule) and its title, on `background`, in `muted` cards and groups, as System Settings.
-- **Model tiers** (in Profile and Models): one row per chat tier (Fast, Smart, Cheap, Classifier) with what it does
+- **Model tiers** (in Models and Home Area): one row per chat tier (Fast, Smart, Cheap, Classifier) with what it does
   and its model, which pushes the tier's page (on the Mac it takes the category's place in the Settings window, with
   Back). The page opens with **Default**, the model the tier uses with no choice saved, then the keyed providers in a
   segmented control (only with more than one key), a search field, and the setups the
@@ -248,8 +258,8 @@ the `page` view when there is one, else the card.
 - **Appearance** (every device): **Appearance**, Automatic, Light or Dark in a compact segmented control, as in System
   Settings; then **Language**, Automatic, English or 简体中文 in another ([Language](#language)). Both are kept on the
   device and applied before the windows open.
-- **Running and Keys (every device)**: a status card (the assistant's initial, "Jarvis runs on this Mac", "on this
-  iPhone" or "on this iPad" and its state: Running, Starting…, Needs a model key); on the Mac, **On This Mac** with
+- **Running and Keys (every device)**: a status card (This Mac, This iPhone or This iPad and its state: Running, Starting…, Needs a model
+  key); on the Mac, **On This Mac** with
   **Keep Running** and **Open at Login** switches (Open at Login is dimmed while Keep Running is on, which already starts
   the app at login; turning Keep Running on first confirms that the app restarts); then **Model Keys** (OpenAI,
   OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP server): each
@@ -422,9 +432,10 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 
 ### Setup and editing tools
 
-The Thread offers setup until sending is possible. Settings shows the current assistant and opens separate SSH Hosts
+The Thread offers setup until sending is possible. Settings opens separate SSH Hosts
 and MCP Servers lists. Each editor owns a draft. The assistant owns the saved list. Back discards a draft, Save asks for device authentication and waits for the assistant,
-and removal names the affected connection. On mobile the keyboard follows focus through the fields. On desktop Tab
+and removal names the affected connection. **Available To** (once there are two bots) is **All Bots** or **Chosen Bots**, a switch per bot that starts
+with everyone on, and says when no bot is left; a limited connection's row in the list names its bots. **Settings → Skills** lists the skills every bot has, over a form for a new one. On mobile the keyboard follows focus through the fields. On desktop Tab
 moves between fields, arrows select policy, and Enter or Space activates buttons.
 
 | Change | Motion | Reduced motion |
@@ -494,28 +505,40 @@ action, Allow re-authenticates and Deny needs no authentication.
 | Review a request | Open the app and use the existing confirmation dialog | System setting |
 | Work finishes or display turns off | Immediate dismissal through ActivityKit | Same |
 
-### Switching bots and reading handoffs
+### The list of bots
 
-The bot menu lists the bots, each with its [avatar](#bot-avatars) (the current one checked; one waiting on you or working
-says so in words), the rooms, then **About <name>**, the page of the bot the window shows, **New Bot…** and **Manage Bots…**
-(**Settings → Bots**, [Managing bots](#managing-bots)).
-On a paired device the hub's bots and rooms follow
-this device's in their own section, titled **On <Mac name>**; an unreachable hub's section says so in words with when it
-was last seen, and its bots stay choosable to read the notice. A hub bot's name above the composer carries the Mac's
-name ("Jarvis · On Studio") so two Jarvises never look alike. On iPhone and in a compact iPad window the Thread
-title opens it as the system's menu; on the Mac and in a wide iPad window the assistant card at the top of the sidebar
-opens it as a popup under the card (the message icon in a Mac window too narrow for the sidebar). The Mac's Bot menu
-switches with ⌃1–⌃9. The Thread title and the assistant card show the bot's name alone, with no running or working
-state under it: what the assistant is doing shows in the Thread itself (live progress, the composer, and the line below).
+The first page on phones, the top of the sidebar on the Mac and a wide iPad. Each bot has one row: its
+[avatar](#bot-avatars) and name, the last thing said in its Thread on one line (**You:** before yours), when (phones
+only), and an accent dot while something came that you haven't seen. A bot waiting on you or working says so in the line's
+place, in the accent; one with no messages yet shows what it's for. What passes between bots is neither the last thing
+said nor unread.
+
+- **Order.** The [primary bot](architecture/bots.md#the-primary-bot) first, with a pin beside its name, then the others by
+  when their Threads last moved.
+- **A press** opens the bot's Thread. **A long press**, or a right click, offers **About <name>**, **Make Primary** (on any
+  bot but the primary one, whose place it takes at once) and **Edit…**.
+- **Seen.** Opening a Thread clears its dot, and what arrives while it is on screen never has one. Seen on a paired device
+  is seen on the Mac.
+- **+** offers **New Bot…** and **New Room…**. The rooms follow the bots under **Rooms**, each with its members, or
+  **Discussing…**.
+- **On a paired device** the hub's bots follow this device's under **On <Mac name>**, in the hub's order, its primary bot first;
+  an unreachable hub's title says so in words with when it was last seen. A hub bot's menu offers only its page.
+- **In the sidebar** the row of the Thread or room shown is selected. The places of the bot shown follow the list under its
+  name.
+
+The Thread's title is the bot's avatar and name, with no running or working state: what the bot is doing shows in the
+Thread itself (live progress, the composer, and the line below). It opens the bot's page. A hub bot's title and composer
+carry the Mac's name ("Jarvis · On Studio") so two Jarvises never look alike.
 When another bot waits on your approval, one line above the composer names it with **Review**,
-which switches to that bot's Thread and never answers anything itself. Keep the current name
-visible above the composer. The list identifies the current bot with text and indicates any outstanding
-review in a different Thread. Leave the default assistant
-in charge of voice mode, widgets and Spotlight. A handoff expands to plain text, with no links or action buttons.
+which opens that bot's Thread and never answers anything itself. Voice mode, widgets and Spotlight are the primary bot's
+([Bots](architecture/bots.md#the-primary-bot)). A handoff expands to plain text, with no links or action buttons.
 
 | Change | Motion | Reduced motion |
 |---|---|---|
-| Open the bot menu | The system's menu on phones; on the desktops the popup fades in under its trigger, `instant` | Appears |
+| Open a bot or a room | Phones: the system's push; the sidebar's selection fill moves and the Thread swaps at once | The system's / same |
+| A bot moves in the list (a message, made primary) | The rows take their new places at once | Same |
+| Something new arrives, or is seen | The dot appears or goes at once, with the line's text | Same |
+| A long press on a bot (phones) | The system lifts the row and shows its menu; a right click opens the app's menu | The system's |
 | Another bot waits on you | The Review line rises 4pt and fades in above the composer, `slow`; leaves at once once it no longer waits | Appears / disappears |
 | Switch Thread | Replace history, draft and Board together | Same |
 | Open an exchange | Reveal text below its label and point the chevron down | Same, no animation |
@@ -525,9 +548,9 @@ in charge of voice mode, widgets and Spotlight. A handoff expands to plain text,
 
 A bot is recognized by its avatar before its name is read: a disc in one of the eight tile colors with the first letter of
 its name, or one of fifteen symbols from the app's icons in the letter's place, in white. It stands beside the bot's name in
-the Thread title on phones, the bot menu, the assistant card, Settings, the bot's page and a room's messages. The colors identify and never signal a
-state. The phone's bot menu is the system's and draws no avatars, so there a bot has the matching SF Symbol, or its initial
-in a circle. Until a look is chosen, Jarvis is blue and another bot's color follows from its ID, so it stays the same.
+the list of bots, the Thread's title, the bot's page, Always Allowed and a room's messages. The colors identify and never signal a
+state. Until a look is chosen, the bot a device starts with is blue and another's color follows from its ID, so it stays the
+same.
 Screen readers skip the avatar; the name beside it says who it is.
 
 **The picker** has one row of colors and two of symbols, the letter first, in the same eight columns. The chosen color
@@ -535,29 +558,28 @@ carries a check, and the chosen symbol stands on the chosen color. Choosing one 
 
 ### Managing bots
 
-**Settings → Bots** lists the bots, each with its avatar, its purpose and what it is doing, and marks the one the window shows
-**Current**. **New Bot** closes the list; with nine bots, a line in its place says that is the most. The rooms follow. Choosing
-a bot opens its page and never switches to it. A long press, or a right click, on a bot offers **Message** and **Edit…**.
-
-**A bot's page** opens with its avatar, name and purpose, then **Message** (primary), which switches to the bot and shows its
-Thread (on the Mac, in the main window), and **Edit…**. Below: **Persona**, whose **Save** shows once the text differs; **Directions** and **Memory**, each with what is there
-(**None**, **3 facts**), which open for this bot whichever one the window shows; **Tools**,
-a switch per tool group; **Other Bots** (**Ask and Answer Other Bots**); and apart at the end **Remove Bot…** (`danger`), which
-Jarvis doesn't have. The name stands under the avatar alone, not in the bar too. A paired Mac's bot has the same page
-read-only, with **Message** and where it runs.
+**A bot's page** opens from its Thread's title and from **About <name>** in the list, never turns to the bot by itself, and is
+pushed like any page, on the Mac in the main window. It opens with the bot's avatar, name and purpose, then **Message**
+(primary), which shows its
+Thread, and **Edit…**. Below: **Primary Bot**, with what being primary means and **Make Primary**, or on the primary bot itself **Replace…**, a menu of the
+others;
+**Persona**, whose **Save** shows once the text differs; **Directions** and
+**Memory**, each with what is there (**None**, **3 facts**); **Other Bots** (**Ask and Answer Other Bots**); and apart at the
+end **Remove Bot…** (`danger`), which the primary bot doesn't have. **Tools and Skills** is one line, for they are
+the device's and set in Settings: the same for every bot, or that but for the servers and hosts limited to others, by name. The name stands under the avatar alone, not in the bar too. A
+paired Mac's bot has the same page read-only, with **Message** and where it runs.
 
 **New Bot** and **Edit…** are one sheet (a dialog with a pointer): the avatar, **Name**, the picker and **What it's for**, which
-other bots read. Only the name is required, and a new bot starts with a color no other bot has. Jarvis's sheet has no name
-field. The agent's refusal (a name already taken) shows under the field and keeps the draft. **Create Bot** opens the new
-bot's page, where its tools are turned on. The bot menu opens the same sheet over the Thread.
+other bots read. Only the name is required, and a new bot starts with a color no other bot has. The agent's refusal (a name
+already taken) shows under the field and keeps the draft. With nine bots, **New Bot…** says that is the most instead of
+opening. **Create Bot** opens the new bot's Thread, where it can be written to at once.
 
-**Before its first message** another bot's Thread shows its avatar, its name and its purpose, or an invitation to say what you
-want help with. While every one of its tools is off it says so, with **Choose Its Tools**, which opens its page. Only Jarvis's
-shows suggestions: another bot may have no tools for them.
+**Before its first message** a bot's Thread shows its avatar, its name and its purpose, or an invitation to say what you
+want help with. The only bot on
+a device also offers four things to ask, for someone new to the app.
 
-**Settings → Directions** and **Memory** are the shown bot's. When the main window switches bots while one is open, it loads the
-other bot's: one bot's text never shows or saves under another's name, and an unsaved draft of Directions waits for its own
-bot.
+**New Room** is a sheet with its name and a switch per bot; one with **Ask and Answer Other Bots** off says so and can't be
+chosen. **Create Room** opens it.
 
 | Change | Motion | Reduced motion |
 |---|---|---|
@@ -565,13 +587,11 @@ bot.
 | A color is chosen | The avatar's color changes over `base`; the check moves at once, with a selection haptic on phones | Instant |
 | A symbol is chosen, or the name's first letter changes | No motion: the glyph is replaced at once, as the letter is on every key typed | Same |
 | A color or symbol pressed | Its disc scales to 0.95, `fast`; a wash under the pointer | Wash only |
-| A bot is chosen in the list | The page is pushed; in the Mac's Settings window it takes the list's place, with Back | The system's |
-| The bot is created | The sheet closes, its page opens and a toast says it is ready | Same |
-| Directions or Memory opens | The page is pushed; in the Mac's Settings window it takes the bot's page's place, with Back to it | The system's |
-| A long press on a bot (phones) | The system lifts the row and shows its menu; a right click opens the app's menu | The system's |
+| The bot or room is created | The sheet closes, then its Thread or the room opens | Same |
+| About, Directions or Memory opens | As every page: the system push on phones, an in-place swap on the Mac | The system's / same |
 | Persona differs from what is saved | **Save** appears under the field at once, and shows its spinner until saved | Static spinner icon |
 | Change access | Shared switch feedback | System switch behavior |
-| Remove a bot | `AlertDialog` says what ends and that the folder goes to the Trash, then device authentication; the button shows its spinner until the assistant answers, then the list shows again and says where the folder went. A window that showed the bot shows Jarvis | System dialog; static spinner icon |
+| Remove a bot | `AlertDialog` says what ends and that the folder goes to the Trash, then device authentication; the button shows its spinner until the assistant answers, then the list shows again and a toast says where the folder went. A window that showed the bot shows the primary one | System dialog; static spinner icon |
 
 ### Bot rooms
 
@@ -612,7 +632,7 @@ Keep the room name above every preview. The publisher and recipient see the same
 
 ### Mac utility windows
 
-Quick Ask keeps the selected bot’s name and a single focused question field together. Its draft is separate from the main composer. Mac Status and Activity puts the local activity log first, then this Mac's permissions. The activity log contains status changes and counts, with no message text or error details.
+Quick Ask keeps the primary bot’s name and a single focused question field together. Its draft is separate from the main composer. Mac Status and Activity puts the local activity log first, then this Mac's permissions. The activity log contains status changes and counts, with no message text or error details.
 
 | Interaction | Motion | Reduce Motion |
 | --- | --- | --- |
@@ -622,7 +642,7 @@ Quick Ask keeps the selected bot’s name and a single focused question field to
 
 ### Home area
 
-Keep the home area beside the weather provider in **Settings → Profile and Models**; weather uses it when no place is named. Coordinates are typed. Show the name the assistant will receive and leave saving to the user. Accept signed coordinates with a decimal point or comma.
+Keep the home area beside the weather provider in **Settings → Models and Home Area**; weather uses it when no place is named. Coordinates are typed. Show the name the assistant will receive and leave saving to the user. Accept signed coordinates with a decimal point or comma.
 
 | Interaction | Motion | Reduce Motion |
 | --- | --- | --- |
@@ -639,7 +659,7 @@ Keep the home area beside the weather provider in **Settings → Profile and Mod
 
 ### Saved facts
 
-In **Settings → Memory**, keep Skills and Add Fact together under the named bot. Show the retention choice or last applicable date on each fact. Use a native push for the editor, the existing segmented control for retention and an inline date field only for temporary facts. The assistant’s day governs expiry.
+A bot's **Memory** page has its facts and Add Fact under its name. Show the retention choice or last applicable date on each fact. Use a native push for the editor, the existing segmented control for retention and an inline date field only for temporary facts. The assistant’s day governs expiry.
 
 Keep drafts visible on validation errors, an agent restart or a conflicting edit. Show a changed value alongside the draft and let the person load it explicitly. Confirm removal and explain what happens to the original conversation. Changes to status and errors appear immediately with no additional motion.
 

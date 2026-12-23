@@ -196,7 +196,10 @@ impl HubTunnel {
                 break;
             }
         }
-        self.hub.disconnect(&id, &transport);
+        // The agent forgets what the device had on screen: a phone that dropped off reads nothing.
+        if self.hub.disconnect(&id, &transport) {
+            (self.deliver)(json!({ "type": "bye", "client": format!("device:{id}") }).to_string());
+        }
     }
 }
 
@@ -292,6 +295,8 @@ mod tests {
         // Unpairing the phone restarts the server without it: its tunnel ends, and it can't come back.
         assert!(tunnel.unpair(&phone_id).unwrap());
         assert!(device.next().is_none());
+        let gone = || delivered.lock().unwrap().iter().any(|m| m["type"] == "bye" && m["client"] == format!("device:{phone_id}"));
+        assert!((0..100).any(|_| gone() || { std::thread::sleep(Duration::from_millis(20)); false }), "the agent hears that the phone went");
         assert_eq!(tunnel.address().unwrap().as_str(), address.as_str(), "the address survives the restart");
         assert!(Device::dial(&address, &phone.private_key).is_err());
         // The tablet reconnects to the same address.

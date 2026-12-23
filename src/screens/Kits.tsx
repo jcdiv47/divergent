@@ -6,13 +6,14 @@
 import { AlertDialog } from "nsh/base";
 import { cleanup, Clipboard, effect, Image, resource, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
 import { t } from "nsh/i18n";
-import { currentDevice, DEFAULT_BOT, type CreatedKit, devices, type DevicesStatus, deviceState, hubLink, type HubLinkStatus, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, requestFor } from "../agent";
+import { currentDevice, DEVICE, type CreatedKit, devices, type DevicesStatus, deviceState, hubLink, type HubLinkStatus, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, requestFor } from "../agent";
 import { errorText, hostText } from "../errors";
 import { Page } from "../components/Page";
 import { ago } from "../format";
 import { say } from "../said";
 import { formatLocale } from "../language";
 import type { TierName } from "./ModelTier";
+import type { Skill } from "./Skills";
 import { Badge, Button, Checkbox, Field, FormSheet, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, toast, toastError } from "../ui";
 
 const PROVIDERS: Record<string, string> = { openai: "OpenAI", openrouter: "OpenRouter", deepseek: "DeepSeek", brave: "Brave Search", amap: "Amap" };
@@ -411,10 +412,16 @@ export function ConnectSheet() {
 // ---- Make Setup Kit… -------------------------------------------------------------------------------------------
 
 type Choice = { key: string; section: string; title: string; detail?: string; text?: string };
-type Memory = { directions: string; skills: { name: string; description: string; body: string }[] };
+type Memory = { directions: string };
+/** What a kit can hold beside the device's state: each bot's Directions, and the device's skills. */
+type Held = { memories: Record<string, Memory>; skills: Skill[] };
+const NOTHING: Held = { memories: {}, skills: [] };
+
+/** The bot every new device starts with, so a kit has a place of its own for it; any other bot is one the kit brings. */
+const isJarvis = (bot: { name: string }) => bot.name.toLowerCase() === "jarvis";
 
 /** What this device can put in a kit, row by row, from its own setup. */
-function choices(memories: Record<string, Memory>): Choice[] {
+function choices({ memories, skills }: Held): Choice[] {
 	const s = deviceState();
 	if (s === null) return [];
 	const out: Choice[] = [];
@@ -422,18 +429,14 @@ function choices(memories: Record<string, Memory>): Choice[] {
 		const tiers = Object.entries(s.tiers).filter(([, ref]) => ref?.saved).map(([tier, ref]) => `${t(`tier.word.${tier as TierName}`)}: ${ref!.name}`);
 		out.push({ key: "models", section: t("kits.section.models"), title: PROVIDERS[s.primaryProvider] ?? s.primaryProvider, detail: tiers.join(" · ") || t("kits.defaultModels") });
 	}
-	const jarvis = s.bots.find((b) => b.id === DEFAULT_BOT);
+	const jarvis = s.bots.find(isJarvis);
 	if (jarvis?.persona) out.push({ key: "jarvis:persona", section: "Jarvis", title: t("settings.persona.title"), text: jarvis.persona });
-	const directions = memories[DEFAULT_BOT]?.directions.replace(/^# Directions\s*/, "").trim();
+	const directions = jarvis && memories[jarvis.id]?.directions.replace(/^# Directions\s*/, "").trim();
 	if (directions) out.push({ key: "jarvis:directions", section: "Jarvis", title: t("settings.category.directions"), text: directions });
-	for (const bot of s.bots.filter((b) => b.id !== DEFAULT_BOT)) {
-		out.push({ key: `bot:${bot.id}`, section: t("settings.category.bots"), title: bot.name, detail: bot.description || undefined, text: bot.persona || undefined });
+	for (const bot of s.bots.filter((b) => !isJarvis(b))) {
+		out.push({ key: `bot:${bot.id}`, section: t("bots.title"), title: bot.name, detail: bot.description || undefined, text: bot.persona || undefined });
 	}
-	for (const bot of s.bots) {
-		for (const skill of memories[bot.id]?.skills ?? []) {
-			out.push({ key: `skill:${bot.id}:${skill.name}`, section: t("kits.section.skills"), title: skill.name, detail: `${bot.name}${skill.description ? ` · ${skill.description}` : ""}`, text: skill.body });
-		}
-	}
+	for (const skill of skills) out.push({ key: `skill:${skill.name}`, section: t("kits.section.skills"), title: skill.name, detail: skill.description || undefined, text: skill.body });
 	for (const r of s.routines) {
 		if (r.action.kind !== "run" || (r.trigger.kind !== "every" && r.trigger.kind !== "cron")) continue;
 		out.push({ key: `routine:${r.id}`, section: t("kits.section.routines"), title: r.name, detail: t("kits.routineDetail", { bot: s.bots.find((b) => b.id === r.botId)?.name ?? "", schedule: say(r.schedule) }), text: r.action.instruction });
@@ -450,34 +453,30 @@ function choices(memories: Record<string, Memory>): Choice[] {
 }
 
 /** The kit JSON for the checked rows. It never holds a key: Rust adds the keys typed for the kit when it seals it. */
-function buildKit(name: string, picked: Set<string>, memories: Record<string, Memory>): Record<string, unknown> {
+function buildKit(name: string, picked: Set<string>, { memories, skills: held }: Held): Record<string, unknown> {
 	const s = deviceState()!;
 	const kit: Record<string, unknown> = { format: "divergent.setup-kit", version: 1 };
 	if (name.trim()) kit.name = name.trim();
-	const botName = (id: string) => (id === DEFAULT_BOT ? "Jarvis" : (s.bots.find((b) => b.id === id)?.name ?? ""));
-	const includedBot = (id: string) => id === DEFAULT_BOT || picked.has(`bot:${id}`);
+	const theirs = s.bots.find(isJarvis);
+	const botName = (id: string) => (id === theirs?.id ? "Jarvis" : (s.bots.find((b) => b.id === id)?.name ?? ""));
+	const includedBot = (id: string) => id === theirs?.id || picked.has(`bot:${id}`);
 	if (picked.has("models") && s.primaryProvider) {
 		const tiers = Object.fromEntries(Object.entries(s.tiers).filter(([, r]) => r?.saved).map(([tier, r]) => [tier, { provider: r!.provider, model: r!.modelId }]));
 		kit.models = Object.keys(tiers).length ? { provider: s.primaryProvider, tiers } : { provider: s.primaryProvider };
 	}
 	const jarvis: Record<string, string> = {};
-	if (picked.has("jarvis:persona")) jarvis.persona = s.bots.find((b) => b.id === DEFAULT_BOT)!.persona;
-	if (picked.has("jarvis:directions")) jarvis.directions = memories[DEFAULT_BOT]!.directions.replace(/^# Directions\s*/, "").trim();
+	if (picked.has("jarvis:persona")) jarvis.persona = theirs!.persona;
+	if (picked.has("jarvis:directions")) jarvis.directions = memories[theirs!.id]!.directions.replace(/^# Directions\s*/, "").trim();
 	if (Object.keys(jarvis).length) kit.jarvis = jarvis;
 	const servers = (s.mcp ?? []).filter((m) => picked.has(`mcp:${m.id}`));
 	const bots = s.bots
-		.filter((b) => b.id !== DEFAULT_BOT && picked.has(`bot:${b.id}`))
+		.filter((b) => !isJarvis(b) && picked.has(`bot:${b.id}`))
 		.map((b) => {
 			const directions = memories[b.id]?.directions.replace(/^# Directions\s*/, "").trim();
-			const tools = [...(b.access.web ? ["web"] : []), ...servers.filter((m) => b.access[`mcp:${m.id}`]).map((m) => `mcp:${m.name}`)];
-			return { name: b.name, ...(b.description ? { description: b.description } : {}), ...(b.persona ? { persona: b.persona } : {}), ...(directions ? { directions } : {}), ...(tools.length ? { tools } : {}) };
+			return { name: b.name, ...(b.description ? { description: b.description } : {}), ...(b.persona ? { persona: b.persona } : {}), ...(directions ? { directions } : {}) };
 		});
 	if (bots.length) kit.bots = bots;
-	const skills = s.bots.flatMap((b) =>
-		(memories[b.id]?.skills ?? [])
-			.filter((k) => includedBot(b.id) && picked.has(`skill:${b.id}:${k.name}`))
-			.map((k) => ({ bot: botName(b.id), name: k.name, ...(k.description ? { description: k.description } : {}), steps: k.body })),
-	);
+	const skills = held.filter((k) => picked.has(`skill:${k.name}`)).map((k) => ({ name: k.name, ...(k.description ? { description: k.description } : {}), steps: k.body }));
 	if (skills.length) kit.skills = skills;
 	const routines = s.routines
 		.filter((r) => picked.has(`routine:${r.id}`) && includedBot(r.botId) && r.action.kind === "run")
@@ -512,15 +511,15 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 	const error = signal<string | null>(null);
 	const made = signal<CreatedKit | null>(null);
 	let keyField: KeyFieldControl | undefined;
-	const memories = resource(
+	const held = resource(
 		() => (props.open ? (deviceState()?.bots.map((b) => b.id).join(",") ?? "") : ""),
 		async (ids) => {
-			const out: Record<string, Memory> = {};
-			for (const id of ids ? ids.split(",") : []) out[id] = await requestFor<Memory>(id, "memory");
-			return out;
+			const memories: Record<string, Memory> = {};
+			for (const id of ids ? ids.split(",") : []) memories[id] = await requestFor<Memory>(id, "memory");
+			return { memories, skills: ids ? await requestFor<Skill[]>(DEVICE, "skills") : [] } satisfies Held;
 		},
 	);
-	const rows = () => choices(memories() ?? {});
+	const rows = () => choices(held() ?? NOTHING);
 	const sections = () => [...new Set(rows().map((r) => r.section))];
 	/** Providers the kit's models need: a key for each can be added. */
 	const providers = () => {
@@ -548,7 +547,7 @@ function MakeKitSheet(props: { open: boolean; onClose: () => void }) {
 		busy.set(true);
 		error.set(null);
 		try {
-			const result = await kits.create(buildKit(name(), picked(), memories() ?? {}), Number(days()));
+			const result = await kits.create(buildKit(name(), picked(), held() ?? NOTHING), Number(days()));
 			made.set(result);
 			drafted.set([]);
 			void Clipboard.writeText(result.link);

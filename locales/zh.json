@@ -59,9 +59,9 @@
       "system": "自动"
     },
     "group": {
-      "assistant": "助手",
       "tools": "工具",
-      "app": "App"
+      "app": "App",
+      "general": "通用"
     },
     "category": {
       "tools": {
@@ -72,9 +72,7 @@
       "backups": "备份",
       "devices": "设备",
       "directions": "指令",
-      "bots": "机器人",
       "mcp": "MCP 服务器",
-      "profile": "个性与模型",
       "memory": "记忆",
       "usage": "用量与预算",
       "vault": "资料库",
@@ -84,26 +82,11 @@
       "notifications": "通知",
       "quickAsk": "快速提问与快捷键",
       "updates": "更新",
-      "running": "运行与密钥"
-    },
-    "identity": {
-      "label": {
-        "mac": "%{name}，在这台 Mac 上运行。%{status}",
-        "tablet": "%{name}，在这台 iPad 上运行。%{status}",
-        "phone": "%{name}，在这台 iPhone 上运行。%{status}"
-      },
-      "runsOn": {
-        "mac": "在这台 Mac 上运行",
-        "tablet": "在这台 iPad 上运行",
-        "phone": "在这台 iPhone 上运行"
-      }
+      "running": "运行与密钥",
+      "models": "模型与常住地区",
+      "skills": "技能"
     },
     "running": {
-      "runsOn": {
-        "mac": "%{name} 在这台 Mac 上运行",
-        "tablet": "%{name} 在这台 iPad 上运行",
-        "phone": "%{name} 在这台 iPhone 上运行"
-      },
       "keepTitle": "开启“保持运行”？",
       "keepConfirm": "Divergent 会退出并随即重新启动，之后在登录时启动，崩溃后也会自动重启。选择“退出”仍可停止它。",
       "keepAction": "开启并重新启动",
@@ -147,23 +130,19 @@
     },
     "bots": {
       "removed": {
-        "trash": "已移除 %{name}。它的文件夹“%{folder}”在废纸篓中。",
-        "files": "已移除 %{name}。它的文件夹“%{folder}”在“文件”的“最近删除”中。",
-        "kept": "已移除 %{name}。它的文件夹“%{folder}”仍留在资料库中。"
+        "trash": "它的文件夹“%{folder}”在废纸篓中。",
+        "files": "它的文件夹“%{folder}”在“文件”的“最近删除”中。",
+        "kept": "它的文件夹“%{folder}”仍留在资料库中。",
+        "title": "已移除 %{name}"
       },
-      "onHubNote": "这些机器人在 %{mac} 上运行。要更改连接器、密钥、机器人的权限或指令，请在那里打开“设置”。",
-      "ready": "%{name} 已就绪",
       "removeFailed": "未能移除 %{name}",
       "removeTitle": "移除 %{name}？",
-      "note": "每个机器人都有自己的对话、看板、记忆、任务和自动化。它们共用本设备的密钥和预算。",
-      "current": "当前",
       "new": "新建机器人",
-      "readyDetail": "开启它需要的工具，然后给它发消息。",
       "namePlaceholder": "家庭服务器",
       "handoffs": "与其他机器人互相提问",
       "create": "创建机器人",
       "changeFailed": "未能保存更改",
-      "removeDetail": "它的任务和自动化会结束，它会退出讨论组。正在显示它的窗口会回到 Jarvis。它的文件夹会从资料库移到废纸篓，你可以从那里放回。",
+      "removeDetail": "它的任务和自动化会结束，它会退出讨论组。它的文件夹会从资料库移到废纸篓，你可以从那里放回。",
       "remove": "移除机器人",
       "handoffsBoth": "双方机器人都开启才能转交",
       "removeButton": "移除机器人…",
@@ -173,8 +152,6 @@
       "edit": "编辑…",
       "editTitle": "编辑 %{name}",
       "message": "发消息",
-      "tools": "工具",
-      "toolsNote": "新机器人的工具默认全部关闭，请只开启它需要的。关闭工具会在下次调用时生效，无法撤回已发出的命令。",
       "others": "其他机器人",
       "full": "本设备已有九个机器人，达到上限",
       "none": "无",
@@ -182,7 +159,19 @@
         "one": "%{count} 条记忆",
         "other": "%{count} 条记忆"
       },
-      "pageOf": "%{page} · %{bot}"
+      "pageOf": "%{page} · %{bot}",
+      "primary": "主要机器人",
+      "primaryNote": {
+        "mac": "主要机器人排在列表顶部，回答“快速提问”，菜单栏打开的也是它的页面。它不能被移除，只能更换。",
+        "other": "主要机器人排在列表顶部。它不能被移除，只能更换。"
+      },
+      "shared": "工具与技能",
+      "sharedDetail": {
+        "mac": "这台 Mac 上的所有机器人都相同",
+        "tablet": "这台 iPad 上的所有机器人都相同",
+        "phone": "这台 iPhone 上的所有机器人都相同"
+      },
+      "withheld": "与其他机器人相同，但不能使用 %{names}（仅限其他机器人）"
     },
     "vault": {
       "where": {
@@ -249,7 +238,6 @@
     "hub": {
       "theMac": "那台 Mac",
       "note": "%{bot} 在 %{mac} 上运行，模型、指令、记忆、用量和授权都保存在那里。请在 %{mac} 上打开“设置”查看或更改。",
-      "thisBot": "这个机器人",
       "bot": "机器人",
       "runsOn": "运行于"
     },
@@ -265,10 +253,11 @@
       "note": "没有指明地点时，天气使用这里。助手能看到这个名称。",
       "placeholder": "家",
       "latitude": "纬度",
-      "longitude": "经度"
+      "longitude": "经度",
+      "save": "保存常住地区"
     },
     "quickAsk": {
-      "note": "向主窗口中选定的机器人 %{bot} 提问。回答和审批会显示在对话中。",
+      "note": "向主要机器人 %{bot} 提问。回答和审批会显示在它的对话中。",
       "takenTitle": "其他 App 正在使用 ⌥⌘J",
       "takenDetail": "仍可从菜单栏打开“快速提问”。",
       "title": "快速提问",
@@ -312,8 +301,7 @@
       "temporary": "临时"
     },
     "skills": {
-      "note": "%{bot} 可以照着执行的步骤。请勿写入密码和密钥。",
-      "title": "技能 · %{bot}",
+      "note": "每个机器人都可以照着执行的步骤。请勿写入密码和密钥。",
       "saved": "已保存技能",
       "failed": "未能保存技能",
       "new": "新技能",
@@ -321,7 +309,8 @@
       "whenPlaceholder": "查询去岛上的渡轮时间",
       "steps": "步骤",
       "stepsPlaceholder": "1. 搜索渡轮公司的时刻表…",
-      "save": "保存技能"
+      "save": "保存技能",
+      "empty": "还没有技能"
     },
     "usage": {
       "tokens": "%{count} 个 token",
@@ -342,19 +331,18 @@
       "running": "运行中"
     },
     "comingLater": "即将推出",
-    "savePreferences": "保存偏好设置",
     "tiers": {
       "title": "模型档位",
       "note": "只有一个密钥时，所有档位都使用该提供商。已保存的选择始终优先。"
     },
     "rooms": {
       "title": "讨论组",
-      "note": "让 2 到 8 个机器人讨论你发布的内容。每个成员都需要开启“与其他机器人互相提问”。",
       "new": "新建讨论组",
       "newNote": "选择 2 到 8 个机器人。关闭了“与其他机器人互相提问”的机器人不能加入。",
       "placeholder": "家务",
       "handoffsOff": "“与其他机器人互相提问”已关闭",
-      "create": "创建讨论组"
+      "create": "创建讨论组",
+      "members": "成员"
     },
     "notifications": {
       "note": "对话不在屏幕上时，你没有等到的回答、审批、待定事项、提醒和自动化结果会以通知送达。",
@@ -364,7 +352,13 @@
       "turnOn": "开启"
     },
     "search": "搜索设置",
-    "noResults": "无结果"
+    "noResults": "无结果",
+    "device": {
+      "runs": {
+        "one": "%{count} 个机器人运行中",
+        "other": "%{count} 个机器人运行中"
+      }
+    }
   },
   "device": {
     "this": {
@@ -436,7 +430,7 @@
     "reconnectFailed": "无法重新连接",
     "add": "添加 MCP 服务器",
     "servers": "服务器",
-    "serversNote": "每台服务器的工具按其策略提供给你的机器人。令牌保存在本设备的钥匙串中；可在“设置 → 机器人”中为机器人开启服务器。",
+    "serversNote": "每台服务器的工具按其策略提供给你的机器人。令牌保存在本设备的钥匙串中。",
     "builtIn": "内建",
     "refusedBadge": "已拒绝",
     "remote": "远程服务器",
@@ -542,7 +536,7 @@
       "unpaired": "已取消与 %{mac} 的配对",
       "unpairTitle": "取消与 %{mac} 的配对？",
       "unpairFailed": "未能取消本设备的配对",
-      "connected": "已连接：它的机器人在机器人菜单中。",
+      "connected": "已连接：它的机器人在列表中。",
       "mismatch": "请更新 Divergent，使两台设备运行相同版本。",
       "unreachable": "无法连接。",
       "note": "与本设备配对的 Mac 保存并运行它的机器人；本设备通过加密隧道打开它们，不保存所显示的内容。",
@@ -563,7 +557,7 @@
     },
     "join": {
       "done": "已与 %{mac} 配对",
-      "doneDetail": "它的机器人在机器人菜单中。",
+      "doneDetail": "它的机器人在列表中。",
       "confirm": "请确认 Mac 显示相同的六位数字，然后在 Mac 上选择“配对”。",
       "connecting": "正在连接 Mac…",
       "detail": "在 Mac 上打开“设置 → 设备 → 配对设备”，然后用相机扫描二维码，或在此粘贴链接。",
@@ -678,17 +672,23 @@
   "bots": {
     "activity": {
       "waiting": "等你处理",
-      "working": "工作中"
+      "working": "工作中…"
     },
-    "menu": {
-      "away": "无法连接",
-      "awaySeen": "无法连接，上次连接：%{ago}",
-      "switch": "%{bot}，切换机器人",
-      "about": "关于 %{bot}",
-      "new": "新建机器人…",
-      "manage": "管理机器人…"
-    },
-    "onHub": "在 %{mac} 上"
+    "onHub": "在 %{mac} 上",
+    "title": "机器人",
+    "add": "新建",
+    "new": "新建机器人…",
+    "newRoom": "新建讨论组…",
+    "about": "关于 %{bot}",
+    "unread": "有新消息",
+    "you": "你：%{text}",
+    "empty": "还没有消息",
+    "talking": "讨论中…",
+    "away": "无法连接",
+    "awaySeen": "无法连接，上次连接：%{ago}",
+    "primary": "主要机器人",
+    "makePrimary": "设为主要机器人",
+    "replace": "更换…"
   },
   "look": {
     "title": "头像",
@@ -803,7 +803,7 @@
     "removed": "已移除 %{name}",
     "saved": "已保存 %{name}",
     "hosts": "主机",
-    "hostsNote": "这台 Mac 使用你自己的 SSH 密钥、代理和已知主机登录，不会要求输入密码。可在“设置 → 机器人”中为机器人开启主机。",
+    "hostsNote": "这台 Mac 使用你自己的 SSH 密钥、代理和已知主机登录，不会要求输入密码。",
     "add": "添加 SSH 主机",
     "error": {
       "split": "请先将主机拆分为 SSH 字段，然后检查。",
@@ -908,7 +908,6 @@
     "otherWaiting": "%{bot} 在等你处理",
     "placeholder": "给 %{bot} 发消息",
     "retryFailed": "未能重试",
-    "empty": "有什么可以帮你？",
     "emptyDetail": "尽管问。较大的工作会交给后台助手处理，完成后我会告诉你。",
     "review": "查看",
     "theMac": "Mac",
@@ -922,9 +921,7 @@
     "copy": "拷贝",
     "modelUnavailable": "模型暂时不可用，稍后会重试。",
     "tryAgain": "重试",
-    "emptyBot": "告诉 %{bot} 你需要什么帮助。",
-    "toolless": "它的工具还没有开启。请开启它需要的工具。",
-    "chooseTools": "选择工具"
+    "emptyBot": "告诉 %{bot} 你需要什么帮助。"
   },
   "task": {
     "status": {
@@ -1364,6 +1361,7 @@
       "credential": "此配置包的 %{field} 中有疑似密码或密钥的内容，因此无法使用。",
       "signInTo": "登录 %{service}",
       "notAdded": "不会添加 %{bot}",
+      "noJarvis": "本设备上没有 Jarvis",
       "unusable": "此 App 无法使用这个配置包。",
       "group": {
         "calendar": "日历",
@@ -1388,7 +1386,6 @@
       "directions": "指令",
       "botExists": "已有同名机器人",
       "botLimit": "本设备的机器人已达上限",
-      "noTools": "工具：无",
       "handoffsOff": "转交已关闭",
       "bots": "机器人",
       "skills": "技能",
@@ -1405,7 +1402,6 @@
       "reviewServers": "开启前请在“设置”中检查每台 MCP 服务器",
       "servers": "MCP 服务器",
       "untitled": "配置包",
-      "toolsList": "工具：%{tools}",
       "personaText": "个性：%{text}",
       "directionsText": "指令：%{text}",
       "notOnMac": "Mac 上不可用",
@@ -1449,11 +1445,11 @@
       "botName": "请为机器人取一个不超过 32 个字符的名称",
       "botLetters": "名称中请使用文字或数字",
       "botLimit": "本设备已有九个机器人，达到上限",
-      "jarvisStays": "Jarvis 无法移除",
       "roomName": "请为讨论组取一个不超过 40 个字符的名称",
       "roomClosed": "该讨论组已关闭",
       "nothingToPost": "没有可发布的内容",
-      "handoffsOff": "请先为 %{bots} 开启“与其他机器人互相提问”"
+      "handoffsOff": "请先为 %{bots} 开启“与其他机器人互相提问”",
+      "primaryStays": "%{name} 是主要机器人。请先将另一个机器人设为主要机器人。"
     },
     "approval": {
       "sshBash": "在 %{host} 的 ~/Divergent 中运行",
@@ -1490,15 +1486,6 @@
       "none": "没有页面 %{id}",
       "archived": "此页面已归档",
       "noActions": "此页面没有可用操作"
-    },
-    "group": {
-      "web": {
-        "title": "网页搜索与网页",
-        "detail": "搜索网页并阅读页面"
-      },
-      "ssh": "SSH 主机",
-      "mcpBuiltIn": "内建 MCP 服务器",
-      "mcp": "MCP 服务器"
     },
     "by": {
       "assistant": "助手",
@@ -1760,5 +1747,15 @@
       "unreachable": "无法连接 %{mac}。",
       "requestId": "签名的消息需要请求 ID。"
     }
+  },
+  "allowed": {
+    "title": "可以使用的机器人",
+    "all": "所有机器人",
+    "some": "选定的机器人",
+    "allNote": "所有机器人都可以使用，包括以后新建的。",
+    "someNote": "只有在这里选定的机器人可以使用。以后新建的机器人需要选定后才能使用。",
+    "noneNote": "选定机器人之前，没有机器人可以使用。",
+    "only": "仅限 %{bots}",
+    "nobody": "没有机器人可用"
   }
 }

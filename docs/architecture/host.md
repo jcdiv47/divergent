@@ -58,16 +58,17 @@ and no fallbacks for an older agent or UI ([decision 9](../ARCHITECTURE.md#decis
 
 - **One client per device.** All of the app's windows (the main window, Settings, and Quick Ask on the Mac) share one
   protocol client, `app`. The native side delivers replies addressed to `app` and drops any other address. On a hub,
-  each paired device is one more client, reached over the tunnel, with its own address, view state and `attend` flag;
+  each paired device is one more client, reached over the tunnel, with its own address, view state and `attend`;
   a reply goes only to the client that asked ([Devices](devices.md#using-a-hubs-bots)).
 - **One version.** A paired device speaks exactly the hub's protocol version; on a mismatch it exchanges nothing but
   the notice of which app to update.
 - **Per-window view state.** Each window keeps its own UI state: which bot's Thread it shows, the selection, drafts.
-- **One attendance flag per client.** The app sends a single `attend` flag for whether any window shows the Thread;
-  the agent notifies a client only while its flag is off: locally on the device itself, through sealed push for a
+- **One attendance per client.** The app sends a single `attend` for whether any window shows a Thread or the list of
+  bots, and whose Thread it is. What came to you in that Thread is then seen, from any client. The agent notifies a client
+  only while its `attend` is off: locally on the device itself, through sealed push for a
   paired device ([Devices](devices.md#notifications)).
 - **Bot routing.** `bot-request` is resolved against the bot directory before the command runs. A request for an
-  unknown `botId` is refused; it never falls back to the default Thread.
+  unknown `botId` is refused; it never falls back to another Thread. A message about the device needs no bot.
 
 Grouped:
 
@@ -75,10 +76,10 @@ Grouped:
 
 | Message | Effect |
 | --- | --- |
-| `hello { streamUpdates }`, `bye` | The UI connects or goes; the agent sends the Thread view and the artifact views |
+| `hello { streamUpdates }`, `bye` | The UI connects or goes; the agent sends the Thread view and the artifact views, or forgets what the client had on screen. A hub's native side sends `bye` for a paired device whose tunnel closes |
 | `submit { text, source, requestId, citations? }` | Typed or app input to the Thread (the composer, Talk's on-device transcript, Quick Ask, a reviewed share draft, a notification reply). Admits it as `origin: user`, with the paired device's ID when it came over the tunnel. A retry with the same request ID finds the same input. `citations` are passages of earlier answers, each `{ entry, text, comment? }`; `[^1]` in the text marks where the first one sits. One that names no answer of this Thread is refused ([Citing an answer](app.md#citing-an-answer)). |
 | `voice-ask { text, requestId }` | A spoken Talk request from the Realtime model's `ask_pi` (Talk's **Use OpenAI Realtime** mode). Admits it as `origin: user`, `source: voice`; the answer goes back to the voice session. |
-| `attend { on }` | Whether the Thread is on screen now. The agent notifies only while it isn't |
+| `attend { on, botId? }` | Whether a Thread or the list of bots is on screen now, and the bot whose Thread it is. The agent notifies only while `on` is false |
 | `stop`, `retry`, `approval`, `decision`, `proposal` | Stop the run (the app's Stop button); try the last run again after it ended without an answer; answer an approval, a decision card, or a suggested Direction. From a paired device, an Allow or a confirmation carries its approval-key signature ([Devices](devices.md#approvals-from-a-paired-device)) |
 | `act`, `artifact-ask`, `artifact`, `artifact-reorder`, `artifact-undo`, … | Artifact taps and Board operations, with request IDs ([Artifacts](artifacts.md)) |
 | `routine`, `routine-edit`, `directions`, `forget`, `away`, `away-end` | Routine, memory, and away-mode controls |
@@ -96,7 +97,7 @@ Grouped:
 
 | Message | Effect |
 | --- | --- |
-| `view`, `bot-state`, `stream { text, botId? }` | Thread snapshots with upcoming reminder times, and live answer replacements |
+| `view`, `bot-state` (each bot with the last thing said in its Thread, when, and whether it is unread; and the primary bot), `stream { text, botId? }` | Thread snapshots with upcoming reminder times, and live answer replacements |
 | `artifacts` | Artifact view models on every change and on a new day |
 | `memory-changed` | A content-free notice that a bot's memory changed; open Settings pages ask for a fresh snapshot |
 | `answer`, `acted`, `submitted`, replies to reads | Request-scoped replies, sent only to the client that asked |

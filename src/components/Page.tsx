@@ -14,13 +14,14 @@ export const NAV_BAR_HEIGHT = 54;
 /** Where content starts under a transparent (Liquid Glass) phone header. */
 export const topClearance = () => (liquidGlass && !wide() ? safeArea().top + NAV_BAR_HEIGHT : 0);
 
-export function PageHeader(props: { title: string; trailing?: JSX.Element; canGoBack?: boolean; onBack?: () => void }) {
+export function PageHeader(props: { title: string; /** In the title's place, before what drags the window. */ leading?: JSX.Element; trailing?: JSX.Element; canGoBack?: boolean; onBack?: () => void }) {
 	const win = desktopAvailable ? currentWindow() : null;
 	return (
 		<View class="flex-row items-center gap-2 px-4" style={{ height: win?.titleBar().height || TITLE_BAR }}>
 			<If when={props.canGoBack}>
 				<IconButton icon="chevron-left" label={t("common.back")} onPress={props.onBack ?? back} />
 			</If>
+			{props.leading}
 			{/* Only the title drags the window, so the header's buttons always take presses. */}
 			<View desktop={{ windowDrag: true }} class="h-full flex-1 justify-center">
 				<If when={props.title}>

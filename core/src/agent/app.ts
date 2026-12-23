@@ -47,6 +47,8 @@ import {
 	type RoutineRecord,
 	RoutinesDoc,
 	type RoutinesState,
+	SeenDoc,
+	type SeenState,
 	type Tier,
 	TasksDoc,
 	type TasksState,
@@ -55,18 +57,20 @@ import { MCP_LIMITS, McpDoc, mcpHub, type McpServer, type McpState } from "./mcp
 import { applies, type Kit, type KitContext, planKit, summary } from "./kits.ts";
 import { SshDoc, sshHub, sshResult, type SshState } from "./ssh.ts";
 import { shellResult, shellStatus } from "./shell.ts";
-import { accessGroups, ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
+import { ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
+import { serves } from "./connections.ts";
 import { addUsage, applyFlush, compacted, compactionHooks, FACTS_BUDGET, type Flush, MemoryDoc, type MemoryState, OPEN_LIMIT } from "./memory.ts";
 import { Recall, RECALL_LIMIT, type RecallEntry } from "./recall.ts";
 import { StowTask } from "./stow.ts";
-import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId, Vault } from "./vault.ts";
-import { buildThread, failureText, type Item } from "./view.ts";
+import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId, Vault, VAULT_FOLDERS } from "./vault.ts";
+import { buildThread, failureText, type Item, lastSaid, type LastSaid } from "./view.ts";
 import { EventSignal, RoutineTask, WorkerTask } from "./workers.ts";
 import { DiscussionTask, PAGE, POST_LIMIT, type RoomLog, RoomLogDoc, type RoomMessage, ROOM_MAX, ROOM_MIN, RoomsDoc, type RoomsState, route } from "./rooms.ts";
 import { english, Refusal, refuse, said, saidOf, type Said } from "./said.ts";
 
 const context = BACKGROUND_CONTEXT;
-const JARVIS = "jarvis";
+/** The bot a new device starts with; from then on it is a bot like any other. */
+const FIRST_BOT = { id: "jarvis", name: "Jarvis", description: "Your assistant", folder: "Jarvis" };
 
 type ClientMessage = { type: string; requestId?: string; [key: string]: unknown };
 
@@ -81,6 +85,9 @@ type BotThread = {
 	dirty: boolean;
 	busy: boolean;
 	runStartedAt?: number;
+	/** The last thing said in it, and the entry of the last one that came to the user. */
+	last?: LastSaid;
+	arrived: number;
 };
 
 function emit(message: Record<string, unknown>): void {
@@ -123,10 +130,10 @@ export class App implements AppEnv {
 	private memory: MemoryState = MemoryDoc.definition.initial() as MemoryState;
 	private rootId = 0;
 	private threads = new Map<string, BotThread>();
-	private attended = false;
-	/** Each paired device's own `attend` flag, by client address (devices.md "Using a hub's bots"); `attended` is the
-	 * app's own windows'. */
-	private readonly attendedBy = new Map<string, boolean>();
+	/** What each client has on screen: `on`, a Thread or the list of bots, and the bot whose Thread it is. `app` is the
+	 * app's own windows; a paired device has its client address (devices.md "Using a hub's bots"). */
+	private readonly attending = new Map<string, { on: boolean; botId?: string }>();
+	private seen: Record<string, number> = {};
 	private emitTimer: ReturnType<typeof setTimeout> | undefined;
 	private stateDirty = true;
 	private wakeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -143,11 +150,17 @@ export class App implements AppEnv {
 
 	private botFolder(botId: string): string {
 		const bot = this.prefsCache.bots.find((b) => b.id === botId);
-		return bot?.folder ?? (folderName(bot?.name ?? "Jarvis") || botId);
+		return bot?.folder ?? (folderName(bot?.name ?? "") || botId);
 	}
 
 	private bot(botId: string): BotRecord | undefined {
 		return this.prefsCache.bots.find((b) => b.id === botId);
+	}
+
+	/** The primary bot, which also has what belongs to the device rather than one bot. */
+	private primaryBot(): string {
+		const { bots, primary } = this.prefsCache;
+		return (bots.find((b) => b.id === primary) ?? bots[0])?.id ?? FIRST_BOT.id;
 	}
 
 	isBusy(botId: string): boolean {
@@ -161,11 +174,11 @@ export class App implements AppEnv {
 
 	async role(conversationId: number): Promise<RoleState> {
 		const role = await this.harness.snapshot(RoleDoc, conversationId as never, context);
-		return (role ?? { role: "orchestrator", botId: JARVIS, origin: "user" }) as RoleState;
+		return (role ?? RoleDoc.definition.initial()) as RoleState;
 	}
 
 	threadOf(botId: string): number {
-		const bot = this.prefsCache.bots.find((b) => b.id === botId) ?? this.prefsCache.bots[0];
+		const bot = this.bot(botId) ?? this.bot(this.primaryBot());
 		if (bot === undefined) throw new Error("No bot");
 		return bot.conversationId;
 	}
@@ -184,7 +197,7 @@ export class App implements AppEnv {
 	}
 
 	notify(botId: string, title: Said, body: Said, kind: string): void {
-		if (this.attended && kind !== "reminder") return;
+		if (this.attending.get("app")?.on && kind !== "reminder") return;
 		emit({ type: "notify", botId, title, body, kind });
 	}
 
@@ -249,7 +262,7 @@ export class App implements AppEnv {
 		this.openRecall();
 		const prefs = await this.harness.snapshot(PrefsDoc, context);
 		if (prefs) this.prefsCache = prefs as Prefs;
-		await this.ensureJarvis();
+		await this.ensureFirstBot();
 		await this.loadDocs();
 		mcpHub.attach({
 			registry,
@@ -263,12 +276,21 @@ export class App implements AppEnv {
 			commit: (change) => this.harness.commit(async (tx) => change((await tx.doc(SshDoc)) as SshState), context),
 			changed: () => this.changed(),
 		});
+		await this.levelBots();
 		await this.watch();
 		await this.configureBots();
 		void mcpHub.refresh();
 		this.status = this.models.keyed().length > 0 ? "running" : "needs-key";
 		// Runs go on only once the files hold every committed write and Directions are checked.
 		await this.materialize();
+		for (const bot of this.prefsCache.bots) {
+			try {
+				this.vault.gatherSkills(bot);
+			} catch (error) {
+				// What couldn't be moved stays where it is until the next start.
+				native.log("warn", `skills of ${bot.id}: ${String(error)}`);
+			}
+		}
 		await this.reviewDirections();
 		await this.repostReviews();
 		const held = this.heldCards ?? [];
@@ -409,18 +431,41 @@ export class App implements AppEnv {
 		emit({ type: "wake", at: wake.at ?? null, active: wake.active });
 	}
 
-	private async ensureJarvis(): Promise<void> {
+	private async ensureFirstBot(): Promise<void> {
 		const root = await this.harness.root(context);
 		this.rootId = root.id as number;
-		if (!this.prefsCache.bots.some((b) => b.id === JARVIS)) {
+		if (this.prefsCache.bots.length === 0) {
 			await this.harness.commit(async (tx) => {
 				const prefs = await tx.doc(PrefsDoc);
-				prefs.bots.push({ id: JARVIS, name: "Jarvis", description: "Your assistant", persona: "", conversationId: root.id as number, createdAt: Date.now(), folder: "Jarvis" });
-				Object.assign(await tx.doc(RoleDoc, root.id), { role: "orchestrator", botId: JARVIS, origin: "user" });
+				prefs.bots.push({ ...FIRST_BOT, persona: "", conversationId: root.id as number, createdAt: Date.now() });
+				prefs.primary = FIRST_BOT.id;
+				Object.assign(await tx.doc(RoleDoc, root.id), { role: "orchestrator", botId: FIRST_BOT.id, origin: "user" });
 			}, context);
 			this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
 		}
 		for (const bot of this.prefsCache.bots) this.vault.ensureBot(bot.id, bot.name);
+	}
+
+	/** A store from before every bot had the same tools: the first bot is the primary one, as it was in all but name. A
+	 * server or host that some bot had turned off stays with the ones that had it on, so no bot gains one unasked. */
+	private async levelBots(): Promise<void> {
+		if (this.prefsCache.primary !== undefined) return;
+		const amap = mcpHub.servers().find((s) => s.builtin === "amap");
+		await this.harness.commit(async (tx) => {
+			const prefs = await tx.doc(PrefsDoc);
+			prefs.primary = prefs.bots[0]!.id;
+			// Then, the first bot's tools were on unless turned off, and another's off unless turned on.
+			const had = (group: string) => prefs.bots.filter((b) => b.access?.[group] ?? b.id === FIRST_BOT.id).map((b) => b.id);
+			const all = prefs.bots.length;
+			const mcp = (await tx.doc(McpDoc)) as McpState;
+			if (amap && had("mcp:amap").length < all && !mcp.servers.some((s) => s.id === amap.id)) mcp.servers.unshift({ ...amap });
+			for (const server of mcp.servers) if (had(`mcp:${server.id}`).length < all) server.bots = had(`mcp:${server.id}`);
+			for (const host of ((await tx.doc(SshDoc)) as SshState).hosts) if (had(`ssh:${host.id}`).length < all) host.bots = had(`ssh:${host.id}`);
+			for (const bot of prefs.bots) delete bot.access;
+		}, context);
+		this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
+		mcpHub.state = ((await this.harness.snapshot(McpDoc, context)) as McpState | undefined) ?? mcpHub.state;
+		sshHub.state = ((await this.harness.snapshot(SshDoc, context)) as SshState | undefined) ?? sshHub.state;
 	}
 
 	private async loadDocs(): Promise<void> {
@@ -437,6 +482,7 @@ export class App implements AppEnv {
 			await tx.doc(DeliveriesDoc);
 			await tx.doc(ApprovalsDoc);
 			await tx.doc(MemoryDoc);
+			await tx.doc(SeenDoc);
 			await tx.doc(RoomsDoc, this.rootId as never);
 		}, context);
 		// Approvals still waiting when the app last stopped: their calls stay parked until answered.
@@ -451,6 +497,7 @@ export class App implements AppEnv {
 		this.handoffs = ((await this.harness.snapshot(HandoffsDoc, context)) as HandoffsState | undefined) ?? this.handoffs;
 		this.rooms = ((await this.harness.snapshot(RoomsDoc, this.rootId as never, context)) as RoomsState | undefined) ?? this.rooms;
 		this.memory = ((await this.harness.snapshot(MemoryDoc, context)) as MemoryState | undefined) ?? this.memory;
+		this.seen = { ...((await this.harness.snapshot(SeenDoc, context)) as SeenState | undefined)?.seen };
 	}
 
 	/** The first open of a restored store (host.md "Backups") resets what shouldn't carry over unreviewed: tool grants,
@@ -497,7 +544,11 @@ export class App implements AppEnv {
 					await this.followBots();
 					void this.configureBots();
 				}
-				if (token === McpDoc) mcpHub.install();
+				if (token === McpDoc) {
+					mcpHub.install();
+					// Which bots a server is for may have changed, and nothing else of it.
+					void this.configureBots();
+				}
 				this.changed();
 			});
 		}
@@ -527,9 +578,9 @@ export class App implements AppEnv {
 			}
 			for (const bot of this.prefsCache.bots) {
 				if (this.threads.has(bot.id)) continue;
-				const conversation = bot.id === JARVIS ? await this.harness.root(context) : await this.harness.conversation(bot.conversationId as never, context);
+				const conversation = bot.conversationId === this.rootId ? await this.harness.root(context) : await this.harness.conversation(bot.conversationId as never, context);
 				if (conversation === undefined) continue;
-				const thread: BotThread = { conversation, lastItemsJson: "", dirty: true, busy: false };
+				const thread: BotThread = { conversation, lastItemsJson: "", dirty: true, busy: false, arrived: 0 };
 				this.threads.set(bot.id, thread);
 				const watch = await conversation.watch(context, { min: 120, max: 240 });
 				thread.watch = watch as never;
@@ -562,7 +613,7 @@ export class App implements AppEnv {
 		try {
 			for (const bot of this.prefsCache.bots) {
 				const model = this.models.resolve(this.prefsCache, "fast");
-				const tools = toolsFor("orchestrator", bot);
+				const tools = toolsFor("orchestrator", bot.id);
 				const offered = ORCHESTRATOR_OFFERED.filter((name) => tools.includes(name));
 				const config = JSON.stringify({ model, tools, offered });
 				if (config === this.configs.get(bot.id)) continue;
@@ -590,11 +641,8 @@ export class App implements AppEnv {
 
 	private promptExtension() {
 		const roleOf = async (input: { conversationId: number; read: { snapshot: (...args: never[]) => Promise<unknown> } }) =>
-			((await (input.read.snapshot as (t: unknown, id: unknown, c: unknown) => Promise<RoleState | undefined>)(RoleDoc, input.conversationId, context)) ?? {
-				role: "orchestrator",
-				botId: JARVIS,
-				origin: "user",
-			}) as RoleState;
+			((await (input.read.snapshot as (t: unknown, id: unknown, c: unknown) => Promise<RoleState | undefined>)(RoleDoc, input.conversationId, context)) ??
+				RoleDoc.definition.initial()) as RoleState;
 		const bot = (botId: string) => this.prefsCache.bots.find((b) => b.id === botId);
 		return defineExtension({
 			name: "divergent.prompt",
@@ -605,7 +653,7 @@ export class App implements AppEnv {
 						const role = await roleOf(input as never);
 						if (role.role !== "orchestrator" && role.role !== "routine") return undefined;
 						const b = bot(role.botId);
-						return personaText(b?.name ?? "Jarvis", b?.persona ?? "");
+						return personaText(b?.name ?? "Divergent", b?.persona ?? "");
 					},
 					{ tag: false },
 				),
@@ -641,14 +689,13 @@ export class App implements AppEnv {
 					const others = this.prefsCache.bots.filter((b) => b.id !== role.botId);
 					if (others.length === 0) return undefined;
 					const lines = others.map((b) => `- ${b.name}: ${b.description || "no description"}${b.handoffs === true ? "" : " (doesn't take handoffs)"}`);
-					const note = self?.handoffs === true ? "Use message_bot to hand one of them a request that belongs there." : "Handoffs are off for you, so you can't ask them; the user can turn on Ask and Answer Other Bots in Settings → Bots.";
-					return `You are ${self?.name ?? "Jarvis"}. The user's other bots on this device:\n${lines.join("\n")}\n${note}`;
+					const note = self?.handoffs === true ? "Use message_bot to hand one of them a request that belongs there." : "Handoffs are off for you, so you can't ask them; the user can turn on Ask and Answer Other Bots on your page.";
+					return `You are ${self?.name ?? "Divergent"}. The user's other bots on this device:\n${lines.join("\n")}\n${note}`;
 				}),
 				section("ssh_hosts", async (input) => {
 					const role = await roleOf(input as never);
 					if (!sshHub.enabled || !["orchestrator", "operator", "coder"].includes(role.role)) return undefined;
-					const b = bot(role.botId);
-					const hosts = sshHub.state.hosts.filter((h) => b !== undefined && (b.access?.[`ssh:${h.id}`] ?? b.id === JARVIS));
+					const hosts = sshHub.state.hosts.filter((h) => serves(h, role.botId));
 					if (hosts.length === 0) return undefined;
 					const policy = { read: "read-only account, commands run without asking", allow: "runs without asking in requests the user starts", ask: "asks each time", review: "asks unless the call clearly matches the request" };
 					const lines = hosts.map((h) => `- ${h.alias}${h.user ? ` (as ${h.user})` : ""}: ${policy[h.policy]}`);
@@ -671,7 +718,7 @@ export class App implements AppEnv {
 				section("skills", async (input) => {
 					const role = await roleOf(input as never);
 					if (role.role === "reader") return undefined;
-					const skills = this.vault.skills(role.botId);
+					const skills = this.vault.skills();
 					if (skills.length === 0) return undefined;
 					return skills.map((s) => `- ${s.name}: ${s.description}`).join("\n");
 				}),
@@ -831,8 +878,7 @@ export class App implements AppEnv {
 					if (queued !== undefined && failure !== undefined) queued.failed = failure;
 				}, context);
 				if (failure !== undefined) {
-					const botId = this.bot(entry.botId) === undefined ? JARVIS : entry.botId;
-					await this.postCard(botId, { type: "notice", title: said("notice.dataset", { dataset: entry.dataset }), text: `${failure}.`, tone: "warning" }, `dataset:${entry.id}`);
+					await this.postCard(entry.botId, { type: "notice", title: said("notice.dataset", { dataset: entry.dataset }), text: `${failure}.`, tone: "warning" }, `dataset:${entry.id}`);
 				}
 			}
 		} catch (error) {
@@ -987,6 +1033,12 @@ export class App implements AppEnv {
 			if (itemsJson !== state.lastItemsJson) {
 				state.lastItemsJson = itemsJson;
 				emit({ type: "thread", botId, items: thread.items, hasEarlier: thread.hasEarlier });
+				const { last, arrived } = lastSaid(thread.items, (value?.entries ?? []) as never, (card) => this.cardText(card));
+				state.last = last;
+				state.arrived = arrived;
+				this.stateDirty = true;
+				// A Thread first followed by this version, or a new bot's: what is there already isn't news.
+				if (this.seen[botId] === undefined || this.reads(botId)) this.markSeen(botId);
 			}
 			emit({
 				type: "live",
@@ -1002,20 +1054,36 @@ export class App implements AppEnv {
 		}
 	}
 
+	/** Whether a client has this bot's Thread on screen. */
+	private reads(botId: string): boolean {
+		return [...this.attending.values()].some((a) => a.on && a.botId === botId);
+	}
+
+	/** Everything that came to the user in a Thread so far is seen. */
+	private markSeen(botId: string): void {
+		const arrived = this.threads.get(botId)?.arrived ?? 0;
+		if ((this.seen[botId] ?? -1) >= arrived) return;
+		this.seen[botId] = arrived;
+		this.changed();
+		void this.harness
+			.commit(async (tx) => void ((await tx.doc(SeenDoc)).seen[botId] = arrived), context)
+			.catch((error) => native.log("warn", `seen: ${String(error)}`));
+	}
+
+	/** A card in one line, for the list of bots: what it is about. */
+	private cardText(card: unknown): Said | undefined {
+		const c = card as { type?: string; [key: string]: unknown };
+		if (c.type === "task") return this.tasks.tasks[String(c.taskId)]?.title;
+		if (c.type === "approval") return (pendingApprovals.get(String(c.approvalId)) ?? answeredApprovals.get(String(c.approvalId)))?.title;
+		if (c.type === "decision") return (pendingDecisions.get(String(c.decisionId)) ?? answeredDecisions.get(String(c.decisionId)))?.question;
+		return (c.text || c.title || c.name || c.place) as Said | undefined;
+	}
+
 	private async onRunEnded(botId: string, items: Item[]): Promise<void> {
 		const last = items[items.length - 1];
-		let fromBot = false;
-		for (let i = items.length - 1; i >= 0; i--) {
-			const item = items[i]!;
-			if (item.kind === "user") break;
-			if (item.kind === "handoff") {
-				fromBot = true;
-				break;
-			}
-		}
-		if (last?.kind === "answer" && last.text && !this.attended && !fromBot) {
+		if (last?.kind === "answer" && last.text && !last.forBot && !this.attending.get("app")?.on) {
 			const body = last.text.length > 180 ? `${last.text.slice(0, 177)}…` : last.text;
-			emit({ type: "notify", botId, title: this.bot(botId)?.name ?? "Jarvis", body, kind: "answer" });
+			emit({ type: "notify", botId, title: this.bot(botId)?.name ?? "Divergent", body, kind: "answer" });
 		}
 		// A run another bot started is over: the Thread is the user's again.
 		const conversationId = this.bot(botId)?.conversationId;
@@ -1030,7 +1098,6 @@ export class App implements AppEnv {
 
 	private stateView() {
 		const prefs = this.prefsCache;
-		const groups = accessGroups();
 		const ctx = logicContext();
 		const tiers = Object.fromEntries((["fast", "smart", "cheap", "classifier"] as Tier[]).map((t) => {
 			const choice = this.models.choice(prefs, t);
@@ -1063,11 +1130,13 @@ export class App implements AppEnv {
 				persona: b.persona,
 				look: b.look ?? null,
 				handoffs: b.handoffs === true,
-				access: Object.fromEntries(groups.map((g) => [g.id, b.access?.[g.id] ?? b.id === JARVIS])),
 				busy: this.isBusy(b.id),
 				folder: b.folder ?? folderName(b.name),
+				at: this.threads.get(b.id)?.last?.at || b.createdAt,
+				last: this.threads.get(b.id)?.last ?? null,
+				unread: (this.threads.get(b.id)?.arrived ?? 0) > (this.seen[b.id] ?? 0),
 			})),
-			accessGroups: groups.map(({ id, title, detail }) => ({ id, title, detail })),
+			primary: this.primaryBot(),
 			mcp: mcpHub.view(),
 			ssh: sshHub.enabled ? sshHub.view() : null,
 			shell: sshHub.enabled ? { enabled: shellStatus().enabled, user: shellStatus().user } : null,
@@ -1152,7 +1221,7 @@ export class App implements AppEnv {
 		}, context);
 	}
 
-	private async handle(m: ClientMessage, botId: string = JARVIS): Promise<unknown> {
+	private async handle(m: ClientMessage, botId: string = this.primaryBot()): Promise<unknown> {
 		const thread = this.threads.get(botId);
 		if (thread === undefined) throw refuse("error.botGone");
 		const root = thread.conversation;
@@ -1176,6 +1245,9 @@ export class App implements AppEnv {
 				return this.botSave(m);
 			case "room":
 				return this.room(m);
+			case "bye":
+				this.attending.delete(String(m.client ?? "app"));
+				return;
 			case "hello": {
 				this.hello = true;
 				for (const t of this.threads.values()) {
@@ -1186,11 +1258,15 @@ export class App implements AppEnv {
 				this.schedule();
 				return { device: JSON.parse(globalThis.__hostBoot).device };
 			}
-			case "attend":
-				if (typeof m.client === "string" && m.client.startsWith("device:")) this.attendedBy.set(m.client, m.on === true);
-				else this.attended = m.on === true;
-				if (m.on === true) await this.reviewDirections();
+			case "attend": {
+				const client = String(m.client ?? "app");
+				const botId = typeof m.botId === "string" && this.bot(m.botId) ? m.botId : undefined;
+				this.attending.set(client, { on: m.on === true, botId });
+				if (m.on !== true) return;
+				if (botId !== undefined) this.markSeen(botId);
+				await this.reviewDirections();
 				return;
+			}
 			case "keys-changed": {
 				this.status = this.models.keyed().length > 0 ? "running" : "needs-key";
 				this.configs.clear();
@@ -1437,7 +1513,7 @@ export class App implements AppEnv {
 						if (typeof m.persona === "string") bot.persona = m.persona;
 						if (typeof m.name === "string" && m.name.trim()) bot.name = m.name.trim();
 					}
-					if (typeof m.revokeGrant === "string") prefs.grants = prefs.grants.filter((g) => g.tool !== m.revokeGrant);
+					if (typeof m.revokeGrant === "string") prefs.grants = prefs.grants.filter((g) => g.botId !== botId || g.tool !== m.revokeGrant);
 				}, context);
 				this.configs.clear();
 				await this.configureBots();
@@ -1487,7 +1563,6 @@ export class App implements AppEnv {
 					facts: parseFacts(text),
 					directions: await this.directions(botId),
 					revision: hash(text),
-					skills: this.vault.skills(botId).map((s) => ({ name: s.name, description: s.description, body: s.body })),
 				};
 			}
 			case "memory-edit": {
@@ -1518,11 +1593,13 @@ export class App implements AppEnv {
 				await this.materialize();
 				return;
 			}
+			case "skills":
+				return this.vault.skills().map((s) => ({ name: s.name, description: s.description, body: s.body }));
 			case "skill-save": {
 				const name = String(m.name ?? "").trim();
 				if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(name)) throw refuse("error.skillName");
 				await this.harness.commit(async (tx) => {
-					await this.vault.queue(tx, botId, this.vault.skillPath(botId, name), this.vault.skillText({ id: name, name, description: String(m.description ?? ""), body: String(m.body ?? "") }));
+					await this.vault.queue(tx, botId, this.vault.skillPath(name), this.vault.skillText({ id: name, name, description: String(m.description ?? ""), body: String(m.body ?? "") }));
 				}, context);
 				await this.materialize();
 				return;
@@ -1590,7 +1667,7 @@ export class App implements AppEnv {
 			platform: JSON.parse(globalThis.__hostBoot).device.platform === "macos" ? "macos" : "ios",
 			botNames: bots.map((b) => b.name),
 			botLimit: 9,
-			skills: Object.fromEntries(bots.map((b) => [b.name.toLowerCase(), this.vault.skills(b.id).map((k) => k.name)])),
+			skills: this.vault.skills().map((k) => k.name),
 			routines: Object.values(this.routines.routines)
 				.filter((r) => r.status !== "done")
 				.map((r) => `${nameOf(r.botId)}/${r.name.toLowerCase()}`),
@@ -1609,17 +1686,17 @@ export class App implements AppEnv {
 		const servers = (kit.mcp_servers ?? [])
 			.filter((x) => applies(plan, "mcp", x.name))
 			.map((x) => ({ ...x, id: `k${shortId()}${shortId()}`.slice(0, 12) }));
-		const serverId = new Map(servers.map((x) => [lower(x.name), x.id]));
 		const created: { kit: NonNullable<Kit["bots"]>[number]; id: string; folder: string; conversationId: number }[] = [];
 		for (const bot of (kit.bots ?? []).filter((b) => applies(plan, "bots", b.name))) {
 			const name = bot.name.trim().replace(/\s+/g, " ");
-			let folder = folderName(name) || `Bot ${created.length + 1}`;
-			for (let n = 2; native.vaultStat("vault", folder) !== "" || created.some((c) => c.folder === folder); n++) folder = `${folderName(name)} ${n}`;
+			const folder = this.freeFolder(name, created.map((c) => c.folder));
 			const conversation = await this.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
 			created.push({ kit: { ...bot, name }, id: `b${shortId()}`, folder, conversationId: conversation.id as number });
 		}
+		// Jarvis is the bot a new device starts with, so a kit doesn't bring it: the one of that name here takes its part.
+		const jarvis = this.prefsCache.bots.find((b) => lower(b.name) === "jarvis")?.id;
 		const botOf = (name: string): { id: string; folder: string } | undefined => {
-			if (lower(name) === "jarvis") return { id: JARVIS, folder: this.botFolder(JARVIS) };
+			if (lower(name) === "jarvis") return jarvis === undefined ? undefined : { id: jarvis, folder: this.botFolder(jarvis) };
 			const c = created.find((x) => lower(x.kit.name) === lower(name));
 			return c && { id: c.id, folder: c.folder };
 		};
@@ -1634,9 +1711,9 @@ export class App implements AppEnv {
 					prefs.primaryProvider = kit.models.provider;
 					for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) if (applies(plan, "models", tier)) prefs.tiers[tier as Tier] = { provider: ref.provider, modelId: ref.model };
 				}
-				const jarvis = prefs.bots.find((b) => b.id === JARVIS);
-				if (jarvis && kit.jarvis?.persona) jarvis.persona = kit.jarvis.persona;
-				if (kit.jarvis?.directions) await directions(tx, JARVIS, this.vault.directionsPath(JARVIS), kit.jarvis.directions);
+				const bot = prefs.bots.find((b) => b.id === jarvis);
+				if (bot && kit.jarvis?.persona) bot.persona = kit.jarvis.persona;
+				if (bot && kit.jarvis?.directions) await directions(tx, bot.id, this.vault.directionsPath(bot.id), kit.jarvis.directions);
 				const toolRows = plan.sections.find((x) => x.id === "tools")?.rows ?? [];
 				for (const [i, group] of (kit.tools?.groups ?? []).entries()) {
 					if (toolRows[i]?.state !== "set") continue;
@@ -1648,21 +1725,14 @@ export class App implements AppEnv {
 				if (kit.home_area) prefs.homeArea = { name: kit.home_area.name, latitude: kit.home_area.latitude, longitude: kit.home_area.longitude };
 			}
 			for (const c of created) {
-				const access: Record<string, boolean> = Object.fromEntries(accessGroups().map((g) => [g.id, false]));
-				for (const tool of c.kit.tools ?? []) {
-					if (tool === "web") access.web = true;
-					const id = tool.startsWith("mcp:") ? serverId.get(lower(tool.slice(4))) : undefined;
-					if (id !== undefined) access[`mcp:${id}`] = true;
-				}
-				prefs.bots.push({ id: c.id, name: c.kit.name, description: c.kit.description ?? "", persona: c.kit.persona ?? "", conversationId: c.conversationId, createdAt: Date.now(), folder: c.folder, handoffs: false, access });
+				prefs.bots.push({ id: c.id, name: c.kit.name, description: c.kit.description ?? "", persona: c.kit.persona ?? "", conversationId: c.conversationId, createdAt: Date.now(), folder: c.folder, handoffs: false });
 				Object.assign(await tx.doc(RoleDoc, c.conversationId as never), { role: "orchestrator", botId: c.id, origin: "user" });
 				if (c.kit.directions) await directions(tx, c.id, `${c.folder}/Directions.md`, c.kit.directions);
 			}
 			for (const skill of kit.skills ?? []) {
-				const bot = botOf(skill.bot);
 				const row = plan.sections.find((x) => x.id === "skills")?.rows[(kit.skills ?? []).indexOf(skill)];
-				if (bot === undefined || row?.state !== "added") continue;
-				await this.vault.queue(tx, bot.id, `${bot.folder}/skills/${skill.name}.md`, this.vault.skillText({ id: skill.name, name: skill.name, description: skill.description ?? "", body: skill.steps }));
+				if (row?.state !== "added") continue;
+				await this.vault.queue(tx, this.primaryBot(), this.vault.skillPath(skill.name), this.vault.skillText({ id: skill.name, name: skill.name, description: skill.description ?? "", body: skill.steps }));
 			}
 			const routines = await tx.doc(RoutinesDoc);
 			for (const [i, r] of (kit.routines ?? []).entries()) {
@@ -1689,7 +1759,7 @@ export class App implements AppEnv {
 		await this.configureBots();
 		await mcpHub.refresh();
 		const done = summary(plan);
-		await this.postCard(JARVIS, { type: "kit-applied", name: plan.name, set: done.set, waiting: done.waiting }, `kit:${digest}`);
+		await this.postCard(this.primaryBot(), { type: "kit-applied", name: plan.name, set: done.set, waiting: done.waiting }, `kit:${digest}`);
 		this.changed();
 		return done;
 	}
@@ -1703,24 +1773,30 @@ export class App implements AppEnv {
 		return name;
 	}
 
-	/** `bot-save`: a new bot, a change to a bot (its name, look, description, persona, access or handoffs), or removing
-	 * one (bots.md). */
+	/** A folder of its own for a new bot, named after it. A new bot is a new identity: it never takes over another folder,
+	 * even a removed bot's with its name, nor one of the vault's own. */
+	private freeFolder(name: string, taken: string[] = []): string {
+		const base = folderName(name);
+		let folder = base;
+		for (let n = 2; native.vaultStat("vault", folder) !== "" || taken.includes(folder) || VAULT_FOLDERS.includes(folder.toLowerCase()); n++) folder = `${base} ${n}`;
+		return folder;
+	}
+
+	/** `bot-save`: a new bot, a change to a bot (its name, look, description, persona or handoffs), making one primary, or
+	 * removing one (bots.md). */
 	private async botSave(m: ClientMessage): Promise<unknown> {
 		const op = String(m.op ?? "");
 		if (op === "create") {
 			const name = this.botName(m.name);
 			if (this.prefsCache.bots.length >= 9) throw refuse("error.botLimit");
 			const description = String(m.description ?? "").trim().slice(0, 140);
-			// A new bot is a new identity: it never takes over another folder, even a removed bot's with its name.
-			let folder = folderName(name);
-			for (let n = 2; native.vaultStat("vault", folder) !== ""; n++) folder = `${folderName(name)} ${n}`;
+			const folder = this.freeFolder(name);
 			const id = `b${shortId()}`;
 			const look = botLook(m.look);
-			const access = Object.fromEntries(accessGroups().map((g) => [g.id, Array.isArray(m.access) ? (m.access as string[]).includes(g.id) : false]));
 			const conversation = await this.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
 			await this.harness.commit(async (tx) => {
 				const prefs = await tx.doc(PrefsDoc);
-				prefs.bots.push({ id, name, description, persona: "", ...(look && { look }), conversationId: conversation.id as number, createdAt: Date.now(), folder, handoffs: m.handoffs === true, access });
+				prefs.bots.push({ id, name, description, persona: "", ...(look && { look }), conversationId: conversation.id as number, createdAt: Date.now(), folder });
 				Object.assign(await tx.doc(RoleDoc, conversation.id), { role: "orchestrator", botId: id, origin: "user" });
 			}, context);
 			this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
@@ -1734,9 +1810,14 @@ export class App implements AppEnv {
 		const botId = String(m.botId ?? "");
 		const bot = this.bot(botId);
 		if (bot === undefined) throw refuse("error.noBot");
+		if (op === "primary") {
+			await this.harness.commit(async (tx) => void ((await tx.doc(PrefsDoc)).primary = botId), context);
+			this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
+			this.changed();
+			return;
+		}
 		if (op === "edit") {
 			const name = m.name === undefined ? bot.name : this.botName(m.name, botId);
-			if (botId === JARVIS && name !== bot.name) throw new Error("Jarvis keeps its name");
 			const look = botLook(m.look);
 			await this.harness.commit(async (tx) => {
 				const b = (await tx.doc(PrefsDoc)).bots.find((x) => x.id === botId);
@@ -1752,12 +1833,6 @@ export class App implements AppEnv {
 				if (typeof m.description === "string") b.description = m.description.trim().slice(0, 140);
 				if (typeof m.handoffs === "boolean") b.handoffs = m.handoffs;
 				if (m.handoffs === false) await this.stopDiscussionsWith(tx, botId, said("room.end.handoffs"), false);
-				if (m.access && typeof m.access === "object") {
-					const groups = accessGroups();
-					const access = { ...(b.access ?? Object.fromEntries(groups.map((g) => [g.id, b.id === JARVIS]))) };
-					for (const [group, on] of Object.entries(m.access as Record<string, unknown>)) if (groups.some((g) => g.id === group)) access[group] = on === true;
-					b.access = access;
-				}
 			}, context);
 			this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
 			if (name !== bot.name) await this.materialize();
@@ -1766,7 +1841,7 @@ export class App implements AppEnv {
 			return;
 		}
 		if (op === "remove") {
-			if (botId === JARVIS) throw refuse("error.jarvisStays");
+			if (botId === this.primaryBot()) throw refuse("error.primaryStays", { name: bot.name });
 			if (m.authenticated !== true) throw new Error("Removing a bot needs device authentication");
 			// Its routines stop, its run and tasks are stopped, and its workers' durable tasks end.
 			for (const r of Object.values(this.routines.routines)) {
@@ -1787,6 +1862,10 @@ export class App implements AppEnv {
 			await this.harness.commit(async (tx) => {
 				const prefs = await tx.doc(PrefsDoc);
 				prefs.bots = prefs.bots.filter((b) => b.id !== botId);
+				for (const connection of [...((await tx.doc(McpDoc)) as McpState).servers, ...((await tx.doc(SshDoc)) as SshState).hosts]) {
+					if (connection.bots?.includes(botId)) connection.bots = connection.bots.filter((id) => id !== botId);
+				}
+				delete (await tx.doc(SeenDoc)).seen[botId];
 				prefs.grants = prefs.grants.filter((g) => g.botId !== botId);
 				delete prefs.lastUserMessageAt[botId];
 				const routines = await tx.doc(RoutinesDoc);
@@ -1804,6 +1883,7 @@ export class App implements AppEnv {
 			this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
 			await this.followBots();
 			this.configs.delete(botId);
+			delete this.seen[botId];
 			// Nothing in the vault is erased outright: the folder goes to the system Trash, or stays where it is.
 			const folder = bot.folder ?? folderName(bot.name);
 			let where: "trash" | "kept" | "gone" = "kept";

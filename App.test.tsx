@@ -5,7 +5,9 @@ import { plainStart } from "./src/format";
 const device = { kind: "phone", platform: "ios", simulator: true, dataDir: "/Users/ana/Library/Application Support/dev.divergent.app/tenants/me", vaultDir: "/tmp/vault", defaultVault: "/tmp/vault" };
 
 function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (message: { type: string; [key: string]: unknown }) => unknown, kind = "phone") {
-	const queue: string[] = messages.map((m) => JSON.stringify(m));
+	/** The agent names the bot of every Thread; a test that names none means Jarvis. */
+	const line = (m: unknown) => JSON.stringify(["thread", "live"].includes((m as { type?: string }).type ?? "") ? { botId: "jarvis", ...(m as object) } : m);
+	const queue: string[] = messages.map(line);
 
 	const sent: string[] = [];
 	/** Each language the native side was told the app shows. */
@@ -27,7 +29,7 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 		kitCalls,
 		/** Delivers a message as if the native side sent it. */
 		push(message: unknown) {
-			queue.push(JSON.stringify(message));
+			queue.push(line(message));
 		},
 		/** Lets the test end: the channel stops waiting for replies. */
 		close() {
@@ -209,9 +211,10 @@ function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (me
 const state = {
 	type: "state",
 	status: "running",
-	bots: [{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: false, access: { web: true }, busy: false, folder: "Jarvis" }],
-	accessGroups: [{ id: "web", title: "Web Search and Pages", detail: "Search the web and read pages" }],
+	bots: [{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: false, busy: false, folder: "Jarvis" }],
+	primary: "jarvis",
 	handoffs: {},
+	rooms: [],
 	keyed: ["deepseek"],
 	tiers: { fast: null, smart: null, cheap: null, classifier: null },
 	models: { fast: [], smart: [], cheap: [], classifier: [] },
@@ -332,8 +335,8 @@ test("Settings → Vault lists each dataset, and says why one isn't being writte
 	];
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "vault" ? { location: "/tmp/vault", datasets: "/tmp/data", datasetList, files: 3, bytes: 2048 } : undefined));
 	const app = await open("./App.tsx", { modules: a.modules });
-	await app.press("Places");
-	await app.press("id:places-settings");
+	await app.back();
+	await app.press("id:open-settings");
 	await app.press("id:settings-vault");
 	await app.waitFor("Spending");
 	await app.waitFor("1,204 rows · 40.0 KB");
@@ -404,14 +407,15 @@ async function chineseSettings(pages: string[], then: { press: string; shows: st
 		ssh: [{ id: "studio", alias: "studio.local", user: "sam", policy: "read", rev: 1 }],
 	};
 	const vault = { location: "/tmp/vault", datasets: "/tmp/data", files: 3, bytes: 2048, datasetList: [{ name: "lunch", title: "Lunch", rows: 1, bytes: 512, tables: [] }] };
-	const memory = { facts: [{ id: "f1", tag: "perishable", until: "2026-01-09", date: "2026-01-05", text: "Peanuts" }], directions: "", revision: "1", skills: [] };
-	const answers: Record<string, unknown> = { vault, memory, usage: { models: { "deepseek-chat": { cost: { total: 0.01 }, input: 10, output: 5 } } } };
+	const memory = { facts: [{ id: "f1", tag: "perishable", until: "2026-01-09", date: "2026-01-05", text: "Peanuts" }], directions: "", revision: "1" };
+	const skills = [{ name: "ferry-check", description: "Ferry times", body: "1. Look" }];
+	const answers: Record<string, unknown> = { vault, memory, skills, usage: { models: { "deepseek-chat": { cost: { total: 0.01 }, input: 10, output: 5 } } } };
 	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, ...own }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => answers[m.type], "mac");
 	const app = await open("./App.tsx", { platform: "macos", locale: "zh-Hans-CN", modules: a.modules });
 	await app.press("id:nav-settings");
 	await app.waitFor("id:settings-window");
 	/** Names, addresses and what the user typed; and the tool groups, which the agent names (DESIGN.md "Language"). */
-	const names = [...state.accessGroups.flatMap((g) => [g.title, g.detail]), "OpenAI", "OpenRouter", "DeepSeek", "deepseek-chat", "Brave Search", "Brave", "Amap", "Home Assistant", "lights", "Peanuts", "Lunch", "studio.local", "sam@", "Facts.md", "Directions.md", "Open-Meteo", "Import", "Finder", "divergent-relay token", "divergent-shell", "Webhook", "Shell", "known_hosts", "printf", "Bash", "Bearer <token>", "Token", "token", "Option-Command-J", "Control-C", "Touch ID", "Face ID", "TestFlight", "App Store", "SHA256", "/tmp/vault", "https://ha.local/mcp", "Studio", "Old iPad", "Android", "English"];
+	const names = ["OpenAI", "OpenRouter", "DeepSeek", "deepseek-chat", "Brave Search", "Brave", "Amap", "Home Assistant", "lights", "Peanuts", "ferry-check", "Ferry times", "1. Look", "Lunch", "studio.local", "sam@", "Facts.md", "Directions.md", "Open-Meteo", "Import", "Finder", "divergent-relay token", "divergent-shell", "Webhook", "Shell", "known_hosts", "printf", "Bash", "Bearer <token>", "Token", "token", "Option-Command-J", "Control-C", "Touch ID", "Face ID", "TestFlight", "App Store", "SHA256", "/tmp/vault", "https://ha.local/mcp", "Studio", "Old iPad", "Android", "English"];
 	const english = () => englishIn(app, names);
 	const left: Record<string, string[]> = {};
 	const look = (page: string) => {
@@ -433,14 +437,11 @@ async function chineseSettings(pages: string[], then: { press: string; shows: st
 	expect(left).toEqual({});
 }
 
-test("Settings in Chinese has no English left: the assistant", () => chineseSettings(["指令", "记忆", "用量与预算"]));
-test("Settings in Chinese has no English left: bots", () => chineseSettings(["机器人"], [{ press: "id:new-room", shows: "创建讨论组" }, { press: "id:new-bot", shows: "创建机器人" }]));
-test("Settings in Chinese has no English left: a bot's page", () => chineseSettings(["机器人"], [{ press: "id:bots-jarvis", shows: "发消息" }, { press: "id:bot-edit", shows: "编辑 Jarvis" }]));
-test("Settings in Chinese has no English left: a bot's Memory", () => chineseSettings(["机器人"], [{ press: "id:bots-jarvis", shows: "1 条记忆" }, { press: "id:bot-memory", shows: "记忆 · Jarvis" }]));
+test("Settings in Chinese has no English left: the assistant", () => chineseSettings(["用量与预算", "技能"]));
 test("Settings in Chinese has no English left: the Mac", () => chineseSettings(["资料库", "备份", "这台 Mac 的工具", "设备"], [{ press: "id:kit-make", shows: "制作配置包" }]));
 test("Settings in Chinese has no English left: the app", () => chineseSettings(["始终允许", "外观", "通知", "快速提问与快捷键", "更新", "Webhook"]));
 test("Settings in Chinese has no English left: Quick Ask and its window", () => chineseSettings(["快速提问与快捷键"], [{ press: "id:open-quick-ask", shows: "回答会显示在对话中。" }]));
-test("Settings in Chinese has no English left: a model tier", () => chineseSettings(["个性与模型"], [{ press: "id:tier-fast", shows: "快速档位的模型" }]));
+test("Settings in Chinese has no English left: a model tier", () => chineseSettings(["模型与常住地区"], [{ press: "id:tier-fast", shows: "快速档位的模型" }]));
 test("Settings in Chinese has no English left: an MCP server", () => chineseSettings(["MCP 服务器"], [{ press: "id:mcp-ha", shows: "写入策略" }]));
 test("Settings in Chinese has no English left: an SSH host", () => chineseSettings(["SSH 主机"], [{ press: "id:ssh-studio", shows: "测试连接" }]));
 
@@ -509,6 +510,7 @@ test("the Thread in Chinese has no English left: messages and cards", async () =
 		],
 	});
 	const app = await open("./App.tsx", { ...inChinese, modules: a.modules });
+	await app.press("id:bot-jarvis");
 	await app.waitFor("你好");
 	// The first row, above, and the last ones: every card is on screen.
 	await app.waitFor("已保存指令：公制");
@@ -546,6 +548,7 @@ test("what the agent says shows in the app's language: steps, approvals, schedul
 	};
 	const a = chineseAgent(content);
 	const app = await open("./App.tsx", { ...inChinese, modules: a.modules });
+	await app.press("id:bot-jarvis");
 	await app.press("text:2 个步骤");
 	for (const text of ["搜索“渡轮”", "添加到 数据集", "工作日 08:00", "每 2 小时", "小雨", "晴", "对“花费”的更改未保存", "机器人：大厨、管家", "已移除的机器人 没有回复", "从“花费”（expenses）删除 12 行", "2026-01-05 · 80\n以及另外 2 行", "模型无法回答"]) await app.waitFor(`text:${text}`);
 	expect(englishIn(app, ["expenses"])).toEqual([]);
@@ -554,6 +557,7 @@ test("what the agent says shows in the app's language: steps, approvals, schedul
 	// The same agent, shown in English: the words are the UI's, not the agent's.
 	const b = chineseAgent(content);
 	const other = await open("./App.tsx", { ...inChinese, storage: { language: "en" }, modules: b.modules });
+	await other.press("id:bot-jarvis");
 	for (const text of ["Weekdays at 8:00 AM", "Every 2h", "Light rain", "The model couldn't answer"]) await other.waitFor(`text:${text}`);
 	b.close();
 });
@@ -561,6 +565,7 @@ test("what the agent says shows in the app's language: steps, approvals, schedul
 test("a refusal from the agent shows in the app's language, and an old plain text as it was", async () => {
 	const a = chineseAgent({ items: [{ kind: "card", id: "c1", card: { type: "routine-created", routineId: "gone", name: "旧", schedule: "Daily at 8:00 AM", draft: false } }] }, "phone");
 	const app = await open("./App.tsx", { ...inChinese, modules: a.modules });
+	await app.press("id:bot-jarvis");
 	await app.waitFor("Daily at 8:00 AM");
 	await app.type("id:composer-input", "你好");
 	await app.press("id:send");
@@ -574,13 +579,14 @@ test("a refusal from the agent shows in the app's language, and an old plain tex
 test("the Thread in Chinese has no English left: empty, and a run that goes or fails", async () => {
 	const steps = ["1", "2", "3", "4", "5"].map((id) => ({ id, kind: "tool", label: "查天气", icon: "cloud-sun", status: "running" }));
 	for (const [live, shows] of [
-		[{}, "有什么可以帮你？"],
+		[{}, "告诉 Jarvis 你需要什么帮助。"],
 		[{ busy: true, live: { startedAt: Date.now() - 65_000, label: "工作中", steps, waiting: "模型" } }, "还有 2 个步骤 · 显示全部"],
 		[{ failure: { reason: "error", text: "出错了" } }, "重试"],
 		[{ failure: { reason: "turn_limit", text: "到上限了" } }, "继续"],
 	] as const) {
-		const a = chineseAgent({ live, items: shows.startsWith("有") ? [] : [{ kind: "user", id: "u1", text: "你好", source: "typed" }] });
+		const a = chineseAgent({ live, items: shows.startsWith("告诉") ? [] : [{ kind: "user", id: "u1", text: "你好", source: "typed" }] });
 		const app = await open("./App.tsx", { ...inChinese, modules: a.modules });
+	await app.press("id:bot-jarvis");
 		await app.waitFor(shows);
 		expect(englishIn(app)).toEqual([]);
 		a.close();
@@ -593,7 +599,8 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 	const start = async () => {
 		const a = chineseAgent({}, kind, answers);
 		const app = await open("./App.tsx", { ...inChinese, platform, modules: a.modules });
-		await app.waitFor("有什么可以帮你？");
+		if (kind === "phone") await app.press("id:bot-jarvis");
+		await app.waitFor("告诉 Jarvis 你需要什么帮助。");
 		const go = async (place: string) => {
 			if (kind === "mac") return app.press(`id:nav-${place}`);
 			await app.press("id:open-places");
@@ -644,19 +651,61 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		a.close();
 	});
 
-	test(`Search and the bot menu in Chinese on ${where} have no English left`, async () => {
+	test(`Search in Chinese on ${where} has no English left`, async () => {
 		const { a, app, go } = await start();
-		if (kind === "mac") {
-			await app.press("id:bot-card");
-			await app.waitFor("管理机器人…");
-			expect(englishIn(app)).toEqual([]);
-			await app.press("id:room-r1");
-			await app.waitFor("第 2 轮 · 管家 正在回答");
-			expect(englishIn(app)).toEqual([]);
-		}
 		await go("search");
 		await app.type("label:搜索此对话", "你");
 		await app.waitFor("你好");
+		expect(englishIn(app)).toEqual([]);
+		a.close();
+	});
+
+	test(`the list of bots, a bot's page and a room in Chinese on ${where} have no English left`, async () => {
+		const at = Date.now() - 60_000;
+		const listed = [
+			{ ...state.bots[0], at, last: { at, text: "明天有雨。", mine: false }, unread: true },
+			{ ...state.bots[0], id: "home", name: "管家", folder: "home", at: at - 86_400_000, last: { at: at - 86_400_000, text: "谢谢", mine: true }, handoffs: true },
+		];
+		const memory = { facts: [{ id: "f1", tag: "perishable", until: "2026-01-09", date: "2026-01-05", text: "花生" }], directions: "", revision: "1" };
+		const names = ["Facts.md"];
+		const a = chineseAgent({ state: { bots: listed, primary: "home" } }, kind, (m) => (m.type === "memory" ? memory : m.type === "room" ? { messages: [], hasEarlier: false } : undefined));
+		const app = await open("./App.tsx", { ...inChinese, platform, modules: a.modules });
+		await app.waitFor("你：谢谢");
+		await app.waitFor("明天有雨。");
+		expect(englishIn(app)).toEqual([]);
+		if (kind === "mac") {
+			await app.rightClick("id:bot-jarvis");
+			await app.waitFor("设为主要机器人");
+			expect(englishIn(app)).toEqual([]);
+			await app.keyboard.press("escape");
+			await app.rightClick("id:bot-home");
+			await app.press("id:menu-about");
+		} else {
+			await app.press("id:bot-home");
+			await app.press("id:about-bot");
+		}
+		await app.waitFor("1 条记忆");
+		expect(englishIn(app, names)).toEqual([]);
+		await app.press("id:bot-memory");
+		await app.waitFor("记忆条目 · 管家");
+		expect(englishIn(app, names)).toEqual([]);
+		await app.back();
+		await app.press("id:bot-edit");
+		await app.waitFor("编辑 管家");
+		expect(englishIn(app, names)).toEqual([]);
+		await app.press("label:取消");
+		await app.waitFor("id:bot-sheet", { state: "gone" });
+		if (kind === "phone") {
+			await app.back();
+			await app.back();
+		}
+		await app.press("id:room-r1");
+		await app.waitFor("第 2 轮 · 管家 正在回答");
+		expect(englishIn(app)).toEqual([]);
+		if (kind === "phone") await app.back();
+		await app.press("id:add");
+		await app.press("id:new-room");
+		await app.waitFor("创建讨论组");
 		expect(englishIn(app)).toEqual([]);
 		a.close();
 	});
@@ -692,7 +741,7 @@ test("a key is added in a secure field that saves it itself", async () => {
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
 	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
 	await app.press("id:nav-settings");
-	await app.press("id:identity-card");
+	await app.press("id:device-card");
 	await app.press("id:add-brave");
 	await app.waitFor("Brave key");
 	// Headless runs have no native views, so the field stays empty: Save Key asks for the key instead of saving.
@@ -777,7 +826,6 @@ test("switching bots clears the draft; the Vault and a conflict offer Show in Fi
 	await app.press("id:conflict-reveal");
 	await app.waitUntil(() => a.sent.some((m) => m.includes("show-in-finder") && m.includes("Jarvis/Notes/Trip (conflict 2026-12-22).md")));
 	await app.type("id:composer-input", "For Jarvis only");
-	await app.press("id:bot-card");
 	await app.press("id:bot-homelab");
 	await app.waitFor("For Jarvis only", { state: "gone" });
 	await app.press("id:nav-settings");
@@ -806,8 +854,8 @@ test("a mouse's back button leaves a page on the Mac, as Back does", async () =>
 const twoBots = {
 	...state,
 	bots: [
-		{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: true, access: { web: true }, busy: false, folder: "Jarvis" },
-		{ id: "homelab", name: "Homelab", description: "Looks after the home server", persona: "", handoffs: true, access: { web: false }, busy: false, folder: "Homelab" },
+		{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: true, busy: false, folder: "Jarvis" },
+		{ id: "homelab", name: "Homelab", description: "Looks after the home server", persona: "", handoffs: true, busy: false, folder: "Homelab" },
 	],
 	handoffs: { h1: { id: "h1", from: "jarvis", to: "homelab", fromName: "Jarvis", toName: "Homelab", request: "How full is the disk?", answer: "The disk is 62% full.", status: "answered", at: 1 } },
 };
@@ -824,7 +872,6 @@ test("bots switch like chats, and a handoff opens to plain text", async () => {
 	await app.waitFor("Reply from Homelab");
 	await app.press("Reply from Homelab");
 	await app.waitFor("The disk is 62% full.");
-	await app.press("id:bot-card");
 	await app.press("id:bot-homelab");
 	await app.waitFor("Request from Jarvis");
 	await app.waitFor("Disk check done.");
@@ -844,18 +891,29 @@ test("another bot waiting on you shows Review above the composer", async () => {
 });
 
 for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone", "ios", "phone"]] as const) {
-	const openBots = async (a: ReturnType<typeof agent>, shows = "id:new-bot") => {
+	/** The app at the list of bots. */
+	const openBots = async (a: ReturnType<typeof agent>) => {
 		const app = await open("./App.tsx", { platform, height: 2000, modules: a.modules });
-		if (kind === "mac") {
-			await app.press("id:nav-settings");
-			await app.press("label:Bots");
-		} else {
-			await app.press("label:Places");
-			await app.press("label:Settings");
-			await app.press("id:settings-bots");
-		}
-		await app.waitFor(shows);
+		await app.waitFor("id:bot-jarvis", { timeout: 2000 }).catch(() => app.back());
+		await app.waitFor("id:bot-jarvis");
 		return app;
+	};
+	type App = Awaited<ReturnType<typeof open>>;
+	/** A command for a bot in the list: from a right click's menu on the Mac. A phone's is the system's, which a headless
+	 * run can't open; there the same is on the bot's page. */
+	const choose = async (app: App, bot: string, command: "about" | "primary" | "edit") => {
+		if (kind === "mac") {
+			await app.rightClick(`id:bot-${bot}`);
+			return app.press(`id:menu-${command}`);
+		}
+		await app.press(`id:bot-${bot}`);
+		await app.press("id:about-bot");
+		await app.waitFor("id:bot-page");
+		if (command !== "about") await app.press(`id:bot-${command}`);
+	};
+	const add = async (app: App, id: "new-bot" | "new-room") => {
+		await app.press("id:add");
+		await app.press(`id:${id}`);
 	};
 	const start = (bots: unknown[]) => [{ type: "ready" }, { ...state, bots }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
 	const sentOf = (a: ReturnType<typeof agent>, type: string) => a.sent.map((m) => JSON.parse(m) as Record<string, unknown>).find((m) => m.type === type);
@@ -863,26 +921,28 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 	/** An agent that keeps the bots it is asked to make, change and remove, and reports them. */
 	const keeper = (first: Record<string, unknown>[], others?: (m: { type: string }, botId: string) => unknown) => {
 		let bots = first;
-		const a = agent({ deepseek: true }, start(bots), (m) => {
+		let primary: unknown = "jarvis";
+		const a = agent({ deepseek: true }, start(bots).map((m) => ("bots" in m ? { ...m, primary } : m)), (m) => {
 			if (m.type !== "bot-save") {
 				const asked = a.sent.map((text) => JSON.parse(text) as { botId?: string; command?: { type: string } }).findLast((x) => x.command?.type === m.type);
 				return others?.(m, asked?.botId ?? "jarvis");
 			}
-			const { op, botId, type, requestId, access, ...change } = m as Record<string, unknown> & { access?: Record<string, boolean> };
-			if (op === "create") bots = [...bots, { ...state.bots[0], id: "homelab", access: {}, persona: "", folder: "Homelab", ...change }];
-			if (op === "edit") bots = bots.map((b) => (b.id === botId ? { ...b, ...change, access: { ...(b.access as object), ...access } } : b));
+			const { op, botId, type, requestId, ...change } = m as Record<string, unknown>;
+			if (op === "create") bots = [...bots, { ...state.bots[0], id: "homelab", persona: "", folder: "Homelab", ...change }];
+			if (op === "edit") bots = bots.map((b) => (b.id === botId ? { ...b, ...change } : b));
 			if (op === "remove") bots = bots.filter((b) => b.id !== botId);
-			a.push({ ...state, bots });
+			if (op === "primary") primary = botId;
+			a.push({ ...state, bots, primary });
 			return op === "create" ? { id: "homelab" } : op === "remove" ? { name: "Homelab", folder: "Homelab", where: "trash" } : {};
 		}, kind);
 		return a;
 	};
 	const saves = (a: ReturnType<typeof agent>) => a.sent.map((m) => JSON.parse(m) as Record<string, unknown>).filter((m) => m.type === "bot-save");
 
-	test(`New Bot on ${where} asks for a name, a look and a purpose, and opens the new bot's page`, async () => {
+	test(`New Bot on ${where} asks for a name, a look and a purpose, and opens the new bot's Thread`, async () => {
 		const a = keeper(state.bots);
 		const app = await openBots(a);
-		await app.press("id:new-bot");
+		await add(app, "new-bot");
 		await app.waitFor("id:bot-sheet");
 		// Nothing to create without a name.
 		await expect(app.press("id:create-bot")).rejects.toThrow("is disabled");
@@ -891,59 +951,128 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		await app.press("label:Server");
 		await app.type("id:bot-purpose", "Looks after the server");
 		// A new state from the agent while the sheet is open leaves what was typed.
-		a.push({ ...state, bots: [{ ...state.bots[0], description: "Changed meanwhile", busy: true }] });
-		await app.waitFor("Changed meanwhile · working");
+		a.push({ ...state, bots: [{ ...state.bots[0], description: "Changed meanwhile" }] });
+		await app.waitFor("Changed meanwhile");
 		expect(app.value("id:bot-name")).toBe("Homelab");
 		await app.press("id:create-bot");
-		await app.waitFor("Homelab is ready");
+		await app.waitFor("id:bot-sheet", { state: "gone" });
 		expect(saves(a)[0]).toMatchObject({ op: "create", name: "Homelab", look: { color: "green", symbol: "server" }, description: "Looks after the server" });
-		// Its page, with every tool off; turning one on asks for that one alone.
-		await app.waitFor("id:bot-page");
-		await app.press("id:access-web");
-		await app.waitUntil(() => saves(a).length === 2);
-		expect(saves(a)[1]).toMatchObject({ op: "edit", botId: "homelab", access: { web: true } });
+		// It can be written to at once.
+		await app.waitFor("id:empty-thread");
+		await app.type("id:composer-input", "How full is the disk?");
+		await app.press("id:send");
+		await app.waitUntil(() => a.sent.some((m) => m.includes("How full is the disk?") && m.includes('"botId":"homelab"')));
 		a.close();
 	});
 
 	const homelab = { ...state.bots[0], id: "homelab", name: "Homelab", description: "Looks after the server", folder: "Homelab" };
 
-	test(`Edit on a bot's page changes its name and look on ${where}`, async () => {
-		const a = keeper([state.bots[0]!, homelab]);
+	test(`the list on ${where} has the primary bot first and then the latest, with what was said last`, async () => {
+		const at = new Date(2026, 0, 5, 15, 5).getTime();
+		const chef = { ...state.bots[0], id: "chef", name: "Chef", at: at + 60_000, last: { at: at + 60_000, text: "**Soup** tonight?", mine: false }, unread: true };
+		const lab = { ...homelab, at: at + 120_000, busy: true, last: { at, text: "Check it", mine: true } };
+		const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, bots: [{ ...state.bots[0], at, last: { at, text: "Thanks", mine: true } }, chef, lab] }], () => undefined, kind);
 		const app = await openBots(a);
-		await app.press("id:bots-homelab");
-		await app.press("id:bot-edit");
-		await app.waitFor("Edit Homelab");
-		await app.press("label:Pink");
-		await app.clear("id:bot-name");
-		await app.type("id:bot-name", "Rack");
-		await app.press("id:save-bot");
-		await app.waitFor("id:bot-sheet", { state: "gone" });
-		await app.waitFor("Rack");
-		expect(saves(a)).toMatchObject([{ op: "edit", botId: "homelab", name: "Rack", look: { color: "pink" }, description: "Looks after the server" }]);
+		await app.waitFor("You: Thanks");
+		await app.waitFor("Soup tonight?");
+		await app.waitFor("Working…");
+		const top = (id: string) => app.layout(`id:bot-${id}`)!.y;
+		expect(top("jarvis") < top("homelab") && top("homelab") < top("chef")).toBe(true);
+		// The dot has words, and so has being primary.
+		await app.waitFor("label:/^Chef, new message, Soup tonight\\?/");
+		await app.waitFor("label:/^Jarvis, primary, You: Thanks/");
+		// Making another primary replaces the one there was; the primary bot itself has no such command.
+		await choose(app, "chef", "primary");
+		await app.waitUntil(() => saves(a).length === 1);
+		expect(saves(a)[0]).toMatchObject({ op: "primary", botId: "chef" });
+		a.push({ ...state, primary: "chef", bots: [state.bots[0], chef, lab] });
+		if (kind === "phone") {
+			await app.waitFor("id:bot-primary", { state: "gone" });
+			await app.back();
+			await app.back();
+		}
+		await app.waitUntil(() => top("chef") < top("homelab"));
+		if (kind === "mac") {
+			await app.rightClick("id:bot-chef");
+			await app.waitFor("id:menu-edit");
+			await app.waitFor("id:menu-primary", { state: "gone" });
+		}
 		a.close();
 	});
 
-	test(`a bot's persona is saved from its page on ${where}`, async () => {
+	test(`the agent is told which Thread is on screen on ${where}, and that the list or a page is not one`, async () => {
 		const a = keeper([state.bots[0]!, homelab]);
 		const app = await openBots(a);
-		await app.press("id:bots-homelab");
+		const attends = () => a.sent.map((m) => JSON.parse(m) as { type: string; on?: boolean; botId?: string }).filter((m) => m.type === "attend").at(-1);
+		await app.press("id:bot-homelab");
+		await app.waitUntil(() => attends()?.botId === "homelab" && attends()?.on === true);
+		await app.press("id:about-bot");
+		await app.waitUntil(() => attends()?.botId === undefined && attends()?.on === true);
+		await app.back();
+		await app.waitUntil(() => attends()?.botId === "homelab");
+		if (kind === "phone") {
+			await app.back();
+			await app.waitUntil(() => attends()?.botId === undefined && attends()?.on === true);
+		} else {
+			await app.press("id:nav-board");
+			await app.waitUntil(() => attends()?.on === false);
+		}
+		a.close();
+	});
+
+	test(`Edit changes any bot's name and look on ${where}, the first one's too`, async () => {
+		const a = keeper([state.bots[0]!, homelab]);
+		const app = await openBots(a);
+		await choose(app, "jarvis", "edit");
+		await app.waitFor("Edit Jarvis");
+		await app.press("label:Pink");
+		await app.clear("id:bot-name");
+		await app.type("id:bot-name", "Friday");
+		await app.press("id:save-bot");
+		await app.waitFor("id:bot-sheet", { state: "gone" });
+		await app.waitFor("Friday");
+		expect(saves(a)).toMatchObject([{ op: "edit", botId: "jarvis", name: "Friday", look: { color: "pink" } }]);
+		a.close();
+	});
+
+	test(`a bot's persona is saved from its page, which makes it primary too, on ${where}`, async () => {
+		const a = keeper([state.bots[0]!, homelab]);
+		const app = await openBots(a);
+		await choose(app, "homelab", "about");
+		await app.waitFor("id:bot-page");
 		await app.waitFor("id:bot-persona-save", { state: "gone" });
 		await app.type("id:bot-persona", "Be ");
 		// A new state from the agent leaves what was typed, and the field focused.
 		a.push({ ...state, bots: [state.bots[0]!, { ...homelab, busy: true }] });
-		await app.waitFor("Working");
+		await app.waitFor("Working…");
 		await app.type("id:bot-persona", "dry.");
 		await app.press("id:bot-persona-save");
 		await app.waitFor("id:bot-persona-save", { state: "gone" });
-		expect(saves(a)).toMatchObject([{ op: "edit", botId: "homelab", persona: "Be dry." }]);
+		await app.press("id:bot-primary");
+		await app.waitUntil(() => saves(a).length === 2);
+		expect(saves(a)).toMatchObject([{ op: "edit", botId: "homelab", persona: "Be dry." }, { op: "primary", botId: "homelab" }]);
+		// Now it is, and like any primary bot it can't be removed: its page offers who takes its place.
+		await app.waitFor("id:bot-primary", { state: "gone" });
+		await app.waitFor("id:remove-bot", { state: "gone" });
+		await app.press("id:bot-replace");
+		await app.press("id:replace-jarvis");
+		await app.waitUntil(() => saves(a).length === 3);
+		expect(saves(a)[2]).toMatchObject({ op: "primary", botId: "jarvis" });
+		await app.waitFor("id:remove-bot");
 		a.close();
 	});
 
-	test(`opening a bot's page doesn't switch to it, and Message does, on ${where}`, async () => {
+	test(`opening a bot's page doesn't turn to it, and Message does, on ${where}`, async () => {
 		const a = keeper([state.bots[0]!, homelab]);
 		const app = await openBots(a);
-		await app.press("id:bots-homelab");
+		await choose(app, "homelab", "about");
 		await app.waitFor("id:bot-page");
+		await app.back();
+		await app.waitFor("id:bot-page", { state: "gone" });
+		// On the Mac, where the page opens from the list, the Thread is still Jarvis's.
+		if (kind === "mac") await app.waitFor("text:/Message Jarvis/");
+		else await app.back();
+		await choose(app, "homelab", "about");
 		await app.press("id:bot-message");
 		await app.type("id:composer-input", "For the lab");
 		await app.press("id:send");
@@ -953,49 +1082,36 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		a.close();
 	});
 
-	test(`the list still says Jarvis is current after another bot's page was opened on ${where}`, async () => {
+	test(`removing a bot on ${where} goes back to the others and says where its folder went; the primary one stays`, async () => {
 		const a = keeper([state.bots[0]!, homelab]);
 		const app = await openBots(a);
-		await app.press("id:bots-homelab");
-		await app.waitFor("id:bot-page");
-		if (kind === "mac") await app.press("label:Back");
-		else await app.back();
-		await app.waitFor("id:bots-homelab");
-		// Were it Homelab's, Jarvis would say Default.
-		await app.waitFor("Current");
-		await app.waitFor("Default", { state: "gone" });
-		a.close();
-	});
-
-	test(`removing a bot on ${where} goes back to the list, which says where its folder went`, async () => {
-		const a = keeper([state.bots[0]!, { ...state.bots[0], id: "homelab", name: "Homelab", folder: "Homelab" }]);
-		const app = await openBots(a);
-		await app.press("id:bots-jarvis");
-		await app.waitFor("id:bot-page");
-		// Jarvis stays, and keeps its name.
+		await app.press("id:bot-jarvis");
+		await app.press("id:about-bot");
+		await app.waitFor("text:/It can't be removed, only replaced/");
 		await app.waitFor("id:remove-bot", { state: "gone" });
-		await app.press("id:bot-edit");
-		await app.waitFor("id:bot-purpose");
-		await app.waitFor("id:bot-name", { state: "gone" });
-		await app.press("label:Cancel");
-		if (kind === "mac") await app.press("label:Back");
-		else await app.back();
-		await app.press("id:bots-homelab");
+		await app.back();
+		if (kind === "phone") await app.back();
+		await app.press("id:bot-homelab");
+		await app.press("id:about-bot");
 		app.onDialog((dialog) => {
 			expect(dialog.title).toBe("Remove Homelab?");
 			return "Remove Bot";
 		});
 		await app.press("id:remove-bot");
-		await app.waitFor(kind === "mac" ? "Homelab was removed. Its folder “Homelab” is in the Trash." : "Homelab was removed. Its folder “Homelab” is in Recently Deleted in Files.");
+		await app.waitFor("Homelab was removed");
+		await app.waitFor(kind === "mac" ? "Its folder “Homelab” is in the Trash." : "Its folder “Homelab” is in Recently Deleted in Files.");
 		expect(saves(a)[0]).toMatchObject({ op: "remove", botId: "homelab", authenticated: true });
-		await app.waitFor("id:bots-homelab", { state: "gone" });
+		await app.waitFor("id:bot-homelab", { state: "gone" });
+		// The window turned to the primary bot.
+		if (kind === "phone") await app.press("id:bot-jarvis");
+		await app.waitFor("text:/Message Jarvis/");
 		a.close();
 	});
 
 	test(`Directions open from a bot's page for that bot, not the one shown, on ${where}`, async () => {
-		const a = keeper([state.bots[0]!, homelab], (m, botId) => (m.type === "memory" ? { facts: [], directions: botId === "homelab" ? "- Ask before a restart" : "- Use metric units", revision: "1", skills: [] } : m.type === "directions" ? {} : undefined));
+		const a = keeper([state.bots[0]!, homelab], (m, botId) => (m.type === "memory" ? { facts: [], directions: botId === "homelab" ? "- Ask before a restart" : "- Use metric units", revision: "1" } : m.type === "directions" ? {} : undefined));
 		const app = await openBots(a);
-		await app.press("id:bots-homelab");
+		await choose(app, "homelab", "about");
 		await app.press("id:bot-directions");
 		await app.waitFor("id:directions-text");
 		await app.waitUntil(() => app.value("id:directions-text") === "- Ask before a restart");
@@ -1008,78 +1124,53 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		a.close();
 	});
 
-	test(`a new bot's Thread says who it is and leads to its tools on ${where}`, async () => {
-		const a = agent({ deepseek: true }, start([state.bots[0]!, { ...homelab, access: {} }]), undefined, kind);
+	test(`another bot's empty Thread says who it is on ${where}, with nothing to choose first`, async () => {
+		const a = agent({ deepseek: true }, start([state.bots[0]!, homelab]), undefined, kind);
 		const app = await openBots(a);
-		await app.press("id:bots-homelab");
-		await app.press("id:bot-message");
-		await app.waitFor("id:empty-bot");
+		await app.press("id:bot-homelab");
+		await app.waitFor("id:empty-thread");
 		await app.waitFor("Looks after the server");
+		// Things to try are for someone new to the app, with one bot.
 		await app.waitFor("What's the weather this weekend?", { state: "gone" });
-		await app.press("id:choose-tools");
-		await app.waitFor("id:access-web");
+		// Its page has what is its own; tools and skills are the device's.
+		await app.press("id:about-bot");
+		await app.waitFor("id:bot-directions");
+		await app.waitFor(kind === "mac" ? "The same for every bot on this Mac" : "The same for every bot on this iPhone");
+		expect(app.count("id:bot-shared")).toBe(1);
 	});
 
-	test(`nine bots on ${where} are the most: the list says so in New Bot's place`, async () => {
+	test(`nine bots on ${where} are the most: New Bot says so`, async () => {
 		const a = agent({ deepseek: true }, start(Array.from({ length: 9 }, (_, i) => (i === 0 ? state.bots[0]! : { ...state.bots[0], id: `b${i}`, name: `Bot ${i}` }))), undefined, kind);
-		const app = await openBots(a, "This device has nine bots, the most it keeps");
-		await app.waitFor("id:new-bot", { state: "gone" });
+		const app = await openBots(a);
+		await add(app, "new-bot");
+		await app.waitFor("This device has nine bots, the most it keeps");
+		await app.waitFor("id:bot-sheet", { state: "gone" });
 	});
-
-	if (kind === "mac")
-		test("Directions open in Settings follow the bot the main window switches to", async () => {
-			const a = keeper([state.bots[0]!, homelab], (m, botId) => (m.type === "memory" ? { facts: [], directions: `- For ${botId}`, revision: "1", skills: [] } : undefined));
-			const app = await open("./App.tsx", { platform, height: 2000, modules: a.modules });
-			await app.press("id:nav-settings");
-			await app.press("label:Directions");
-			await app.waitUntil(() => app.value("id:directions-text") === "- For jarvis");
-			await app.type("id:directions-text", " only");
-			await app.press("id:bot-card");
-			await app.press("id:bot-homelab");
-			// Its own text, and nothing of the other's to save.
-			await app.waitUntil(() => app.value("id:directions-text") === "- For homelab");
-			await expect(app.press("Save")).rejects.toThrow("is disabled");
-			a.close();
-		});
-
-	if (kind === "mac")
-		test("About in the bot menu opens the page of the bot shown", async () => {
-			const a = agent({ deepseek: true }, start([state.bots[0]!, homelab]), undefined, kind);
-			const app = await open("./App.tsx", { platform, height: 2000, modules: a.modules });
-			await app.press("id:bot-card");
-			await app.press("id:bot-homelab");
-			await app.press("id:bot-card");
-			await app.press("About Homelab");
-			await app.waitFor("id:bot-page");
-			await app.waitFor("Looks after the server");
-		});
-
-	if (kind === "mac")
-		test("the bot menu on the Mac offers New Bot, which opens the new bot's page in Settings", async () => {
-			const a = keeper(state.bots);
-			const app = await open("./App.tsx", { platform, height: 2000, modules: a.modules });
-			await app.press("id:bot-card");
-			await app.press("id:menu-new-bot");
-			await app.type("id:bot-name", "Homelab");
-			await app.press("id:create-bot");
-			await app.waitFor("id:settings-window");
-			await app.waitFor("id:access-web");
-			a.close();
-		});
 
 	test(`New Room on ${where} opens its form and creates the room`, async () => {
-		const both = [{ ...state.bots[0], handoffs: true }, { ...state.bots[0], id: "homelab", name: "Homelab", handoffs: true, folder: "Homelab" }];
-		const a = agent({ deepseek: true }, start(both), (m) => (m.type === "room" ? { id: "r1" } : undefined), kind);
+		const both = [{ ...state.bots[0], handoffs: true }, { ...homelab, handoffs: true }];
+		const a = agent({ deepseek: true }, start(both), (m) => (m.type === "room" ? (m.op === "create" ? { id: "r1" } : { messages: [], hasEarlier: false }) : undefined), kind);
 		const app = await openBots(a);
-		await app.press("id:new-room");
+		await add(app, "new-room");
 		await app.type("id:new-room-name", "House");
 		await app.press("id:room-member-jarvis");
 		await app.press("id:room-member-homelab");
 		await app.press("id:create-room");
 		await app.waitUntil(() => sentOf(a, "room") !== undefined);
 		expect(sentOf(a, "room")).toMatchObject({ op: "create", name: "House", members: ["jarvis", "homelab"] });
+		// The room opens.
+		await app.waitFor("id:room");
 		a.close();
 	});
+
+	if (kind === "phone")
+		test("with one bot the phone opens in its Thread, with things to try, and the list a step back", async () => {
+			const a = agent({ deepseek: true }, start(state.bots), undefined, kind);
+			const app = await open("./App.tsx", { platform, modules: a.modules });
+			await app.waitFor("What's the weather this weekend?");
+			await app.back();
+			await app.waitFor("id:bot-jarvis");
+		});
 }
 
 test("a room shows its members and messages, and a post goes to the room", async () => {
@@ -1099,7 +1190,6 @@ test("a room shows its members and messages, and a post goes to the room", async
 		return undefined;
 	});
 	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
-	await app.press("id:bot-card");
 	await app.press("id:room-r1");
 	await app.waitFor("Round 1 · Homelab is answering");
 	await app.waitFor("Only with a config backup. @Homelab?");
@@ -1149,6 +1239,77 @@ test("MCP Servers lists servers with their state, and an editor saves a policy w
 	await app.waitFor("New MCP Server");
 	await app.press("id:mcp-save");
 	await app.waitFor("Give the server a name.");
+	a.close();
+});
+
+test("a server is every bot's, or only the ones chosen in its editor; the lists say which", async () => {
+	const limited = { ...mcpState.mcp[1]!, bots: ["homelab"] };
+	const view = { ...twoBots, mcp: [mcpState.mcp[0], limited], ssh: [{ id: "nas0000001", alias: "nas", user: null, port: null, policy: "ask", bots: [], rev: 1 }] };
+	const a = agent({ deepseek: true }, [{ type: "ready" }, view], (m) => (m.type === "mcp-save" ? { id: "memos01" } : undefined), "mac");
+	const app = await open("./App.tsx", { platform: "macos", height: 1600, modules: a.modules });
+	const saved = () => a.sent.map((m) => JSON.parse(m) as { type: string; server?: { bots: unknown }; authenticated?: boolean }).filter((m) => m.type === "mcp-save");
+	await app.press("id:nav-settings");
+	await app.press("SSH Hosts");
+	await app.waitFor("text:/no bots/");
+	// The page of a bot left out names what it can't use.
+	await app.press("id:about-bot");
+	await app.waitFor("The same for every bot, except for Files, nas (limited to other bots)");
+	await app.press("MCP Servers");
+	await app.waitFor("text:/Homelab only/");
+	await app.press("id:mcp-memos01");
+	await app.waitFor("Every bot can use it, the ones you make later too.");
+	// Limiting it starts from everyone, and is saved with the rest, after authentication.
+	await app.press("Chosen Bots");
+	await app.press("id:allowed-jarvis");
+	await app.press("id:mcp-save");
+	await app.waitFor("id:mcp-editor", { state: "gone" });
+	expect(saved()).toMatchObject([{ authenticated: true, server: { bots: ["homelab"] } }]);
+	await app.press("id:mcp-files0001");
+	await app.press("id:allowed-homelab");
+	await app.waitFor("No bot can use it until you choose one.");
+	await app.press("All Bots");
+	await app.press("id:mcp-save");
+	await app.waitFor("id:mcp-editor", { state: "gone" });
+	expect(saved()[1]!.server!.bots).toBe(null);
+	a.close();
+});
+
+test("Settings → Skills lists the device's skills and saves a new one for every bot", async () => {
+	const skills = [{ name: "ferry-check", description: "Ferry times", body: "1. Look" }];
+	const a = agent({ deepseek: true }, [{ type: "ready" }, twoBots], (m) => {
+		if (m.type === "skill-save") skills.push({ name: String(m.name), description: String(m.description), body: String(m.body) });
+		return m.type === "skills" ? skills : m.type === "skill-save" ? {} : undefined;
+	}, "mac");
+	const app = await open("./App.tsx", { platform: "macos", height: 1200, modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("Skills");
+	await app.waitFor("id:skill-ferry-check");
+	await app.type("id:skill-name", "backup");
+	await app.type("id:skill-steps", "Run it");
+	await app.press("id:skill-save");
+	await app.waitFor("id:skill-backup");
+	// It is the device's, not sent for any one bot.
+	expect(a.sent.some((m) => m.includes('"skill-save"') && !m.includes("bot-request"))).toBe(true);
+	a.close();
+});
+
+test("Quick Ask asks the primary bot, whichever one the window shows", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, twoBots], () => ({}), "mac");
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:bot-homelab");
+	await app.waitFor("text:/Message Homelab/");
+	await app.press("id:nav-settings");
+	await app.press("Quick Ask and Shortcuts");
+	await app.press("id:open-quick-ask");
+	await app.waitUntil(() => app.windowIds().includes("quick-ask"));
+	await app.waitFor("Ask Jarvis");
+	await app.type("id:quick-ask-input", "What's on today?");
+	await app.press("id:quick-ask-send");
+	const asked = () => a.sent.map((m) => JSON.parse(m) as { botId?: string }).find((m) => JSON.stringify(m).includes("What's on today?"));
+	await app.waitUntil(() => asked() !== undefined);
+	expect(asked()!.botId).toBe("jarvis");
+	// Asking turned nothing in the window.
+	await app.waitFor("text:/Message Homelab/");
 	a.close();
 });
 
@@ -1221,7 +1382,7 @@ test("Mac webhooks show the signing key once; backups show the recovery code onc
 	a.close();
 });
 
-test("Mac Running and Keys turns on Keep Running, which replaces Open at Login; Quick Ask asks the selected bot", async () => {
+test("Mac Running and Keys turns on Keep Running, which replaces Open at Login; Quick Ask asks the primary bot", async () => {
 	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, mcp: [], ssh: [], shell: null }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => ({}), "mac");
 	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
 	await app.press("id:nav-settings");
@@ -1272,7 +1433,7 @@ test("a tier's model page lists what the tier offers from one provider at a time
 	const a = agent({ deepseek: true, openrouter: true }, [{ type: "ready" }, modelState, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "preferences" ? null : undefined));
 	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
 	await app.press("id:nav-settings");
-	await app.press("Profile and Models");
+	await app.press("Models and Home Area");
 	await app.waitFor("DeepSeek V4.1 Flash 1214");
 	await app.press("id:tier-smart");
 	await app.waitFor("Smart Model");
@@ -1358,10 +1519,10 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 		homeArea: { name: "Home", latitude: 51.5, longitude: -0.12 },
 		routines: [{ id: "r1", botId: "jarvis", name: "Morning brief", schedule: "Daily at 7:30 AM", status: "enabled", action: { kind: "run", instruction: "Brief me." }, delivery: "assistant", runs: 3, trigger: { kind: "cron", time: "07:30" }, tz: "Europe/London" }],
 	};
-	const a = agent({ deepseek: true }, [{ type: "ready" }, withData, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "memory" ? { facts: [], directions: "# Directions\n\nCall me Sam.", revision: "x", skills: [] } : ({} as unknown)));
+	const a = agent({ deepseek: true }, [{ type: "ready" }, withData, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "memory" ? { facts: [], directions: "# Directions\n\nCall me Sam.", revision: "x" } : m.type === "skills" ? [{ name: "ferry-check", description: "Ferry times", body: "Ask the harbor." }] : ({} as unknown)));
 	const app = await open("./App.tsx", { modules: a.modules });
-	await app.press("Places");
-	await app.press("id:places-settings");
+	await app.back();
+	await app.press("id:open-settings");
 	await app.press("id:settings-devices");
 	await app.type("id:relay-address", "relay.example.com");
 	await app.press("id:relay-save");
@@ -1374,6 +1535,7 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 	await app.press("id:kit-pick-models");
 	await app.press("id:kit-pick-jarvis:directions");
 	await app.press("id:kit-pick-routine:r1");
+	await app.press("id:kit-pick-skill:ferry-check");
 	await app.press("id:kit-pick-home");
 	await app.press("id:kit-create");
 	await app.waitFor("id:kit-pin");
@@ -1385,6 +1547,7 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 	expect(kit.models).toEqual({ provider: "deepseek" });
 	expect(kit.jarvis).toEqual({ directions: "Call me Sam." });
 	expect(kit.routines).toEqual([{ bot: "Jarvis", name: "Morning brief", schedule: { kind: "cron", time: "07:30" }, time_zone: "Europe/London", instruction: "Brief me.", delivery: "assistant" }]);
+	expect(kit.skills).toEqual([{ name: "ferry-check", description: "Ferry times", steps: "Ask the harbor." }]);
 	expect(kit.home_area).toEqual({ name: "Home", latitude: 51.5, longitude: -0.12 });
 	a.close();
 });
@@ -1433,7 +1596,7 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 	const hubSigned: { message: Record<string, unknown>; reason: string }[] = [];
 	const hubView = {
 		...state,
-		bots: [{ id: "homelab", name: "Homelab", description: "", persona: "", handoffs: false, access: {}, busy: false, folder: "Homelab" }],
+		bots: [{ id: "homelab", name: "Homelab", description: "", persona: "", handoffs: false, busy: false, folder: "Homelab" }],
 		approvals: [{ id: "p9", key: "k-digest", botId: "homelab", tool: "ssh_exec", title: "Restart the server", detail: "ssh studio reboot", admin: false, canAlways: false, origin: "user", until: Date.now() + 60000, createdAt: Date.now() }],
 	};
 	const fromHub = (message: unknown) => a.push({ type: "hub-message", hubId: "h1", message });
@@ -1453,10 +1616,9 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 		hubSigned.push({ message: JSON.parse(message), reason });
 		return true;
 	};
-	// The sidebar's bot card (an iPad in a wide window, here the desktop layout headless) opens the bot menu.
+	// The sidebar's list (an iPad in a wide window, here the desktop layout headless) has the Mac's bots too.
 	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
 	await app.waitUntil(() => reach.value === "connected");
-	await app.press("id:bot-card");
 	await app.waitFor("On Studio");
 	await app.press("id:hub-bot-homelab");
 	await app.waitFor("The server is up.");
@@ -1467,6 +1629,13 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 	expect(JSON.stringify(submitted).includes("Check the disk")).toBe(true);
 	// Nothing for the hub's bot went to this device's own agent.
 	expect(a.sent.some((m) => m.includes("Check the disk"))).toBe(false);
+	// The hub hears which of its Threads is on screen here, and that none is once this device's own bot shows.
+	const toldHub = () => hubSent.filter((m) => m.type === "attend").at(-1);
+	await app.waitUntil(() => toldHub()?.on === true && toldHub()?.botId === "homelab");
+	await app.press("id:bot-jarvis");
+	await app.waitUntil(() => toldHub()?.on === false && toldHub()?.botId === undefined);
+	await app.press("id:hub-bot-homelab");
+	await app.waitFor("The server is up.");
 	// Allow on the hub's approval is signed through the approval key, naming the call's key.
 	await app.press("id:approval-allow");
 	await app.waitUntil(() => hubSigned.length > 0);
@@ -1480,15 +1649,12 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 	native["Agent.hubConnect"] = () => undefined;
 	reach.value = "unreachable";
 	await app.waitFor("text:/Studio can't be reached/", { timeout: 8000 });
-	// Settings lists the Mac's bots read-only: they are changed on the Mac.
-	await app.press("id:nav-settings");
-	await app.press("Bots");
-	await app.waitFor("id:hub-bots-homelab");
-	await app.waitFor("text:These bots run on Studio. Open Settings there to change a connector, a key, a bot's access or its Directions.");
-	// The Mac's bot's own pages are read-only, and ask neither the Mac nor this device for its Directions.
-	await app.press("Directions");
-	await app.waitFor("id:hub-bot-settings");
+	// Its page is read-only: it is changed on the Mac, and neither the Mac nor this device is asked for its Directions.
+	await app.press("id:about-bot");
+	await app.waitFor("id:hub-bot");
 	await app.waitFor("text:Homelab runs on Studio, which keeps its models, Directions, memory, usage and grants. Open Settings on Studio to see or change them.");
+	await app.waitFor("id:bot-edit", { state: "gone" });
+	await app.waitFor("id:primary-row", { state: "gone" });
 	expect(hubSent.some((m) => ["memory", "directions"].includes(String(m.type === "bot-request" ? (m.command as { type: string }).type : m.type)))).toBe(false);
 	expect(a.sent.some((m) => m.includes('"directions"') || m.includes('"type":"memory"') || m.includes("homelab"))).toBe(false);
 	a.close();
@@ -1505,8 +1671,8 @@ test("unpairing on a paired device tells the Mac, and says so when the Mac could
 		return { told: paired.told };
 	};
 	const app = await open("./App.tsx", { modules: a.modules });
-	await app.press("Places");
-	await app.press("id:places-settings");
+	await app.back();
+	await app.press("id:open-settings");
 	await app.press("id:settings-devices");
 	await app.waitFor("id:hub-unpair");
 	app.onDialog((dialog) => (dialog.title === "Unpair from Studio?" ? "Unpair" : null));
@@ -1516,8 +1682,8 @@ test("unpairing on a paired device tells the Mac, and says so when the Mac could
 	a.close();
 });
 
-test("a paired device without a model key of its own opens on the Mac's Jarvis", async () => {
-	const a = agent({ deepseek: false }, [{ type: "ready" }], () => undefined);
+test("a paired device without a model key of its own lists the Mac's bots", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }, { ...state, keyed: [] }], () => undefined);
 	const native = a.modules["divergent-native"] as Record<string, unknown>;
 	const connected = { value: false };
 	const fromHub = (message: unknown) => a.push({ type: "hub-message", hubId: "h1", message });
@@ -1525,12 +1691,15 @@ test("a paired device without a model key of its own opens on the Mac's Jarvis",
 	native["Agent.hubConnect"] = () => {
 		if (connected.value) return;
 		connected.value = true;
-		fromHub({ ...state, bots: [{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: false, access: {}, busy: false, folder: "Jarvis" }] });
+		fromHub({ ...state, bots: [{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: false, busy: false, folder: "Jarvis" }] });
 		fromHub({ type: "thread", botId: "jarvis", items: [{ kind: "answer", id: "h1", steps: [], text: "Hello from the Mac." }], hasEarlier: false });
 	};
 	native["Agent.hubSend"] = () => undefined;
 	const app = await open("./App.tsx", { modules: a.modules });
-	await app.waitFor("Hello from the Mac.", { timeout: 10000 });
+	await app.waitFor("On Studio", { timeout: 10000 });
+	await app.waitFor("Needs a model key");
+	await app.press("id:hub-bot-jarvis");
+	await app.waitFor("Hello from the Mac.");
 	await app.waitFor("Set Up Jarvis", { state: "gone" });
 	a.close();
 });
@@ -1720,6 +1889,7 @@ test("citing an answer in Chinese has no English left: the chip, its sheet and t
 		{ kind: "user", id: "u1", text: "那 [^1] 呢？", source: "typed", citations: [cited(3)] },
 	] }, "phone", (m) => (m.type === "thread-history" ? [] : undefined));
 	const app = await open("./App.tsx", { ...inChinese, modules: a.modules });
+	await app.press("id:bot-jarvis");
 	await app.waitFor("id:sent-citation");
 	expect(app.accessibility("id:sent-citation")?.label).toBe("引用：三月里斯本很暖和。批注：真的吗");
 	await app.press("id:sent-citation");
@@ -1739,7 +1909,7 @@ test("⌥⌘↑ does nothing while another place covers the Thread", async () =>
 	await app.press("id:nav-tasks");
 	await app.waitFor("id:message-rail", { state: "gone" });
 	await app.keyboard.press("mod+alt+up").catch(() => {});
-	await app.press("id:nav-thread");
+	await app.press("id:bot-jarvis");
 	await app.waitFor("id:message-rail");
 	await app.wait(500);
 	expect(app.count("id:jump-latest")).toBe(0);
@@ -1772,15 +1942,15 @@ for (const [name, options] of [["the Mac", { platform: "macos", width: 1180, hei
 			{ type: "live", botId: "jarvis", live: null, busy: false, failure: null },
 		], () => undefined, options.platform === "macos" ? "mac" : "phone");
 		const app = await open("./App.tsx", { ...options, modules: a.modules });
+		if (options.platform === "ios") await app.press("id:bot-jarvis");
 		await app.waitFor("id:thread");
 		await app.wait(200);
 		await app.scroll("id:thread", -3000);
 		await app.waitFor("id:jump-latest");
 		if (options.platform === "macos") {
-			await app.press("id:bot-card");
 			await app.press("id:bot-homelab");
 		} else {
-			// The title's menu is the system's, which a headless run can't open; Review switches bots too.
+			// Without a step back to the list.
 			await app.press("id:review-other-bot");
 		}
 		await app.wait(500);

@@ -127,6 +127,6 @@ Either may end with `NO_REPLY`: nothing is posted and nothing is notified. The r
 
 ## Hygiene
 
-- **Inactivity pause**: if you haven't written to the bot for N days, its non-reminder routines pause. N defaults to 7 and is set in **Settings → Profile and Models**. (Away mode is a different thing: the mandate you hand over, [Trust](trust.md#away-mode).)
+- **Inactivity pause**: if you haven't written to the bot for N days, its non-reminder routines pause. N defaults to 7 and is set in **Settings → Models and Home Area**. (Away mode is a different thing: the mandate you hand over, [Trust](trust.md#away-mode).)
 - Each routine has a monthly cost cap; crossing it pauses the routine with a card. The device's daily cap skips new routine runs once it is reached ([Cost controls](runtime.md#cost-controls)).
 - The Routines screen shows each routine's next run, last outcome, and cost, with **Pause** and **Test Now**.

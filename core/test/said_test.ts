@@ -15,7 +15,7 @@ test("a text is a key and its values, and reads in English", () => {
 	expect(english(text)).toBe("On studio: uptime");
 	expect(english(parts("Jarvis", undefined, "", said("bot.removed")))).toBe("Jarvis · A removed bot");
 	expect(english({ lines: ["a", said("dataset.more", { count: 3 })] })).toBe("a\nand 3 more");
-	expect(english(said("kit.toolsList", { tools: { list: [said("group.web.title"), "home"] } }))).toBe("Tools: Web Search and Pages, home");
+	expect(english(said("kit.set", { section: said("kit.bots"), items: { list: [said("bot.removed"), "home"] } }))).toBe("Bots: A removed bot, home");
 });
 
 test("a refusal's message is English and carries the text; another error is shown as it is", () => {

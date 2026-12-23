@@ -3,6 +3,7 @@
 
 import { type JSX, Text, View } from "nsh";
 import {
+  Button as BaseButton,
   ContextMenu as BaseContextMenu,
   Menu as BaseMenu,
   MenuButton as BaseMenuButton,
@@ -14,7 +15,7 @@ import {
 import { BotAvatar, type Look } from "./BotAvatar";
 import { Icon, type IconName } from "./Icon";
 import { glass, liquidGlass } from "./glass";
-import { popupMotion, type PopupPlacement, popupStartingFor } from "./motion";
+import { popupMotion, type PopupPlacement, popupStartingFor, transition } from "./motion";
 import { dimensions, pointer } from "./size";
 
 /** The surface every popup shares (menus, selects, popovers): Liquid Glass floating over the window, a solid popover
@@ -225,24 +226,17 @@ export function SystemMenu(props: {
   );
 }
 
-/** A page title that opens the system's menu (the phone's Thread title, which switches bots): the title with a small
- * chevron, a full touch target. */
-export function TitleMenu(props: { title: string; avatar?: { name: string; look: Look }; label: string; items: MenuButtonItem[]; onSelect: (id: string) => void; testID?: string }) {
+/** A page title that opens what it names (the Thread's, its bot's page): the avatar and the name, a full touch target. */
+export function TitleButton(props: { title: string; avatar: { name: string; look: Look }; label: string; onPress: () => void; testID?: string }) {
   return (
-    <BaseMenuButton
-      items={props.items}
-      onSelect={({ id }) => props.onSelect(id)}
+    <BaseButton
+      onPress={props.onPress}
       accessibilityLabel={props.label}
       testID={props.testID}
-      class="min-h-11 flex-row items-center gap-1 rounded-full px-3 active:opacity-60 transition-opacity duration-120 motion-reduce:transition-none"
+      class={`flex-row items-center rounded-full ${pointer ? "min-h-8 gap-2 ps-1 pe-3 hover:bg-hover active:bg-pressed" : "min-h-11 gap-2 px-3 active:opacity-60"} focus-visible:outline-2 focus-visible:outline-ring ${transition.wash}`}
     >
-      <If when={props.avatar}>
-        <View class="pr-1">
-          <BotAvatar name={props.avatar!.name} look={props.avatar!.look} size="title" />
-        </View>
-      </If>
-      <Text class="text-[17px] font-semibold text-foreground">{props.title}</Text>
-      <Icon name="chevron-down" size={14} tone="muted" />
-    </BaseMenuButton>
+      <BotAvatar name={props.avatar.name} look={props.avatar.look} size="title" />
+      <Text class={`${pointer ? "text-[15px]" : "text-[17px]"} max-w-60 truncate font-semibold text-foreground`}>{props.title}</Text>
+    </BaseButton>
   );
 }

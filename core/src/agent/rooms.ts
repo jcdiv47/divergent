@@ -50,7 +50,7 @@ export type Room = {
 	[key: string]: any;
 };
 
-/** The room directory, on the default bot's Thread. */
+/** The room directory, on the store's root conversation. */
 export type RoomsState = { next: number; rooms: Record<string, Room>; [key: string]: any };
 
 export const RoomsDoc = defineDoc<RoomsState>({

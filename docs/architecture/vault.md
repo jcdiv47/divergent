@@ -32,9 +32,9 @@ Divergent Vault/
     Directions.md
     Facts.md
     notes/2026-12 Trip plan.md     ← frontmatter: id, title, tags, created, source
-    skills/morning-brief.md        ← frontmatter: id, name, description; body: the procedure
     assets/2026/12/IMG_0412.heic
     assets/2026/12/IMG_0412.heic.md   ← sidecar: id, caption, source, EXIF, extracted text
+  skills/morning-brief.md          ← every bot's; frontmatter: id, name, description; body: the procedure
   Import/                          ← drop CSV, JSON or SQLite files here to import them
   .divergent/
     index.sqlite                   ← derived; safe to delete
@@ -47,11 +47,11 @@ Private (app storage, not in the folder above):
 ```
 
 - **Stable IDs live in the files** (frontmatter, or the sidecar for an asset), never in the path. Renaming or moving a file keeps its links.
-- **One folder per bot**, found by the `id` in its `Bot.md`, so renaming a bot's folder is harmless. Each bot reads and writes only its own folder. The private `data/` is shared: every bot can query every dataset by default ([Bots](bots.md#many-bots-one-harness)). Removing a bot moves its folder to the system Trash ([Bots](bots.md#many-bots-one-harness)).
+- **One folder per bot**, found by the `id` in its `Bot.md`, so renaming a bot's folder is harmless. Each bot reads and writes only its own folder and the shared `skills/`. The private `data/` is shared too: every bot can query every dataset by default ([Bots](bots.md#many-bots-one-harness)). Removing a bot moves its folder to the system Trash ([Bots](bots.md#many-bots-one-harness)).
 - **Hidden items at the top of the vault are not part of it**: the layer's own `.divergent/`, the system's `.Trash/` (on iPhone and iPad a removed bot's folder waits there, shown in Files as Recently Deleted) and the Finder's `.DS_Store` are never indexed, counted or listed.
 - **Directions.md** is Markdown prose. **Facts.md** is a list with one fact per line: `- [pinned] 2026-12-01 Prefers metric units ^f8k2`, where the tag is `pinned`, `aging` or `perishable until <date>` and the trailing block ID is the fact's stable ID ([Memory](memory.md#layers)).
 - **Notes** are one Markdown file each. A file added to `notes/` from outside becomes a note; the vault layer adds an `id` to its frontmatter on first import.
-- **Skills** are one Markdown file each. A Board template saved with a skill sits beside it as `<name>.template.json` ([Capabilities](capabilities.md#skills)).
+- **Skills** are one Markdown file each, in one folder for all bots. A skill file in a bot's own `skills/` folder is moved there at the next start; when its name is taken by another skill, the bot's name is added to it, and nothing is replaced. A Board template saved with a skill sits beside it as `<name>.template.json` ([Capabilities](capabilities.md#skills)).
 - **Assets** keep their original format. The sidecar holds what the app learned about the file (caption, source, capture metadata, recognized text) so search never has to open the media itself.
 - **Tabular data** goes in [datasets](#datasets): SQLite files in the private `data/` folder, each declared by the Markdown file beside it. Don't force tables into Markdown, and don't hide them in the runtime store.
 
@@ -158,7 +158,7 @@ Agents reach the vault only through typed tools, which pass the trust gate like 
 
 | Tool | Class | Does |
 | --- | --- | --- |
-| `vault_search({ query, kind?, tags? })` | `read` | Full-text and tag search over the bot's notes, Facts, skills and asset sidecars, and the names of files waiting in `Import/`. Returns 50 summaries at a time. |
+| `vault_search({ query, kind?, tags? })` | `read` | Full-text and tag search over the bot's notes, Facts and asset sidecars, and the skills, and the names of files waiting in `Import/`. Returns 50 summaries at a time. |
 | `vault_read({ id })` | `read` | A note, skill or sidecar in full, or an asset as an attachment the model can see when it accepts that type. `Import/<file>` returns that file's columns and first rows, fenced as untrusted content, and taints the run ([Trust](trust.md#web-taint)) |
 | `vault_write({ id?, title, body, tags? })` | `draft` | Creates or updates a note, through the outbox, against the version that was read |
 | `vault_query({ dataset, sql })` | `read` | One read-only SQL query against a dataset; every bot may query them by default. It can read only that dataset's file, and stops after three seconds, 500 rows or 24 KB, saying when it was cut. |

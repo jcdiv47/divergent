@@ -5,8 +5,9 @@
 import { AlertDialog } from "nsh/base";
 import { platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { approveProgram, confirmedFor, currentDevice, DEFAULT_BOT, deviceState, type McpServer, requestFor } from "../agent";
+import { approveProgram, confirmedFor, currentDevice, DEVICE, deviceState, type McpServer, requestFor } from "../agent";
 import { errorText, hostText } from "../errors";
+import { BotsAllowed, onlyFor } from "../components/BotsAllowed";
 import { Page } from "../components/Page";
 import { plural } from "../language";
 import { back, push } from "../nav";
@@ -66,7 +67,7 @@ function McpList() {
 	const reconnect = async () => {
 		reconnecting.set(true);
 		try {
-			await requestFor(DEFAULT_BOT, "mcp-reconnect", {});
+			await requestFor(DEVICE, "mcp-reconnect", {});
 		} catch (e) {
 			toastError(t("mcp.reconnectFailed"), errorText(e));
 		} finally {
@@ -86,7 +87,7 @@ function McpList() {
 						<Row
 							first={i() === 0}
 							title={s().name}
-							detail={[s().builtin ? t("mcp.builtIn") : s().kind === "stdio" ? s().command ?? "" : s().url ?? "", mcpStatus(s()).label].filter(Boolean).join(" · ")}
+							detail={[s().builtin ? t("mcp.builtIn") : s().kind === "stdio" ? s().command ?? "" : s().url ?? "", mcpStatus(s()).label, onlyFor(s().bots)].filter(Boolean).join(" · ")}
 							icon={s().kind === "stdio" ? "terminal" : "plug"}
 							iconTone={s().status === "online" ? "success" : "muted"}
 							action={unavailable(s()) ? <Badge label={s().status === "refused" ? t("mcp.refusedBadge") : t("mcp.status.offline")} /> : undefined}
@@ -130,6 +131,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 	const description = signal(initial?.description ?? "");
 	const policy = signal<"allow" | "ask" | "review">(initial?.policy ?? "ask");
 	const enabled = signal(initial?.enabled ?? true);
+	const bots = signal(initial?.bots ?? null);
 	const busy = signal(false);
 	const error = signal<string | null>(null);
 	const tokenError = signal<string | null>(null);
@@ -166,10 +168,10 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 		busy.set(true);
 		try {
 			const server = builtin
-				? { id, policy: policy(), enabled: enabled() }
-				: { id, kind, name: name(), description: description(), policy: policy(), enabled: enabled(), ...(kind === "http" ? { url: url() } : program()) };
+				? { id, policy: policy(), enabled: enabled(), bots: bots() }
+				: { id, kind, name: name(), description: description(), policy: policy(), enabled: enabled(), bots: bots(), ...(kind === "http" ? { url: url() } : program()) };
 			const reason = initial ? t("auth.change", { name: initial.name }) : t("auth.add", { name: name().trim() || t("mcp.aServer") });
-			const reply = await confirmedFor<{ id: string }>(DEFAULT_BOT, "mcp-save", { op: initial ? "edit" : "create", server }, reason);
+			const reply = await confirmedFor<{ id: string }>(DEVICE, "mcp-save", { op: initial ? "edit" : "create", server }, reason);
 			if (reply === undefined) return;
 			// The token, when one was typed, goes from the field to the Keychain, bound to this address.
 			if (kind === "http" && !builtin && token?.filled()) {
@@ -200,7 +202,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 		if (action !== "remove") return;
 		busy.set(true);
 		try {
-			const reply = await confirmedFor(DEFAULT_BOT, "mcp-save", { op: "remove", server: { id } }, t("auth.remove", { name: initial.name }));
+			const reply = await confirmedFor(DEVICE, "mcp-save", { op: "remove", server: { id } }, t("auth.remove", { name: initial.name }));
 			if (reply === undefined) return;
 			toast({ title: t("mcp.removed", { name: initial.name }) });
 			done();
@@ -277,6 +279,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 					<Row title={t("mcp.on")} detail={t("mcp.onDetail")} action={<Switch hideLabel label={t("mcp.on")} checked={enabled()} onChange={enabled.set} testID="mcp-enabled" />} />
 				</If>
 			</Group>
+			<BotsAllowed value={bots()} onChange={bots.set} />
 			<If when={(saved()?.tools.length ?? 0) > 0}>
 				<Group>
 					<View class={pad}>

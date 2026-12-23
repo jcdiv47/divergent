@@ -1,13 +1,13 @@
-// Settings → Directions and Memory (memory.md): the standing rules a bot follows, the facts it keeps and its skills. For
-// the bot the window shows, or from a bot's page for that one (DESIGN.md "Managing bots").
+// A bot's Directions and Memory (memory.md): the standing rules it follows, and the facts it keeps, opened from
+// its page (DESIGN.md "Managing bots").
 
 import { resource, signal, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { confirmedFor, currentBot, currentHub, DEFAULT_BOT, deviceState, requestFor } from "../agent";
+import { confirmedFor, deviceState, requestFor } from "../agent";
 import { errorText } from "../errors";
 import { Button, Field, Group, pointer, Row, Segmented, TextArea, toast, toastError } from "../ui";
 
-type MemorySnapshot = { facts: { id: string; tag: string; until?: string; date: string; text: string }[]; directions: string; revision: string; skills: { name: string; description: string; body: string }[] };
+type MemorySnapshot = { facts: { id: string; tag: string; until?: string; date: string; text: string }[]; directions: string; revision: string };
 
 const memoryVersion = signal(0);
 
@@ -21,13 +21,10 @@ export function knowledgeOf(botId: () => string) {
 	return () => (loaded()?.id === botId() ? loaded() : undefined);
 }
 
-/** The bot a page is about: the one it was opened for, or the one the window shows (a paired Mac's bots are changed on
- * the Mac, so then this device's own). */
-const subject = (props: { bot?: string }) => () => props.bot ?? (currentHub() ? DEFAULT_BOT : currentBot());
-const nameOf = (id: string) => deviceState()?.bots.find((b) => b.id === id)?.name ?? "Jarvis";
+const nameOf = (id: string) => deviceState()?.bots.find((b) => b.id === id)?.name ?? "";
 
-export function Directions(props: { bot?: string }) {
-	const botId = subject(props);
+export function Directions(props: { bot: string }) {
+	const botId = () => props.bot;
 	const memory = knowledgeOf(botId);
 	/** The draft, and whose it is. */
 	const draft = signal<{ id: string; text: string } | null>(null);
@@ -60,15 +57,12 @@ export function Directions(props: { bot?: string }) {
 	);
 }
 
-export function Memory(props: { bot?: string }) {
-	const botId = subject(props);
+export function Memory(props: { bot: string }) {
+	const botId = () => props.bot;
 	const memory = knowledgeOf(botId);
 	const request = (type: string, body: Record<string, unknown>) => requestFor(untracked(botId), type, body);
 	const newFact = signal("");
 	const tag = signal<"pinned" | "aging" | "perishable">("aging");
-	const skillName = signal("");
-	const skillDescription = signal("");
-	const skillBody = signal("");
 	const add = async () => {
 		if (!newFact().trim()) return;
 		try {
@@ -77,18 +71,6 @@ export function Memory(props: { bot?: string }) {
 			memoryVersion.update((v) => v + 1);
 		} catch (error) {
 			toastError(t("settings.facts.failed"), errorText(error));
-		}
-	};
-	const saveSkill = async () => {
-		try {
-			await request("skill-save", { name: skillName().trim(), description: skillDescription(), body: skillBody() });
-			skillName.set("");
-			skillDescription.set("");
-			skillBody.set("");
-			memoryVersion.update((v) => v + 1);
-			toast({ title: t("settings.skills.saved") });
-		} catch (error) {
-			toastError(t("settings.skills.failed"), errorText(error));
 		}
 	};
 	return (
@@ -112,17 +94,6 @@ export function Memory(props: { bot?: string }) {
 					<Field label={t("settings.facts.label")} value={newFact()} onChange={newFact.set} placeholder={t("settings.facts.placeholder")} onSubmit={() => void add()} />
 					<Segmented label={t("settings.facts.retention")} options={[{ value: "pinned", label: t("settings.facts.pinned") }, { value: "aging", label: t("settings.facts.standard") }, { value: "perishable", label: t("settings.facts.temporary") }]} value={tag()} onChange={(v) => tag.set(v as never)} />
 					<Button label={t("settings.facts.add")} variant="primary" size="sm" onPress={() => void add()} class="self-start" />
-				</View>
-			</Group>
-			<Group title={t("settings.skills.title", { bot: nameOf(botId()) })} note={t("settings.skills.note", { bot: nameOf(botId()) })}>
-				<Each of={memory()?.skills ?? []} key={(s) => s.name}>
-					{(s, i) => <Row first={i() === 0} title={s().name} detail={s().description} icon="book-open" />}
-				</Each>
-				<View class={`gap-3 ${pointer ? "p-3" : "p-4"} ${(memory()?.skills.length ?? 0) > 0 ? "border-t border-hairline" : ""}`}>
-					<Field label={t("settings.skills.new")} value={skillName()} onChange={skillName.set} placeholder="ferry-check" autoCapitalize="none" />
-					<Field label={t("settings.skills.when")} value={skillDescription()} onChange={skillDescription.set} placeholder={t("settings.skills.whenPlaceholder")} />
-					<TextArea label={t("settings.skills.steps")} variant="field" value={skillBody()} onChange={skillBody.set} placeholder={t("settings.skills.stepsPlaceholder")} />
-					<Button label={t("settings.skills.save")} variant="primary" size="sm" disabled={!skillName().trim()} onPress={() => void saveSkill()} class="self-start" />
 				</View>
 			</Group>
 		</>

@@ -4,7 +4,7 @@ How the orchestrator in a bot's Thread answers, delegates, collects typed result
 
 ## The orchestrator seat
 
-The orchestrator is the agent of the bot's **Thread** (for the default bot, **Jarvis** itself): one long-lived Pi Durable conversation on the `fast` tier. Its job is to understand you, decide, and report. It does not grind through work itself.
+The orchestrator is the agent of a bot's **Thread**, the bot itself as you know it: one long-lived Pi Durable conversation on the `fast` tier. Its job is to understand you, decide, and report. It does not grind through work itself.
 
 **Offered tools** (`modelTools`): a short, typed list.
 
@@ -137,15 +137,15 @@ Every worker report and routine result passes a deterministic **report router** 
 
 | Input | Goes to |
 | --- | --- |
-| A report Jarvis is `await`ing | Jarvis, as the awaited result |
-| `needs_decision` or `blocked` | Jarvis, which usually turns it into an `ask` card |
-| Other task reports | Jarvis, as an `origin: worker` follow-up when idle (steer when busy) |
-| Routine result, `delivery: direct` | A card, without waking Jarvis |
-| Routine result, `delivery: assistant` | Jarvis, as an `origin: routine` input (`origin: event` when an event fired it) |
+| A report the orchestrator is `await`ing | The orchestrator, as the awaited result |
+| `needs_decision` or `blocked` | The orchestrator, which usually turns it into an `ask` card |
+| Other task reports | The orchestrator, as an `origin: worker` follow-up when idle (steer when busy) |
+| Routine result, `delivery: direct` | A card, without waking the orchestrator |
+| Routine result, `delivery: assistant` | The orchestrator, as an `origin: routine` input (`origin: event` when an event fired it) |
 | `NO_REPLY`, `task.status` | The activity log only |
 
 **System One classifiers** (the `classifier` tier: one cheap yes/no or enum decision, no conversation) are used where a question fits that shape: a routine's `screen`, and the `review` gate. They are not on the router's path.
 
-**Deferred: a classifier on the router.** The router counts deliveries Jarvis received and ended with `NO_REPLY`. Only if that is routinely more than a few a day does a classifier go in front of the `assistant` path ("does the user need to see this?").
+**Deferred: a classifier on the router.** The router counts deliveries the orchestrator received and ended with `NO_REPLY`. Only if that is routinely more than a few a day does a classifier go in front of the `assistant` path ("does the user need to see this?").
 
 **Deferred: a supervision brain.** A dual-brain pattern would put a cheaper supervision conversation in front of the Thread to absorb high wake volume. Add it only if a classifier on the router isn't enough.

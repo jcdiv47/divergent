@@ -28,6 +28,7 @@ import {
 	TasksDoc,
 	type Tier,
 } from "./state.ts";
+import { serves } from "./connections.ts";
 import { mcpHub } from "./mcp.ts";
 import { SHELL_TOOL_LIST, SHELL_TOOLS } from "./shell.ts";
 import { SSH_TOOL_LIST, SSH_TOOLS, sshHub } from "./ssh.ts";
@@ -72,44 +73,12 @@ export const TOOL_CLASS: Record<string, ToolClass> = {
 	message_bot: "draft",
 };
 
-/** The switchable tool groups a bot can be given (bots.md "Many bots, one Harness"). Built-ins (memory, vault, cards,
- * routines, delegation, artifacts, weather) are always on; these narrow the connectors per bot. */
-export const ACCESS_GROUPS: { id: string; title: Said; detail: Said; tools: string[] }[] = [
-	{ id: "web", title: said("group.web.title"), detail: said("group.web.detail"), tools: ["web_search", "web_fetch"] },
-];
-
-const GROUP_OF = new Map(ACCESS_GROUPS.flatMap((g) => g.tools.map((t) => [t, g.id] as const)));
-
-/** The access groups now: the fixed ones, then one per SSH host and per MCP server. */
-export function accessGroups(): { id: string; title: Said; detail: Said; tools: string[] }[] {
-	const tools = mcpHub.tools();
-	return [
-		...ACCESS_GROUPS,
-		...(sshHub.enabled ? sshHub.state.hosts.map((h) => ({ id: `ssh:${h.id}`, title: h.alias, detail: said("group.ssh"), tools: [] as string[] })) : []),
-		...mcpHub.servers().map((s) => ({ id: `mcp:${s.id}`, title: s.name, detail: s.builtin ? said("group.mcpBuiltIn") : said("group.mcp"), tools: tools.filter((t) => t.serverId === s.id).map((t) => t.name) })),
-	];
-}
-
-function groupOf(tool: string): string | undefined {
+/** Whether a bot may use a tool. All bots have the same ones, but for the servers limited to some. Enforced by the gate
+ * on every call, nested ones included; SSH hosts have a rule of their own there. */
+export function botAllows(botId: string | undefined, tool: string): boolean {
 	const owner = mcpHub.owners.get(tool);
-	if (owner !== undefined) return `mcp:${owner.serverId}`;
-	if (tool.startsWith("mcp__")) return "mcp:unknown";
-	return GROUP_OF.get(tool);
-}
-
-/** Whether a bot's access group is on: the default bot's start on, a new bot's off. */
-export function botGroup(bot: BotRecord | undefined, group: string): boolean {
-	if (bot === undefined) return false;
-	return bot.access?.[group] ?? bot.id === "jarvis";
-}
-
-/** Whether a bot may use a tool: built-ins always, a group's tools only while its access is on. The default bot's
- * groups start on and a new bot's off. Enforced by the gate on every call, nested ones included. */
-export function botAllows(bot: BotRecord | undefined, tool: string): boolean {
-	const group = groupOf(tool);
-	if (group === undefined) return true;
-	if (bot === undefined) return false;
-	return bot.access?.[group] ?? bot.id === "jarvis";
+	if (owner !== undefined) return serves(mcpHub.server(owner.serverId), botId);
+	return !tool.startsWith("mcp__");
 }
 
 /** What a worker's model is offered: its tools, but MCP tools stay deferred until `tool_search` loads them. Set on
@@ -118,14 +87,14 @@ export function offeredFor(tools: string[]): string[] {
 	return tools.filter((t) => !mcpHub.owners.has(t));
 }
 
-/** A role's tools for one bot: the role's list narrowed by the bot's access. */
-export function toolsFor(role: string, bot: BotRecord | undefined): string[] {
-	const base = (ROLES[role] ?? ROLES.worker!).tools.filter((t) => botAllows(bot, t));
+/** A role's tools for one bot: the role's list, and the tools of the MCP servers the bot may use. */
+export function toolsFor(role: string, botId: string): string[] {
+	const base = (ROLES[role] ?? ROLES.worker!).tools;
 	// MCP tools (deferred, found with tool_search or api(...)): every role but the reader. The orchestrator and the
 	// researcher get reads only; writes go to a worker (orchestration.md "Roles").
 	if (role === "reader") return base;
 	const readsOnly = role === "orchestrator" || role === "researcher";
-	const mcp = role === "coder" ? [] : mcpHub.tools().filter((t) => (!readsOnly || t.readOnly) && botAllows(bot, t.name));
+	const mcp = role === "coder" ? [] : mcpHub.tools().filter((t) => (!readsOnly || t.readOnly) && botAllows(botId, t.name));
 	// SSH tools exist only on the Mac.
 	const listed = sshHub.enabled ? base : base.filter((t) => !SSH_TOOLS.has(t) && !SHELL_TOOLS.has(t));
 	return [...listed, ...mcp.map((t) => t.name)];
@@ -1002,7 +971,7 @@ const delegate = defineTool({
 			const id = `t${tasks.next++}`;
 			const now = Date.now();
 			const anchor = await tx.createTask(WorkerTask, { taskId: id }, { ownership: { kind: "conversation" }, background: true });
-			const tools = toolsFor(args.role, e.prefs().bots.find((b) => b.id === role.botId));
+			const tools = toolsFor(args.role, role.botId);
 			const conversation = await tx.createConversation({ ownership: { kind: "task", taskId: anchor } });
 			await configure(tx, conversation.id, {
 				model,
@@ -1211,7 +1180,7 @@ const messageBot = defineTool({
 			if (to === undefined) return text(`There is no bot named ${args.bot}. Bots: ${bots.map((b) => b.name).join(", ")}.`, true);
 			if (to.id === role.botId) return text("That is you; answer it yourself.", true);
 			if (from?.handoffs !== true || to.handoffs !== true) {
-				return text(`Handoffs need Ask and Answer Other Bots on for both ${from?.name ?? "this bot"} and ${to.name} (Settings → Bots). Tell the user.`, true);
+				return text(`Handoffs need Ask and Answer Other Bots on for both ${from?.name ?? "this bot"} and ${to.name}, on each bot's page. Tell the user.`, true);
 			}
 			if (e.isBusy(to.id)) return text(`${to.name} is busy right now and declined. Try again later, or tell the user.`, true);
 			const conversationId = e.threadOf(to.id);
@@ -1281,9 +1250,8 @@ const skillRead = defineTool({
 	description: "Read one of the user's saved skills (procedures) by name before following it.",
 	parameters: obj({ name: str() }),
 	replay: "safe",
-	async execute(args, api) {
-		const role = await roleOf(api);
-		const skill = env().vault.skills(role.botId).find((s) => s.name === args.name || s.id === args.name);
+	async execute(args) {
+		const skill = env().vault.skills().find((s) => s.name === args.name || s.id === args.name);
 		if (skill === undefined) return text(`No skill ${args.name}.`, true);
 		return text(`# ${skill.name}\n${skill.description}\n\n${skill.body}`);
 	},
@@ -1298,7 +1266,7 @@ const skillPropose = defineTool({
 		const role = await roleOf(api);
 		const vault = env().vault;
 		await api.commit(async (tx) => {
-			await vault.queue(tx, role.botId, vault.skillPath(role.botId, args.name), vault.skillText({ id: args.name, ...args }));
+			await vault.queue(tx, role.botId, vault.skillPath(args.name), vault.skillText({ id: args.name, ...args }));
 		}, context);
 		env().afterCommit();
 		return text(`Saved the skill ${args.name}.`);

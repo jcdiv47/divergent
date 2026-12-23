@@ -10,7 +10,7 @@ import type { RoleState } from "./state.ts";
 import { mcpHub } from "./mcp.ts";
 import { checkShell, describeShell, SHELL_TOOLS, shellStatus } from "./shell.ts";
 import { describeSsh, SSH_WORKSPACE, sshHub } from "./ssh.ts";
-import { botAllows, botGroup, classOf } from "./tools.ts";
+import { botAllows, classOf } from "./tools.ts";
 import { hash } from "./vault.ts";
 import { said, type Said } from "./said.ts";
 
@@ -139,9 +139,10 @@ export const ApprovalGate = defineExtension({
 				if (call.parent !== undefined && role.role === "orchestrator" && classOf(call.name, args) !== "read") {
 					return { block: "Scripts can only read. Delegate anything that writes or changes things." };
 				}
-				// Per-bot access narrows the tool groups (bots.md "Many bots, one Harness"), applied on the next call.
-				if (!botAllows(e.prefs().bots.find((b) => b.id === role.botId), call.name)) {
-					return { block: "This bot doesn't have access to that tool. The user can turn it on in Settings → Bots → Edit Current Bot Access." };
+				// A server may be limited to some bots (capabilities.md "Which bots may use a connection"), applied on the
+				// next call.
+				if (!botAllows(role.botId, call.name)) {
+					return { block: "The user limited that server to other bots. They can change that on its page in Settings → MCP Servers." };
 				}
 				// The saved index grants nothing: an MCP tool needs a current connection even to ask (capabilities.md
 				// "MCP servers").
@@ -153,8 +154,7 @@ export const ApprovalGate = defineExtension({
 				}
 				// SSH: the host exists and this bot may use it, a task stays on its host, workspace tools only in a run the
 				// user started (capabilities.md "SSH hosts").
-				const bot = e.prefs().bots.find((b) => b.id === role.botId);
-				const refused = sshHub.check(call.name, args, role, (group) => botGroup(bot, group));
+				const refused = sshHub.check(call.name, args, role);
 				if (refused !== undefined) return { block: refused };
 				const shellRefused = checkShell(call.name, role);
 				if (shellRefused !== undefined) return { block: shellRefused };

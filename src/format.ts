@@ -31,6 +31,16 @@ export function ago(ms: number, now = Date.now()): string {
 	return d === 1 ? t("ago.yesterday") : t("ago.days", { count: d });
 }
 
+/** When, in a list: a time today, then Yesterday, the day of the week, and the date after that. */
+export function listTime(ms: number, now = Date.now()): string {
+	const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+	const days = Math.round((midnight(now) - midnight(ms)) / 86_400_000);
+	if (days <= 0) return clock(ms);
+	if (days === 1) return t("ago.yesterday");
+	if (days < 7) return new Date(ms).toLocaleDateString(formatLocale(), { weekday: "long" });
+	return new Date(ms).toLocaleDateString(formatLocale(), { month: "short", day: "numeric", ...(days > 330 && { year: "numeric" }) });
+}
+
 export function elapsed(ms: number): string {
 	const s = Math.max(0, Math.floor(ms / 1000));
 	if (s < 60) return t("elapsed.seconds", { seconds: s });

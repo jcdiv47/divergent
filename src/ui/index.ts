@@ -1,12 +1,13 @@
 // The app's styled components. Features import from here, never from `nsh/base`.
 export { BotAvatar, BOT_SYMBOLS, type BotSymbol, type Look, LookPicker } from "./BotAvatar";
 export { Button, ButtonRow, IconButton, type ButtonVariant } from "./Button";
+export { ChatRow } from "./ChatRow";
 export { Select, Switch, type SelectOption } from "./controls";
 export { confirm, Dialog, FormSheet, PageSheet } from "./Dialog";
 export { Arrive, Banner, Empty, Skeleton, Spinner } from "./feedback";
 export { Field, KeyField, type KeyFieldControl, SearchField, TextArea } from "./Field";
 export { Icon, type IconName, type IconTone } from "./Icon";
-export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, Popover, popupSurface, SystemMenu, TitleMenu } from "./Menu";
+export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, Popover, popupSurface, SystemMenu, TitleButton } from "./Menu";
 export {
   distance,
   duration,

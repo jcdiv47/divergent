@@ -1,11 +1,13 @@
-// The phone (and compact iPad) shell: the Thread at the root of the stack, Places in a sheet from the header, every
-// place and page pushed with the system's transition (docs/DESIGN.md "Navigation and Settings").
+// The phone (and compact iPad) shell: the list of bots at the root of the stack, a bot's Thread above it with its places
+// in a sheet from the header, and every page pushed with the system's transition (docs/DESIGN.md "Navigation and
+// Settings").
 
-import { safeArea, Scroll, Text, View } from "nsh";
+import { safeArea, Scroll, Text, untracked, View } from "nsh";
 import { NavPage, NavStack, Sheet } from "nsh/base";
 import { t } from "nsh/i18n";
-import { appState, currentBot, currentBotRecord, currentHub, liveState } from "../agent";
-import { BotTitleMenu } from "../components/BotMenu";
+import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, liveState } from "../agent";
+import { AddMenu, BotList } from "../components/BotList";
+import { avatarOf } from "../components/look";
 import { ArtifactBody } from "../components/ArtifactView";
 import { openPlace, phoneNav, type Place, placesOpen, push, type Route } from "../nav";
 import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
@@ -13,12 +15,12 @@ import { SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor } from "../screens/McpServers";
 import { SshEditor } from "../screens/SshHosts";
 import { ModelTierPage } from "../screens/ModelTier";
-import { BotPage, BotSheet, newBot } from "../screens/Bots";
+import { aboutBot, BotPage, BotSheet, newBot, newRoom, RoomSheet } from "../screens/Bots";
 import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
 import { topClearance } from "../components/Page";
-import { Icon, type IconName, IconButton, liquidGlass } from "../ui";
+import { Icon, type IconName, IconButton, liquidGlass, TitleButton } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
 
@@ -56,12 +58,9 @@ function PlacesSheet() {
 			backdropClass="bg-scrim"
 		>
 			<Scroll class="flex-1" contentClass="gap-4 px-4 pt-4" contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 20) }}>
-				<View class="flex-row gap-3">
-					<View role="button" accessibilityLabel={t("place.search")} onPress={() => go("search")} class="h-11 flex-1 flex-row items-center gap-2 rounded-full bg-fill dark:bg-raised px-4" testID="places-search">
-						<Icon name="search" size={17} tone="muted" />
-						<Text class="text-base text-muted-foreground">{t("place.search")}</Text>
-					</View>
-					<IconButton icon="settings" label={t("settings.title")} variant="secondary" shape="round" onPress={() => { placesOpen.set(false); setTimeout(() => push({ name: "settings" }), 250); }} testID="places-settings" />
+				<View role="button" accessibilityLabel={t("place.search")} onPress={() => go("search")} class="h-11 flex-row items-center gap-2 rounded-full bg-fill dark:bg-raised px-4" testID="places-search">
+					<Icon name="search" size={17} tone="muted" />
+					<Text class="text-base text-muted-foreground">{t("place.search")}</Text>
 				</View>
 				<View class="flex-row flex-wrap gap-3">
 					<PlaceTile label={t("place.board")} icon="layout-grid" detail={t("places.pinned", { count: pinned().length })} onPress={() => go("board")} testID="place-board" />
@@ -86,27 +85,63 @@ function PlacesSheet() {
 	);
 }
 
-const aboutBot = (id: string, hub?: string | null) => push({ name: "bot", id, hub: hub ?? undefined });
-
-function ThreadPage() {
-	const running = () => (appState()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
+/** The list of bots, the phone's first page: Settings, and New Bot or New Room. */
+function HomePage() {
+	const add = () => [
+		{ label: t("bots.new"), symbol: "plus.bubble", onSelect: newBot },
+		{ label: t("bots.newRoom"), symbol: "person.2.badge.plus", onSelect: newRoom },
+	];
 	return (
 		<NavPage
-			title={currentBotRecord()?.name ?? "Jarvis"}
-			headerTitle={<BotTitleMenu onAbout={() => aboutBot(currentBot(), currentHub())} onNew={() => newBot()} onManage={() => push({ name: "settings-page", page: "bots" })} />}
+			title={t("bots.title")}
 			headerClass="bg-background text-foreground tint-primary"
 			headerShadowVisible={false}
 			headerTransparent={liquidGlass}
 			ios={{
-				headerLeftItems: [{ key: "places", symbol: running() > 0 ? "square.grid.2x2.fill" : "square.grid.2x2", label: running() > 0 ? t("places.titleRunning", { count: running() }) : t("places.title"), onPress: () => placesOpen.set(true) }],
-				headerRightItems: [{ key: "search", symbol: "magnifyingglass", label: t("place.search"), onPress: () => openPlace("search") }],
+				headerLeftItems: [{ key: "settings", symbol: "gearshape", label: t("settings.title"), onPress: () => push({ name: "settings" }) }],
+				headerRightItems: [{ key: "add", systemItem: "add", label: t("bots.add"), menu: add() }],
 			}}
-			headerLeft={<IconButton icon="layout-grid" label={t("places.title")} onPress={() => placesOpen.set(true)} testID="open-places" />}
-			headerRight={<IconButton icon="search" label={t("place.search")} onPress={() => openPlace("search")} testID="open-search" />}
+			headerLeft={<IconButton icon="settings" label={t("settings.title")} onPress={() => push({ name: "settings" })} testID="open-settings" />}
+			headerRight={<AddMenu />}
+			testID="home"
+		>
+			{/* The ground is behind the scroll view, not its own: the header's edge would keep the old one when the appearance changes. */}
+			<View class="flex-1 bg-background">
+				<Scroll class="flex-1" contentStyle={{ paddingTop: topClearance() + 4, paddingBottom: Math.max(safeArea().bottom, 24) }}>
+					<BotList />
+				</Scroll>
+			</View>
+		</NavPage>
+	);
+}
+
+function ThreadPage() {
+	const running = () => (appState()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
+	const places = () => (running() > 0 ? t("places.titleRunning", { count: running() }) : t("places.title"));
+	const name = () => currentBotTitle();
+	return (
+		<NavPage
+			title={name()}
+			headerTitle={<TitleButton title={name()} avatar={avatarOf(currentBotRecord() ?? { id: currentBot(), name: name() })} label={t("bots.about", { bot: name() })} onPress={() => aboutBot(currentBot(), currentHub())} testID="about-bot" />}
+			headerClass="bg-background text-foreground tint-primary"
+			headerShadowVisible={false}
+			headerTransparent={liquidGlass}
+			ios={{
+				headerRightItems: [
+					{ key: "places", symbol: running() > 0 ? "square.grid.2x2.fill" : "square.grid.2x2", label: places(), onPress: () => placesOpen.set(true) },
+					{ key: "search", symbol: "magnifyingglass", label: t("place.search"), onPress: () => openPlace("search") },
+				],
+			}}
+			headerRight={
+				<View class="flex-row">
+					<IconButton icon="search" label={t("place.search")} onPress={() => openPlace("search")} testID="open-search" />
+					<IconButton icon="layout-grid" label={places()} onPress={() => placesOpen.set(true)} testID="open-places" />
+				</View>
+			}
 			testID="thread-page"
 		>
 			<View class="flex-1 bg-background">
-				<ThreadView topInset={topClearance()} onAbout={(id) => aboutBot(id)} />
+				<ThreadView topInset={topClearance()} />
 			</View>
 		</NavPage>
 	);
@@ -114,6 +149,8 @@ function ThreadPage() {
 
 function page(route: Route) {
 	switch (route.name) {
+		case "home":
+			return <HomePage />;
 		case "thread":
 			return <ThreadPage />;
 		case "search":
@@ -152,13 +189,18 @@ function page(route: Route) {
 }
 
 export function MobileShell() {
+	// With one bot there is nothing to choose: the app opens in its Thread, the list a step back.
+	untracked(() => {
+		if (phoneNav.routes().length === 1 && deviceState()?.bots.length === 1 && currentHubReach() === null) openPlace("thread");
+	});
 	return (
 		<View class="flex-1 bg-background">
 			<NavStack state={phoneNav} class="flex-1">
 				{(route) => page(route)}
 			</NavStack>
 			<PlacesSheet />
-			<BotSheet window="main" />
+			<BotSheet />
+			<RoomSheet />
 		</View>
 	);
 }

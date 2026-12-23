@@ -59,9 +59,9 @@
       "system": "Automatic"
     },
     "group": {
-      "assistant": "Assistant",
       "tools": "Tools",
-      "app": "App"
+      "app": "App",
+      "general": "General"
     },
     "category": {
       "tools": {
@@ -72,9 +72,7 @@
       "backups": "Backups",
       "devices": "Devices",
       "directions": "Directions",
-      "bots": "Bots",
       "mcp": "MCP Servers",
-      "profile": "Profile and Models",
       "memory": "Memory",
       "usage": "Usage and Budgets",
       "vault": "Vault",
@@ -84,26 +82,11 @@
       "notifications": "Notifications",
       "quickAsk": "Quick Ask and Shortcuts",
       "updates": "Updates",
-      "running": "Running and Keys"
-    },
-    "identity": {
-      "label": {
-        "mac": "%{name}, runs on this Mac. %{status}",
-        "tablet": "%{name}, runs on this iPad. %{status}",
-        "phone": "%{name}, runs on this iPhone. %{status}"
-      },
-      "runsOn": {
-        "mac": "Runs on this Mac",
-        "tablet": "Runs on this iPad",
-        "phone": "Runs on this iPhone"
-      }
+      "running": "Running and Keys",
+      "models": "Models and Home Area",
+      "skills": "Skills"
     },
     "running": {
-      "runsOn": {
-        "mac": "%{name} runs on this Mac",
-        "tablet": "%{name} runs on this iPad",
-        "phone": "%{name} runs on this iPhone"
-      },
       "keepTitle": "Turn on Keep Running?",
       "keepConfirm": "Divergent quits and starts again in a moment, then starts at login and again after a crash. Quit still stops it.",
       "keepAction": "Turn On and Restart",
@@ -147,23 +130,19 @@
     },
     "bots": {
       "removed": {
-        "trash": "%{name} was removed. Its folder “%{folder}” is in the Trash.",
-        "files": "%{name} was removed. Its folder “%{folder}” is in Recently Deleted in Files.",
-        "kept": "%{name} was removed. Its folder “%{folder}” stays in the vault."
+        "trash": "Its folder “%{folder}” is in the Trash.",
+        "files": "Its folder “%{folder}” is in Recently Deleted in Files.",
+        "kept": "Its folder “%{folder}” stays in the vault.",
+        "title": "%{name} was removed"
       },
-      "onHubNote": "These bots run on %{mac}. Open Settings there to change a connector, a key, a bot's access or its Directions.",
-      "ready": "%{name} is ready",
       "removeFailed": "%{name} wasn't removed",
       "removeTitle": "Remove %{name}?",
-      "note": "Each bot has its own Thread, Board, memory, tasks and routines. They share this device's keys and budget.",
-      "current": "Current",
       "new": "New Bot",
-      "readyDetail": "Turn on the tools it needs, then send it a message.",
       "namePlaceholder": "Homelab",
       "handoffs": "Ask and Answer Other Bots",
       "create": "Create Bot",
       "changeFailed": "The change wasn't saved",
-      "removeDetail": "Its routines and tasks end and it leaves its rooms. A window showing it goes back to Jarvis. Its folder moves from the vault to the Trash, where you can put it back.",
+      "removeDetail": "Its routines and tasks end and it leaves its rooms. Its folder moves from the vault to the Trash, where you can put it back.",
       "remove": "Remove Bot",
       "handoffsBoth": "Needed on both bots for a handoff",
       "removeButton": "Remove Bot…",
@@ -173,8 +152,6 @@
       "edit": "Edit…",
       "editTitle": "Edit %{name}",
       "message": "Message",
-      "tools": "Tools",
-      "toolsNote": "A new bot starts with every tool off: turn on just what it needs. Turning one off applies on the next call; it can't recall a command already sent.",
       "others": "Other Bots",
       "full": "This device has nine bots, the most it keeps",
       "none": "None",
@@ -182,7 +159,19 @@
         "one": "%{count} fact",
         "other": "%{count} facts"
       },
-      "pageOf": "%{page} · %{bot}"
+      "pageOf": "%{page} · %{bot}",
+      "primary": "Primary Bot",
+      "primaryNote": {
+        "mac": "The primary bot is at the top of the list and answers Quick Ask, and the menu bar opens its pages. It can't be removed, only replaced.",
+        "other": "The primary bot is at the top of the list. It can't be removed, only replaced."
+      },
+      "shared": "Tools and Skills",
+      "sharedDetail": {
+        "mac": "The same for every bot on this Mac",
+        "tablet": "The same for every bot on this iPad",
+        "phone": "The same for every bot on this iPhone"
+      },
+      "withheld": "The same for every bot, except for %{names} (limited to other bots)"
     },
     "vault": {
       "where": {
@@ -249,7 +238,6 @@
     "hub": {
       "theMac": "the Mac",
       "note": "%{bot} runs on %{mac}, which keeps its models, Directions, memory, usage and grants. Open Settings on %{mac} to see or change them.",
-      "thisBot": "This bot",
       "bot": "Bot",
       "runsOn": "Runs on"
     },
@@ -265,10 +253,11 @@
       "note": "Weather uses it when no place is named. The assistant sees the name.",
       "placeholder": "Home",
       "latitude": "Latitude",
-      "longitude": "Longitude"
+      "longitude": "Longitude",
+      "save": "Save Home Area"
     },
     "quickAsk": {
-      "note": "Asks %{bot}, the bot selected in the main window. The answer and any approvals appear in the Thread.",
+      "note": "Asks %{bot}, your primary bot. The answer and any approvals appear in its Thread.",
       "takenTitle": "Another app uses ⌥⌘J",
       "takenDetail": "The menu bar still opens Quick Ask.",
       "title": "Quick Ask",
@@ -312,8 +301,7 @@
       "temporary": "Temporary"
     },
     "skills": {
-      "note": "Saved procedures %{bot} can follow. Keep passwords and keys out of them.",
-      "title": "Skills · %{bot}",
+      "note": "Saved procedures every bot can follow. Keep passwords and keys out of them.",
       "saved": "Skill saved",
       "failed": "The skill wasn't saved",
       "new": "New Skill",
@@ -321,7 +309,8 @@
       "whenPlaceholder": "Checking ferry times to the island",
       "steps": "Steps",
       "stepsPlaceholder": "1. Search the ferry company's timetable…",
-      "save": "Save Skill"
+      "save": "Save Skill",
+      "empty": "No skills yet"
     },
     "usage": {
       "tokens": "%{count} tokens",
@@ -342,19 +331,18 @@
       "running": "Running"
     },
     "comingLater": "Coming later",
-    "savePreferences": "Save Preferences",
     "tiers": {
       "title": "Model Tiers",
       "note": "With one key, every tier uses that provider. A saved choice always wins."
     },
     "rooms": {
       "title": "Rooms",
-      "note": "Two to eight of your bots discuss what you post. Each member needs Ask and Answer Other Bots on.",
       "new": "New Room",
       "newNote": "Choose two to eight bots. Bots with Ask and Answer Other Bots off can't join.",
       "placeholder": "House",
       "handoffsOff": "Ask and Answer Other Bots is off",
-      "create": "Create Room"
+      "create": "Create Room",
+      "members": "Members"
     },
     "notifications": {
       "note": "Answers you didn't wait for, approvals, decisions, reminders and routine results arrive as notifications while the Thread isn't on screen.",
@@ -364,7 +352,13 @@
       "turnOn": "Turn On"
     },
     "search": "Search Settings",
-    "noResults": "No results"
+    "noResults": "No results",
+    "device": {
+      "runs": {
+        "one": "%{count} bot running",
+        "other": "%{count} bots running"
+      }
+    }
   },
   "device": {
     "this": {
@@ -436,7 +430,7 @@
     "reconnectFailed": "Couldn't reconnect",
     "add": "Add MCP Server",
     "servers": "Servers",
-    "serversNote": "Each server's tools go to your bots through its policy. Tokens stay in this device's Keychain; turn a server on for a bot in Settings → Bots.",
+    "serversNote": "Each server's tools go to your bots through its policy. Tokens stay in this device's Keychain.",
     "builtIn": "Built in",
     "refusedBadge": "Refused",
     "remote": "Remote Server",
@@ -542,7 +536,7 @@
       "unpaired": "Unpaired from %{mac}",
       "unpairTitle": "Unpair from %{mac}?",
       "unpairFailed": "This device wasn't unpaired",
-      "connected": "Connected: its bots are in the bot menu.",
+      "connected": "Connected: its bots are in the list.",
       "mismatch": "Update Divergent so both run the same version.",
       "unreachable": "Can't be reached.",
       "note": "A Mac you pair this device with keeps its bots and runs them; this device opens them through an encrypted tunnel and keeps nothing it shows.",
@@ -563,7 +557,7 @@
     },
     "join": {
       "done": "Paired with %{mac}",
-      "doneDetail": "Its bots are in the bot menu.",
+      "doneDetail": "Its bots are in the list.",
       "confirm": "Check that the Mac shows the same six digits, then choose Pair on the Mac.",
       "connecting": "Connecting to the Mac…",
       "detail": "On the Mac, open Settings → Devices → Pair a Device, then scan its code with the camera or paste its link here.",
@@ -677,18 +671,24 @@
   },
   "bots": {
     "activity": {
-      "waiting": "waits on you",
-      "working": "working"
+      "waiting": "Waiting on you",
+      "working": "Working…"
     },
-    "menu": {
-      "away": "can't be reached",
-      "awaySeen": "can't be reached, last seen %{ago}",
-      "switch": "%{bot}, switch bot",
-      "about": "About %{bot}",
-      "new": "New Bot…",
-      "manage": "Manage Bots…"
-    },
-    "onHub": "On %{mac}"
+    "onHub": "On %{mac}",
+    "title": "Bots",
+    "add": "New",
+    "new": "New Bot…",
+    "newRoom": "New Room…",
+    "about": "About %{bot}",
+    "unread": "new message",
+    "you": "You: %{text}",
+    "empty": "No messages yet",
+    "talking": "Discussing…",
+    "away": "can't be reached",
+    "awaySeen": "can't be reached, last seen %{ago}",
+    "primary": "primary",
+    "makePrimary": "Make Primary",
+    "replace": "Replace…"
   },
   "look": {
     "title": "Avatar",
@@ -803,7 +803,7 @@
     "removed": "%{name} removed",
     "saved": "%{name} saved",
     "hosts": "Hosts",
-    "hostsNote": "The Mac signs in with your own SSH keys, agent and known hosts; it never asks for a password. Turn a host on for a bot in Settings → Bots.",
+    "hostsNote": "The Mac signs in with your own SSH keys, agent and known hosts; it never asks for a password.",
     "add": "Add SSH Host",
     "error": {
       "split": "Split the host into SSH fields first, then review them.",
@@ -908,7 +908,6 @@
     "otherWaiting": "%{bot} is waiting on you",
     "placeholder": "Message %{bot}",
     "retryFailed": "Couldn't try again",
-    "empty": "How can I help?",
     "emptyDetail": "Ask anything. Bigger jobs go to workers, and I'll check in when they're done.",
     "review": "Review",
     "theMac": "The Mac",
@@ -922,9 +921,7 @@
     "copy": "Copy",
     "modelUnavailable": "The model is unavailable right now; trying again shortly.",
     "tryAgain": "Try Again",
-    "emptyBot": "Tell %{bot} what you'd like help with.",
-    "toolless": "Its tools are still off. Turn on what it needs.",
-    "chooseTools": "Choose Its Tools"
+    "emptyBot": "Tell %{bot} what you'd like help with."
   },
   "task": {
     "status": {
@@ -1364,6 +1361,7 @@
       "credential": "This setup kit has what looks like a password or key in %{field}, so it can't be used.",
       "signInTo": "Sign in to %{service}",
       "notAdded": "%{bot} isn't being added",
+      "noJarvis": "There is no Jarvis on this device",
       "unusable": "This isn't a setup kit this app can use.",
       "group": {
         "calendar": "Calendar",
@@ -1388,7 +1386,6 @@
       "directions": "Directions",
       "botExists": "A bot with this name is already here",
       "botLimit": "This device has as many bots as it keeps",
-      "noTools": "Tools: none",
       "handoffsOff": "Handoffs off",
       "bots": "Bots",
       "skills": "Skills",
@@ -1405,7 +1402,6 @@
       "reviewServers": "Review each MCP server in Settings before turning it on",
       "servers": "MCP Servers",
       "untitled": "Setup kit",
-      "toolsList": "Tools: %{tools}",
       "personaText": "Persona: %{text}",
       "directionsText": "Directions: %{text}",
       "notOnMac": "Not on the Mac",
@@ -1449,11 +1445,11 @@
       "botName": "Give the bot a name of up to 32 characters",
       "botLetters": "Use letters or digits in the name",
       "botLimit": "This device has nine bots, the most it keeps",
-      "jarvisStays": "Jarvis can't be removed",
       "roomName": "Give the room a name of up to 40 characters",
       "roomClosed": "That room is closed",
       "nothingToPost": "Nothing to post",
-      "handoffsOff": "Turn on Ask and Answer Other Bots for %{bots} first"
+      "handoffsOff": "Turn on Ask and Answer Other Bots for %{bots} first",
+      "primaryStays": "%{name} is the primary bot. Make another bot primary first."
     },
     "approval": {
       "sshBash": "Run in ~/Divergent on %{host}",
@@ -1490,15 +1486,6 @@
       "none": "No artifact %{id}",
       "archived": "This artifact is archived",
       "noActions": "This artifact has no actions"
-    },
-    "group": {
-      "web": {
-        "title": "Web Search and Pages",
-        "detail": "Search the web and read pages"
-      },
-      "ssh": "SSH host",
-      "mcpBuiltIn": "Built-in MCP server",
-      "mcp": "MCP server"
     },
     "by": {
       "assistant": "the assistant",
@@ -1760,5 +1747,15 @@
       "unreachable": "%{mac} can't be reached.",
       "requestId": "A signed message needs a request ID."
     }
+  },
+  "allowed": {
+    "title": "Available To",
+    "all": "All Bots",
+    "some": "Chosen Bots",
+    "allNote": "Every bot can use it, the ones you make later too.",
+    "someNote": "Only the bots chosen here can use it. Bots you make later can't until you choose them.",
+    "noneNote": "No bot can use it until you choose one.",
+    "only": "%{bots} only",
+    "nobody": "no bots"
   }
 }

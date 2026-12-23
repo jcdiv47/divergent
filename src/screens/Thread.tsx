@@ -3,14 +3,14 @@
 
 import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, type Bot, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, DEFAULT_BOT, deviceState, hasModelKey, type Item, liveState, request, selectBot, submit, threadItems } from "../agent";
+import { appState, type Bot, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, request, submit, threadItems } from "../agent";
 import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
 import { errorText } from "../errors";
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
 import { plainStart } from "../format";
-import { composerSeed, messageStep, openPlace } from "../nav";
+import { composerSeed, messageStep, openPlace, showBot } from "../nav";
 import { say } from "../said";
 import { avatarOf } from "../components/look";
 import { Arrive, BotAvatar, Button, glass, glassFill, Icon, IconButton, liquidGlass, pointer, TickRail, tickRailWidth, toastError } from "../ui";
@@ -55,43 +55,24 @@ function ThreadRow(props: { row: RowData }) {
 	);
 }
 
-/** Another bot's Thread before its first message: who it is and what it's for, not Jarvis's suggestions, which it may
- * have no tools for. One with every tool off says so, with the way to them. */
-function EmptyBotThread(props: { bot: Bot; onAbout?: (id: string) => void }) {
-	const toolless = () => !currentHub() && !Object.values(props.bot.access).some(Boolean);
+/** A bot's Thread before its first message: who it is and what it's for. The only bot on a device, with someone new to it, also offers a few things to ask. */
+function EmptyThread(props: { bot: Bot }) {
+	const only = () => !currentHub() && deviceState()?.bots.length === 1;
+	const suggestions = () => [t("thread.suggestions.weather"), t("thread.suggestions.packing"), t("thread.suggestions.reminder"), t("thread.suggestions.water")];
 	return (
-		<View class="flex-1 items-center justify-center gap-5 px-6 py-16" testID="empty-bot">
+		<View class="flex-1 items-center justify-center gap-5 px-6 py-16" testID="empty-thread">
 			<BotAvatar {...avatarOf(props.bot)} size="xl" />
 			<View class="items-center gap-1.5">
 				<Text class={`${pointer ? "text-xl" : "text-2xl"} text-center font-semibold text-foreground`}>{props.bot.name}</Text>
-				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{props.bot.description || t("thread.emptyBot", { bot: props.bot.name })}</Text>
+				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{only() ? t("thread.emptyDetail") : props.bot.description || t("thread.emptyBot", { bot: props.bot.name })}</Text>
 			</View>
-			<If when={toolless() && props.onAbout}>
-				<View class="items-center gap-2">
-					<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{t("thread.toolless")}</Text>
-					<Button label={t("thread.chooseTools")} icon="wrench" onPress={() => props.onAbout?.(props.bot.id)} testID="choose-tools" />
+			<If when={only()}>
+				<View class="w-full max-w-[460px] gap-2">
+					<Each of={suggestions()}>
+						{(s) => <Button label={s()} variant="secondary" onPress={() => void submit(s()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class="self-stretch" />}
+					</Each>
 				</View>
 			</If>
-		</View>
-	);
-}
-
-function EmptyThread() {
-	const suggestions = () => [t("thread.suggestions.weather"), t("thread.suggestions.packing"), t("thread.suggestions.reminder"), t("thread.suggestions.water")];
-	return (
-		<View class="flex-1 items-center justify-center gap-5 px-6 py-16">
-			<View class="size-16 items-center justify-center rounded-full bg-primary-wash">
-				<Icon name="sparkles" size={30} tone="primary" />
-			</View>
-			<View class="items-center gap-1.5">
-				<Text class={`${pointer ? "text-xl" : "text-2xl"} font-semibold text-foreground`}>{t("thread.empty")}</Text>
-				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{t("thread.emptyDetail")}</Text>
-			</View>
-			<View class="w-full max-w-[460px] gap-2">
-				<Each of={suggestions()}>
-					{(s) => <Button label={s()} variant="secondary" onPress={() => void submit(s()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class="self-stretch" />}
-				</Each>
-			</View>
 		</View>
 	);
 }
@@ -113,7 +94,7 @@ function OtherBotWaiting() {
 							<View class={`flex-row items-center gap-2 rounded-(--radius-card) bg-muted ${pointer ? "px-3 py-1.5" : "px-4 py-2"}`} style={{ borderCurve: "continuous" }} testID="other-bot-waiting">
 								<Icon name="bot" size={14} tone="muted" />
 								<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-sm"} text-foreground`}>{t("thread.otherWaiting", { bot: bot().name })}</Text>
-								<Button label={t("thread.review")} size="sm" variant="tinted" onPress={() => selectBot(bot().id)} testID="review-other-bot" />
+								<Button label={t("thread.review")} size="sm" variant="tinted" onPress={() => showBot(bot().id)} testID="review-other-bot" />
 							</View>
 						</Arrive>
 					</View>
@@ -224,8 +205,7 @@ export function Composer(props: { onSent?: () => void }) {
 	);
 }
 
-/** `onAbout` opens a bot's page. */
-export function ThreadView(props: { topInset?: number; onAbout?: (id: string) => void }) {
+export function ThreadView(props: { topInset?: number }) {
 	let list: ListRef | undefined;
 	/** Whose Thread it is: a bot of this device's, or of a hub's. */
 	const thread = () => `${currentHub() ?? ""}/${currentBot()}`;
@@ -377,9 +357,7 @@ export function ThreadView(props: { topInset?: number; onAbout?: (id: string) =>
 				when={!empty()}
 				else={
 					<View class="flex-1" style={{ paddingTop: props.topInset ?? 0, paddingBottom: 96 }}>
-						<If when={currentBotRecord() && currentBot() !== DEFAULT_BOT} else={<EmptyThread />}>
-							<EmptyBotThread bot={currentBotRecord()!} onAbout={props.onAbout} />
-						</If>
+						<If when={currentBotRecord()}>{(bot) => <EmptyThread bot={bot()} />}</If>
 					</View>
 				}
 			>
