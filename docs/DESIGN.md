@@ -184,7 +184,8 @@ and `Disclosure` (a titled trigger over `Collapsible`, whose reveal springs the 
 with a hairline and its trailing handle and menu), `DataGrid` (text rows over `DataTable`: hairline rows, muted titles that
 are named sort buttons, numbers in tabular figures at the end; as tall as its rows up to ten), `Avatar` (a picture or
 initials on the accent fill, over NSH's `Avatar`), `Chart` (line, area, bar, dots, heatmap or donut over `Plot`: lines take the range of their values, bars start at zero), `Ring` (progress as a ring or gauge), `DateField` (its label, then a trigger like a Picker's that
-opens `DatePicker`: months and weekdays by name, today in the accent, the chosen day on the accent fill, the months
+opens `DatePicker` beside it, on phones too: months and weekdays by name, today in the accent, the chosen
+day on the accent fill, the months
 around muted; aligned to the trigger's end), `TickRail` (a column of short ticks in the margin of a long page, one per
 place to jump to, with a preview card: the [message rail](#message-rail)) and `Progress` (a bar over a
 track on the translucent `fill`, in a tone). Charts take the categorical `chart-1` … `chart-5` in order (validated for
@@ -437,7 +438,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Kanban card dropped where it was | springs back to its place (320 / 32) | jumps back |
 | Form sent | the fields clear; a new row arrives with the layout animation | jumps |
 | Choice switches a view or a filter | the selection slides (`Segmented`); rows come and go with `LayoutAnimation` `base` | jumps |
-| Date field opened | the calendar fades in and rises 4pt from its trigger, `fast` (a sheet on phones, the system's slide) | appears |
+| Date field opened | the calendar grows out of its field from 0.97, fading in over 6pt, `fast`; leaves in `instant` | appears |
 | Kanban card moved to a lane out of view | the lanes scroll it into view, animated | jumps |
 | Search typed | rows narrow as each letter arrives, without animation, so typing never waits | same |
 | Table sorted by a title | the rows take their new order at once; the title's chevron turns for descending | same |

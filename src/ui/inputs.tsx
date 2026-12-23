@@ -1,13 +1,13 @@
 // Values set in place: `Stepper`, `Slider` and `DateField`; and `ActionMenu`, the commands of an object behind one button.
 
 import { type JSX, signal, Text, View } from "nsh";
-import { DatePicker, Slider as BaseSlider } from "nsh/base";
+import { type CalendarEntry, DatePicker, Slider as BaseSlider } from "nsh/base";
 import { t } from "nsh/i18n";
 import { formatLocale } from "../language";
 import { IconButton } from "./Button";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
-import { Menu, MenuItem, MenuSeparator, popupMaterial, popupSurface, sheetSurface, SystemMenu } from "./Menu";
+import { Menu, MenuItem, MenuSeparator, popupMaterial, popupSurface, SystemMenu } from "./Menu";
 import { popupMotion, transition } from "./motion";
 import { pointer } from "./size";
 
@@ -62,7 +62,26 @@ export function Slider(props: { label: string; value: number; min?: number; max?
 	);
 }
 
-/** A day, chosen from a calendar: a popup under the field on the desktops, a sheet on phones. Its value is an ISO date. */
+/** What a calendar shows for each of its items: months and weekdays by name, today in the accent, the days of the months
+ * around it muted. */
+function CalendarItem(props: { entry: CalendarEntry }) {
+	const { kind, value, today, outside } = props.entry;
+	if (kind === "previous" || kind === "next") return <Icon name={kind === "previous" ? "chevron-left" : "chevron-right"} size={pointer ? 14 : 18} tone="primary" />;
+	const named = (date: Date, how: Intl.DateTimeFormatOptions) => date.toLocaleDateString(formatLocale(), { ...how, timeZone: "UTC" });
+	const words = () =>
+		kind === "weekday"
+			? named(new Date(Date.UTC(2023, 0, 1 + value)), { weekday: "short" }) // 1 January 2023 was a Sunday.
+			: kind === "month" || kind === "monthToggle"
+				? named(new Date(Date.UTC(2023, value - 1, 1)), { month: kind === "month" ? "short" : "long" })
+				: String(value);
+	const look =
+		kind === "weekday"
+			? `${pointer ? "text-[11px]" : "text-xs"} text-muted-foreground`
+			: `${pointer ? "text-[13px]" : "text-base"} ${kind === "monthToggle" || kind === "yearToggle" ? "font-semibold text-foreground" : today ? "font-semibold text-primary" : outside ? "text-faint" : "text-foreground"} group-selected:text-primary-foreground`;
+	return <Text class={`tabular-nums ${look}`}>{words()}</Text>;
+}
+
+/** A day, chosen from a calendar that grows out of the field, on phones too, as iOS's own does. Its value is an ISO date. */
 export function DateField(props: { label: string; value: string | null; onChange: (value: string | null) => void; testID?: string }) {
 	const words = () => (props.value ? new Date(`${props.value}T00:00:00Z`).toLocaleDateString(formatLocale(), { weekday: "short", year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : t("control.chooseDate"));
 	return (
@@ -74,19 +93,21 @@ export function DateField(props: { label: string; value: string | null; onChange
 					haptics.selection();
 					props.onChange(typeof value === "string" ? value.slice(0, 10) : null);
 				}}
+				presentation="popover"
 				align="end"
 				offset={6}
+				margin={12}
 				accessibilityLabel={`${props.label}: ${words()}`}
 				testID={props.testID}
-				popupClass={pointer ? `${popupSurface} p-3` : `${sheetSurface} px-4`}
+				popupClass={`${popupSurface} p-3`}
 				popupStyle={popupMaterial}
 				popupStartingClass={popupMotion.starting}
 				popupEndingClass={popupMotion.ending}
-				backdropClass="bg-scrim"
 				headerClass="flex-row items-center justify-between pb-2 text-foreground"
 				monthClass="gap-1"
 				rowClass="flex-row justify-between"
-				itemClass={`items-center justify-center rounded-full text-foreground ${pointer ? "size-8 text-[13px]" : "size-11 text-base"} hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring selected:bg-primary selected:text-primary-foreground disabled:opacity-40`}
+				renderItem={(entry) => <CalendarItem entry={entry} />}
+				itemClass={`group items-center justify-center rounded-full px-1 ${pointer ? "h-8 min-w-8" : "h-11 min-w-11"} ${transition.wash} hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring selected:bg-primary selected:text-primary-foreground disabled:opacity-40`}
 				trigger={
 					<View class={`flex-row items-center gap-1.5 rounded-(--radius) bg-well ${pointer ? "min-h-7 px-2.5" : "min-h-9 px-3"} ${transition.wash} hover:bg-well-hover active:bg-well-active focus-visible:outline-2 focus-visible:outline-ring`}>
 						<Icon name="calendar" size={14} tone="muted" />
