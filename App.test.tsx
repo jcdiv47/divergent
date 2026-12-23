@@ -436,6 +436,7 @@ async function chineseSettings(pages: string[], then: { press: string; shows: st
 test("Settings in Chinese has no English left: the assistant", () => chineseSettings(["指令", "记忆", "用量与预算"]));
 test("Settings in Chinese has no English left: bots", () => chineseSettings(["机器人"], [{ press: "id:new-room", shows: "创建讨论组" }, { press: "id:new-bot", shows: "创建机器人" }]));
 test("Settings in Chinese has no English left: a bot's page", () => chineseSettings(["机器人"], [{ press: "id:bots-jarvis", shows: "发消息" }, { press: "id:bot-edit", shows: "编辑 Jarvis" }]));
+test("Settings in Chinese has no English left: a bot's Memory", () => chineseSettings(["机器人"], [{ press: "id:bots-jarvis", shows: "1 条记忆" }, { press: "id:bot-memory", shows: "记忆 · Jarvis" }]));
 test("Settings in Chinese has no English left: the Mac", () => chineseSettings(["资料库", "备份", "这台 Mac 的工具", "设备"], [{ press: "id:kit-make", shows: "制作配置包" }]));
 test("Settings in Chinese has no English left: the app", () => chineseSettings(["始终允许", "外观", "通知", "快速提问与快捷键", "更新", "Webhook"]));
 test("Settings in Chinese has no English left: Quick Ask and its window", () => chineseSettings(["快速提问与快捷键"], [{ press: "id:open-quick-ask", shows: "回答会显示在对话中。" }]));
@@ -991,6 +992,34 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		a.close();
 	});
 
+	test(`Directions open from a bot's page for that bot, not the one shown, on ${where}`, async () => {
+		const a = keeper([state.bots[0]!, homelab], (m, botId) => (m.type === "memory" ? { facts: [], directions: botId === "homelab" ? "- Ask before a restart" : "- Use metric units", revision: "1", skills: [] } : m.type === "directions" ? {} : undefined));
+		const app = await openBots(a);
+		await app.press("id:bots-homelab");
+		await app.press("id:bot-directions");
+		await app.waitFor("id:directions-text");
+		await app.waitUntil(() => app.value("id:directions-text") === "- Ask before a restart");
+		await app.type("id:directions-text", " please");
+		await app.press("Save");
+		await app.waitFor("Directions saved");
+		const saved = a.sent.map((m) => JSON.parse(m) as { type: string; botId?: string; command?: { type: string; text: string } }).find((m) => m.command?.type === "directions" || m.type === "directions")!;
+		expect(JSON.stringify(saved)).toContain("- Ask before a restart please");
+		expect(saved.botId).toBe("homelab");
+		a.close();
+	});
+
+	test(`a new bot's Thread says who it is and leads to its tools on ${where}`, async () => {
+		const a = agent({ deepseek: true }, start([state.bots[0]!, { ...homelab, access: {} }]), undefined, kind);
+		const app = await openBots(a);
+		await app.press("id:bots-homelab");
+		await app.press("id:bot-message");
+		await app.waitFor("id:empty-bot");
+		await app.waitFor("Looks after the server");
+		await app.waitFor("What's the weather this weekend?", { state: "gone" });
+		await app.press("id:choose-tools");
+		await app.waitFor("id:access-web");
+	});
+
 	test(`nine bots on ${where} are the most: the list says so in New Bot's place`, async () => {
 		const a = agent({ deepseek: true }, start(Array.from({ length: 9 }, (_, i) => (i === 0 ? state.bots[0]! : { ...state.bots[0], id: `b${i}`, name: `Bot ${i}` }))), undefined, kind);
 		const app = await openBots(a, "This device has nine bots, the most it keeps");
@@ -1011,6 +1040,18 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 			await app.waitUntil(() => app.value("id:directions-text") === "- For homelab");
 			await expect(app.press("Save")).rejects.toThrow("is disabled");
 			a.close();
+		});
+
+	if (kind === "mac")
+		test("About in the bot menu opens the page of the bot shown", async () => {
+			const a = agent({ deepseek: true }, start([state.bots[0]!, homelab]), undefined, kind);
+			const app = await open("./App.tsx", { platform, height: 2000, modules: a.modules });
+			await app.press("id:bot-card");
+			await app.press("id:bot-homelab");
+			await app.press("id:bot-card");
+			await app.press("About Homelab");
+			await app.waitFor("id:bot-page");
+			await app.waitFor("Looks after the server");
 		});
 
 	if (kind === "mac")

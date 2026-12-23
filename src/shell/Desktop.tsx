@@ -5,7 +5,7 @@ import { effect, keymap, Scroll, signal, Text, View } from "nsh";
 import { currentWindow, isAvailable as desktopAvailable, Menu as AppMenu, type MenuItem, Window } from "nsh/desktop";
 import { NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
-import { appState, currentBotRecord, deviceState, selectBot } from "../agent";
+import { appState, currentBot, currentBotRecord, currentHub, deviceState, selectBot } from "../agent";
 import { BotCard } from "../components/BotMenu";
 import { PageHeader } from "../components/Page";
 import { back, messageStep, onThread, openPlace, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage, showMainWindow } from "../nav";
@@ -68,9 +68,9 @@ export function openSettings(page: SettingsPage = "running") {
 }
 
 /** Settings → Bots: the list, or one bot's page. On the iPad the page is pushed as any other. */
-function manageBots(id?: string) {
-	if (desktopAvailable) botOpen.set(id ? { id } : null);
-	else if (id) return push({ name: "bot", id });
+function manageBots(id?: string, hub?: string | null) {
+	if (desktopAvailable) botOpen.set(id ? { id, hub: hub ?? undefined } : null);
+	else if (id) return push({ name: "bot", id, hub: hub ?? undefined });
 	openSettings("bots");
 }
 
@@ -82,7 +82,7 @@ function Sidebar() {
 		<View class="w-60 border-r border-sidebar-border bg-sidebar" accessibilityLabel={t("sidebar.label")} testID="sidebar">
 			<View desktop={{ windowDrag: true }} style={{ minHeight: win?.titleBar().height || 52 }} />
 			<View class="px-2.5 pb-2">
-				<BotCard onNew={() => newBot()} onManage={() => manageBots()} />
+				<BotCard onAbout={() => manageBots(currentBot(), currentHub())} onNew={() => newBot()} onManage={() => manageBots()} />
 			</View>
 			<Scroll class="flex-1" contentClass="gap-5 px-2.5 pb-3">
 				<View class="gap-0.5">
@@ -141,7 +141,7 @@ function PlacePage(props: { route: Route }) {
 		case "room":
 			return <RoomPage id={r.id} />;
 		case "bot":
-			return <BotPage id={r.id} hub={r.hub} />;
+			return <BotPage id={r.id} hub={r.hub} page={r.page} />;
 		case "mcp-server":
 			return <McpEditor id={r.id} kind={r.kind} />;
 		case "ssh-host":
@@ -159,7 +159,7 @@ function ThreadPane() {
 	return (
 		<View class="flex-1 bg-background">
 			<PageHeader title={currentBotRecord()?.name ?? "Jarvis"} />
-			<ThreadView />
+			<ThreadView onAbout={(id) => manageBots(id)} />
 		</View>
 	);
 }
@@ -230,7 +230,7 @@ export function DesktopShell() {
 					{(route) => <PlacePage route={route} />}
 				</NavStack>
 			</View>
-			<BotSheet window="main" onCreated={manageBots} />
+			<BotSheet window="main" onCreated={(id) => manageBots(id)} />
 		</View>
 	);
 }

@@ -16,9 +16,9 @@ export type BotSymbol = (typeof BOT_SYMBOLS)[number];
 /** Without a symbol it shows the name's first letter. */
 export type Look = { color: TileColor; symbol?: BotSymbol };
 
-/** `xs` in a menu, `sm` in a row, `md` on a card, `lg` on the identity card, `xl` at the head of a bot's page. */
-export type AvatarSize = "xs" | "sm" | "md" | "lg" | "xl";
-const sizes: Record<AvatarSize, number> = pointer ? { xs: 20, sm: 24, md: 32, lg: 44, xl: 64 } : { xs: 20, sm: 32, md: 36, lg: 48, xl: 80 };
+/** `xs` in a menu, `title` in a page's title, `sm` in a row, `md` on a card, `lg` on the identity card, `xl` at the head of a bot's page. */
+export type AvatarSize = "xs" | "title" | "sm" | "md" | "lg" | "xl";
+const sizes: Record<AvatarSize, number> = pointer ? { xs: 20, title: 24, sm: 24, md: 32, lg: 44, xl: 64 } : { xs: 20, title: 26, sm: 32, md: 36, lg: 48, xl: 80 };
 
 const firstLetter = (name: string) => ([...name.trim()][0] ?? "").toUpperCase();
 

@@ -3,7 +3,7 @@
 
 import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, request, selectBot, submit, threadItems } from "../agent";
+import { appState, type Bot, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, DEFAULT_BOT, deviceState, hasModelKey, type Item, liveState, request, selectBot, submit, threadItems } from "../agent";
 import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
@@ -12,7 +12,8 @@ import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, Us
 import { plainStart } from "../format";
 import { composerSeed, messageStep, openPlace } from "../nav";
 import { say } from "../said";
-import { Arrive, Button, glass, glassFill, Icon, IconButton, liquidGlass, pointer, TickRail, tickRailWidth, toastError } from "../ui";
+import { avatarOf } from "../components/look";
+import { Arrive, BotAvatar, Button, glass, glassFill, Icon, IconButton, liquidGlass, pointer, TickRail, tickRailWidth, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
 const COLUMN_WIDTH = 768;
@@ -50,6 +51,27 @@ function ThreadRow(props: { row: RowData }) {
 					}
 				})()}
 			</View>
+		</View>
+	);
+}
+
+/** Another bot's Thread before its first message: who it is and what it's for, not Jarvis's suggestions, which it may
+ * have no tools for. One with every tool off says so, with the way to them. */
+function EmptyBotThread(props: { bot: Bot; onAbout?: (id: string) => void }) {
+	const toolless = () => !currentHub() && !Object.values(props.bot.access).some(Boolean);
+	return (
+		<View class="flex-1 items-center justify-center gap-5 px-6 py-16" testID="empty-bot">
+			<BotAvatar {...avatarOf(props.bot)} size="xl" />
+			<View class="items-center gap-1.5">
+				<Text class={`${pointer ? "text-xl" : "text-2xl"} text-center font-semibold text-foreground`}>{props.bot.name}</Text>
+				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{props.bot.description || t("thread.emptyBot", { bot: props.bot.name })}</Text>
+			</View>
+			<If when={toolless() && props.onAbout}>
+				<View class="items-center gap-2">
+					<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{t("thread.toolless")}</Text>
+					<Button label={t("thread.chooseTools")} icon="wrench" onPress={() => props.onAbout?.(props.bot.id)} testID="choose-tools" />
+				</View>
+			</If>
 		</View>
 	);
 }
@@ -202,7 +224,8 @@ export function Composer(props: { onSent?: () => void }) {
 	);
 }
 
-export function ThreadView(props: { topInset?: number }) {
+/** `onAbout` opens a bot's page. */
+export function ThreadView(props: { topInset?: number; onAbout?: (id: string) => void }) {
 	let list: ListRef | undefined;
 	/** Whose Thread it is: a bot of this device's, or of a hub's. */
 	const thread = () => `${currentHub() ?? ""}/${currentBot()}`;
@@ -354,7 +377,9 @@ export function ThreadView(props: { topInset?: number }) {
 				when={!empty()}
 				else={
 					<View class="flex-1" style={{ paddingTop: props.topInset ?? 0, paddingBottom: 96 }}>
-						<EmptyThread />
+						<If when={currentBotRecord() && currentBot() !== DEFAULT_BOT} else={<EmptyThread />}>
+							<EmptyBotThread bot={currentBotRecord()!} onAbout={props.onAbout} />
+						</If>
 					</View>
 				}
 			>

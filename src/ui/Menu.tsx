@@ -227,7 +227,7 @@ export function SystemMenu(props: {
 
 /** A page title that opens the system's menu (the phone's Thread title, which switches bots): the title with a small
  * chevron, a full touch target. */
-export function TitleMenu(props: { title: string; label: string; items: MenuButtonItem[]; onSelect: (id: string) => void; testID?: string }) {
+export function TitleMenu(props: { title: string; avatar?: { name: string; look: Look }; label: string; items: MenuButtonItem[]; onSelect: (id: string) => void; testID?: string }) {
   return (
     <BaseMenuButton
       items={props.items}
@@ -236,6 +236,11 @@ export function TitleMenu(props: { title: string; label: string; items: MenuButt
       testID={props.testID}
       class="min-h-11 flex-row items-center gap-1 rounded-full px-3 active:opacity-60 transition-opacity duration-120 motion-reduce:transition-none"
     >
+      <If when={props.avatar}>
+        <View class="pr-1">
+          <BotAvatar name={props.avatar!.name} look={props.avatar!.look} size="title" />
+        </View>
+      </If>
       <Text class="text-[17px] font-semibold text-foreground">{props.title}</Text>
       <Icon name="chevron-down" size={14} tone="muted" />
     </BaseMenuButton>

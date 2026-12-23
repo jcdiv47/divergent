@@ -176,7 +176,13 @@
       "tools": "工具",
       "toolsNote": "新机器人的工具默认全部关闭，请只开启它需要的。关闭工具会在下次调用时生效，无法撤回已发出的命令。",
       "others": "其他机器人",
-      "full": "本设备已有九个机器人，达到上限"
+      "full": "本设备已有九个机器人，达到上限",
+      "none": "无",
+      "facts": {
+        "one": "%{count} 条记忆",
+        "other": "%{count} 条记忆"
+      },
+      "pageOf": "%{page} · %{bot}"
     },
     "vault": {
       "where": {
@@ -678,6 +684,7 @@
       "away": "无法连接",
       "awaySeen": "无法连接，上次连接：%{ago}",
       "switch": "%{bot}，切换机器人",
+      "about": "关于 %{bot}",
       "new": "新建机器人…",
       "manage": "管理机器人…"
     },
@@ -914,7 +921,10 @@
     "copied": "已拷贝",
     "copy": "拷贝",
     "modelUnavailable": "模型暂时不可用，稍后会重试。",
-    "tryAgain": "重试"
+    "tryAgain": "重试",
+    "emptyBot": "告诉 %{bot} 你需要什么帮助。",
+    "toolless": "它的工具还没有开启。请开启它需要的工具。",
+    "chooseTools": "选择工具"
   },
   "task": {
     "status": {

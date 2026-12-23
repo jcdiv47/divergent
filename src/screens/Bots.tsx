@@ -9,9 +9,11 @@ import { botActivity } from "../components/BotMenu";
 import { avatarOf, freeColor, lookOf } from "../components/look";
 import { Page } from "../components/Page";
 import { errorText } from "../errors";
-import { back, openPlace, openRoom, push, showMainWindow } from "../nav";
+import { back, openPlace, openRoom, push, type Route, showMainWindow } from "../nav";
+import { plural } from "../language";
 import { say } from "../said";
-import { BotAvatar, Button, Field, FormSheet, Group, type Look, LookPicker, pointer, Row, Switch, TextArea, toast, toastError } from "../ui";
+import { Directions, knowledgeOf, Memory } from "./Memory";
+import { BotAvatar, Button, ContextMenu, Field, FormSheet, Group, type Look, LookPicker, MenuItem, pointer, Row, Switch, TextArea, toast, toastError } from "../ui";
 
 /** The most bots a device keeps; the agent refuses more. */
 const BOT_LIMIT = 9;
@@ -22,12 +24,19 @@ const theMac = () => currentHubReach()?.hubName ?? t("settings.hub.theMac");
 // ---- where a bot's page and the sheet show -------------------------------------
 
 /** The bot's page open in the Mac's Settings window, which has no page stack of its own. */
-export const botOpen = signal<{ id: string; hub?: string } | null>(null);
+export const botOpen = signal<Omit<Extract<Route, { name: "bot" }>, "name"> | null>(null);
 
-function openBot(id: string, hub?: string) {
+function openBot(id: string, hub?: string, page?: "directions" | "memory") {
 	removed.set(null);
-	if (platform.desktop) botOpen.set({ id, hub });
-	else push({ name: "bot", id, hub });
+	if (platform.desktop) botOpen.set({ id, hub, page });
+	else push({ name: "bot", id, hub, page });
+}
+
+/** Shows a bot's Thread, in the main window. */
+function message(id: string, hub?: string) {
+	selectBot(id, hub ?? null);
+	openPlace("thread");
+	if (platform.desktop) showMainWindow();
 }
 
 /** What the last removal did with the bot's folder; the list says it until you go on. */
@@ -54,7 +63,10 @@ const editBot = (bot: Bot) => sheet.set({ window: settingsWindow(), draft: { bot
 export function BotsPage() {
 	return (
 		<If when={platform.desktop && botOpen()} else={<BotList />}>
-			<BotPage id={botOpen()!.id} hub={botOpen()!.hub} onBack={() => botOpen.set(null)} />
+			{/* A page of its own for each bot: About can go from one to another, and what is typed for one stays with it. */}
+			<Each of={[`${botOpen()!.hub ?? ""}/${botOpen()!.id}`]} key={(key) => key}>
+				{() => <BotPage id={botOpen()!.id} hub={botOpen()!.hub} page={botOpen()!.page} onBack={() => botOpen.set(botOpen()?.page ? { id: botOpen()!.id } : null)} />}
+			</Each>
 		</If>
 	);
 }
@@ -69,16 +81,28 @@ function BotList() {
 			<Group note={removed() ?? t("settings.bots.note")}>
 				<Each of={bots()} key={(b) => b.id}>
 					{(b, i) => (
-						<Row
-							first={i() === 0}
-							title={b().name}
-							detail={[b().description, botActivity(b())].filter(Boolean).join(" · ") || undefined}
-							avatar={avatarOf(b())}
-							value={isShown(b(), null) ? t("settings.bots.current") : b().id === DEFAULT_BOT ? t("common.default") : undefined}
-							chevron
-							onPress={() => openBot(b().id)}
-							testID={`bots-${b().id}`}
-						/>
+						<ContextMenu
+							trigger={
+								<Row
+									first={i() === 0}
+									title={b().name}
+									detail={[b().description, botActivity(b())].filter(Boolean).join(" · ") || undefined}
+									avatar={avatarOf(b())}
+									value={isShown(b(), null) ? t("settings.bots.current") : b().id === DEFAULT_BOT ? t("common.default") : undefined}
+									chevron
+									onPress={() => openBot(b().id)}
+									testID={`bots-${b().id}`}
+								/>
+							}
+							items={[
+								{ id: "message", label: t("settings.bots.message"), icon: "bubble.left" },
+								{ id: "edit", label: t("settings.bots.edit"), icon: "pencil" },
+							]}
+							onSelect={(id) => (id === "message" ? message(b().id) : editBot(b()))}
+						>
+							<MenuItem label={t("settings.bots.message")} icon="message-circle" onSelect={() => message(b().id)} />
+							<MenuItem label={t("settings.bots.edit")} icon="pencil" onSelect={() => editBot(b())} />
+						</ContextMenu>
 					)}
 				</Each>
 				<If when={bots().length < BOT_LIMIT} else={<Row title={t("settings.bots.full")} icon="info" lane="avatar" />}>
@@ -184,17 +208,25 @@ const sentence = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1
 
 // ---- a bot's page ------------------------------------------------------------
 
+/** A bot's page, or its Directions or Memory above it. */
+export function BotPage(props: { id: string; hub?: string; page?: "directions" | "memory"; onBack?: () => void }) {
+	return (
+		<If when={props.page} else={<BotOverview id={props.id} hub={props.hub} onBack={props.onBack} />}>
+			<Page title={t("settings.bots.pageOf", { page: t(`settings.category.${props.page!}`), bot: deviceState()?.bots.find((b) => b.id === props.id)?.name ?? "" })} grouped onBack={props.onBack} testID={`bot-${props.page}`}>
+				<If when={props.page === "directions"} else={<Memory bot={props.id} />}>
+					<Directions bot={props.id} />
+				</If>
+			</Page>
+		</If>
+	);
+}
+
 /** One bot: who it is, Message and Edit, then what this device's bots let you change. A paired Mac's is read-only. */
-export function BotPage(props: { id: string; hub?: string; onBack?: () => void }) {
+function BotOverview(props: { id: string; hub?: string; onBack?: () => void }) {
 	// Kept while it is being removed: its record goes before the page does.
 	let last: Bot | undefined;
 	const bot = () => (last = (props.hub ? hubState() : deviceState())?.bots.find((b) => b.id === props.id) ?? last);
 	const leave = () => (props.onBack ? props.onBack() : back());
-	const message = () => {
-		selectBot(props.id, props.hub ?? null);
-		openPlace("thread");
-		if (platform.desktop) showMainWindow();
-	};
 	return (
 		// No title in the bar: the name stands under the avatar.
 		<Page title="" grouped onBack={props.onBack} testID="bot-page">
@@ -211,7 +243,7 @@ export function BotPage(props: { id: string; hub?: string; onBack?: () => void }
 						</If>
 					</View>
 					<View class="flex-row gap-2">
-						<Button label={t("settings.bots.message")} icon="message-circle" variant="primary" onPress={message} testID="bot-message" />
+						<Button label={t("settings.bots.message")} icon="message-circle" variant="primary" onPress={() => message(props.id, props.hub)} testID="bot-message" />
 						<If when={!props.hub}>
 							<Button label={t("settings.bots.edit")} icon="pencil" onPress={() => editBot(bot()!)} testID="bot-edit" />
 						</If>
@@ -232,6 +264,14 @@ export function BotPage(props: { id: string; hub?: string; onBack?: () => void }
 
 function BotControls(props: { bot: Bot; onRemoved: () => void }) {
 	const persona = signal<string | null>(null);
+	const knowledge = knowledgeOf(() => props.bot.id);
+	/** What is there, in a word; nothing until it is known. */
+	const facts = () => {
+		const k = knowledge();
+		const n = k?.facts.length;
+		if (!n) return k?.skills.length === 0 ? t("settings.bots.none") : undefined;
+		return t(`settings.bots.facts.${plural(n)}`, { count: n });
+	};
 	const saving = signal(false);
 	const removing = signal(false);
 	const save = (body: Record<string, unknown>) => request("bot-save", { op: "edit", botId: props.bot.id, ...body });
@@ -281,6 +321,10 @@ function BotControls(props: { bot: Bot; onRemoved: () => void }) {
 						<Button label={t("common.save")} variant="primary" size="sm" loading={saving()} onPress={() => void savePersona()} class="self-start" testID="bot-persona-save" />
 					</If>
 				</View>
+			</Group>
+			<Group>
+				<Row first title={t("settings.category.directions")} icon="shield-check" value={knowledge()?.directions.trim() === "" ? t("settings.bots.none") : undefined} chevron onPress={() => openBot(props.bot.id, undefined, "directions")} testID="bot-directions" />
+				<Row title={t("settings.category.memory")} icon="brain" value={facts()} chevron onPress={() => openBot(props.bot.id, undefined, "memory")} testID="bot-memory" />
 			</Group>
 			<Group title={t("settings.bots.tools")} note={t("settings.bots.toolsNote")}>
 				<Each of={deviceState()?.accessGroups ?? []} key={(g) => g.id}>

@@ -176,7 +176,13 @@
       "tools": "Tools",
       "toolsNote": "A new bot starts with every tool off: turn on just what it needs. Turning one off applies on the next call; it can't recall a command already sent.",
       "others": "Other Bots",
-      "full": "This device has nine bots, the most it keeps"
+      "full": "This device has nine bots, the most it keeps",
+      "none": "None",
+      "facts": {
+        "one": "%{count} fact",
+        "other": "%{count} facts"
+      },
+      "pageOf": "%{page} · %{bot}"
     },
     "vault": {
       "where": {
@@ -678,6 +684,7 @@
       "away": "can't be reached",
       "awaySeen": "can't be reached, last seen %{ago}",
       "switch": "%{bot}, switch bot",
+      "about": "About %{bot}",
       "new": "New Bot…",
       "manage": "Manage Bots…"
     },
@@ -914,7 +921,10 @@
     "copied": "Copied",
     "copy": "Copy",
     "modelUnavailable": "The model is unavailable right now; trying again shortly.",
-    "tryAgain": "Try Again"
+    "tryAgain": "Try Again",
+    "emptyBot": "Tell %{bot} what you'd like help with.",
+    "toolless": "Its tools are still off. Turn on what it needs.",
+    "chooseTools": "Choose Its Tools"
   },
   "task": {
     "status": {

@@ -4,7 +4,7 @@
 import { safeArea, Scroll, Text, View } from "nsh";
 import { NavPage, NavStack, Sheet } from "nsh/base";
 import { t } from "nsh/i18n";
-import { appState, currentBotRecord, liveState } from "../agent";
+import { appState, currentBot, currentBotRecord, currentHub, liveState } from "../agent";
 import { BotTitleMenu } from "../components/BotMenu";
 import { ArtifactBody } from "../components/ArtifactView";
 import { openPlace, phoneNav, type Place, placesOpen, push, type Route } from "../nav";
@@ -86,12 +86,14 @@ function PlacesSheet() {
 	);
 }
 
+const aboutBot = (id: string, hub?: string | null) => push({ name: "bot", id, hub: hub ?? undefined });
+
 function ThreadPage() {
 	const running = () => (appState()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
 	return (
 		<NavPage
 			title={currentBotRecord()?.name ?? "Jarvis"}
-			headerTitle={<BotTitleMenu onNew={() => newBot()} onManage={() => push({ name: "settings-page", page: "bots" })} />}
+			headerTitle={<BotTitleMenu onAbout={() => aboutBot(currentBot(), currentHub())} onNew={() => newBot()} onManage={() => push({ name: "settings-page", page: "bots" })} />}
 			headerClass="bg-background text-foreground tint-primary"
 			headerShadowVisible={false}
 			headerTransparent={liquidGlass}
@@ -104,7 +106,7 @@ function ThreadPage() {
 			testID="thread-page"
 		>
 			<View class="flex-1 bg-background">
-				<ThreadView topInset={topClearance()} />
+				<ThreadView topInset={topClearance()} onAbout={(id) => aboutBot(id)} />
 			</View>
 		</NavPage>
 	);
@@ -139,7 +141,7 @@ function page(route: Route) {
 		case "room":
 			return <RoomPage id={route.id} />;
 		case "bot":
-			return <BotPage id={route.id} hub={route.hub} />;
+			return <BotPage id={route.id} hub={route.hub} page={route.page} />;
 		case "mcp-server":
 			return <McpEditor id={route.id} kind={route.kind} />;
 		case "ssh-host":

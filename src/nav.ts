@@ -43,7 +43,8 @@ export type Route =
 	| { name: "settings" }
 	| { name: "settings-page"; page: SettingsPage }
 	| { name: "room"; id: string }
-	| { name: "bot"; id: string; hub?: string }
+	/** A bot's page, or its Directions or Memory above it. */
+	| { name: "bot"; id: string; hub?: string; page?: "directions" | "memory" }
 	| { name: "mcp-server"; id?: string; kind: "http" | "stdio" }
 	| { name: "ssh-host"; id?: string }
 	| { name: "model-tier"; tier: "fast" | "smart" | "cheap" | "classifier" };
