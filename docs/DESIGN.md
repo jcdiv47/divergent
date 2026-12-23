@@ -183,7 +183,7 @@ and `Disclosure` (a titled trigger over `Collapsible`, whose reveal springs the 
 `LaneCard` (a kanban's lane on the translucent `fill`, which shows on any card in light and dark, and a card on `card`
 with a hairline and its trailing handle and menu), `DataGrid` (text rows over `DataTable`: hairline rows, muted titles that
 are named sort buttons, numbers in tabular figures at the end; as tall as its rows up to ten), `Avatar` (a picture or
-initials on the accent fill, over NSH's `Avatar`), `Chart` (line, area, bar, dots, heatmap or donut over `Plot`: lines take the range of their values, bars start at zero), `Ring` (progress as a ring or gauge), `DateField` (its label, then a trigger like a Picker's that
+initials on the accent fill, over NSH's `Avatar`), `Chart` (line, area, bar, dots, heatmap or donut over `Plot`: lines take the range of their values and go straight from one to the next, bars start at zero), `Ring` (progress as a ring or gauge), `DateField` (its label, then a trigger like a Picker's that
 opens `DatePicker` beside it, on phones too: months and weekdays by name, today in the accent, the chosen
 day on the accent fill, the months
 around muted; aligned to the trigger's end), `TickRail` (a column of short ticks in the margin of a long page, one per

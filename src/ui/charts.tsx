@@ -91,7 +91,8 @@ function Donut(props: { values: ChartValue[]; labels: string[]; label: string })
 }
 
 /** Values over time, or beside each other. Lines and areas take the range of their values, so a small change shows; bars
- * start at zero. Up to four series share one axis, named with their latest value. */
+ * start at zero. Lines go straight from one value to the next: a smooth one dips below values that never did. Up to
+ * four series share one axis, named with their latest value. */
 export function Chart(props: { kind: ChartKind; series: ChartSeries[]; labels?: string[]; label?: string; tone?: Tone; size?: "sm" | "md" }) {
 	const series = () => props.series.slice(0, 4);
 	const first = () => series()[0]?.values ?? [];
@@ -138,9 +139,9 @@ export function Chart(props: { kind: ChartKind; series: ChartSeries[]; labels?: 
 						) : (
 							<>
 								<If when={props.kind === "area" || series().length === 1}>
-									<Area y1={`s${n()}`} y0={domain()[0]} class={props.tone && series().length === 1 ? toneWash[props.tone] : washes[n()]} hoverDotClass="hidden" />
+									<Area y1={`s${n()}`} y0={domain()[0]} curve="linear" class={props.tone && series().length === 1 ? toneWash[props.tone] : washes[n()]} hoverDotClass="hidden" />
 								</If>
-								<Line y={`s${n()}`} class={`${props.tone && series().length === 1 ? toneStroke[props.tone] : strokes[n()]} stroke-2`} />
+								<Line y={`s${n()}`} curve="linear" class={`${props.tone && series().length === 1 ? toneStroke[props.tone] : strokes[n()]} stroke-2`} />
 							</>
 						)
 					}
