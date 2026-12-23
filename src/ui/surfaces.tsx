@@ -56,11 +56,12 @@ const continuous = { borderCurve: "continuous" } as const;
 
 /** Content that is itself the button (a suggestion, a tile's head, a card that opens something): one press feedback and
  * focus ring for all of them. `class` is its layout and surface. */
-export function Pressable(props: { label: string; hint?: string; onPress: () => void; children: JSX.Element; role?: "button" | "link"; testID?: string; class?: string }) {
+export function Pressable(props: { label: string; hint?: string; onPress: () => void; children: JSX.Element; role?: "button" | "link"; /** The one of its kind that shows now. */ selected?: boolean; testID?: string; class?: string }) {
   return (
     <BaseButton
       onPress={props.onPress}
       role={props.role}
+      selected={props.selected}
       accessibilityLabel={props.label}
       accessibilityHint={props.hint}
       testID={props.testID}

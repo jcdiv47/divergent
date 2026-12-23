@@ -1,12 +1,14 @@
-// The phone (and compact iPad) shell: the Thread at the root of the stack, Places in a drawer a swipe to the right (or
-// the header's button) uncovers, every page pushed with the system's transition (docs/DESIGN.md "Navigation and Settings").
+// The phone (and compact iPad) shell: the Thread, or the page chosen in Places that stands in its place, with Places in a
+// drawer to the left that a swipe to the right (or the header's button) uncovers. Every page opened from another is pushed
+// with the system's transition, and a swipe to the right goes back to it (docs/DESIGN.md "Navigation and Settings").
 
 import { cleanup, safeArea, Scroll, Text, View } from "nsh";
 import { NavPage, NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
-import { appState, currentBotRecord, liveState } from "../agent";
+import { appState, currentBotRecord, currentBotTitle, liveState } from "../agent";
 import { BotTitleMenu } from "../components/BotMenu";
-import { openPlace, pagesAtOnce, phoneNav, placesOpen, push, type Route } from "../nav";
+import { PlacesButton, placesItem, runningTasks } from "../components/PlacesButton";
+import { besidePlaces, choose, isChosen, openPlace, pagesAtOnce, phoneNav, placesOpen, push, type Route } from "../nav";
 import { Board } from "../screens/Board";
 import { ArtifactPage, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
 import { SettingsContent, SettingsIndex } from "../screens/Settings";
@@ -16,12 +18,18 @@ import { ModelTierPage } from "../screens/ModelTier";
 import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
-import { topClearance } from "../components/Page";
+import { ChosenContext, topClearance } from "../components/Page";
 import { Drawer, Icon, type IconName, IconButton, largeText, liquidGlass, Pressable, ScrollEdge } from "../ui";
 
-function PlaceTile(props: { label: string; icon: IconName; detail: string; onPress: () => void; testID?: string }) {
+function PlaceTile(props: { label: string; icon: IconName; detail: string; selected: boolean; /** Across the drawer. */ full?: boolean; onPress: () => void; testID?: string }) {
 	return (
-		<Pressable label={`${props.label}, ${props.detail}`} onPress={props.onPress} testID={props.testID} class={`gap-2 rounded-(--radius-xl) bg-card p-4 dark:bg-raised ${largeText() ? "w-full" : "min-w-[45%] flex-1"}`}>
+		<Pressable
+			label={`${props.label}, ${props.detail}`}
+			selected={props.selected}
+			onPress={props.onPress}
+			testID={props.testID}
+			class={`gap-2 rounded-(--radius-xl) p-4 ${props.selected ? "bg-primary-wash" : "bg-card dark:bg-raised"} ${props.full || largeText() ? "w-full" : "min-w-[45%] flex-1"}`}
+		>
 			<Icon name={props.icon} size={22} tone="primary" />
 			<View class="gap-0.5">
 				<Text class="text-base font-semibold text-foreground">{props.label}</Text>
@@ -31,10 +39,13 @@ function PlaceTile(props: { label: string; icon: IconName; detail: string; onPre
 	);
 }
 
-/** What the drawer holds: Search and Settings, then the four places with their live state. */
+/** What the drawer holds: Search and Settings, then the Thread and the four places with their live state, the one that
+ * shows beside the drawer selected. */
 function Places() {
 	const s = () => appState();
-	const running = () => (s()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
+	const running = runningTasks;
+	const shows = () => phoneNav.routes().at(-1)?.name;
+	const activity = () => (s()?.approvals.length || s()?.decisions.length ? t("bots.activity.waiting") : liveState().busy ? t("bots.activity.working") : undefined);
 	const pinned = () => (s()?.artifacts ?? []).filter((a) => a.pin && a.status === "active").length;
 	const routines = () => (s()?.routines ?? []).filter((r) => r.status === "enabled").length;
 	return (
@@ -45,13 +56,14 @@ function Places() {
 						<Icon name="search" size={17} tone="muted" />
 						<Text class="text-base text-muted-foreground">{t("place.search")}</Text>
 					</Pressable>
-					<IconButton icon="settings" label={t("settings.title")} variant="secondary" shape="round" onPress={() => push({ name: "settings" })} testID="places-settings" />
+					<IconButton icon="settings" label={t("settings.title")} variant="secondary" shape="round" selected={shows() === "settings"} onPress={() => choose({ name: "settings" })} testID="places-settings" />
 				</View>
+				<PlaceTile full label={t("place.thread")} icon="message-circle" detail={[currentBotTitle(), activity()].filter(Boolean).join(" · ")} selected={shows() === "thread"} onPress={() => openPlace("thread")} testID="place-thread" />
 				<View class="flex-row flex-wrap gap-3">
-					<PlaceTile label={t("place.board")} icon="layout-grid" detail={t("places.pinned", { count: pinned() })} onPress={() => openPlace("board")} testID="place-board" />
-					<PlaceTile label={t("place.tasks")} icon="send" detail={running() > 0 ? t("places.running", { count: running() }) : t("places.noneRunning")} onPress={() => openPlace("tasks")} testID="place-tasks" />
-					<PlaceTile label={t("place.routines")} icon="alarm-clock" detail={t("places.routinesOn", { count: routines() })} onPress={() => openPlace("routines")} testID="place-routines" />
-					<PlaceTile label={t("place.notes")} icon="notebook" detail={t("places.notesDetail")} onPress={() => openPlace("notes")} testID="place-notes" />
+					<PlaceTile label={t("place.board")} icon="layout-grid" detail={t("places.pinned", { count: pinned() })} selected={shows() === "board"} onPress={() => openPlace("board")} testID="place-board" />
+					<PlaceTile label={t("place.tasks")} icon="send" detail={running() > 0 ? t("places.running", { count: running() }) : t("places.noneRunning")} selected={shows() === "tasks"} onPress={() => openPlace("tasks")} testID="place-tasks" />
+					<PlaceTile label={t("place.routines")} icon="alarm-clock" detail={t("places.routinesOn", { count: routines() })} selected={shows() === "routines"} onPress={() => openPlace("routines")} testID="place-routines" />
+					<PlaceTile label={t("place.notes")} icon="notebook" detail={t("places.notesDetail")} selected={shows() === "notes"} onPress={() => openPlace("notes")} testID="place-notes" />
 				</View>
 			</Scroll>
 			{/* What scrolls under the status bar dissolves into the drawer. */}
@@ -61,7 +73,6 @@ function Places() {
 }
 
 function ThreadPage() {
-	const running = () => (appState()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
 	return (
 		<NavPage
 			title={currentBotRecord()?.name ?? "Jarvis"}
@@ -70,11 +81,11 @@ function ThreadPage() {
 			headerShadowVisible={false}
 			headerTransparent={liquidGlass}
 			ios={{
-				headerLeftItems: [{ key: "places", symbol: running() > 0 ? "square.grid.2x2.fill" : "square.grid.2x2", badge: running() > 0 ? String(running()) : undefined, label: running() > 0 ? t("places.titleRunning", { count: running() }) : t("places.title"), onPress: () => placesOpen.set(true) }],
-				headerRightItems: [{ key: "search", symbol: "magnifyingglass", label: t("place.search"), onPress: () => openPlace("search") }],
+				headerLeftItems: [placesItem()],
+				headerRightItems: [{ key: "search", symbol: "magnifyingglass", label: t("place.search"), onPress: () => push({ name: "search" }) }],
 			}}
-			headerLeft={<IconButton icon="layout-grid" label={t("places.title")} onPress={() => placesOpen.set(true)} testID="open-places" />}
-			headerRight={<IconButton icon="search" label={t("place.search")} onPress={() => openPlace("search")} testID="open-search" />}
+			headerLeft={<PlacesButton />}
+			headerRight={<IconButton icon="search" label={t("place.search")} onPress={() => push({ name: "search" })} testID="open-search" />}
 			testID="thread-page"
 		>
 			<View class="flex-1 bg-background">
@@ -131,8 +142,8 @@ export function MobileShell() {
 		<Drawer
 			open={placesOpen()}
 			onOpenChange={placesOpen.set}
-			// Above the Thread a swipe to the right goes back instead.
-			swipe={phoneNav.routes().length === 1}
+			// On a page opened from another a swipe to the right goes back there instead.
+			swipe={besidePlaces()}
 			// The page it uncovered came at once; the next one moves as usual.
 			onClosed={() => setTimeout(() => pagesAtOnce.set(false), 50)}
 			label={t("places.title")}
@@ -140,7 +151,7 @@ export function MobileShell() {
 			testID="places-drawer"
 		>
 			<NavStack state={phoneNav} class="flex-1">
-				{(route) => page(route)}
+				{(route) => <ChosenContext.Provider value={isChosen(route)}>{page(route)}</ChosenContext.Provider>}
 			</NavStack>
 		</Drawer>
 	);

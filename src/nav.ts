@@ -55,8 +55,20 @@ export const wide = computed(() => {
 	return platform.idiom === "pad" && horizontalSizeClass() === "regular" && size.width >= 760 && size.height >= 540;
 });
 
-/** The phone stack (and a compact iPad window): the Thread at its root. */
+/** The phone stack (and a compact iPad window): the Thread at its root, which stays there, as it was left, under
+ * whatever covers it. */
 export const phoneNav = createNavStack<Route>([{ name: "thread" }]);
+
+/** The page chosen in the Places drawer. It stands in the Thread's place, so the drawer is what lies to its left. */
+const chosen = signal<Route | null>(null);
+export const isChosen = (route: Route) => chosen() === route;
+
+/** The phone shows the Thread or a page chosen in Places: a swipe to the right opens the drawer. Any other page was
+ * opened from the one under it, and a swipe goes back there. */
+export const besidePlaces = computed(() => {
+	const routes = phoneNav.routes();
+	return routes.length === 1 || routes[routes.length - 1] === chosen();
+});
 
 /** The desktop's place, and the stack of pages above it. */
 export const place = signal<Place>("thread");
@@ -67,15 +79,34 @@ function rootOf(p: Place): Route {
 	return { name: p } as Route;
 }
 
-/** Opens a place: in the sidebar layout it replaces what shows beside the Thread; on phones it pushes. */
+/** Opens a place, which takes the place of the one that shows. */
 export function openPlace(p: Place) {
 	if (wide()) {
 		place.set(p);
 		placeNav.setRoutes([rootOf(p)]);
-	} else if (p === "thread") {
-		phoneNav.popToRoot();
-		placesOpen.set(false);
-	} else showOnPhone(() => phoneNav.setRoutes([{ name: "thread" }, rootOf(p)]));
+	} else if (p === "thread") returnToThread();
+	else choose(rootOf(p));
+}
+
+/** Shows a page chosen in the Places drawer in the Thread's place (the sidebar layout pushes it). */
+export function choose(route: Route) {
+	if (wide()) return placeNav.push(route);
+	const shown = untracked(chosen);
+	// The place that shows already: the drawer only closes over it.
+	if (shown?.name === route.name && untracked(phoneNav.routes).at(-1) === shown) return placesOpen.set(false);
+	showOnPhone(() => {
+		replaces = untracked(phoneNav.routes).length > 1;
+		chosen.set(route);
+		phoneNav.setRoutes([untracked(phoneNav.routes)[0]!, route]);
+	});
+}
+
+function returnToThread() {
+	if (!untracked(placesOpen)) return phoneNav.popToRoot();
+	pagesAtOnce.set(true);
+	phoneNav.popToRoot();
+	// The Thread stands already: it only has to be uncovered before the drawer moves.
+	pageStands();
 }
 
 /** Pushes a page above the current place. */
@@ -103,7 +134,7 @@ export function openRoom(id: string) {
 	if (wide()) {
 		place.set("thread");
 		placeNav.setRoutes([{ name: "thread" }, { name: "room", id }]);
-	} else showOnPhone(() => phoneNav.setRoutes([{ name: "thread" }, { name: "room", id }]));
+	} else showOnPhone(() => phoneNav.setRoutes([untracked(phoneNav.routes)[0]!, { name: "room", id }]));
 }
 
 export function openArtifact(id: string) {
@@ -139,6 +170,17 @@ function showOnPhone(open: () => void) {
 /** A page finished coming in. */
 export function pageStands() {
 	if (pagesAtOnce()) requestAnimationFrame(() => placesOpen.set(false));
+}
+
+/** The page being chosen replaces another one above the Thread. */
+let replaces = false;
+
+/** A chosen page has its layout. The system tells when a page came in over the Thread, but not when one replaced
+ * another: that one stands a frame after its layout, once it was drawn. */
+export function pageLaidOut() {
+	if (!replaces) return;
+	replaces = false;
+	requestAnimationFrame(pageStands);
 }
 
 /** The Mac Settings window's page stack. */

@@ -5,7 +5,8 @@ import { context, type JSX, keyboardFrame, safeArea, Scroll, Text, View } from "
 import { currentWindow, isAvailable as desktopAvailable } from "nsh/desktop";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
-import { back, pagesAtOnce, pageStands, phoneNav, placeNav, wide } from "../nav";
+import { back, pageLaidOut, pagesAtOnce, pageStands, phoneNav, placeNav, wide } from "../nav";
+import { HomeButtons, homeItems } from "./PlacesButton";
 import { type Action, IconButton, liquidGlass, pointer, ScrollEdge } from "../ui";
 
 export const TITLE_BAR = 52;
@@ -53,6 +54,10 @@ export function headerMenu(label: string, actions: Action[]): import("nsh/types"
 export type Trail = { canBack: () => boolean; canForward: () => boolean; back: () => void; forward: () => void };
 export const TrailContext = context<Trail | null>(null);
 
+/** The page was chosen in the phone's Places and stands in the Thread's place: its header leads to Places and to the
+ * Thread, where a page opened from another has Back. */
+export const ChosenContext = context(false);
+
 export function Page(props: {
 	title: string;
 	children: JSX.Element;
@@ -81,6 +86,7 @@ export function Page(props: {
 				<View class={`w-full gap-6 ${pointer ? `${props.wide ? "max-w-[1080px]" : "max-w-[720px]"} self-center` : ""}`}>{props.children}</View>
 			</Scroll>
 		);
+	const chosen = ChosenContext();
 	// One branch only: each read of a JSX prop builds new views, so the header's commands and the content exist once.
 	return wide() ? (
 		<View class={`flex-1 ${ground()}`} testID={props.testID}>
@@ -92,13 +98,17 @@ export function Page(props: {
 			title={props.title}
 			headerClass={`${ground()} text-foreground tint-primary`}
 			headerShadowVisible={false}
-			ios={props.iosItems ? { headerRightItems: props.iosItems } : undefined}
+			ios={{ headerRightItems: props.iosItems, headerLeftItems: chosen ? homeItems() : undefined }}
+			headerLeft={chosen ? <HomeButtons /> : undefined}
 			headerRight={props.trailing}
-			animation={pagesAtOnce() ? "none" : "default"}
+			headerBackVisible={!chosen}
+			// To its left lies the drawer, whose drag this is; the Thread is under it, not beside it, so they fade.
+			popOnSwipe={!chosen}
+			animation={pagesAtOnce() ? "none" : chosen ? "fade" : "default"}
 			onTransitionEnd={({ closing }) => !closing && pageStands()}
 			testID={props.testID}
 		>
-			<View class={`flex-1 ${ground()}`}>
+			<View class={`flex-1 ${ground()}`} onLayout={chosen ? pageLaidOut : undefined}>
 				{content()}
 				{/* What scrolls under the bar dissolves into the page instead of being cut at a line. */}
 				<ScrollEdge height={0} fade={12} ground={props.grouped ? "grouped" : "background"} visible={props.scroll !== false} />
