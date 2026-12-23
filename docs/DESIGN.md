@@ -398,7 +398,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Change | Motion | Reduced motion |
 |---|---|---|
 | Rows pressed | wash + scale 0.97, `fast`; rows in a `Group` wash only (they are flush with the card) | wash only |
-| Page push / pop | phones: the system's navigation transition (the swipe back follows it); Mac: the page swaps in place, no slide | the system's / same |
+| Page push / pop | phones and iPad: the system's navigation transition (the swipe back follows it); Mac: the page swaps in place, no slide | the system's / same |
 | A form that opens in place (a key, a bot, a room, a skill, a routine's words, an artifact's history) | it fades in, `fast`, as what follows glides down on a spring without overshoot, `base`; it fades out, `instant`, as the rest closes up | jumps |
 | Routine paused / resumed | its switch's thumb springs over; its icon and words change in place, `fast` | instant |
 | Routine deleted | `AlertDialog` (system), then the row leaves with `LayoutAnimation` `base` | jumps |

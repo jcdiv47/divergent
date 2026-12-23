@@ -218,8 +218,9 @@ export function DesktopShell() {
 			{/* A mouse's back button goes back a page, as the header's Back does. */}
 			<View class="flex-1" onAuxClick={(e) => e.button === "back" && placeNav.routes().length > 1 && back()}>
 				<NavStack state={placeNav} class="flex-1">
-					{/* The iPad's pages draw the header here too: without this the system's own, empty, sits above it. */}
-					{(route) => (desktopAvailable ? <PlacePage route={route} /> : <NavPage headerVisible={false}><View class="flex-1"><PlacePage route={route} /></View></NavPage>)}
+					{/* On the Mac pages swap in place, and so do the places on an iPad, where a page above one slides as iPadOS's
+					    do. The pages draw the header here too: without this the iPad's own, empty, sits above it. */}
+					{(route, index) => <NavPage headerVisible={false} animation={desktopAvailable || index() === 0 ? "none" : "default"}><View class="flex-1"><PlacePage route={route} /></View></NavPage>}
 				</NavStack>
 			</View>
 		</View>
