@@ -11,7 +11,7 @@ import { Page } from "../components/Page";
 import { plural } from "../language";
 import { back, push } from "../nav";
 import { say } from "../said";
-import { Badge, Button, Disclosure, Field, Group, KeyField, type KeyFieldControl, Icon, Menu, MenuItem, pointer, Row, Segmented, StatusDot, Switch, TextArea, toast, toastError } from "../ui";
+import { Badge, Button, Disclosure, Field, Group, KeyField, type KeyFieldControl, Icon, Menu, MenuItem, pointer, Row, Segmented, StatusDot, Switch, TextArea, toast, toastError, transition } from "../ui";
 
 type Editing = { id?: string; kind: "http" | "stdio" };
 
@@ -74,7 +74,7 @@ function McpList() {
 		}
 	};
 	const addTrigger = (
-		<View role="button" accessibilityLabel={t("mcp.add")} testID="add-mcp" class="min-h-10 flex-row items-center gap-3 border-t border-hairline px-3 py-1.5 hover:bg-hover active:bg-pressed">
+		<View role="button" accessibilityLabel={t("mcp.add")} testID="add-mcp" class={`min-h-10 flex-row items-center gap-3 border-t border-hairline px-3 py-1.5 hover:bg-hover active:bg-pressed ${transition.wash}`}>
 			<View class="w-5 items-center"><Icon name="plus" size={16} tone="primary" /></View>
 			<Text class="flex-1 text-[13px] text-foreground">{t("mcp.add")}</Text>
 		</View>

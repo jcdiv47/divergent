@@ -377,7 +377,7 @@ function Table(props: { p: Node; scope: Scope; ctx: Ctx }) {
 							accessibilityLabel={t("artifact.sortBy", { column: c().label })}
 							accessibilityState={{ selected: sort()?.column === i() }}
 							onPress={() => press(i())}
-							class={`flex-1 flex-row items-center gap-1 rounded-(--radius-xs) ${pointer ? "min-h-7" : "min-h-11"} ${end(c()) ? "justify-end" : ""} active:opacity-60 focus-visible:outline-2 focus-visible:outline-ring`}
+							class={`flex-1 flex-row items-center gap-1 rounded-(--radius-xs) ${pointer ? "min-h-7" : "min-h-11"} ${end(c()) ? "justify-end" : ""} transition-opacity duration-180 ease-settle motion-reduce:transition-none active:opacity-60 focus-visible:outline-2 focus-visible:outline-ring`}
 						>
 							<Text class={`text-xs font-medium ${sort()?.column === i() ? "text-foreground" : "text-muted-foreground"}`}>{c().label}</Text>
 							<If when={sort()?.column === i()}>
@@ -420,7 +420,7 @@ function TimelineRow(props: { row: unknown; p: Node; scope: Scope; ctx: Ctx; las
 		<View class="flex-row gap-3">
 			<View class="items-center">
 				<If when={p.action} else={<View class="pt-0.5">{mark}</View>}>
-					<View role="checkbox" accessibilityLabel={title} accessibilityState={{ checked: done }} hitSlop={10} onPress={() => void perform(props.ctx, p.action, rs)} class="pt-0.5 active:opacity-60 focus-visible:outline-2 focus-visible:outline-ring">
+					<View role="checkbox" accessibilityLabel={title} accessibilityState={{ checked: done }} hitSlop={10} onPress={() => void perform(props.ctx, p.action, rs)} class="pt-0.5 transition-opacity duration-180 ease-settle motion-reduce:transition-none active:opacity-60 focus-visible:outline-2 focus-visible:outline-ring">
 						{mark}
 					</View>
 				</If>

@@ -1,9 +1,9 @@
-import { context, Text, View } from "nsh";
+import { context, createMotion, effect, signal, Text, untracked, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Spinner } from "./feedback";
 import { Icon, type IconName, type IconTone } from "./Icon";
 import { glass, glassFill, type GlassKind, glassProminentFill, liquidGlass } from "./glass";
-import { transition } from "./motion";
+import { duration, ease, scale, transition } from "./motion";
 import { dimensions, pointer, type Size, touchSlop } from "./size";
 import { hint } from "./Tooltip";
 
@@ -169,8 +169,27 @@ export interface IconButtonProps {
   onPress?: () => void;
 }
 
+/** The motion of a button's glyph as another takes its place (Copy's check): it grows in over `base`. Made at the first
+ * change, since most buttons keep the glyph they have. */
+function glyphSwap(icon: () => IconName) {
+  const motion = signal<ReturnType<typeof createMotion> | undefined>(undefined);
+  let shown: IconName | undefined;
+  effect(() => {
+    const next = icon();
+    const changed = shown !== undefined && shown !== next;
+    shown = next;
+    if (!changed) return;
+    untracked(() => {
+      if (!motion()) motion.set(createMotion());
+      void motion()!.play({ keyframes: { opacity: [0, 1], scale: [scale.glyph, 1] }, duration: duration.base, easing: ease.settle });
+    });
+  });
+  return () => motion()?.style;
+}
+
 /** A square (or round) button showing one icon, with a tooltip on the desktops. */
 export function IconButton(props: IconButtonProps) {
+  const swap = glyphSwap(() => props.icon);
   // A prominent commit with nothing to commit steps back to plain glass with a faint glyph: never a blue that reads
   // as ready.
   const receded = () => props.variant === "glassProminent" && !!props.disabled && !props.loading;
@@ -196,7 +215,7 @@ export function IconButton(props: IconButtonProps) {
       style={surfaceStyle(variant(), (props.shape ?? surfaceShape) === "round" || variant() === "glass" || variant() === "glassProminent", props.glassKind)}
       class={`items-center justify-center ${radius()} ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 ${receded() ? "" : disabledLook(variant(), true)} ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
     >
-      <If when={props.loading} else={<Icon name={props.icon} size={dims().icon} tone={props.tone ?? (props.selected ? "primary" : receded() ? "faint" : variant() === "primary" && props.disabled ? "faint" : iconTones[variant()])} />}>
+      <If when={props.loading} else={<View style={swap()}><Icon name={props.icon} size={dims().icon} tone={props.tone ?? (props.selected ? "primary" : receded() ? "faint" : variant() === "primary" && props.disabled ? "faint" : iconTones[variant()])} /></View>}>
         <Spinner size={dims().icon} tone={props.tone ?? iconTones[variant()]} label={props.label} />
       </If>
     </BaseButton>

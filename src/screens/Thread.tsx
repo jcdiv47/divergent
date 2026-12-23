@@ -12,7 +12,7 @@ import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, Us
 import { plainStart } from "../format";
 import { composerSeed, goToSettings, messageStep, openPlace } from "../nav";
 import { say } from "../said";
-import { Arrive, Button, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, TickRail, tickRailWidth, toast, toastError } from "../ui";
+import { Appear, Arrive, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, TickRail, tickRailWidth, toast, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
 const COLUMN_WIDTH = 768;
@@ -198,6 +198,9 @@ export function Composer(props: { onSent?: () => void }) {
 		}
 	};
 	const stop = () => void request("stop").catch(() => {});
+	/** The composer is on screen: what its buttons do from here on is a change. */
+	let opened = false;
+	setTimeout(() => (opened = true), 0);
 	return (
 		<View
 			class={`flex-row items-end gap-1.5 rounded-(--radius-lg) p-1 ${glassFill}`}
@@ -222,21 +225,25 @@ export function Composer(props: { onSent?: () => void }) {
 					/>
 				)}
 			</Each>
+			{/* Send and Stop take each other's place: the one that comes grows in. */}
 			<If when={busy()}>
-				<IconButton icon="square-filled" label={t("thread.stop")} variant="secondary" shape="round" tone="default" class={composerButton} onPress={stop} testID="stop" />
+				<Appear still={!opened} class={composerButton}>
+					<IconButton icon="square-filled" label={t("thread.stop")} variant="secondary" shape="round" tone="default" onPress={stop} testID="stop" />
+				</Appear>
 			</If>
 			<If when={!busy() || hasDraft()}>
-				<IconButton
-					icon="arrow-up"
-					label={t("common.send")}
-					variant="primary"
-					shape="round"
-					class={composerButton}
-					disabled={!hasDraft() || away()}
-					loading={sending()}
-					onPress={() => void send()}
-					testID="send"
-				/>
+				<Appear still={!opened} class={composerButton}>
+					<IconButton
+						icon="arrow-up"
+						label={t("common.send")}
+						variant="primary"
+						shape="round"
+						disabled={!hasDraft() || away()}
+						loading={sending()}
+						onPress={() => void send()}
+						testID="send"
+					/>
+				</Appear>
 			</If>
 		</View>
 	);
@@ -466,7 +473,9 @@ export function ThreadView(props: { topInset?: number }) {
 			<View class="absolute right-0 bottom-0 left-0" style={{ paddingBottom: bottomInset(), pointerEvents: "box-none" }} onLayout={({ bounds }) => dock.set(bounds.size.height)}>
 				<If when={!atEnd() && !empty()}>
 					<View class="items-center pb-2" style={{ pointerEvents: "box-none" }}>
-						<IconButton icon="arrow-down" label={t("thread.latest")} variant="glass" shape="round" onPress={() => toEnd()} testID="jump-latest" />
+						<Arrive from={distance.label}>
+							<IconButton icon="arrow-down" label={t("thread.latest")} variant="glass" shape="round" onPress={() => toEnd()} testID="jump-latest" />
+						</Arrive>
 					</View>
 				</If>
 				<OtherBotWaiting />

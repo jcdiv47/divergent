@@ -18,7 +18,7 @@ import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
 import { checkForUpdates } from "../updates";
-import { Icon, type IconName, IconTile, pointer, SearchField, Toaster } from "../ui";
+import { Icon, type IconName, IconTile, pointer, SearchField, Toaster, transition } from "../ui";
 
 /** `symbol`: its SF Symbol in the Go menu. */
 const PLACES: { place: Exclude<Place, `artifact:${string}`>; icon: IconName; symbol: string; key?: string }[] = [
@@ -38,7 +38,7 @@ function SidebarRow(props: { label: string; icon: IconName; selected: boolean; d
 			accessibilityState={{ selected: props.selected }}
 			onPress={props.onPress}
 			testID={props.testID}
-			class={`flex-row items-center gap-2.5 rounded-(--radius-sm) px-2.5 ${pointer ? "h-8" : "h-11"} transition-colors duration-120 motion-reduce:transition-none ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"} focus-visible:outline-2 focus-visible:outline-ring`}
+			class={`flex-row items-center gap-2.5 rounded-(--radius-sm) px-2.5 ${pointer ? "h-8" : "h-11"} ${transition.wash} ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"} focus-visible:outline-2 focus-visible:outline-ring`}
 		>
 			<Icon name={props.icon} size={pointer ? 15 : 18} tone={props.selected ? "primary" : "muted"} />
 			<Text class={`flex-1 truncate ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{props.label}</Text>
@@ -296,7 +296,7 @@ function SettingsWindow() {
 												accessibilityLabel={c().title}
 												accessibilityState={{ selected: settingsPage() === c().page }}
 												onPress={() => showCategory(c().page)}
-												class={`h-8 flex-row items-center gap-2.5 rounded-(--radius-sm) px-2 ${settingsPage() === c().page ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"} focus-visible:outline-2 focus-visible:outline-ring`}
+												class={`h-8 flex-row items-center gap-2.5 rounded-(--radius-sm) px-2 ${transition.wash} ${settingsPage() === c().page ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"} focus-visible:outline-2 focus-visible:outline-ring`}
 											>
 												<IconTile icon={c().icon} color={c().color} size="sm" />
 												<Text class="flex-1 truncate text-[13px] text-foreground">{c().title}</Text>

@@ -13,18 +13,12 @@ import { plural } from "../language";
 import { locate, plainText, selectionMarkdown } from "../markdown";
 import { goToSettings, openArtifact, openRoom, push } from "../nav";
 import { type Said, say, sky } from "../said";
-import { Badge, type BadgeTone, Button, Disclosure, haptics, Icon, type IconName, IconButton, type IconTone, Markdown, pointer, Pressable, Spinner, toast, toastError } from "../ui";
+import { Arrive, Badge, type BadgeTone, Button, Disclosure, distance, haptics, Icon, type IconName, IconButton, type IconTone, Markdown, pointer, Pressable, Spinner, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
 import { ArtifactBody } from "./ArtifactView";
 import { CitationChip } from "./Citation";
 
 const continuous = { borderCurve: "continuous" } as const;
-
-/** Rises and fades in once, when it arrives while the screen is open (`slow`, 8pt). */
-function Arrive(props: { children: JSX.Element; distance?: number }) {
-	const motion = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [props.distance ?? 8, 0] }, duration: 360, easing: "easeOut" } });
-	return <View style={motion.style}>{props.children}</View>;
-}
 
 function iconFor(name: string): IconName {
 	return (name in icons ? name : "wrench") as IconName;
@@ -411,7 +405,7 @@ export function ApprovalBody(props: { approval: Approval }) {
 		}
 	};
 	return (
-		<Arrive distance={16}>
+		<Arrive from={distance.item}>
 			<CardFrame tone="warning" testID="approval-card">
 				<CardHeader icon={props.approval.admin ? "shield-check" : "hand"} title={props.approval.admin ? t("approval.confirmTitle") : t("approval.needed")} tone="warning" />
 				<Text class="text-[15px] font-semibold text-foreground">{say(props.approval.title)}</Text>
@@ -751,7 +745,7 @@ export function LiveProgress(props: { live: Live }) {
 				<View class="ml-1 border-l border-hairline pl-3">
 					<Each of={visibleSteps()} key={(s) => s.id}>
 						{(step) => (
-							<Arrive distance={4}>
+							<Arrive from={distance.label}>
 								<StepRow step={step()} />
 							</Arrive>
 						)}

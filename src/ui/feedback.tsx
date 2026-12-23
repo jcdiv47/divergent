@@ -1,9 +1,10 @@
-// Waiting, nothing to show, things gone wrong and things arriving: `Spinner`, `Skeleton`, `Empty`, `Banner`, `Arrive`.
+// Waiting, nothing to show, things gone wrong and things arriving: `Spinner`, `Skeleton`, `Empty`, `Banner`, `Arrive`,
+// `Appear`.
 
 import { createMotion, type JSX, reduceMotion, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon, type IconName, type IconTone } from "./Icon";
-import { distance, duration } from "./motion";
+import { distance, duration, ease, scale } from "./motion";
 
 /** Work in progress whose length is unknown: a turning ring. It turns with reduced motion too, since it is progress,
  * not decoration. */
@@ -33,7 +34,7 @@ export function Skeleton(props: { class?: string }) {
 
 /** Nothing to show, and what to do about it. */
 export function Empty(props: { icon: IconName; title: string; description?: string; action?: JSX.Element; class?: string }) {
-  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [8, 0] }, duration: duration.base, easing: "easeOut" } });
+  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [distance.row, 0] }, duration: duration.base, easing: ease.enter } });
   return (
     <View class={`items-center justify-center gap-3 px-6 py-8 ${props.class ?? ""}`} style={enter.style}>
       <View class="size-12 items-center justify-center rounded-full bg-muted">
@@ -59,7 +60,7 @@ export function Banner(props: {
   class?: string;
 }) {
   const error = () => (props.tone ?? "error") === "error";
-  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [4, 0] }, duration: duration.fast, easing: "easeOut" } });
+  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [distance.label, 0] }, duration: duration.fast, easing: ease.enter } });
   return (
     <View
       role="alert"
@@ -79,15 +80,25 @@ export function Banner(props: {
   );
 }
 
-/** Content that arrives once something answers (a link's preview, a server's ways to sign in): it fades in and rises
- * half an item's distance over `base`, so what was there stays put and the new part reads as new. Still with reduced
- * motion. */
-export function Arrive(props: { children: JSX.Element; class?: string }) {
+/** Content that arrives (a message, a card, a control that comes with what you do): it fades in and rises `from` points
+ * (8) over `slow`, so what was there stays put and the new part reads as new. Still with reduced motion. */
+export function Arrive(props: { children: JSX.Element; from?: number; class?: string }) {
   const rise = reduceMotion()
     ? undefined
-    : createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [distance.item / 2, 0] }, duration: duration.base, easing: [0.16, 1, 0.3, 1] } });
+    : createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [props.from ?? distance.row, 0] }, duration: duration.slow, easing: ease.enter } });
   return (
     <View class={props.class} style={rise?.style}>
+      {props.children}
+    </View>
+  );
+}
+
+/** A button that takes its place beside others (Stop next to Send): it grows in and fades in over `base`. `still` when it
+ * is there from the start, which is no news. */
+export function Appear(props: { children: JSX.Element; still?: boolean; class?: string }) {
+  const grow = props.still || reduceMotion() ? undefined : createMotion({ enter: { keyframes: { opacity: [0, 1], scale: [scale.glyph, 1] }, duration: duration.base, easing: ease.settle } });
+  return (
+    <View class={props.class} style={grow?.style}>
       {props.children}
     </View>
   );

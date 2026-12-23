@@ -7,7 +7,7 @@ import { t } from "nsh/i18n";
 import { type Citation, threadItems } from "../agent";
 import { goToCitation, holdsEntry, openCitation, type OpenCitation } from "../citations";
 import { locate, plainText } from "../markdown";
-import { Button, Dialog, Icon, IconButton, pointer, Row, TextArea, toast } from "../ui";
+import { Button, Dialog, Icon, IconButton, pointer, Row, TextArea, toast, transition } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
 
@@ -29,7 +29,7 @@ export function CitationChip(props: { citation: Citation; tone: "composer" | "bu
 			accessibilityLabel={spoken(props.citation)}
 			onPress={props.onPress}
 			testID={props.testID}
-			class={`max-w-[220px] flex-row items-center gap-1 rounded-(--radius-tight) px-1.5 py-px active:scale-97 motion-reduce:active:scale-100 ${bubble() ? "bg-bubble-foreground/20 hover:bg-bubble-foreground/30" : props.selected ? "bg-primary-wash-strong" : "bg-primary-wash hover:bg-primary-wash-strong"}`}
+			class={`max-w-[220px] flex-row items-center gap-1 rounded-(--radius-tight) px-1.5 py-px ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${bubble() ? "bg-bubble-foreground/20 hover:bg-bubble-foreground/30" : props.selected ? "bg-primary-wash-strong" : "bg-primary-wash hover:bg-primary-wash-strong"}`}
 			style={continuous}
 		>
 			<Icon name={props.citation.comment ? "message-square-text" : "text-quote"} size={pointer ? 12 : 14} tone={bubble() ? "onPrimary" : "primary"} />

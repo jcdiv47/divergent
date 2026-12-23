@@ -7,6 +7,7 @@ import { Button as BaseButton, Toast as BaseToast, type ToastEntry, ToastManager
 import { glass, liquidGlass } from "./glass";
 import { haptics } from "./haptics";
 import { Icon } from "./Icon";
+import { duration } from "./motion";
 import { pointer } from "./size";
 
 export interface ToastContent {
@@ -24,7 +25,9 @@ const TICK = 50;
 /** On phones, the room a toast leaves for the floating capture bar under it. */
 const BOTTOM_BAR = 72;
 
-const manager = new ToastManager();
+/** Toasts come, close ranks and go at the app's pace, not NSH's 400 ms. */
+const pace = { duration: duration.base, exitDuration: duration.fast };
+const manager = new ToastManager(pace);
 const shown = signal<ToastEntry[]>([]);
 const expanded = signal(false);
 const contents = signal<Record<string, ToastContent & { window?: string }>>({});
@@ -92,11 +95,11 @@ function Item(props: { entry: ToastEntry }) {
       // Glass floating over the content, as every transient control.
       style={[{ borderCurve: "continuous" }, glass()]}
       // Classes rather than an inline transition, so `swipingClass` and reduced motion can switch it off: `transition`
-      // covers opacity and transform (with colors and shadow), never layout, over 220 ms on the crisp `enter` curve.
-      class={`flex-row items-center gap-3 ${liquidGlass ? "" : "border border-border bg-popover shadow-lg shadow-shadow"} px-4 py-3 transition duration-220 ease-enter motion-reduce:transition-none ${pointer ? "rounded-(--radius-inner)" : "rounded-full"}`}
+      // covers opacity and transform (with colors and shadow), never layout, over `base` on the crisp `enter` curve, and leaves quicker on `exit`.
+      class={`flex-row items-center gap-3 ${liquidGlass ? "" : "border border-border bg-popover shadow-lg shadow-shadow"} px-4 py-3 transition duration-240 ease-enter motion-reduce:transition-none ${pointer ? "rounded-(--radius-inner)" : "rounded-full"}`}
       // It rises in from the edge it sits on, and leaves the way a swipe takes it: right with a pointer, down on phones.
       startingClass="opacity-0 translate-y-3 scale-97"
-      endingClass={pointer ? "opacity-0 translate-x-4 scale-97" : "opacity-0 translate-y-3 scale-97"}
+      endingClass={`opacity-0 scale-97 duration-180 ease-exit ${pointer ? "translate-x-4" : "translate-y-3"}`}
       swipingClass="transition-none"
     >
       <If when={error()}>
@@ -153,6 +156,7 @@ export function Toaster(props: { window?: string }) {
     >
       <ToastStack
         placement={pointer ? "bottomRight" : "bottomCenter"}
+        motion={pace}
         style={pointer ? { width: 340, maxWidth: "100%" } : { width: "100%", maxWidth: 480 }}
         onExpandedChange={({ expanded: open }) => expanded.set(open)}
         onCancel={() => {

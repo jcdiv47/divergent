@@ -6,7 +6,7 @@ import { Button as BaseButton, Checkbox as BaseCheckbox, Collapsible, Input, typ
 import { haptics } from "./haptics";
 import { Spinner } from "./feedback";
 import { Icon, type IconName } from "./Icon";
-import { transition } from "./motion";
+import { spring, transition } from "./motion";
 import { pointer } from "./size";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -176,7 +176,7 @@ export function Disclosure(props: { title: string; detail?: string; icon?: IconN
 		<Collapsible
 			open={open()}
 			reveal
-			revealSpring={{ stiffness: 440, damping: 42, mass: 1 }}
+			revealSpring={spring.snappy}
 			content={<View class="pt-1">{props.children}</View>}
 		>
 			<View role="button" accessibilityLabel={props.title} accessibilityState={{ expanded: open() }} onPress={() => set(!open())} class={`flex-row items-center gap-1.5 self-start ${pointer ? "min-h-6" : "min-h-9"}`} testID={props.testID}>
@@ -187,7 +187,7 @@ export function Disclosure(props: { title: string; detail?: string; icon?: IconN
 				<If when={props.detail}>
 					<Text class={`${pointer ? "text-xs" : "text-[13px]"} text-faint`}>{props.detail}</Text>
 				</If>
-				<View style={{ transform: [{ rotate: open() ? "90deg" : "0deg" }] }} class="transition-transform duration-180 ease-out motion-reduce:transition-none">
+				<View style={{ transform: [{ rotate: open() ? "90deg" : "0deg" }] }} class="transition-transform duration-180 ease-settle motion-reduce:transition-none">
 					<Icon name="chevron-right" size={12} tone="faint" />
 				</View>
 			</View>
@@ -204,7 +204,8 @@ export function Progress(props: { value: number; tone?: "primary" | "success" | 
 				<Text class="text-xs text-muted-foreground">{props.label}</Text>
 			</If>
 			<View class="h-1.5 overflow-hidden rounded-full bg-fill" role="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.max(0, Math.min(1, props.value)) * 100) }}>
-				<View class={`h-full rounded-full ${fill()} transition-all duration-240 ease-out motion-reduce:transition-none`} style={{ width: `${Math.max(0, Math.min(1, props.value)) * 100}%` }} />
+				{/* As wide as the track and moved along it: a transition runs on a transform, never on a width, which would jump. */}
+				<View class={`h-full w-full rounded-full ${fill()} transition-transform duration-240 ease-move motion-reduce:transition-none`} style={{ translate: [`${(Math.max(0, Math.min(1, props.value)) - 1) * 100}%`, 0] }} />
 			</View>
 		</View>
 	);

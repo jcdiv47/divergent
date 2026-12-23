@@ -1,9 +1,10 @@
 // Decisions: `Dialog` for a short form, `confirm` for a consequential action (the platform's alert).
 
-import { type JSX, platform, Text, View } from "nsh";
+import { createMotion, effect, type JSX, platform, Text, untracked, View } from "nsh";
 import { AlertDialog, Dialog as BaseDialog } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Button, IconButton } from "./Button";
+import { distance, duration, ease, scale } from "./motion";
 import { pointer } from "./size";
 import { Toaster } from "./Toast";
 
@@ -18,10 +19,16 @@ export function Dialog(props: {
   footer?: JSX.Element;
   testID?: string;
 }) {
+  // The layer only fades (and fades out again as it closes); the card also rises into place.
+  const rise = createMotion();
+  effect(() => {
+    if (props.open) untracked(() => void rise.play({ keyframes: { translateY: [distance.row, 0], scale: [scale.enter, 1] }, duration: duration.slow, easing: ease.enter }));
+  });
   return (
     <BaseDialog
       open={props.open}
       onOpenChange={(e) => props.onOpenChange(e.open)}
+      style={{ transform: rise.transform }}
       accessibilityLabel={props.title}
       accessibilityDescription={props.description}
       animation="fade"

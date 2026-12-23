@@ -5,7 +5,7 @@ import { Button as BaseButton, Input } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Icon } from "./Icon";
 import { hostText } from "../errors";
-import { transition } from "./motion";
+import { duration, ease, transition } from "./motion";
 import { pointer } from "./size";
 
 const inputBox = pointer ? "min-h-8 px-2.5 text-sm" : "min-h-11 px-3 text-base";
@@ -194,7 +194,7 @@ function FieldMessage(props: { error: boolean; line: (ref: ViewRef) => void; chi
   const enter = createMotion();
   // Each time the line becomes an error (first shown as one, or replacing the help), it eases in.
   effect(() => {
-    if (props.error) void enter.play({ keyframes: { opacity: [0, 1], translateY: [-2, 0] }, duration: 150, easing: "easeOut" });
+    if (props.error) void enter.play({ keyframes: { opacity: [0, 1], translateY: [-2, 0] }, duration: duration.fast, easing: ease.enter });
   });
   return (
     <Text ref={props.line} class={`text-xs ${props.error ? "text-destructive" : "text-muted-foreground"}`} style={enter.style}>
@@ -205,7 +205,7 @@ function FieldMessage(props: { error: boolean; line: (ref: ViewRef) => void; chi
 
 /** A clear button that settles in as text arrives (0.85 to 1, quickly) and presses down crisply. */
 function ClearButton(props: { onPress: () => void }) {
-  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], scale: [0.85, 1] }, duration: 140, easing: "easeOut" } });
+  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], scale: [0.85, 1] }, duration: duration.instant, easing: ease.enter } });
   return (
     <View style={enter.style}>
       <BaseButton

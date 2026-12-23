@@ -23,11 +23,19 @@ export const duration = {
   slower: 500,
 } as const;
 
+/** The curves, for motions and layout animations (the classes `ease-<name>` are the same ones). */
+export const ease = {
+  settle: [0.22, 1, 0.36, 1],
+  enter: [0.16, 1, 0.3, 1],
+  exit: [0.32, 0, 0.67, 0],
+  move: [0.4, 0, 0.2, 1],
+} as const satisfies Record<string, [number, number, number, number]>;
+
 /** Distances, points. */
-export const distance = { label: 4, popup: 6, item: 16 } as const;
+export const distance = { label: 4, popup: 6, row: 8, item: 16 } as const;
 
 /** Scales. */
-export const scale = { press: 0.97, iconPress: 0.95, cardPress: 0.98, enter: 0.97 } as const;
+export const scale = { press: 0.97, iconPress: 0.95, cardPress: 0.98, enter: 0.97, /** What a glyph grows from as it takes another's place. */ glyph: 0.6 } as const;
 
 /** Physical springs (`AnimatedValue.spring`, `createMotion`'s `spring`, layout animation). Each is interruptible: a
  * new target picks up from where the value is, keeping its velocity. */

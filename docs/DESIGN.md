@@ -173,6 +173,7 @@ options, over `ToggleGroup`; `sm` is the Mac's compact control beside a card's t
 label, over `Checkbox`), `Switch` (its label and an optional detail leading, the switch trailing, as Apple's), `Slider`, `Picker` (over `Select`), `Stepper`, `InlineField` (one line with a
 submit button), `Progress`, `MenuButton` (the system's menu from an icon button), `ActionMenu` (a menu its content opens: the
 system's menu on phones, a popup anchored under the trigger on the desktops), `ScrollEdge` (the fade under what floats),
+`Arrive` and `Appear` (a card that comes, a button that takes its place),
 `PlaceTile` and `SearchTrigger` (a place's tile with its live state, and the field that opens a search page, in Places), `Chip` (an artifact reference: icon
 and title in a pill), `Panel` (a hairline panel inside a card, with an optional icon, title and detail: an artifact's
 `Card`), `TabBar` (tabs over NSH's `Tabs` and `Tab`, with a `primary` underline that springs to the chosen tab)
@@ -310,7 +311,12 @@ in the Thread, in order and evenly spaced: a way back to something you asked wit
 | Distances | 4 / 8 / 16pt | label rise / message rise / card rise |
 | Scales | press 0.97 (`--press-scale`), icon 0.95 | |
 
-Easing: ease-out entering, ease-in leaving, ease-in-out between places. Reduced motion: everything instant.
+Easing: ease-out entering, ease-in leaving, ease-in-out between places. What a finger moves, and what changes its size or
+place, moves on a spring without overshoot. Reduced motion: everything instant.
+
+Every motion is one of these, or the system's own (page transitions, menus, alerts, sheets on iPhone and iPad); none is a
+library's default. A width or a height never takes a transition, which would jump: a bar's fill moves along its track, and
+a view that changes height is laid out again with a layout animation.
 
 ## Motion inventory
 
@@ -320,7 +326,7 @@ Easing: ease-out entering, ease-in leaving, ease-in-out between places. Reduced 
 |---|---|---|
 | Send / icon buttons pressed | scale 0.95, `fast`, ease-out | no scale; wash only |
 | Buttons and rows hovered (desktop) | `hover` wash in, `instant` | same |
-| Send ↔ Stop while a run works | The primary glyph changes over `base`. When a draft makes Send active, keep a separate Stop next to it. | Instant swap |
+| Send ↔ Stop while a run works | The button that comes grows in from 0.6 and fades in, `base`, settling; the other goes at once. When a draft makes Send active, keep a separate Stop next to it. | Instant swap |
 | Your message sent | rises 8pt and fades in, `slow`, ease-out (only rows that arrive while the screen is open; a recycled cell plays nothing) | appears |
 | Answer arrives | fades in rising 4pt, `slow` | appears |
 | Show or hide steps | An answer's "N steps" sits above its text, where the live trace folded while it streamed. The disclosure chevron turns a quarter (`fast`, ease-out, as every `Disclosure` does; snaps with reduced motion) and the list reflows immediately. Open one answer at a time. Scroll just enough to reveal the steps while keeping their toggle in view. Pause following until the reader closes the steps, jumps to the latest or sends. | Same |
@@ -331,10 +337,10 @@ Easing: ease-out entering, ease-in leaving, ease-in-out between places. Reduced 
 | The model's thinking streams | a short card keeps its newest words bottom-aligned; once it overflows, its older lines fade out at the top (a mask), so it reads what it is thinking now | same |
 | The answer starts streaming | the trace folds to its "N steps" header above the text, at once | same |
 | Passage cited | the selection clears; the chip appears at the caret with a selection haptic on phones, and the composer grows as with any text | same |
-| Citation chip pressed | wash + scale 0.97, `fast`; its sheet comes up (a dialog with a pointer) | wash only; the system's |
+| Citation chip pressed | wash + scale 0.97, `fast`; its sheet comes up, as tall as what it holds: the system's own on iPhone and iPad, with its grabber, which follows the finger and lifts itself over the keyboard (a dialog with a pointer) | wash only; the system's |
 | Go to Message | the sheet closes, the Thread goes to the passage at once and marks it for 3 s | same |
 | Load Earlier pressed (the top of a Thread that goes further back) | its spinner turns; the earlier messages take their place above and what you were reading stays put | static spinner icon |
-| Copy answer, Copy table, Copy code pressed | the glyph becomes a check for 1.5 s (code blocks use the text view's own copy control). Tables copy as tab-separated rows and scroll sideways when wider than the column | same |
+| Copy answer, Copy table, Copy code pressed | the glyph becomes a check for 1.5 s, which grows in over `base` as every icon button's new glyph does (code blocks use the text view's own copy control). Tables copy as tab-separated rows and scroll sideways when wider than the column | same |
 | A run fails | the explanation and Try Again replace the trace, with the Settings category that fixes a refused key, a quota or a missing model beside it; Try Again shows a spinner until the run starts | static spinner icon |
 | Card arrives (any [card type](architecture/app.md#cards)) | rises 8pt and fades, `slow` | appears |
 | Task card status changes | badge color crossfade, `fast` | instant |
@@ -377,7 +383,8 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Mac Settings search typed | the categories narrow at once; No results when none match | same |
 | Appearance chosen | segment crossfade, `fast`; every window takes the new appearance at once | instant |
 | Language chosen | the segment as Appearance's; every window's text changes at once, in place | instant |
-| A modal card opens / closes (Done, Escape, a press beside it) | fades with its scrim (`Modal`) | appears / disappears |
+| A dialog opens / closes with a pointer (Done, Escape, a press beside it) | it fades in with its layer while the card rises 8pt and grows from 0.97, `slow`; it only fades as it leaves | appears / disappears |
+| A message (toast) appears / leaves | rises 12pt and grows from 0.97, `base`; leaves the way a swipe takes it, `fast`, ease-in; the others close ranks over `base` | appears / disappears |
 | Composer grows with a long draft | the glass capsule grows; the list's bottom inset follows it | same |
 | Back to the Thread from a place | the Thread shows where you left it, with no scroll of its own | same |
 
