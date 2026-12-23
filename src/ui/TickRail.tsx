@@ -3,7 +3,7 @@
 // there and a drag scrubs. For the pointer: the page keeps a keyboard way to the same places.
 
 import { computed, createMotion, type JSX, signal, Text, View } from "nsh";
-import { duration, transition } from "./motion";
+import { duration, ease, transition } from "./motion";
 
 /** Points between two ticks: this far apart while they fit, packed down to the least when there are many. */
 const PITCH = { most: 9, least: 4 } as const;
@@ -144,7 +144,7 @@ export function TickRail(props: {
 
 /** The card beside the ticks: it fades in once, then only moves. */
 function PreviewCard(props: { top: number; onHeight: (height: number) => void; testID?: string; children: JSX.Element }) {
-	const motion = createMotion({ enter: { keyframes: { opacity: [0, 1] }, duration: duration.instant, easing: "easeOut" } });
+	const motion = createMotion({ enter: { keyframes: { opacity: [0, 1] }, duration: duration.instant, easing: ease.enter } });
 	return (
 		<View
 			class="absolute left-full w-[340px] gap-1 rounded-(--radius-card) border border-popover-border bg-popover px-3.5 py-3 shadow-lg shadow-shadow"

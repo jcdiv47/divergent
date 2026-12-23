@@ -23,11 +23,19 @@ export const duration = {
   slower: 500,
 } as const;
 
-/** Distances, points. */
-export const distance = { label: 4, popup: 6, item: 16 } as const;
+/** The curves, for motions and layout animations (the classes `ease-<name>` are the same ones). */
+export const ease = {
+  settle: [0.22, 1, 0.36, 1],
+  enter: [0.16, 1, 0.3, 1],
+  exit: [0.32, 0, 0.67, 0],
+  move: [0.4, 0, 0.2, 1],
+} as const satisfies Record<string, [number, number, number, number]>;
+
+/** Distances, points. `drawer`: how far a drawer lags behind the page that uncovers it. */
+export const distance = { label: 4, popup: 6, row: 8, item: 16, drawer: 48 } as const;
 
 /** Scales. */
-export const scale = { press: 0.97, iconPress: 0.95, cardPress: 0.98, enter: 0.97 } as const;
+export const scale = { press: 0.97, iconPress: 0.95, cardPress: 0.98, enter: 0.97, /** What a glyph grows from as it takes another's place. */ glyph: 0.6 } as const;
 
 /** Physical springs (`AnimatedValue.spring`, `createMotion`'s `spring`, layout animation). Each is interruptible: a
  * new target picks up from where the value is, keeping its velocity. */
@@ -89,13 +97,21 @@ export function waveDelay(index: number): number | undefined {
 }
 
 /** Animates the next layout change (an item added, removed or moved): frames glide on a critically damped spring
- * (no overshoot), new views fade in and removed ones fade out quickly; nothing with reduced motion. */
-export function glideNextLayout() {
+ * (no overshoot), new views fade in and removed ones fade out quickly; nothing with reduced motion. `frames`: only what
+ * stays moves, for an update that draws parts of the page again (an artifact's view), which would flicker as they faded. */
+export function glideNextLayout(what: "all" | "frames" = "all") {
   if (reduceMotion()) return;
   LayoutAnimation.configureNext({
     duration: duration.base,
-    create: { type: "easeOut", property: "opacity", duration: 180 },
     update: { type: "spring", springDamping: 1 },
-    delete: { type: "easeOut", property: "opacity", duration: 150 },
+    ...(what === "all"
+      ? { create: { type: "bezier", bezier: ease.enter, property: "opacity", duration: duration.fast }, delete: { type: "bezier", bezier: ease.exit, property: "opacity", duration: duration.instant } }
+      : {}),
   });
+}
+
+/** Runs `change` (a form opening in place, a row leaving) with what is around it gliding to its new place. */
+export function gliding(change: () => void) {
+  glideNextLayout();
+  change();
 }

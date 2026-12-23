@@ -1,10 +1,13 @@
 // The two families' control sizes: compact with a pointer, touch-sized on phones. One `size`
 // sets a control's height, padding, text, icon and gap together.
 
-import { platform } from "nsh";
+import { fontScale, platform } from "nsh";
 
 /** A pointer and a keyboard: macOS, Windows, Linux, desktop browsers. */
 export const pointer = platform.desktop;
+
+/** A phone's text so large (one and a half times the usual) that things side by side go one under the other. */
+export const largeText = () => !pointer && fontScale() >= 1.5;
 
 export type Size = "sm" | "md" | "lg";
 

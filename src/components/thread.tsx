@@ -1,7 +1,7 @@
 // The Thread's rows (docs/architecture/app.md "Cards", orchestration.md "Narration and answers"): your messages, one
 // answer per run with its folded steps, the cards, and the live progress of a run that is going.
 
-import { Clipboard, computed, createMotion, effect, cleanup, type JSX, signal, Text, untracked, View, type ViewRef } from "nsh";
+import { Clipboard, computed, createMotion, effect, cleanup, type JSX, openUrl, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import type { TextViewRef } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
@@ -11,20 +11,14 @@ import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { cite, messageParts, openCitation, spotlight } from "../citations";
 import { plural } from "../language";
 import { locate, plainText, selectionMarkdown } from "../markdown";
-import { openArtifact, push } from "../nav";
+import { goToSettings, openArtifact, openRoom, push } from "../nav";
 import { type Said, say, sky } from "../said";
-import { Badge, Button, Disclosure, Icon, type IconName, IconButton, Markdown, pointer, Spinner, toast, toastError } from "../ui";
+import { Arrive, Badge, type BadgeTone, Button, Disclosure, distance, haptics, Icon, type IconName, IconButton, type IconTone, Markdown, pointer, Pressable, Spinner, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
 import { ArtifactBody } from "./ArtifactView";
 import { CitationChip } from "./Citation";
 
 const continuous = { borderCurve: "continuous" } as const;
-
-/** Rises and fades in once, when it arrives while the screen is open (`slow`, 8pt). */
-function Arrive(props: { children: JSX.Element; distance?: number }) {
-	const motion = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [props.distance ?? 8, 0] }, duration: 360, easing: "easeOut" } });
-	return <View style={motion.style}>{props.children}</View>;
-}
 
 function iconFor(name: string): IconName {
 	return (name in icons ? name : "wrench") as IconName;
@@ -119,12 +113,12 @@ function ArtifactEmbed(props: { id: string }) {
 		<If when={artifact()} else={<Text class="text-sm text-muted-foreground">{t("artifact.missing")}</Text>}>
 			{(a) => (
 				<View class={`gap-2.5 rounded-(--radius-lg) p-3.5 bg-muted`} style={continuous}>
-					<View role="button" accessibilityLabel={t("artifact.open", { title: a().title })} onPress={() => openArtifact(a().id)} class="flex-row items-center gap-2">
+					<Pressable label={t("artifact.open", { title: a().title })} onPress={() => openArtifact(a().id)} class="flex-row items-center gap-2">
 						<Icon name={iconFor(a().icon === "list" ? "list-checks" : a().icon === "grid" ? "layout-grid" : a().icon === "chart" ? "chart-line" : a().icon)} size={16} tone="primary" />
-						<Text class="flex-1 text-sm font-semibold text-foreground">{a().title}</Text>
-						<Text class="text-xs text-muted-foreground">{a().summary}</Text>
+						<Text class="shrink-0 text-sm font-semibold text-foreground">{a().title}</Text>
+						<Text class="flex-1 truncate text-right text-xs text-muted-foreground">{a().summary}</Text>
 						<Icon name="chevron-right" size={13} tone="faint" />
-					</View>
+					</Pressable>
 					<ArtifactBody artifact={a()} view="card" compact />
 				</View>
 			)}
@@ -134,7 +128,7 @@ function ArtifactEmbed(props: { id: string }) {
 
 export function UserMessage(props: { item: Extract<Item, { kind: "user" }> }) {
 	return (
-		<View class="flex-row justify-end pl-12">
+		<View class={`flex-row justify-end ${pointer ? "pl-[22%]" : "pl-12"}`}>
 			<View class="max-w-full rounded-(--radius-lg) bg-bubble px-3.5 py-2" style={continuous}>
 				<Text class={`${pointer ? "text-[14px] leading-[1.45]" : "text-base leading-[1.4]"} text-bubble-foreground`}>
 					{/* A sent message never changes, so its parts are drawn once. */}
@@ -168,7 +162,7 @@ function StepRow(props: { step: Step }) {
 					<Text class="text-xs leading-snug text-muted-foreground line-clamp-8">{props.step.detail}</Text>
 				</If>
 				<If when={props.step.detail && props.step.kind === "tool"}>
-					<Text class="text-xs leading-snug text-destructive line-clamp-3">{props.step.detail}</Text>
+					<Text class="text-xs leading-snug text-danger-foreground line-clamp-3">{props.step.detail}</Text>
 				</If>
 			</View>
 		</View>
@@ -234,11 +228,11 @@ function CardFrame(props: { children: JSX.Element; tone?: "warning" | "default";
 	);
 }
 
-function CardHeader(props: { icon: IconName; title: string; trailing?: JSX.Element; tone?: "primary" | "warning" | "muted" }) {
+function CardHeader(props: { icon: IconName; title: string; trailing?: JSX.Element; tone?: Extract<IconTone, "primary" | "success" | "warning" | "destructive" | "muted"> }) {
 	return (
 		<View class="flex-row items-center gap-2">
-			<Icon name={props.icon} size={16} tone={props.tone === "muted" ? "muted" : "primary"} />
-			<Text class="flex-1 text-[13px] font-semibold text-foreground">{props.title}</Text>
+			<Icon name={props.icon} size={16} tone={props.tone ?? "primary"} />
+			<Text role="header" class="flex-1 text-[13px] font-semibold text-foreground">{props.title}</Text>
 			{props.trailing}
 		</View>
 	);
@@ -263,6 +257,16 @@ function weatherNow(now: NonNullable<Extract<Card, { type: "weather" }>["current
 }
 
 function WeatherCard(props: { card: Extract<Card, { type: "weather" }> }) {
+	const coldest = () => Math.min(...props.card.days.map((d) => d.min));
+	const warmest = () => Math.max(...props.card.days.map((d) => d.max));
+	const failed = signal(false);
+	const open = async () => {
+		try {
+			await openUrl(props.card.sourceUrl);
+		} catch {
+			failed.set(true);
+		}
+	};
 	return (
 		<CardFrame testID="weather-card">
 			<View class="flex-row items-start gap-3">
@@ -280,30 +284,55 @@ function WeatherCard(props: { card: Extract<Card, { type: "weather" }> }) {
 			<If when={props.card.current}>
 				<Text class="text-sm text-muted-foreground">{weatherNow(props.card.current!)}</Text>
 			</If>
-			<View class="gap-0">
+			<View>
 				<Each of={props.card.days}>
-					{(day) => (
-						<View class="flex-row items-center gap-3 border-t border-hairline py-1.5">
-							<Text class="w-24 text-[13px] text-foreground">{shortDate(day().date)}</Text>
-							<Icon name={weatherIcon(day().code)} size={16} tone="muted" />
-							<Text class="flex-1 text-[13px] text-muted-foreground line-clamp-1">{sky(day().code, day().label)}{day().rain !== undefined && day().rain! > 0 ? ` · ${day().rain}%` : ""}</Text>
-							<Text class="text-[13px] tabular-nums text-foreground">{`${day().min}° – ${day().max}°`}</Text>
-						</View>
-					)}
+					{(day) => {
+						const words = () => [sky(day().code, day().label), day().rain !== undefined && day().rain! > 0 ? `${day().rain}%` : null].filter(Boolean).join(" · ");
+						const name = () => (day().date === props.card.localTime?.slice(0, 10) ? t("weather.today") : shortDate(day().date));
+						return (
+							<View class="flex-row items-center gap-3 border-t border-hairline py-2" accessibilityLabel={`${name()}, ${words()}, ${day().min}° – ${day().max}°`}>
+								<Icon name={weatherIcon(day().code)} size={18} tone="muted" />
+								<View class="min-w-0 flex-1">
+									<Text class="text-[13px] text-foreground">{name()}</Text>
+									<Text class="text-xs text-muted-foreground line-clamp-1">{words()}</Text>
+								</View>
+								<Text class="w-8 text-right text-[13px] tabular-nums text-muted-foreground">{`${day().min}°`}</Text>
+								<TemperatureRange low={day().min} high={day().max} from={coldest()} to={warmest()} />
+								<Text class="w-7 text-right text-[13px] font-medium tabular-nums text-foreground">{`${day().max}°`}</Text>
+							</View>
+						);
+					}}
 				</Each>
 			</View>
-			<Text class="text-[11px] text-faint underline" accessibilityLabel={t("weather.source", { source: props.card.source })}>{props.card.source}</Text>
+			<Pressable role="link" label={t("weather.source", { source: props.card.source })} onPress={() => void open()} class={`-my-1 flex-row items-center gap-1 self-start ${pointer ? "min-h-6" : "min-h-9"} cursor-pointer`}>
+				<Text class="text-xs text-muted-foreground underline">{props.card.source}</Text>
+				<Icon name="arrow-up-right" size={11} tone="muted" />
+			</Pressable>
+			<If when={failed()}>
+				<Text class="select-text text-xs text-muted-foreground">{props.card.sourceUrl}</Text>
+			</If>
 		</CardFrame>
 	);
 }
 
-const TASK_TONE: Record<Task["status"], "neutral" | "primary"> = {
+/** Where a day's temperatures sit in the span of all the days shown, so warm and cold days compare at a glance. */
+function TemperatureRange(props: { low: number; high: number; from: number; to: number }) {
+	const span = () => Math.max(1, props.to - props.from);
+	return (
+		<View accessibilityElementsHidden class={`h-1 ${pointer ? "w-32" : "w-16"} rounded-full bg-fill`}>
+			<View class="absolute top-0 bottom-0 rounded-full bg-primary" style={{ left: `${((props.low - props.from) / span()) * 100}%`, right: `${((props.to - props.high) / span()) * 100}%`, minWidth: 4 }} />
+		</View>
+	);
+}
+
+/** How a task stands, in the colors of its state: amber waits on you, green is done, red failed. */
+export const TASK_TONE: Record<Task["status"], BadgeTone> = {
 	queued: "neutral",
 	running: "primary",
-	needs_decision: "primary",
-	blocked: "neutral",
-	done: "primary",
-	failed: "neutral",
+	needs_decision: "warning",
+	blocked: "warning",
+	done: "success",
+	failed: "danger",
 	stopped: "neutral",
 };
 
@@ -318,10 +347,11 @@ function TaskCard(props: { taskId: string }) {
 	return (
 		<If when={task()}>
 			{(task) => (
-				<View role="button" accessibilityLabel={t("task.label", { title: task().title, status: t(`task.status.${task().status}`) })} onPress={() => push({ name: "task", id: task().id })}>
+				<Pressable label={t("task.label", { title: task().title, status: t(`task.status.${task().status}`) })} onPress={() => push({ name: "task", id: task().id })}>
 					<CardFrame testID="task-card">
 						<CardHeader
-							icon={task().status === "done" ? "circle-check" : task().status === "failed" ? "circle-alert" : task().status === "running" || task().status === "queued" ? "loader" : "send"}
+							icon={task().status === "done" ? "circle-check" : task().status === "failed" ? "circle-alert" : task().status === "needs_decision" ? "circle-help" : "send"}
+							tone={task().status === "done" ? "success" : task().status === "failed" ? "destructive" : task().status === "needs_decision" || task().status === "blocked" ? "warning" : "primary"}
 							title={task().title}
 							trailing={<Badge label={t(`task.status.${task().status}`)} tone={TASK_TONE[task().status]} />}
 						/>
@@ -335,7 +365,7 @@ function TaskCard(props: { taskId: string }) {
 							<Text class="text-[13px] leading-snug text-muted-foreground line-clamp-3">{task().reports[task().reports.length - 1]!.summary}</Text>
 						</If>
 					</CardFrame>
-				</View>
+				</Pressable>
 			)}
 		</If>
 	);
@@ -345,20 +375,24 @@ function ApprovalCard(props: { approvalId: string }) {
 	const pending = () => appState()?.approvals.find((a) => a.id === props.approvalId);
 	const answered = () => appState()?.answeredApprovals[props.approvalId];
 	return (
-		<If when={pending()} else={<If when={answered()}>{(a) => <CardFrame><CardHeader icon={a().allowed ? "circle-check" : "octagon-x"} title={say(a().title)} tone="muted" trailing={<Badge label={a().allowed ? t("approval.allowed") : t("approval.denied")} />} /></CardFrame>}</If>}>
+		<If when={pending()} else={<If when={answered()}>{(a) => <CardFrame><CardHeader icon={a().allowed ? "circle-check" : "octagon-x"} title={say(a().title)} tone={a().allowed ? "success" : "muted"} trailing={<Badge label={a().allowed ? t("approval.allowed") : t("approval.denied")} tone={a().allowed ? "success" : "neutral"} />} /></CardFrame>}</If>}>
 			{(a) => (
 				<CardFrame tone="warning">
-					<CardHeader icon={a().admin ? "shield-check" : "hand"} title={say(a().title)} tone="warning" trailing={<Badge label={t("approval.waiting")} />} />
+					<CardHeader icon={a().admin ? "shield-check" : "hand"} title={say(a().title)} tone="warning" trailing={<Badge label={t("approval.waiting")} tone="warning" />} />
 				</CardFrame>
 			)}
 		</If>
 	);
 }
 
+/** On phones the two answers share the card's width, each under a thumb. */
+const half = pointer ? "min-w-20" : "min-w-[40%] flex-1";
+
 export function ApprovalBody(props: { approval: Approval }) {
 	const busy = signal<"allow" | "deny" | "always" | null>(null);
 	const answer = async (allow: boolean, always = false) => {
 		busy.set(allow ? (always ? "always" : "allow") : "deny");
+		haptics.impact(allow ? "medium" : "light");
 		try {
 			if (allow) {
 				// The key names the exact call; a hub checks it against the signature a paired device sends.
@@ -371,18 +405,21 @@ export function ApprovalBody(props: { approval: Approval }) {
 		}
 	};
 	return (
-		<Arrive distance={16}>
+		<Arrive from={distance.item}>
 			<CardFrame tone="warning" testID="approval-card">
 				<CardHeader icon={props.approval.admin ? "shield-check" : "hand"} title={props.approval.admin ? t("approval.confirmTitle") : t("approval.needed")} tone="warning" />
 				<Text class="text-[15px] font-semibold text-foreground">{say(props.approval.title)}</Text>
 				<If when={say(props.approval.detail)}>
-					<Text class="rounded-(--radius-sm) bg-fill px-2.5 py-2 font-mono text-xs leading-relaxed text-foreground" style={continuous}>{say(props.approval.detail)}</Text>
+					{/* The exact action, all of it: a long one scrolls in place, so Allow and Deny stay on screen. */}
+					<Scroll class="max-h-44 rounded-(--radius) bg-fill" contentClass="px-3 py-2.5" style={continuous}>
+						<Text class={`select-text font-mono ${pointer ? "text-xs" : "text-[13px]"} leading-relaxed text-foreground`}>{say(props.approval.detail)}</Text>
+					</Scroll>
 				</If>
 				<View class="flex-row flex-wrap gap-2">
-					<Button label={t("approval.deny")} variant="secondary" size="md" loading={busy() === "deny"} disabled={busy() !== null && busy() !== "deny"} onPress={() => void answer(false)} testID="approval-deny" />
-					<Button label={props.approval.admin ? t("approval.confirm") : t("policy.allow")} variant="primary" size="md" loading={busy() === "allow"} disabled={busy() !== null && busy() !== "allow"} onPress={() => void answer(true)} testID="approval-allow" />
+					<Button label={t("approval.deny")} variant="secondary" size="md" class={half} loading={busy() === "deny"} disabled={busy() !== null && busy() !== "deny"} onPress={() => void answer(false)} testID="approval-deny" />
+					<Button label={props.approval.admin ? t("approval.confirm") : t("policy.allow")} variant="primary" size="md" class={half} loading={busy() === "allow"} disabled={busy() !== null && busy() !== "allow"} onPress={() => void answer(true)} testID="approval-allow" />
 					<If when={props.approval.canAlways}>
-						<Button label={t("approval.always", { tool: props.approval.tool })} variant="ghost" size="md" loading={busy() === "always"} disabled={busy() !== null} onPress={() => void answer(true, true)} />
+						<Button label={t("approval.always", { tool: props.approval.tool })} variant="ghost" size={pointer ? "md" : "sm"} class={pointer ? "" : "w-full"} loading={busy() === "always"} disabled={busy() !== null} onPress={() => void answer(true, true)} />
 					</If>
 				</View>
 			</CardFrame>
@@ -417,6 +454,7 @@ function DecisionCard(props: { decisionId: string }) {
 									<Button
 										label={option().label}
 										variant={isChosen() ? "primary" : pending() && pending()!.default === option().id ? "tinted" : "secondary"}
+										icon={isChosen() ? "check" : undefined}
 										disabled={!pending() || (chosen() !== null && !isChosen())}
 										onPress={() => void choose(option().id)}
 										class="self-stretch"
@@ -489,7 +527,7 @@ function DirectionsReviewCard(props: { card: Extract<Card, { type: "directions-r
 	};
 	const line = (sign: "−" | "+", text: string) => (
 		<View class="flex-row gap-2" accessibilityLabel={t(sign === "+" ? "review.addedLine" : "review.removedLine", { text })}>
-			<Text class={`w-3 font-mono text-[13px] ${sign === "+" ? "text-primary" : "text-destructive"}`}>{sign}</Text>
+			<Text class={`w-3 font-mono text-[13px] ${sign === "+" ? "text-success-foreground" : "text-danger-foreground"}`}>{sign}</Text>
 			<Text class={`flex-1 select-text text-[13px] leading-snug ${sign === "+" ? "text-foreground" : "text-muted-foreground line-through"}`}>{text}</Text>
 		</View>
 	);
@@ -555,25 +593,29 @@ function HandoffCard(props: { handoffId: string; direction: "asked" | "reply" })
 
 /** A request another bot handed to this one, as it arrived. */
 export function HandoffRow(props: { item: Extract<Item, { kind: "handoff" }> }) {
-	return <HandoffText title={props.item.roomId ? t("handoff.inRoom", { room: say(props.item.fromName) }) : t("handoff.request", { bot: say(props.item.fromName) })} text={props.item.text} icon={props.item.roomId ? "users" : "bot"} />;
+	return <HandoffText title={props.item.roomId ? t("handoff.inRoom", { room: say(props.item.fromName) }) : t("handoff.request", { bot: say(props.item.fromName) })} text={props.item.text} icon={props.item.roomId ? "users" : "bot"} onOpenRoom={props.item.roomId && deviceState()?.rooms.some((r) => r.id === props.item.roomId) ? () => openRoom(props.item.roomId!) : undefined} />;
 }
 
-function HandoffText(props: { title: string; text: string; icon: IconName }) {
+function HandoffText(props: { title: string; text: string; icon: IconName; onOpenRoom?: () => void }) {
 	return (
 		<View class="px-1">
 			<Disclosure title={props.title} icon={props.icon}>
 				<Text class={`select-text ${pointer ? "text-[13px]" : "text-sm"} leading-relaxed text-muted-foreground`}>
 					{props.text || t("handoff.nothing")}
 				</Text>
+				<If when={props.onOpenRoom}>
+					<Button label={t("handoff.openRoom")} size="sm" onPress={() => props.onOpenRoom?.()} class="mt-2 self-start" />
+				</If>
 			</Disclosure>
 		</View>
 	);
 }
 
-export function CardRow(props: { item: Extract<Item, { kind: "card" }> }) {
+/** `still` for a card that was in the Thread already: only one that comes while you watch rises in. */
+export function CardRow(props: { item: Extract<Item, { kind: "card" }>; still?: boolean }) {
 	const card = () => props.item.card;
 	return (
-		<Arrive>
+		<Arrive still={props.still}>
 			{(() => {
 				const c = card();
 				switch (c.type) {
@@ -639,7 +681,7 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }> }) {
 					case "notice":
 						return (
 							<CardFrame tone={c.tone === "warning" ? "warning" : "default"}>
-								<CardHeader icon="info" title={say(c.title)} />
+								<CardHeader icon={c.tone === "warning" ? "triangle-alert" : c.tone === "danger" ? "circle-alert" : "info"} tone={c.tone === "warning" ? "warning" : c.tone === "danger" ? "destructive" : "primary"} title={say(c.title)} />
 								<Text class="text-[13px] text-muted-foreground">{say(c.text)}</Text>
 							</CardFrame>
 						);
@@ -667,7 +709,7 @@ function Thinking(props: { text: string }) {
 	const height = signal(0);
 	const overflows = () => height() > THINKING_HEIGHT;
 	return (
-		<View class="overflow-hidden rounded-(--radius) bg-fill px-3" style={continuous} testID="live-thinking">
+		<View class="overflow-hidden rounded-(--radius) bg-muted px-3" style={continuous} testID="live-thinking">
 			<View class="justify-end overflow-hidden" style={{ maxHeight: THINKING_HEIGHT, maskImage: overflows() ? "linear-gradient(to bottom, rgb(0 0 0 / 0) 0px, rgb(0 0 0 / 1) 32px)" : undefined }}>
 				<View class="shrink-0 py-2" onLayout={({ bounds }) => height.set(bounds.size.height)}>
 					<Text class="text-xs leading-snug text-muted-foreground">{props.text}</Text>
@@ -698,13 +740,13 @@ export function LiveProgress(props: { live: Live }) {
 				<If when={props.live.waiting}>
 					<Text class="text-xs text-muted-foreground">{t("thread.modelUnavailable")}</Text>
 				</If>
-				<If when={steps().length > 3 && !showAll()}>
-					<Button label={t(`steps.more.${plural(steps().length - 3)}`, { count: steps().length - 3 })} variant="ghost" size="sm" onPress={() => showAll.set(true)} class="self-start" />
+				<If when={steps().length > 3}>
+					<Button label={showAll() ? t("steps.fewer") : t(`steps.more.${plural(steps().length - 3)}`, { count: steps().length - 3 })} icon={showAll() ? "chevron-up" : "chevron-down"} variant="ghost" size="sm" onPress={() => showAll.update((v) => !v)} class={pointer ? "-ml-2 self-start" : "-ml-3 self-start"} />
 				</If>
 				<View class="ml-1 border-l border-hairline pl-3">
 					<Each of={visibleSteps()} key={(s) => s.id}>
 						{(step) => (
-							<Arrive distance={4}>
+							<Arrive from={distance.label}>
 								<StepRow step={step()} />
 							</Arrive>
 						)}
@@ -724,6 +766,15 @@ export function LiveProgress(props: { live: Live }) {
 	);
 }
 
+/** The Settings category that fixes a failure: a refused key in Running and Keys, a quota or a missing model in Profile
+ * and Models (app.md "When a run fails"). */
+function setupFor(failure: { reason: string; detail?: string }): "running" | "profile" | null {
+	const detail = failure.detail ?? "";
+	if (/\b(401|403)\b|api key|unauthori[sz]ed|authentication/i.test(detail)) return "running";
+	if (failure.reason === "no_model" || /\b(402|429)\b|quota|billing|insufficient|credit/i.test(detail)) return "profile";
+	return null;
+}
+
 export function FailureRow(props: { failure: { reason: string; detail?: string; text: Said }; onRetry: () => void }) {
 	const retrying = signal(false);
 	return (
@@ -735,17 +786,21 @@ export function FailureRow(props: { failure: { reason: string; detail?: string; 
 			<If when={props.failure.detail}>
 				<Text class="text-xs leading-snug text-muted-foreground line-clamp-4">{props.failure.detail}</Text>
 			</If>
-			<Button
-				label={props.failure.reason === "turn_limit" ? t("common.continue") : t("thread.tryAgain")}
-				icon="rotate-ccw"
-				size="sm"
-				loading={retrying()}
-				onPress={() => {
-					retrying.set(true);
-					props.onRetry();
-				}}
-				class="self-start"
-			/>
+			<View class="flex-row flex-wrap gap-2">
+				<Button
+					label={props.failure.reason === "turn_limit" ? t("common.continue") : t("thread.tryAgain")}
+					icon="rotate-ccw"
+					size="sm"
+					loading={retrying()}
+					onPress={() => {
+						retrying.set(true);
+						props.onRetry();
+					}}
+				/>
+				<If when={currentHub() === null ? setupFor(props.failure) : null}>
+					{(page) => <Button label={t(page() === "running" ? "settings.category.running" : "settings.category.profile")} icon="settings" size="sm" variant="ghost" onPress={() => goToSettings(page())} testID="failure-settings" />}
+				</If>
+			</View>
 		</View>
 	);
 }

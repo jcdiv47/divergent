@@ -6,6 +6,7 @@ import { t } from "nsh/i18n";
 import { Agent } from "divergent-native";
 import { type Said, say } from "./said";
 import { errorText } from "./errors";
+import { glideNextLayout } from "./ui/motion";
 
 export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: Said; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
 /** A passage of an earlier answer a message points at; `[^1]` in the message marks where the first one sits. */
@@ -212,9 +213,42 @@ export function selectBot(botId: string, hubId: string | null = null) {
 	if (hubId) void Promise.resolve().then(() => Agent.hubConnect()).catch(() => {});
 	sendAttend();
 }
+/** Messages from before the agent's live window, by hub and bot, that Load Earlier brought: only while the app runs. */
+const loadedEarlier = signal<Record<string, { items: Item[]; done: boolean }>>({});
+const threadKey = () => `${selectedHub() ?? ""}/${selectedBot()}`;
+/** The entry an item starts at: its id is a letter and that number. */
+const entryOf = (item: Item) => Number(item.id.slice(1));
 /** The Thread's rows, oldest first. */
-export const threadItems = () => store().itemsByBot()[selectedBot()] ?? NO_ITEMS;
-export const threadHasEarlier = () => store().earlierByBot()[selectedBot()] === true;
+const allItems = computed(() => {
+	const live = store().itemsByBot()[selectedBot()] ?? NO_ITEMS;
+	const earlier = loadedEarlier()[threadKey()]?.items;
+	if (!earlier || live.length === 0) return live;
+	const held = new Set(live.map((item) => item.id));
+	return [...earlier.filter((item) => !held.has(item.id)), ...live];
+});
+export const threadItems = () => allItems();
+/** The agent (or the hub) sent this Thread and the state its cards draw from. Until then it isn't known whether the
+ * Thread is empty. */
+export const threadKnown = () => store().itemsByBot()[selectedBot()] !== undefined && store().state() !== null;
+export const threadHasEarlier = () => store().earlierByBot()[selectedBot()] === true && loadedEarlier()[threadKey()]?.done !== true;
+
+/** Load Earlier: the messages before the first one the Thread holds. A long run is many entries that show as nothing, so
+ * it looks a few pages back before giving up; the button stays for the next try. */
+export async function loadEarlier(): Promise<void> {
+	const key = untracked(threadKey);
+	const first = untracked(threadItems)[0];
+	if (!first) return;
+	const start = entryOf(first);
+	if (!Number.isFinite(start)) return;
+	let around = start - 1;
+	for (let page = 0; page < 6 && around > 0; page++, around -= 60) {
+		const found = (await request<Item[]>("thread-history", { around })).filter((item) => entryOf(item) < start);
+		if (found.length === 0) continue;
+		loadedEarlier.update((all) => ({ ...all, [key]: { items: [...found, ...(all[key]?.items ?? [])], done: false } }));
+		return;
+	}
+	if (around <= 0) loadedEarlier.update((all) => ({ ...all, [key]: { items: all[key]?.items ?? [], done: true } }));
+}
 /** The live run: progress, streaming text, a failure. */
 export const liveState = () => store().liveByBot()[selectedBot()] ?? IDLE;
 /** Every bot's state on this device (the menu bar, the bot menu). */
@@ -261,6 +295,18 @@ function addressed(type: string, body: Record<string, unknown>, id: string, botI
 /** Sends a client message for the bot this window shows, on this device or its hub, and waits for its reply. */
 export function request<T = unknown>(type: string, body: Record<string, unknown> = {}): Promise<T> {
 	return sendFor<T>(untracked(selectedHub) !== null, untracked(selectedBot), type, body);
+}
+
+/** Until when the agent's next state may hold what the user just moved, added or removed. */
+let movingUntil = 0;
+
+/** As `request`, for a change that moves what is on the page (a pin, a routine deleted): the page glides to it as the
+ * agent's new state arrives, which can be before or after the reply. */
+export function requestMove<T = unknown>(type: string, body: Record<string, unknown> = {}): Promise<T> {
+	movingUntil = Number.POSITIVE_INFINITY;
+	return request<T>(type, body).finally(() => {
+		movingUntil = Date.now() + 500;
+	});
 }
 
 /** Sends a client message for one of this device's bots and waits for its reply. Settings and kits use it: they are
@@ -322,6 +368,18 @@ function share(s: Store, botId: string, next: Item[]): Item[] {
 	});
 }
 
+/** The live window moves on as messages arrive: while earlier ones are loaded, the rows it leaves behind join them, so
+ * the Thread has no gap. */
+function keepPassed(s: Store, botId: string, next: Item[]) {
+	const key = `${s === hubStore ? (untracked(selectedHub) ?? "") : ""}/${botId}`;
+	const earlier = untracked(loadedEarlier)[key];
+	const from = next[0] ? entryOf(next[0]) : Number.NaN;
+	if (!earlier || !Number.isFinite(from)) return;
+	const known = new Set(earlier.items.map((item) => item.id));
+	const passed = (untracked(s.itemsByBot)[botId] ?? NO_ITEMS).filter((item) => entryOf(item) < from && !known.has(item.id));
+	if (passed.length > 0) loadedEarlier.update((all) => ({ ...all, [key]: { ...earlier, items: [...earlier.items, ...passed] } }));
+}
+
 let attended = false;
 let mirrored = "";
 
@@ -349,6 +407,7 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 		case "thread": {
 			const botId = String(message.botId ?? DEFAULT_BOT);
 			batch(() => {
+				keepPassed(s, botId, message.items as Item[]);
 				s.itemsByBot.update((all) => ({ ...all, [botId]: share(s, botId, message.items as Item[]) }));
 				s.earlierByBot.update((all) => ({ ...all, [botId]: message.hasEarlier === true }));
 			});
@@ -366,6 +425,7 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 				selectedBot.set(DEFAULT_BOT);
 				if (fromHub) selectedHub.set(null);
 			}
+			if (Date.now() < movingUntil) glideNextLayout("frames");
 			s.state.set(next);
 			if (fromHub) return;
 			refreshKeys();

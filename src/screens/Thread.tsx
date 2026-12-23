@@ -3,16 +3,16 @@
 
 import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, request, selectBot, submit, threadItems } from "../agent";
+import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, loadEarlier, request, selectBot, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
 import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
 import { errorText } from "../errors";
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
 import { plainStart } from "../format";
-import { composerSeed, messageStep, openPlace } from "../nav";
+import { composerSeed, goToSettings, messageStep, openPlace } from "../nav";
 import { say } from "../said";
-import { Arrive, Button, glass, glassFill, Icon, IconButton, liquidGlass, pointer, TickRail, tickRailWidth, toastError } from "../ui";
+import { Appear, Arrive, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, Spinner, TickRail, tickRailWidth, toast, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
 const COLUMN_WIDTH = 768;
@@ -24,9 +24,16 @@ const NEAR_END = 80;
 /** The message rail shows from this many of your messages. */
 const RAIL_FROM = 3;
 
-type RowData = Item | { kind: "live"; id: "live" } | { kind: "failure"; id: "failure" } | { kind: "empty"; id: "empty" };
+type RowData = Item | { kind: "earlier"; id: "earlier" } | { kind: "live"; id: "live" } | { kind: "failure"; id: "failure" } | { kind: "empty"; id: "empty" };
 
-function ThreadRow(props: { row: RowData }) {
+/** For the first second what a Thread opens with is still being measured (its last card, an approval above the
+ * composer): its end is followed at once. After that a large step at the end is news, and is scrolled to. */
+const OPENING = 1000;
+
+/** The wait for a Thread the agent has yet to send that starts to show. */
+const LATE = 1500;
+
+function ThreadRow(props: { row: RowData; /** Whether a row came while the Thread was open and is drawn for the first time. */ arrives: (id: string) => boolean }) {
 	return (
 		<View class={`px-4 ${pointer ? "py-2.5" : "py-2"}`}>
 			<View class={COLUMN}>
@@ -37,10 +44,14 @@ function ThreadRow(props: { row: RowData }) {
 							return <UserMessage item={row} />;
 						case "answer":
 							return <Answer item={row} />;
-						case "card":
-							return <CardRow item={row} />;
+						case "card": {
+							const still = !props.arrives(row.id);
+							return <CardRow item={row} still={still} />;
+						}
 						case "handoff":
 							return <HandoffRow item={row} />;
+						case "earlier":
+							return <LoadEarlier />;
 						case "live":
 							return liveState().live ? <LiveProgress live={liveState().live!} /> : null;
 						case "failure":
@@ -54,8 +65,60 @@ function ThreadRow(props: { row: RowData }) {
 	);
 }
 
+/** The top of a long Thread: the messages before those the agent keeps at hand. */
+function LoadEarlier() {
+	const loading = signal(false);
+	const load = async () => {
+		loading.set(true);
+		try {
+			await loadEarlier();
+		} catch (e) {
+			toastError(t("thread.earlierFailed"), errorText(e));
+		} finally {
+			loading.set(false);
+		}
+	};
+	return <Button label={t("thread.earlier")} icon="history" size="sm" variant="ghost" loading={loading()} onPress={() => void load()} class="self-center" testID="load-earlier" />;
+}
+
+const SUGGESTIONS: { key: "weather" | "packing" | "reminder" | "water"; icon: IconName }[] = [
+	{ key: "weather", icon: "cloud-sun" },
+	{ key: "packing", icon: "list-checks" },
+	{ key: "reminder", icon: "bell-ring" },
+	{ key: "water", icon: "droplets" },
+];
+
+/** A Thread the agent has yet to send: its ground alone, and a spinner once that takes long. A Mac that can't be reached
+ * sends nothing, and the composer says so. */
+function OpeningThread() {
+	const late = signal(false);
+	const timer = setTimeout(() => late.set(true), LATE);
+	cleanup(() => clearTimeout(timer));
+	const coming = () => currentHub() === null || currentHubReach()?.reach === "connected";
+	return (
+		<View class="flex-1 items-center justify-center" testID="thread-opening">
+			<If when={late() && coming()}>
+				<Spinner size={22} label={t("agent.starting")} />
+			</If>
+		</View>
+	);
+}
+
+/** Which rows make an entrance: those after the ones the Thread opened with, the first time each is drawn. A cell
+ * drawn again, a card that changes and Load Earlier's rows are no news. */
+function arrivals() {
+	const opened = new Set(untracked(threadItems).map((item) => item.id));
+	const drawn = new Set<string>();
+	return (id: string) =>
+		untracked(() => {
+			if (opened.has(id) || drawn.has(id)) return false;
+			drawn.add(id);
+			const items = threadItems();
+			return items.findIndex((item) => item.id === id) > items.findLastIndex((item) => opened.has(item.id));
+		});
+}
+
 function EmptyThread() {
-	const suggestions = () => [t("thread.suggestions.weather"), t("thread.suggestions.packing"), t("thread.suggestions.reminder"), t("thread.suggestions.water")];
 	return (
 		<View class="flex-1 items-center justify-center gap-5 px-6 py-16">
 			<View class="size-16 items-center justify-center rounded-full bg-primary-wash">
@@ -66,8 +129,17 @@ function EmptyThread() {
 				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{t("thread.emptyDetail")}</Text>
 			</View>
 			<View class="w-full max-w-[460px] gap-2">
-				<Each of={suggestions()}>
-					{(s) => <Button label={s()} variant="secondary" onPress={() => void submit(s()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class="self-stretch" />}
+				<Each of={SUGGESTIONS}>
+					{(s) => {
+						const words = () => t(`thread.suggestions.${s().key}`);
+						return (
+							<Pressable label={words()} onPress={() => void submit(words()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class={`flex-row items-center gap-3 rounded-(--radius-md) bg-muted ${pointer ? "min-h-10 px-3" : "min-h-13 px-4"}`}>
+								<Icon name={s().icon} size={pointer ? 16 : 20} tone="primary" />
+								<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{words()}</Text>
+								<Icon name="arrow-up" size={pointer ? 13 : 16} tone="faint" />
+							</Pressable>
+						);
+					}}
 				</Each>
 			</View>
 		</View>
@@ -117,6 +189,9 @@ function PendingApproval() {
 	);
 }
 
+/** The buttons beside a one-line field sit on its middle; beside a taller one they stay at its foot. */
+const composerButton = pointer ? "mb-0.5" : "";
+
 export function Composer(props: { onSent?: () => void }) {
 	const hasDraft = signal(false);
 	const sending = signal(false);
@@ -144,9 +219,10 @@ export function Composer(props: { onSent?: () => void }) {
 		const message = field?.message();
 		if (!field || !message?.text || sending() || away()) return;
 		if (!currentHub() && !hasModelKey()) {
-			toastError(t("thread.needsKey"), t("thread.needsKeyDetail"));
+			toast({ title: t("thread.needsKey"), tone: "error", action: { label: t("welcome.openSettings"), onPress: () => goToSettings("running") } });
 			return;
 		}
+		haptics.impact("light");
 		sending.set(true);
 		const from = field;
 		const previous = from.take();
@@ -161,6 +237,9 @@ export function Composer(props: { onSent?: () => void }) {
 		}
 	};
 	const stop = () => void request("stop").catch(() => {});
+	/** The composer is on screen: what its buttons do from here on is a change. */
+	let opened = false;
+	setTimeout(() => (opened = true), 0);
 	return (
 		<View
 			class={`flex-row items-end gap-1.5 rounded-(--radius-lg) p-1 ${glassFill}`}
@@ -175,6 +254,8 @@ export function Composer(props: { onSent?: () => void }) {
 						ref={(f) => {
 							field = f;
 							untracked(() => hasDraft.set(false));
+							// With a keyboard, a Thread that opens is ready to be written to.
+							if (platform.desktop) setTimeout(() => field === f && !untracked(away) && f.focus(), 0);
 						}}
 						onChange={(has) => hasDraft.set(has)}
 						onSubmit={() => void send()}
@@ -183,20 +264,25 @@ export function Composer(props: { onSent?: () => void }) {
 					/>
 				)}
 			</Each>
+			{/* Send and Stop take each other's place: the one that comes grows in. */}
 			<If when={busy()}>
-				<IconButton icon="square" label={t("thread.stop")} variant="secondary" shape="round" onPress={stop} testID="stop" />
+				<Appear still={!opened} class={composerButton}>
+					<IconButton icon="square-filled" label={t("thread.stop")} variant="secondary" shape="round" tone="default" onPress={stop} testID="stop" />
+				</Appear>
 			</If>
 			<If when={!busy() || hasDraft()}>
-				<IconButton
-					icon="arrow-up"
-					label={t("common.send")}
-					variant="primary"
-					shape="round"
-					disabled={!hasDraft() || away()}
-					loading={sending()}
-					onPress={() => void send()}
-					testID="send"
-				/>
+				<Appear still={!opened} class={composerButton}>
+					<IconButton
+						icon="arrow-up"
+						label={t("common.send")}
+						variant="primary"
+						shape="round"
+						disabled={!hasDraft() || away()}
+						loading={sending()}
+						onPress={() => void send()}
+						testID="send"
+					/>
+				</Appear>
 			</If>
 		</View>
 	);
@@ -224,12 +310,20 @@ export function ThreadView(props: { topInset?: number }) {
 	});
 	const rows = (): RowData[] => {
 		const items = threadItems() as RowData[];
-		const out: RowData[] = items.length === 0 && !liveState().busy ? [{ kind: "empty", id: "empty" }] : [...items];
+		const out: RowData[] = items.length === 0 && !liveState().busy ? [{ kind: "empty", id: "empty" }] : [...(threadHasEarlier() ? [{ kind: "earlier", id: "earlier" } as const] : []), ...items];
 		if (liveState().live) out.push({ kind: "live", id: "live" });
 		if (liveState().failure && !liveState().busy) out.push({ kind: "failure", id: "failure" });
 		return out;
 	};
+	/** There are rows to show. Until the agent sent the Thread that isn't known, and neither they nor the greeting show. */
+	const shown = () => threadKnown() && !empty();
 	const empty = () => threadItems().length === 0 && !liveState().busy;
+	/** A Thread the agent had yet to send fades in as it comes; one that is at hand is just there. */
+	let waited = false;
+	effect(() => {
+		if (!threadKnown()) waited = true;
+		else setTimeout(() => (waited = false), 0);
+	});
 
 	// ---- the message rail and ⌥⌘↑ ⌥⌘↓ (the Mac; DESIGN.md "Message rail") ----
 	const width = signal(0);
@@ -238,8 +332,10 @@ export function ThreadView(props: { topInset?: number }) {
 	const messages = computed(() => {
 		if (!platform.desktop) return [];
 		const out: { key: string; label: string; row: number }[] = [];
-		threadItems().forEach((item, row) => {
-			if (item.kind === "user") out.push({ key: item.id, label: plainMessage(item.text, item.citations).slice(0, 200).replace(/\s+/g, " ").trim(), row });
+		// Load Earlier is a row of its own above them.
+		const above = threadHasEarlier() ? 1 : 0;
+		threadItems().forEach((item, i) => {
+			if (item.kind === "user") out.push({ key: item.id, label: plainMessage(item.text, item.citations).slice(0, 200).replace(/\s+/g, " ").trim(), row: i + above });
 		});
 		return out;
 	});
@@ -260,7 +356,7 @@ export function ThreadView(props: { topInset?: number }) {
 		const all = messages();
 		const from = all[index]?.row;
 		if (from === undefined) return "";
-		const answer = threadItems().slice(from + 1, all[index + 1]?.row).find((item) => item.kind === "answer");
+		const answer = rows().slice(from + 1, all[index + 1]?.row).find((item) => item.kind === "answer");
 		if (answer?.kind === "answer") return plainStart(answer.text || answer.preamble || "");
 		const live = index === all.length - 1 ? liveState().live : null;
 		return live ? plainStart(live.text ?? live.preamble ?? say(live.label)) : "";
@@ -347,53 +443,73 @@ export function ThreadView(props: { topInset?: number }) {
 			list?.scrollToIndex({ index, viewPosition: 0, viewOffset: -((props.topInset ?? 0) + 8) });
 		});
 	});
-	const bottomInset = () => (pointer ? 12 : Math.max(safeArea().bottom, keyboardFrame().height) + 8);
+	/** The row Jump to Latest adds to the dock: nothing fades behind it. */
+	const jumpRow = () => (!atEnd() && shown() ? (pointer ? 40 : 52) : 0);
+	const bottomInset = () => (pointer ? 14 : Math.max(safeArea().bottom, keyboardFrame().height + 8));
 	return (
 		<View class="flex-1" onLayout={({ bounds }) => width.set(bounds.size.width)}>
 			<If
-				when={!empty()}
+				when={shown()}
 				else={
 					<View class="flex-1" style={{ paddingTop: props.topInset ?? 0, paddingBottom: 96 }}>
-						<EmptyThread />
+						<If when={threadKnown()} else={<OpeningThread />}>
+							<Arrive from={0} still={!waited} class="flex-1">
+								<EmptyThread />
+							</Arrive>
+						</If>
 					</View>
 				}
 			>
 				{/* A list of its own for each bot, so its Thread opens at the end and never where the last one was. */}
 				<Each of={[thread()]} key={(id) => id}>
-					{() => (
-						<List
-							ref={list}
-							each={rows()}
-							keyExtractor={(row) => row.id}
-							estimatedItemSize={80}
-							initialScrollAtEnd
-							// The list follows its end while the reader is there: a streamed answer, a new card, a taller dock.
-							maintainVisibleContentPosition={{ autoscrollToBottomThreshold: NEAR_END, animated: true }}
-							keyboardDismissMode="interactive"
-							// The reader scrolls: the next step starts from where that leaves them.
-							onWheel={() => { going = undefined; }}
-							onScroll={({ offset, contentSize, size }) => {
-								// Following stops only when the reader scrolls up; content growing under them never stops it.
-								const near = contentSize.height - (offset.y + size.height) < NEAR_END;
-								if (near) atEnd.set(true);
-								else if (offset.y < lastOffset - 2) atEnd.set(false);
-								if (platform.desktop) {
-									lastMost = contentSize.height - size.height;
-									if (!near && offset.y !== lastOffset) wake();
-									// At the end it is the last message, whatever the top row.
-									if (near) topRow.set(null);
-									else void follow();
-								}
-								lastOffset = offset.y;
-							}}
-							contentStyle={{ paddingTop: (props.topInset ?? 0) + 8, paddingBottom: dock() + 16 }}
-							class="flex-1"
-							testID="thread"
-						>
-							{(row) => <ThreadRow row={row()} />}
-						</List>
-					)}
+					{() => {
+						const opening = signal(true);
+						const opened = setTimeout(() => opening.set(false), OPENING);
+						cleanup(() => clearTimeout(opened));
+						const arrives = arrivals();
+						const still = !waited;
+						return (
+							<Arrive from={0} still={still} class="flex-1">
+								<List
+									ref={list}
+									each={rows()}
+									keyExtractor={(row) => row.id}
+									estimatedItemSize={80}
+									initialScrollAtEnd
+									// The list follows its end while the reader is there: a streamed answer, a new card, a taller dock.
+									maintainVisibleContentPosition={{ autoscrollToBottomThreshold: NEAR_END, animated: !opening() }}
+									keyboardDismissMode="interactive"
+									// The reader scrolls: the next step starts from where that leaves them.
+									onWheel={() => { going = undefined; }}
+									onScroll={({ offset, contentSize, size }) => {
+										// Following stops only when the reader scrolls up; content growing under them never stops it.
+										const near = contentSize.height - (offset.y + size.height) < NEAR_END;
+										if (near) atEnd.set(true);
+										else if (offset.y < lastOffset - 2) atEnd.set(false);
+										if (platform.desktop) {
+											lastMost = contentSize.height - size.height;
+											if (!near && offset.y !== lastOffset) wake();
+											// At the end it is the last message, whatever the top row.
+											if (near) topRow.set(null);
+											else void follow();
+										}
+										lastOffset = offset.y;
+									}}
+									contentStyle={{ paddingTop: (props.topInset ?? 0) + 8, paddingBottom: dock() + 16 }}
+									class="flex-1"
+									testID="thread"
+								>
+									{(row) => <ThreadRow row={row()} arrives={arrives} />}
+								</List>
+							</Arrive>
+						);
+					}}
 				</Each>
+			</If>
+			{/* What scrolls under the header and the composer dissolves into the page, so neither is read through text. */}
+			<If when={shown()}>
+				<ScrollEdge height={props.topInset ?? 0} fade={pointer ? 14 : 20} visible />
+				<ScrollEdge edge="bottom" height={Math.max(0, dock() - jumpRow() - 12)} fade={28} visible />
 			</If>
 			<If when={railShown()}>
 				{/* Its height is its own: the dock grows in the column, never in the margin, and ticks that moved with it would
@@ -415,9 +531,11 @@ export function ThreadView(props: { topInset?: number }) {
 				</View>
 			</If>
 			<View class="absolute right-0 bottom-0 left-0" style={{ paddingBottom: bottomInset(), pointerEvents: "box-none" }} onLayout={({ bounds }) => dock.set(bounds.size.height)}>
-				<If when={!atEnd() && !empty()}>
+				<If when={!atEnd() && shown()}>
 					<View class="items-center pb-2" style={{ pointerEvents: "box-none" }}>
-						<IconButton icon="arrow-down" label={t("thread.latest")} variant="glass" shape="round" onPress={() => toEnd()} testID="jump-latest" />
+						<Arrive from={distance.label}>
+							<IconButton icon="arrow-down" label={t("thread.latest")} variant="glass" shape="round" onPress={() => toEnd()} testID="jump-latest" />
+						</Arrive>
 					</View>
 				</If>
 				<OtherBotWaiting />

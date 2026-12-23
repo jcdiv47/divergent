@@ -3,9 +3,10 @@
 
 import { type JSX, signal, Text, View } from "nsh";
 import { Button as BaseButton, Checkbox as BaseCheckbox, Collapsible, Input, type MarkdownExtension, TextView, type TextViewRef } from "nsh/base";
-import { t } from "nsh/i18n";
+import { haptics } from "./haptics";
+import { Spinner } from "./feedback";
 import { Icon, type IconName } from "./Icon";
-import { transition } from "./motion";
+import { spring, transition } from "./motion";
 import { pointer } from "./size";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -15,7 +16,7 @@ export function Group(props: { title?: string; note?: string; children: JSX.Elem
 	return (
 		<View class={`gap-1.5 ${props.class ?? ""}`} testID={props.testID}>
 			<If when={props.title}>
-				<Text role="header" class={pointer ? "px-1 text-[13px] font-semibold text-foreground" : "px-4 text-[13px] uppercase tracking-wide text-muted-foreground"}>
+				<Text role="header" class={pointer ? "px-1 text-[13px] font-semibold text-foreground" : "px-4 text-[15px] font-semibold text-muted-foreground"}>
 					{props.title}
 				</Text>
 			</If>
@@ -46,16 +47,38 @@ const tileBg: Record<TileColor, string> = {
 export function IconTile(props: { icon: IconName; color: TileColor; size?: "sm" | "md" }) {
 	const s = () => (props.size === "sm" ? 20 : pointer ? 22 : 30);
 	return (
-		<View class={`items-center justify-center rounded-(--radius-sm) ${tileBg[props.color]}`} style={{ width: s(), height: s(), ...continuous }}>
+		<View class={`items-center justify-center ${pointer ? "rounded-(--radius-xs)" : "rounded-(--radius-sm)"} ${tileBg[props.color]}`} style={{ width: s(), height: s(), ...continuous }}>
 			<Icon name={props.icon} size={Math.round(s() * 0.62)} tone="onSolid" />
 		</View>
 	);
+}
+
+/** A text cut where a phrase shows in it, whatever its case. */
+function marked(text: string, phrase: string): { text: string; match: boolean }[] {
+	const out: { text: string; match: boolean }[] = [];
+	const low = text.toLowerCase();
+	const q = phrase.trim().toLowerCase();
+	let from = 0;
+	for (let at = q ? low.indexOf(q) : -1; at >= 0; at = low.indexOf(q, from)) {
+		if (at > from) out.push({ text: text.slice(from, at), match: false });
+		out.push({ text: text.slice(at, at + q.length), match: true });
+		from = at + q.length;
+	}
+	if (from < text.length) out.push({ text: text.slice(from), match: false });
+	return out;
 }
 
 /** A pressable row in a `Group`: icon tile or icon, title and detail, a trailing value, chevron or action in fixed lanes. */
 export function Row(props: {
 	title: string;
 	detail?: string;
+	/** A phrase to mark in the title, bold in the accent (what a search matched), and the most lines the title takes. */
+	highlight?: string;
+	titleLines?: 1 | 2 | 3;
+	/** Its icon is a turning spinner: the work it names is going on. */
+	busy?: boolean;
+	/** The most lines the detail takes, for text someone wrote (a report, a note's start); all of it without. */
+	detailLines?: 1 | 2;
 	icon?: IconName;
 	tile?: TileColor;
 	value?: string;
@@ -68,7 +91,7 @@ export function Row(props: {
 	/** A trailing control (a pill button, a switch), in its own lane. */
 	action?: JSX.Element;
 	/** The row's icon in a state's color (a saved key's check). */
-	iconTone?: "success" | "primary" | "muted" | "destructive";
+	iconTone?: "success" | "warning" | "primary" | "muted" | "destructive";
 	first?: boolean;
 	onPress?: () => void;
 	testID?: string;
@@ -80,13 +103,19 @@ export function Row(props: {
 			</If>
 			<If when={!props.tile && props.icon}>
 				<View class={`items-center justify-center ${pointer ? "w-5" : "w-7"}`}>
-					<Icon name={props.icon!} size={pointer ? 16 : 20} tone={props.iconTone === "success" ? "primary" : props.iconTone === "destructive" ? "destructive" : props.iconTone === "primary" ? "primary" : "muted"} />
+					<If when={props.busy} else={<Icon name={props.icon!} size={pointer ? 16 : 20} tone={props.iconTone ?? "muted"} />}>
+						<Spinner size={pointer ? 15 : 18} tone={props.iconTone ?? "muted"} />
+					</If>
 				</View>
 			</If>
 			<View class="min-w-0 flex-1 gap-0.5 py-0.5">
-				<Text class={`${pointer ? "text-[13px]" : "text-base"} ${props.destructive ? "text-destructive" : "text-foreground"}`}>{props.title}</Text>
+				<Text class={`${pointer ? "text-[13px]" : "text-base"} ${props.destructive ? "text-destructive" : "text-foreground"} ${props.titleLines === 1 ? "line-clamp-1" : props.titleLines === 2 ? "line-clamp-2" : props.titleLines === 3 ? "line-clamp-3" : ""}`}>
+					<If when={props.highlight} else={props.title}>
+						<Each of={marked(props.title, props.highlight ?? "")}>{(part) => (part().match ? <Text class="font-semibold text-accent-foreground">{part().text}</Text> : <Text>{part().text}</Text>)}</Each>
+					</If>
+				</Text>
 				<If when={props.detail}>
-					<Text class={`${pointer ? "text-xs" : "text-[13px]"} leading-snug text-muted-foreground`}>{props.detail}</Text>
+					<Text class={`${pointer ? "text-xs" : "text-[13px]"} leading-snug text-muted-foreground ${props.detailLines === 1 ? "line-clamp-1" : props.detailLines === 2 ? "line-clamp-2" : ""}`}>{props.detail}</Text>
 				</If>
 			</View>
 			<If when={props.value}>
@@ -105,7 +134,7 @@ export function Row(props: {
 		`flex-row items-center gap-3 ${pointer ? "min-h-10 px-3 py-1.5" : "min-h-12 px-4 py-2"} ${props.first ? "" : "border-t border-hairline"} ${props.selected ? "bg-selection" : ""}`;
 	if (!props.onPress) return <View class={cls()} testID={props.testID}>{body}</View>;
 	return (
-		<BaseButton onPress={props.onPress} accessibilityLabel={props.title} selected={props.checked} testID={props.testID} class={`${cls()} ${transition.wash} hover:bg-hover active:bg-pressed`}>
+		<BaseButton onPress={props.onPress} accessibilityLabel={props.title} accessibilityHint={[props.value, props.detail].filter(Boolean).join(", ") || undefined} selected={props.checked} testID={props.testID} class={`${cls()} ${transition.wash} hover:bg-hover active:bg-pressed focus-visible:bg-hover`}>
 			{body}
 		</BaseButton>
 	);
@@ -117,7 +146,10 @@ export function Checkbox(props: { checked: boolean; label: string; /** Said by s
 		<BaseCheckbox
 			checked={props.checked}
 			disabled={props.disabled}
-			onChange={({ checked }) => props.onChange(checked)}
+			onChange={({ checked }) => {
+				haptics.selection();
+				props.onChange(checked);
+			}}
 			accessibilityLabel={props.label}
 			testID={props.testID}
 			hitSlop={10}
@@ -144,7 +176,7 @@ export function Disclosure(props: { title: string; detail?: string; icon?: IconN
 		<Collapsible
 			open={open()}
 			reveal
-			revealSpring={{ stiffness: 440, damping: 42, mass: 1 }}
+			revealSpring={spring.snappy}
 			content={<View class="pt-1">{props.children}</View>}
 		>
 			<View role="button" accessibilityLabel={props.title} accessibilityState={{ expanded: open() }} onPress={() => set(!open())} class={`flex-row items-center gap-1.5 self-start ${pointer ? "min-h-6" : "min-h-9"}`} testID={props.testID}>
@@ -155,7 +187,7 @@ export function Disclosure(props: { title: string; detail?: string; icon?: IconN
 				<If when={props.detail}>
 					<Text class={`${pointer ? "text-xs" : "text-[13px]"} text-faint`}>{props.detail}</Text>
 				</If>
-				<View style={{ transform: [{ rotate: open() ? "90deg" : "0deg" }] }} class="transition-transform duration-180 ease-out motion-reduce:transition-none">
+				<View style={{ transform: [{ rotate: open() ? "90deg" : "0deg" }] }} class="transition-transform duration-180 ease-settle motion-reduce:transition-none">
 					<Icon name="chevron-right" size={12} tone="faint" />
 				</View>
 			</View>
@@ -172,7 +204,8 @@ export function Progress(props: { value: number; tone?: "primary" | "success" | 
 				<Text class="text-xs text-muted-foreground">{props.label}</Text>
 			</If>
 			<View class="h-1.5 overflow-hidden rounded-full bg-fill" role="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.max(0, Math.min(1, props.value)) * 100) }}>
-				<View class={`h-full rounded-full ${fill()} transition-all duration-240 ease-out motion-reduce:transition-none`} style={{ width: `${Math.max(0, Math.min(1, props.value)) * 100}%` }} />
+				{/* As wide as the track and moved along it: a transition runs on a transform, never on a width, which would jump. */}
+				<View class={`h-full w-full rounded-full ${fill()} transition-transform duration-240 ease-move motion-reduce:transition-none`} style={{ translate: [`${(Math.max(0, Math.min(1, props.value)) - 1) * 100}%`, 0] }} />
 			</View>
 		</View>
 	);
@@ -190,28 +223,6 @@ export function Metric(props: { value: string; label?: string; delta?: string; t
 				<Text class={`text-xs tabular-nums ${props.tone === "success" ? "text-success" : props.tone === "destructive" ? "text-destructive" : "text-muted-foreground"}`}>{props.delta}</Text>
 			</If>
 		</View>
-	);
-}
-
-/** A row of bars (or dots) over a track: the shape of recent values. */
-export function BarChart(props: { values: (number | boolean | null)[]; kind?: "bar" | "dots" | "line"; label?: string }) {
-	const nums = () => props.values.map((v) => (typeof v === "boolean" ? (v ? 1 : 0) : (v ?? 0)));
-	const max = () => Math.max(1e-9, ...nums());
-	return (
-		<If
-			when={props.kind === "dots"}
-			else={
-				<View class="h-16 flex-row items-end gap-0.5" accessibilityLabel={props.label ?? t("chart.label", { count: props.values.length })}>
-					<Each of={nums()}>
-						{(v) => <View class="flex-1 rounded-t-[3px] bg-chart-1" style={{ height: `${Math.max(4, (v() / max()) * 100)}%`, opacity: v() === 0 ? 0.25 : 1 }} />}
-					</Each>
-				</View>
-			}
-		>
-			<View class="flex-row items-center gap-1" accessibilityLabel={props.label ?? t("chart.recentDays")}>
-				<Each of={props.values}>{(v) => <View class={`size-2.5 rounded-full ${v() ? "bg-success" : "bg-fill"}`} />}</Each>
-			</View>
-		</If>
 	);
 }
 
@@ -268,9 +279,9 @@ const markdownClasses = {
 	taskMarkerChecked: "border-primary bg-primary text-primary-foreground",
 	link: "text-accent-foreground",
 	highlight: "rounded-[3px] bg-highlight px-0.5",
-	table: "rounded-(--radius-sm) border border-border",
-	tableHead: "bg-fill",
-	tableCell: "px-2.5 py-1.5",
+	table: "overflow-hidden rounded-(--radius) border border-hairline",
+	tableHead: "bg-fill text-muted-foreground font-medium",
+	tableCell: "px-3 py-2",
 	rule: "border-t border-border my-1",
 	image: "rounded-(--radius)",
 };

@@ -4,7 +4,7 @@ import { type JSX, Text, View } from "nsh";
 import type { IOSProps } from "nsh/types";
 import { Avatar as BaseAvatar, Button as BaseButton } from "nsh/base";
 import { IconButtonShapeContext } from "./Button";
-import { Icon, type IconName } from "./Icon";
+import { Icon, type IconName, type IconTone } from "./Icon";
 import { glass, glassFill, type GlassKind, liquidGlass } from "./glass";
 import { transition } from "./motion";
 import { pointer } from "./size";
@@ -53,6 +53,25 @@ export function Card(props: {
 }
 
 const continuous = { borderCurve: "continuous" } as const;
+
+/** Content that is itself the button (a suggestion, a tile's head, a card that opens something): one press feedback and
+ * focus ring for all of them. `class` is its layout and surface. */
+export function Pressable(props: { label: string; hint?: string; onPress: () => void; children: JSX.Element; role?: "button" | "link"; /** The one of its kind that shows now. */ selected?: boolean; testID?: string; class?: string }) {
+  return (
+    <BaseButton
+      onPress={props.onPress}
+      role={props.role}
+      selected={props.selected}
+      accessibilityLabel={props.label}
+      accessibilityHint={props.hint}
+      testID={props.testID}
+      style={continuous}
+      class={`${transition.press} hover:opacity-85 active:opacity-70 active:scale-98 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${props.class ?? ""}`}
+    >
+      {props.children}
+    </BaseButton>
+  );
+}
 
 /** A row that opens something or changes a setting: an icon in a fixed slot, a label (and a value), a trailing
  * chevron or accessory. Rows wash on hover and deepen when pressed; they do not scale. */
@@ -286,15 +305,26 @@ export function ReactionOption(props: { emoji: string; mine?: boolean; onPress: 
   );
 }
 
-/** A short state beside a title (Pinned, Archived): neutral unless it means something. */
-export function Badge(props: { label: string; icon?: IconName; tone?: "neutral" | "primary" }) {
-  const primary = () => props.tone === "primary";
+export type BadgeTone = "neutral" | "primary" | "success" | "warning" | "danger";
+
+const badges: Record<BadgeTone, { box: string; text: string; icon: IconTone }> = {
+  neutral: { box: "bg-well", text: "text-muted-foreground", icon: "muted" },
+  primary: { box: "bg-primary-wash", text: "text-accent-foreground", icon: "primary" },
+  success: { box: "bg-success/15", text: "text-success-foreground", icon: "success" },
+  warning: { box: "bg-warning/20", text: "text-warning-foreground", icon: "warning" },
+  danger: { box: "bg-destructive-wash", text: "text-danger-foreground", icon: "destructive" },
+};
+
+/** A short state beside a title (Pinned, Archived): neutral unless it means something. It never wraps or shrinks: the
+ * words beside it do. */
+export function Badge(props: { label: string; icon?: IconName; tone?: BadgeTone }) {
+  const look = () => badges[props.tone ?? "neutral"];
   return (
-    <View class={`flex-row items-center gap-1 rounded-(--radius-tight) px-1.5 py-0.5 ${primary() ? "bg-primary-wash" : "bg-well"}`}>
+    <View class={`shrink-0 flex-row items-center gap-1 rounded-full px-2 py-0.5 transition-colors duration-180 motion-reduce:transition-none ${look().box}`}>
       <If when={props.icon}>
-        <Icon name={props.icon!} size={12} tone={primary() ? "primary" : "muted"} />
+        <Icon name={props.icon!} size={12} tone={look().icon} />
       </If>
-      <Text class={`text-xs ${primary() ? "text-primary" : "text-muted-foreground"}`}>{props.label}</Text>
+      <Text class={`text-xs font-medium ${look().text}`}>{props.label}</Text>
     </View>
   );
 }
@@ -375,17 +405,21 @@ export function ScrollEdge(props: {
   height: number;
   /** How far past the toolbar the fade runs out. */
   fade?: number;
+  /** `bottom`: under what floats at the foot of the page (a composer), the fade rising above it. */
+  edge?: "top" | "bottom";
+  /** The page's own ground, which the fade is made of. */
+  ground?: "background" | "grouped" | "drawer";
   visible: boolean;
   class?: string;
 }) {
   const fade = () => props.fade ?? 24;
   // Solid under the title's row, nearly so at the toolbar's foot, then easing out to nothing.
   const mask = () =>
-    `linear-gradient(to bottom, rgb(0 0 0 / 1) 0px, rgb(0 0 0 / 1) ${Math.round(props.height * 0.7)}px, rgb(0 0 0 / 0.85) ${props.height}px, rgb(0 0 0 / 0.3) ${props.height + Math.round(fade() * 0.55)}px, rgb(0 0 0 / 0) ${props.height + fade()}px)`;
+    `linear-gradient(${props.edge === "bottom" ? "to top" : "to bottom"}, rgb(0 0 0 / 1) 0px, rgb(0 0 0 / 1) ${Math.round(props.height * 0.7)}px, rgb(0 0 0 / 0.85) ${props.height}px, rgb(0 0 0 / 0.3) ${props.height + Math.round(fade() * 0.55)}px, rgb(0 0 0 / 0) ${props.height + fade()}px)`;
   return (
     <View
       accessibilityElementsHidden
-      class={`absolute top-0 right-0 left-0 bg-background transition-opacity duration-180 ease-settle motion-reduce:transition-none ${
+      class={`absolute ${props.edge === "bottom" ? "bottom-0" : "top-0"} right-0 left-0 ${props.ground === "drawer" ? "bg-grouped dark:bg-card" : props.ground === "grouped" ? "bg-grouped" : "bg-background"} transition-opacity duration-180 ease-settle motion-reduce:transition-none ${
         props.visible ? "opacity-100" : "opacity-0"
       } ${props.class ?? ""}`}
       style={{ height: props.height + fade(), pointerEvents: "none", maskImage: mask() }}

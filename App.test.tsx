@@ -605,10 +605,18 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 	test(`the Board in Chinese on ${where} has no English left`, async () => {
 		const { a, app, go } = await start();
 		await go("board");
-		await app.waitFor("全部页面");
+		await app.press("id:board-archived");
+		await app.waitFor("已归档 · 三件");
 		expect(englishIn(app)).toEqual([]);
-		await app.press("label:“行李1”的选项");
-		await app.waitFor("取消置顶");
+		// A phone shows the system's own menu, which a headless run has none of.
+		if (kind === "mac") {
+			await app.rightClick("id:tile-1");
+			await app.waitFor("取消置顶");
+			expect(englishIn(app)).toEqual([]);
+			await app.keyboard.press("Escape");
+		}
+		await app.press("id:board-edit-toggle");
+		await app.waitFor("看板上");
 		expect(englishIn(app)).toEqual([]);
 		a.close();
 	});
@@ -616,7 +624,9 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 	test(`Tasks in Chinese on ${where} have no English left`, async () => {
 		const { a, app, go } = await start();
 		await go("tasks");
-		await app.waitFor("需要你处理");
+		// The title of a group says how its tasks stand; the ones that ended say it each.
+		await app.waitFor("等你处理");
+		await app.waitFor("已停止");
 		expect(englishIn(app)).toEqual([]);
 		await app.press("text:查渡轮1");
 		await app.waitFor("执行记录");
@@ -628,11 +638,15 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 	test(`Routines and Notes in Chinese on ${where} have no English left`, async () => {
 		const { a, app, go } = await start();
 		await go("routines");
-		await app.waitFor("立即测试");
-		await app.press("id:routine-1 >> text:编辑");
-		await app.waitFor("说明");
-		expect(englishIn(app)).toEqual([]);
-		if (kind === "phone") await app.back();
+		await app.waitFor("id:routine-on-1");
+		if (kind === "mac") {
+			await app.press("id:routine-more-1");
+			await app.waitFor("立即测试");
+			expect(englishIn(app)).toEqual([]);
+			await app.press("编辑");
+			await app.waitFor("说明");
+			expect(englishIn(app)).toEqual([]);
+		} else await app.back();
 		await go("notes");
 		await app.waitFor("渡轮");
 		expect(englishIn(app)).toEqual([]);
@@ -721,6 +735,27 @@ test("the first key starts Jarvis: the secure field saves it itself and only say
 
 const longThread = (count: number) =>
 	Array.from({ length: count }, (_, i) => ({ kind: "answer", id: `a${i}`, steps: [], text: `Answer number ${i}` }));
+
+test("the Thread waits for the agent: no greeting before it is known to be empty, and no card before what it draws from", async () => {
+	const task = { id: "t1", botId: "jarvis", role: "worker", title: "Compare the ferries", brief: "", status: "done", tier: "fast", reports: [{ status: "done", summary: "Two sail on Friday.", at: 1 }], createdAt: 1, updatedAt: 1 };
+	const items = [{ kind: "user", id: "u1", text: "Compare the ferries for me", source: "typed" }, { kind: "card", id: "c2", card: { type: "task", taskId: "t1" } }];
+	for (const [thread, shows] of [[items, "Two sail on Friday."], [[], "How can I help?"]] as const) {
+		const a = agent({ deepseek: true }, [], () => undefined);
+		const app = await open("./App.tsx", { modules: a.modules });
+		await app.waitFor("id:composer");
+		expect(app.count("How can I help?")).toBe(0);
+		// The host sends each bot's Thread before the state its cards draw from.
+		a.push({ type: "ready" });
+		a.push({ type: "thread", items: thread, hasEarlier: false });
+		await app.wait(120);
+		expect(app.count("Compare the ferries for me")).toBe(0);
+		expect(app.count("How can I help?")).toBe(0);
+		a.push({ ...state, tasks: [task] });
+		await app.waitFor(shows);
+		expect(app.count("How can I help?")).toBe(thread.length ? 0 : 1);
+		a.close();
+	}
+});
 
 test("the Thread follows its end while you are there, and stays put once you scroll up", async () => {
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: longThread(40), hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined);
@@ -1314,6 +1349,7 @@ test("unpairing on a paired device tells the Mac, and says so when the Mac could
 	const app = await open("./App.tsx", { modules: a.modules });
 	await app.press("Places");
 	await app.press("id:places-settings");
+	await app.waitFor("id:places", { state: "gone" });
 	await app.press("id:settings-devices");
 	await app.waitFor("id:hub-unpair");
 	app.onDialog((dialog) => (dialog.title === "Unpair from Studio?" ? "Unpair" : null));
@@ -1597,3 +1633,336 @@ for (const [name, options] of [["the Mac", { platform: "macos", width: 1180, hei
 		a.close();
 	});
 }
+
+test("Load Earlier puts the messages before the live window above it, once each, and goes when there are no more", async () => {
+	const live = [{ kind: "user", id: "u50", text: "Latest question", source: "typed" }, { kind: "answer", id: "a50", steps: [], text: "Latest answer", entry: 51 }];
+	const asked: number[] = [];
+	const older = (around: number) => (around >= 40 ? [{ kind: "user", id: "u40", text: "Older question", source: "typed" }, { kind: "answer", id: "a40", steps: [], text: "Older answer", entry: 41 }, live[0]] : []);
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: live, hasEarlier: true }, { type: "live", live: null, busy: false, failure: null }], (m) => {
+		if (m.type !== "thread-history") return undefined;
+		asked.push(Number(m.around));
+		return older(Number(m.around));
+	});
+	const app = await open("./App.tsx", { height: 1600, modules: a.modules });
+	await app.press("id:load-earlier");
+	await app.waitFor("Older answer");
+	expect(asked).toEqual([49]);
+	expect(app.texts().filter((text) => text === "Latest question").length).toBe(1);
+	await app.press("id:load-earlier");
+	await app.waitFor("id:load-earlier", { state: "gone" });
+	await app.waitFor("Older question");
+	a.close();
+});
+
+test("a search result opens its message on a page of its own, marked", async () => {
+	const history = [{ kind: "user", id: "u7", text: "When is Lisbon warm?", source: "typed" }, { kind: "answer", id: "a7", steps: [], text: "Lisbon is warm in March.", entry: 8 }];
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "search" ? [{ entryId: 8, text: "Lisbon is warm in March.", role: "assistant" }, { entryId: 7, text: "When is Lisbon warm?", role: "user" }] : m.type === "thread-history" ? history : undefined), "mac");
+	const app = await open("./App.tsx", { platform: "macos", width: 1180, height: 800, modules: a.modules });
+	await app.press("id:nav-search");
+	await app.type("label:Search this Thread", "lisbon");
+	for (const [entry, words] of [[8, "Lisbon is warm in March."], [7, "When is Lisbon warm?"]] as const) {
+		await app.press(`id:result-${entry}`);
+		await app.waitFor("id:search-match >> text:Match");
+		expect(app.count(`id:search-match >> ${words}`)).toBe(1);
+		await app.press("Back");
+		await app.waitFor("id:result-8");
+	}
+	a.close();
+});
+
+test("the Mac's Settings window goes back and forward through what it showed, and finds a page by what is in it", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], undefined, "mac");
+	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.waitFor("Model Keys");
+	await app.press("Appearance");
+	await app.waitFor("Automatic");
+	await app.press("Profile and Models");
+	await app.press("id:tier-fast");
+	await app.waitFor("id:model-tier");
+	await app.press("Back");
+	await app.waitFor("id:tier-fast");
+	await app.press("Back");
+	await app.waitFor("Automatic");
+	await app.press("Forward");
+	await app.waitFor("id:tier-fast");
+	// "OpenAI" names no category: its key is in Running and Keys.
+	await app.type("label:Search Settings", "openai");
+	await app.press("label:Running and Keys");
+	await app.waitFor("Model Keys");
+	expect(app.count("label:Appearance")).toBe(0);
+});
+
+test("an artifact's screen controls work in any language: a search narrows as you type, a title sorts, a step ticks", async () => {
+	const page = { Stack: [
+		{ Search: { name: "q", placeholder: "查找" } },
+		{ List: { each: "$.items", row: { Text: "$.title" }, filter: { text: "$ui.q", fields: ["$.title"] } } },
+		{ Table: { each: "$.fares", columns: [{ label: "航空", value: "$.name" }, { label: "票价", value: "$.cost", align: "end" }] } },
+		{ Timeline: { each: "$.steps", title: "$.title", done: "$.done", action: { run: "toggle", args: { id: "$.id" } } } },
+	] };
+	const model = { items: [{ id: "1", title: "护照" }, { id: "2", title: "相机" }], fares: [{ id: "a", name: "甲", cost: "€1,410" }, { id: "b", name: "乙", cost: "€335" }], steps: [{ id: "s1", title: "登机", done: false }] };
+	const artifact = { id: "p1", botId: "jarvis", title: "旅行", icon: "list", status: "active", rev: 1, tainted: false, updatedAt: 1, summary: "", model, pin: { order: 1, size: "small" }, views: { card: { Text: "" }, page }, history: [] };
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, artifacts: [artifact] }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "act" ? null : undefined), "mac");
+	const app = await open("./App.tsx", { platform: "macos", locale: "zh-Hans-CN", width: 1180, height: 1200, modules: a.modules });
+	await app.press("id:sidebar >> 旅行");
+	await app.waitFor("相机");
+	await app.type("label:查找", "护");
+	await app.waitFor("相机", { state: "gone" });
+	await app.waitFor("护照");
+	const order = () => app.texts().filter((text) => text === "甲" || text === "乙").join("");
+	expect(order()).toBe("甲乙");
+	await app.press("label:按票价排序");
+	await app.waitUntil(() => order() === "乙甲");
+	await app.press("label:登机");
+	expect(a.sent.some((m) => m.includes('"type":"act"') && m.includes('"action":"toggle"') && m.includes('"id":"s1"'))).toBe(true);
+	a.close();
+});
+
+// ---- the phone's Places drawer --------------------------------------------------
+
+test("a swipe to the right opens Places, one to the left closes it, and one let go halfway changes nothing", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [{ kind: "user", id: "u1", text: "Hello", source: "typed" }], hasEarlier: false }]);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.waitFor("Hello");
+	expect(app.count("id:places")).toBe(0);
+	// Let go at rest before halfway, it goes back; the same way with speed is a flick, and opens.
+	await app.dragAndHold("id:thread", { x: 60 });
+	await app.wait(100);
+	await app.drop();
+	await app.waitFor("id:places", { state: "gone" });
+	await app.drag("id:thread", { x: -200 });
+	expect(app.count("id:places")).toBe(0);
+	await app.drag("id:thread", { x: 260 });
+	await app.waitFor("id:place-board");
+	await app.drag("id:places", { x: -220 });
+	await app.waitFor("id:places", { state: "gone" });
+});
+
+test("a tap on the Thread beside the drawer closes it, and only that", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [{ kind: "user", id: "u1", text: "Hello", source: "typed" }], hasEarlier: false }]);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("id:open-places");
+	await app.press("id:places-drawer-close", { position: { x: 20, y: 400 } });
+	await app.waitFor("id:places", { state: "gone" });
+	await app.waitFor("Hello");
+});
+
+test("a place chosen in the drawer opens as the drawer closes, and a swipe to the right there opens the drawer again", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }]);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("id:open-places");
+	// Each page the drawer opens, Search and Settings too: what was chosen there goes back there.
+	for (const [choice, page] of [["place-tasks", "tasks"], ["place-board", "board"], ["places-settings", "settings"], ["places-search", "search"], ["place-notes", "notes"]] as const) {
+		await app.press(`id:${choice}`);
+		await app.waitFor(`id:${page}`);
+		await app.waitFor("id:places", { state: "gone" });
+		await app.drag(`id:${page}`, { x: 260 });
+		await app.waitFor("id:places");
+		expect(app.count(`id:${page}`)).toBe(1);
+	}
+	// The place that shows already: the drawer only closes over it.
+	await app.press("id:place-notes");
+	await app.waitFor("id:places", { state: "gone" });
+	expect(app.count("id:notes")).toBe(1);
+	await app.press("id:open-places");
+	await app.press("id:place-thread");
+	await app.waitFor("id:places", { state: "gone" });
+	await app.waitFor("id:notes", { state: "gone" });
+});
+
+test("a page opened from another page keeps Back, and a swipe to the right there never opens the drawer", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }]);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("id:open-search");
+	await app.waitFor("id:search");
+	expect(app.count("id:open-thread")).toBe(0);
+	await app.drag("id:search", { x: 260 });
+	expect(app.count("id:places")).toBe(0);
+	await app.back();
+	await app.waitFor("id:search", { state: "gone" });
+	// Above a place too: a page of Settings goes back to Settings, and only there does a swipe open the drawer.
+	await app.press("id:open-places");
+	await app.press("id:places-settings");
+	await app.waitFor("id:settings");
+	await app.waitFor("id:places", { state: "gone" });
+	await app.press("Appearance");
+	await app.waitFor("Language");
+	await app.drag("Language", { x: 260 });
+	expect(app.count("id:places")).toBe(0);
+	await app.back();
+	await app.waitFor("Language", { state: "gone" });
+	await app.drag("id:settings", { x: 260 });
+	await app.waitFor("id:places");
+});
+
+test("Search takes the keys once its page stands still, from the header and from the drawer", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }]);
+	const app = await open("./App.tsx", { modules: a.modules, clock: {} });
+	const typed = () => app.value("label:Search this Thread");
+	await app.press("id:open-search");
+	await app.clock!.runFor(1500);
+	await app.keyboard.press("a");
+	expect(typed()).toBe("a");
+	await app.back();
+	await app.clock!.runFor(1500);
+	await app.press("id:open-places");
+	await app.clock!.runFor(1500);
+	app.clock!.pause();
+	await app.press("id:places-search");
+	// The page stands under the drawer, which has yet to close over it.
+	await app.clock!.runFor(200);
+	expect(app.count("id:places")).toBe(1);
+	await app.keyboard.press("b");
+	expect(typed()).toBe("");
+	await app.clock!.runFor(800);
+	expect(app.count("id:places")).toBe(0);
+	await app.keyboard.press("c");
+	expect(typed()).toBe("c");
+});
+
+test("a place's header has the Thread one tap away, and the Thread is as it was left", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }]);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.type("id:composer", "Half a thought");
+	await app.press("id:open-places");
+	await app.press("id:place-board");
+	await app.waitFor("id:places", { state: "gone" });
+	await app.press("id:open-thread");
+	await app.waitFor("id:board", { state: "gone" });
+	expect(app.value("id:composer")).toBe("Half a thought");
+	// Android's back button leaves a place for the Thread as well.
+	await app.press("id:open-places");
+	await app.press("id:place-tasks");
+	await app.waitFor("id:places", { state: "gone" });
+	await app.back();
+	await app.waitFor("id:tasks", { state: "gone" });
+	expect(app.count("id:places")).toBe(0);
+});
+
+test("the Thread keeps the reading position through a trip to a place", async () => {
+	const items = Array.from({ length: 40 }, (_, i) => ({ kind: "user", id: `u${i}`, text: `Message number ${i}`, source: "typed" }));
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items, hasEarlier: false }]);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.waitFor("Message number 39");
+	await app.scroll("id:thread", -900);
+	const at = () => app.layout("Message number 25")?.y;
+	const before = at();
+	expect(before !== undefined).toBe(true);
+	await app.press("id:open-places");
+	await app.press("id:place-board");
+	await app.waitFor("id:places", { state: "gone" });
+	await app.press("id:open-thread");
+	await app.waitFor("id:board", { state: "gone" });
+	expect(at()).toBe(before);
+});
+
+test("the drawer opens and closes with less motion too", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }]);
+	const app = await open("./App.tsx", { modules: a.modules, reducedMotion: true });
+	await app.press("id:open-places");
+	await app.press("id:place-routines");
+	await app.waitFor("id:routines");
+	await app.waitFor("id:places", { state: "gone" });
+});
+
+// ---- the Board ------------------------------------------------------------------
+
+/** Pinned pages in order, then one that isn't pinned and one that is archived; `more` adds others. */
+function boardPages(more: unknown[] = []) {
+	const base = { botId: "jarvis", icon: "list", status: "active", rev: 1, tainted: false, updatedAt: 1, history: [] };
+	const list = { ...base, id: "list", title: "Groceries", summary: "2 left", pin: { order: 0, size: "small" }, model: { items: [{ id: "i1", text: "Oat milk", done: false }] }, views: { card: { List: { each: "$.items", row: { Check: { value: "$.done", label: "$.text", action: { run: "toggle", args: { id: "$.id" } } } } } } } };
+	const water = { ...base, id: "water", title: "Water", summary: "Water: 0 ml today", pin: { order: 1, size: "medium" }, model: { latest: "0 ml", chart: [0, 200, 0] }, views: { card: { Stack: [{ Metric: { value: "$.latest" } }, { Chart: { kind: "line", values: "$.chart" } }] } } };
+	const trip = { ...base, id: "trip", title: "Lisbon", summary: "In 9 days", pin: { order: 2, size: "medium" }, model: {}, views: { card: { Text: "Flights booked" } } };
+	return [list, water, trip, { ...trip, id: "loose", title: "Gift ideas", summary: "3 ideas", pin: undefined }, { ...trip, id: "old", title: "Old packing", summary: "Empty", status: "archived", pin: undefined }, ...more];
+}
+
+async function openBoard(pages: unknown[], platform: "ios" | "macos" = "macos") {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, artifacts: pages }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "act" || m.type === "artifact" ? null : undefined), platform === "macos" ? "mac" : "phone");
+	const app = await open("./App.tsx", platform === "macos" ? { platform, width: 1180, height: 1200, modules: a.modules } : { modules: a.modules });
+	if (platform === "macos") await app.press("id:nav-board");
+	else {
+		await app.press("id:open-places");
+		await app.press("id:place-board");
+	}
+	await app.waitFor("id:board");
+	return { a, app, sent: (type: string) => a.sent.map((m) => JSON.parse(m) as Record<string, unknown>).filter((m) => m.type === type) };
+}
+
+test("the Board says each thing once: a summary only where the view doesn't, pinned pages only as tiles", async () => {
+	const { a, app } = await openBoard(boardPages(), "ios");
+	await app.waitFor("2 left");
+	await app.waitFor("0 ml");
+	expect(app.texts()).not.toContain("Water: 0 ml today");
+	expect(app.texts().filter((text) => text === "Water").length).toBe(1);
+	await app.waitFor("Gift ideas");
+	expect(app.texts()).not.toContain("Old packing");
+	await app.press("id:board-archived");
+	await app.waitFor("Old packing");
+	// Few pages need no search.
+	expect(app.count("label:Search pages")).toBe(0);
+	a.close();
+});
+
+test("a tap on a tile opens its page, and one on a control in it only works the control", async () => {
+	const { a, app, sent } = await openBoard(boardPages(), "ios");
+	await app.press("label:Oat milk");
+	expect(sent("act").length).toBe(1);
+	await app.waitFor("id:board-grid");
+	expect(app.count("id:artifact-page")).toBe(0);
+	await app.press("Flights booked");
+	await app.waitFor("id:artifact-page");
+	a.close();
+});
+
+test("the Mac's Board: a tile's menu, a drag to another's place, and a pin for the others", async () => {
+	const { a, app, sent } = await openBoard(boardPages());
+	await app.rightClick("id:tile-water");
+	await app.press("Large");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "water", op: "resize", size: "large" });
+	await app.drag("id:tile-trip", "id:tile-list");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "trip", op: "move", delta: -2 });
+	await app.press("id:pin-loose");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "loose", op: "pin" });
+	a.close();
+});
+
+test("Edit arranges the Board as a list: sizes, a grip, a minus and a plus", async () => {
+	const { a, app, sent } = await openBoard(boardPages());
+	await app.press("id:board-edit-toggle");
+	await app.waitFor("id:board-edit");
+	expect(app.count("id:board-grid")).toBe(0);
+	await app.press("id:edit-water >> label:Small");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "water", op: "resize", size: "small" });
+	await app.drag("id:grip-list", "id:edit-trip");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "list", op: "move", delta: 1 });
+	await app.press("id:unpin-trip");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "trip", op: "unpin" });
+	await app.press("id:add-loose");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "loose", op: "pin" });
+	await app.press("id:board-edit-toggle");
+	await app.waitFor("id:board-grid");
+	a.close();
+});
+
+test("from eight pages on the Board has a search, which finds pinned and archived pages too", async () => {
+	const loose = (n: number) => ({ ...(boardPages()[3] as object), id: `n${n}`, title: `Page ${n}`, summary: "" });
+	const { a, app } = await openBoard(boardPages([loose(1), loose(2), loose(3)]));
+	await app.type("label:Search pages", "gro");
+	await app.waitFor("id:board-grid", { state: "gone" });
+	await app.waitFor("id:page-list");
+	await app.clear("label:Search pages");
+	await app.type("label:Search pages", "old");
+	await app.waitFor("Archived · Empty");
+	await app.type("label:Search pages", "zzz");
+	await app.waitFor("No matching pages");
+	a.close();
+});
+
+for (const platform of ["ios", "macos"] as const)
+	test(`an empty Board offers kinds of page, which begin the request in the composer (${platform})`, async () => {
+		const { a, app } = await openBoard([], platform);
+		await app.press("id:begin-checklist");
+		await app.waitFor("id:composer");
+		await app.waitUntil(() => app.texts().some((text) => text.includes("Make me a checklist for")));
+		a.close();
+	});

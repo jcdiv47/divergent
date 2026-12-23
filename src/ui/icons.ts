@@ -141,6 +141,7 @@ import snowflakeIcon from "../../assets/icons/snowflake.svg";
 import sparkleIcon from "../../assets/icons/sparkle.svg";
 import sparklesIcon from "../../assets/icons/sparkles.svg";
 import squareIcon from "../../assets/icons/square.svg";
+import squareFilledIcon from "../../assets/icons/square-filled.svg";
 import squareCheckBigIcon from "../../assets/icons/square-check-big.svg";
 import squarePenIcon from "../../assets/icons/square-pen.svg";
 import stickyNoteIcon from "../../assets/icons/sticky-note.svg";
@@ -306,6 +307,7 @@ export const icons = {
   "sparkle": sparkleIcon,
   "sparkles": sparklesIcon,
   "square": squareIcon,
+  "square-filled": squareFilledIcon,
   "square-check-big": squareCheckBigIcon,
   "square-pen": squarePenIcon,
   "sticky-note": stickyNoteIcon,
