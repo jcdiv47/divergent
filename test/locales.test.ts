@@ -1,7 +1,7 @@
 // Every language has every text, with the same parameters: nsh check only warns about one that lacks some.
 import { expect, test } from "nsh/test";
-import en from "./locales/en.json";
-import zh from "./locales/zh.json";
+import en from "../locales/en.json";
+import zh from "../locales/zh.json";
 
 type Texts = { [key: string]: string | Texts };
 

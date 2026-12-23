@@ -1,7 +1,7 @@
 // Citing an answer: passages sit among the words of the draft, go with the message, and lead back to their answer.
 import { expect, open, test } from "nsh/test";
-import { messageParts, plainMessage } from "./src/citations";
-import { locate, plainText, selectionMarkdown } from "./src/markdown";
+import { messageParts, plainMessage } from "../src/citations";
+import { locate, plainText, selectionMarkdown } from "../src/markdown";
 
 const FLIGHTS = "Three worth a look:\n\n- **TAP**, direct on 12 March, €410\n- [Lufthansa](https://lufthansa.com) via Munich, €335\n\n| Airline | Fare |\n| --- | --- |\n| TAP | €410 |\n| Iberia | €298 |\n\nTAP is the `only` one before *noon*.";
 
@@ -46,7 +46,7 @@ const submitted = (a: ReturnType<typeof agent>) => a.sent.find((m) => m.type ===
 
 test("citations sit in the draft where they were added, and go with the message", async () => {
 	const a = agent();
-	const app = await open("./test/citations.tsx", { modules: a.modules });
+	const app = await open("./citations.tsx", { modules: a.modules });
 	await app.waitFor("id:sent-citation");
 	await app.type("id:composer-input", "Can I change");
 	await app.press("Cite TAP");
@@ -68,7 +68,7 @@ test("citations sit in the draft where they were added, and go with the message"
 
 test("Backspace deletes a citation whole, and a message that can't be sent keeps them", async () => {
 	const a = agent([], true);
-	const app = await open("./test/citations.tsx", { modules: a.modules });
+	const app = await open("./citations.tsx", { modules: a.modules });
 	await app.waitFor("id:sent-citation");
 	await app.press("Cite TAP");
 	await app.press("Cite Fee");
@@ -84,7 +84,7 @@ test("Backspace deletes a citation whole, and a message that can't be sent keeps
 
 test("on the Mac Return sends and Shift-Return breaks the line", async () => {
 	const a = agent();
-	const app = await open("./test/citations.tsx", { platform: "macos", modules: a.modules });
+	const app = await open("./citations.tsx", { platform: "macos", modules: a.modules });
 	await app.waitFor("id:sent-citation");
 	await app.type("id:composer-input", "First");
 	await app.keyboard.press("shift+enter");
@@ -99,7 +99,7 @@ test("on the Mac Return sends and Shift-Return breaks the line", async () => {
 
 test("a citation's sheet takes a comment, and removes it from the draft", async () => {
 	const a = agent();
-	const app = await open("./test/citations.tsx", { modules: a.modules });
+	const app = await open("./citations.tsx", { modules: a.modules });
 	await app.waitFor("id:sent-citation");
 	await app.press("Cite TAP");
 	await app.press("id:composer-citation");
@@ -118,7 +118,7 @@ test("a citation's sheet takes a comment, and removes it from the draft", async 
 
 test("a draft's citation takes its comment in Chinese", async () => {
 	const a = agent();
-	const app = await open("./test/citations.tsx", { locale: "zh-Hans-CN", modules: a.modules });
+	const app = await open("./citations.tsx", { locale: "zh-Hans-CN", modules: a.modules });
 	await app.waitFor("id:sent-citation");
 	await app.press("Cite TAP");
 	await app.press("id:composer-citation");
@@ -129,7 +129,7 @@ test("a draft's citation takes its comment in Chinese", async () => {
 
 test("a sent citation opens read-only and goes to its answer", async () => {
 	const a = agent();
-	const app = await open("./test/citations.tsx", { modules: a.modules });
+	const app = await open("./citations.tsx", { modules: a.modules });
 	await app.waitFor("id:sent-citation");
 	expect(app.count("id:sent-citation")).toBe(1);
 	await app.press("id:sent-citation");
@@ -142,7 +142,7 @@ test("a sent citation opens read-only and goes to its answer", async () => {
 
 test("an answer the Thread no longer holds opens on a page of its own", async () => {
 	const a = agent([{ kind: "answer", id: "a2", steps: [], text: "Lisbon is warm in March.", entry: 3 }]);
-	const app = await open("./test/citations.tsx", { modules: a.modules });
+	const app = await open("./citations.tsx", { modules: a.modules });
 	await app.waitFor("id:sent-citation");
 	await app.press("Cite Old");
 	await app.press("id:composer-citation");

@@ -1,0 +1,48 @@
+# Starts a job again when GitHub had no Mac free for it: GitHub cancels a job that waits 15 minutes for a machine. A job
+# that failed for any other reason stays failed. So does one a newer run has replaced, or whose pull request is closed.
+name: Retry
+
+on:
+  workflow_run:
+    workflows: [TestFlight, Tests]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  pull-requests: read
+
+jobs:
+  retry:
+    # 24 attempts are six hours of waiting.
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 24
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+      EVENT: ${{ github.event.workflow_run.event }}
+      # A pull request names its branch: only ever read it as a quoted variable.
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - run: |
+          newest=$(gh run list --workflow "$WORKFLOW" --branch "$BRANCH" --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ "$newest" != "$RUN" ]; then
+            echo "Run $newest is newer and carries the same changes."
+            exit 0
+          fi
+          if [ "$EVENT" = pull_request ] && [ "$(gh pr list --head "$BRANCH" --state open --json number --jq length)" = 0 ]; then
+            echo "Its pull request is closed."
+            exit 0
+          fi
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --jq '.jobs[] | select(.conclusion != "success") | .id')
+          for job in $jobs; do
+            messages=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" --jq '.[].message')
+            case "$messages" in
+              *"not acquired by Runner"*) gh run rerun --job "$job" && echo "GitHub had no machine for job $job: started again." ;;
+              *) echo "Job $job failed for another reason, so it stays failed." ;;
+            esac
+          done
