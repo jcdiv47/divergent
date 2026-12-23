@@ -860,10 +860,13 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 	const sentOf = (a: ReturnType<typeof agent>, type: string) => a.sent.map((m) => JSON.parse(m) as Record<string, unknown>).find((m) => m.type === type);
 
 	/** An agent that keeps the bots it is asked to make, change and remove, and reports them. */
-	const keeper = (first: Record<string, unknown>[]) => {
+	const keeper = (first: Record<string, unknown>[], others?: (m: { type: string }, botId: string) => unknown) => {
 		let bots = first;
 		const a = agent({ deepseek: true }, start(bots), (m) => {
-			if (m.type !== "bot-save") return undefined;
+			if (m.type !== "bot-save") {
+				const asked = a.sent.map((text) => JSON.parse(text) as { botId?: string; command?: { type: string } }).findLast((x) => x.command?.type === m.type);
+				return others?.(m, asked?.botId ?? "jarvis");
+			}
 			const { op, botId, type, requestId, access, ...change } = m as Record<string, unknown> & { access?: Record<string, boolean> };
 			if (op === "create") bots = [...bots, { ...state.bots[0], id: "homelab", access: {}, persona: "", folder: "Homelab", ...change }];
 			if (op === "edit") bots = bots.map((b) => (b.id === botId ? { ...b, ...change, access: { ...(b.access as object), ...access } } : b));
@@ -993,6 +996,22 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		const app = await openBots(a, "This device has nine bots, the most it keeps");
 		await app.waitFor("id:new-bot", { state: "gone" });
 	});
+
+	if (kind === "mac")
+		test("Directions open in Settings follow the bot the main window switches to", async () => {
+			const a = keeper([state.bots[0]!, homelab], (m, botId) => (m.type === "memory" ? { facts: [], directions: `- For ${botId}`, revision: "1", skills: [] } : undefined));
+			const app = await open("./App.tsx", { platform, height: 2000, modules: a.modules });
+			await app.press("id:nav-settings");
+			await app.press("label:Directions");
+			await app.waitUntil(() => app.value("id:directions-text") === "- For jarvis");
+			await app.type("id:directions-text", " only");
+			await app.press("id:bot-card");
+			await app.press("id:bot-homelab");
+			// Its own text, and nothing of the other's to save.
+			await app.waitUntil(() => app.value("id:directions-text") === "- For homelab");
+			await expect(app.press("Save")).rejects.toThrow("is disabled");
+			a.close();
+		});
 
 	if (kind === "mac")
 		test("the bot menu on the Mac offers New Bot, which opens the new bot's page in Settings", async () => {

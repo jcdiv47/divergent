@@ -549,6 +549,10 @@ other bots read. Only the name is required, and a new bot starts with a color no
 field. The agent's refusal (a name already taken) shows under the field and keeps the draft. **Create Bot** opens the new
 bot's page, where its tools are turned on. The bot menu opens the same sheet over the Thread.
 
+**Settings → Directions** and **Memory** are the shown bot's. When the main window switches bots while one is open, it loads the
+other bot's: one bot's text never shows or saves under another's name, and an unsaved draft of Directions waits for its own
+bot.
+
 | Change | Motion | Reduced motion |
 |---|---|---|
 | New Bot or Edit opens | The system's page sheet on phones; a dialog fading in on the desktops | The system's |

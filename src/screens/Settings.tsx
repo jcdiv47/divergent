@@ -5,7 +5,7 @@ import { AlertDialog } from "nsh/base";
 import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, untracked, View } from "nsh";
 import { Application } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmedFor, currentBot, currentBotRecord, currentDevice, currentHub, currentHubReach, DEFAULT_BOT, deviceKind, deviceState, hubState, keyState, refreshKeys, removeKey, requestFor, selectBot, showInFinder } from "../agent";
+import { appState, authenticate, localShell, login, type LoginStatus, currentBot, currentBotRecord, currentDevice, currentHub, currentHubReach, DEFAULT_BOT, deviceKind, deviceState, keyState, refreshKeys, removeKey, requestFor, showInFinder } from "../agent";
 import { errorText } from "../errors";
 import { defaultAvatar } from "../components/look";
 
@@ -22,6 +22,7 @@ function request<T = unknown>(type: string, body: Record<string, unknown> = {}):
 const BOT_PAGES = new Set<SettingsPage>(["profile", "directions", "memory", "usage", "always"]);
 import { Page } from "../components/Page";
 import { McpPage } from "./McpServers";
+import { Directions, Memory } from "./Memory";
 import { BackupsPage } from "./Backups";
 import { BotsPage } from "./Bots";
 import { DevicesPage } from "./Kits";
@@ -32,8 +33,7 @@ import { ModelTierPage, openTier, tierEditing, TIERS } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
 import { bytes } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
-import { openRoom, type SettingsPage, settingsPage } from "../nav";
-import { type Said, say } from "../said";
+import { type SettingsPage, settingsPage } from "../nav";
 import { Badge, BotAvatar, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, Segmented, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
 import type { IconName } from "../ui";
 
@@ -440,109 +440,6 @@ function ProfileAndModels() {
 						return <Row first={i() === 0} title={t(`tier.${tier()}.title`)} detail={t(`tier.${tier()}.detail`)} value={current()?.name} chevron onPress={() => openTier(tier())} testID={`tier-${tier()}`} />;
 					}}
 				</Each>
-			</Group>
-		</>
-	);
-}
-
-// ---- Directions and Memory ---------------------------------------------------
-
-type MemorySnapshot = { facts: { id: string; tag: string; until?: string; date: string; text: string }[]; directions: string; revision: string; skills: { name: string; description: string; body: string }[] };
-
-const memoryVersion = signal(0);
-
-function Directions() {
-	const memory = resource(() => memoryVersion() + 1, () => request<MemorySnapshot>("memory"));
-	const text = signal<string | null>(null);
-	const saving = signal(false);
-	const value = () => text() ?? memory()?.directions ?? "";
-	const save = async () => {
-		saving.set(true);
-		try {
-			const sent = (await confirmedFor(untracked(localBot), "directions", { text: value() }, t("settings.directions.reason", { bot: botName() }))) !== undefined;
-			if (sent) {
-				toast({ title: t("settings.directions.saved") });
-				text.set(null);
-				memoryVersion.update((v) => v + 1);
-			}
-		} finally {
-			saving.set(false);
-		}
-	};
-	return (
-		<>
-			<Group title={t("settings.category.directions")} note={t("settings.directions.note")}>
-				<View class={pointer ? "p-3" : "p-4"}>
-					<TextArea label={t("settings.category.directions")} variant="field" value={value()} onChange={(v) => text.set(v)} placeholder={t("settings.directions.placeholder")} testID="directions-text" />
-				</View>
-			</Group>
-			<Button label={t("common.save")} variant="primary" loading={saving()} disabled={text() === null} onPress={() => void save()} class="self-start" />
-		</>
-	);
-}
-
-function Memory() {
-	const memory = resource(() => memoryVersion() + 1, () => request<MemorySnapshot>("memory"));
-	const newFact = signal("");
-	const tag = signal<"pinned" | "aging" | "perishable">("aging");
-	const skillName = signal("");
-	const skillDescription = signal("");
-	const skillBody = signal("");
-	const add = async () => {
-		if (!newFact().trim()) return;
-		try {
-			await request("memory-edit", { op: "add", text: newFact(), tag: tag(), revision: memory()?.revision, until: tag() === "perishable" ? new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10) : undefined });
-			newFact.set("");
-			memoryVersion.update((v) => v + 1);
-		} catch (error) {
-			toastError(t("settings.facts.failed"), errorText(error));
-		}
-	};
-	const saveSkill = async () => {
-		try {
-			await request("skill-save", { name: skillName().trim(), description: skillDescription(), body: skillBody() });
-			skillName.set("");
-			skillDescription.set("");
-			skillBody.set("");
-			memoryVersion.update((v) => v + 1);
-			toast({ title: t("settings.skills.saved") });
-		} catch (error) {
-			toastError(t("settings.skills.failed"), errorText(error));
-		}
-	};
-	return (
-		<>
-			<Group title={t("settings.facts.title", { bot: botName() })} note={t("settings.facts.note", { bot: botName() })}>
-				<If when={(memory()?.facts.length ?? 0) > 0} else={<Row first title={t("settings.facts.empty")} detail={t("settings.facts.emptyDetail", { bot: botName() })} />}>
-					<Each of={memory()?.facts ?? []} key={(f) => f.id}>
-						{(f, i) => (
-							<Row
-								first={i() === 0}
-								title={f().text}
-								detail={`${f().tag === "pinned" ? t("settings.facts.pinned") : f().tag === "perishable" ? t("settings.facts.until", { date: f().until ?? "" }) : t("settings.facts.standard")} · ${f().date}`}
-								action={<Button label={t("settings.facts.forget")} size="sm" variant="ghost" onPress={() => void request("memory-edit", { op: "forget", id: f().id, revision: memory()?.revision }).then(() => memoryVersion.update((v) => v + 1))} />}
-							/>
-						)}
-					</Each>
-				</If>
-			</Group>
-			<Group title={t("settings.facts.add")}>
-				<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
-					<Field label={t("settings.facts.label")} value={newFact()} onChange={newFact.set} placeholder={t("settings.facts.placeholder")} onSubmit={() => void add()} />
-					<Segmented label={t("settings.facts.retention")} options={[{ value: "pinned", label: t("settings.facts.pinned") }, { value: "aging", label: t("settings.facts.standard") }, { value: "perishable", label: t("settings.facts.temporary") }]} value={tag()} onChange={(v) => tag.set(v as never)} />
-					<Button label={t("settings.facts.add")} variant="primary" size="sm" onPress={() => void add()} class="self-start" />
-				</View>
-			</Group>
-			<Group title={t("settings.skills.title", { bot: botName() })} note={t("settings.skills.note", { bot: botName() })}>
-				<Each of={memory()?.skills ?? []} key={(s) => s.name}>
-					{(s, i) => <Row first={i() === 0} title={s().name} detail={s().description} icon="book-open" />}
-				</Each>
-				<View class={`gap-3 ${pointer ? "p-3" : "p-4"} ${(memory()?.skills.length ?? 0) > 0 ? "border-t border-hairline" : ""}`}>
-					<Field label={t("settings.skills.new")} value={skillName()} onChange={skillName.set} placeholder="ferry-check" autoCapitalize="none" />
-					<Field label={t("settings.skills.when")} value={skillDescription()} onChange={skillDescription.set} placeholder={t("settings.skills.whenPlaceholder")} />
-					<TextArea label={t("settings.skills.steps")} variant="field" value={skillBody()} onChange={skillBody.set} placeholder={t("settings.skills.stepsPlaceholder")} />
-					<Button label={t("settings.skills.save")} variant="primary" size="sm" disabled={!skillName().trim()} onPress={() => void saveSkill()} class="self-start" />
-				</View>
 			</Group>
 		</>
 	);
