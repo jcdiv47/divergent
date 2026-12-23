@@ -12,7 +12,7 @@ import {
   Popover as BasePopover,
 } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
-import { glass, liquidGlass } from "./glass";
+import { glass, glassFill, liquidGlass } from "./glass";
 import { popupMotion, type PopupPlacement, popupStartingFor } from "./motion";
 import { dimensions, pointer } from "./size";
 
@@ -106,9 +106,12 @@ export function ContextMenu(props: {
   disabled?: boolean;
   items?: MenuButtonItem[];
   onSelect?: (id: string) => void;
+  /** Layout only: how the object sits in its parent. */
+  class?: string;
 }) {
   return (
     <BaseContextMenu
+      class={props.class}
       trigger={props.trigger}
       disabled={props.disabled}
       items={pointer ? undefined : props.items}
@@ -220,7 +223,7 @@ export function SystemMenu(props: {
 }
 
 /** A page title that opens the system's menu (the phone's Thread title, which switches bots): the title with a small
- * chevron, a full touch target. */
+ * chevron, on glass of its own, since the Thread scrolls under it. */
 export function TitleMenu(props: { title: string; label: string; items: MenuButtonItem[]; onSelect: (id: string) => void; testID?: string }) {
   return (
     <BaseMenuButton
@@ -228,9 +231,10 @@ export function TitleMenu(props: { title: string; label: string; items: MenuButt
       onSelect={({ id }) => props.onSelect(id)}
       accessibilityLabel={props.label}
       testID={props.testID}
-      class="min-h-11 flex-row items-center gap-1 rounded-full px-3 active:opacity-60 transition-opacity duration-120 motion-reduce:transition-none"
+      style={glass("regular", undefined, true)}
+      class={`min-h-11 max-w-56 flex-row items-center gap-1 rounded-full px-4 ${glassFill} ${liquidGlass ? "" : "active:opacity-60"} transition-opacity duration-120 motion-reduce:transition-none`}
     >
-      <Text class="text-[17px] font-semibold text-foreground">{props.title}</Text>
+      <Text class="shrink truncate text-[17px] font-semibold text-foreground">{props.title}</Text>
       <Icon name="chevron-down" size={14} tone="muted" />
     </BaseMenuButton>
   );

@@ -1,25 +1,35 @@
 // Every pushed page: the system header on the page's ground on phones; on the desktops a title row that drags the
 // window (`PageHeader`), with Back when the page sits above another.
 
-import { type JSX, keyboardFrame, safeArea, Scroll, Text, View } from "nsh";
+import { cleanup, context, type JSX, keyboardFrame, safeArea, Scroll, signal, Text, untracked, View } from "nsh";
 import { currentWindow, isAvailable as desktopAvailable } from "nsh/desktop";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
-import { back, phoneNav, placeNav, wide } from "../nav";
-import { IconButton, liquidGlass, pointer } from "../ui";
+import { back, pageLaidOut, pagesAtOnce, pageStands, phoneNav, placeNav, wide } from "../nav";
+import { HomeButtons, homeItems } from "./PlacesButton";
+import { type Action, IconButton, liquidGlass, pointer, ScrollEdge, StandingContext } from "../ui";
 
 export const TITLE_BAR = 52;
 /** The iOS navigation bar's height under the status bar. */
 export const NAV_BAR_HEIGHT = 54;
-/** Where content starts under a transparent (Liquid Glass) phone header. */
+/** Where the Thread starts under its transparent phone header. Every other page has an opaque one, on its own ground: the
+ * system draws a transparent header over a pale material of its own. */
 export const topClearance = () => (liquidGlass && !wide() ? safeArea().top + NAV_BAR_HEIGHT : 0);
 
 export function PageHeader(props: { title: string; trailing?: JSX.Element; canGoBack?: boolean; onBack?: () => void }) {
 	const win = desktopAvailable ? currentWindow() : null;
+	const trail = TrailContext();
 	return (
-		<View class="flex-row items-center gap-2 px-4" style={{ height: win?.titleBar().height || TITLE_BAR }}>
-			<If when={props.canGoBack}>
-				<IconButton icon="chevron-left" label={t("common.back")} onPress={props.onBack ?? back} />
+		<View class="flex-row items-center gap-2 px-4" style={{ height: win?.titleBar().height || TITLE_BAR + safeArea().top, paddingTop: win ? 0 : safeArea().top }}>
+			<If when={trail} else={
+				<If when={props.canGoBack}>
+					<IconButton icon="chevron-left" label={t("common.back")} onPress={props.onBack ?? back} />
+				</If>
+			}>
+				<View class="flex-row rounded-full bg-well p-0.5">
+					<IconButton icon="chevron-left" label={t("common.back")} size="sm" shape="round" disabled={!trail!.canBack()} onPress={trail!.back} />
+					<IconButton icon="chevron-right" label={t("common.forward")} size="sm" shape="round" disabled={!trail!.canForward()} onPress={trail!.forward} />
+				</View>
 			</If>
 			{/* Only the title drags the window, so the header's buttons always take presses. */}
 			<View desktop={{ windowDrag: true }} class="h-full flex-1 justify-center">
@@ -30,6 +40,24 @@ export function PageHeader(props: { title: string; trailing?: JSX.Element; canGo
 	);
 }
 
+/** The commands of a page as iOS's own bar button and menu, from the same actions its "…" button takes elsewhere. */
+export function headerMenu(label: string, actions: Action[]): import("nsh/types").HeaderItem {
+	return {
+		key: "more",
+		symbol: "ellipsis",
+		label,
+		menu: actions.flatMap((a) => [...(a.separated ? [{ type: "separator" } as const] : []), { id: a.id, label: a.label, symbol: a.symbol, checked: a.checked, disabled: a.disabled, destructive: a.destructive, onSelect: a.onSelect }]),
+	};
+}
+
+/** Back and forward through what the Mac's Settings window showed. Its pages draw them in their title bar. */
+export type Trail = { canBack: () => boolean; canForward: () => boolean; back: () => void; forward: () => void };
+export const TrailContext = context<Trail | null>(null);
+
+/** The page was chosen in the phone's Places and stands in the Thread's place: its header leads to Places and to the
+ * Thread, where a page opened from another has Back. */
+export const ChosenContext = context(false);
+
 export function Page(props: {
 	title: string;
 	children: JSX.Element;
@@ -39,6 +67,8 @@ export function Page(props: {
 	iosItems?: import("nsh/types").HeaderItem[];
 	/** Settings and lists: the grouped ground on phones. */
 	grouped?: boolean;
+	/** As wide as 1080pt on the desktops, for a page of tiles (720pt otherwise). */
+	wide?: boolean;
 	/** Scrolls as one column (default true). */
 	scroll?: boolean;
 	testID?: string;
@@ -48,14 +78,21 @@ export function Page(props: {
 	const ground = () => (props.grouped && !pointer ? "bg-grouped" : "bg-background");
 	const content = () =>
 		props.scroll === false ? (
-			<View class="flex-1" style={{ paddingTop: topClearance() }}>{props.children}</View>
+			<View class="flex-1">{props.children}</View>
 		) : (
 			<Scroll class="flex-1" contentClass={`gap-6 ${pointer ? "px-6 pt-2 pb-10" : "px-4 pt-3"}`}
 				// On phones the content clears the home indicator and, while it shows, the keyboard, so a focused field can scroll above it.
-				contentStyle={{ paddingTop: topClearance() + (pointer ? 8 : 12), paddingBottom: pointer ? undefined : Math.max(safeArea().bottom, 24) + keyboardFrame().height }} keyboardShouldPersistTaps="handled">
-				<View class={`w-full gap-6 ${pointer ? "max-w-[720px] self-center" : ""}`}>{props.children}</View>
+				contentStyle={{ paddingTop: pointer ? 8 : 12, paddingBottom: pointer ? undefined : Math.max(safeArea().bottom, 24) + keyboardFrame().height }} keyboardShouldPersistTaps="handled">
+				<View class={`w-full gap-6 ${pointer ? `${props.wide ? "max-w-[1080px]" : "max-w-[720px]"} self-center` : ""}`}>{props.children}</View>
 			</Scroll>
 		);
+	const chosen = ChosenContext();
+	// It stands once its transition ended, or, opened from the drawer, once the drawer closed over it.
+	const arrived = signal(untracked(pagesAtOnce));
+	// One that never says so doesn't keep its field from the keys.
+	const late = setTimeout(() => arrived.set(true), 1000);
+	cleanup(() => clearTimeout(late));
+	const stands = () => arrived() && !pagesAtOnce();
 	// One branch only: each read of a JSX prop builds new views, so the header's commands and the content exist once.
 	return wide() ? (
 		<View class={`flex-1 ${ground()}`} testID={props.testID}>
@@ -67,12 +104,25 @@ export function Page(props: {
 			title={props.title}
 			headerClass={`${ground()} text-foreground tint-primary`}
 			headerShadowVisible={false}
-			headerTransparent={liquidGlass}
-			ios={props.iosItems ? { headerRightItems: props.iosItems } : undefined}
+			ios={{ headerRightItems: props.iosItems, headerLeftItems: chosen ? homeItems() : undefined }}
+			headerLeft={chosen ? <HomeButtons /> : undefined}
 			headerRight={props.trailing}
+			headerBackVisible={!chosen}
+			// To its left lies the drawer, whose drag this is; the Thread is under it, not beside it, so they fade.
+			popOnSwipe={!chosen}
+			animation={pagesAtOnce() ? "none" : chosen ? "fade" : "default"}
+			onTransitionEnd={({ closing }) => {
+				if (closing) return;
+				arrived.set(true);
+				pageStands();
+			}}
 			testID={props.testID}
 		>
-			<View class={`flex-1 ${ground()}`}>{content()}</View>
+			<View class={`flex-1 ${ground()}`} onLayout={chosen ? pageLaidOut : undefined}>
+				<StandingContext.Provider value={{ stands }}>{content()}</StandingContext.Provider>
+				{/* What scrolls under the bar dissolves into the page instead of being cut at a line. */}
+				<ScrollEdge height={0} fade={12} ground={props.grouped ? "grouped" : "background"} visible={props.scroll !== false} />
+			</View>
 		</NavPage>
 	);
 }

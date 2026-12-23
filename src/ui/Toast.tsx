@@ -1,11 +1,13 @@
 // Passing messages: `toast(...)` from anywhere, shown by `<Toaster />` (placed once, by the app shell). A
 // `ToastManager` keeps the toasts and their lifecycle, a `ToastStack` lays them out, each is a `Toast`.
 
-import { keyboardFrame, Overlay, safeArea, signal, Text, View } from "nsh";
+import { cleanup, keyboardFrame, Overlay, safeArea, signal, Text, View } from "nsh";
+import { isAvailable as desktopAvailable, Window } from "nsh/desktop";
 import { Button as BaseButton, Toast as BaseToast, type ToastEntry, ToastManager, ToastStack } from "nsh/base";
 import { glass, liquidGlass } from "./glass";
 import { haptics } from "./haptics";
 import { Icon } from "./Icon";
+import { duration } from "./motion";
 import { pointer } from "./size";
 
 export interface ToastContent {
@@ -23,10 +25,14 @@ const TICK = 50;
 /** On phones, the room a toast leaves for the floating capture bar under it. */
 const BOTTOM_BAR = 72;
 
-const manager = new ToastManager();
+/** Toasts come, close ranks and go at the app's pace, not NSH's 400 ms. */
+const pace = { duration: duration.base, exitDuration: duration.fast };
+const manager = new ToastManager(pace);
 const shown = signal<ToastEntry[]>([]);
 const expanded = signal(false);
-const contents = signal<Record<string, ToastContent>>({});
+const contents = signal<Record<string, ToastContent & { window?: string }>>({});
+/** The windows that draw toasts, oldest first. */
+const windows: string[] = [];
 let ticking: ReturnType<typeof setInterval> | undefined;
 let count = 0;
 
@@ -48,10 +54,16 @@ function tick() {
   }
 }
 
-/** Shows a passing message. */
+/** The window a message belongs in: the one with the keyboard, else the one opened last. */
+function currentToastWindow(): string | undefined {
+  if (!desktopAvailable) return undefined;
+  return windows.find((id) => Window.get(id)?.state()?.focused) ?? windows.at(-1);
+}
+
+/** Shows a passing message, on the desktops in the window it was asked from. */
 export function toast(content: ToastContent): void {
   const id = `toast-${++count}`;
-  contents.set({ ...contents(), [id]: content });
+  contents.set({ ...contents(), [id]: { ...content, window: currentToastWindow() } });
   manager.push(id, id, { timeout: content.duration ?? 4000 });
   sync();
   ticking ??= setInterval(tick, TICK);
@@ -83,11 +95,11 @@ function Item(props: { entry: ToastEntry }) {
       // Glass floating over the content, as every transient control.
       style={[{ borderCurve: "continuous" }, glass()]}
       // Classes rather than an inline transition, so `swipingClass` and reduced motion can switch it off: `transition`
-      // covers opacity and transform (with colors and shadow), never layout, over 220 ms on the crisp `enter` curve.
-      class={`flex-row items-center gap-3 ${liquidGlass ? "" : "border border-border bg-popover shadow-lg shadow-shadow"} px-4 py-3 transition duration-220 ease-enter motion-reduce:transition-none ${pointer ? "rounded-(--radius-inner)" : "rounded-full"}`}
+      // covers opacity and transform (with colors and shadow), never layout, over `base` on the crisp `enter` curve, and leaves quicker on `exit`.
+      class={`flex-row items-center gap-3 ${liquidGlass ? "" : "border border-border bg-popover shadow-lg shadow-shadow"} px-4 py-3 transition duration-240 ease-enter motion-reduce:transition-none ${pointer ? "rounded-(--radius-inner)" : "rounded-full"}`}
       // It rises in from the edge it sits on, and leaves the way a swipe takes it: right with a pointer, down on phones.
       startingClass="opacity-0 translate-y-3 scale-97"
-      endingClass={pointer ? "opacity-0 translate-x-4 scale-97" : "opacity-0 translate-y-3 scale-97"}
+      endingClass={`opacity-0 scale-97 duration-180 ease-exit ${pointer ? "translate-x-4" : "translate-y-3"}`}
       swipingClass="transition-none"
     >
       <If when={error()}>
@@ -115,8 +127,15 @@ function Item(props: { entry: ToastEntry }) {
   );
 }
 
-/** Where toasts show: the bottom right corner with a pointer, across the bottom above the capture bar on phones. */
-export function Toaster() {
+/** Where toasts show: the bottom right corner with a pointer, across the bottom above the capture bar on phones. On the
+ * desktops each window has its own, named by the window's id. */
+export function Toaster(props: { window?: string }) {
+  const id = props.window ?? "main";
+  if (desktopAvailable) {
+    windows.push(id);
+    cleanup(() => windows.splice(windows.lastIndexOf(id), 1));
+  }
+  const mine = () => (desktopAvailable ? shown().filter((e) => (contents()[e.id]?.window ?? "main") === id) : shown());
   return (
     <Overlay
       style={
@@ -137,14 +156,15 @@ export function Toaster() {
     >
       <ToastStack
         placement={pointer ? "bottomRight" : "bottomCenter"}
+        motion={pace}
         style={pointer ? { width: 340, maxWidth: "100%" } : { width: "100%", maxWidth: 480 }}
         onExpandedChange={({ expanded: open }) => expanded.set(open)}
         onCancel={() => {
-          const newest = shown().filter((e) => e.status !== "ending").at(-1);
+          const newest = mine().filter((e) => e.status !== "ending").at(-1);
           if (newest) dismiss(newest.id);
         }}
       >
-        <Each of={shown()} key={(e: ToastEntry) => e.id}>
+        <Each of={mine()} key={(e: ToastEntry) => e.id}>
           {(entry) => <Item entry={entry()} />}
         </Each>
       </ToastStack>

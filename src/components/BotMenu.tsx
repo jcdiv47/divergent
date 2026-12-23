@@ -8,7 +8,7 @@ import { t } from "nsh/i18n";
 import { type Bot, currentBot, currentBotTitle, currentHub, currentHubReach, deviceState, hubState, selectBot } from "../agent";
 import { ago } from "../format";
 import { openRoom } from "../nav";
-import { Icon, Menu, MenuItem, MenuSeparator, pointer, TitleMenu } from "../ui";
+import { Icon, Menu, MenuItem, MenuSeparator, pointer, TitleMenu, transition } from "../ui";
 
 /** What a bot is doing that needs words in the menu: waiting on you comes first. */
 export function botActivity(bot: Bot): string | undefined {
@@ -80,7 +80,7 @@ export function BotCard(props: { onManage: () => void }) {
 					role="button"
 					accessibilityLabel={t("bots.menu.switch", { bot: name() })}
 					testID="bot-card"
-					class={`flex-row items-center gap-2.5 rounded-(--radius) px-2 ${pointer ? "py-2" : "py-2.5"} hover:bg-hover active:bg-pressed transition-colors duration-120 motion-reduce:transition-none`}
+					class={`flex-row items-center gap-2.5 rounded-(--radius) px-2 ${pointer ? "py-2" : "py-2.5"} hover:bg-hover active:bg-pressed ${transition.wash}`}
 				>
 					<View class="size-8 items-center justify-center rounded-full bg-primary">
 						<Text class="text-sm font-semibold text-primary-foreground">{name().slice(0, 1)}</Text>

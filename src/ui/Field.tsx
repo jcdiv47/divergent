@@ -5,8 +5,9 @@ import { Button as BaseButton, Input } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Icon } from "./Icon";
 import { hostText } from "../errors";
-import { transition } from "./motion";
+import { duration, ease, transition } from "./motion";
 import { pointer } from "./size";
+import { focusesAtOnce } from "./standing";
 
 const inputBox = pointer ? "min-h-8 px-2.5 text-sm" : "min-h-11 px-3 text-base";
 
@@ -35,11 +36,16 @@ export function Field(props: {
 }) {
   const line = signal<ViewRef>();
   const message = () => props.error ?? props.help;
+  let input: InputRef | undefined;
+  const autoFocus = focusesAtOnce(props.autoFocus, () => input?.focus());
   return (
     <View class={`gap-1.5 ${props.class ?? ""}`}>
       <Text class={`font-medium text-foreground ${pointer ? "text-[13px]" : "text-sm"}`}>{props.label}</Text>
       <Input
-        ref={props.ref}
+        ref={(node) => {
+          input = node;
+          props.ref?.(node);
+        }}
         value={props.value}
         onChange={({ value }) => props.onChange(value)}
         onSubmit={() => props.onSubmit?.()}
@@ -52,7 +58,7 @@ export function Field(props: {
         autoCorrect={props.keyboardType === undefined || props.keyboardType === "default"}
         returnKeyType={props.returnKeyType}
         readonly={props.disabled}
-        autoFocus={props.autoFocus}
+        autoFocus={autoFocus}
         testID={props.testID}
         accessibilityLabel={props.label}
         accessibilityState={{ invalid: !!props.error, disabled: !!props.disabled }}
@@ -194,7 +200,7 @@ function FieldMessage(props: { error: boolean; line: (ref: ViewRef) => void; chi
   const enter = createMotion();
   // Each time the line becomes an error (first shown as one, or replacing the help), it eases in.
   effect(() => {
-    if (props.error) void enter.play({ keyframes: { opacity: [0, 1], translateY: [-2, 0] }, duration: 150, easing: "easeOut" });
+    if (props.error) void enter.play({ keyframes: { opacity: [0, 1], translateY: [-2, 0] }, duration: duration.fast, easing: ease.enter });
   });
   return (
     <Text ref={props.line} class={`text-xs ${props.error ? "text-destructive" : "text-muted-foreground"}`} style={enter.style}>
@@ -205,7 +211,7 @@ function FieldMessage(props: { error: boolean; line: (ref: ViewRef) => void; chi
 
 /** A clear button that settles in as text arrives (0.85 to 1, quickly) and presses down crisply. */
 function ClearButton(props: { onPress: () => void }) {
-  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], scale: [0.85, 1] }, duration: 140, easing: "easeOut" } });
+  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], scale: [0.85, 1] }, duration: duration.instant, easing: ease.enter } });
   return (
     <View style={enter.style}>
       <BaseButton
@@ -241,6 +247,7 @@ export function SearchField(props: {
   const large = () => props.size === "lg";
   const focused = signal(false);
   let input: InputRef | undefined;
+  const autoFocus = focusesAtOnce(props.autoFocus, () => input?.focus());
   return (
     <View
       // A page's field (`lg`) is a card-white field with an edge that turns to the focus color as it takes the keys.
@@ -265,7 +272,7 @@ export function SearchField(props: {
         submitBehavior="submit"
         autoCapitalize="none"
         autoCorrect={false}
-        autoFocus={props.autoFocus}
+        autoFocus={autoFocus}
         onFocus={() => focused.set(true)}
         onBlur={() => focused.set(false)}
         accessibilityLabel={props.label}
@@ -301,14 +308,20 @@ export function TextArea(props: {
   /** What the user pasted: its text still goes in; pictures and files are the caller's (`files`). */
   onPaste?: (e: PasteEvent) => void;
   /** `reading`: the size a phone reads memos at (17pt), so writing one looks as reading it does. */
-  textSize?: "reading";
+  /** `title`: the first line of a document, large and bold. */
+  textSize?: "reading" | "title";
   /** Layout only: flex, min and max heights. */
   class?: string;
 }) {
   const field = () => props.variant === "field";
+  let input: InputRef | undefined;
+  const autoFocus = focusesAtOnce(props.autoFocus, () => input?.focus());
   return (
     <Input
-      ref={props.ref}
+      ref={(node) => {
+        input = node;
+        props.ref?.(node);
+      }}
       multiline
       value={props.value}
       onChange={({ value }) => props.onChange(value)}
@@ -318,13 +331,13 @@ export function TextArea(props: {
       onBlur={props.onBlur}
       onPaste={props.onPaste}
       pasteMaxSize={32 * 1024 * 1024}
-      autoFocus={props.autoFocus}
+      autoFocus={autoFocus}
       placeholder={props.placeholder}
       accessibilityLabel={props.label}
       testID={props.testID}
       scrollbar={props.maxHeight !== undefined}
       style={props.maxHeight !== undefined ? { maxHeight: props.maxHeight, ...(!pointer && field() ? { borderCurve: "continuous" as const } : {}) } : !pointer && field() ? { borderCurve: "continuous" } : undefined}
-      class={`${props.textSize === "reading" && !pointer ? "leading-[1.55]" : "leading-relaxed"} text-foreground ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${pointer ? "text-sm" : props.textSize === "reading" ? "text-[17px]" : "text-base"} ${
+      class={`${props.textSize === "reading" && !pointer ? "leading-[1.55]" : "leading-relaxed"} text-foreground ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${props.textSize === "title" ? `font-semibold tracking-tight ${pointer ? "text-xl" : "text-2xl"}` : pointer ? "text-sm" : props.textSize === "reading" ? "text-[17px]" : "text-base"} ${
         field()
           ? `${pointer ? "rounded-(--radius)" : "rounded-(--radius-card)"} border border-input bg-card px-3 py-2 focus:border-ring ${transition.wash}`
           : "bg-transparent px-1"

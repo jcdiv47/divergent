@@ -4,13 +4,16 @@ import { icons, type IconName } from "./icons";
 export type { IconName };
 
 /** What an icon's color means. */
-export type IconTone = "default" | "muted" | "faint" | "primary" | "destructive" | "onPrimary" | "onSolid" | "onDestructive" | "inverse" | "inverseInk";
+export type IconTone = "default" | "muted" | "faint" | "primary" | "success" | "warning" | "destructive" | "onPrimary" | "onSolid" | "onDestructive" | "inverse" | "inverseInk";
 
 const tints: Record<IconTone, string> = {
   default: "tint-foreground",
   muted: "tint-muted-foreground",
   faint: "tint-faint",
   primary: "tint-primary",
+  /** States: done or connected, and waiting on you. */
+  success: "tint-success",
+  warning: "tint-warning",
   destructive: "tint-destructive",
   onPrimary: "tint-primary-foreground",
   /** On a filled commit (`primary-solid`): white in both appearances, as AppKit's accent buttons. */

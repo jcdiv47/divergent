@@ -16,7 +16,8 @@
   "elapsed": {
     "seconds": "%{seconds} 秒",
     "minutes": "%{minutes} 分 %{seconds} 秒",
-    "hours": "%{hours} 小时 %{minutes} 分"
+    "hours": "%{hours} 小时 %{minutes} 分",
+    "wholeHours": "%{hours} 小时"
   },
   "welcome": {
     "title": "设置 Jarvis",
@@ -33,7 +34,8 @@
         "mac": "密钥直接存入这台 Mac 的钥匙串，不会离开本机。",
         "tablet": "密钥直接存入这台 iPad 的钥匙串，不会离开本机。",
         "phone": "密钥直接存入这台 iPhone 的钥匙串，不会离开本机。"
-      }
+      },
+      "get": "从 %{provider} 获取密钥"
     },
     "vault": {
       "title": "资料库",
@@ -235,7 +237,9 @@
     "grants": {
       "note": "你在审批卡片中选择“始终允许”的工具。撤销后会再次询问你。",
       "empty": "还没有授权",
-      "emptyDetail": "选择“始终允许”后，授权会显示在这里。"
+      "emptyDetail": "选择“始终允许”后，授权会显示在这里。",
+      "revoke": "撤销",
+      "failed": "无法撤销"
     },
     "hub": {
       "theMac": "那台 Mac",
@@ -300,7 +304,10 @@
       "label": "记忆条目",
       "placeholder": "对花生过敏",
       "retention": "保留方式",
-      "temporary": "临时"
+      "temporary": "临时",
+      "added": "%{date}添加",
+      "forgetTitle": "忘记这条记忆？",
+      "forgetDetail": "“%{fact}”会从记忆中移除。它所在的对话仍会保留。"
     },
     "skills": {
       "note": "%{bot} 可以照着执行的步骤。请勿写入密码和密钥。",
@@ -312,13 +319,15 @@
       "whenPlaceholder": "查询去岛上的渡轮时间",
       "steps": "步骤",
       "stepsPlaceholder": "1. 搜索渡轮公司的时刻表…",
-      "save": "保存技能"
+      "save": "保存技能",
+      "add": "新建技能"
     },
     "usage": {
       "tokens": "%{count} 个 token",
       "title": "各模型花费",
       "note": "按各提供商的价格估算。预算功能即将推出。",
-      "empty": "还没有用量"
+      "empty": "还没有用量",
+      "total": "合计"
     },
     "directions": {
       "reason": "更改 %{bot} 的指令",
@@ -355,7 +364,28 @@
       "turnOn": "开启"
     },
     "search": "搜索设置",
-    "noResults": "无结果"
+    "noResults": "无结果",
+    "keywords": {
+      "running": "密钥 api key openai openrouter deepseek brave amap 高德 保持运行 登录时打开 钥匙串",
+      "profile": "个性 语气 常住地区 位置 天气 模型 档位 快速 智能 经济 分类 提供商",
+      "directions": "规则 指示",
+      "memory": "记忆 记住 忘记 技能",
+      "bots": "机器人 讨论组 权限 转交",
+      "usage": "费用 花费 金额 token 价格 预算",
+      "vault": "文件夹 文件 笔记 存储 数据集 大小",
+      "backups": "备份 恢复 恢复码",
+      "devices": "配对 iphone ipad mac 中继 配置包 链接",
+      "mcp": "服务器 连接 工具",
+      "ssh": "服务器 主机 远程",
+      "webhooks": "事件 签名",
+      "tools": "天气 网页 搜索 shell 日历 提醒 位置",
+      "always": "授权 权限 审批 撤销 允许",
+      "appearance": "深色 浅色 主题 语言 中文 英文",
+      "notifications": "提醒 声音 权限",
+      "quickask": "键盘 快捷键 全局",
+      "updates": "版本 升级 发布"
+    },
+    "saveFailed": "无法保存"
   },
   "device": {
     "this": {
@@ -706,7 +736,8 @@
     "deleteAsk": "删除…",
     "continue": "继续",
     "saved": "已保存",
-    "add": "添加"
+    "add": "添加",
+    "forward": "前进"
   },
   "restore": {
     "readyDetail": "已写入 %{count} 个资料库文件。退出并重新打开 Divergent 即可完成。",
@@ -877,7 +908,9 @@
     "copied": "已拷贝",
     "copy": "拷贝",
     "modelUnavailable": "模型暂时不可用，稍后会重试。",
-    "tryAgain": "重试"
+    "tryAgain": "重试",
+    "earlier": "载入更早的消息",
+    "earlierFailed": "无法载入更早的消息"
   },
   "task": {
     "status": {
@@ -915,7 +948,8 @@
     "stepFailed": "失败",
     "declined": "%{count} 个被拒绝",
     "failed": "%{count} 个失败",
-    "thought": "思考过程"
+    "thought": "思考过程",
+    "fewer": "收起部分步骤"
   },
   "weather": {
     "savedHome": "已保存的常住地区",
@@ -952,7 +986,9 @@
       "95": "雷暴",
       "96": "雷暴伴冰雹",
       "99": "雷暴伴冰雹"
-    }
+    },
+    "today": "今天",
+    "linkFailed": "无法打开链接"
   },
   "review": {
     "accepted": "已接受",
@@ -1005,9 +1041,6 @@
     "enable": "启用",
     "discard": "放弃",
     "saveFailed": "未能保存自动化",
-    "on": "已开启",
-    "resume": "继续",
-    "pause": "暂停",
     "test": "立即测试",
     "testing": "正在运行",
     "edit": "编辑",
@@ -1015,7 +1048,8 @@
     "instructions": "说明",
     "empty": "还没有自动化",
     "emptyDetail": "可以要求设置提醒或每日简报，例如“每个工作日 8 点告诉我天气”。",
-    "note": "提醒会准时触发。其他自动化在 App 运行时执行；开启了“保持运行”的 Mac 会准时执行。"
+    "note": "提醒会准时触发。其他自动化在 App 运行时执行；开启了“保持运行”的 Mac 会准时执行。",
+    "changeFailed": "无法更改自动化"
   },
   "agent": {
     "requestFailed": "请求失败",
@@ -1025,7 +1059,9 @@
   },
   "chart": {
     "label": "包含 %{count} 个数值的图表",
-    "recentDays": "最近几天"
+    "recentDays": "最近几天",
+    "other": "其他",
+    "spoken": "%{name}：最低 %{low}，最高 %{high}，最新 %{latest}"
   },
   "sidebar": {
     "label": "边栏",
@@ -1062,9 +1098,10 @@
     "nothing": "暂无内容",
     "noRows": "没有数据",
     "done": "完成",
-    "moveLeft": "左移",
-    "moveRight": "右移",
-    "emptyLane": "空"
+    "emptyLane": "空",
+    "sortBy": "按%{column}排序",
+    "moveTo": "移到%{lane}",
+    "hideHistory": "隐藏历史记录"
   },
   "quickAsk": {
     "question": "向 %{bot} 提的问题",
@@ -1093,7 +1130,8 @@
     "asked": "已询问 %{bot}",
     "askedOther": "已询问另一个机器人",
     "replyOther": "另一个机器人的回复",
-    "nothing": "没有共享任何内容。"
+    "nothing": "没有共享任何内容。",
+    "openRoom": "打开讨论组"
   },
   "decision": {
     "closed": "该问题已关闭",
@@ -1107,7 +1145,7 @@
     "dismiss": "忽略"
   },
   "board": {
-    "emptyDetail": "让 %{bot} 记录、列出或规划点什么，例如“列一份去东京的行李清单”。",
+    "emptyDetail": "让 %{bot} 做一个，或从下面选一种开始。",
     "archivedDetail": "已归档 · %{summary}",
     "small": "小",
     "medium": "中",
@@ -1115,9 +1153,49 @@
     "moveUp": "上移",
     "moveDown": "下移",
     "empty": "看板上还没有页面",
-    "all": "全部页面",
     "search": "搜索页面",
-    "pinned": "已置顶"
+    "pinned": "已置顶",
+    "edit": "编辑",
+    "new": "新建页面",
+    "more": "更多页面",
+    "archived": "已归档",
+    "onBoard": "看板上",
+    "nothingPinned": "没有置顶的页面",
+    "noMatch": "没有匹配的页面",
+    "pinHint": "置顶一个页面，它就会一直显示在这里。",
+    "arrangeHint": "按住右侧的手柄拖动，即可调整顺序。",
+    "pinPage": "置顶“%{title}”",
+    "unpinPage": "取消置顶“%{title}”",
+    "sizeOf": "“%{title}”的大小",
+    "short": {
+      "small": "小",
+      "medium": "中",
+      "large": "大"
+    },
+    "kind": {
+      "checklist": "清单",
+      "habits": "习惯",
+      "log": "数值记录",
+      "plan": "计划",
+      "project": "项目看板",
+      "dashboard": "仪表板"
+    },
+    "for": {
+      "checklist": "购物、行李，逐项勾选",
+      "habits": "每天要做的事，附连续天数",
+      "log": "体重、喝水或开支，附图表",
+      "plan": "按日期安排旅行或活动",
+      "project": "按栏推进工作，从待办到完成",
+      "dashboard": "一眼看到几个数字"
+    },
+    "ask": {
+      "checklist": "帮我列一份清单：",
+      "habits": "帮我记录这些习惯：",
+      "log": "帮我记录并画出图表：",
+      "plan": "帮我按日期安排：",
+      "project": "帮我建一个项目看板：",
+      "dashboard": "帮我做一个仪表板，显示"
+    }
   },
   "tasks": {
     "emptyDetail": "%{bot} 把工作交给后台助手后，会显示在这里。",
@@ -1151,7 +1229,9 @@
     "thread": "搜索此对话",
     "empty": "没有匹配结果",
     "emptyDetail": "搜索范围为此对话中的消息和回答。",
-    "you": "你"
+    "you": "你",
+    "match": "匹配",
+    "start": "查找聊过的内容"
   },
   "interval": {
     "minutes": "%{count} 分钟",
@@ -1713,5 +1793,10 @@
       "unreachable": "无法连接 %{mac}。",
       "requestId": "签名的消息需要请求 ID。"
     }
+  },
+  "control": {
+    "less": "减少%{name}",
+    "more": "增加%{name}",
+    "chooseDate": "选择日期"
   }
 }

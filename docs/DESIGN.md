@@ -16,7 +16,7 @@ routines. A phone or tablet paired to a Mac also opens the Mac's bots, and an An
 - **Minimum OS: iOS 26, iPadOS 26, macOS 26.** Liquid Glass is on every target, so nothing needs a fallback material.
 - **Mobile first: iOS** (Android's own agent is Later). System headers and back, 44pt touch targets, body text 16pt, safe areas,
   the keyboard following the composer.
-- **iPad**: a compact window uses the iPhone layout (the Thread title's menu switches bots, places open in the Places sheet).
+- **iPad**: a compact window uses the iPhone layout (the Thread title's menu switches bots, places open in the Places drawer).
   A window of at least 760 × 540pt in the regular horizontal size class uses the sidebar layout of the Mac. The
   device is named This iPad whatever the window size.
 - **macOS**: a sidebar workspace: the title bar is hidden, a glass
@@ -36,10 +36,11 @@ How deep an action sits follows how often it is done. From the Thread:
   Thread, answer a decision, Copy or Read Aloud an answer, open a citation, Try Again, Jump to Latest, Search. On the Mac
   and a wide iPad, every place in the sidebar too, and on the Mac a shortcut for each place (⌘1–⌘5, ⌘F, ⌘,) and each bot
   (⌃1–⌃9), and any of your loaded messages through the [message rail](#message-rail) or ⌥⌘↑ and ⌥⌘↓.
-- **Two taps**: every place (Board, Tasks, Routines, Notes) and Settings through Places; a control on a pinned page
-  (check an item, log a reading) in its live card in Places; switching bots or opening a room from the bot menu; the
-  approval another bot waits on (**Review** above the composer, then Allow or Deny); a photo or a document from the
-  attach menu.
+- **Two taps**: every place (Board, Tasks, Routines, Notes) and Settings through Places, from the Thread or from
+  another place (the way back to the Thread is one tap); switching bots or opening a
+  room from the bot menu; the approval another bot waits on (**Review** above the composer, then Allow or Deny); a
+  photo or a document from the attach menu.
+- **Three taps**: a control on a pinned page (check an item), on its tile on the Board.
 - Deeper: setting things up and changing them (Settings categories and their pages), history, archives.
 
 A frequent action never hides behind a page whose only job is choosing (a list pushed to pick one name is a menu); a
@@ -53,23 +54,27 @@ rare one never takes a frequent one's place. Any change to where something lives
   `systemBlue`: `#0088FF` light, `#0091FF` dark. It keeps white text on fills as
   Apple's own apps do. Text that is the accent on a tint uses `accent-foreground`: Apple's link blue `#0068DA` in
   light, its Increase Contrast blue `#5CB8FF` in dark. Widgets, the share sheet and the Live Activity use
-  `UIColor.systemBlue` itself. Status colors only for their meaning: `destructive` (errors, Deny), `warning`
-  (`warning-surface`) for approvals waiting on you, `success` for done tasks.
+  `UIColor.systemBlue` itself. Status colors only for their meaning, on a state's icon and its badge alike:
+  `destructive` (errors, a failed task), `warning` (`warning-surface`) for what waits on you or is blocked,
+  `success` for what is done, allowed or connected. Their words on a tint take `danger-foreground`,
+  `warning-foreground` and `success-foreground`, which read in light and dark.
 - One place names things by color: the Mac Settings categories, as in macOS System Settings. Each category has a
   filled tile in an Apple system color (blue, orange, pink, green, indigo, gray, cyan, purple) with a white glyph,
   fixed per category so it can be found by color. These colors identify; they never signal state, and they appear
   nowhere else.
-- Liquid Glass only for what floats over content: the Thread's header buttons (the system's glass bar items), the
-  composer, the approval waiting on you, and the Mac sidebar. `Glass` and `IconButton variant="glass"` draw Apple's
+- Liquid Glass only for what floats over content: the Thread's header buttons (the system's glass bar items) and its
+  title, the composer, the approval waiting on you, and the Mac sidebar. `Glass` and `IconButton variant="glass"` draw Apple's
   Liquid Glass material. Never glass on lists, settings rows or cards in the flow.
 - Surfaces: `background` for the Thread and plain pages, `grouped` behind settings and lists on phones, `card` for the
   cards on it. With a pointer every page is plain, as macOS System Settings is (the grouped ground is `background`
   there): cards take `muted`, with no hairline. On a plain page (the Thread) cards take `muted`. The system header takes
-  the page's ground, never the system's black or white.
+  the page's ground, never the system's black or white: it is opaque on every page but the Thread.
+- Scroll edges: what scrolls under the Thread's header and composer, or a phone page's header, dissolves into the page's ground
+  (`ScrollEdge`), so no control is read through text and nothing is cut at a line.
 - Lists are inset grouped, as in iOS Settings: consecutive `Row`s go in one `Group`, never loose on the page. A
   `Surface` inside a `Group` becomes one more item of its card (no card in a card). Destructive row actions sit apart
   at the trailing edge and confirm with `AlertDialog`.
-- Radii from the theme: `radius-sm` (8pt) icon tiles and sidebar rows, `radius` (12pt) controls, `radius-md` (14pt)
+- Radii from the theme: `radius-xs` (6pt) the Mac's icon tiles, `radius-sm` (8pt) phone icon tiles and sidebar rows, `radius` (12pt) controls, `radius-md` (14pt)
   Mac cards and groups, `radius-lg` (22pt) bubbles and the composer field, `radius-xl` (26pt) phone cards, groups and sheets. The composer capsule
   is `radius-lg` + its 4pt ring, so field and buttons stay concentric. Pills (`rounded-full`) for status dots, icon
   buttons, badges and buttons on glass (`Button pill`).
@@ -83,6 +88,7 @@ rare one never takes a frequent one's place. Any change to where something lives
   articles, coordinating conjunctions and short prepositions, unless first or last ("Set Up", "Turn On" keep their
   particle). Sentences take sentence case: descriptions, notes, errors, status badges and labels ("Asks first",
   "Needs a model key"), input field labels and checklist statements.
+  A section title never repeats its page's title, and phones show section titles as iOS 26 does, never in capitals.
   Title case and sentence case are English's; Chinese copy follows [Language](#language).
 - Mac rows (`Row` with `action`): an icon alone in a narrow lane (muted, or a state's color: a saved key's check), the
   title and its detail, and one small pill button in a fixed trailing lane (Add…, Remove…, Open…), as System Settings.
@@ -93,6 +99,7 @@ rare one never takes a frequent one's place. Any change to where something lives
   **Start Jarvis** and **Open Settings**; labels and icons fit their controls; the Running and Keys status card wraps;
   with the software keyboard up, Send stays above the input; expanded answer steps fit above the composer; during a
   live answer Stop and Send stay separate, and stopping leaves the draft editable.
+- Toasts show in the window they were asked from: Settings and Quick Ask on the Mac draw their own.
 - App icon: the welcome screen's mark, white sparkles on the accent (`systemBlue`); inset and rounded on the Mac, full
   bleed on iPhone and iPad, where the system rounds it.
 - Icons: one family (Lucide outlines, 24-unit box, stroke 2) through `Icon`, tinted from tokens (white on the Mac
@@ -138,7 +145,7 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
   | Artifact | 页面 | Worker | 后台助手 |
   | Citation, Cite | 引用 | Passage | 引文 |
   | Pin, Unpin | 置顶、取消置顶 | Archive | 归档 |
-  | Places (the phone's sheet) | 菜单 | Suggested direction | 建议的指令 |
+  | Places (the phone's drawer) | 菜单 | Suggested direction | 建议的指令 |
 
 - **Permission prompts** follow the device's language, which the system chooses, not the one chosen in the app.
 - **What Face ID, Touch ID or the password is asked for** is in the app's language. Where it names what is saved, run or
@@ -154,9 +161,10 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
 ## The `ui` layer
 
 `Icon`, `Glass`, `Button` (primary, secondary, ghost, outline, danger; sm, md; `pill`), `IconButton` (ghost, primary,
-floating, glass; sm, md, bar), `Field` (label, input, help, error), `Surface` (card), `Badge` (neutral, accent,
+floating, glass; sm, md, bar), `Field` (label, input, help, error), `Surface` (card), `Badge` (neutral, primary,
 success, warning, danger), `Row` (pressable list row: icon tile, title and detail, trailing `value`, chevron, in fixed
-lanes), `ActionRow` (one centered action alone in a `Group`, as Sign Out), `ChoiceCard` (a large choice among a few:
+lanes; a found phrase marked in its title, a spinner for its icon while its work goes on), `Pressable` (content that is itself the button:
+a card, a tile's head, a suggestion), `ActionRow` (one centered action alone in a `Group`, as Sign Out), `ChoiceCard` (a large choice among a few:
 icon tile, title with a badge, one line), `Group` (an inset grouped section: title, one card of rows divided by inset hairlines, note), `Spinner`,
 `Empty`, `SectionTitle`, `IconTile` (a Mac Settings category's colored tile), `SearchField` (a sidebar's search),
 `Page` (every pushed page: the system header on the page's ground, `PageHeader` on the
@@ -165,7 +173,10 @@ drags the window), `Pane` (hosts a page without its header, for the Mac's Settin
 options, over `ToggleGroup`; `sm` is the Mac's compact control beside a card's title), `Modal` (a centred card on a scrim, over `Dialog`), and for artifacts: `Checkbox` (a box and its
 label, over `Checkbox`), `Switch` (its label and an optional detail leading, the switch trailing, as Apple's), `Slider`, `Picker` (over `Select`), `Stepper`, `InlineField` (one line with a
 submit button), `Progress`, `MenuButton` (the system's menu from an icon button), `ActionMenu` (a menu its content opens: the
-system's menu on phones, a popup anchored under the trigger on the desktops; triggers `title`, `card`, `icon`, `glass`),
+system's menu on phones, a popup anchored under the trigger on the desktops), `ScrollEdge` (the fade under what floats),
+`Drawer` (a page that moves aside to show what its left edge holds: the phone's Places), `ContentSheet` (on phones, a
+few things about what was pressed, in a sheet as tall as they are), `Arrive`, `Appear` and `Reflow` (a card that
+comes, a button that takes its place, a view that changes height),
 `PlaceTile` and `SearchTrigger` (a place's tile with its live state, and the field that opens a search page, in Places), `Chip` (an artifact reference: icon
 and title in a pill), `Panel` (a hairline panel inside a card, with an optional icon, title and detail: an artifact's
 `Card`), `TabBar` (tabs over NSH's `Tabs` and `Tab`, with a `primary` underline that springs to the chosen tab)
@@ -173,10 +184,11 @@ and `Disclosure` (a titled trigger over `Collapsible`, whose reveal springs the 
 `LaneCard` (a kanban's lane on the translucent `fill`, which shows on any card in light and dark, and a card on `card`
 with a hairline and its trailing handle and menu), `DataGrid` (text rows over `DataTable`: hairline rows, muted titles that
 are named sort buttons, numbers in tabular figures at the end; as tall as its rows up to ten), `Avatar` (a picture or
-initials on the accent fill, over NSH's `Avatar`), `DateField` (its label, then a trigger like a Picker's that
-opens `DatePicker`: months and weekdays by name, today in the accent, the chosen day on the accent fill, the months
+initials on the accent fill, over NSH's `Avatar`), `Chart` (line, area, bar, dots, heatmap or donut over `Plot`: lines take the range of their values and go straight from one to the next, bars start at zero), `Ring` (progress as a ring or gauge), `DateField` (its label, then a trigger like a Picker's that
+opens `DatePicker` beside it, on phones too: months and weekdays by name, today in the accent, the chosen
+day on the accent fill, the months
 around muted; aligned to the trigger's end), `TickRail` (a column of short ticks in the margin of a long page, one per
-place to jump to, with a preview card: the [message rail](#message-rail)) and `Progress` (a bar, or a ring or gauge of `Plot` arcs over a
+place to jump to, with a preview card: the [message rail](#message-rail)) and `Progress` (a bar over a
 track on the translucent `fill`, in a tone). Charts take the categorical `chart-1` … `chart-5` in order (validated for
 color vision in light and dark; never cycled, the rest is Other); status colors stay for status. Features never style
 controls themselves.
@@ -186,19 +198,53 @@ controls themselves.
 An artifact's views are data ([Artifacts](architecture/artifacts.md#views-a-declarative-vocabulary)); the app
 draws each node from the `ui` layer, so a bot-made view looks like the rest of the app and cannot bring colors, fonts or
 radii of its own. Tones map to the status tokens (`accent` → `primary`, `success`, `warning`, `danger` → `destructive`,
-`muted` → `muted-foreground`). Embeds are `Surface` cards with the artifact's icon and title on top. On the Board a
-small tile is half the width and medium and large the full width; small and medium show the `card` view, large shows
-the `page` view when there is one, else the card.
+`muted` → `muted-foreground`). Embeds are `Surface` cards with the artifact's icon and title on top.
+
+### The Board
+
+What you do there, most often first: glance at the pages you keep and tick or log something on them, find another page,
+arrange them. Each has its place, and nothing shows twice.
+
+- **The grid.** The pinned pages, in your order, and nothing above them but Search, once there is one. Two columns on
+  phones; with room, two to four of at least 250pt, in a page as wide as 1080pt; one on a phone from one and a half
+  times the usual text size. A small tile takes one column, a medium one two, a large one all of them; tiles beside
+  each other are equally tall (a chart that ends one sits at its foot, up to 128pt tall), and a small tile fills a gap
+  an earlier one left. Small and medium show the `card` view, large the `page` view when there is one, else the card.
+- **A tile** is its icon and title, then its view. Its summary shows under the title only when the view doesn't already
+  say it: a view that leads with a number (`Metric`), or that shows the summary itself, goes without. A tap anywhere but
+  on a control opens the page. A tile carries no buttons of its own: a held finger or a right click brings its menu (Ask
+  About This, its size, Move Up, Move Down, Unpin, Archive), the system's on iPhone and iPad. With a pointer a tile drags
+  to another's place.
+- **More Pages**, under the grid: the pages that aren't pinned, latest first, each with a pin that puts it on the Board.
+  **Archived** folds under them. With neither, the page ends with the grid.
+- **Search** heads the page from eight pages on. While it holds words, the pages they match take the grid's place, pinned
+  and archived ones included.
+- **Edit**, in the header, turns the grid into a list: each pinned page with a minus that unpins it, its size (S, M, L)
+  and a grip that drags it to another place, a line showing where it lands; then the other pages, each with a plus. Done
+  goes back to the grid.
+- **New Page** (+), in the header, lists the kinds of page there are; choosing one opens the Thread with the request
+  begun in the composer. The bot makes the page, never a form. A Board with no pages shows the same kinds as its first
+  step.
+- Tiles whose `List` has `columns` keep that many side by side while each has room (84pt for numbers, 144pt for the
+  rest).
 
 ## Navigation and Settings
 
 - **Places.** The Thread is home. On a phone (and a compact iPad window) its header has two glass buttons: Places (a
-  sheet: Search and Settings on its top row, the four places Board, Tasks, Routines and Notes as tiles with their live
-  state, then up to eight pinned pages as their live cards, whose controls work in the sheet and whose title opens the
-  page; with pinned pages it rests at half height and drags to full; a badge on the button counts running tasks) and
-  Search. The Mac and a wide iPad keep the same places, with the same up to eight pinned pages, in the
-  sidebar; a place replaces the one above the Thread. The Board is a place like Tasks and Routines, never pushed from the
-  Thread header.
+  badge on it counts running tasks) and Search. Places is a drawer at the left: a swipe to the right anywhere on the
+  Thread moves the Thread aside and shows it, as the button does, and a swipe to the left or a tap on the strip of the
+  page still in view closes it. What scrolls or drags sideways under the finger (a wide table, a slider) keeps its
+  drags. The page's edge stays a straight line. The drawer has Search and Settings on its top row, then the Thread
+  (its bot, and whether it works or waits on you) and the four places Board, Tasks, Routines and Notes as tiles with
+  their live state, the one that shows selected; pinned pages are the Board's. The Mac and a wide iPad keep the same
+  places in the sidebar, with up to eight pinned pages by name; a place replaces the one that shows. The Board is a
+  place like Tasks and Routines, never pushed from the Thread header.
+- **A swipe to the right goes back to where the page was opened from.** That is one rule for every page on a phone, and
+  the leading end of the header always says the same as the swipe:
+  - A page chosen in the drawer (a place, Search or Settings) stands in the Thread's place, so the swipe opens the drawer
+    again. Its header has Places and, beside it, the Thread, one tap away. The Thread stays under it as you left it.
+  - A page opened from another one (a task, a note, a page of Settings, Search from the Thread's header) has Back, and
+    the swipe goes back to that page, as everywhere on iOS.
 - **Rooms** are not places. A room opens from **Settings → Bots** (choose the room) and from the handoff items in the
   Thread that came from it.
 - **Returning to the Thread** from a place keeps the Thread where you left it: at the latest message if you were there,
@@ -218,7 +264,7 @@ the `page` view when there is one, else the card.
   - **App**: Appearance, Notifications, Talk (iPhone), Widgets (iPhone, iPad), Quick Ask and Shortcuts (Mac),
     Spotlight (iPhone, iPad), Updates.
 
-  A category is visible only where it applies. Phones list the categories and push each. Paths are written
+  A category is visible only where it applies. Phones list the categories under the same search and push each. Paths are written
   **Settings → Category → Item**, as **Settings → This iPhone's Tools → Health**. **Always Allowed** lists the grants
   made with **Always Allow This for …** on an approval card, per bot and per tool, each revocable.
 - **Connectors and admin changes.** Connectors are added only in Settings, never by a tool; adding one is its first-use
@@ -229,7 +275,8 @@ the `page` view when there is one, else the card.
   offers **Read Only**. Device tools default to Allow, except the always-ask ones
   ([Trust](architecture/trust.md#always-ask)); MCP servers and SSH hosts default to Ask.
 - **Mac Settings window**. Its sidebar is a column of the window, flush to its edges on
-  `sidebar` with a hairline beside it, as System Settings (traffic lights at the top). It holds Search Settings, the
+  `sidebar` with a hairline beside it, as System Settings (traffic lights at the top). It holds Search Settings (a
+  category is found by its name or by what is in it: "OpenAI" finds Running and Keys), the
   assistant's identity card (where it runs; only when it isn't running, a dot on the avatar and the state beside it; it opens Running and Keys) and the
   categories in clusters by group, separated by space rather than titles, each with its colored tile (`IconTile`); the
   selection takes `sidebar-selected`. The detail shows the selected category under a toolbar of back and forward (a
@@ -264,7 +311,7 @@ the `page` view when there is one, else the card.
   mark, one line saying it runs on this device, the model provider (OpenAI, OpenRouter or DeepSeek, in a
   segmented control), the key field, where the key stays, on the Mac the vault folder (by default Divergent's own,
   with Choose…, [Vault](architecture/vault.md#where-the-vault-lives)), then **Start Jarvis** (primary) and **Open
-  Settings** (ghost). Below them, two plain links: **Use a Setup Link** (scan or paste, then the kit's preview,
+  Settings** (ghost). Under the key field a link opens the provider's own page where a key is made. Below them, two plain links: **Use a Setup Link** (scan or paste, then the kit's preview,
   [Setup kits](architecture/setup-kits.md#applying-a-kit)) and **Connect to a Mac** (scan the hub's pairing code,
   [Pairing](architecture/devices.md#pairing)). A scanned or opened link skips the welcome screen and goes straight to
   its sheet. On Android the welcome screen is **Connect to a Mac** alone.
@@ -287,7 +334,7 @@ in the Thread, in order and evenly spaced: a way back to something you asked wit
   place doesn't change with what is above the composer. Ticks sit 9pt apart, closer (down to 4pt) when there are many;
   past that the rail follows the message you are reading, and holds still under the pointer.
 - **From the keyboard**: **Previous Message** (⌥⌘↑) and **Next Message** (⌥⌘↓) in the Go menu, at any window width,
-  dimmed while another place or page covers the Thread. Partway through an answer, Previous goes first to the message
+  dimmed while another place or page covers the Thread. They work from the composer too, which has the caret when the Thread opens. Partway through an answer, Previous goes first to the message
   it answers; Next past your last message goes to the end. The ticks are buttons named by their message for screen
   readers, but not stops of the Tab key.
 
@@ -302,7 +349,12 @@ in the Thread, in order and evenly spaced: a way back to something you asked wit
 | Distances | 4 / 8 / 16pt | label rise / message rise / card rise |
 | Scales | press 0.97 (`--press-scale`), icon 0.95 | |
 
-Easing: ease-out entering, ease-in leaving, ease-in-out between places. Reduced motion: everything instant.
+Easing: ease-out entering, ease-in leaving, ease-in-out between places. What a finger moves, and what changes its size or
+place, moves on a spring without overshoot. Reduced motion: everything instant.
+
+Every motion is one of these, or the system's own (page transitions, menus, alerts, sheets on iPhone and iPad); none is a
+library's default. A width or a height never takes a transition, which would jump: a bar's fill moves along its track, and
+a view that changes height is laid out again with a layout animation.
 
 ## Motion inventory
 
@@ -310,24 +362,27 @@ Easing: ease-out entering, ease-in leaving, ease-in-out between places. Reduced 
 
 | Change | Motion | Reduced motion |
 |---|---|---|
+| The app opens | the header and the composer stand on the page's ground until the agent has sent the Thread and the state its cards draw from; then the Thread fades in once, `slow`, already at its latest message. The greeting shows only for a Thread known to be empty. A spinner takes the ground after 1.5 s | the Thread appears |
+| A Thread's rows are measured, or an approval comes above the composer, in its first second | the end is followed at once, never scrolled to | same |
 | Send / icon buttons pressed | scale 0.95, `fast`, ease-out | no scale; wash only |
 | Buttons and rows hovered (desktop) | `hover` wash in, `instant` | same |
-| Send ↔ Stop while a run works | The primary glyph changes over `base`. When a draft makes Send active, keep a separate Stop next to it. | Instant swap |
+| Send ↔ Stop while a run works | The button that comes grows in from 0.6 and fades in, `base`, settling; the other goes at once. When a draft makes Send active, keep a separate Stop next to it. | Instant swap |
 | Your message sent | rises 8pt and fades in, `slow`, ease-out (only rows that arrive while the screen is open; a recycled cell plays nothing) | appears |
 | Answer arrives | fades in rising 4pt, `slow` | appears |
 | Show or hide steps | An answer's "N steps" sits above its text, where the live trace folded while it streamed. The disclosure chevron turns a quarter (`fast`, ease-out, as every `Disclosure` does; snaps with reduced motion) and the list reflows immediately. Open one answer at a time. Scroll just enough to reveal the steps while keeping their toggle in view. Pause following until the reader closes the steps, jumps to the latest or sends. | Same |
 | Answer streaming | text grows in place, drawn as the landed answer is (Markdown with `streaming`: an open `**` shows as if closed; a table waits until its `| --- |` row is complete, never showing its `|`s) | dot rests |
 | The answer lands | it takes the streamed text's place exactly: "N steps" above at the trace header's height (a reply with no steps streamed with no header), the room of its Read Aloud and Copy row already kept below the streaming text, and the empty working footer takes no height, so a Thread following its end does not scroll; no entrance fade | same |
 | The live header's label changes | label fades in rising 4pt, `fast` | instant |
-| Live progress (a run is going) | a breathing dot leads what it is doing and the elapsed seconds, which tick in place; the running step's icon is a turning spinner and its own seconds tick beside its label; a new step rises 4pt and fades in, `slow` (rows there when the trace opened just show; a row the run drops and brings back, as after the agent restarts, is new again, with a new clock); older ones fold into "N more steps"; the header opens and closes the rest, reflowing at once | dot rests; static spinner icon; steps appear |
+| Live progress (a run is going) | a breathing dot leads what it is doing and the elapsed seconds, which tick in place; the running step's icon is a turning spinner and its own seconds tick beside its label; a new step rises 4pt and fades in, `slow` (rows there when the trace opened just show; a row the run drops and brings back, as after the agent restarts, is new again, with a new clock); older ones fold into "N more steps", which opens and closes the rest, reflowing at once | dot rests; static spinner icon; steps appear |
 | The model's thinking streams | a short card keeps its newest words bottom-aligned; once it overflows, its older lines fade out at the top (a mask), so it reads what it is thinking now | same |
 | The answer starts streaming | the trace folds to its "N steps" header above the text, at once | same |
 | Passage cited | the selection clears; the chip appears at the caret with a selection haptic on phones, and the composer grows as with any text | same |
-| Citation chip pressed | wash + scale 0.97, `fast`; its sheet comes up (a dialog with a pointer) | wash only; the system's |
+| Citation chip pressed | wash + scale 0.97, `fast`; its sheet comes up, as tall as what it holds: the system's own on iPhone and iPad, with its grabber, which follows the finger and lifts itself over the keyboard (a dialog with a pointer) | wash only; the system's |
 | Go to Message | the sheet closes, the Thread goes to the passage at once and marks it for 3 s | same |
-| Copy answer, Copy table, Copy code pressed | the glyph becomes a check for 1.5 s (code blocks use the text view's own copy control). Tables copy as tab-separated rows and scroll sideways when wider than the column | same |
-| A run fails | the explanation and Try Again replace the trace; Try Again shows a spinner until the run starts | static spinner icon |
-| Card arrives (any [card type](architecture/app.md#cards)) | rises 8pt and fades, `slow` | appears |
+| Load Earlier pressed (the top of a Thread that goes further back) | its spinner turns; the earlier messages take their place above and what you were reading stays put | static spinner icon |
+| Copy answer, Copy table, Copy code pressed | the glyph becomes a check for 1.5 s, which grows in over `base` as every icon button's new glyph does (code blocks use the text view's own copy control). Tables copy as tab-separated rows and scroll sideways when wider than the column | same |
+| A run fails | the explanation and Try Again replace the trace, with the Settings category that fixes a refused key, a quota or a missing model beside it; Try Again shows a spinner until the run starts | static spinner icon |
+| Card arrives (any [card type](architecture/app.md#cards)) | rises 8pt and fades, `slow`, once and only when it comes while the Thread is open; the cards a Thread opens with, those Load Earlier brings and a card that changes are just there | appears |
 | Task card status changes | badge color crossfade, `fast` | instant |
 | Approval card appears / leaves | slides up 16pt and fades in, `slow`; leaves `base` | appears / disappears |
 | Decision answered | options fade to disabled, `fast` | instant |
@@ -335,7 +390,7 @@ Easing: ease-out entering, ease-in leaving, ease-in-out between places. Reduced 
 | Suggested direction answered | Add / Dismiss give way to "Answered" | same |
 | Keyboard opens | the composer follows the keyboard (system) | same |
 | Search query changes | Replace results after a brief pause in typing. Highlight the matching phrase in bold blue. | Same |
-| Open a search result | Use page navigation and center the matching passage immediately. Keep a border and a Match label on it. | No animated scrolling |
+| Open a search result, one of yours or an answer | Use page navigation and center the matching passage immediately. Keep a border and a Match label on it. | No animated scrolling |
 | List grows at the end | the list stays at the end while you are there; the Thread also returns it to the end after any change while you read there (an approval card leaving as rows arrive) | same |
 | You send a message | the list scrolls to it (animated), then follows the answer | jumps |
 | Jump to Latest appears (scrolled more than 80pt from the end) / leaves | a down-arrow icon button, named Jump to Latest (Follow Reply while reviewing a live answer) for screen readers, in a separate row of the dock above the composer keeps messages unobscured. While reviewing a live answer, reserve this row with Follow Reply before the end scrolls away. The button rises 4pt and fades in, `slow`, ease-out; leaves at once as you reach the end | appears / disappears |
@@ -357,17 +412,19 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 
 | Change | Motion | Reduced motion |
 |---|---|---|
-| Places opens / closes | the system bottom sheet; a downward swipe or the backdrop closes it | the system's |
-| Place chosen in the sheet | the sheet closes, then the page pushes (system) | the system's |
-| Places dragged between half and full height | the sheet follows the finger and springs to the nearer height (system detents) | the system's |
-| A control on a pinned card in Places | as on the Board: optimistic, box fill crossfade `fast`; the sheet stays open | instant |
+| Places opens / closes | the page moves aside with the finger, dimming, over the drawer, which comes 48pt with it; let go, it springs on (`gentle`, no overshoot) with the finger's speed: a flick opens or closes it, a drag let go at rest goes to the nearer end. The header's button and a tap on the page's strip send it the same way | the drag follows the finger; it opens and closes at once |
+| Place chosen in the drawer, or any page opened over it | the page takes the place of the one that shows under the drawer at once, then the drawer closes over it: one move. The place that shows already: the drawer only closes | the page is there at once |
+| The Thread chosen in a place's header | the place fades into the Thread, the system's fade: they stand in the same place, so nothing slides | the system's |
+| A page opens with a field that takes the keys by itself (Search, New Note, a new MCP server) | on phones the page comes in first, complete and still but for its own transition; once it stands (a chosen one, once the drawer closed over it) the field takes the focus and the keyboard rises. The two never move together | the same order |
 | Sidebar place chosen | selection fill moves and the page swaps at once, no slide; hover wash `instant` | same |
 | Mac Settings window opens / closes (⌘,, the sidebar's Settings, ⌘W) | the system's window animation | the system's |
+| A note changes from what is saved | Save Note takes the accent (⌘S on the Mac); it is dimmed while there is nothing to save | same |
 | Mac Settings category chosen, Back or Forward | selection fill and detail swap at once (the content is already there) | same |
 | Mac Settings search typed | the categories narrow at once; No results when none match | same |
 | Appearance chosen | segment crossfade, `fast`; every window takes the new appearance at once | instant |
 | Language chosen | the segment as Appearance's; every window's text changes at once, in place | instant |
-| A modal card opens / closes (Done, Escape, a press beside it) | fades with its scrim (`Modal`) | appears / disappears |
+| A dialog opens / closes with a pointer (Done, Escape, a press beside it) | it fades in with its layer while the card rises 8pt and grows from 0.97, `slow`; it only fades as it leaves | appears / disappears |
+| A message (toast) appears / leaves | rises 12pt and grows from 0.97, `base`; leaves the way a swipe takes it, `fast`, ease-in; the others close ranks over `base` | appears / disappears |
 | Composer grows with a long draft | the glass capsule grows; the list's bottom inset follows it | same |
 | Back to the Thread from a place | the Thread shows where you left it, with no scroll of its own | same |
 
@@ -376,8 +433,9 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Change | Motion | Reduced motion |
 |---|---|---|
 | Rows pressed | wash + scale 0.97, `fast`; rows in a `Group` wash only (they are flush with the card) | wash only |
-| Page push / pop | phones: the system's navigation transition (the swipe back follows it); Mac: the page swaps in place, no slide | the system's / same |
-| Routine paused / resumed | badge crossfade, `fast` | instant |
+| Page push / pop | phones and iPad: the system's navigation transition (the swipe back follows it); Mac: the page swaps in place, no slide | the system's / same |
+| A form that opens in place (a key, a bot, a room, a skill, a routine's words, an artifact's history) | it fades in, `fast`, as what follows glides down on a spring without overshoot, `base`; it fades out, `instant`, as the rest closes up | jumps |
+| Routine paused / resumed | its switch's thumb springs over; its icon and words change in place, `fast` | instant |
 | Routine deleted | `AlertDialog` (system), then the row leaves with `LayoutAnimation` `base` | jumps |
 | Settings saved | button label swap "Save" → "Saved", rising 4pt, `fast` | instant |
 | Away mode started / ended | the form and the "Away until" card swap with `LayoutAnimation` `base` | instant |
@@ -392,11 +450,16 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Embed card arrives in an answer | rises 8pt and fades, `slow` (as other cards) | appears |
 | Check / Toggle tapped | the control shows its new state at once (optimistic), box fill crossfade `fast`; a failure puts it back and its message fades in under the card, `fast` | instant |
 | A value changes after a tap (count, summary, chart) | text swaps in place; the chart eases to its new values (`Plot` motion, `base`) | instant |
-| Row added / removed in a List, Timeline | `LayoutAnimation` `base` (ease-in-out) | jumps |
+| Row added / removed in a List, Timeline | the view opens or closes to its new height on a spring without overshoot, `base`, cut to it meanwhile, and what follows moves with it | jumps |
 | TextField submitted | the field clears; the new row arrives with the list's layout animation | jumps |
 | Stepper / Slider changed | thumb or number follows the finger; the value commits on release | same |
-| Board tile pressed | wash + scale 0.97, `fast` | wash only |
-| Board: pinned, unpinned, resized, moved | the grid reflows with `LayoutAnimation` `base` | jumps |
+| Board tile pressed | scale 0.98, `fast`, settling; a control in it presses alone | none |
+| Tile menu (a held finger, a right click) | the system's on iPhone and iPad: the tile lifts over the blurred screen; a popup growing from the pointer on the Mac | the system's / appears |
+| Tile dragged (Mac), page dragged by its grip (Edit) | its title follows the pointer in a chip while it dims to 40%; a line in the accent shows where it lands | same |
+| Edit ↔ Done | the list, or the grid again, fades in over `slow` where the other was | instant |
+| Archived opened / closed | as every `Disclosure` | instant |
+| Search on the Board typed | the matches replace the grid at once | same |
+| Board: pinned, unpinned, resized, moved | the tiles that stay glide to their places, `base`; the one that goes is gone at once | jumps |
 | Interactive page | Only on the full page. Keep Back, More, Show Card and change review in native controls outside the page. | same |
 | Artifact page push / pop | as every page: the system push on phones, an in-place swap on the Mac | the system's / same |
 | More menu (its items are listed once in [Artifacts](architecture/artifacts.md#the-more-menu)) and a tile's menu (size, move, unpin, archive) | the system's menu (`MenuButton`) | the system's |
@@ -406,7 +469,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | `@` typed in the composer | the suggestions panel rises 4pt and fades in above the composer, `fast`; leaves `instant` | appears / disappears |
 | Reference added / removed in the composer | the chip row grows or shrinks with `LayoutAnimation` `base` | jumps |
 | Ask About This | the page pops; the composer shows the chip | the system's pop |
-| Tab chosen in an artifact's `Tabs` | the underline springs to the tab (`Tabs` indicator); the page reflows to the new content with `LayoutAnimation` `base` | the underline moves, content jumps |
+| Tab chosen in an artifact's `Tabs` | the underline springs to the tab (`Tabs` indicator); the page opens or closes to the new content's height, `base` | the underline moves, content jumps |
 | `Disclosure` opened / closed | its height springs open or shut (`Collapsible` reveal), what follows moves with it; the chevron turns 90°, `fast` | instant |
 | `Columns` or tiles reflow (window resized, rotated) | the layout follows the width; no animation of its own | same |
 | Kanban card dragged by its handle | follows the finger on the UI thread, lifts to 1.03 with a shadow, `fast`; its lane draws over the others | follows, no lift |
@@ -414,7 +477,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Kanban card dropped where it was | springs back to its place (320 / 32) | jumps back |
 | Form sent | the fields clear; a new row arrives with the layout animation | jumps |
 | Choice switches a view or a filter | the selection slides (`Segmented`); rows come and go with `LayoutAnimation` `base` | jumps |
-| Date field opened | the calendar fades in and rises 4pt from its trigger, `fast` (a sheet on phones, the system's slide) | appears |
+| Date field opened | the calendar grows out of its field from 0.97, fading in over 6pt, `fast`; leaves in `instant` | appears |
 | Kanban card moved to a lane out of view | the lanes scroll it into view, animated | jumps |
 | Search typed | rows narrow as each letter arrives, without animation, so typing never waits | same |
 | Table sorted by a title | the rows take their new order at once; the title's chevron turns for descending | same |
@@ -446,7 +509,7 @@ moves between fields, arrows select policy, and Enter or Space activates buttons
 | Start or stop dictating | The microphone crossfades to a stop control | Instant |
 | Start or end Talk (iPhone) | The listening controls take the place of the composer | Instant |
 | Confirm an approval | Keep the card visible and both buttons disabled until system authentication ends; once answered, the card says Allowed or Denied · sending… until the assistant takes it away | System setting |
-| Edit a routine | Fields replace that routine’s action row, keeping the saved schedule in view | Instant |
+| Choose from a routine's menu (Test Now, Edit, Delete…) | The system's menu on phones, a popup on the Mac. Edit opens the fields under that routine, keeping the saved schedule in view | Instant |
 | Save a routine | The editor stays open while waiting for the assistant. An error leaves the draft in place | Instant |
 
 ### Forecasts
@@ -466,8 +529,8 @@ indicator or show controls on an old result. The existing Thread arrival is the 
 
 ### Weather in the Thread
 
-Lead with the place and its local time, then current conditions. Each day has a short date and temperature
-range, with conditions below. Let the range wrap on narrow screens. Omit missing rain chances so zero
+Lead with the place and its local time, then current conditions. Each day has a short date (**Today** for the
+place's own date), its conditions below, and its low and high at either end of a bar that sits where the day falls among all those shown. Omit missing rain chances so zero
 remains meaningful. Keep the provider link underlined in both themes, with the source named for VoiceOver.
 A new forecast respects an active draft and the Thread’s existing scroll position. Dragging down dismisses
 the iPhone keyboard interactively to reveal more of the card.

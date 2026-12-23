@@ -6,6 +6,7 @@ import { createRichEditor, defineExtension, Document, History, Paragraph, richEx
 import { t } from "nsh/i18n";
 import type { Citation } from "../agent";
 import { CITATION_LIMIT, openCitation } from "../citations";
+import { messageStep } from "../nav";
 import { pointer, toastError } from "../ui";
 import { CitationChip } from "./Citation";
 
@@ -67,7 +68,13 @@ export function ComposerField(props: { ref: (field: ComposerFieldRef) => void; o
 		addProseMirrorPlugins: () => {
 			const submit = new RichEditorPlugin("submit").captureKeys(["Enter"], () => props.onSubmit());
 			submit.capturing = true;
-			return [submit];
+			// The Go menu's ⌥⌘↑ and ⌥⌘↓ go through your messages while you write too; the editor would keep them.
+			const step = (to: "previous" | "next") => messageStep.set({ to });
+			const previous = new RichEditorPlugin("previousMessage").captureKeys(["Meta-Alt-ArrowUp"], () => step("previous"));
+			const next = new RichEditorPlugin("nextMessage").captureKeys(["Meta-Alt-ArrowDown"], () => step("next"));
+			previous.capturing = true;
+			next.capturing = true;
+			return [submit, previous, next];
 		},
 	});
 	const editor = createRichEditor({ extensions: [Document, Paragraph, richExtension("text"), History, CitationNode, ...(pointer ? [sendKeys] : [])] });
