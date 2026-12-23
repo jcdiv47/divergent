@@ -1,0 +1,57 @@
+# Runs what `nsh test` runs on every pull request, in two jobs (DEVELOPMENT.md "Build and run"). The UI's tests play the
+# platform and the native module themselves, so they run on Linux, which GitHub has machines for at once. The native
+# module's need a Mac: elsewhere it has no tunnel, Keychain or time zones.
+name: Tests
+
+on:
+  pull_request:
+    # What the tests don't read. The relay is in them: the tunnel's tests run it.
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - "helper/**"
+
+permissions:
+  contents: read
+
+# A push to a pull request replaces the run of the one before.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui:
+    name: UI tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install NSH
+        run: |
+          version=$(sed -n 's/^nsh-core = "\(.*\)"$/\1/p' ext/divergent-native/Cargo.toml)
+          curl -fsSL https://nsh.dev/install.sh | NSH_VERSION="v$version" sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+      # File by file: given the folder, nsh test runs the native module's tests too. A file that fails fails the step,
+      # after the others ran.
+      - run: git ls-files -z '*.test.ts' '*.test.tsx' | xargs -0 -n1 nsh test
+
+  native:
+    name: Native tests
+    # The Mac the app is released from on GitHub (testflight.yml). When there is none free, retry.yml asks again.
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ext/divergent-native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Builds the tunnel, and the DERP server its tests start.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: ext/divergent-native/tailcat/go.mod
+          cache: false
+      - run: cargo test --locked

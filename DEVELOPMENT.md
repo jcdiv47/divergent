@@ -35,6 +35,8 @@ bun run check:catalog         # the model catalog's rules; CATALOG_BASE=origin/m
 bun run sync:models           # refresh prices and limits from models.dev; --report and --new write the report files
 ```
 
+The **Tests** workflow runs what `nsh test` runs on every pull request, unless it changes only docs or the shell helper: the UI's tests on Linux, and the native module's on a Mac, which its tunnel, Keychain and time zones need.
+
 The **Catalog** workflow runs the check, the type check and the tests on every pull request that touches the catalog or its code. The **Models sync** workflow runs the sync every day at 00:00 UTC (or by hand). It opens or updates one pull request on the `models-sync` branch, and keeps one issue open listing recent upstream models the catalog lacks. Adding a model, renaming one or changing what a tier offers (a setup's model, thinking level or OpenRouter providers) is a hand edit to `core/catalog.json`: move `updated` forward, run the check, and rebuild the agent core. A model `pi-ai` doesn't know yet takes a `base`, a model it knows that it is called like.
 
 The native module links tailcat, built with Go: install the Go toolchain (`go` fetches the version `tailcat/go.mod`
