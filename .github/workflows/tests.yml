@@ -33,9 +33,13 @@ jobs:
           version=$(sed -n 's/^nsh-core = "\(.*\)"$/\1/p' ext/divergent-native/Cargo.toml)
           curl -fsSL https://nsh.dev/install.sh | NSH_VERSION="v$version" sh
           echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
-      # File by file: given the folder, nsh test runs the native module's tests too. A file that fails fails the step,
+      # File by file: given the folder, nsh test runs the native module's tests too. The first one builds what they share.
+      - run: nsh test test/locales.test.ts
+      # The others side by side: their time goes on waiting, not on the processor. A file that fails fails the step,
       # after the others ran.
-      - run: git ls-files -z '*.test.ts' '*.test.tsx' | xargs -0 -n1 nsh test
+      - run: |
+          git ls-files -z '*.test.ts' '*.test.tsx' ':!test/locales.test.ts' |
+            xargs -0 -n1 -P8 sh -c 'out=$(nsh test "$0" 2>&1); code=$?; printf "%s\n" "$out"; exit $code'
 
   native:
     name: Native tests
