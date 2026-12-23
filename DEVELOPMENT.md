@@ -9,7 +9,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is the styled component layer, `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the agent |
 | `test/` | The headless UI tests, one file per area of the app, since `nsh test` runs files side by side and a file's tests one after another; the scripted agent they share (`agent.ts`); and the screens some of them open in place of the app |
 | `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target; and Tailscale's `derper`, for tests |
-| `ext/divergent-native/` | The native module (Rust): `divergent-host` runs the agent core on its own QuickJS VM and thread (`src/host/`: fetch with key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes), the secure key field (a native `NSSecureTextField` / secure `UITextField` that writes what is typed straight to the Keychain, so keys never reach JavaScript), device authentication |
+| `ext/divergent-native/` | The native module (Rust): `divergent-host` runs the agent core on its own QuickJS VM and thread (`src/host/`: fetch with key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes), the secure key field (a native `NSSecureTextField`, secure `UITextField` or password `EditText` that writes what is typed straight to the Keychain or Android's Keystore, so keys never reach JavaScript), device authentication |
 | `core/` | The agent core (TypeScript on Pi Durable), bundled into `ext/divergent-native/assets/agent.js`; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
 | `relay/divergent-relay/` | The relay a household runs (Rust): the setup-kit mailbox and, beside Tailscale's `derper`, admission of tunnel keys; push comes with Open question 14 |
 | `locales/` | The UI's text, one file per language (`en.json`, `zh.json`), shown with `t("key")` from `nsh/i18n`; the rules are in [docs/DESIGN.md](docs/DESIGN.md#language). `test/locales.test.ts` fails when a language lacks a text. Texts under `said` are the agent's: rebuild its bundle after changing their English. `reason` holds what device authentication says it is for, compiled into the native module; `host` holds the native module's errors, which the UI finds by their English, so word them the same in both places (`core/test/host_texts_test.ts` checks). Permission prompts are in `nsh.json` (`infoPlist`, and `infoPlistStrings` for Chinese) |
@@ -23,6 +23,7 @@ nsh check && nsh build                            # type check and bundle the UI
 nsh test                                          # cargo tests, then the headless UI tests
 nsh run                                           # the Mac app
 nsh run --target ios                              # the iOS Simulator
+nsh package --target android --abi arm64-v8a --run   # an APK, installed on the Android device connected by USB
 nsh package --target macos --sign -               # Divergent.app, signed ad hoc (without --sign it is left unsigned)
 ```
 
@@ -43,6 +44,10 @@ The native module links tailcat, built with Go: install the Go toolchain (`go` f
 names). Without Go, build with `cargo build --no-default-features`, which leaves the tunnel out, or point
 `DIVERGENT_TAILCAT_ARCHIVE` at a folder holding a prebuilt `libtailcat.a` for the target. The tunnel's tests start
 `derper -dev` on loopback ports 3340 and 3478.
+
+Android needs the SDK with its `platform-tools`, `build-tools`, a platform and the NDK (`ANDROID_HOME`), JDK 17 (`JAVA_HOME`)
+and `rustup target add aarch64-linux-android`. The APK goes to `.nsh/out/`, signed with the debug key unless `--keystore`
+names another. `build.rs` builds no tunnel for Android, so that build runs its own bots and hides **Connect to a Mac**.
 
 Run the agent without the UI on the Rust host (keys come from the environment into that process only):
 

@@ -10,11 +10,10 @@ Nothing syncs. A paired device shows the hub's Threads while it is connected and
 | --- | --- | --- | --- |
 | Mac | ✓ | ✓ | — |
 | iPhone, iPad | ✓ | — | ✓ |
-| Android phone, tablet | **Later** | — | ✓ (its only role) |
+| Android phone, tablet | ✓ | — | ✓ |
 
 - **Only a Mac is a hub.** It is the device that stays up (Keep Running, [The Mac](host.md#the-mac)), so its routines run on time and its bots answer while the phone is in a pocket.
-- **A paired iPhone or iPad keeps its own bots.** The list of bots has them first, then each hub's bots under the hub's name ([Using a hub's bots](#using-a-hubs-bots)).
-- **An Android device is a client only.** It runs no agent of its own, holds no model keys, and has nothing to show until it pairs ([Platforms](platforms.md#decisions)).
+- **A paired device keeps its own bots.** The list of bots has them first, then each hub's bots under the hub's name ([Using a hub's bots](#using-a-hubs-bots)).
 - A device pairs to at most one hub, and a hub accepts up to eight paired devices.
 
 ## The relay
@@ -24,7 +23,7 @@ A server you run, one per household, whose address is set in **Settings → Devi
 | Job | What the relay does | What it sees |
 | --- | --- | --- |
 | **Tunnel rendezvous and fallback** | `derper` introduces a paired device to its hub so they can open a direct encrypted path between them, and forwards the encrypted packets when the networks allow no direct path | Both devices' public tunnel keys, their IP addresses, timing and sizes |
-| **Push** | Forwards a sealed notification from a hub to a paired device's APNs or FCM token ([Notifications](#notifications)) | The token, the time and the size |
+| **Push** | Forwards a sealed notification from a hub to a paired iPhone's or iPad's APNs token ([Notifications](#notifications)) | The token, the time and the size |
 | **Setup kits** | Holds a sealed [setup kit](setup-kits.md) until it is claimed or expires | The kit's ID, size and expiry |
 
 - **Registration.** You add the relay in **Settings → Devices** on each device that uses it, with its address and a relay token you copy from the relay. A hub registers with that token, and with it the tunnel keys of its own server and of each paired device; `derper` asks `divergent-relay` about every key that connects and admits only registered ones, refusing all when it can't ask. The hub learns where `derper` listens from `divergent-relay` too, and names it in its tunnel address. The relay accepts tunnel traffic and push requests only from registered hubs and the devices paired to them, and kit uploads, kit status and revocation only with the token, so any device of yours can make a kit, paired or not. Claiming a kit needs no token: it is opened by the link.
@@ -79,10 +78,10 @@ An approval card for a hub bot shows on the paired device like any card, and you
 
 A hub notifies a paired device through the relay when none of its windows attend that bot's Thread.
 
-APNs and FCM accept a notification for the app only with credentials its publisher holds, so how the relay hands sealed bytes to them is Open question 14 ([Open questions](../ARCHITECTURE.md#open-questions)).
+APNs accepts a notification for the app only with credentials its publisher holds, so how the relay hands sealed bytes to it is Open question 14; how they reach an Android device, where the app uses no Google services, is Open question 12 ([Open questions](../ARCHITECTURE.md#open-questions)).
 
-- The hub **seals** the notification (its title, its text, and the bot and item it opens) to the device's notification key, a key pair made at pairing whose private half the device keeps where its notification extension can read it (the App Group's Keychain on iPhone and iPad). The relay forwards the sealed bytes to APNs or FCM and learns nothing but the token, the time and the size.
-- The device opens the sealed bytes and shows the notification: on iPhone and iPad in a Notification Service extension, which opens them and nothing else; on Android in the app's messaging service.
+- The hub **seals** the notification (its title, its text, and the bot and item it opens) to the device's notification key, a key pair made at pairing whose private half the device keeps where its notification extension can read it (the App Group's Keychain on iPhone and iPad). The relay forwards the sealed bytes and learns nothing but the token, the time and the size.
+- The device opens the sealed bytes and shows the notification: on iPhone and iPad in a Notification Service extension, which opens them and nothing else; on Android in the app itself.
 - Tapping it opens the app on that hub bot's Thread, which opens the tunnel. An approval notification opens the review; it never Allows or Denies by itself ([Approvals from a paired device](#approvals-from-a-paired-device)).
 - Priority and read rules follow the hub's own notifications ([App](app.md#notifications)). A notification the hub posts locally on the Mac is not also pushed to a device whose window shows the Thread.
 - **Settings → Notifications** on the paired device turns a hub's notifications on or off; off, the hub stops pushing to it.
@@ -97,5 +96,4 @@ APNs and FCM accept a notification for the app only with credentials its publish
 
 - Serving a paired device's own device tools (location, Health, photos, alarms) to its hub's bots while it is connected.
 - Changing a hub bot's Settings from a paired device.
-- Android's own agent, so an Android device can also run bots of its own.
 - More than one hub per device.

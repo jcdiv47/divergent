@@ -4,7 +4,7 @@
 
 import { keyboardFrame, openUrl, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { currentDevice, deviceKind, kitLink, pairLink, refreshKeys, request } from "../agent";
+import { canPair, currentDevice, deviceWording, keyStoreName, kitLink, pairLink, refreshKeys, request } from "../agent";
 import { errorText } from "../errors";
 import { Button, Icon, KeyField, type KeyFieldControl, pointer, Pressable, Segmented, toast } from "../ui";
 
@@ -34,7 +34,7 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 		error.set(null);
 		try {
 			await request("setup", { provider: provider() });
-			// The field saves the key itself, straight to the Keychain; `onSaved` or `onFailed` follows.
+			// The field saves the key itself, straight to the Keychain or Keystore; `onSaved` or `onFailed` follows.
 			field.save();
 		} catch (e) {
 			error.set(errorText(e));
@@ -54,7 +54,7 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 						<Icon name="sparkles" size={40} tone="onSolid" />
 					</View>
 					<Text role="header" class={`${pointer ? "text-2xl" : "text-3xl"} font-semibold tracking-tight text-foreground`}>{t("welcome.title")}</Text>
-					<Text class="text-center text-[15px] leading-snug text-muted-foreground">{t(`welcome.intro.${deviceKind()}`)}</Text>
+					<Text class="text-center text-[15px] leading-snug text-muted-foreground">{t(`welcome.intro.${deviceWording()}`)}</Text>
 				</View>
 				<View class="gap-4">
 					<View class="gap-1.5">
@@ -66,7 +66,7 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 						label={t("welcome.key.label", { provider: PROVIDERS.find((p) => p.value === provider())!.label })}
 						placeholder={PROVIDERS.find((p) => p.value === provider())!.hint}
 						error={error()}
-						help={t(`welcome.key.help.${deviceKind()}`)}
+						help={t(`welcome.key.help.${deviceWording()}`, { store: keyStoreName() })}
 						returnKeyType="go"
 						onFilledChange={() => error.set(null)}
 						onSubmit={() => void start()}
@@ -99,7 +99,7 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 					<Button label={t("welcome.start")} variant="primary" size="lg" loading={saving()} onPress={() => void start()} class="self-stretch" testID="start-jarvis" />
 					<Button label={t("welcome.openSettings")} variant="ghost" size="lg" onPress={props.onOpenSettings} class="self-stretch" />
 					<Button label={t("welcome.useSetupLink")} variant="ghost" size="sm" onPress={() => kitLink.set("")} class="self-center" testID="welcome-setup-link" />
-					<If when={device()?.kind !== "mac"}>
+					<If when={canPair()}>
 						<Button label={t("welcome.connectToMac")} variant="ghost" size="sm" onPress={() => pairLink.set("")} class="self-center" testID="welcome-connect" />
 					</If>
 				</View>

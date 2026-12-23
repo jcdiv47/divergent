@@ -42,7 +42,7 @@ Text limits count characters. Names are one line, and compare without case.
 
 ## Making a kit
 
-**Settings → Devices → Make Setup Kit…** on a Mac, iPhone or iPad opens a sheet built from this device's setup:
+**Settings → Devices → Make Setup Kit…** on any device opens a sheet built from this device's setup:
 
 - **Models**, **Jarvis** (the bot of that name here, if there is one), **Bots**, **Skills**, **Routines**, **Tools**, **Tasks Provider**, **Home Area** and **MCP Servers** as cards, each row checked one by one, showing what the kit will hold. Persona and Directions show in full.
 - **Keys**: a row per provider the kit's models need, each with **Add Key for This Kit…**, which opens a native secure field. The key goes from the field into the sealed kit in Rust: it never enters JavaScript, and your own key is never read back from the Keychain ([Keys in a kit](#keys-in-a-kit)).

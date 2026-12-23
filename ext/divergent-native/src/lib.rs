@@ -39,6 +39,12 @@ fn components(components: &nsh_platform_ios::Components) {
     components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
 }
 
+/// The secure key field on Android.
+#[native_components(android)]
+fn components(components: &nsh::Components) {
+    components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
+}
+
 /// The agent's bundle, built from `core/` by `bun core/build.ts`.
 const BUNDLE: &str = include_str!("../assets/agent.js");
 
@@ -64,9 +70,15 @@ fn home() -> PathBuf {
 }
 
 /// The default vault folder: `Divergent Vault` in the app's own directory on the Mac, which macOS lets the app read
-/// without asking; the app's Documents folder on iPhone and iPad.
+/// without asking; the app's Documents folder on iPhone and iPad; the app's files directory on Android.
 fn default_vault(data_dir: &std::path::Path) -> PathBuf {
-    if cfg!(target_os = "ios") { home().join("Documents") } else { mac_vault(data_dir, &home()) }
+    if cfg!(target_os = "ios") {
+        home().join("Documents")
+    } else if cfg!(target_os = "android") {
+        data_dir.join("Divergent Vault")
+    } else {
+        mac_vault(data_dir, &home())
+    }
 }
 
 /// A vault still in Documents, the default of earlier versions, stays the vault until its folder is moved: the app
@@ -229,12 +241,20 @@ impl Agent {
                 if cfg!(debug_assertions) { std::env::var_os("DIVERGENT_DEV_VAULT").map(PathBuf::from) } else { None }
             })
             .unwrap_or_else(|| default_vault(&data_dir));
-        let platform = if cfg!(target_os = "ios") { "ios" } else { "macos" };
-        let kind = options.get("kind").and_then(|v| v.as_str()).unwrap_or(if cfg!(target_os = "ios") { "phone" } else { "mac" });
+        let platform = if cfg!(target_os = "ios") {
+            "ios"
+        } else if cfg!(target_os = "android") {
+            "android"
+        } else {
+            "macos"
+        };
+        let kind = options.get("kind").and_then(|v| v.as_str()).unwrap_or(if platform == "macos" { "mac" } else { "phone" });
         let device = serde_json::json!({
             "kind": kind,
             "platform": platform,
             "simulator": cfg!(all(target_os = "ios", target_abi = "sim")),
+            // Whether this build can pair with a Mac: it carries the tunnel.
+            "pairs": cfg!(all(tailcat, target_os = "ios")),
             "dataDir": tenant.display().to_string(),
             "vaultDir": vault_dir.display().to_string(),
             "datasetsDir": datasets_dir.display().to_string(),

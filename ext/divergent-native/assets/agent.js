@@ -83195,6 +83195,7 @@ ${loaded.map((name) => {
       directionsText: "Directions: %{text}",
       notOnMac: "Not on the Mac",
       notOnMobile: "Not on iPhone or iPad",
+      notOnAndroid: "Not on Android",
       writesAsk: "Writes: Ask",
       writesReview: "Writes: Review",
       tier: {
@@ -91242,8 +91243,10 @@ ${passages.join("\n\n")}`;
   // src/agent/kits.ts
   var GROUPS_BY_PLATFORM = {
     macos: ["calendar", "reminders", "location", "music", "maps", "shortcuts", "messages"],
-    ios: ["calendar", "reminders", "location", "health", "photos", "alarms", "music", "maps"]
+    ios: ["calendar", "reminders", "location", "health", "photos", "alarms", "music", "maps"],
+    android: []
   };
+  var NOT_HERE = { macos: said2("kit.notOnMac"), ios: said2("kit.notOnMobile"), android: said2("kit.notOnAndroid") };
   var GROUP_TITLES = {
     calendar: said2("kit.group.calendar"),
     reminders: said2("kit.group.reminders"),
@@ -91359,7 +91362,7 @@ ${passages.join("\n\n")}`;
       const rows = kit.tools.groups.map((g4) => {
         const policy = kit.tools?.write_policy?.[g4];
         const row = { id: g4, label: GROUP_TITLES[g4] ?? g4, detail: policy ? said2(policy === "ask" ? "kit.writesAsk" : "kit.writesReview") : void 0 };
-        if (!available.includes(g4)) return { ...row, state: "skipped", reason: said2(ctx.platform === "macos" ? "kit.notOnMac" : "kit.notOnMobile") };
+        if (!available.includes(g4)) return { ...row, state: "skipped", reason: NOT_HERE[ctx.platform] };
         if (!ctx.fresh) return { ...row, state: "skipped", reason: existing };
         return { ...row, state: "set" };
       });
@@ -93491,7 +93494,7 @@ ${String(m2.text ?? "").trim()}
       const nameOf2 = /* @__PURE__ */ __name((id) => bots.find((b2) => b2.id === id)?.name.toLowerCase() ?? "", "nameOf");
       return {
         fresh: this.models.keyed().filter((p2) => !written.includes(p2)).length === 0,
-        platform: JSON.parse(globalThis.__hostBoot).device.platform === "macos" ? "macos" : "ios",
+        platform: JSON.parse(globalThis.__hostBoot).device.platform,
         botNames: bots.map((b2) => b2.name),
         botLimit: 9,
         skills: this.vault.skills().map((k2) => k2.name),

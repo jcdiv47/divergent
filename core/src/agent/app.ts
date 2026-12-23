@@ -1664,7 +1664,7 @@ export class App implements AppEnv {
 		const nameOf = (id: string) => bots.find((b) => b.id === id)?.name.toLowerCase() ?? "";
 		return {
 			fresh: this.models.keyed().filter((p) => !written.includes(p)).length === 0,
-			platform: JSON.parse(globalThis.__hostBoot).device.platform === "macos" ? "macos" : "ios",
+			platform: JSON.parse(globalThis.__hostBoot).device.platform,
 			botNames: bots.map((b) => b.name),
 			botLimit: 9,
 			skills: this.vault.skills().map((k) => k.name),

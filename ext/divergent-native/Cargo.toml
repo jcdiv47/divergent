@@ -52,6 +52,10 @@ nsh-platform-ios = { version = "0.10.1", default-features = false }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "UIResponder", "UIView", "UIControl", "UITextField", "UITextInputTraits", "UITextInput", "UIColor", "UIInterface", "UIFont"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationRequest", "UNNotificationContent", "UNNotificationTrigger", "UNNotificationSound"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+nsh-platform-android = { version = "0.10.1", default-features = false }
+ndk-context = "0.1.1"
+
 # Argon2id at the kit's 64 MiB cost takes seconds unoptimized; tests and debug runs derive at release speed.
 [profile.dev.package.argon2]
 opt-level = 3

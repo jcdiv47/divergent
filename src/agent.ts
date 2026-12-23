@@ -174,7 +174,7 @@ export type Room = {
 };
 export type RoomMessage = { id: string; author: string; authorName: Said; text: Said; replyTo: string | null; replyToText: Said | null; at: number };
 export type Handoff = { id: string; from: string; to: string; fromName: Said; toName: Said; request: string; answer: string | null; status: "waiting" | "answered" | "unanswered"; at: number };
-export type Device = { kind: "phone" | "tablet" | "mac"; platform: string; simulator: boolean; dataDir: string; vaultDir: string; defaultVault: string };
+export type Device = { kind: "phone" | "tablet" | "mac"; platform: string; simulator: boolean; pairs?: boolean; dataDir: string; vaultDir: string; defaultVault: string };
 
 /** The one a message is for when it is about this device rather than one of its bots. */
 export const DEVICE = null;
@@ -376,6 +376,21 @@ export function deviceKind(): "mac" | "tablet" | "phone" {
 	return kind === "mac" ? "mac" : kind === "tablet" ? "tablet" : "phone";
 }
 
+/** Which of a text's wordings names this device: its kind, or `android` for a phone or tablet that isn't Apple's. */
+export function deviceWording(): "mac" | "tablet" | "phone" | "android" {
+	return currentDevice()?.platform === "android" ? "android" : deviceKind();
+}
+
+/** What keeps this device's keys, by the name its system gives it. */
+export function keyStoreName(): string {
+	return t(`device.keyStore.${deviceWording() === "android" ? "android" : "apple"}`);
+}
+
+/** Whether this device can pair with a Mac: a Mac can't, nor a build without the tunnel. */
+export function canPair(): boolean {
+	return deviceKind() !== "mac" && currentDevice()?.pairs !== false;
+}
+
 /** As `confirmed`, for one bot or for `DEVICE`, and waits for the agent's reply: `undefined` when authentication was cancelled. */
 export async function confirmedFor<T = unknown>(botId: string | null, type: string, body: Record<string, unknown>, reason: string): Promise<{ result: T } | undefined> {
 	const id = requestId(type);
@@ -555,9 +570,9 @@ export function startAgent() {
 	// such a link: the native side parses it and the preview shows everything before anything applies.
 	UrlScheme.on("open", ({ url }) => {
 		if (url.startsWith("divergent://kit?")) kitLink.set(url);
-		else if (url.startsWith("divergent://pair?") && platform.os !== "macos") pairLink.set(url);
+		else if (url.startsWith("divergent://pair?") && canPair()) pairLink.set(url);
 	});
-	// Only an iPhone or iPad pairs to a Mac; a Mac's link always reports none, so its menus never change.
+	// A Mac pairs to no other; its link always reports none, so its menus never change.
 	watchHub();
 }
 

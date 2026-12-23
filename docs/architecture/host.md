@@ -1,27 +1,27 @@
 # Host
 
-The Divergent app runs the agent in process on every device: a Mac, an iPhone, an iPad. Each device is its own host:
+The Divergent app runs the agent in process on every device: a Mac, an iPhone, an iPad, an Android device. Each device is its own host:
 its own bots and their Threads, runtime store, vault, keys, routines, and memory. Nothing syncs between devices. A Mac
-can also be a hub whose bots paired devices open through an encrypted tunnel; pairing, the relay and the Android
-client are in [Devices](devices.md). This doc covers what a host holds, the Mac setup, the protocol between the UI and the agent, device tools,
+can also be a hub whose bots paired devices open through an encrypted tunnel; pairing and the relay
+are in [Devices](devices.md). This doc covers what a host holds, the Mac setup, the protocol between the UI and the agent, device tools,
 reminders, notifications, backups, and what happens when something is offline ([decision 1](../ARCHITECTURE.md#decisions)).
 
 ## What it holds
 
 Everything, on the device:
 
-| | Mac | iPhone, iPad |
-| --- | --- | --- |
-| Thread, orchestrator runs, worker conversations, tasks, routines, approvals, artifacts (the runtime store) | ✓ | ✓ |
-| The vault: Directions, Facts, notes, skills, assets ([Vault](vault.md)) | A folder you choose | The app's Documents folder |
-| Datasets, the vault's private `data/` ([Private datasets](vault.md#private-datasets)) | The app's App Group container | The app's private Application Support folder |
-| Provider and service keys | Keychain | Keychain |
-| Connectors: web, HTTP MCP, Tasks provider | ✓ | ✓ |
-| Connectors: SSH (system OpenSSH), local shell, stdio MCP, webhooks, Mac services | ✓ | — |
-| Device tools (location, calendar, reminders, music, Health, photos, alarms, maps) | What the Mac has ([Device tools](#device-tools)) | What the iPhone or iPad has |
-| Usage, budgets | ✓ | ✓ |
-| Nightly sealed backups | ✓ ([Backups](#backups)) | **Later** |
-| Reminders due soon | The agent's timer | The agent's timer, and a mirror as local notifications ([Reminders](#reminders)) |
+| | Mac | iPhone, iPad | Android |
+| --- | --- | --- | --- |
+| Thread, orchestrator runs, worker conversations, tasks, routines, approvals, artifacts (the runtime store) | ✓ | ✓ | ✓ |
+| The vault: Directions, Facts, notes, skills, assets ([Vault](vault.md)) | A folder you choose | The app's Documents folder | The app's private storage |
+| Datasets, the vault's private `data/` ([Private datasets](vault.md#private-datasets)) | The app's App Group container | The app's private Application Support folder | The app's private storage |
+| Provider and service keys | Keychain | Keychain | Keystore ([Secrets](platforms.md#secrets)) |
+| Connectors: web, HTTP MCP, Tasks provider | ✓ | ✓ | ✓ |
+| Connectors: SSH (system OpenSSH), local shell, stdio MCP, webhooks, Mac services | ✓ | — | — |
+| Device tools (location, calendar, reminders, music, Health, photos, alarms, maps) | What the Mac has ([Device tools](#device-tools)) | What the iPhone or iPad has | **Later** |
+| Usage, budgets | ✓ | ✓ | ✓ |
+| Nightly sealed backups | ✓ ([Backups](#backups)) | **Later** | **Later** |
+| Reminders due soon | The agent's timer | The agent's timer, and a mirror as local notifications ([Reminders](#reminders)) | The agent's timer |
 
 The runtime store is one SQLite file in the app's data directory, written by one Harness in one VM. The vault is a folder of plain files the app writes through its vault layer ([Vault](vault.md#the-vault-layer)). `divergent-host` keeps its
 tenancy model and runs a single tenant, `"me"` ([Platforms](platforms.md#the-host-contract)).
@@ -137,6 +137,7 @@ A reminder (`action: notify`, [Routines](routines.md#reminders-and-todos)) needs
 
 - **The agent fires it**: a sleeping task that posts the reminder card and a notification at the due time, while the app
   runs.
+- **On Android** a reminder that comes due while the app isn't running is posted when it next runs. Exact alarms are **Later**.
 - **On iOS the app is suspended** most of the time, so it mirrors reminders as local notifications. Repeating reminders
   expand into their occurrences, computed in the routine's time zone. The first 48 alerts due within seven days are
   scheduled with iOS, and the app checks the system's pending list. A

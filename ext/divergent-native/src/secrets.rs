@@ -1,4 +1,5 @@
-//! Provider and service keys, kept in the device's Keychain.
+//! Provider and service keys, kept in the device's Keychain; on Android in the
+//! app's private storage, each encrypted by a key the Keystore holds.
 //!
 //! JavaScript never sees a key: the agent only learns which services have one
 //! (`hasSecret`), and puts the placeholder `pi-host-key:<service>` where a key
@@ -120,7 +121,155 @@ mod store {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+/// Each key is a file in the app's private storage, encrypted (AES-256-GCM) by a key the Android Keystore made and
+/// never gives out: in the device's secure hardware where it has some. The file's name is authenticated with it, so
+/// one service's key can't stand in for another's. The key needs no unlock, since routines call models on their own.
+#[cfg(target_os = "android")]
+mod store {
+    use std::path::PathBuf;
+
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+    use nsh::jni::JNIEnv;
+    use nsh::jni::errors::Result as JniResult;
+    use nsh::jni::objects::{JByteArray, JObject, JValue};
+
+    const ALIAS: &str = "dev.divergent.app.keys";
+    const ENCRYPT: i32 = 1;
+    const DECRYPT: i32 = 2;
+    /// `KeyProperties.PURPOSE_ENCRYPT | PURPOSE_DECRYPT`.
+    const PURPOSES: i32 = 3;
+
+    fn path(service: &str) -> Option<PathBuf> {
+        let safe = !service.is_empty() && service.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        if safe { Some(super::fallback::dir()?.join("keys").join(service)) } else { None }
+    }
+
+    fn strings<'a>(env: &mut JNIEnv<'a>, value: &str) -> JniResult<JObject<'a>> {
+        let array = env.new_object_array(1, "java/lang/String", JObject::null())?;
+        let value = env.new_string(value)?;
+        env.set_object_array_element(&array, 0, value)?;
+        Ok(array.into())
+    }
+
+    /// The Keystore's key for this app, made the first time.
+    fn master<'a>(env: &mut JNIEnv<'a>) -> JniResult<JObject<'a>> {
+        // Two threads must not each make one: the later would replace the key the earlier encrypted with.
+        static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = MAKING.lock().unwrap_or_else(|e| e.into_inner());
+        let provider = env.new_string("AndroidKeyStore")?;
+        let alias = env.new_string(ALIAS)?;
+        let store = env
+            .call_static_method("java/security/KeyStore", "getInstance", "(Ljava/lang/String;)Ljava/security/KeyStore;", &[JValue::Object(&provider)])?
+            .l()?;
+        let none = JObject::null();
+        env.call_method(&store, "load", "(Ljava/security/KeyStore$LoadStoreParameter;)V", &[JValue::Object(&none)])?;
+        let key = env
+            .call_method(&store, "getKey", "(Ljava/lang/String;[C)Ljava/security/Key;", &[JValue::Object(&alias), JValue::Object(&none)])?
+            .l()?;
+        if !key.is_null() {
+            return Ok(key);
+        }
+        let builder = env.new_object(
+            "android/security/keystore/KeyGenParameterSpec$Builder",
+            "(Ljava/lang/String;I)V",
+            &[JValue::Object(&alias), JValue::Int(PURPOSES)],
+        )?;
+        const BUILDER: &str = "Landroid/security/keystore/KeyGenParameterSpec$Builder;";
+        let modes = strings(env, "GCM")?;
+        env.call_method(&builder, "setBlockModes", format!("([Ljava/lang/String;){BUILDER}"), &[JValue::Object(&modes)])?;
+        let paddings = strings(env, "NoPadding")?;
+        env.call_method(&builder, "setEncryptionPaddings", format!("([Ljava/lang/String;){BUILDER}"), &[JValue::Object(&paddings)])?;
+        env.call_method(&builder, "setKeySize", format!("(I){BUILDER}"), &[JValue::Int(256)])?;
+        let spec = env.call_method(&builder, "build", "()Landroid/security/keystore/KeyGenParameterSpec;", &[])?.l()?;
+        let aes = env.new_string("AES")?;
+        let generator = env
+            .call_static_method(
+                "javax/crypto/KeyGenerator",
+                "getInstance",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/KeyGenerator;",
+                &[JValue::Object(&aes), JValue::Object(&provider)],
+            )?
+            .l()?;
+        env.call_method(&generator, "init", "(Ljava/security/spec/AlgorithmParameterSpec;)V", &[JValue::Object(&spec)])?;
+        env.call_method(&generator, "generateKey", "()Ljavax/crypto/SecretKey;", &[])?.l()
+    }
+
+    fn cipher<'a>(env: &mut JNIEnv<'a>) -> JniResult<JObject<'a>> {
+        let name = env.new_string("AES/GCM/NoPadding")?;
+        env.call_static_method("javax/crypto/Cipher", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[JValue::Object(&name)])?.l()
+    }
+
+    /// Runs the initialized `cipher` over `data`, with `service` authenticated beside it.
+    fn finish(env: &mut JNIEnv<'_>, cipher: &JObject<'_>, service: &str, data: &[u8]) -> JniResult<Vec<u8>> {
+        let bound = env.byte_array_from_slice(service.as_bytes())?;
+        env.call_method(cipher, "updateAAD", "([B)V", &[JValue::Object(&bound)])?;
+        let data = env.byte_array_from_slice(data)?;
+        let out = JByteArray::from(env.call_method(cipher, "doFinal", "([B)[B", &[JValue::Object(&data)])?.l()?);
+        env.convert_byte_array(&out)
+    }
+
+    /// The nonce the Keystore chose, and the sealed value.
+    fn seal(service: &str, value: &str) -> JniResult<(Vec<u8>, Vec<u8>)> {
+        nsh::with_env(|env| {
+            let key = master(env)?;
+            let cipher = cipher(env)?;
+            env.call_method(&cipher, "init", "(ILjava/security/Key;)V", &[JValue::Int(ENCRYPT), JValue::Object(&key)])?;
+            let nonce = JByteArray::from(env.call_method(&cipher, "getIV", "()[B", &[])?.l()?);
+            let nonce = env.convert_byte_array(&nonce)?;
+            Ok((nonce, finish(env, &cipher, service, value.as_bytes())?))
+        })
+    }
+
+    fn open(service: &str, nonce: &[u8], sealed: &[u8]) -> JniResult<Vec<u8>> {
+        nsh::with_env(|env| {
+            let key = master(env)?;
+            let cipher = cipher(env)?;
+            let nonce = env.byte_array_from_slice(nonce)?;
+            let spec = env.new_object("javax/crypto/spec/GCMParameterSpec", "(I[B)V", &[JValue::Int(128), JValue::Object(&nonce)])?;
+            env.call_method(
+                &cipher,
+                "init",
+                "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V",
+                &[JValue::Int(DECRYPT), JValue::Object(&key), JValue::Object(&spec)],
+            )?;
+            finish(env, &cipher, service, sealed)
+        })
+    }
+
+    pub fn get(service: &str) -> Option<String> {
+        let text = std::fs::read_to_string(path(service)?).ok()?;
+        let (nonce, sealed) = text.trim().split_once('.')?;
+        match open(service, &STANDARD.decode(nonce).ok()?, &STANDARD.decode(sealed).ok()?) {
+            Ok(value) => String::from_utf8(value).ok(),
+            Err(error) => {
+                log::warn!("the Keystore couldn't open the {service} key: {error}");
+                None
+            }
+        }
+    }
+
+    pub fn set(service: &str, value: &str) -> Result<(), String> {
+        let path = path(service).ok_or("No key storage")?;
+        let refused = |error: String| format!("The Keystore refused the key: {error}");
+        let (nonce, sealed) = seal(service, value).map_err(|e| refused(e.to_string()))?;
+        let folder = path.parent().ok_or("No key storage")?;
+        std::fs::create_dir_all(folder).map_err(|e| refused(e.to_string()))?;
+        // Whole or not at all: a crash halfway leaves the key that was there.
+        let partial = path.with_extension("new");
+        std::fs::write(&partial, format!("{}.{}", STANDARD.encode(nonce), STANDARD.encode(sealed))).map_err(|e| refused(e.to_string()))?;
+        std::fs::rename(&partial, &path).map_err(|e| refused(e.to_string()))
+    }
+
+    pub fn delete(service: &str) -> Result<(), String> {
+        match path(service).map(std::fs::remove_file) {
+            Some(Err(error)) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("The key couldn't be removed: {error}")),
+            _ => Ok(()),
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
 mod store {
     pub fn get(service: &str) -> Option<String> {
         super::fallback::get(service)
@@ -134,7 +283,9 @@ mod store {
 }
 
 /// A key file for the iOS Simulator only, whose ad hoc builds have no
-/// Keychain entitlement. Device and Mac builds never use it.
+/// Keychain entitlement. Device and Mac builds never use it, and Android keeps
+/// its encrypted keys in the same folder's `keys`.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 mod fallback {
     use std::path::PathBuf;
     use std::sync::OnceLock;
@@ -145,7 +296,11 @@ mod fallback {
         let _ = DIR.set(dir);
     }
 
-    /// The iOS Simulator; other non-Apple platforms; and a debug build run with
+    pub fn dir() -> Option<&'static PathBuf> {
+        DIR.get()
+    }
+
+    /// The iOS Simulator; platforms the app isn't made for; and a debug build run with
     /// `DIVERGENT_DEV_KEYFILE=1` (unattended development runs, where a Keychain
     /// prompt for a rebuilt binary would block). Packaged builds never use it.
     pub fn enabled() -> bool {
@@ -158,7 +313,7 @@ mod fallback {
         if !enabled() {
             return None;
         }
-        Some(DIR.get()?.join("sim-keys").join(service))
+        Some(dir()?.join("sim-keys").join(service))
     }
 
     pub fn get(service: &str) -> Option<String> {

@@ -45,7 +45,7 @@ export type KitPlan = { name: Said; fresh: boolean; sections: KitSection[]; wait
 export type KitContext = {
 	/** No model key yet: the kit may set models, persona, Directions and settings. */
 	fresh: boolean;
-	platform: "macos" | "ios";
+	platform: "macos" | "ios" | "android";
 	botNames: string[];
 	botLimit: number;
 	/** The names of the skills on this device. */
@@ -63,7 +63,10 @@ export type KitContext = {
 const GROUPS_BY_PLATFORM: Record<KitContext["platform"], string[]> = {
 	macos: ["calendar", "reminders", "location", "music", "maps", "shortcuts", "messages"],
 	ios: ["calendar", "reminders", "location", "health", "photos", "alarms", "music", "maps"],
+	android: [],
 };
+
+const NOT_HERE: Record<KitContext["platform"], Said> = { macos: said("kit.notOnMac"), ios: said("kit.notOnMobile"), android: said("kit.notOnAndroid") };
 
 const GROUP_TITLES: Record<string, Said> = {
 	calendar: said("kit.group.calendar"),
@@ -194,7 +197,7 @@ export function planKit(kit: Kit, ctx: KitContext): KitPlan {
 		const rows: KitRow[] = kit.tools.groups.map((g) => {
 			const policy = kit.tools?.write_policy?.[g];
 			const row = { id: g, label: GROUP_TITLES[g] ?? g, detail: policy ? said(policy === "ask" ? "kit.writesAsk" : "kit.writesReview") : undefined };
-			if (!available.includes(g)) return { ...row, state: "skipped", reason: said(ctx.platform === "macos" ? "kit.notOnMac" : "kit.notOnMobile") };
+			if (!available.includes(g)) return { ...row, state: "skipped", reason: NOT_HERE[ctx.platform] };
 			if (!ctx.fresh) return { ...row, state: "skipped", reason: existing };
 			return { ...row, state: "set" };
 		});

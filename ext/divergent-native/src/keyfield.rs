@@ -1,23 +1,25 @@
 //! The secure key field: a native secure text field (`NSSecureTextField` on the Mac, a secure `UITextField` on
-//! iPhone and iPad) that saves what is typed into it straight to the Keychain. The key never reaches JavaScript: the
+//! iPhone and iPad, a password `EditText` on Android) that saves what is typed into it straight to the Keychain or
+//! Keystore. The key never reaches JavaScript: the
 //! UI only hears whether the field holds anything, that Return was pressed, and whether a save worked
 //! (docs/architecture/trust.md "Secrets").
 //!
 //! Props: `service` (the key's service), `purpose` (`kit`: the key is for the setup kit being made, held in Rust until
 //! the kit is sealed, never written to this device's Keychain; `relay`: the relay's token for Settings → Devices),
 //! `origin` (for an MCP server's token, the address it is bound to), `placeholder`, `label` (for screen readers), `fontSize`, `returnKey`
-//! (`done` or `go`, iOS). Events: `filled` `{ filled }`, `editing` `{ active }`, `submit`, `saved` `{ service }`,
+//! (`done` or `go`, iOS and Android), `color` and `hintColor` (`#rrggbbaa`, Android, whose views don't follow the app's
+//! appearance by themselves). Events: `filled` `{ filled }`, `editing` `{ active }`, `submit`, `saved` `{ service }`,
 //! `failed` `{ message }`. Commands: `save` (authenticates unless it is the first key, then stores it), `clear`.
 //! With `focusable` on its element it is a Tab stop, and `ref.focus()` puts the caret in it.
 
 /// The name TSX declares it under (`nativeComponent`).
 pub const NAME: &str = "divergent.key-field";
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
 pub use imp::make;
 
 /// Stores `value` as `service`'s key off the main thread, then reports the outcome with `emit`.
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
 fn save(service: String, origin: String, purpose: String, value: String, emit: impl Fn(&str, nsh_core::JsonValue) + Send + 'static) {
     if purpose == "kit" {
         let value = zeroize::Zeroizing::new(value);
@@ -426,6 +428,223 @@ mod imp {
 
         fn blur(&mut self) {
             self.field.resignFirstResponder();
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+mod imp {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use nsh::jni::JNIEnv;
+    use nsh::jni::errors::Result;
+    use nsh::jni::objects::{GlobalRef, JObject, JString, JValue};
+    use nsh::proxy::{self, Proxy};
+    use nsh::{ComponentContext, FocusDirection, NativeComponent};
+    use nsh_core::JsonValue;
+
+    /// `InputType`: a password, without suggestions.
+    const PASSWORD: i32 = 0x1 | 0x80 | 0x80000;
+    const IME_GO: i32 = 2;
+    const IME_DONE: i32 = 6;
+    /// `EditorInfo`: the keyboard learns nothing from the field, and never covers the screen with an editor of its own.
+    const IME_PRIVATE: i32 = 0x0100_0000 | 0x1000_0000;
+    /// `View.IMPORTANT_FOR_AUTOFILL_NO`: asks autofill services not to keep the key. Some systems offer them the field
+    /// all the same.
+    const NO_AUTOFILL: i32 = 2;
+    const SP: i32 = 2;
+
+    pub struct KeyField {
+        field: GlobalRef,
+        context: ComponentContext,
+        filled: Arc<AtomicBool>,
+        /// The field's listeners, which answer for as long as they are held.
+        _listeners: [Proxy; 3],
+        service: String,
+        origin: String,
+        purpose: String,
+    }
+
+    /// Makes a key field (the factory registered as [`super::NAME`]).
+    pub fn make(context: ComponentContext) -> Box<dyn NativeComponent> {
+        let filled = Arc::new(AtomicBool::new(false));
+        let (field, listeners) = context.with_env(|env| build(env, &context, &filled)).expect("Android makes a text field");
+        Box::new(KeyField { field, context, filled, _listeners: listeners, service: String::new(), origin: String::new(), purpose: String::new() })
+    }
+
+    fn build(env: &mut JNIEnv<'_>, context: &ComponentContext, filled: &Arc<AtomicBool>) -> Result<(GlobalRef, [Proxy; 3])> {
+        let field = env.new_object("android/widget/EditText", "(Landroid/content/Context;)V", &[JValue::Object(context.android_context().as_obj())])?;
+        // The TSX container around it draws the well, the border and the focus state.
+        let none = JObject::null();
+        env.call_method(&field, "setBackground", "(Landroid/graphics/drawable/Drawable;)V", &[JValue::Object(&none)])?;
+        env.call_method(&field, "setPadding", "(IIII)V", &[JValue::Int(0), JValue::Int(0), JValue::Int(0), JValue::Int(0)])?;
+        env.call_method(&field, "setSingleLine", "()V", &[])?;
+        env.call_method(&field, "setInputType", "(I)V", &[JValue::Int(PASSWORD)])?;
+        // A password field starts in a monospaced font; the app's other fields don't.
+        let font = env.get_static_field("android/graphics/Typeface", "DEFAULT", "Landroid/graphics/Typeface;")?.l()?;
+        env.call_method(&field, "setTypeface", "(Landroid/graphics/Typeface;)V", &[JValue::Object(&font)])?;
+        env.call_method(&field, "setImeOptions", "(I)V", &[JValue::Int(IME_DONE | IME_PRIVATE)])?;
+        env.call_method(&field, "setTextSize", "(IF)V", &[JValue::Int(SP), JValue::Float(16.0)])?;
+        env.call_method(&field, "setImportantForAutofill", "(I)V", &[JValue::Int(NO_AUTOFILL)])?;
+        // Never written to the state Android saves for an activity it stops.
+        env.call_method(&field, "setSaveEnabled", "(Z)V", &[JValue::Bool(0)])?;
+
+        let (to, was) = (context.clone(), filled.clone());
+        let watcher = proxy::implement(env, &["android.text.TextWatcher"], move |env, method, args| {
+            if method == "afterTextChanged" {
+                let text = env.get_object_array_element(args, 0)?;
+                let length = env.call_method(&text, "length", "()I", &[])?.i()?;
+                report(&to, &was, length > 0);
+            }
+            Ok(None)
+        })?;
+        env.call_method(&field, "addTextChangedListener", "(Landroid/text/TextWatcher;)V", &[JValue::Object(watcher.as_obj())])?;
+
+        let to = context.clone();
+        let focus = proxy::implement(env, &["android.view.View$OnFocusChangeListener"], move |env, _, args| {
+            let active = env.get_object_array_element(args, 1)?;
+            let active = env.call_method(&active, "booleanValue", "()Z", &[])?.z()?;
+            to.emit("editing", serde_json::json!({ "active": active }));
+            Ok(None)
+        })?;
+        env.call_method(&field, "setOnFocusChangeListener", "(Landroid/view/View$OnFocusChangeListener;)V", &[JValue::Object(focus.as_obj())])?;
+
+        let to = context.clone();
+        let action = proxy::implement(env, &["android.widget.TextView$OnEditorActionListener"], move |env, _, args| {
+            // The keyboard's Done or Go comes without a key event; a hardware Return with one for down and one for up.
+            let event = env.get_object_array_element(args, 2)?;
+            if event.is_null() || env.call_method(&event, "getAction", "()I", &[])?.i()? == 0 {
+                to.emit("submit", JsonValue::Null);
+            }
+            let handled = env.call_static_method("java/lang/Boolean", "valueOf", "(Z)Ljava/lang/Boolean;", &[JValue::Bool(1)])?.l()?;
+            Ok(Some(env.new_global_ref(handled)?))
+        })?;
+        env.call_method(&field, "setOnEditorActionListener", "(Landroid/widget/TextView$OnEditorActionListener;)V", &[JValue::Object(action.as_obj())])?;
+        Ok((env.new_global_ref(field)?, [watcher, focus, action]))
+    }
+
+    fn report(context: &ComponentContext, was: &AtomicBool, filled: bool) {
+        if was.swap(filled, Ordering::Relaxed) != filled {
+            context.emit("filled", serde_json::json!({ "filled": filled }));
+        }
+    }
+
+    /// A theme token's `#rrggbbaa` as Android's ARGB.
+    fn argb(value: &str) -> Option<i32> {
+        let digits = value.strip_prefix('#').filter(|d| d.len() == 8)?;
+        u32::from_str_radix(digits, 16).ok().map(|rgba| rgba.rotate_right(8) as i32)
+    }
+
+    impl KeyField {
+        fn set_text(&self, env: &mut JNIEnv<'_>, method: &str, text: Option<&str>) -> Result<()> {
+            let text = match text {
+                Some(text) => JObject::from(env.new_string(text)?),
+                None => JObject::null(),
+            };
+            env.call_method(&self.field, method, "(Ljava/lang/CharSequence;)V", &[JValue::Object(&text)]).map(drop)
+        }
+
+        fn text(&self, env: &mut JNIEnv<'_>) -> Result<String> {
+            let text = env.call_method(&self.field, "getText", "()Landroid/text/Editable;", &[])?.l()?;
+            let text = JString::from(env.call_method(&text, "toString", "()Ljava/lang/String;", &[])?.l()?);
+            Ok(env.get_string(&text)?.into())
+        }
+
+        fn keyboard(&self, env: &mut JNIEnv<'_>, show: bool) -> Result<()> {
+            let name = env.new_string("input_method")?;
+            let manager = env
+                .call_method(self.context.android_context(), "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", &[JValue::Object(&name)])?
+                .l()?;
+            if show {
+                return env.call_method(&manager, "showSoftInput", "(Landroid/view/View;I)Z", &[JValue::Object(self.field.as_obj()), JValue::Int(0)]).map(drop);
+            }
+            let window = env.call_method(&self.field, "getWindowToken", "()Landroid/os/IBinder;", &[])?.l()?;
+            env.call_method(&manager, "hideSoftInputFromWindow", "(Landroid/os/IBinder;I)Z", &[JValue::Object(&window), JValue::Int(0)]).map(drop)
+        }
+
+        fn apply(&mut self, env: &mut JNIEnv<'_>, name: &str, value: Option<&JsonValue>) -> Result<()> {
+            let text = value.and_then(|v| v.as_str());
+            match name {
+                "service" => self.service = text.unwrap_or_default().to_owned(),
+                "origin" => self.origin = text.unwrap_or_default().to_owned(),
+                "purpose" => self.purpose = text.unwrap_or_default().to_owned(),
+                "placeholder" => self.set_text(env, "setHint", text)?,
+                "label" => self.set_text(env, "setContentDescription", text)?,
+                "fontSize" => {
+                    let size = value.and_then(|v| v.as_f64()).unwrap_or(16.0) as f32;
+                    env.call_method(&self.field, "setTextSize", "(IF)V", &[JValue::Int(SP), JValue::Float(size)])?;
+                }
+                "returnKey" => {
+                    let key = if text == Some("go") { IME_GO } else { IME_DONE };
+                    env.call_method(&self.field, "setImeOptions", "(I)V", &[JValue::Int(key | IME_PRIVATE)])?;
+                }
+                "color" | "hintColor" => {
+                    let method = if name == "color" { "setTextColor" } else { "setHintTextColor" };
+                    if let Some(color) = text.and_then(argb) {
+                        env.call_method(&self.field, method, "(I)V", &[JValue::Int(color)])?;
+                    }
+                }
+                _ => {}
+            }
+            Ok(())
+        }
+    }
+
+    /// Logs what a call into Java failed with, and clears its exception so the next one works.
+    fn checked<T>(env: &mut JNIEnv<'_>, what: &str, result: Result<T>) -> Option<T> {
+        result
+            .inspect_err(|error| {
+                if env.exception_check().unwrap_or(false) {
+                    let _ = env.exception_clear();
+                }
+                log::warn!("key field: {what} failed: {error}");
+            })
+            .ok()
+    }
+
+    impl NativeComponent for KeyField {
+        fn view(&self) -> &GlobalRef {
+            &self.field
+        }
+
+        fn set_prop(&mut self, env: &mut JNIEnv<'_>, name: &str, value: Option<&JsonValue>) {
+            let done = self.apply(env, name, value);
+            checked(env, name, done);
+        }
+
+        fn command(&mut self, env: &mut JNIEnv<'_>, name: &str, _args: &JsonValue) {
+            match name {
+                "save" => {
+                    let value = self.text(env);
+                    let value = checked(env, "reading it", value).unwrap_or_default();
+                    let context = self.context.clone();
+                    super::save(self.service.clone(), self.origin.clone(), self.purpose.clone(), value, move |event, data| context.emit(event, data));
+                }
+                "clear" => {
+                    let done = self.set_text(env, "setText", None);
+                    checked(env, "clearing it", done);
+                    report(&self.context, &self.filled, false);
+                }
+                _ => {}
+            }
+        }
+
+        fn focus(&mut self, env: &mut JNIEnv<'_>, _direction: FocusDirection) -> bool {
+            let taken = env.call_method(&self.field, "requestFocus", "()Z", &[]).and_then(|v| v.z());
+            let taken = checked(env, "focusing it", taken).unwrap_or(false);
+            if taken {
+                let shown = self.keyboard(env, true);
+                checked(env, "showing the keyboard", shown);
+            }
+            taken
+        }
+
+        fn blur(&mut self, env: &mut JNIEnv<'_>) {
+            let hidden = self.keyboard(env, false);
+            checked(env, "hiding the keyboard", hidden);
+            let cleared = env.call_method(&self.field, "clearFocus", "()V", &[]).map(drop);
+            checked(env, "leaving it", cleared);
         }
     }
 }

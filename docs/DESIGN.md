@@ -6,15 +6,14 @@ visible, with supporting details available on demand. Review each request in the
 
 ## Targets
 
-Every Apple device (Mac, iPhone, iPad) runs its own bots, in the app: each device has its own Threads, keys, memory and
-routines. A phone or tablet paired to a Mac also opens the Mac's bots, and an Android device does only that
-([Devices](architecture/devices.md)). Nothing syncs, and one person's assistant never connects to another's.
+Every device (Mac, iPhone, iPad, Android) runs its own bots, in the app: each device has its own Threads, keys, memory
+and routines. A phone or tablet paired to a Mac also opens the Mac's bots ([Devices](architecture/devices.md)). Nothing syncs, and one person's assistant never connects to another's.
 
-- **Android**: the client only (pairing, a hub's Threads, approvals, notifications), in the same TSX with Material
-  system controls where NSH maps them; Android's own agent is Later.
+- **Android**: the iPhone's layout in the same TSX, with Material system controls where NSH maps them and the system's
+  Back. A wider layout for tablets is Later.
 
 - **Minimum OS: iOS 26, iPadOS 26, macOS 26.** Liquid Glass is on every target, so nothing needs a fallback material.
-- **Mobile first: iOS** (Android's own agent is Later). System headers and back, 44pt touch targets, body text 16pt, safe areas,
+- **Mobile first: iOS**. System headers and back, 44pt touch targets, body text 16pt, safe areas,
   the keyboard following the composer.
 - **iPad**: a compact window uses the iPhone layout (the bots and the places open in the Places drawer).
   A window of at least 760 × 540pt in the regular horizontal size class uses the sidebar layout of the Mac. The
@@ -260,18 +259,18 @@ arrange them. Each has its place, and nothing shows twice.
   at your reading position if you had scrolled up. Choosing another bot opens its Thread at the latest message. A tap on
   the status bar never scrolls the Thread to its top.
 - **Settings** holds what belongs to the device and all its bots; what belongs to one bot is on its page
-  ([Managing bots](#managing-bots)). It is one catalog in four groups under the device's card (This Mac, This iPhone or This
-  iPad, with how many bots run on it, or what keeps them from running). The card opens
+  ([Managing bots](#managing-bots)). It is one catalog in four groups under the device's card (This Mac, This iPhone, This
+  iPad or This Android Device, with how many bots run on it, or what keeps them from running). The card opens
   **Running and Keys** (every device), as an Apple Account opens from the top of iOS Settings, so the index doesn't list
   it again. The groups and their categories, with these exact names:
   - **General**: Models and Home Area (home area, Apple Weather, model tiers, the Inactivity pause), Away Mode, Usage and
     Budgets.
-  - **This Mac / This iPhone / This iPad**: Running and Keys (through the device's card), Vault, Backups (Mac only),
+  - **This Mac / This iPhone / This iPad / This Android Device**: Running and Keys (through the device's card), Vault, Backups (Mac only),
     Devices (the relay; on the Mac **Pair a Device** and the paired devices; elsewhere **Connect to a Mac** and the hub;
     everywhere **Make Setup Kit…**, **Setup Kits** and **Use a Setup Link**) ([Devices](architecture/devices.md),
-    [Setup kits](architecture/setup-kits.md)). On Android, Settings holds only Devices, Notifications and Appearance.
+    [Setup kits](architecture/setup-kits.md)).
   - **Tools**: Skills, MCP Servers, SSH Hosts (Mac), Webhooks (Mac), Tasks Provider, Always Allowed, and the device's own tools
-    as one category named for it: This Mac's Tools, This iPhone's Tools or This iPad's Tools.
+    as one category named for it: This Mac's Tools, This iPhone's Tools, This iPad's Tools or This Android Device's Tools.
   - **App**: Appearance, Notifications, Talk (iPhone), Widgets (iPhone, iPad), Quick Ask and Shortcuts (Mac),
     Spotlight (iPhone, iPad), Updates.
 
@@ -325,7 +324,7 @@ arrange them. Each has its place, and nothing shows twice.
   Settings** (ghost). Under the key field a link opens the provider's own page where a key is made. Below them, two plain links: **Use a Setup Link** (scan or paste, then the kit's preview,
   [Setup kits](architecture/setup-kits.md#applying-a-kit)) and **Connect to a Mac** (scan the hub's pairing code,
   [Pairing](architecture/devices.md#pairing)). A scanned or opened link skips the welcome screen and goes straight to
-  its sheet. On Android the welcome screen is **Connect to a Mac** alone.
+  its sheet.
 
 ### Message rail
 

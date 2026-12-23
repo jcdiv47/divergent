@@ -1,6 +1,7 @@
 //! Device authentication for Allow and for admin changes in Settings: Face ID,
 //! Touch ID, the passcode or the Mac account password (LocalAuthentication's
-//! device-owner policy).
+//! device-owner policy); on Android the screen lock: a fingerprint, a face, the
+//! PIN, pattern or password.
 
 /// Resolves `true` once the device owner authenticated, `false` when they
 /// cancelled or failed.
@@ -67,7 +68,63 @@ mod imp {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+/// The system's own confirmation screen (`KeyguardManager.createConfirmDeviceCredentialIntent`), which offers the
+/// fingerprint or face where one is set up and the screen lock otherwise. Without a screen lock there is nothing to
+/// confirm with, so it declines.
+#[cfg(target_os = "android")]
+mod imp {
+    use std::pin::Pin;
+
+    use nsh::activity::{self, ActivityError, ActivityResult};
+    use nsh::jni::objects::{JObject, JValue};
+
+    type Answer = Pin<Box<dyn Future<Output = Result<ActivityResult, ActivityError>> + Send>>;
+
+    pub async fn authenticate(reason: String) -> bool {
+        let started = nsh::with_env(|env| {
+            // SAFETY: the application context NSH keeps for the life of the process.
+            let app = unsafe { JObject::from_raw(ndk_context::android_context().context().cast()) };
+            let name = env.new_string("keyguard")?;
+            let keyguard = env
+                .call_method(&app, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", &[JValue::Object(&name)])?
+                .l()?;
+            let title = env.new_string("Divergent")?;
+            let reason = env.new_string(&reason)?;
+            let intent = env
+                .call_method(
+                    &keyguard,
+                    "createConfirmDeviceCredentialIntent",
+                    "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/Intent;",
+                    &[JValue::Object(&title), JValue::Object(&reason)],
+                )?
+                .l()?;
+            if intent.is_null() {
+                return Ok(None);
+            }
+            let answer: Answer = Box::pin(activity::start_for_result(env, &intent));
+            Ok(Some(answer))
+        });
+        match started {
+            Ok(Some(answer)) => match answer.await {
+                Ok(result) => result.code == activity::RESULT_OK,
+                Err(error) => {
+                    log::warn!("device authentication failed: {error}");
+                    false
+                }
+            },
+            Ok(None) => {
+                log::warn!("device authentication declined: this device has no screen lock");
+                false
+            }
+            Err(error) => {
+                log::warn!("device authentication failed: {error}");
+                false
+            }
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
 mod imp {
     pub async fn authenticate(_reason: String) -> bool {
         false

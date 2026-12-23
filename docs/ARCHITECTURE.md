@@ -1,11 +1,11 @@
 # Divergent Architecture
 
 > [!NOTE]
-> Divergent is one NSH (Native Shell) app for iPhone, iPad, and Mac, with an Android client. **Every bot lives on one device, whose agent runs it in process**; a Mac can also be a hub whose bots your other devices open ([decision 1](#decisions)). This doc and the subject docs below describe the design; [Open questions](#open-questions) lists what is still undecided.
+> Divergent is one NSH (Native Shell) app for iPhone, iPad, Mac, and Android. **Every bot lives on one device, whose agent runs it in process**; a Mac can also be a hub whose bots your other devices open ([decision 1](#decisions)). This doc and the subject docs below describe the design; [Open questions](#open-questions) lists what is still undecided.
 
 Divergent is a personal assistant in the spirit of Jarvis and Grok Bot. You talk to each of your bots in **one long conversation with one orchestrator**, on whichever device you use. A device starts with one bot, **Jarvis**; the ones you add are its equals, and all keep their answers short. The orchestrator answers quick things itself, delegates bigger things to **workers** that return **typed results**, and reports back concisely. It also wakes up on its own (schedules, events, watches) to remind, check, and offer help.
 
-**The agent runs in the app, on every device**: the Mac, the iPhone, the iPad. Each device holds its own bots, each with its own Thread, and its own vault of knowledge files, runs every orchestrator turn, worker, and routine, and owns its keys and connectors. The UI talks to the agent in the same app, and the device serves its own device tools (your location, its music player, Health). A Mac can also be a **hub**: an iPhone, iPad or Android device paired to it opens the Mac's bots through an encrypted tunnel, while the bots stay on the Mac ([Devices](architecture/devices.md)). Nothing syncs, and one person's assistant never connects to another's.
+**The agent runs in the app, on every device**: the Mac, the iPhone, the iPad, the Android phone or tablet. Each device holds its own bots, each with its own Thread, and its own vault of knowledge files, runs every orchestrator turn, worker, and routine, and owns its keys and connectors. The UI talks to the agent in the same app, and the device serves its own device tools (your location, its music player, Health). A Mac can also be a **hub**: an iPhone, iPad or Android device paired to it opens the Mac's bots through an encrypted tunnel, while the bots stay on the Mac ([Devices](architecture/devices.md)). Nothing syncs, and one person's assistant never connects to another's.
 
 ## Why on every device
 
@@ -24,13 +24,14 @@ The model runs remotely either way, so the agent loop is cheap and can live anyw
 9. **Keys never enter JavaScript, and leave a device only sealed in a setup kit.** You type a key or token into a native secure field that writes it straight to the device's Keychain. The host's Rust fetch substitutes it only for that service's allow-listed hosts; JavaScript sees only a placeholder. Keys never reach a model or the UI, and a stored key is never read back. The one way a key travels is a key typed for a [setup kit](architecture/setup-kits.md#keys-in-a-kit), sealed in Rust and written straight to the recipient's Keychain. Talk uses a short-lived Realtime session secret, never a stored key ([Secrets](architecture/trust.md#secrets)).
 10. **Safety lives in code, not prose.** Run origin decides trust. A `beforeTool` gate enforces consent on every call. Approvals are answered by you on the bot's device or a device paired to it, and Allow needs biometrics or the passcode; from a paired device the hub checks a signature only that authentication unlocks.
 11. **Few primitives, generic capabilities.** New abilities come from configuring connectors in Settings (device tools, Mac services, MCP servers, SSH hosts, web, skills), not from new architecture. No tool can add a connector. Tools are platform-neutral, and each device offers the ones it has.
-12. **Honest about the platform.** On the Mac, Keep Running keeps the app (and the agent) up. On iOS, a run gets a short background task, routines catch up on Background App Refresh, and reminders are mirrored as local notifications so they fire on time.
+12. **Honest about the platform.** On the Mac, Keep Running keeps the app (and the agent) up. On iOS, a run gets a short background task, routines catch up on Background App Refresh, and reminders are mirrored as local notifications so they fire on time. On Android, the agent runs while the app runs, and what came due while it was closed catches up when it opens.
+13. **No Google services.** On Android the app uses only what the system itself provides, so it runs the same on a phone without Google's apps ([Platforms](architecture/platforms.md#decisions)).
 
 ## Topology
 
 ```mermaid
 flowchart TB
-    subgraph Device["A device: the Divergent app (Mac, iPhone, or iPad)"]
+    subgraph Device["A device: the Divergent app (Mac, iPhone, iPad, or Android)"]
         UI["NSH UI (TSX): Thread · Cards · Board · Tasks · Routines · Settings · Voice"]
         subgraph Host["divergent-host (Rust)"]
             H["Pi Durable Harness on QuickJS<br/>Thread (orchestrator) · workers · routines<br/>vault layer · artifacts · approvals"]
@@ -106,7 +107,7 @@ erDiagram
 
 | Noun | Is | Backed by |
 | --- | --- | --- |
-| **Device** | A Mac, iPhone, or iPad running the app: the home of its bots and the only place its agent runs. Holds one Thread per bot and its keys, and serves its device tools. A Mac can be a **hub** for paired devices; an Android device is only a paired client. | `divergent-host` in the NSH app ([Host](architecture/host.md)) + one runtime store, single tenant `me`, + one vault folder; pairing in [Devices](architecture/devices.md) |
+| **Device** | A Mac, iPhone, iPad, or Android device running the app: the home of its bots and the only place its agent runs. Holds one Thread per bot and its keys, and serves its device tools. A Mac can be a **hub** for paired devices. | `divergent-host` in the NSH app ([Host](architecture/host.md)) + one runtime store, single tenant `me`, + one vault folder; pairing in [Devices](architecture/devices.md) |
 | **Bot** | A persona with its own Thread, memory, routines, and model policy, on one home device. Start with one; more are cheap. | `app.bot` doc + persona text |
 | **Thread** | The one long conversation you have with a bot on a device. | Pi Durable conversation in the device's store |
 | **Run** | Work from one input to its answer. Its **Origin** (`user`, `routine`, `event`, `bot`, `worker`) decides trust and delivery. | Pi Durable run + `app.input` origin and source |
@@ -142,7 +143,7 @@ erDiagram
 | Doc | Read it for |
 | --- | --- |
 | [Host](architecture/host.md) | The agent in the app on each device: what it holds, the Mac setup, the client protocol, device tools, reminders, notifications, backups, offline behaviour |
-| [Platforms](architecture/platforms.md) | iOS, iPadOS, and macOS (Android **Later**): the layers, the host contract on QuickJS, packaging, device tools per platform, entry points, background, what stays platform-only |
+| [Platforms](architecture/platforms.md) | iOS, iPadOS, macOS, and Android: the layers, the host contract on QuickJS, packaging, device tools per platform, entry points, background, what stays platform-only |
 | [Runtime](architecture/runtime.md) | The one host in every app, the shared TypeScript core, storage, layering rules, providers and keys, model tiers, budgets, failure policy |
 | [App](architecture/app.md) | The app: Thread UI, cards, entry points, voice, notifications, offline; the Mac window and menu bar; iPad |
 | [Orchestration](architecture/orchestration.md) | The orchestrator seat, roles, where tools run, `delegate` / `await` / `report`, typed results, narration vs answers |
@@ -153,7 +154,7 @@ erDiagram
 | [Memory and context](architecture/memory.md) | Directions, Facts, notes, archive, recall, context assembly, compaction, prompt-cache discipline |
 | [Trust and safety](architecture/trust.md) | Run origins, capability classes, connector policy, the always-ask list, Settings changes, approvals on the device and from a paired one, untrusted content, secrets, away mode |
 | [Bots](architecture/bots.md) | Multiple bots, bot-to-bot messages, rooms |
-| [Devices](architecture/devices.md) | Home devices, the Mac hub, the relay, the tunnel, pairing, a hub's bots on a paired device, signed approvals, sealed push, unpairing; the Android client |
+| [Devices](architecture/devices.md) | Home devices, the Mac hub, the relay, the tunnel, pairing, a hub's bots on a paired device, signed approvals, sealed push, unpairing |
 | [Setup kits](architecture/setup-kits.md) | Prefilled setups sent as a link or QR code: what a kit holds, making one, sealed links with a PIN, applying one, keys in a kit |
 
 ## Build phases
@@ -162,14 +163,14 @@ The phases order the work; each builds on the ones before it.
 
 | Phase | Goal | Contents |
 | --- | --- | --- |
-| **F · Foundation** | The agent in the app on every device | The app runs the QuickJS core in process with Keychain storage on the Mac, iPhone, and iPad; the Mac adds a menu bar and Keep Running. The Android client comes with Phase D; Android's own agent is **Later**. |
+| **F · Foundation** | The agent in the app on every device | The app runs the QuickJS core in process on the Mac, iPhone, iPad, and Android, with keys in the Keychain or Keystore; the Mac adds a menu bar and Keep Running. |
 | **0 · Thread** | One conversation, one orchestrator | Jarvis's Thread, where a device with one bot opens; persona and orchestrator role contract; origin and source on every input; narration rules |
 | **1 · Delegation** | It does work, not just chat | Roles, `delegate`/`await`/`report` with `result_schema`, task cards, tiers per role |
 | **2 · Reach** | It reaches you when you're not looking | Local notifications; approvals from notifications; reminder mirroring; background time on iOS; widgets and Live Activities; backups on the Mac |
 | **3 · Proactive** | It acts on its own | Routines with checks, screening, and delivery modes on the agent's timers; webhooks on the Mac; the Inactivity pause; away mode |
 | **4 · Memory** | It knows you | The vault and its layer, Directions, Facts with decay, notes, recall, compaction hooks, memory flush, `stow` routine |
 | **5 · Social** | Bots talk | The list of bots as the home screen, private bot Threads, handoffs, and rooms of one person's bots |
-| **D · Devices** | Your Mac's bots on every device, and a one-step start for others | After Phase 2: the relay, the tunnel, pairing, a hub's bots on a paired device, signed approvals, sealed push, the Android client; then setup kits ([Devices](architecture/devices.md), [Setup kits](architecture/setup-kits.md)) |
+| **D · Devices** | Your Mac's bots on every device, and a one-step start for others | After Phase 2: the relay, the tunnel, pairing, a hub's bots on a paired device, signed approvals, sealed push; then setup kits ([Devices](architecture/devices.md), [Setup kits](architecture/setup-kits.md)) |
 | **A · Artifacts** | It makes things you keep | v1 after Phase 1: artifact docs, logic sandbox, view vocabulary in NSH, actions, references in chat, the Board, blueprints. v2 (widgets, `refresh`) after Phase 3; v3 (HTML pages, MCP Apps, artifacts shared in rooms) with Phase 5 ([Artifacts](architecture/artifacts.md#build-order)) |
 
 Platform-only work (Mac Messages, the local shell; on Android, **Later**, the assistant role and Live Updates) lands in whichever phase needs it, not as its own phase.
@@ -180,8 +181,8 @@ Each decision links to where the design carries it.
 
 | # | Decision | Detail |
 | --- | --- | --- |
-| 1 | **Every bot lives on one device; a Mac can be a hub.** | The Mac, iPhone, and iPad each run the agent in process with their own bots, workers, routines, memory, and keys; Jarvis on the iPhone and Jarvis on the Mac are two bots. An iPhone, iPad or Android device paired to a Mac opens the Mac's bots through an encrypted tunnel and keeps nothing; nothing syncs, and one person's assistant never connects to another's ([Host](architecture/host.md), [Devices](architecture/devices.md)). |
-| 2 | **`nsh package` builds the apps; Xcode and Gradle build only pieces.** | Both apps embed the agent's bytecode. Xcode: the `.appex` extensions (Share, Widgets with the Live Activity, Save Question), which run no agent and only write drafts or read the App Group. Gradle (Android, **Later**): one fat `.aar` of Kotlin glue ([Platforms](architecture/platforms.md#packaging)). |
+| 1 | **Every bot lives on one device; a Mac can be a hub.** | The Mac, iPhone, iPad, and Android device each run the agent in process with their own bots, workers, routines, memory, and keys; Jarvis on the iPhone and Jarvis on the Mac are two bots. An iPhone, iPad or Android device paired to a Mac opens the Mac's bots through an encrypted tunnel and keeps nothing; nothing syncs, and one person's assistant never connects to another's ([Host](architecture/host.md), [Devices](architecture/devices.md)). |
+| 2 | **`nsh package` builds the apps; Xcode and Gradle build only pieces.** | Every app embeds the agent's bytecode. Xcode: the `.appex` extensions (Share, Widgets with the Live Activity, Save Question), which run no agent and only write drafts or read the App Group. Gradle (Android, **Later**): one `.aar` of the classes only the system can start, such as services and widgets ([Platforms](architecture/platforms.md#packaging)). |
 | 3 | **The app runs the core on `divergent-host` (QuickJS), in process, on every device.** | macOS and iOS privacy grants attach to the one app, and secrets stay in Rust. A Node dev host runs the same core for development and tests only; the apps never connect to it ([Runtime](architecture/runtime.md#the-node-dev-host)). |
 | 4 | **The Tasks provider is chosen per device.** | Apple Reminders through EventKit, Google Tasks, or CalDAV, all behind `reminders_*` ([Routines](architecture/routines.md#reminders-and-todos)). |
 | 5 | **Each device starts empty, except for a setup kit: there is no data import.** | A new install begins with an empty Thread and vault; a Mac can restore a backup of a Mac's vault and runtime store ([Host](architecture/host.md#backups)). A [setup kit](architecture/setup-kits.md) can prefill settings, bots, Directions, skills and keys, never a Thread, Facts, notes or datasets. |
@@ -217,7 +218,7 @@ What the design builds on, and what each provides:
 | **QuickJS** | The JavaScript engine `divergent-host` runs the agent core and each codemode script in ([Platforms](architecture/platforms.md#quickjs-on-every-device)) |
 | **tailcat** | Tailscale's WireGuard data plane without its control plane, linked into `divergent-host` through its C API: an encrypted point-to-point tunnel from a hub to each paired device, with NAT traversal and DERP relaying, in user space ([Devices](architecture/devices.md#the-tunnel)) |
 | **`derper`** | Tailscale's DERP relay server, which the household relay runs beside `divergent-relay` for tunnel rendezvous and fallback ([Devices](architecture/devices.md#the-relay)) |
-| **APNs, FCM** | Push to paired iPhones, iPads and Android devices, carrying only sealed notifications ([Devices](architecture/devices.md#notifications)) |
+| **APNs** | Push to paired iPhones and iPads, carrying only sealed notifications ([Devices](architecture/devices.md#notifications)) |
 | **OpenAI Realtime** | Streaming speech for Talk's opt-in **Use OpenAI Realtime** mode on the iPhone, through a short-lived session secret ([Runtime](architecture/runtime.md#models-and-tiers)) |
 
 ## Glossary
@@ -303,6 +304,6 @@ One line each; the link goes to the defining section.
 9. Do handoffs and room turns (`origin: bot`) count as unattended runs that the daily cap skips?
 10. A removed bot's Thread stays in the runtime store, where nothing reads it, because the store cannot delete a conversation. Should removal erase it, and how, given that Mac backups also hold it?
 11. Who runs the default relay for people who don't run their own, and is setting one up part of first run?
-12. Should Android run its own agent soon, so a family member on Android can use a setup kit? Until then an Android device can only pair to a Mac hub.
+12. How does a hub's sealed notification reach an Android device without Google services? The app could hold its own connection to the relay, which needs a foreground service and its standing notification, or take it from a push app the user chooses (UnifiedPush).
 13. Should devices fetch a newer [model catalog](architecture/runtime.md#the-model-catalog) between releases? It would keep prices and new models current without an update, but it needs somewhere to serve the file, which goes against having no server to keep up. A file that changes what every device does must only be able to change data fields (never how a model is called), and a wrong price would move the daily cap.
-14. Who sends push for a relay you run? APNs and FCM accept a notification for the app only with credentials its publisher holds, which a household's relay doesn't have: the relay could forward the sealed bytes to a push gateway the publisher runs, or this could fold into Open question 11.
+14. Who sends push for a relay you run? APNs accepts a notification for the app only with credentials its publisher holds, which a household's relay doesn't have: the relay could forward the sealed bytes to a push gateway the publisher runs, or this could fold into Open question 11.

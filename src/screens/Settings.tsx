@@ -6,7 +6,7 @@ import { AlertDialog } from "nsh/base";
 import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, View } from "nsh";
 import { Application } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { authenticate, localShell, login, type LoginStatus, currentDevice, DEVICE, deviceKind, deviceState, keyState, primaryBot, refreshKeys, removeKey, requestFor, showInFinder } from "../agent";
+import { authenticate, localShell, login, type LoginStatus, currentDevice, DEVICE, deviceKind, deviceState, deviceWording, keyState, keyStoreName, primaryBot, refreshKeys, removeKey, requestFor, showInFinder } from "../agent";
 import { errorText } from "../errors";
 import { avatarOf } from "../components/look";
 
@@ -36,7 +36,7 @@ export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
 export const SETTINGS_GROUPS = ["general", "device", "tools", "app"] as const;
 
 export function deviceName(): string {
-	return t(`device.this.${deviceKind()}`);
+	return t(`device.this.${deviceWording()}`);
 }
 
 export function categories(): Category[] {
@@ -54,7 +54,7 @@ export function categories(): Category[] {
 					{ page: "webhooks" as const, title: t("settings.category.webhooks"), icon: "link" as const, color: "purple" as const, group: "tools" as const },
 				]
 			: []),
-		{ page: "tools", title: t(`settings.category.tools.${deviceKind()}`), icon: "wrench", color: "gray", group: "tools" },
+		{ page: "tools", title: t(`settings.category.tools.${deviceWording()}`), icon: "wrench", color: "gray", group: "tools" },
 		{ page: "always", title: t("settings.category.always"), icon: "badge-check", color: "green", group: "tools" },
 		{ page: "appearance", title: t("settings.appearance.title"), icon: "palette", color: "purple", group: "app" },
 		{ page: "notifications", title: t("settings.category.notifications"), icon: "bell", color: "orange", group: "app" },
@@ -238,7 +238,7 @@ function KeyRow(props: KeyService & { first: boolean }) {
 	const remove = async () => {
 		const { action } = await AlertDialog.show({
 			title: t("settings.keys.removeTitle", { service: props.title }),
-			description: t("settings.keys.removeDetail"),
+			description: t("settings.keys.removeDetail", { store: keyStoreName() }),
 			actions: [
 				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
 				{ id: "remove", label: t("common.remove"), role: "destructive" },
@@ -303,7 +303,7 @@ function RunningAndKeys() {
 			<If when={currentDevice()?.kind === "mac"}>
 				<OnThisMac />
 			</If>
-			<Group title={t("settings.keys.model")} note={t("settings.keys.modelNote")}>
+			<Group title={t("settings.keys.model")} note={t("settings.keys.modelNote", { store: keyStoreName() })}>
 				<Each of={MODEL_KEYS}>{(k, i) => <KeyRow {...k()} first={i() === 0} />}</Each>
 			</Group>
 			<Group title={t("settings.keys.service")}>
@@ -471,7 +471,7 @@ function Vault() {
 	return (
 		<>
 			<Group title={t("settings.vault.location")} note={t("settings.vault.note")}>
-				<Row first title={t(`settings.vault.where.${deviceKind()}`)} detail={info()?.location ?? "…"} icon="folder" action={currentDevice()?.kind === "mac" ? <Button label={t("settings.vault.show")} size="sm" onPress={show} testID="vault-show" /> : undefined} />
+				<Row first title={t(`settings.vault.where.${deviceWording()}`)} detail={info()?.location ?? "…"} icon="folder" action={currentDevice()?.kind === "mac" ? <Button label={t("settings.vault.show")} size="sm" onPress={show} testID="vault-show" /> : undefined} />
 				<Row title={t("settings.vault.size")} value={info() ? t("settings.vault.files", { count: info()!.files, size: bytes(info()!.bytes) }) : "…"} icon="hard-drive" />
 			</Group>
 			<Group

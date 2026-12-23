@@ -4,9 +4,9 @@ Everything the assistant can do comes from **connectors**. A connector is a Pi D
 
 ## Connectors and where they run
 
-| Connector | Mac | iPhone, iPad (Android **Later**) | Notes |
+| Connector | Mac | iPhone, iPad, Android | Notes |
 | --- | --- | --- | --- |
-| **Device** (calendar, reminders, weather, health, music, location, alarms, photos, maps) | Calendar and Reminders (EventKit), weather, location, the Music app, `maps_open` | Calendar and Reminders (EventKit), weather, location, music (MusicKit), Health, `maps_open`, photo search, alarms; on Android `CalendarContract` | Neutral tool names, one provider per platform ([Platforms](platforms.md#device-tools-across-platforms)) |
+| **Device** (calendar, reminders, weather, health, music, location, alarms, photos, maps) | Calendar and Reminders (EventKit), weather, location, the Music app, `maps_open` | Calendar and Reminders (EventKit), weather, location, music (MusicKit), Health, `maps_open`, photo search, alarms; on Android, **Later** | Neutral tool names, one provider per platform ([Platforms](platforms.md#device-tools-across-platforms)) |
 | **Mac** (Shortcuts, Messages, Music, local shell) | Shortcuts, Music, opt-in Messages and local shell | ✗ | [Below](#mac-connectors) |
 | **Web** (`web_search`, `web_fetch`) | ✓ | ✓ | Search through Brave or DeepSeek, whichever key is set ([Providers and keys](runtime.md#providers-and-keys)); DeepSeek Fetch; per-service rate limits and quotas |
 | **MCP, Streamable HTTP** | ✓ | ✓ | `pi-mcp`; the built-in Amap server (with an Amap key), Home Assistant, GitHub, homelab servers |

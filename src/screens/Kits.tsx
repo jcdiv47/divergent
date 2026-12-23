@@ -6,7 +6,7 @@
 import { AlertDialog } from "nsh/base";
 import { cleanup, Clipboard, effect, Image, resource, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
 import { t } from "nsh/i18n";
-import { currentDevice, DEVICE, type CreatedKit, devices, type DevicesStatus, deviceState, hubLink, type HubLinkStatus, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, requestFor } from "../agent";
+import { canPair, currentDevice, DEVICE, type CreatedKit, devices, type DevicesStatus, deviceState, hubLink, type HubLinkStatus, keyStoreName, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, requestFor } from "../agent";
 import { errorText, hostText } from "../errors";
 import { Page } from "../components/Page";
 import { ago } from "../format";
@@ -78,7 +78,7 @@ export function DevicesPage() {
 							label={t("devices.relay.token")}
 							placeholder={relay().token ? t("devices.relay.tokenSaved") : t("devices.relay.tokenPlaceholder")}
 							error={tokenError()}
-							help={t("devices.relay.tokenHelp")}
+							help={t("devices.relay.tokenHelp", { store: keyStoreName() })}
 							onSubmit={() => token?.save()}
 							onFilledChange={() => tokenError.set(null)}
 							onSaved={() => {
@@ -93,7 +93,7 @@ export function DevicesPage() {
 					</If>
 				</View>
 			</Group>
-			<If when={currentDevice()?.kind === "mac"} else={<HubLinkGroup />}>
+			<If when={currentDevice()?.kind === "mac"} else={<If when={canPair()}><HubLinkGroup /></If>}>
 				<HubDevices />
 			</If>
 			<Group title={t("kits.title")} note={t("kits.note")}>

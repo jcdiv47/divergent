@@ -1,6 +1,6 @@
 import type { InputRef, NativeComponentRef, ViewRef } from "nsh";
 import type { PasteEvent } from "nsh/types";
-import { createMotion, effect, keyboardFrame, nativeComponent, signal, Text, View, windowSize } from "nsh";
+import { createMotion, effect, keyboardFrame, nativeComponent, signal, Text, token, View, windowSize } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Icon } from "./Icon";
@@ -77,13 +77,13 @@ export function Field(props: {
   );
 }
 
-/** The native secure key field (`divergent-native`): what is typed into it goes straight to the Keychain and never
- * reaches JavaScript. It reports only whether it holds anything, Return, and how a save went. */
+/** The native secure key field (`divergent-native`): what is typed into it goes straight to the Keychain (the
+ * Keystore on Android) and never reaches JavaScript. It reports only whether it holds anything, Return, and how a save went. */
 const NativeKeyField = nativeComponent<
-  { service: string; origin?: string; purpose?: string; placeholder?: string; label?: string; fontSize?: number; returnKey?: "done" | "go" },
+  { service: string; origin?: string; purpose?: string; placeholder?: string; label?: string; fontSize?: number; returnKey?: "done" | "go"; color?: string; hintColor?: string },
   { filled: { filled: boolean }; editing: { active: boolean }; submit: null; saved: { service: string }; failed: { message: string } }
 >("divergent.key-field", {
-  props: ["service", "origin", "purpose", "placeholder", "label", "fontSize", "returnKey"],
+  props: ["service", "origin", "purpose", "placeholder", "label", "fontSize", "returnKey", "color", "hintColor"],
   events: ["filled", "editing", "submit", "saved", "failed"],
 });
 
@@ -160,6 +160,8 @@ export function KeyField(props: {
           label={props.label}
           fontSize={pointer ? 13 : 16}
           returnKey={props.returnKeyType ?? "done"}
+          color={token("foreground")}
+          hintColor={token("muted-foreground")}
           onFilled={({ filled: value }) => {
             filled.set(value);
             props.onFilledChange?.(value);
