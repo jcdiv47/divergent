@@ -173,8 +173,9 @@ options, over `ToggleGroup`; `sm` is the Mac's compact control beside a card's t
 label, over `Checkbox`), `Switch` (its label and an optional detail leading, the switch trailing, as Apple's), `Slider`, `Picker` (over `Select`), `Stepper`, `InlineField` (one line with a
 submit button), `Progress`, `MenuButton` (the system's menu from an icon button), `ActionMenu` (a menu its content opens: the
 system's menu on phones, a popup anchored under the trigger on the desktops), `ScrollEdge` (the fade under what floats),
-`Drawer` (a page that moves aside to show what its left edge holds: the phone's Places), `Arrive`, `Appear` and
-`Reflow` (a card that comes, a button that takes its place, a view that changes height),
+`Drawer` (a page that moves aside to show what its left edge holds: the phone's Places), `ContentSheet` (on phones, a
+few things about what was pressed, in a sheet as tall as they are), `Arrive`, `Appear` and `Reflow` (a card that
+comes, a button that takes its place, a view that changes height),
 `PlaceTile` and `SearchTrigger` (a place's tile with its live state, and the field that opens a search page, in Places), `Chip` (an artifact reference: icon
 and title in a pill), `Panel` (a hairline panel inside a card, with an optional icon, title and detail: an artifact's
 `Card`), `TabBar` (tabs over NSH's `Tabs` and `Tab`, with a `primary` underline that springs to the chosen tab)

@@ -1,13 +1,12 @@
 // A citation (docs/DESIGN.md "Citing an answer"): the chip that stands for a passage inside a message, and the sheet a
 // press on it opens.
 
-import { Clipboard, keyboardFrame, safeArea, signal, Text, untracked, View } from "nsh";
-import { Sheet } from "nsh/base";
+import { Clipboard, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type Citation, threadItems } from "../agent";
 import { goToCitation, holdsEntry, openCitation, type OpenCitation } from "../citations";
 import { locate, plainText } from "../markdown";
-import { Button, Dialog, Icon, IconButton, pointer, Row, TextArea, toast, transition } from "../ui";
+import { Button, ContentSheet, Dialog, Icon, IconButton, pointer, Row, TextArea, toast, transition } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
 
@@ -130,17 +129,8 @@ export function CitationSheet() {
 			</Dialog>
 		);
 	return (
-		<Sheet
-			open={openCitation() !== null}
-			onOpenChange={({ open }) => !open && close()}
-			side="bottom"
-			closeOnSwipe
-			accessibilityLabel={t("citation.title")}
-			popupClass="rounded-t-(--radius-xl) bg-grouped dark:bg-card"
-			backdropClass="bg-scrim"
-			testID="citation-sheet"
-		>
-			<View class="gap-3 px-4 pt-4" style={{ paddingBottom: Math.max(safeArea().bottom, 20, keyboardFrame().height + 12) }}>
+		<ContentSheet open={openCitation() !== null} onClose={close} label={t("citation.title")} testID="citation-sheet">
+			<View class="gap-3 px-4">
 				<View class="flex-row items-center">
 					<View class="w-11" />
 					<Text role="header" class="flex-1 text-center text-[17px] font-semibold text-foreground">{t("citation.title")}</Text>
@@ -148,6 +138,6 @@ export function CitationSheet() {
 				</View>
 				{body()}
 			</View>
-		</Sheet>
+		</ContentSheet>
 	);
 }

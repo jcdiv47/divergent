@@ -2,7 +2,7 @@
 export { Button, ButtonRow, IconButton, type ButtonVariant } from "./Button";
 export { Chart, type ChartKind, type ChartSeries, type ChartValue, Ring } from "./charts";
 export { Select, Switch, type SelectOption } from "./controls";
-export { confirm, Dialog, FormSheet, PageSheet } from "./Dialog";
+export { confirm, ContentSheet, Dialog, FormSheet, PageSheet } from "./Dialog";
 export { Drawer } from "./Drawer";
 export { Appear, Arrive, Banner, Empty, Reflow, Skeleton, Spinner } from "./feedback";
 export { Field, KeyField, type KeyFieldControl, SearchField, TextArea } from "./Field";

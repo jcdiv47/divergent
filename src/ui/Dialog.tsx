@@ -1,7 +1,7 @@
 // Decisions: `Dialog` for a short form, `confirm` for a consequential action (the platform's alert).
 
-import { createMotion, effect, type JSX, platform, Text, untracked, View } from "nsh";
-import { AlertDialog, Dialog as BaseDialog } from "nsh/base";
+import { createMotion, effect, type JSX, platform, safeArea, signal, Text, untracked, View } from "nsh";
+import { AlertDialog, Dialog as BaseDialog, Sheet as BaseSheet } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Button, IconButton } from "./Button";
 import { distance, duration, ease, scale } from "./motion";
@@ -96,6 +96,58 @@ export function PageSheet(props: {
       {props.children}
       {/* An overlay draws over the root view it is in, so the app's own toasts sit under a sheet: the sheet shows them
           too (an upload that failed, the location that couldn't be found). */}
+      <Toaster />
+    </BaseDialog>
+  );
+}
+
+/** A few things about what was pressed (a citation), on phones: a sheet as tall as what it holds. On iOS it is the
+ * system's own, which comes up on its spring and follows a finger from any point of its way; Android has none, so there
+ * it is drawn. */
+export function ContentSheet(props: {
+  open: boolean;
+  onClose: () => void;
+  /** What it is, for screen readers. */
+  label: string;
+  children: JSX.Element;
+  testID?: string;
+}) {
+  const height = signal(0);
+  const surface = "bg-grouped dark:bg-card";
+  const body = () => (
+    <View class="pt-4" style={{ paddingBottom: Math.max(safeArea().bottom, 20) }} onLayout={({ bounds }) => height.set(Math.ceil(bounds.size.height))}>
+      {props.children}
+    </View>
+  );
+  if (platform.os !== "ios")
+    return (
+      <BaseSheet
+        open={props.open}
+        onOpenChange={({ open }) => !open && props.onClose()}
+        closeOnSwipe
+        accessibilityLabel={props.label}
+        popupClass={`rounded-t-(--radius-xl) ${surface}`}
+        backdropClass="bg-scrim"
+        testID={props.testID}
+      >
+        {body()}
+      </BaseSheet>
+    );
+  return (
+    <BaseDialog
+      open={props.open}
+      onOpenChange={(e) => {
+        if (!e.open) props.onClose();
+      }}
+      accessibilityLabel={props.label}
+      presentation="pageSheet"
+      // UIKit adds the home indicator's room to a height of ours, and the content already ends above it.
+      detents={[height() > 0 ? { height: height() - safeArea().bottom } : "medium"]}
+      grabber
+      testID={props.testID}
+      class={`flex-1 ${surface}`}
+    >
+      {body()}
       <Toaster />
     </BaseDialog>
   );
