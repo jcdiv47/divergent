@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 import { hostText } from "../errors";
 import { duration, ease, transition } from "./motion";
 import { pointer } from "./size";
+import { focusesAtOnce } from "./standing";
 
 const inputBox = pointer ? "min-h-8 px-2.5 text-sm" : "min-h-11 px-3 text-base";
 
@@ -35,11 +36,16 @@ export function Field(props: {
 }) {
   const line = signal<ViewRef>();
   const message = () => props.error ?? props.help;
+  let input: InputRef | undefined;
+  const autoFocus = focusesAtOnce(props.autoFocus, () => input?.focus());
   return (
     <View class={`gap-1.5 ${props.class ?? ""}`}>
       <Text class={`font-medium text-foreground ${pointer ? "text-[13px]" : "text-sm"}`}>{props.label}</Text>
       <Input
-        ref={props.ref}
+        ref={(node) => {
+          input = node;
+          props.ref?.(node);
+        }}
         value={props.value}
         onChange={({ value }) => props.onChange(value)}
         onSubmit={() => props.onSubmit?.()}
@@ -52,7 +58,7 @@ export function Field(props: {
         autoCorrect={props.keyboardType === undefined || props.keyboardType === "default"}
         returnKeyType={props.returnKeyType}
         readonly={props.disabled}
-        autoFocus={props.autoFocus}
+        autoFocus={autoFocus}
         testID={props.testID}
         accessibilityLabel={props.label}
         accessibilityState={{ invalid: !!props.error, disabled: !!props.disabled }}
@@ -241,6 +247,7 @@ export function SearchField(props: {
   const large = () => props.size === "lg";
   const focused = signal(false);
   let input: InputRef | undefined;
+  const autoFocus = focusesAtOnce(props.autoFocus, () => input?.focus());
   return (
     <View
       // A page's field (`lg`) is a card-white field with an edge that turns to the focus color as it takes the keys.
@@ -265,7 +272,7 @@ export function SearchField(props: {
         submitBehavior="submit"
         autoCapitalize="none"
         autoCorrect={false}
-        autoFocus={props.autoFocus}
+        autoFocus={autoFocus}
         onFocus={() => focused.set(true)}
         onBlur={() => focused.set(false)}
         accessibilityLabel={props.label}
@@ -307,9 +314,14 @@ export function TextArea(props: {
   class?: string;
 }) {
   const field = () => props.variant === "field";
+  let input: InputRef | undefined;
+  const autoFocus = focusesAtOnce(props.autoFocus, () => input?.focus());
   return (
     <Input
-      ref={props.ref}
+      ref={(node) => {
+        input = node;
+        props.ref?.(node);
+      }}
       multiline
       value={props.value}
       onChange={({ value }) => props.onChange(value)}
@@ -319,7 +331,7 @@ export function TextArea(props: {
       onBlur={props.onBlur}
       onPaste={props.onPaste}
       pasteMaxSize={32 * 1024 * 1024}
-      autoFocus={props.autoFocus}
+      autoFocus={autoFocus}
       placeholder={props.placeholder}
       accessibilityLabel={props.label}
       testID={props.testID}

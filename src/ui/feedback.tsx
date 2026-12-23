@@ -32,11 +32,11 @@ export function Skeleton(props: { class?: string }) {
   return <View accessibilityElementsHidden class={`rounded-(--radius-tight) bg-muted ${props.class ?? ""}`} style={pulse.style} />;
 }
 
-/** Nothing to show, and what to do about it. */
-export function Empty(props: { icon: IconName; title: string; description?: string; action?: JSX.Element; class?: string }) {
-  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [distance.row, 0] }, duration: duration.base, easing: ease.enter } });
+/** Nothing to show, and what to do about it. `still` when it is there as its page comes in, and moves with it alone. */
+export function Empty(props: { icon: IconName; title: string; description?: string; action?: JSX.Element; still?: boolean; class?: string }) {
+  const enter = props.still ? undefined : createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [distance.row, 0] }, duration: duration.base, easing: ease.enter } });
   return (
-    <View class={`items-center justify-center gap-3 px-6 py-8 ${props.class ?? ""}`} style={enter.style}>
+    <View class={`items-center justify-center gap-3 px-6 py-8 ${props.class ?? ""}`} style={enter?.style}>
       <View class="size-12 items-center justify-center rounded-full bg-muted">
         <Icon name={props.icon} size={22} tone="muted" />
       </View>

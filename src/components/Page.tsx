@@ -1,13 +1,13 @@
 // Every pushed page: the system header on the page's ground on phones; on the desktops a title row that drags the
 // window (`PageHeader`), with Back when the page sits above another.
 
-import { context, type JSX, keyboardFrame, safeArea, Scroll, Text, View } from "nsh";
+import { cleanup, context, type JSX, keyboardFrame, safeArea, Scroll, signal, Text, untracked, View } from "nsh";
 import { currentWindow, isAvailable as desktopAvailable } from "nsh/desktop";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import { back, pageLaidOut, pagesAtOnce, pageStands, phoneNav, placeNav, wide } from "../nav";
 import { HomeButtons, homeItems } from "./PlacesButton";
-import { type Action, IconButton, liquidGlass, pointer, ScrollEdge } from "../ui";
+import { type Action, IconButton, liquidGlass, pointer, ScrollEdge, StandingContext } from "../ui";
 
 export const TITLE_BAR = 52;
 /** The iOS navigation bar's height under the status bar. */
@@ -87,6 +87,12 @@ export function Page(props: {
 			</Scroll>
 		);
 	const chosen = ChosenContext();
+	// It stands once its transition ended, or, opened from the drawer, once the drawer closed over it.
+	const arrived = signal(untracked(pagesAtOnce));
+	// One that never says so doesn't keep its field from the keys.
+	const late = setTimeout(() => arrived.set(true), 1000);
+	cleanup(() => clearTimeout(late));
+	const stands = () => arrived() && !pagesAtOnce();
 	// One branch only: each read of a JSX prop builds new views, so the header's commands and the content exist once.
 	return wide() ? (
 		<View class={`flex-1 ${ground()}`} testID={props.testID}>
@@ -105,11 +111,15 @@ export function Page(props: {
 			// To its left lies the drawer, whose drag this is; the Thread is under it, not beside it, so they fade.
 			popOnSwipe={!chosen}
 			animation={pagesAtOnce() ? "none" : chosen ? "fade" : "default"}
-			onTransitionEnd={({ closing }) => !closing && pageStands()}
+			onTransitionEnd={({ closing }) => {
+				if (closing) return;
+				arrived.set(true);
+				pageStands();
+			}}
 			testID={props.testID}
 		>
 			<View class={`flex-1 ${ground()}`} onLayout={chosen ? pageLaidOut : undefined}>
-				{content()}
+				<StandingContext.Provider value={{ stands }}>{content()}</StandingContext.Provider>
 				{/* What scrolls under the bar dissolves into the page instead of being cut at a line. */}
 				<ScrollEdge height={0} fade={12} ground={props.grouped ? "grouped" : "background"} visible={props.scroll !== false} />
 			</View>

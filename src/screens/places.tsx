@@ -491,7 +491,7 @@ export function SearchPage() {
 				size="lg"
 				autoFocus
 			/>
-			<If when={debounced().trim()} else={<Empty icon="search" title={t("search.start")} description={t("search.emptyDetail")} />}>
+			<If when={debounced().trim()} else={<Empty still icon="search" title={t("search.start")} description={t("search.emptyDetail")} />}>
 				<If when={results()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
 					{(list) => (
 						<If when={list().length > 0} else={<Empty icon="search" title={t("search.empty")} description={t("search.emptyDetail")} />}>

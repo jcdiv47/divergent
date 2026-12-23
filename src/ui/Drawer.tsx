@@ -17,6 +17,9 @@ const LOOK_AHEAD = 0.2;
 /** Sideways travel before the drag starts. More than a scroll view's own 10 points, so a table or a code block that
  * scrolls sideways under the finger keeps its drags. */
 const START = 14;
+/** When a closing drawer is closed to the eye: under half a point from its end, however fast it was let go (ms). Its
+ * spring runs on for as long again before it says it rests, and what waits for the drawer would wait for nothing. */
+const CLOSED = 500;
 
 export function Drawer(props: {
 	open: boolean;
@@ -40,11 +43,15 @@ export function Drawer(props: {
 	const shown = signal(false);
 	/** Where it was last sent. A drag that already sent it there leaves nothing for `open`'s change to do. */
 	let aimed = 0;
+	/** Counts what moves it, so a move that another took over from closes nothing. */
+	let move = 0;
 
 	const send = (to: number, velocity = 0) => {
 		aimed = to;
+		const mine = ++move;
 		const settled = () => {
-			if (aimed !== 0 || to !== 0) return;
+			if (move !== mine || to !== 0) return;
+			move += 1;
 			shown.set(false);
 			props.onClosed?.();
 		};
@@ -57,7 +64,8 @@ export function Drawer(props: {
 			settled();
 			return;
 		}
-		void x.spring(to, { ...spring.gentle, velocity }).then(({ finished }) => finished && settled());
+		void x.spring(to, { ...spring.gentle, velocity });
+		if (to === 0) setTimeout(settled, CLOSED);
 	};
 
 	let placed = untracked(width);
@@ -91,6 +99,7 @@ export function Drawer(props: {
 			onPanStart={
 				swipes()
 					? () => {
+							move += 1;
 							shown.set(true);
 							Keyboard.dismiss();
 						}

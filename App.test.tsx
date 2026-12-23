@@ -1795,6 +1795,31 @@ test("a page opened from another page keeps Back, and a swipe to the right there
 	await app.waitFor("id:places");
 });
 
+test("Search takes the keys once its page stands still, from the header and from the drawer", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }]);
+	const app = await open("./App.tsx", { modules: a.modules, clock: {} });
+	const typed = () => app.value("label:Search this Thread");
+	await app.press("id:open-search");
+	await app.clock!.runFor(1500);
+	await app.keyboard.press("a");
+	expect(typed()).toBe("a");
+	await app.back();
+	await app.clock!.runFor(1500);
+	await app.press("id:open-places");
+	await app.clock!.runFor(1500);
+	app.clock!.pause();
+	await app.press("id:places-search");
+	// The page stands under the drawer, which has yet to close over it.
+	await app.clock!.runFor(200);
+	expect(app.count("id:places")).toBe(1);
+	await app.keyboard.press("b");
+	expect(typed()).toBe("");
+	await app.clock!.runFor(800);
+	expect(app.count("id:places")).toBe(0);
+	await app.keyboard.press("c");
+	expect(typed()).toBe("c");
+});
+
 test("a place's header has the Thread one tap away, and the Thread is as it was left", async () => {
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }]);
 	const app = await open("./App.tsx", { modules: a.modules });
