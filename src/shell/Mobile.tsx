@@ -6,9 +6,8 @@ import { NavPage, NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
 import { appState, currentBotRecord, liveState } from "../agent";
 import { BotTitleMenu } from "../components/BotMenu";
-import { ArtifactBody } from "../components/ArtifactView";
 import { openPlace, pagesAtOnce, phoneNav, placesOpen, push, type Route } from "../nav";
-import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
+import { ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
 import { SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor } from "../screens/McpServers";
 import { SshEditor } from "../screens/SshHosts";
@@ -17,13 +16,11 @@ import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
 import { topClearance } from "../components/Page";
-import { Drawer, Icon, type IconName, IconButton, liquidGlass, Pressable, ScrollEdge } from "../ui";
-
-const continuous = { borderCurve: "continuous" } as const;
+import { Drawer, Icon, type IconName, IconButton, largeText, liquidGlass, Pressable, ScrollEdge } from "../ui";
 
 function PlaceTile(props: { label: string; icon: IconName; detail: string; onPress: () => void; testID?: string }) {
 	return (
-		<Pressable label={`${props.label}, ${props.detail}`} onPress={props.onPress} testID={props.testID} class="min-w-[45%] flex-1 gap-2 rounded-(--radius-xl) bg-card p-4 dark:bg-raised">
+		<Pressable label={`${props.label}, ${props.detail}`} onPress={props.onPress} testID={props.testID} class={`gap-2 rounded-(--radius-xl) bg-card p-4 dark:bg-raised ${largeText() ? "w-full" : "min-w-[45%] flex-1"}`}>
 			<Icon name={props.icon} size={22} tone="primary" />
 			<View class="gap-0.5">
 				<Text class="text-base font-semibold text-foreground">{props.label}</Text>
@@ -33,11 +30,11 @@ function PlaceTile(props: { label: string; icon: IconName; detail: string; onPre
 	);
 }
 
-/** What the drawer holds: Search and Settings, the four places with their live state, then the pinned pages. */
+/** What the drawer holds: Search and Settings, then the four places with their live state. */
 function Places() {
 	const s = () => appState();
 	const running = () => (s()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
-	const pinned = () => (s()?.artifacts ?? []).filter((a) => a.pin && a.status === "active").sort((a, b) => a.pin!.order - b.pin!.order).slice(0, 8);
+	const pinned = () => (s()?.artifacts ?? []).filter((a) => a.pin && a.status === "active").length;
 	const routines = () => (s()?.routines ?? []).filter((r) => r.status === "enabled").length;
 	return (
 		<View class="flex-1">
@@ -50,25 +47,11 @@ function Places() {
 					<IconButton icon="settings" label={t("settings.title")} variant="secondary" shape="round" onPress={() => push({ name: "settings" })} testID="places-settings" />
 				</View>
 				<View class="flex-row flex-wrap gap-3">
-					<PlaceTile label={t("place.board")} icon="layout-grid" detail={t("places.pinned", { count: pinned().length })} onPress={() => openPlace("board")} testID="place-board" />
+					<PlaceTile label={t("place.board")} icon="layout-grid" detail={t("places.pinned", { count: pinned() })} onPress={() => openPlace("board")} testID="place-board" />
 					<PlaceTile label={t("place.tasks")} icon="send" detail={running() > 0 ? t("places.running", { count: running() }) : t("places.noneRunning")} onPress={() => openPlace("tasks")} testID="place-tasks" />
 					<PlaceTile label={t("place.routines")} icon="alarm-clock" detail={t("places.routinesOn", { count: routines() })} onPress={() => openPlace("routines")} testID="place-routines" />
 					<PlaceTile label={t("place.notes")} icon="notebook" detail={t("places.notesDetail")} onPress={() => openPlace("notes")} testID="place-notes" />
 				</View>
-				<Each of={pinned()} key={(a) => a.id}>
-					{(a) => (
-						<View class="gap-2.5 rounded-(--radius-xl) bg-card p-3.5 dark:bg-raised" style={continuous}>
-							<Pressable label={t("artifact.open", { title: a().title })} onPress={() => openPlace(`artifact:${a().id}`)} class="gap-0.5">
-								<View class="flex-row items-center gap-2">
-									<Icon name={artifactIcon(a().icon)} size={17} tone="primary" />
-									<Text class="flex-1 truncate text-base font-semibold text-foreground">{a().title}</Text>
-								</View>
-								<Text class="text-[13px] text-muted-foreground">{a().summary}</Text>
-							</Pressable>
-							<ArtifactBody artifact={a()} view="card" compact />
-						</View>
-					)}
-				</Each>
 			</Scroll>
 			{/* What scrolls under the status bar dissolves into the drawer. */}
 			<ScrollEdge height={safeArea().top} fade={12} ground="drawer" visible />

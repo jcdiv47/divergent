@@ -123,8 +123,8 @@ export function Drawer(props: {
 				</View>
 			</If>
 			<View
-				class={`flex-1 overflow-hidden bg-background ${shown() ? "rounded-(--radius-xl)" : ""}`}
-				style={{ borderCurve: "continuous", translate: [at(), 0] }}
+				class="flex-1 overflow-hidden bg-background"
+				style={{ translate: [at(), 0] }}
 			>
 				<View class="flex-1" accessibilityElementsHidden={props.open}>{props.children}</View>
 				<If when={shown()}>

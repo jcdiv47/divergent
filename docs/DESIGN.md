@@ -37,7 +37,7 @@ How deep an action sits follows how often it is done. From the Thread:
   and a wide iPad, every place in the sidebar too, and on the Mac a shortcut for each place (⌘1–⌘5, ⌘F, ⌘,) and each bot
   (⌃1–⌃9), and any of your loaded messages through the [message rail](#message-rail) or ⌥⌘↑ and ⌥⌘↓.
 - **Two taps**: every place (Board, Tasks, Routines, Notes) and Settings through Places; a control on a pinned page
-  (check an item, log a reading) in its live card in Places; switching bots or opening a room from the bot menu; the
+  (check an item, log a reading) on its tile on the Board; switching bots or opening a room from the bot menu; the
   approval another bot waits on (**Review** above the composer, then Allow or Deny); a photo or a document from the
   attach menu.
 - Deeper: setting things up and changing them (Settings categories and their pages), history, archives.
@@ -203,17 +203,15 @@ the `page` view when there is one, else the card.
 
 ## Navigation and Settings
 
-- **Places.** The Thread is home. On a phone (and a compact iPad window) its header has two glass buttons: Places (a badge
-  on it counts running tasks) and Search. Places is a drawer at the left: a swipe to the right anywhere on the Thread
-  moves the Thread aside and shows it, as the button does, and a swipe to the left or a tap on the strip of the Thread
-  still in view closes it. What scrolls or drags sideways under the finger (a wide table, a slider) keeps its drags. The
-  drawer is as tall as the screen and scrolls to its end: Search and Settings on its top row, the four places Board,
-  Tasks, Routines and Notes as tiles with their live state, then up to eight pinned pages as their live cards, each with
-  its summary under its title; their controls work in the drawer and their titles open the page. On a page above the
-  Thread a swipe to the right goes back, as everywhere on iOS. The Mac and a wide iPad keep the same
-  places, with the same up to eight pinned pages, in the
-  sidebar; a place replaces the one above the Thread. The Board is a place like Tasks and Routines, never pushed from the
-  Thread header.
+- **Places.** The Thread is home. On a phone (and a compact iPad window) its header has two glass buttons: Places (a
+  badge on it counts running tasks) and Search. Places is a drawer at the left: a swipe to the right anywhere on the
+  Thread moves the Thread aside and shows it, as the button does, and a swipe to the left or a tap on the strip of the
+  Thread still in view closes it. What scrolls or drags sideways under the finger (a wide table, a slider) keeps its
+  drags. The Thread's edge stays a straight line. The drawer has Search and Settings on its top row, then the four
+  places Board, Tasks, Routines and Notes as tiles with their live state; pinned pages are the Board's. On a page
+  above the Thread a swipe to the right goes back, as everywhere on iOS. The Mac and a wide iPad keep the same places
+  in the sidebar, with up to eight pinned pages by name; a place replaces the one above the Thread. The Board is a
+  place like Tasks and Routines, never pushed from the Thread header.
 - **Rooms** are not places. A room opens from **Settings → Bots** (choose the room) and from the handoff items in the
   Thread that came from it.
 - **Returning to the Thread** from a place keeps the Thread where you left it: at the latest message if you were there,
@@ -381,7 +379,6 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 |---|---|---|
 | Places opens / closes | the Thread moves aside with the finger, dimming, over the drawer, which comes 48pt with it; let go, it springs on (`gentle`, no overshoot) with the finger's speed: a flick opens or closes it, a drag let go at rest goes to the nearer end. The header's button and a tap on the Thread's strip send it the same way | the drag follows the finger; it opens and closes at once |
 | Place chosen in the drawer, or any page opened over it | the page takes the Thread's place under the drawer at once, then the drawer closes over it: one move | the page is there at once |
-| A control on a pinned card in Places | as on the Board: optimistic, box fill crossfade `fast`; the drawer stays open | instant |
 | Sidebar place chosen | selection fill moves and the page swaps at once, no slide; hover wash `instant` | same |
 | Mac Settings window opens / closes (⌘,, the sidebar's Settings, ⌘W) | the system's window animation | the system's |
 | A note changes from what is saved | Save Note takes the accent (⌘S on the Mac); it is dimmed while there is nothing to save | same |

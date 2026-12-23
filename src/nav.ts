@@ -125,7 +125,7 @@ export const placesOpen = signal(false);
 /** Pages come and go at once: one opened from the drawer is there before the drawer uncovers it. */
 export const pagesAtOnce = signal(false);
 
-/** Shows a page on the phone. With the Places drawer open (a place chosen, a link in a pinned page, a notification) it
+/** Shows a page on the phone. With the Places drawer open (a place chosen, a notification) it
  * takes the Thread's place while the drawer is over it, and the drawer closes once it stands there (`pageStands`).
  * Building a page takes some frames; the drawer would skip them, moving. */
 function showOnPhone(open: () => void) {
