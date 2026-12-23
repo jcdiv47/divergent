@@ -1,10 +1,10 @@
-// Settings → Profile and Models → a tier (runtime.md "The model catalog", DESIGN.md "Model tiers"): Default, then what
+// Settings → Models and Home Area → a tier (runtime.md "The model catalog", DESIGN.md "Model tiers"): Default, then what
 // the catalog offers the tier from one keyed provider at a time, searchable within it, the tier's model checked. A choice saves at
 // once, as iOS Settings' list pickers do. The assistant owns the saved choice; the page only shows and sends it.
 
 import { platform, signal, View } from "nsh";
 import { t } from "nsh/i18n";
-import { type AvailableModel, DEFAULT_BOT, deviceState, requestFor } from "../agent";
+import { type AvailableModel, DEVICE, deviceState, requestFor } from "../agent";
 import { errorText } from "../errors";
 import { Page } from "../components/Page";
 import { push } from "../nav";
@@ -64,7 +64,7 @@ export function ModelTierPage(props: { tier: TierName; onBack?: () => void }) {
 	const isChosen = (m: { provider: string; id: string }) => current()?.saved === true && current()!.provider === m.provider && current()!.modelId === m.id;
 	const choose = (ref: { provider: string; modelId: string } | null) => {
 		haptics.selection();
-		requestFor(DEFAULT_BOT, "preferences", { tiers: { [props.tier]: ref } }).catch((e) => toastError(t("tier.saveFailed"), errorText(e)));
+		requestFor(DEVICE, "preferences", { tiers: { [props.tier]: ref } }).catch((e) => toastError(t("tier.saveFailed"), errorText(e)));
 	};
 	const providerTitle = () => PROVIDER_TITLES[shownProvider()] ?? "";
 	return (

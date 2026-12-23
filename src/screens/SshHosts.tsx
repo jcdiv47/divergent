@@ -5,8 +5,9 @@
 import { AlertDialog } from "nsh/base";
 import { platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { approveSshHost, confirmedFor, DEFAULT_BOT, deviceState, request, type SshHost } from "../agent";
+import { approveSshHost, confirmedFor, DEVICE, deviceState, request, type SshHost } from "../agent";
 import { errorText, hostText } from "../errors";
+import { BotsAllowed, onlyFor } from "../components/BotsAllowed";
 import { Page } from "../components/Page";
 import { back, push } from "../nav";
 import { type Said, say } from "../said";
@@ -44,7 +45,7 @@ function SshList() {
 		<Page title={t("settings.category.ssh")} grouped>
 			<Group title={t("ssh.hosts")} note={t("ssh.hostsNote")}>
 				<Each of={hosts()} key={(h) => h.id}>
-					{(h, i) => <Row first={i() === 0} title={h().alias} detail={`${destination(h())} · ${t(`policy.${h().policy}`)}`} icon="server" chevron onPress={() => open(h().id)} testID={`ssh-${h().id}`} />}
+					{(h, i) => <Row first={i() === 0} title={h().alias} detail={[destination(h()), t(`policy.${h().policy}`), onlyFor(h().bots)].filter(Boolean).join(" · ")} icon="server" chevron onPress={() => open(h().id)} testID={`ssh-${h().id}`} />}
 				</Each>
 				<Row first={hosts().length === 0} title={t("ssh.add")} icon="plus" iconTone="primary" onPress={() => open()} testID="add-ssh" />
 			</Group>
@@ -60,6 +61,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 	const user = signal(initial?.user ?? "");
 	const port = signal(initial?.port ? String(initial.port) : "");
 	const policy = signal<SshHost["policy"]>(initial?.policy ?? "ask");
+	const bots = signal(initial?.bots ?? null);
 	const busy = signal(false);
 	const error = signal<string | null>(null);
 	const testing = signal(false);
@@ -81,8 +83,8 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 		if (!alias().trim()) return error.set(t("ssh.error.alias"));
 		busy.set(true);
 		try {
-			const host = { id, alias: alias().trim(), user: user().trim(), port: port().trim(), policy: policy() };
-			const reply = await confirmedFor<{ id: string }>(DEFAULT_BOT, "ssh-save", { op: initial ? "edit" : "create", host }, initial ? t("auth.change", { name: initial.alias }) : t("auth.add", { name: host.alias }));
+			const host = { id, alias: alias().trim(), user: user().trim(), port: port().trim(), policy: policy(), bots: bots() };
+			const reply = await confirmedFor<{ id: string }>(DEVICE, "ssh-save", { op: initial ? "edit" : "create", host }, initial ? t("auth.change", { name: initial.alias }) : t("auth.add", { name: host.alias }));
 			if (reply === undefined) return;
 			await approveSshHost(id, { alias: host.alias, ...(host.user ? { user: host.user } : {}), ...(host.port ? { port: Number(host.port) } : {}) });
 			toast({ title: t("ssh.saved", { name: host.alias }), description: initial ? undefined : t("ssh.savedDetail") });
@@ -120,7 +122,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 		if (action !== "remove") return;
 		busy.set(true);
 		try {
-			const reply = await confirmedFor(DEFAULT_BOT, "ssh-save", { op: "remove", host: { id } }, t("auth.remove", { name: initial.alias }));
+			const reply = await confirmedFor(DEVICE, "ssh-save", { op: "remove", host: { id } }, t("auth.remove", { name: initial.alias }));
 			if (reply === undefined) return;
 			toast({ title: t("ssh.removed", { name: initial.alias }) });
 			done();
@@ -148,6 +150,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 					<Segmented label={t("ssh.policy")} options={[{ value: "read", label: t("policy.read") }, { value: "allow", label: t("policy.allow") }, { value: "ask", label: t("policy.ask") }, { value: "review", label: t("policy.review") }]} value={policy()} onChange={policy.set} />
 				</View>
 			</Group>
+			<BotsAllowed value={bots()} onChange={bots.set} />
 			<If when={saved()}>
 				<Group title={t("ssh.connection")}>
 					<Row

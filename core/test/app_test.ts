@@ -10,6 +10,12 @@ import { MemoryDoc, type MemoryState } from "../src/agent/memory.ts";
 import { queryDataset } from "../src/agent/datasets.ts";
 import { OutboxDoc, queueData } from "../src/agent/vault.ts";
 import { english } from "../src/agent/said.ts";
+import { PrefsDoc } from "../src/agent/state.ts";
+import { mcpHub } from "../src/agent/mcp.ts";
+import { sshHub } from "../src/agent/ssh.ts";
+import { serves } from "../src/agent/connections.ts";
+import { toolsFor } from "../src/agent/tools.ts";
+import { buildThread, lastSaid } from "../src/agent/view.ts";
 
 async function until<T>(what: string, look: () => T | undefined | false): Promise<T> {
 	for (let i = 0; i < 400; i++) {
@@ -186,4 +192,263 @@ test("at open, a card for a changed file waits until every bot's Directions are 
 	}
 	expect(steps.slice(0, 2)).toEqual(["checked", "submitted"]);
 	await app.close();
+});
+
+test("a bot is made with a look, renamed and given a persona, and its folder stays where it is", async () => {
+	clean();
+	const app = new App();
+	await app.open();
+	let n = 0;
+	const client = async (message: Record<string, unknown>) => {
+		const requestId = `b${++n}`;
+		await app.client({ requestId, type: "bot-save", ...message } as never);
+		return emitted.filter((m) => m.type === "reply" && m.requestId === requestId).pop()!;
+	};
+	const bots = () => emitted.filter((m) => m.type === "state").pop()!.bots as { id: string; name: string; look: unknown; persona: string; description: string; folder: string }[];
+	await app.client({ requestId: "hello", type: "hello" } as never);
+	const made = await client({ op: "create", name: "  Home   lab ", description: "Looks after the server", look: { color: "green", symbol: "server" } });
+	const { id } = made.result as { id: string };
+	const bot = () => bots().find((b) => b.id === id)!;
+	await until("the new bot", () => bots().some((b) => b.id === id));
+	expect(bot()).toMatchObject({ name: "Home lab", look: { color: "green", symbol: "server" }, folder: "Home lab" });
+	expect(bots()[0]!.look).toBeNull();
+
+	// Renaming keeps the folder, and what you wrote in its Bot.md; the letter again takes the symbol away.
+	outside("vault", "Home lab/Bot.md", file("vault", "Home lab/Bot.md")! + "\nMy own line. name: untouched\n");
+	expect((await client({ op: "edit", botId: id, name: "Rack: one", persona: " Be dry. ", look: { color: "orange" } })).ok).toBe(true);
+	await until("the new name", () => bot().name === "Rack: one");
+	expect(bot()).toMatchObject({ look: { color: "orange" }, persona: "Be dry.", description: "Looks after the server", folder: "Home lab" });
+	const written = file("vault", "Home lab/Bot.md")!;
+	expect(written).toContain(`id: ${id}\nname: "Rack: one"\n---`);
+	expect(written).toContain("My own line. name: untouched");
+	expect(file("vault", "Rack one/Bot.md")).toBeNull();
+
+	// Its own name again is fine; another bot's and none are not. What isn't a name is no look.
+	expect((await client({ op: "edit", botId: id, name: "rack: ONE" })).ok).toBe(true);
+	expect((await client({ op: "edit", botId: id, name: "jarvis" })).ok).toBe(false);
+	expect((await client({ op: "edit", botId: id, name: " " })).ok).toBe(false);
+	expect((await client({ op: "edit", botId: "jarvis", look: { color: "pink", symbol: "zap" }, description: "Mine" })).ok).toBe(true);
+	expect((await client({ op: "edit", botId: id, look: { color: "<script>", symbol: 4 } })).ok).toBe(true);
+	await until("Jarvis's look", () => bots()[0]!.look !== null);
+	expect(bots()[0]).toMatchObject({ name: "Jarvis", look: { color: "pink", symbol: "zap" } });
+	expect(bot().look).toEqual({ color: "orange" });
+	await app.close();
+});
+
+/** The agent with a faux model, and what a test asks and reads of it. */
+async function agent(name: string) {
+	keyed.add("deepseek");
+	const app = new App();
+	const faux = fauxProvider({ provider: "faux", models: [{ id: "m", contextWindow: 100_000 }] });
+	app.models.models.setProvider(faux.provider);
+	app.models.resolve = () => ({ provider: "faux", modelId: "m" });
+	app.models.thinking = () => "off";
+	await app.open();
+	let n = 0;
+	let sent = "";
+	const ask = async (message: Record<string, unknown>) => {
+		const requestId = `${name}${++n}`;
+		await app.client({ requestId, ...message } as never);
+		return emitted.filter((m) => m.type === "reply" && m.requestId === requestId).pop()!;
+	};
+	await ask({ type: "hello" });
+	const state = () => emitted.filter((m) => m.type === "state").pop()!;
+	type Seen = { id: string; name: string; unread: boolean; at: number; last: { text: string; mine: boolean } | null };
+	return {
+		app,
+		ask,
+		state,
+		bot: (id: string) => (state().bots as Seen[]).find((b) => b.id === id),
+		/** What the model was last sent. */
+		asked: () => sent,
+		ids: () => (state().bots as Seen[]).map((b) => b.id),
+		say: (botId: string, text: string, answer: string) => {
+			faux.setResponses([(request: unknown) => ((sent = JSON.stringify(request)), fauxAssistantMessage(answer))]);
+			return ask({ type: "bot-request", botId, command: { type: "submit", text } });
+		},
+	};
+}
+
+test("there is always one primary bot: it can be renamed and replaced, and removed only once another is", async () => {
+	clean();
+	const a = await agent("e");
+	await until("the state", () => a.bot("jarvis"));
+	expect(a.state().primary).toBe("jarvis");
+	const { id } = (await a.ask({ type: "bot-save", op: "create", name: "Homelab" })).result as { id: string };
+	expect((await a.ask({ type: "bot-save", op: "edit", botId: "jarvis", name: "Friday" })).ok).toBe(true);
+	await until("the new name", () => a.bot("jarvis")?.name === "Friday");
+	const refused = await a.ask({ type: "bot-save", op: "remove", botId: "jarvis", authenticated: true });
+	expect(refused.ok).toBe(false);
+	expect(english(refused.error)).toBe("Friday is the primary bot. Make another bot primary first.");
+	expect((await a.ask({ type: "bot-save", op: "primary", botId: "nobody" })).ok).toBe(false);
+	expect((await a.ask({ type: "bot-save", op: "primary", botId: id })).ok).toBe(true);
+	await until("the new primary", () => a.state().primary === id);
+
+	expect((await a.ask({ type: "bot-save", op: "remove", botId: "jarvis", authenticated: true })).ok).toBe(true);
+	await until("the removal", () => a.ids().join() === id);
+	expect((await a.ask({ type: "bot-save", op: "remove", botId: id, authenticated: true })).ok).toBe(false);
+	// The device goes on without its first bot: its own messages, new bots, rooms and a message all work.
+	for (const type of ["hello", "keys-changed", "usage", "vault", "skills"]) expect((await a.ask({ type })).ok).toBe(true);
+	const other = ((await a.ask({ type: "bot-save", op: "create", name: "Chef" })).result as { id: string }).id;
+	for (const botId of [id, other]) await a.ask({ type: "bot-save", op: "edit", botId, handoffs: true });
+	expect((await a.ask({ type: "room", op: "create", name: "House", members: [id, other] })).ok).toBe(true);
+	expect((await a.say(id, "Hi", "Hello.")).ok).toBe(true);
+	await until("the answer", () => a.bot(id)?.last?.text === "Hello.");
+	await until("the run to end", () => !a.app.isBusy(id));
+	await a.app.close();
+	// Nor does it come back at the next start.
+	const again = await agent("f");
+	await until("the state", () => again.ids().length === 2);
+	expect(again.ids()).toEqual([id, other]);
+	expect(again.state().primary).toBe(id);
+	await again.app.close();
+});
+
+const mcpServer = { id: "house0001", name: "House", kind: "http", url: "https://ha.local/mcp", policy: "ask" };
+const sshHost = { id: "studio001", alias: "studio", policy: "ask" };
+type Connections = { mcp: { id: string; bots: string[] | null }[]; ssh: { id: string; bots: string[] | null }[] };
+
+test("every bot has the same tools; a server or a host can be limited to some bots in its own settings", async () => {
+	clean();
+	const a = await agent("g");
+	const { id } = (await a.ask({ type: "bot-save", op: "create", name: "Homelab" })).result as { id: string };
+	expect(toolsFor("worker", id)).toEqual(toolsFor("worker", "jarvis"));
+	const save = async (bots?: string[]) => {
+		for (const [type, body] of [["mcp-save", { server: { ...mcpServer, bots } }], ["ssh-save", { host: { ...sshHost, bots } }]] as const) {
+			const exists = type === "mcp-save" ? mcpHub.state.servers.length > 0 : sshHub.state.hosts.length > 0;
+			const reply = await a.ask({ type, op: exists ? "edit" : "create", ...body, authenticated: true });
+			if (!reply.ok) throw new Error(JSON.stringify(reply.error));
+		}
+		await until("both saved", () => JSON.stringify([sshHub.state.hosts[0]?.bots, mcpHub.state.servers[0]?.bots]) === JSON.stringify([bots, bots]));
+	};
+	const may = (botId: string) => [serves(mcpHub.server("house0001"), botId), sshHub.check("ssh_exec", { host: "studio", command: "ls" }, { role: "worker", botId, origin: "user" }) === undefined];
+	await save();
+	expect([may("jarvis"), may(id)]).toEqual([[true, true], [true, true]]);
+	// Limited to one; a bot made later isn't let in, and one that isn't there is dropped from the list.
+	await save([id]);
+	const later = ((await a.ask({ type: "bot-save", op: "create", name: "Chef" })).result as { id: string }).id;
+	expect([may("jarvis"), may(id), may(later)]).toEqual([[false, false], [true, true], [false, false]]);
+	expect(sshHub.check("ssh_exec", { host: "studio" }, { role: "worker", botId: "jarvis", origin: "user" })).toContain("Settings → SSH Hosts");
+	// With its only bot removed it is nobody's, never everybody's.
+	await a.ask({ type: "bot-save", op: "remove", botId: id, authenticated: true });
+	await until("nobody's", () => (a.state() as unknown as Connections).mcp[0]?.bots?.length === 0 && (a.state() as unknown as Connections).ssh[0]?.bots?.length === 0);
+	expect([may("jarvis"), may(later)]).toEqual([[false, false], [false, false]]);
+	await save();
+	expect(may(later)).toEqual([true, true]);
+	await a.app.close();
+});
+
+test("a store from before every bot had the same tools: no bot gains a server or host it hadn't, and skills become shared", async () => {
+	clean();
+	const a = await agent("h");
+	const { id } = (await a.ask({ type: "bot-save", op: "create", name: "Home lab" })).result as { id: string };
+	for (const n of [1, 2, 3]) {
+		await a.ask({ type: "mcp-save", op: "create", server: { ...mcpServer, id: `house000${n}`, name: `House ${n}` }, authenticated: true });
+		await a.ask({ type: "ssh-save", op: "create", host: { ...sshHost, id: `studio00${n}`, alias: `studio${n}` }, authenticated: true });
+	}
+	await a.app.harness.commit(async (tx) => {
+		const prefs = await tx.doc(PrefsDoc);
+		delete prefs.primary;
+		// Jarvis's were on unless turned off, another bot's off unless turned on: the first is both's, the second only
+		// Jarvis's, the third only the other's.
+		prefs.bots[0]!.access = { "mcp:house0003": false, "ssh:studio003": false };
+		prefs.bots[1]!.access = { "mcp:house0001": true, "ssh:studio001": true, "mcp:house0003": true, "ssh:studio003": true };
+	}, context);
+	await a.app.close();
+	const skill = (name: string, body: string) => `---\nid: ${name}\nname: ${name}\ndescription: When asked\nmine: kept\n---\n\n${body}\n`;
+	outside("vault", "Jarvis/skills/ferry-check.md", skill("ferry-check", "Ask the ferry company."));
+	outside("vault", "Home lab/skills/ferry-check.md", skill("ferry-check", "Look at the harbor camera."));
+	outside("vault", "Home lab/skills/backup.md", skill("backup", "Run the backup."));
+	outside("vault", "Home lab/skills/notes.txt", "Not a skill");
+	const b = await agent("i");
+	await until("the state", () => b.bot(id));
+	expect(b.state().primary).toBe("jarvis");
+	const { mcp, ssh } = b.state() as unknown as Connections;
+	expect(Object.fromEntries([...mcp, ...ssh].map((c) => [c.id, c.bots]))).toEqual({ house0001: null, house0002: ["jarvis"], house0003: [id], studio001: null, studio002: ["jarvis"], studio003: [id] });
+
+	// Both skills of one name are kept, each under a name of its own, and what the user wrote in a file stays.
+	const skills = async () => ((await b.ask({ type: "skills" })).result as { name: string; body: string }[]).map((s) => `${s.name}: ${s.body}`).sort();
+	expect(await skills()).toEqual(["backup: Run the backup.", "ferry-check-home-lab: Look at the harbor camera.", "ferry-check: Ask the ferry company."]);
+	expect(file("vault", "skills/backup.md")).toBe(skill("backup", "Run the backup."));
+	expect(file("vault", "Home lab/skills/backup.md")).toBeNull();
+	expect(file("vault", "Home lab/skills/notes.txt")).toBe("Not a skill");
+	// Removing the bot takes none of them along.
+	await b.ask({ type: "bot-save", op: "remove", botId: id, authenticated: true });
+	expect((await skills()).length).toBe(3);
+	await b.app.close();
+	// The next start changes nothing more.
+	const c = await agent("i2");
+	await until("the state without it", () => c.ids().length === 1);
+	expect((c.state() as unknown as Connections).mcp.map((s) => s.bots)).toEqual([null, ["jarvis"], []]);
+	await c.app.close();
+});
+
+test("a skill is every bot's, wherever it was made, and a bot can't take the vault's own folders", async () => {
+	clean();
+	const a = await agent("s");
+	const made = async (name: string) => ((await a.ask({ type: "bot-save", op: "create", name })).result as { id: string }).id;
+	const named = await made("Skills");
+	await until("the bot", () => a.bot(named));
+	expect((a.state().bots as { id: string; folder: string }[]).find((b) => b.id === named)!.folder).toBe("Skills 2");
+	expect((await a.ask({ type: "skill-save", name: "ferry-check", description: "Ferry times", body: "Ask the harbor." })).ok).toBe(true);
+	expect(file("vault", "skills/ferry-check.md")).toContain("Ask the harbor.");
+	expect((await a.say(named, "Hi", "Hello.")).ok).toBe(true);
+	await until("the answer", () => a.bot(named)?.last?.text === "Hello.");
+	expect(a.asked()).toContain("ferry-check: Ferry times");
+	await until("the run to end", () => !a.app.isBusy(named));
+	await a.app.close();
+});
+
+test("a bot's row says what was said last, and is unread until its Thread is on screen", async () => {
+	clean();
+	const a = await agent("j");
+	const { id } = (await a.ask({ type: "bot-save", op: "create", name: "Homelab" })).result as { id: string };
+	await until("the bot", () => a.bot(id));
+	expect(a.bot(id)).toMatchObject({ last: null, unread: false });
+	await a.ask({ type: "attend", on: true, botId: "jarvis" });
+	await a.say(id, "How full is the disk?", "It is **62%** full.");
+	await until("the answer", () => a.bot(id)!.last?.mine === false);
+	expect(a.bot(id)).toMatchObject({ last: { text: "It is **62%** full." }, unread: true });
+	expect(a.bot(id)!.at).toBeGreaterThan(a.bot("jarvis")!.at);
+	// The list on screen reads nothing; the Thread does, and what arrives there is read at once.
+	await a.ask({ type: "attend", on: true });
+	expect(a.bot(id)!.unread).toBe(true);
+	await a.ask({ type: "attend", on: true, botId: id });
+	await until("read", () => !a.bot(id)!.unread);
+	const from = emitted.length;
+	await a.say(id, "And now?", "Still 62%.");
+	await until("the next answer", () => a.bot(id)!.last?.text === "Still 62%.");
+	expect(emitted.slice(from).some((m) => m.type === "state" && (m.bots as { id: string; unread: boolean }[]).some((b) => b.id === id && b.unread))).toBe(false);
+	// A paired device reads too, until it goes.
+	await a.ask({ type: "attend", on: false });
+	await a.app.client({ type: "attend", on: true, botId: id, client: "device:d1" } as never);
+	await a.app.client({ type: "bye", client: "device:d1" } as never);
+	await until("the run to end", () => !a.app.isBusy(id));
+	await a.say(id, "Now?", "63%.");
+	await until("unread again", () => a.bot(id)!.unread);
+	await until("the run to end", () => !a.app.isBusy(id));
+	await a.app.close();
+	const again = await agent("k");
+	await until("still unread", () => again.bot(id)?.unread);
+	expect(again.bot("jarvis")!.unread).toBe(false);
+	await again.app.close();
+});
+
+test("what passed between two bots is neither the last thing said nor unread", () => {
+	const entry = (id: number, kind: string, data: unknown, content: string, role = "user") => ({ id, kind, data, model: [{ role, content, timestamp: id * 1000 }] });
+	const entries = [
+		entry(1, "app.input", { origin: "user", text: "Morning" }, "Morning"),
+		entry(2, "pi.assistant", undefined, "Good morning.", "assistant"),
+		entry(3, "app.input", { origin: "bot", from: "jarvis", text: "How full?" }, "How full?"),
+		entry(4, "pi.assistant", undefined, "62%", "assistant"),
+	];
+	const line = (upTo: number) => {
+		const shown = entries.slice(0, upTo);
+		return lastSaid(buildThread(shown, undefined, false, undefined).items, shown, () => undefined);
+	};
+	expect(line(1)).toEqual({ last: { at: 1000, text: "Morning", mine: true }, arrived: 0 });
+	expect(line(4)).toEqual({ last: { at: 2000, text: "Good morning.", mine: false }, arrived: 2 });
+	// A card has no time of its own: it came with what is before it.
+	const card = [...entries, { id: 5, kind: "app.card", data: { type: "notice", text: "Disk nearly full" } }];
+	expect(lastSaid(buildThread(card, undefined, false, undefined).items, card, (c) => (c as { text: string }).text)).toEqual({ last: { at: 4000, text: "Disk nearly full", mine: false }, arrived: 5 });
 });

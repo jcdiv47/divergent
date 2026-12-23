@@ -137,7 +137,7 @@ test("⌥⌘↑ does nothing while another place covers the Thread", async () =>
 	await app.press("id:nav-tasks");
 	await app.waitFor("id:message-rail", { state: "gone" });
 	await app.keyboard.press("mod+alt+up").catch(() => {});
-	await app.press("id:nav-thread");
+	await app.press("id:bot-jarvis");
 	await app.waitFor("id:message-rail");
 	await app.wait(500);
 	expect(app.count("id:jump-latest")).toBe(0);

@@ -120,12 +120,12 @@ test("a refusal from the agent shows in the app's language, and an old plain tex
 test("the Thread in Chinese has no English left: empty, and a run that goes or fails", async () => {
 	const steps = ["1", "2", "3", "4", "5"].map((id) => ({ id, kind: "tool", label: "查天气", icon: "cloud-sun", status: "running" }));
 	for (const [live, shows] of [
-		[{}, "有什么可以帮你？"],
+		[{}, "告诉 Jarvis 你需要什么帮助。"],
 		[{ busy: true, live: { startedAt: Date.now() - 65_000, label: "工作中", steps, waiting: "模型" } }, "还有 2 个步骤 · 显示全部"],
 		[{ failure: { reason: "error", text: "出错了" } }, "重试"],
 		[{ failure: { reason: "turn_limit", text: "到上限了" } }, "继续"],
 	] as const) {
-		const a = chineseAgent({ live, items: shows.startsWith("有") ? [] : [{ kind: "user", id: "u1", text: "你好", source: "typed" }] });
+		const a = chineseAgent({ live, items: shows.startsWith("告诉") ? [] : [{ kind: "user", id: "u1", text: "你好", source: "typed" }] });
 		const app = await open("../App.tsx", { ...inChinese, modules: a.modules });
 		await app.waitFor(shows);
 		expect(englishIn(app)).toEqual([]);

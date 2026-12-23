@@ -1,27 +1,21 @@
 // Quick Ask on the Mac (docs/architecture/app.md "On the Mac", docs/DESIGN.md "Mac utility windows"): a window of its
-// own that asks the bot selected in the main window. Return sends, Shift-Return adds a line, and Escape closes it with
-// the unsent question kept in memory for that bot; switching bots or quitting clears these drafts. Replies and
+// own that asks the primary bot, whichever one the main window shows. Return sends, Shift-Return adds a line, and Escape closes it with
+// the unsent question kept in memory; making another bot primary or quitting clears it. Replies and
 // approvals appear in the Thread. Its global shortcut, ⌥⌘J, registers only when it is turned on.
 
-import { effect, signal, Storage, Text, untracked, View } from "nsh";
+import { computed, signal, Storage, Text, untracked, View } from "nsh";
 import { currentWindow, GlobalShortcut, isAvailable, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { bringToFront, currentBot, deviceState, hasModelKey, requestFor } from "../agent";
+import { bringToFront, hasModelKey, primaryBot, requestFor } from "../agent";
 import { errorText } from "../errors";
 import { IconButton, TextArea, Toaster, toastError } from "../ui";
 
 /** ⌥⌘J. */
 export const QUICK_ASK_SHORTCUT = "alt+cmd+j";
 
-/** Unsent questions by bot, in memory only. */
-const drafts = signal<Record<string, string>>({});
-let lastBot = untracked(currentBot);
-effect(() => {
-	const bot = currentBot();
-	if (bot === lastBot) return;
-	lastBot = bot;
-	untracked(() => drafts.set({}));
-});
+const askedBot = computed(() => primaryBot()?.id ?? "");
+/** The unsent question, in memory only, and the bot it is for: never sent to another. */
+const unsent = signal({ bot: "", text: "" });
 
 /** Whether ⌥⌘J is on, and whether another app holds it. */
 export const shortcutOn = signal(false);
@@ -76,13 +70,12 @@ export function installQuickAsk() {
 function QuickAsk() {
 	const win = currentWindow();
 	const sending = signal(false);
-	const botId = () => currentBot();
-	const botName = () => deviceState()?.bots.find((b) => b.id === botId())?.name ?? "Jarvis";
-	const draft = () => drafts()[botId()] ?? "";
-	const setDraft = (text: string) => drafts.update((d) => ({ ...d, [untracked(botId)]: text }));
+	const botName = () => primaryBot()?.name ?? "";
+	const draft = () => (unsent().bot === askedBot() ? unsent().text : "");
+	const setDraft = (text: string) => unsent.set({ bot: untracked(askedBot), text });
 	const send = async () => {
 		const text = draft().trim();
-		const bot = untracked(botId);
+		const bot = untracked(askedBot);
 		if (!text || sending()) return;
 		if (!hasModelKey()) {
 			toastError(t("thread.needsKey"), t("thread.needsKeyDetail"));
@@ -91,11 +84,7 @@ function QuickAsk() {
 		sending.set(true);
 		try {
 			await requestFor(bot, "submit", { text, source: "quick-ask" });
-			drafts.update((d) => {
-				const next = { ...d };
-				delete next[bot];
-				return next;
-			});
+			unsent.set({ bot, text: "" });
 			win.close();
 		} catch (error) {
 			toastError(t("common.sendFailed"), errorText(error));

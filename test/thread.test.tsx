@@ -94,20 +94,22 @@ const longThread = (count: number) =>
 test("the Thread waits for the agent: no greeting before it is known to be empty, and no card before what it draws from", async () => {
 	const task = { id: "t1", botId: "jarvis", role: "worker", title: "Compare the ferries", brief: "", status: "done", tier: "fast", reports: [{ status: "done", summary: "Two sail on Friday.", at: 1 }], createdAt: 1, updatedAt: 1 };
 	const items = [{ kind: "user", id: "u1", text: "Compare the ferries for me", source: "typed" }, { kind: "card", id: "c2", card: { type: "task", taskId: "t1" } }];
-	for (const [thread, shows] of [[items, "Two sail on Friday."], [[], "How can I help?"]] as const) {
+	for (const [thread, shows] of [[items, "Two sail on Friday."], [[], "text:/^Ask anything/"]] as const) {
 		const a = agent({ deepseek: true }, [], () => undefined);
 		const app = await open("../App.tsx", { modules: a.modules });
 		await app.waitFor("id:composer");
-		expect(app.count("How can I help?")).toBe(0);
+		expect(app.count("id:empty-thread")).toBe(0);
 		// The host sends each bot's Thread before the state its cards draw from.
 		a.push({ type: "ready" });
 		a.push({ type: "thread", items: thread, hasEarlier: false });
 		await app.wait(120);
 		expect(app.count("Compare the ferries for me")).toBe(0);
-		expect(app.count("How can I help?")).toBe(0);
+		expect(app.count("id:empty-thread")).toBe(0);
 		a.push({ ...state, tasks: [task] });
 		await app.waitFor(shows);
-		expect(app.count("How can I help?")).toBe(thread.length ? 0 : 1);
+		expect(app.count("id:empty-thread")).toBe(thread.length ? 0 : 1);
+		// The only bot, and new to you: with things to try.
+		expect(app.count("What's the weather this weekend?")).toBe(thread.length ? 0 : 1);
 		a.close();
 	}
 });

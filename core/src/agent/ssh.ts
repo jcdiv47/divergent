@@ -8,6 +8,7 @@ import { num, obj, opt, str } from "@earendil-works/pi-schema";
 import { native } from "../host/native.ts";
 import { env } from "./env.ts";
 import { RoleDoc, type RoleState } from "./state.ts";
+import { limitedTo, serves } from "./connections.ts";
 import { fence } from "./tools.ts";
 import { shortId } from "./vault.ts";
 import { english, refuse, said, saidOf, type Said } from "./said.ts";
@@ -21,6 +22,8 @@ export type SshHost = {
 	user?: string;
 	port?: number;
 	policy: SshPolicy;
+	/** The bots that may use it, when it is limited to some; absent: every bot. */
+	bots?: string[];
 	createdAt: number;
 	/** Bumped by every save: a call approved under an earlier revision isn't sent. */
 	rev: number;
@@ -244,12 +247,12 @@ export class SshHub {
 
 	/** The gate's SSH rules, before class decisions: the host exists, the bot may use it, a coder or operator stays on
 	 * its task's host, and workspace tools run only in a run the user started (and only `ssh_read` on a read host). */
-	check(tool: string, args: Record<string, unknown>, role: RoleState, allows: (group: string) => boolean): string | undefined {
+	check(tool: string, args: Record<string, unknown>, role: RoleState): string | undefined {
 		if (!SSH_TOOLS.has(tool)) return undefined;
 		if (!this.enabled) return "SSH runs only on the Mac.";
 		const host = this.host(args.host);
 		if (host === undefined) return `There's no SSH host named ${String(args.host ?? "")}. The user adds hosts in Settings → SSH Hosts.`;
-		if (!allows(`ssh:${host.id}`)) return `This bot doesn't have access to ${host.alias}. The user can turn it on in Settings → Bots → Edit Current Bot Access.`;
+		if (!serves(host, role.botId)) return `The user limited ${host.alias} to other bots. They can change that on its page in Settings → SSH Hosts.`;
 		const bound = (role as { host?: string }).host;
 		if ((role.role === "coder" || role.role === "operator") && bound !== undefined && this.host(bound)?.id !== host.id)
 			return `This task works on ${bound}; it can't switch to another host.`;
@@ -276,7 +279,7 @@ export class SshHub {
 	}
 
 	view(): unknown[] {
-		return this.state.hosts.map((h) => ({ id: h.id, alias: h.alias, user: h.user ?? null, port: h.port ?? null, policy: h.policy, rev: h.rev }));
+		return this.state.hosts.map((h) => ({ id: h.id, alias: h.alias, user: h.user ?? null, port: h.port ?? null, policy: h.policy, bots: h.bots ?? null, rev: h.rev }));
 	}
 
 	/** One Settings change: create, edit or remove a host (each needs device authentication). */
@@ -312,7 +315,7 @@ export class SshHub {
 		} else if (op !== "edit" || existing === undefined) {
 			throw refuse("ssh.gone");
 		}
-		const record: SshHost = { id, alias, ...(user ? { user } : {}), ...(port !== undefined ? { port } : {}), policy, createdAt: existing?.createdAt ?? Date.now(), rev: (existing?.rev ?? 0) + 1 };
+		const record: SshHost = { id, alias, ...(user ? { user } : {}), ...(port !== undefined ? { port } : {}), policy, ...limitedTo(input.bots), createdAt: existing?.createdAt ?? Date.now(), rev: (existing?.rev ?? 0) + 1 };
 		await this.commit!((state) => {
 			const at = state.hosts.findIndex((h) => h.id === id);
 			if (at >= 0) state.hosts[at] = record;

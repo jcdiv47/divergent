@@ -4,7 +4,17 @@ import type { open } from "nsh/test";
 const device = { kind: "phone", platform: "ios", simulator: true, dataDir: "/Users/ana/Library/Application Support/dev.divergent.app/tenants/me", vaultDir: "/tmp/vault", defaultVault: "/tmp/vault" };
 
 export function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (message: { type: string; [key: string]: unknown }) => unknown, kind = "phone") {
-	const queue: string[] = messages.map((m) => JSON.stringify(m));
+	/** The agent names the bot of every Thread; a test that names none means Jarvis. */
+	const line = (m: unknown) => JSON.stringify(["thread", "live"].includes((m as { type?: string }).type ?? "") ? { botId: "jarvis", ...(m as object) } : m);
+	/** It sends every bot's Thread, an empty one too: here, those of the other bots a test gave none. */
+	const threads = new Set(["jarvis", ...messages.map((m) => m as { type?: string; botId?: string }).filter((m) => m.type === "thread").map((m) => m.botId ?? "jarvis")]);
+	const lines = (m: unknown) => {
+		const { type, bots = [] } = m as { type?: string; bots?: { id: string }[] };
+		const fresh = type === "state" ? bots.filter((b) => !threads.has(b.id)) : [];
+		for (const b of fresh) threads.add(b.id);
+		return [...fresh.map((b) => line({ type: "thread", botId: b.id, items: [], hasEarlier: false })), line(m)];
+	};
+	const queue: string[] = messages.flatMap(lines);
 
 	const sent: string[] = [];
 	/** Each language the native side was told the app shows. */
@@ -26,7 +36,7 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 		kitCalls,
 		/** Delivers a message as if the native side sent it. */
 		push(message: unknown) {
-			queue.push(JSON.stringify(message));
+			queue.push(...lines(message));
 		},
 		/** Lets the test end: the channel stops waiting for replies. */
 		close() {
@@ -208,9 +218,10 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 export const state = {
 	type: "state",
 	status: "running",
-	bots: [{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: false, access: { web: true }, busy: false, folder: "Jarvis" }],
-	accessGroups: [{ id: "web", title: "Web Search and Pages", detail: "Search the web and read pages" }],
+	bots: [{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: false, busy: false, folder: "Jarvis" }],
+	primary: "jarvis",
 	handoffs: {},
+	rooms: [],
 	keyed: ["deepseek"],
 	tiers: { fast: null, smart: null, cheap: null, classifier: null },
 	models: { fast: [], smart: [], cheap: [], classifier: [] },
@@ -270,8 +281,8 @@ export const inChinese = { locale: "zh-Hans-CN", height: 9000 } as const;
 export const twoBots = {
 	...state,
 	bots: [
-		{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: true, access: { web: true }, busy: false, folder: "Jarvis" },
-		{ id: "homelab", name: "Homelab", description: "Looks after the home server", persona: "", handoffs: true, access: { web: false }, busy: false, folder: "Homelab" },
+		{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: true, busy: false, folder: "Jarvis" },
+		{ id: "homelab", name: "Homelab", description: "Looks after the home server", persona: "", handoffs: true, busy: false, folder: "Homelab" },
 	],
 	handoffs: { h1: { id: "h1", from: "jarvis", to: "homelab", fromName: "Jarvis", toName: "Homelab", request: "How full is the disk?", answer: "The disk is 62% full.", status: "answered", at: 1 } },
 };

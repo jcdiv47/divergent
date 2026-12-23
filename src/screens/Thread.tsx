@@ -3,16 +3,17 @@
 
 import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, loadEarlier, request, selectBot, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
+import { appState, type Bot, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, loadEarlier, request, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
 import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
 import { errorText } from "../errors";
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
 import { plainStart } from "../format";
-import { composerSeed, goToSettings, messageStep, openPlace } from "../nav";
+import { composerSeed, goToSettings, messageStep, openPlace, showBot } from "../nav";
 import { say } from "../said";
-import { Appear, Arrive, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, Spinner, TickRail, tickRailWidth, toast, toastError } from "../ui";
+import { avatarOf } from "../components/look";
+import { Appear, Arrive, BotAvatar, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, Spinner, TickRail, tickRailWidth, toast, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
 const COLUMN_WIDTH = 768;
@@ -118,30 +119,33 @@ function arrivals() {
 		});
 }
 
-function EmptyThread() {
+/** A bot's Thread before its first message: who it is and what it's for. The only bot on a device, with someone new to it,
+ * also offers a few things to ask. */
+function EmptyThread(props: { bot: Bot }) {
+	const only = () => !currentHub() && deviceState()?.bots.length === 1;
 	return (
-		<View class="flex-1 items-center justify-center gap-5 px-6 py-16">
-			<View class="size-16 items-center justify-center rounded-full bg-primary-wash">
-				<Icon name="sparkles" size={30} tone="primary" />
-			</View>
+		<View class="flex-1 items-center justify-center gap-5 px-6 py-16" testID="empty-thread">
+			<BotAvatar {...avatarOf(props.bot)} size="xl" />
 			<View class="items-center gap-1.5">
-				<Text class={`${pointer ? "text-xl" : "text-2xl"} font-semibold text-foreground`}>{t("thread.empty")}</Text>
-				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{t("thread.emptyDetail")}</Text>
+				<Text class={`${pointer ? "text-xl" : "text-2xl"} text-center font-semibold text-foreground`}>{props.bot.name}</Text>
+				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{only() ? t("thread.emptyDetail") : props.bot.description || t("thread.emptyBot", { bot: props.bot.name })}</Text>
 			</View>
-			<View class="w-full max-w-[460px] gap-2">
-				<Each of={SUGGESTIONS}>
-					{(s) => {
-						const words = () => t(`thread.suggestions.${s().key}`);
-						return (
-							<Pressable label={words()} onPress={() => void submit(words()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class={`flex-row items-center gap-3 rounded-(--radius-md) bg-muted ${pointer ? "min-h-10 px-3" : "min-h-13 px-4"}`}>
-								<Icon name={s().icon} size={pointer ? 16 : 20} tone="primary" />
-								<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{words()}</Text>
-								<Icon name="arrow-up" size={pointer ? 13 : 16} tone="faint" />
-							</Pressable>
-						);
-					}}
-				</Each>
-			</View>
+			<If when={only()}>
+				<View class="w-full max-w-[460px] gap-2">
+					<Each of={SUGGESTIONS}>
+						{(s) => {
+							const words = () => t(`thread.suggestions.${s().key}`);
+							return (
+								<Pressable label={words()} onPress={() => void submit(words()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class={`flex-row items-center gap-3 rounded-(--radius-md) bg-muted ${pointer ? "min-h-10 px-3" : "min-h-13 px-4"}`}>
+									<Icon name={s().icon} size={pointer ? 16 : 20} tone="primary" />
+									<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{words()}</Text>
+									<Icon name="arrow-up" size={pointer ? 13 : 16} tone="faint" />
+								</Pressable>
+							);
+						}}
+					</Each>
+				</View>
+			</If>
 		</View>
 	);
 }
@@ -163,7 +167,7 @@ function OtherBotWaiting() {
 							<View class={`flex-row items-center gap-2 rounded-(--radius-card) bg-muted ${pointer ? "px-3 py-1.5" : "px-4 py-2"}`} style={{ borderCurve: "continuous" }} testID="other-bot-waiting">
 								<Icon name="bot" size={14} tone="muted" />
 								<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-sm"} text-foreground`}>{t("thread.otherWaiting", { bot: bot().name })}</Text>
-								<Button label={t("thread.review")} size="sm" variant="tinted" onPress={() => selectBot(bot().id)} testID="review-other-bot" />
+								<Button label={t("thread.review")} size="sm" variant="tinted" onPress={() => showBot(bot().id)} testID="review-other-bot" />
 							</View>
 						</Arrive>
 					</View>
@@ -454,7 +458,7 @@ export function ThreadView(props: { topInset?: number }) {
 					<View class="flex-1" style={{ paddingTop: props.topInset ?? 0, paddingBottom: 96 }}>
 						<If when={threadKnown()} else={<OpeningThread />}>
 							<Arrive from={0} still={!waited} class="flex-1">
-								<EmptyThread />
+								<If when={currentBotRecord()}>{(bot) => <EmptyThread bot={bot()} />}</If>
 							</Arrive>
 						</If>
 					</View>

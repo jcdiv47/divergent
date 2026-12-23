@@ -8,7 +8,8 @@ import { distance, duration, ease, scale } from "./motion";
 import { pointer } from "./size";
 import { Toaster } from "./Toast";
 
-/** A titled dialog with a footer of actions (Cancel first, the commit last). */
+/** A titled dialog with a footer of actions (Cancel first, the commit last). It never outgrows its window: content that
+ * may be taller goes in a `Scroll` with `shrink`, and the footer stays in view. */
 export function Dialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -36,7 +37,7 @@ export function Dialog(props: {
       testID={props.testID}
       // The desktops do not dim the window behind a dialog: its edge and shadow set it apart. Phones dim.
       backdropClass={platform.desktop ? "bg-transparent" : "bg-scrim"}
-      class="m-auto w-105 max-w-full gap-4 rounded-(--radius-card) border border-border bg-popover p-5 shadow-xl shadow-shadow"
+      class="m-auto max-h-full w-105 max-w-full gap-4 rounded-(--radius-card) border border-border bg-popover p-5 shadow-xl shadow-shadow"
     >
       <View class="gap-1.5">
         <Text role="header" class="text-base font-semibold text-popover-foreground">{props.title}</Text>

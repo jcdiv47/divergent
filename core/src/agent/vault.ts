@@ -93,6 +93,11 @@ function frontmatter(meta: Record<string, string | undefined>, body: string): st
 	return `---\n${lines.join("\n")}\n---\n\n${body.trim()}\n`;
 }
 
+/** A bot's `Bot.md` as the app writes it. */
+function botFile(id: string, name: string): string {
+	return frontmatter({ id, name }, `# ${name}\n\nThis folder is ${name}'s part of your Divergent vault.`);
+}
+
 export function shortId(): string {
 	return Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(36).padStart(2, "0")).join("").slice(0, 6);
 }
@@ -119,6 +124,11 @@ export function serializeFacts(facts: Fact[]): string {
 	return `# Facts\n\n${lines.join("\n")}\n`;
 }
 
+/** The shared folder of the device's skills, at the top of the vault. */
+const SKILLS = "skills";
+/** The vault's own folders at its top, which no bot's folder may take the name of. */
+export const VAULT_FOLDERS = [SKILLS, "import"];
+
 export class Vault {
 	constructor(private readonly folderOf: (botId: string) => string) {}
 
@@ -135,13 +145,23 @@ export class Vault {
 	ensureBot(botId: string, name: string): void {
 		const folder = this.folderOf(botId);
 		if (native.vaultStat("vault", `${folder}/Bot.md`) === "") {
-			native.vaultWrite("vault", `${folder}/Bot.md`, frontmatter({ id: botId, name }, `# ${name}\n\nThis folder is ${name}'s part of your Divergent vault.`));
+			native.vaultWrite("vault", `${folder}/Bot.md`, botFile(botId, name));
 		}
 		if (native.vaultStat("vault", `${folder}/Directions.md`) === "") {
 			native.vaultWrite("vault", `${folder}/Directions.md`, "# Directions\n\n");
 		}
 		if (native.vaultStat("vault", `${folder}/Facts.md`) === "") native.vaultWrite("vault", `${folder}/Facts.md`, serializeFacts([]));
 		if (native.vaultStat("vault", "Import") === "") native.vaultWrite("vault", "Import/README.md", "Drop CSV, JSON or SQLite files here to import them as datasets.\n");
+	}
+
+	/** Queues a renamed bot's new name in its `Bot.md`. Its folder keeps its place, and what the user wrote in the file stays. */
+	async renameBot(tx: Tx, botId: string, from: string, to: string): Promise<void> {
+		const path = `${this.folderOf(botId)}/Bot.md`;
+		const text = this.read(path);
+		if (text === null) return;
+		const line = botFile(botId, to).split("\n").find((l) => l.startsWith("name: ")) ?? "";
+		const next = text === botFile(botId, from) ? botFile(botId, to) : text.replace(/^(---\n(?:(?!---\n)[^\n]*\n)*?)name: [^\n]*/, (_, before: string) => before + line);
+		if (next !== text) await this.queue(tx, botId, path, next);
 	}
 
 	/** Queues a write in the caller's commit; `materialize()` writes it after the commit is stored. */
@@ -256,24 +276,50 @@ export class Vault {
 		return frontmatter({ id: note.id, title: note.title, tags: note.tags.join(", "), created: note.created || today(), source: note.source }, note.body);
 	}
 
-	skills(botId: string): Skill[] {
-		const folder = `${this.folderOf(botId)}/skills`;
+	/** The device's skills, which every bot has. */
+	skills(): Skill[] {
+		return this.skillFiles(SKILLS).map((path) => this.parseSkill(path));
+	}
+
+	private skillFiles(folder: string): string[] {
 		const listing = JSON.parse(native.vaultList("vault", folder, false) || "[]") as { path: string; dir: boolean }[];
-		return listing
-			.filter((e) => !e.dir && e.path.endsWith(".md"))
-			.map((e) => {
-				const { meta, body } = parseFrontmatter(native.vaultRead("vault", e.path) ?? "");
-				const name = meta.name ?? e.path.split("/").pop()!.replace(/\.md$/, "");
-				return { id: meta.id ?? name, name, description: meta.description ?? "", body: body.trim(), path: e.path };
-			});
+		return listing.filter((e) => !e.dir && e.path.endsWith(".md") && !/\(conflict /.test(e.path)).map((e) => e.path);
+	}
+
+	/** Brings the skills kept in one bot's folder to the shared one, so every bot has them. A name taken by another skill
+	 * gets the bot's name added. A file goes from its old place only once the new one holds the same text, so a crash or
+	 * a failed write between the two loses nothing. */
+	gatherSkills(bot: { id: string; name: string }): void {
+		const suffix = (bot.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || bot.id).slice(0, 12);
+		for (const from of this.skillFiles(`${this.folderOf(bot.id)}/${SKILLS}`)) {
+			const text = native.vaultRead("vault", from);
+			if (text === null) continue;
+			const skill = this.parseSkill(from);
+			for (let n = 0; ; n++) {
+				const name = n === 0 ? skill.name : `${skill.name.slice(0, 30)}-${suffix}${n > 1 ? `-${n}` : ""}`;
+				const to = this.skillPath(name);
+				const moved = n === 0 ? text : this.skillText({ ...skill, id: name, name });
+				const there = native.vaultRead("vault", to);
+				if (there !== null && there !== moved) continue;
+				if (there === null) native.vaultWrite("vault", to, moved);
+				if (native.vaultRead("vault", to) === moved) native.vaultRemove("vault", from);
+				break;
+			}
+		}
+	}
+
+	private parseSkill(path: string): Skill {
+		const { meta, body } = parseFrontmatter(native.vaultRead("vault", path) ?? "");
+		const name = meta.name ?? path.split("/").pop()!.replace(/\.md$/, "");
+		return { id: meta.id ?? name, name, description: meta.description ?? "", body: body.trim(), path };
 	}
 
 	skillText(skill: { id: string; name: string; description: string; body: string }): string {
 		return frontmatter({ id: skill.id, name: skill.name, description: skill.description }, skill.body);
 	}
 
-	skillPath(botId: string, name: string): string {
-		return `${this.folderOf(botId)}/skills/${name.replace(/[^a-z0-9-]/gi, "-").toLowerCase()}.md`;
+	skillPath(name: string): string {
+		return `${SKILLS}/${name.replace(/[^a-z0-9-]/gi, "-").toLowerCase()}.md`;
 	}
 
 	/** Literal, case-insensitive search over the bot's notes and skills: titles, tags and text. */

@@ -63,7 +63,7 @@ test("a place chosen in the drawer opens as the drawer closes, and a swipe to th
 	await app.waitFor("id:places", { state: "gone" });
 	expect(app.count("id:notes")).toBe(1);
 	await app.press("id:open-places");
-	await app.press("id:place-thread");
+	await app.press("id:bot-jarvis");
 	await app.waitFor("id:places", { state: "gone" });
 	await app.waitFor("id:notes", { state: "gone" });
 });

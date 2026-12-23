@@ -19,6 +19,7 @@ import { native } from "../host/native.ts";
 import { openProgram } from "../host/process.ts";
 import { env } from "./env.ts";
 import type { Policy } from "./state.ts";
+import { limitedTo, serves } from "./connections.ts";
 import { fence } from "./tools.ts";
 import { english, refuse, said, type Said } from "./said.ts";
 
@@ -34,6 +35,8 @@ export type McpServer = {
 	env?: Record<string, string>;
 	description?: string;
 	policy: Policy;
+	/** The bots that may use it, when it is limited to some; absent: every bot. */
+	bots?: string[];
 	enabled: boolean;
 	/** The built-in Amap server, present while an Amap key is. */
 	builtin?: "amap";
@@ -362,7 +365,7 @@ export class McpHub {
 		if (role.role === "reader") return undefined;
 		const lines: string[] = [];
 		for (const server of this.servers()) {
-			if (!server.enabled || this.state.index[server.id] === undefined) continue;
+			if (!server.enabled || this.state.index[server.id] === undefined || !serves(server, role.botId)) continue;
 			const connection = this.connections.get(server.id);
 			const state = connection?.status === "online" ? "connected" : connection?.status === "connecting" ? "connecting" : "unavailable now";
 			lines.push(`- ${server.name} (\`${mcpNamespace(slug(server.name))}__\`, ${state}): ${mcpServerSummary(server.description, this.state.index[server.id]?.instructions) || "no description"}`);
@@ -423,6 +426,7 @@ export class McpHub {
 				env: s.env ?? {},
 				description: s.description ?? "",
 				policy: s.policy,
+				bots: s.bots ?? null,
 				enabled: s.enabled,
 				builtin: s.builtin ?? null,
 				status: connection?.status ?? (s.enabled ? "connecting" : "off"),
@@ -462,11 +466,11 @@ export class McpHub {
 		if (!["allow", "ask", "review"].includes(policy)) throw refuse("mcp.badPolicy");
 		const enabled = input.enabled !== false;
 		if (builtin) {
-			// The built-in server keeps its address; only its policy and switch change.
+			// The built-in server keeps its address; only its policy, its bots and its switch change.
+			const { bots: _, ...kept } = builtin;
 			await this.commit!((state) => {
-				const record = state.servers.find((s) => s.id === id);
-				if (record) Object.assign(record, { policy, enabled });
-				else state.servers.unshift({ ...builtin, policy, enabled });
+				state.servers = state.servers.filter((s) => s.id !== id);
+				state.servers.unshift({ ...kept, policy, enabled, ...limitedTo(input.bots) });
 			});
 			await this.refresh();
 			return { id };
@@ -479,7 +483,7 @@ export class McpHub {
 		const description = String(input.description ?? "").trim();
 		if (description.length > MCP_LIMITS.description) throw refuse("mcp.longDescription", { count: MCP_LIMITS.description });
 		const kind = existing?.kind ?? (input.kind === "stdio" ? "stdio" : "http");
-		const record: McpServer = { id, name, kind, policy, enabled, createdAt: existing?.createdAt ?? Date.now(), ...(description ? { description } : {}) };
+		const record: McpServer = { id, name, kind, policy, enabled, ...limitedTo(input.bots), createdAt: existing?.createdAt ?? Date.now(), ...(description ? { description } : {}) };
 		let program: { command: string; args: string[]; env: Record<string, string> } | undefined;
 		if (kind === "http") {
 			record.url = checkAddress(String(input.url ?? ""));

@@ -468,7 +468,8 @@ fn check_skills(list: &[Value], bots: &BTreeSet<String>) -> Result<(), KitError>
         let at = format!("skills[{i}].");
         let skill = object(skill, &at[..at.len() - 1])?;
         only(skill, &["bot", "name", "description", "steps"], &at)?;
-        let bot = bot_ref(skill, bots, &at)?;
+        // Every bot has the device's skills; one named here has to be in the kit, and changes nothing.
+        let bot = if skill.contains_key("bot") { bot_ref(skill, bots, &at)? } else { String::new() };
         let n = name(skill, "name", 64, &at)?;
         // The skill's file name, as the vault writes it.
         if !n.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
@@ -733,6 +734,8 @@ mod tests {
         assert!(parse(twice).unwrap_err().0.contains("twice"));
         assert!(refused(json!({ "bots": [{ "name": "Chef" }, { "name": "chef" }] })).contains("two bots"));
         assert!(refused(json!({ "bots": [{ "name": "jarvis" }] })).contains("two bots"));
+        assert!(parse(&kit(json!({ "skills": [{ "name": "ferry-check", "steps": "Check." }] }))).is_ok(), "a skill is every bot's");
+        assert!(refused(json!({ "skills": [{ "bot": "Nobody", "name": "ferry-check", "steps": "Check." }] })).contains("isn't in this setup kit"));
         assert!(refused(json!({ "mcp_servers": [{ "name": "A", "url": "https://a.example" }, { "name": "A", "url": "https://b.example" }] })).contains("two MCP servers"));
         let skill = json!({ "bot": "Jarvis", "name": "x", "steps": "y" });
         assert!(refused(json!({ "skills": [skill.clone(), skill] })).contains("two skills"));

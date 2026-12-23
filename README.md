@@ -1,6 +1,6 @@
 # Divergent
 
-A personal assistant in the spirit of Jarvis: one long conversation with an orchestrator that answers quick things
+A personal assistant in the spirit of Jarvis: one long conversation with a bot that answers quick things
 itself, hands bigger work to workers that return typed results, asks before risky actions, and wakes up on its own
 for reminders, briefs, and watches. Built on [Pi Durable](https://github.com/earendil-works/pi).
 
@@ -16,22 +16,26 @@ Someone may have sent you a setup link or QR code instead: choose **Use a Setup 
 
 ### Find your way around
 
-The Thread is home, and what you do every day is a tap or two from it. On iPhone, swipe right on the Thread (or tap **Places**, top left) and it moves aside to show them: Search and Settings at the top, then the Thread, **Board**, **Tasks**, **Routines** and **Notes**. Swipe left, or tap what is left of the page, to close them again. Swiping right always takes you back to where you came from: from a place you chose there, to Places again; from a page you opened on another page, to that page. The speech bubble at the top of a place goes straight to the Thread. The search button (top right) searches the Thread. On the Mac, the sidebar keeps the same places beside the Thread; the menu bar's **Go** menu reaches them with ⌘1–⌘5 and ⌘F, and the **Bot** menu switches bots with ⌃1–⌃9. **Settings…** is ⌘,.
+The Thread is home, and what you do every day is a tap or two from it. On iPhone the app opens in your primary bot's Thread. Swipe right on it (or tap the button at the top left) and it moves aside to show **Places**: Search and Settings at the top, then your bots, each with the last thing said, when, and a dot when something new came, then your rooms, then the **Board**, **Tasks**, **Routines** and **Notes** of the bot you are talking to. Tap a bot to open its Thread. A number on the button says how many bots have something new. Swipe left, or tap what is left of the page, to close Places again.
+
+Swiping right always takes you back to where you came from: from something you chose in Places, to Places again; from a page you opened on another page, to that page. The speech bubble at the top of a place goes straight to the Thread. The search button (top right) searches the Thread.
+
+On the Mac, the sidebar has the same beside the Thread; the menu bar's **Go** menu reaches the places with ⌘1–⌘5 and ⌘F, and the **Bot** menu switches bots with ⌃1–⌃9. **Settings…** is ⌘,.
 
 In a long Thread on the Mac, the ticks to the left of the conversation are your messages. Point at one to see what you asked and how the answer starts, click it to go there, or drag along them. ⌥⌘↑ and ⌥⌘↓ go to your previous and next message. The ticks need some margin, so widen the window if you don't see them.
 
-On an iPad in a wide window, the sidebar has your assistant, the Thread, Search, Board, Tasks, Routines, Notes, up to eight pinned pages in Board order, and Settings. Tap a title to open the page, then choose Thread to continue your draft. Narrow the window to reach the same places from **Places** in the navigation bar, as on iPhone.
+On an iPad in a wide window, the sidebar has your bots, then Search, Board, Tasks, Routines, Notes and up to eight pinned pages of the one shown, and Settings. Tap a title to open the page, then the bot to go back to its Thread. In a narrow window it works as on iPhone.
 
-The card at the top of Settings shows that the assistant runs on this device and opens **Running and Keys**, which holds **Model Keys** (OpenAI, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for maps). Below it, Settings is grouped by what it is about:
+Settings holds what all the bots on a device share; what belongs to one bot is on its page ([Your bots](#your-bots)). The card at the top says how many bots run on this device and opens **Running and Keys**, which holds **Model Keys** (OpenAI, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for maps). Below it, Settings is grouped by what it is about:
 
-- **Assistant**: Profile and Models (persona, home area, Apple Weather, model tiers, the Inactivity pause), Directions, Memory, Bots, Away Mode, Usage and Budgets.
+- **General**: Models and Home Area (home area, Apple Weather, model tiers, the Inactivity pause), Away Mode, Usage and Budgets.
 - **This Mac**, **This iPhone** or **This iPad**: Running and Keys (through the card), Vault, Backups on the Mac, and Devices (pairing, the relay and setup kits).
-- **Tools**: MCP Servers, SSH Hosts and Webhooks on the Mac, Tasks Provider, Always Allowed, and this device’s tools (**This Mac’s Tools**, **This iPhone’s Tools** or **This iPad’s Tools**).
+- **Tools**: Skills, MCP Servers, SSH Hosts and Webhooks on the Mac, Tasks Provider, Always Allowed, and this device’s tools (**This Mac’s Tools**, **This iPhone’s Tools** or **This iPad’s Tools**).
 - **App**: Appearance (light or dark, and the language: English or Simplified Chinese), Notifications, Talk on iPhone, Widgets on iPhone and iPad, Quick Ask and Shortcuts on the Mac, Spotlight on iPhone and iPad.
 
 Paths in this guide name the category and then the item, such as **Settings → This iPhone’s Tools → Health**. On the Mac, choose a category on the left to edit it beside the list.
 
-Connectors are added here, never by the assistant. Adding or changing a connector or its policy, a key, webhooks, the local shell or Directions asks for Face ID, Touch ID, your passcode or your Mac account password first. Adding a connector is also its first approval. Each connector’s page (every MCP server, SSH host and group of this device’s tools) has a write policy: **Allow**, **Ask** or **Review**. **Review** lets a change go ahead only when it clearly matches what you asked in that conversation; otherwise it asks. This device’s tools start at **Allow**, except those that always ask; MCP servers and SSH hosts start at **Ask**. **Settings → Always Allowed** lists the tools you allowed from an approval card, one grant per tool.
+Connectors are added here, never by the assistant. Adding or changing a connector or its policy, a key, webhooks, the local shell or Directions asks for Face ID, Touch ID, your passcode or your Mac account password first. Adding a connector is also its first approval. Each connector’s page (every MCP server, SSH host and group of this device’s tools) has a write policy: **Allow**, **Ask** or **Review**. **Review** lets a change go ahead only when it clearly matches what you asked in that conversation; otherwise it asks. This device’s tools start at **Allow**, except those that always ask; MCP servers and SSH hosts start at **Ask**. **Settings → Always Allowed** lists the tools you allowed from an approval card, one grant per bot and tool.
 
 ### Ask from the Mac menu bar
 
@@ -79,11 +83,11 @@ Search is read-only. It does not call a model or open attachments. It works offl
 
 ### Reusable instructions and Board templates
 
-In **Settings → Memory → Skills**, choose **New Skill**. Give it a short name such as `ferry-check`, describe when to use it and write the steps in Markdown. Choose **Save Skill**. The current bot can see the name and description and load the instructions when needed. Keep passwords and keys out of all three fields. Your model provider may receive this text.
+In **Settings → Skills**, find **New Skill**. Give it a short name such as `ferry-check`, describe when to use it and write the steps in Markdown. Choose **Save Skill**. Every bot can see the name and description and load the instructions when needed. Keep passwords and keys out of all three fields. Your model provider may receive this text.
 
 You can also ask in the Thread to save a procedure. Read the proposed instructions before approving. **Deny** leaves the library unchanged. Saving a skill grants no permissions.
 
-To reuse a Board page, open **More → Save as Template** on a trusted native page. Check the contents first. The template includes current data, even checked items, and page actions. History and automatic refresh schedules stay with the original. Open the template in **Settings → Memory → Skills**, give the copy a title and choose **Create Board Page**. Deleting the skill leaves existing pages intact. **Copy SKILL.md** copies only the procedure and its description.
+To reuse a Board page, open **More → Save as Template** on a trusted native page. Check the contents first. The template includes current data, even checked items, and page actions. History and automatic refresh schedules stay with the original. Open the template in **Settings → Skills**, give the copy a title and choose **Create Board Page**. Deleting the skill leaves existing pages intact. **Copy SKILL.md** copies only the procedure and its description.
 
 Back keeps unfinished edits in memory for this session. If the saved skill changes elsewhere, use **Copy Draft** before choosing **Discard Edits** and reopening it.
 
@@ -95,7 +99,7 @@ Open and edit the files in any app. Divergent notices and uses your changes to n
 
 If a file changes while Divergent is also saving it, nothing is overwritten. Divergent saves its version beside yours as `<name> (conflict <date>).md` and points to both in the Thread. Compare them and keep what you want.
 
-Each device has its own vault, and Divergent never syncs it. Keep the vault out of iCloud Drive and other synced folders; the Mac warns you if it is in one. If search seems out of date, choose **Settings → Vault → Rebuild Index**. Removing a bot moves its folder to the Trash ([Separate bots](#separate-bots)).
+Each device has its own vault, and Divergent never syncs it. Keep the vault out of iCloud Drive and other synced folders; the Mac warns you if it is in one. If search seems out of date, choose **Settings → Vault → Rebuild Index**. Removing a bot moves its folder to the Trash ([Separate bots](#your-bots)).
 
 Tables of your data are **datasets**: SQLite files, each described by a Markdown file. They are kept in the app's private storage rather than your vault folder, so other apps can't read them. To open one in another tool, choose **Settings → Vault → Datasets → Export Copy…**; **Replace from File…** brings an edited copy back. Ask the assistant to log something ("log ¥80 for lunch") and it adds a row. To bring in a spreadsheet, drop a CSV, JSON or SQLite file into the vault's `Import` folder or share it to Divergent, then confirm the columns the assistant proposes. Under **Settings → Vault → Datasets** you can turn on collectors that copy your Health, Calendar or assistant activity into datasets every day. They start off. On iPhone and iPad, deleting the app deletes your datasets, so export any you want to keep first.
 
@@ -105,9 +109,9 @@ Open **Notes** from Places (or the sidebar on the Mac and iPad, ⌘5) and search
 
 On iPhone, **Review Draft → Copy to a New Note** brings shared text or a Shortcuts question into the editor. This keeps the original in the inbox. You can also start from a blank note. Choose **Suggest Title and Tag** to see a proposed title and category. Review the source and choose **Use Suggestion** or **Dismiss**. Only **Save Note** writes the note to your assistant.
 
-To choose a tier's model, open **Settings → Profile and Models** and choose the tier. **Default** follows the keys you have. Below it, pick a provider when you have more than one key, then a model, or search by name, maker or provider. Each tier has its own short list, chosen for Divergent and kept current with each release; under each model's name you see how much it thinks and, on OpenRouter, which providers serve it. A model you chose keeps working after it leaves the list.
+To choose a tier's model, open **Settings → Models and Home Area** and choose the tier. **Default** follows the keys you have. Below it, pick a provider when you have more than one key, then a model, or search by name, maker or provider. Each tier has its own short list, chosen for Divergent and kept current with each release; under each model's name you see how much it thinks and, on OpenRouter, which providers serve it. A model you chose keeps working after it leaves the list.
 
-These suggestions and summaries of long answer notifications use the `local` model tier: the device’s on-device model where available (Apple Foundation Models on the Mac, and on an iPhone or iPad with Apple Intelligence). Otherwise they use the `cheap` tier, which sends the text to that tier’s provider. The full answer stays in the Thread. Model tiers are in **Settings → Profile and Models**.
+These suggestions and summaries of long answer notifications use the `local` model tier: the device’s on-device model where available (Apple Foundation Models on the Mac, and on an iPhone or iPad with Apple Intelligence). Otherwise they use the `cheap` tier, which sends the text to that tier’s provider. The full answer stays in the Thread. Model tiers are in **Settings → Models and Home Area**.
 
 Use **Share Markdown Copy…** on iPhone or **Save Markdown Copy…** on Mac to share a note’s current title, tags and text, including your unsaved edits. The copy is unencrypted. Choose a private destination if the text is sensitive.
 
@@ -223,7 +227,7 @@ Use **More → Remove from Spotlight** for one page or **Settings → Spotlight 
 
 ### Talk on iPhone
 
-Talk is a hands-free conversation with the default bot. It is on the iPhone only; on the Mac and iPad, use dictation in the composer and **Read Aloud** on an answer. Talk on the Mac and iPad is **Later**.
+Talk is a hands-free conversation with your primary bot ([Your bots](#your-bots)). It is on the iPhone only; on the Mac and iPad, use dictation in the composer and **Read Aloud** on an answer. Talk on the Mac and iPad is **Later**.
 
 Tap the waveform in the empty composer to start, and tap **End** to finish. By default Talk uses Apple speech recognition on the iPhone: when you finish speaking, your words go to the assistant as a message, and the answer is spoken with **Read Aloud**. Listening stops when you leave the app.
 
@@ -233,21 +237,27 @@ In both modes your spoken request and the answer appear in the Thread, and the a
 
 ### iPhone and iPad widgets
 
-Widgets show the default bot. Add Divergent’s **Status** widget to your Home or Lock Screen for running task and approval counts. Add **Board** to the Home Screen and choose **Settings → Widgets → Choose Artifact** in Divergent. The widget shows the artifact’s widget view if it has one; otherwise the device shares its title, summary, up to three detail lines and any progress, including future changes. Anyone looking at the Home Screen can read them. **Remove from Widget** stops sharing. Tap the title to open the artifact. The widgets are read-only. iOS controls when they refresh.
+Widgets show your primary bot. Add Divergent’s **Status** widget to your Home or Lock Screen for running task and approval counts. Add **Board** to the Home Screen and choose **Settings → Widgets → Choose Artifact** in Divergent. The widget shows the artifact’s widget view if it has one; otherwise the device shares its title, summary, up to three detail lines and any progress, including future changes. Anyone looking at the Home Screen can read them. **Remove from Widget** stops sharing. Tap the title to open the artifact. The widgets are read-only. iOS controls when they refresh.
 
 On iPhone, **Settings → Widgets → Live Activities** can also show work, voice and approval status on the Lock Screen and Dynamic Island. This starts off. The activity shows counts and an elapsed timer. While exactly one approval is pending, a fresh Status widget or Live Activity can open the matching request for review in the app; it never allows or denies by itself. **Allow** asks for Face ID, Touch ID or your passcode after you review the action. **Deny** needs no authentication. Apple speech recognition stops listening when you leave the app. Realtime can continue with Live Activities on. Turn Live Activities off to end the current display.
 
-### Separate bots
+### Your bots
 
-Open **Settings → Bots → New Bot**. Give the bot a name and a short description. Enable just the tools it needs. After switching, use **Settings → Profile and Models** to set its persona and model choices, and **Settings → Directions** for its standing instructions.
+A device starts with one bot, Jarvis, and keeps up to nine. They can all do the same things: every tool, skill, MCP server and SSH host you set up on the device is there for each of them, and they share its provider keys and budget. What each has of its own is its conversation, its persona and its memory, and the Board, notes, tasks, routines and approvals that go with them.
 
-To switch, tap the Thread title on iPhone or in a narrow iPad window, or the assistant card at the top of the sidebar on the Mac or in a wide iPad window, and choose a bot or a room from the menu; on the Mac, ⌃1–⌃9 also switch. When another bot is waiting for your approval, a line above the composer names it: tap **Review** to switch to it, then Allow or Deny there. Your selection is local to that window. Each bot has its own Board, notes, memory, tasks, routines and approvals. All use this device’s provider keys and budget. The default bot handles Talk, widgets and Spotlight. Quick Ask goes to the bot selected in the main window.
+To make a bot, choose **+** (beside **Bots** in Places on iPhone, at the top of the sidebar on the Mac), then **New Bot…**. Give it a name, pick a color and a symbol so you recognize it, and say what it's for. Its Thread opens next, ready for your first message.
 
-To let Jarvis ask a bot for help, turn on **Ask and Answer Other Bots** for both Jarvis and that bot. For example, ask Jarvis to have Homelab check free disk space. Open **Asked Homelab** or **Reply from Homelab** to read what was shared. A busy bot declines a handoff until its Thread is free. During a handoff, writes require approval.
+To switch, choose a bot from the list: in Places on iPhone and in a narrow iPad window, in the sidebar on the Mac and in a wide iPad window. On the Mac, ⌃1–⌃9 also switch, in the order you made the bots. When another bot is waiting for your approval, the list says so and a line above the composer names it: tap **Review** to go to it, then Allow or Deny there.
 
-To change access, switch to that bot, open **Settings → Bots** again and choose **Edit Current Bot Access**. Turning off a tool group applies on the next call. It cannot recall a command already sent.
+One bot is your **primary bot**: Jarvis, until you choose another. It is at the top of the list, with the others after it by their latest message, and it handles what starts outside the window: Quick Ask, Talk, widgets, Spotlight and the menu bar. To replace it, press and hold another bot (or right-click it) and choose **Make Primary**, or choose **Replace…** on the primary bot's page.
 
-To remove a bot, switch to it, choose **Edit Current Bot Access**, then **Remove Bot…**, and confirm with Face ID, Touch ID or your password. Its routines and tasks end, it leaves its rooms (a room with one member left closes), and the app goes back to Jarvis. Its folder moves from the vault to the Trash: **Recently Deleted** in the Files app on iPhone and iPad, the Finder's Trash on the Mac. Put it back from there if you change your mind about the files, or let the system empty it. A new bot with the same name starts fresh. Jarvis can't be removed.
+To change a bot, tap its name at the top of its Thread, or choose **About** from the same press-and-hold menu. On the Mac, and on an iPad with room for it, its details open beside the chat, so you can change something and try it right away. **Edit…** changes its name, avatar and what it's for; its persona, **Directions**, **Memory** and handoffs are on the page.
+
+If a server or a host should stay with some bots, such as your work account with a work bot, open it in **Settings → MCP Servers** or **SSH Hosts**, and under **Available To** choose **Chosen Bots**. A change applies on the next call. It cannot recall a command already sent.
+
+To let one bot ask another for help, turn on **Ask and Answer Other Bots** for both. For example, ask Jarvis to have Homelab check free disk space. Open **Asked Homelab** or **Reply from Homelab** to read what was shared. A busy bot declines a handoff until its Thread is free. During a handoff, writes require approval.
+
+To remove a bot, choose **Remove Bot…** on its page and confirm with Face ID, Touch ID or your password. Its routines and tasks end, and it leaves its rooms (a room with one member left closes). Its folder moves from the vault to the Trash: **Recently Deleted** in the Files app on iPhone and iPad, the Finder's Trash on the Mac. Put it back from there if you change your mind about the files, or let the system empty it. A new bot with the same name starts fresh. The primary bot can't be removed, only replaced.
 
 ### Use your Mac's bots on your phone
 
@@ -259,7 +269,7 @@ You need a relay, a small server you run that connects your devices without bein
 2. On the phone, choose **Connect to a Mac** (on the welcome screen, or in **Settings → Devices**) and scan the code.
 3. Check that both screens show the same six digits, then choose **Pair** on the Mac and confirm again.
 
-The bot menu on the phone now lists the phone's own bots, then **On** your Mac's name with the Mac's bots. Choose one to talk to it: it runs on the Mac with the Mac's keys and tools, and the phone keeps nothing of it after you leave. You can Allow or Deny its approvals on the phone with Face ID or your passcode, and its notifications reach the phone when you're not looking. Its Settings are changed on the Mac. When the Mac is asleep or offline, its bots say so and wait; the phone's own bots keep working.
+The list on the phone now has the phone's own bots, then **On** your Mac's name with the Mac's bots. Choose one to talk to it: it runs on the Mac with the Mac's keys and tools, and the phone keeps nothing of it after you leave. You can Allow or Deny its approvals on the phone with Face ID or your passcode, and its notifications reach the phone when you're not looking. It is changed on the Mac. When the Mac is asleep or offline, its bots say so and wait; the phone's own bots keep working.
 
 To unpair, choose the device in **Settings → Devices** on the Mac and **Unpair…**, or **Unpair from** the Mac on the phone. Unpair a lost phone from the Mac: it stops working at once and held none of the Mac's data.
 
@@ -273,7 +283,7 @@ They open the link or scan the code, enter the PIN, read everything the kit sets
 
 ### Rooms
 
-To work with multiple bots, open **Settings → Bots → New Room**. Choose a name and two to eight bots. Each member must have **Ask and Answer Other Bots** turned on. Rooms hold your own bots on this device. Open a room again from **Settings → Bots**, or from a handoff item in the Thread.
+To work with multiple bots, choose **+**, then **New Room…**. Choose a name and two to eight bots. Each member must have **Ask and Answer Other Bots** turned on. Rooms hold your own bots on this device. Rooms are listed under your bots; a handoff item in the Thread opens its room too.
 
 Ask a question to start a discussion. Type `@Homelab` to choose who goes first, or use **Reply** beside a message. A mention overrides the reply target. Without either, the bot that just asked a question goes first. Otherwise every member gets a turn. A mention chooses a speaker. All members may see the discussion.
 
@@ -309,17 +319,17 @@ Sources use 1–64 letters, digits, underscores or hyphens. IDs allow those char
 
 ### Edit Routines
 
-In **Routines**, choose **Edit** to change the name, reminder text or instructions. For a single regular schedule you can change the time or interval. The days and time zone stay the same. Paused routines stay paused. The iPhone and iPad schedule the first 48 reminder alerts due within seven days, including repeats, so they can fire while the app is suspended. Opening the app refreshes the schedule. Other routines on iPhone and iPad run while the app runs: in the foreground, briefly after you leave it, and when iOS grants a background refresh. A Mac with **Keep Running** runs them on time. If you don’t write to a bot for seven days, its routines other than reminders pause; change the number of days in **Settings → Profile and Models**.
+In **Routines**, choose **Edit** to change the name, reminder text or instructions. For a single regular schedule you can change the time or interval. The days and time zone stay the same. Paused routines stay paused. The iPhone and iPad schedule the first 48 reminder alerts due within seven days, including repeats, so they can fire while the app is suspended. Opening the app refreshes the schedule. Other routines on iPhone and iPad run while the app runs: in the foreground, briefly after you leave it, and when iOS grants a background refresh. A Mac with **Keep Running** runs them on time. If you don’t write to a bot for seven days, its routines other than reminders pause; change the number of days in **Settings → Models and Home Area**.
 
 ### Weather sources
 
 Weather is always available. Open-Meteo is the default. Ask for a city to avoid using your device location. Without a named place, the assistant uses this device’s location when **Location** is on in this device’s tools, and falls back to your saved home area if the device cannot provide a fix. With no place at all, it tells you so rather than guessing. The forecast card shows the place, local time, source and up to seven days.
 
-To set the fallback, open **Settings → Profile and Models → Home Area**. Choose **Set Home Area** and enter a nearby town’s latitude and longitude, or choose **Use This Device’s Location** for a one-time lookup rounded to two decimal places. Review the name and coordinates, then choose **Save Preferences**. Your assistant sees the name in its instructions and can use the coordinates for nearby places or send them to the selected forecast service. Use a general label such as Home. Each bot has its own setting.
+To set the fallback, open **Settings → Models and Home Area**. Choose **Set Home Area** and enter a nearby town’s latitude and longitude, or choose **Use This Device’s Location** for a one-time lookup rounded to two decimal places. Review the name and coordinates, then choose **Save Home Area**. Your bots see the name in its instructions and can use the coordinates for nearby places or send them to the selected forecast service. Use a general label such as Home. All the bots on a device share it.
 
-A fallback forecast says **Saved home**. To clear it, choose **Remove Home Area** and save preferences. If you change your mind before saving, choose **Undo Removal**.
+A fallback forecast says **Saved home**. To clear it, choose **Remove Home Area** and save. If you change your mind before saving, choose **Undo Removal**.
 
-With [WeatherKit](https://developer.apple.com/weatherkit/), choose **Settings → Profile and Models → Apple Weather**. Apple receives the place or coordinates for the lookup. If that source becomes unavailable, the assistant asks you to choose a provider before sending the request elsewhere.
+With [WeatherKit](https://developer.apple.com/weatherkit/), choose **Settings → Models and Home Area → Apple Weather**. Apple receives the place or coordinates for the lookup. If that source becomes unavailable, the assistant asks you to choose a provider before sending the request elsewhere.
 
 ### Notifications
 

@@ -61,10 +61,11 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 		homeArea: { name: "Home", latitude: 51.5, longitude: -0.12 },
 		routines: [{ id: "r1", botId: "jarvis", name: "Morning brief", schedule: "Daily at 7:30 AM", status: "enabled", action: { kind: "run", instruction: "Brief me." }, delivery: "assistant", runs: 3, trigger: { kind: "cron", time: "07:30" }, tz: "Europe/London" }],
 	};
-	const a = agent({ deepseek: true }, [{ type: "ready" }, withData, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "memory" ? { facts: [], directions: "# Directions\n\nCall me Sam.", revision: "x", skills: [] } : ({} as unknown)));
+	const a = agent({ deepseek: true }, [{ type: "ready" }, withData, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "memory" ? { facts: [], directions: "# Directions\n\nCall me Sam.", revision: "x" } : m.type === "skills" ? [{ name: "ferry-check", description: "Ferry times", body: "Ask the harbor." }] : ({} as unknown)));
 	const app = await open("../App.tsx", { modules: a.modules });
-	await app.press("Places");
+	await app.press("id:open-places");
 	await app.press("id:places-settings");
+	await app.waitFor("id:places", { state: "gone" });
 	await app.press("id:settings-devices");
 	await app.type("id:relay-address", "relay.example.com");
 	await app.press("id:relay-save");
@@ -77,6 +78,7 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 	await app.press("id:kit-pick-models");
 	await app.press("id:kit-pick-jarvis:directions");
 	await app.press("id:kit-pick-routine:r1");
+	await app.press("id:kit-pick-skill:ferry-check");
 	await app.press("id:kit-pick-home");
 	await app.press("id:kit-create");
 	await app.waitFor("id:kit-pin");
@@ -88,6 +90,7 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 	expect(kit.models).toEqual({ provider: "deepseek" });
 	expect(kit.jarvis).toEqual({ directions: "Call me Sam." });
 	expect(kit.routines).toEqual([{ bot: "Jarvis", name: "Morning brief", schedule: { kind: "cron", time: "07:30" }, time_zone: "Europe/London", instruction: "Brief me.", delivery: "assistant" }]);
+	expect(kit.skills).toEqual([{ name: "ferry-check", description: "Ferry times", steps: "Ask the harbor." }]);
 	expect(kit.home_area).toEqual({ name: "Home", latitude: 51.5, longitude: -0.12 });
 	a.close();
 });
@@ -136,7 +139,7 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 	const hubSigned: { message: Record<string, unknown>; reason: string }[] = [];
 	const hubView = {
 		...state,
-		bots: [{ id: "homelab", name: "Homelab", description: "", persona: "", handoffs: false, access: {}, busy: false, folder: "Homelab" }],
+		bots: [{ id: "homelab", name: "Homelab", description: "", persona: "", handoffs: false, busy: false, folder: "Homelab" }],
 		approvals: [{ id: "p9", key: "k-digest", botId: "homelab", tool: "ssh_exec", title: "Restart the server", detail: "ssh studio reboot", admin: false, canAlways: false, origin: "user", until: Date.now() + 60000, createdAt: Date.now() }],
 	};
 	const fromHub = (message: unknown) => a.push({ type: "hub-message", hubId: "h1", message });
@@ -156,10 +159,9 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 		hubSigned.push({ message: JSON.parse(message), reason });
 		return true;
 	};
-	// The sidebar's bot card (an iPad in a wide window, here the desktop layout headless) opens the bot menu.
+	// The sidebar's list (an iPad in a wide window, here the desktop layout headless) has the Mac's bots too.
 	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
 	await app.waitUntil(() => reach.value === "connected");
-	await app.press("id:bot-card");
 	await app.waitFor("On Studio");
 	await app.press("id:hub-bot-homelab");
 	await app.waitFor("The server is up.");
@@ -170,6 +172,13 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 	expect(JSON.stringify(submitted).includes("Check the disk")).toBe(true);
 	// Nothing for the hub's bot went to this device's own agent.
 	expect(a.sent.some((m) => m.includes("Check the disk"))).toBe(false);
+	// The hub hears which of its Threads is on screen here, and that none is once this device's own bot shows.
+	const toldHub = () => hubSent.filter((m) => m.type === "attend").at(-1);
+	await app.waitUntil(() => toldHub()?.on === true && toldHub()?.botId === "homelab");
+	await app.press("id:bot-jarvis");
+	await app.waitUntil(() => toldHub()?.on === false && toldHub()?.botId === undefined);
+	await app.press("id:hub-bot-homelab");
+	await app.waitFor("The server is up.");
 	// Allow on the hub's approval is signed through the approval key, naming the call's key.
 	await app.press("id:approval-allow");
 	await app.waitUntil(() => hubSigned.length > 0);
@@ -183,15 +192,12 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 	native["Agent.hubConnect"] = () => undefined;
 	reach.value = "unreachable";
 	await app.waitFor("text:/Studio can't be reached/", { timeout: 8000 });
-	// Settings lists the Mac's bots read-only: they are changed on the Mac.
-	await app.press("id:nav-settings");
-	await app.press("Bots");
-	await app.waitFor("id:hub-bots-homelab");
-	await app.waitFor("text:These bots run on Studio. Open Settings there to change a connector, a key, a bot's access or its Directions.");
-	// The Mac's bot's own pages are read-only, and ask neither the Mac nor this device for its Directions.
-	await app.press("Directions");
-	await app.waitFor("id:hub-bot-settings");
+	// Its page is read-only: it is changed on the Mac, and neither the Mac nor this device is asked for its Directions.
+	await app.press("id:about-bot");
+	await app.waitFor("id:hub-bot");
 	await app.waitFor("text:Homelab runs on Studio, which keeps its models, Directions, memory, usage and grants. Open Settings on Studio to see or change them.");
+	await app.waitFor("id:bot-edit", { state: "gone" });
+	await app.waitFor("id:primary-row", { state: "gone" });
 	expect(hubSent.some((m) => ["memory", "directions"].includes(String(m.type === "bot-request" ? (m.command as { type: string }).type : m.type)))).toBe(false);
 	expect(a.sent.some((m) => m.includes('"directions"') || m.includes('"type":"memory"') || m.includes("homelab"))).toBe(false);
 	a.close();
@@ -208,7 +214,7 @@ test("unpairing on a paired device tells the Mac, and says so when the Mac could
 		return { told: paired.told };
 	};
 	const app = await open("../App.tsx", { modules: a.modules });
-	await app.press("Places");
+	await app.press("id:open-places");
 	await app.press("id:places-settings");
 	await app.waitFor("id:places", { state: "gone" });
 	await app.press("id:settings-devices");
@@ -220,7 +226,7 @@ test("unpairing on a paired device tells the Mac, and says so when the Mac could
 	a.close();
 });
 
-test("a paired device without a model key of its own opens on the Mac's Jarvis", async () => {
+test("a paired device without a model key of its own opens on the Mac's primary bot", async () => {
 	const a = agent({ deepseek: false }, [{ type: "ready" }], () => undefined);
 	const native = a.modules["divergent-native"] as Record<string, unknown>;
 	const connected = { value: false };
@@ -229,8 +235,8 @@ test("a paired device without a model key of its own opens on the Mac's Jarvis",
 	native["Agent.hubConnect"] = () => {
 		if (connected.value) return;
 		connected.value = true;
-		fromHub({ ...state, bots: [{ id: "jarvis", name: "Jarvis", description: "", persona: "", handoffs: false, access: {}, busy: false, folder: "Jarvis" }] });
-		fromHub({ type: "thread", botId: "jarvis", items: [{ kind: "answer", id: "h1", steps: [], text: "Hello from the Mac." }], hasEarlier: false });
+		fromHub({ ...state, primary: "homelab", bots: [state.bots[0], { ...state.bots[0], id: "homelab", name: "Homelab" }] });
+		fromHub({ type: "thread", botId: "homelab", items: [{ kind: "answer", id: "h1", steps: [], text: "Hello from the Mac." }], hasEarlier: false });
 	};
 	native["Agent.hubSend"] = () => undefined;
 	const app = await open("../App.tsx", { modules: a.modules });

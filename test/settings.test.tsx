@@ -1,6 +1,6 @@
 // Settings: the vault, appearance, keys, models and updates.
 import { expect, open, test } from "nsh/test";
-import { agent, state } from "./agent";
+import { agent, state, twoBots } from "./agent";
 
 test("Settings → Vault lists each dataset, and says why one isn't being written", async () => {
 	const datasetList = [
@@ -9,8 +9,9 @@ test("Settings → Vault lists each dataset, and says why one isn't being writte
 	];
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "vault" ? { location: "/tmp/vault", datasets: "/tmp/data", datasetList, files: 3, bytes: 2048 } : undefined));
 	const app = await open("../App.tsx", { modules: a.modules });
-	await app.press("Places");
+	await app.press("id:open-places");
 	await app.press("id:places-settings");
+	await app.waitFor("id:places", { state: "gone" });
 	await app.press("id:settings-vault");
 	await app.waitFor("Spending");
 	await app.waitFor("1,204 rows · 40.0 KB");
@@ -62,7 +63,7 @@ test("a key is added in a secure field that saves it itself", async () => {
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
 	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
 	await app.press("id:nav-settings");
-	await app.press("id:identity-card");
+	await app.press("id:device-card");
 	await app.press("id:add-brave");
 	await app.waitFor("Brave key");
 	// Headless runs have no native views, so the field stays empty: Save Key asks for the key instead of saving.
@@ -121,7 +122,7 @@ test("a tier's model page lists what the tier offers from one provider at a time
 	const a = agent({ deepseek: true, openrouter: true }, [{ type: "ready" }, modelState, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "preferences" ? null : undefined));
 	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
 	await app.press("id:nav-settings");
-	await app.press("Profile and Models");
+	await app.press("Models and Home Area");
 	await app.waitFor("DeepSeek V4.1 Flash 1214");
 	await app.press("id:tier-smart");
 	await app.waitFor("Smart Model");
@@ -198,7 +199,7 @@ test("the Mac's Settings window goes back and forward through what it showed, an
 	await app.waitFor("Model Keys");
 	await app.press("Appearance");
 	await app.waitFor("Automatic");
-	await app.press("Profile and Models");
+	await app.press("Models and Home Area");
 	await app.press("id:tier-fast");
 	await app.waitFor("id:model-tier");
 	await app.press("Back");
@@ -212,4 +213,24 @@ test("the Mac's Settings window goes back and forward through what it showed, an
 	await app.press("label:Running and Keys");
 	await app.waitFor("Model Keys");
 	expect(app.count("label:Appearance")).toBe(0);
+});
+
+test("Settings → Skills lists the device's skills and saves a new one for every bot", async () => {
+	const skills = [{ name: "ferry-check", description: "Ferry times", body: "1. Look" }];
+	const a = agent({ deepseek: true }, [{ type: "ready" }, twoBots], (m) => {
+		if (m.type === "skill-save") skills.push({ name: String(m.name), description: String(m.description), body: String(m.body) });
+		return m.type === "skills" ? skills : m.type === "skill-save" ? {} : undefined;
+	}, "mac");
+	const app = await open("../App.tsx", { platform: "macos", height: 1200, modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("Skills");
+	await app.waitFor("id:skill-ferry-check");
+	await app.press("id:new-skill");
+	await app.type("id:skill-name", "backup");
+	await app.type("id:skill-steps", "Run it");
+	await app.press("id:skill-save");
+	await app.waitFor("id:skill-backup");
+	// It is the device's, not sent for any one bot.
+	expect(a.sent.some((m) => m.includes('"skill-save"') && !m.includes("bot-request"))).toBe(true);
+	a.close();
 });

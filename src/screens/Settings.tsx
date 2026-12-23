@@ -1,29 +1,23 @@
-// Settings (docs/DESIGN.md "Navigation and Settings"): one catalog in four groups under the assistant's identity card,
-// which opens Running and Keys. Phones push each category; the Mac shows them in its own Settings window.
+// Settings (docs/DESIGN.md "Navigation and Settings"): what belongs to this device, in four groups under its card, which
+// opens Running and Keys; what belongs to one bot is on the bot's page. Phones push each category; the Mac shows them in
+// its own Settings window.
 
 import { AlertDialog } from "nsh/base";
-import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, untracked, View } from "nsh";
+import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, View } from "nsh";
 import { Application } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmedFor, currentBot, currentBotRecord, currentDevice, currentHub, currentHubReach, DEFAULT_BOT, deviceKind, deviceState, hubState, keyState, refreshKeys, removeKey, requestFor, selectBot, showInFinder } from "../agent";
+import { authenticate, localShell, login, type LoginStatus, currentDevice, DEVICE, deviceKind, deviceState, keyState, primaryBot, refreshKeys, removeKey, requestFor, showInFinder } from "../agent";
 import { errorText } from "../errors";
-import { botActivity } from "../components/BotMenu";
+import { avatarOf } from "../components/look";
 
-const botName = () => currentBotRecord()?.name ?? "Jarvis";
-
-/** Settings always talk to this device's own agent: a paired Mac's bots are changed on the Mac, and its gate refuses
- * Settings messages anyway (devices.md "Using a hub's bots"). With a Mac's bot showing, a bot page is read-only. */
-const localBot = () => (currentHub() ? DEFAULT_BOT : currentBot());
-function request<T = unknown>(type: string, body: Record<string, unknown> = {}): Promise<T> {
-	return requestFor<T>(untracked(localBot), type, body);
-}
-
-/** The pages about the bot the window shows, rather than this device. */
-const BOT_PAGES = new Set<SettingsPage>(["profile", "directions", "memory", "usage", "always"]);
+/** Settings are this device's own, whichever bot shows: a paired Mac's are changed on the Mac (devices.md "Using a hub's
+ * bots"). */
+const request = <T = unknown>(type: string, body: Record<string, unknown> = {}) => requestFor<T>(DEVICE, type, body);
 import { Page } from "../components/Page";
 import { McpPage } from "./McpServers";
 import { BackupsPage } from "./Backups";
 import { DevicesPage } from "./Kits";
+import { Skills } from "./Skills";
 import { SshPage } from "./SshHosts";
 import { UpdatesPage } from "./Updates";
 import { WebhooksPage } from "./Webhooks";
@@ -31,16 +25,15 @@ import { ModelTierPage, openTier, tierEditing, TIERS } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
 import { bytes, sentence, shortDate } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
-import { openRoom, type SettingsPage, settingsPage } from "../nav";
-import { type Said, say } from "../said";
-import { Badge, Button, confirm, Empty, Field, gliding, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
+import { type SettingsPage, settingsPage } from "../nav";
+import { Badge, Button, Empty, Field, gliding, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, type TileColor, toast, toastError, transition } from "../ui";
 import type { IconName } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
 
 export type Category = { page: SettingsPage; title: string; icon: IconName; color: TileColor; group: SettingsGroup };
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
-export const SETTINGS_GROUPS = ["assistant", "device", "tools", "app"] as const;
+export const SETTINGS_GROUPS = ["general", "device", "tools", "app"] as const;
 
 export function deviceName(): string {
 	return t(`device.this.${deviceKind()}`);
@@ -48,14 +41,12 @@ export function deviceName(): string {
 
 export function categories(): Category[] {
 	return [
-		{ page: "profile", title: t("settings.category.profile"), icon: "user-round", color: "blue", group: "assistant" },
-		{ page: "directions", title: t("settings.category.directions"), icon: "shield-check", color: "orange", group: "assistant" },
-		{ page: "memory", title: t("settings.category.memory"), icon: "brain", color: "pink", group: "assistant" },
-		{ page: "bots", title: t("settings.category.bots"), icon: "bot", color: "indigo", group: "assistant" },
-		{ page: "usage", title: t("settings.category.usage"), icon: "gauge", color: "green", group: "assistant" },
+		{ page: "models", title: t("settings.category.models"), icon: "cpu", color: "indigo", group: "general" },
+		{ page: "usage", title: t("settings.category.usage"), icon: "gauge", color: "green", group: "general" },
 		{ page: "vault", title: t("settings.category.vault"), icon: "folder", color: "cyan", group: "device" },
 		...(currentDevice()?.kind === "mac" ? [{ page: "backups" as const, title: t("settings.category.backups"), icon: "archive" as const, color: "orange" as const, group: "device" as const }] : []),
 		{ page: "devices", title: t("settings.category.devices"), icon: "smartphone", color: "blue", group: "device" },
+		{ page: "skills", title: t("settings.category.skills"), icon: "book-open", color: "orange", group: "tools" },
 		{ page: "mcp", title: t("settings.category.mcp"), icon: "plug", color: "blue", group: "tools" },
 		...(currentDevice()?.kind === "mac"
 			? [
@@ -90,25 +81,21 @@ export function statusText(): { label: string; tone: "success" | "warning" | "mu
 	return { label: t("settings.status.running"), tone: "success" };
 }
 
-/** The assistant's identity card: where it runs and, only when it isn't running, a dot on the avatar and the state
- * beside it. Opens Running and Keys. */
-export function IdentityCard(props: { onPress: () => void; /** In the Mac Settings sidebar: a row of it. */ compact?: boolean; selected?: boolean }) {
-	const name = () => deviceState()?.bots[0]?.name ?? "Jarvis";
-	const running = () => statusText().tone === "success";
-	const dot = () => (statusText().tone === "warning" ? "bg-warning" : "bg-faint");
+const deviceIcon = (): IconName => (deviceKind() === "mac" ? "monitor" : "smartphone");
+/** Whether this device's bots run, and how many there are. */
+const runs = () => {
+	const count = deviceState()?.bots.length ?? 0;
+	return statusText().tone === "success" ? t(`settings.device.runs.${plural(count)}`, { count }) : statusText().label;
+};
+
+/** This device's card: how many bots run on it, or what keeps them from running. Opens Running and Keys. */
+export function DeviceCard(props: { onPress: () => void; /** In the Mac Settings sidebar: a row of it. */ compact?: boolean; selected?: boolean }) {
 	return (
-		<View role="button" accessibilityLabel={t(`settings.identity.label.${deviceKind()}`, { name: name(), status: statusText().label })} onPress={props.onPress} class={`flex-row items-center gap-3 ${props.compact ? `rounded-(--radius) p-2 ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}` : `rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"} active:opacity-80`} focus-visible:outline-2 focus-visible:outline-ring`} style={continuous} testID="identity-card">
-			<View>
-				<View class={`items-center justify-center rounded-full bg-primary ${props.compact ? "size-9" : "size-12"}`}>
-					<Text class={`${props.compact ? "text-base" : "text-xl"} font-semibold text-primary-foreground`}>{name().slice(0, 1)}</Text>
-				</View>
-				<If when={!running()}>
-					<View class={`absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-2 ${pointer ? "border-muted" : "border-card"} ${dot()}`} />
-				</If>
-			</View>
+		<View role="button" accessibilityLabel={[deviceName(), runs()].join(t("list.separator"))} accessibilityState={{ selected: props.selected === true }} onPress={props.onPress} class={`flex-row items-center gap-3 ${props.compact ? `rounded-(--radius) p-2 ${transition.wash} ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}` : `rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"} active:opacity-80`} focus-visible:outline-2 focus-visible:outline-ring`} style={continuous} testID="device-card">
+			<IconTile icon={deviceIcon()} color="gray" />
 			<View class="flex-1 gap-0.5">
-				<Text class={`line-clamp-1 ${pointer ? "text-[14px]" : "text-lg"} font-semibold text-foreground`}>{name()}</Text>
-				<Text class="text-[13px] text-muted-foreground">{running() ? t(`settings.identity.runsOn.${deviceKind()}`) : statusText().label}</Text>
+				<Text class={`line-clamp-1 ${pointer ? "text-[14px]" : "text-lg"} font-semibold text-foreground`}>{deviceName()}</Text>
+				<Text class={`text-[13px] ${statusText().tone === "warning" ? "text-warning" : "text-muted-foreground"}`}>{runs()}</Text>
 			</View>
 			<If when={!props.compact}>
 				<Icon name="chevron-right" size={14} tone="faint" />
@@ -137,7 +124,7 @@ export function SettingsIndex(props: { open: (page: SettingsPage) => void }) {
 					</If>
 				}
 			>
-				<IdentityCard onPress={() => props.open("running")} />
+				<DeviceCard onPress={() => props.open("running")} />
 				<Each of={[...SETTINGS_GROUPS]}>
 					{(group) => (
 						<Group title={groupTitle(group())}>
@@ -164,10 +151,10 @@ export function SettingsContent(props: { page: SettingsPage }) {
 	if (props.page === "backups") return <BackupsPage />;
 	if (props.page === "devices") return <DevicesPage />;
 	if (props.page === "updates") return <UpdatesPage />;
-	// A tier's model page takes Profile and Models' place in the Mac's Settings window, which has no page stack.
-	if (props.page === "profile")
+	// A tier's model page takes its category's place in the Mac's Settings window, which has no page stack.
+	if (props.page === "models")
 		return (
-			<If when={platform.desktop && tierEditing()} else={<CategoryPage page="profile" />}>
+			<If when={platform.desktop && tierEditing()} else={<CategoryPage page="models" />}>
 				<ModelTierPage tier={tierEditing()!} onBack={() => tierEditing.set(null)} />
 			</If>
 		);
@@ -177,54 +164,27 @@ export function SettingsContent(props: { page: SettingsPage }) {
 function CategoryPage(props: { page: SettingsPage }) {
 	return (
 		<Page title={titleOf(props.page)} grouped>
-			<If when={currentHub() !== null && BOT_PAGES.has(props.page)} else={<BotOrDevicePage page={props.page} />}>
-				<HubBotSettings />
-			</If>
+			<PageContent page={props.page} />
 		</Page>
 	);
 }
 
-/** A paired Mac's bot, read-only: where it runs, what it is, and where its settings are changed. */
-function HubBotSettings() {
-	const bot = () => currentBotRecord();
-	const mac = () => currentHubReach()?.hubName ?? t("settings.hub.theMac");
-	return (
-		<Group
-			title={bot()?.name ?? t("settings.hub.bot")}
-			note={t("settings.hub.note", { bot: bot()?.name ?? t("settings.hub.thisBot"), mac: mac() })}
-			testID="hub-bot-settings"
-		>
-			<Row first title={t("settings.hub.runsOn")} value={mac()} icon="monitor" />
-			<If when={bot()?.description}>
-				<Row title={t("common.description")} detail={bot()!.description} icon="text-quote" />
-			</If>
-			<If when={bot()?.persona}>
-				<Row title={t("settings.persona.title")} detail={bot()!.persona} icon="user-round" />
-			</If>
-		</Group>
-	);
-}
-
-/** One page's content, for this device's own bot or this device. The page is picked in the body, which runs once: picked
+/** One page's content. The page is picked in the body, which runs once: picked
  * by a function in the JSX, it would be built again, its drafts and open forms lost, whenever an `If` at its top changed. */
-function BotOrDevicePage(props: { page: SettingsPage }) {
+function PageContent(props: { page: SettingsPage }) {
 	switch (props.page) {
 		case "running":
 			return <RunningAndKeys />;
-		case "profile":
-			return <ProfileAndModels />;
-		case "directions":
-			return <Directions />;
-		case "memory":
-			return <Memory />;
-		case "bots":
-			return <Bots />;
+		case "models":
+			return <Models />;
 		case "usage":
 			return <Usage />;
 		case "vault":
 			return <Vault />;
 		case "tools":
 			return <DeviceTools />;
+		case "skills":
+			return <Skills />;
 		case "always":
 			return <AlwaysAllowed />;
 		case "appearance":
@@ -334,11 +294,9 @@ function RunningAndKeys() {
 	return (
 		<>
 			<View class={`flex-row items-center gap-3 rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"}`} style={continuous}>
-				<View class="size-11 items-center justify-center rounded-full bg-primary">
-					<Text class="text-lg font-semibold text-primary-foreground">{(deviceState()?.bots[0]?.name ?? "J").slice(0, 1)}</Text>
-				</View>
+				<IconTile icon={deviceIcon()} color="gray" />
 				<View class="flex-1 gap-1">
-					<Text class="text-[15px] font-semibold text-foreground">{t(`settings.running.runsOn.${deviceKind()}`, { name: deviceState()?.bots[0]?.name ?? "Jarvis" })}</Text>
+					<Text class="text-[15px] font-semibold text-foreground">{deviceName()}</Text>
 					<StatusDot tone={statusText().tone} label={statusText().label} />
 				</View>
 			</View>
@@ -425,17 +383,15 @@ function OnThisMac() {
 	);
 }
 
-// ---- Profile and Models -----------------------------------------------------
+// ---- Models and Home Area -----------------------------------------------------
 
-function ProfileAndModels() {
-	const bot = () => currentBotRecord();
-	const persona = signal(bot()?.persona ?? "");
-	const homeName = signal(appState()?.homeArea?.name ?? "");
-	const lat = signal(appState()?.homeArea ? String(appState()!.homeArea!.latitude) : "");
-	const lon = signal(appState()?.homeArea ? String(appState()!.homeArea!.longitude) : "");
+function Models() {
+	const homeName = signal(deviceState()?.homeArea?.name ?? "");
+	const lat = signal(deviceState()?.homeArea ? String(deviceState()!.homeArea!.latitude) : "");
+	const lon = signal(deviceState()?.homeArea ? String(deviceState()!.homeArea!.longitude) : "");
 	const saved = signal(false);
 	const saving = signal(false);
-	const values = () => JSON.stringify([persona(), homeName(), lat(), lon()]);
+	const values = () => JSON.stringify([homeName(), lat(), lon()]);
 	const kept = signal(values());
 	const savePrefs = async () => {
 		const latitude = Number(lat().replace(",", "."));
@@ -447,7 +403,7 @@ function ProfileAndModels() {
 		}
 		saving.set(true);
 		try {
-			await request("preferences", { persona: persona(), homeArea: home });
+			await request("preferences", { homeArea: home });
 		} catch (e) {
 			toastError(t("settings.saveFailed"), errorText(e));
 			return;
@@ -460,11 +416,6 @@ function ProfileAndModels() {
 	};
 	return (
 		<>
-			<Group title={t("settings.persona.title")} note={t("settings.persona.note", { bot: botName() })}>
-				<View class={pointer ? "p-3" : "p-4"}>
-					<TextArea label={t("settings.persona.title")} variant="field" value={persona()} onChange={persona.set} placeholder={t("settings.persona.placeholder")} maxHeight={220} class="min-h-20" />
-				</View>
-			</Group>
 			<Group title={t("settings.home.title")} note={t("settings.home.note")}>
 				<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
 					<Field label={t("common.name")} value={homeName()} onChange={homeName.set} placeholder={t("settings.home.placeholder")} />
@@ -472,344 +423,17 @@ function ProfileAndModels() {
 						<Field label={t("settings.home.latitude")} value={lat()} onChange={lat.set} placeholder="30.27" class="flex-1" />
 						<Field label={t("settings.home.longitude")} value={lon()} onChange={lon.set} placeholder="120.15" class="flex-1" />
 					</View>
+					<Button label={saved() ? t("common.saved") : t("settings.home.save")} variant="primary" size="sm" icon={saved() ? "check" : undefined} loading={saving()} disabled={values() === kept()} onPress={() => void savePrefs()} class="self-start" />
 				</View>
 			</Group>
-			<Button label={saved() ? t("common.saved") : t("settings.savePreferences")} variant="primary" icon={saved() ? "check" : undefined} loading={saving()} disabled={values() === kept()} onPress={() => void savePrefs()} class="self-start" />
 			<Group title={t("settings.tiers.title")} note={t("settings.tiers.note")}>
 				<Each of={TIERS}>
 					{(tier, i) => {
-						const current = () => appState()?.tiers[tier()];
+						const current = () => deviceState()?.tiers[tier()];
 						return <Row first={i() === 0} title={t(`tier.${tier()}.title`)} detail={t(`tier.${tier()}.detail`)} value={current()?.name} chevron onPress={() => openTier(tier())} testID={`tier-${tier()}`} />;
 					}}
 				</Each>
 			</Group>
-		</>
-	);
-}
-
-// ---- Directions and Memory ---------------------------------------------------
-
-type MemorySnapshot = { facts: { id: string; tag: string; until?: string; date: string; text: string }[]; directions: string; revision: string; skills: { name: string; description: string; body: string }[] };
-
-const memoryVersion = signal(0);
-
-function Directions() {
-	const memory = resource(() => memoryVersion() + 1, () => request<MemorySnapshot>("memory"));
-	const text = signal<string | null>(null);
-	const saving = signal(false);
-	const value = () => text() ?? memory()?.directions ?? "";
-	const save = async () => {
-		saving.set(true);
-		try {
-			const sent = (await confirmedFor(untracked(localBot), "directions", { text: value() }, t("settings.directions.reason", { bot: botName() }))) !== undefined;
-			if (sent) {
-				toast({ title: t("settings.directions.saved") });
-				text.set(null);
-				memoryVersion.update((v) => v + 1);
-			}
-		} finally {
-			saving.set(false);
-		}
-	};
-	return (
-		<>
-			<Group note={t("settings.directions.note")}>
-				<View class={pointer ? "p-3" : "p-4"}>
-					<TextArea label={t("settings.category.directions")} variant="field" value={value()} onChange={(v) => text.set(v)} placeholder={t("settings.directions.placeholder")} maxHeight={pointer ? 420 : 320} class="min-h-48" testID="directions-text" />
-				</View>
-			</Group>
-			<Button label={t("common.save")} variant="primary" loading={saving()} disabled={text() === null} onPress={() => void save()} class="self-start" />
-		</>
-	);
-}
-
-function Memory() {
-	const memory = resource(() => memoryVersion() + 1, () => request<MemorySnapshot>("memory"));
-	const newFact = signal("");
-	const tag = signal<"pinned" | "aging" | "perishable">("aging");
-	const skillName = signal("");
-	const skillDescription = signal("");
-	const skillBody = signal("");
-	const add = async () => {
-		if (!newFact().trim()) return;
-		try {
-			await request("memory-edit", { op: "add", text: newFact(), tag: tag(), revision: memory()?.revision, until: tag() === "perishable" ? new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10) : undefined });
-			newFact.set("");
-			memoryVersion.update((v) => v + 1);
-		} catch (error) {
-			toastError(t("settings.facts.failed"), errorText(error));
-		}
-	};
-	const forget = async (fact: { id: string; text: string }) => {
-		if (!(await confirm({ title: t("settings.facts.forgetTitle"), description: t("settings.facts.forgetDetail", { fact: fact.text }), action: t("settings.facts.forget"), destructive: true }))) return;
-		try {
-			await request("memory-edit", { op: "forget", id: fact.id, revision: memory()?.revision });
-			memoryVersion.update((v) => v + 1);
-		} catch (error) {
-			toastError(t("settings.facts.failed"), errorText(error));
-		}
-	};
-	const newSkill = signal(false);
-	const saveSkill = async () => {
-		try {
-			await request("skill-save", { name: skillName().trim(), description: skillDescription(), body: skillBody() });
-			skillName.set("");
-			skillDescription.set("");
-			skillBody.set("");
-			memoryVersion.update((v) => v + 1);
-			gliding(() => newSkill.set(false));
-			toast({ title: t("settings.skills.saved") });
-		} catch (error) {
-			toastError(t("settings.skills.failed"), errorText(error));
-		}
-	};
-	return (
-		<>
-			<Group title={t("settings.facts.title", { bot: botName() })} note={t("settings.facts.note", { bot: botName() })}>
-				<If when={(memory()?.facts.length ?? 0) > 0} else={<Row first title={t("settings.facts.empty")} detail={t("settings.facts.emptyDetail", { bot: botName() })} />}>
-					<Each of={memory()?.facts ?? []} key={(f) => f.id}>
-						{(f, i) => (
-							<Row
-								first={i() === 0}
-								title={f().text}
-								detail={`${f().tag === "pinned" ? t("settings.facts.pinned") : f().tag === "perishable" ? t("settings.facts.until", { date: f().until ? shortDate(f().until!) : "" }) : t("settings.facts.standard")} · ${t("settings.facts.added", { date: shortDate(f().date) })}`}
-								action={<Button label={t("settings.facts.forget")} size="sm" variant="ghost" onPress={() => void forget(f())} />}
-							/>
-						)}
-					</Each>
-				</If>
-			</Group>
-			<Group title={t("settings.facts.add")}>
-				<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
-					<Field label={t("settings.facts.label")} value={newFact()} onChange={newFact.set} placeholder={t("settings.facts.placeholder")} onSubmit={() => void add()} />
-					<Segmented label={t("settings.facts.retention")} options={[{ value: "pinned", label: t("settings.facts.pinned") }, { value: "aging", label: t("settings.facts.standard") }, { value: "perishable", label: t("settings.facts.temporary") }]} value={tag()} onChange={(v) => tag.set(v as never)} />
-					<Button label={t("settings.facts.add")} variant="primary" size="sm" disabled={!newFact().trim()} onPress={() => void add()} class="self-start" />
-				</View>
-			</Group>
-			<Group title={t("settings.skills.title", { bot: botName() })} note={t("settings.skills.note", { bot: botName() })}>
-				<Each of={memory()?.skills ?? []} key={(s) => s.name}>
-					{(s, i) => <Row first={i() === 0} title={s().name} detail={s().description} icon="book-open" />}
-				</Each>
-				<Row first={(memory()?.skills.length ?? 0) === 0} title={t("settings.skills.add")} icon="plus" iconTone="primary" onPress={() => gliding(() => newSkill.update((v) => !v))} testID="new-skill" />
-				<If when={newSkill()}>
-					<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
-						<Field label={t("settings.skills.new")} value={skillName()} onChange={skillName.set} placeholder="ferry-check" autoCapitalize="none" />
-						<Field label={t("settings.skills.when")} value={skillDescription()} onChange={skillDescription.set} placeholder={t("settings.skills.whenPlaceholder")} />
-						<TextArea label={t("settings.skills.steps")} variant="field" value={skillBody()} onChange={skillBody.set} placeholder={t("settings.skills.stepsPlaceholder")} />
-						<Button label={t("settings.skills.save")} variant="primary" size="sm" disabled={!skillName().trim()} onPress={() => void saveSkill()} class="self-start" />
-					</View>
-				</If>
-			</Group>
-		</>
-	);
-}
-
-/** Settings → Bots (bots.md, DESIGN.md "Switching bots and reading handoffs"): the bots, New Bot, and the current bot's
- * access with Remove Bot… apart below it. New bots start with tools and handoffs off. */
-function Bots() {
-	const bots = () => deviceState()?.bots ?? [];
-	const groups = () => deviceState()?.accessGroups ?? [];
-	const creating = signal(false);
-	const newRoom = signal(false);
-	const removed = signal<string | null>(null);
-	return (
-		<>
-			<Group note={removed() ?? t("settings.bots.note")}>
-				<Each of={bots()} key={(b) => b.id}>
-					{(b, i) => (
-						<Row
-							first={i() === 0}
-							title={b().name}
-							detail={sentence([b().description, botActivity(b())].filter(Boolean).join(" · ")) || undefined}
-							icon="bot"
-							iconTone={!currentHub() && b().id === currentBot() ? "primary" : "muted"}
-							value={!currentHub() && b().id === currentBot() ? t("settings.bots.current") : b().id === DEFAULT_BOT ? t("common.default") : undefined}
-							onPress={() => selectBot(b().id)}
-							testID={`bots-${b().id}`}
-						/>
-					)}
-				</Each>
-				<Row title={t("settings.bots.new")} icon="plus" iconTone="primary" onPress={() => gliding(() => creating.update((v) => !v))} testID="new-bot" />
-			</Group>
-			<If when={currentHubReach()?.paired && hubState()}>
-				{/* A paired Mac's bots, read-only: their settings are changed on the Mac (devices.md "Using a hub's bots"). */}
-				<Group title={t("bots.onHub", { mac: currentHubReach()?.hubName ?? t("settings.hub.theMac") })} note={t("settings.bots.onHubNote", { mac: currentHubReach()?.hubName ?? t("settings.hub.theMac") })}>
-					<Each of={hubState()?.bots ?? []} key={(b) => b.id}>
-						{(b, i) => (
-							<Row
-								first={i() === 0}
-								title={b().name}
-								detail={b().description || undefined}
-								icon="monitor"
-								value={currentHub() && b().id === currentBot() ? t("settings.bots.current") : undefined}
-								onPress={() => selectBot(b().id, currentHubReach()?.hubId ?? null)}
-								testID={`hub-bots-${b().id}`}
-							/>
-						)}
-					</Each>
-				</Group>
-			</If>
-			<Group title={t("settings.rooms.title")} note={t("settings.rooms.note")}>
-				<Each of={deviceState()?.rooms ?? []} key={(r) => r.id}>
-					{(r, i) => <Row first={i() === 0} title={r().name} detail={r().members.map((m) => say(m.name)).join(t("list.separator"))} icon="users" chevron onPress={() => openRoom(r().id)} testID={`rooms-${r().id}`} />}
-				</Each>
-				<Row first={(deviceState()?.rooms ?? []).length === 0} title={t("settings.rooms.new")} icon="plus" iconTone="primary" onPress={() => gliding(() => newRoom.update((v) => !v))} testID="new-room" />
-			</Group>
-			<If when={newRoom()}>
-				<NewRoom onDone={(id) => {
-					gliding(() => newRoom.set(false));
-					if (id) openRoom(id);
-				}} />
-			</If>
-			<If when={creating()}>
-				<NewBot
-					groups={groups()}
-					onDone={(id) => {
-						gliding(() => creating.set(false));
-						if (id) selectBot(id);
-					}}
-				/>
-			</If>
-			<If when={!currentHub() && currentBotRecord()}>
-				<BotAccess
-					bot={currentBotRecord()!}
-					groups={groups()}
-					onRemoved={(text) => {
-						removed.set(text);
-						selectBot(DEFAULT_BOT);
-					}}
-				/>
-			</If>
-		</>
-	);
-}
-
-function NewRoom(props: { onDone: (id?: string) => void }) {
-	const name = signal("");
-	const members = signal<string[]>([]);
-	const busy = signal(false);
-	const error = signal<string | null>(null);
-	const create = async () => {
-		busy.set(true);
-		error.set(null);
-		try {
-			const { id } = await request<{ id: string }>("room", { op: "create", name: name(), members: members() });
-			props.onDone(id);
-		} catch (e) {
-			error.set(errorText(e));
-		} finally {
-			busy.set(false);
-		}
-	};
-	return (
-		<Group title={t("settings.rooms.new")} note={t("settings.rooms.newNote")}>
-			<View class={pointer ? "p-3" : "p-4"}>
-				<Field label={t("common.name")} value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder={t("settings.rooms.placeholder")} autoCapitalize="sentences" error={error()} testID="new-room-name" />
-			</View>
-			<Each of={deviceState()?.bots ?? []} key={(b) => b.id}>
-				{(b) => (
-					<Row
-						title={b().name}
-						detail={b().handoffs ? b().description || undefined : t("settings.rooms.handoffsOff")}
-						action={<Switch hideLabel label={b().name} disabled={!b().handoffs} checked={members().includes(b().id)} onChange={(on) => members.update((list) => (on ? [...list, b().id] : list.filter((id) => id !== b().id)))} testID={`room-member-${b().id}`} />}
-					/>
-				)}
-			</Each>
-			<View class={`flex-row gap-2 ${pointer ? "p-3" : "p-4"}`}>
-				<Button label={t("settings.rooms.create")} variant="primary" size="sm" loading={busy()} disabled={!name().trim() || members().length < 2} onPress={() => void create()} testID="create-room" />
-				<Button label={t("common.cancel")} size="sm" onPress={() => props.onDone()} />
-			</View>
-		</Group>
-	);
-}
-
-function NewBot(props: { groups: { id: string; title: Said; detail: Said }[]; onDone: (id?: string) => void }) {
-	const name = signal("");
-	const description = signal("");
-	const access = signal<Record<string, boolean>>({});
-	const handoffs = signal(false);
-	const busy = signal(false);
-	const error = signal<string | null>(null);
-	const create = async () => {
-		busy.set(true);
-		error.set(null);
-		try {
-			const { id } = await request<{ id: string }>("bot-save", {
-				op: "create",
-				name: name(),
-				description: description(),
-				handoffs: handoffs(),
-				access: Object.entries(access()).filter(([, on]) => on).map(([g]) => g),
-			});
-			toast({ title: t("settings.bots.ready", { name: name().trim() }), description: t("settings.bots.readyDetail") });
-			props.onDone(id);
-		} catch (e) {
-			error.set(errorText(e));
-		} finally {
-			busy.set(false);
-		}
-	};
-	return (
-		<Group title={t("settings.bots.new")} note={t("settings.bots.newNote")}>
-			<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
-				<Field label={t("common.name")} value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder={t("settings.bots.namePlaceholder")} autoCapitalize="sentences" error={error()} autoFocus testID="new-bot-name" />
-				<Field label={t("settings.bots.seenAs")} value={description()} onChange={description.set} placeholder={t("settings.bots.seenAsPlaceholder")} testID="new-bot-description" />
-			</View>
-			<Each of={props.groups}>
-				{(g) => <Row title={say(g().title)} detail={say(g().detail)} action={<Switch hideLabel label={say(g().title)} checked={access()[g().id] === true} onChange={(on) => access.update((a) => ({ ...a, [g().id]: on }))} />} />}
-			</Each>
-			<Row title={t("settings.bots.handoffs")} detail={t("settings.bots.handoffsNew")} action={<Switch hideLabel label={t("settings.bots.handoffs")} checked={handoffs()} onChange={handoffs.set} testID="new-bot-handoffs" />} />
-			<View class={`flex-row gap-2 ${pointer ? "p-3" : "p-4"}`}>
-				<Button label={t("settings.bots.create")} variant="primary" size="sm" loading={busy()} disabled={!name().trim()} onPress={() => void create()} testID="create-bot" />
-				<Button label={t("common.cancel")} size="sm" onPress={() => props.onDone()} />
-			</View>
-		</Group>
-	);
-}
-
-function BotAccess(props: { bot: Bot; groups: { id: string; title: Said; detail: Said }[]; onRemoved: (text: string) => void }) {
-	const description = signal(props.bot.description);
-	const removing = signal(false);
-	const save = (body: Record<string, unknown>) => void request("bot-save", { op: "edit", botId: props.bot.id, ...body }).catch((e) => toastError(t("settings.bots.changeFailed"), errorText(e)));
-	const remove = async () => {
-		const name = props.bot.name;
-		const { action } = await AlertDialog.show({
-			title: t("settings.bots.removeTitle", { name }),
-			description: t("settings.bots.removeDetail"),
-			actions: [
-				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
-				{ id: "remove", label: t("settings.bots.remove"), role: "destructive" },
-			],
-		});
-		if (action !== "remove") return;
-		removing.set(true);
-		try {
-			const reply = await confirmedFor<{ name: string; folder: string; where: string }>(DEFAULT_BOT, "bot-save", { op: "remove", botId: props.bot.id }, t("auth.remove", { name }));
-			if (reply === undefined) return;
-			const { folder, where } = reply.result;
-			props.onRemoved(t(`settings.bots.removed.${where !== "trash" ? "kept" : deviceKind() === "mac" ? "trash" : "files"}`, { name, folder }));
-		} catch (e) {
-			toastError(t("settings.bots.removeFailed", { name }), errorText(e));
-		} finally {
-			removing.set(false);
-		}
-	};
-	return (
-		<>
-			<Group title={t("settings.bots.access", { bot: props.bot.name })} note={t("settings.bots.accessNote")}>
-				<View class={pointer ? "p-3" : "p-4"}>
-					<Field label={t("settings.bots.seenAs")} value={description()} onChange={description.set} onBlur={() => description() !== props.bot.description && save({ description: description() })} placeholder={t("settings.bots.descriptionPlaceholder")} testID="bot-description" />
-				</View>
-				<Each of={props.groups}>
-					{(g) => <Row title={say(g().title)} detail={say(g().detail)} action={<Switch hideLabel label={say(g().title)} checked={props.bot.access[g().id] === true} onChange={(on) => save({ access: { [g().id]: on } })} testID={`access-${g().id}`} />} />}
-				</Each>
-				<Row title={t("settings.bots.handoffs")} detail={t("settings.bots.handoffsBoth")} action={<Switch hideLabel label={t("settings.bots.handoffs")} checked={props.bot.handoffs} onChange={(on) => save({ handoffs: on })} testID="bot-handoffs" />} />
-			</Group>
-			<If when={props.bot.id !== DEFAULT_BOT}>
-				<View class="items-start">
-					<Button label={t("settings.bots.removeButton")} variant="danger" size="sm" loading={removing()} onPress={() => void remove()} testID="remove-bot" />
-				</View>
-			</If>
 		</>
 	);
 }
@@ -979,12 +603,13 @@ function LocalShell() {
 }
 
 function AlwaysAllowed() {
-	const grants = () => appState()?.grants ?? [];
+	const grants = () => deviceState()?.grants ?? [];
+	const botOf = (id: string) => deviceState()?.bots.find((b) => b.id === id);
 	return (
 		<Group note={t("settings.grants.note")}>
 			<If when={grants().length > 0} else={<Row first title={t("settings.grants.empty")} detail={t("settings.grants.emptyDetail")} />}>
-				<Each of={grants()} key={(g) => g.tool}>
-					{(g, i) => <Row first={i() === 0} title={g().tool} icon="badge-check" action={<Button label={t("settings.grants.revoke")} size="sm" onPress={() => void request("preferences", { revokeGrant: g().tool }).catch((e) => toastError(t("settings.grants.failed"), errorText(e)))} />} />}
+				<Each of={grants()} key={(g) => `${g.botId}/${g.tool}`}>
+					{(g, i) => <Row first={i() === 0} title={g().tool} detail={botOf(g().botId)?.name} avatar={botOf(g().botId) && avatarOf(botOf(g().botId)!)} action={<Button label={t("settings.grants.revoke")} size="sm" onPress={() => void requestFor(g().botId, "preferences", { revokeGrant: g().tool }).catch((e) => toastError(t("settings.grants.failed"), errorText(e)))} />} />}
 				</Each>
 			</If>
 		</Group>
@@ -1072,7 +697,7 @@ function QuickAskAndShortcuts() {
 	};
 	return (
 		<>
-			<Group title={t("settings.quickAsk.title")} note={t("settings.quickAsk.note", { bot: botName() })}>
+			<Group title={t("settings.quickAsk.title")} note={t("settings.quickAsk.note", { bot: primaryBot()?.name ?? "" })}>
 				<Row first title={t("settings.quickAsk.title")} detail={t("settings.quickAsk.detail")} icon="sparkles" action={<Button label={t("common.open")} size="sm" onPress={openQuickAsk} testID="open-quick-ask" />} />
 				<Row
 					title={t("settings.quickAsk.shortcut")}

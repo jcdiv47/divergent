@@ -8,8 +8,8 @@ import { looksSecret } from "./vault.ts";
 import { parts, refuse, said, type Said } from "./said.ts";
 
 export type KitModelRef = { provider: string; model: string };
-export type KitBot = { name: string; description?: string; persona?: string; directions?: string; tools?: string[] };
-export type KitSkill = { bot: string; name: string; description?: string; steps: string };
+export type KitBot = { name: string; description?: string; persona?: string; directions?: string };
+export type KitSkill = { name: string; description?: string; steps: string };
 export type KitRoutine = {
 	bot: string;
 	name: string;
@@ -48,8 +48,8 @@ export type KitContext = {
 	platform: "macos" | "ios";
 	botNames: string[];
 	botLimit: number;
-	/** Existing skill names per bot name, lowercased. */
-	skills: Record<string, string[]>;
+	/** The names of the skills on this device. */
+	skills: string[];
 	/** Existing routines as `bot/name`, lowercased. */
 	routines: string[];
 	serverNames: string[];
@@ -111,6 +111,8 @@ export function planKit(kit: Kit, ctx: KitContext): KitPlan {
 	const sections: KitSection[] = [];
 	const waiting: Said[] = [];
 	const existing = said("kit.existing");
+	/** Whether this device still has the bot it started with, which the kit's Jarvis is for. */
+	const hasJarvis = ctx.botNames.some((n) => lower(n) === "jarvis");
 
 	if (kit.models) {
 		const rows: KitRow[] = [{ id: "provider", label: said("kit.provider"), detail: PROVIDER_TITLES[kit.models.provider] ?? kit.models.provider, state: ctx.fresh ? "set" : "skipped", reason: ctx.fresh ? undefined : existing }];
@@ -138,18 +140,18 @@ export function planKit(kit: Kit, ctx: KitContext): KitPlan {
 	}
 	if (kit.jarvis && (kit.jarvis.persona || kit.jarvis.directions)) {
 		const rows: KitRow[] = [];
-		const state: RowState = ctx.fresh ? "set" : "skipped";
-		if (kit.jarvis.persona) rows.push({ id: "persona", label: said("kit.persona"), text: kit.jarvis.persona, state, reason: ctx.fresh ? undefined : existing });
-		if (kit.jarvis.directions) rows.push({ id: "directions", label: said("kit.directions"), text: kit.jarvis.directions, state, reason: ctx.fresh ? undefined : existing });
+		const state: RowState = ctx.fresh && hasJarvis ? "set" : "skipped";
+		const reason = state === "set" ? undefined : hasJarvis ? existing : said("kit.noJarvis");
+		if (kit.jarvis.persona) rows.push({ id: "persona", label: said("kit.persona"), text: kit.jarvis.persona, state, reason });
+		if (kit.jarvis.directions) rows.push({ id: "directions", label: said("kit.directions"), text: kit.jarvis.directions, state, reason });
 		sections.push({ id: "jarvis", title: "Jarvis", rows });
 	}
 
-	const kitBots = new Set<string>(["jarvis"]);
+	const kitBots = new Set<string>(hasJarvis ? ["jarvis"] : []);
 	if (kit.bots?.length) {
 		const rows: KitRow[] = [];
 		let count = ctx.botNames.length;
 		for (const bot of kit.bots) {
-			const tools: Said[] = (bot.tools ?? []).map((t) => (t === "web" ? said("group.web.title") : t.replace(/^mcp:/, "")));
 			const own = [bot.persona ? said("kit.personaText", { text: bot.persona }) : undefined, bot.directions ? said("kit.directionsText", { text: bot.directions }) : undefined].filter((x) => x !== undefined);
 			const text: Said = own.length > 1 ? { lines: [own[0]!, "", own[1]!] } : (own[0] ?? "");
 			if (ctx.botNames.some((n) => lower(n) === lower(bot.name))) {
@@ -159,19 +161,20 @@ export function planKit(kit: Kit, ctx: KitContext): KitPlan {
 			} else {
 				count++;
 				kitBots.add(lower(bot.name));
-				rows.push({ id: bot.name, label: bot.name, detail: parts(bot.description, tools.length ? said("kit.toolsList", { tools: { list: tools } }) : said("kit.noTools"), said("kit.handoffsOff")), text, state: "added" });
+				rows.push({ id: bot.name, label: bot.name, detail: parts(bot.description, said("kit.handoffsOff")), text, state: "added" });
 			}
 		}
 		sections.push({ id: "bots", title: said("kit.bots"), rows });
 	}
 	if (kit.skills?.length) {
+		const taken = new Set(ctx.skills);
 		sections.push({
 			id: "skills",
 			title: said("kit.skills"),
 			rows: kit.skills.map((s) => {
-				const row = { id: s.name, label: s.name, detail: `${s.bot}${s.description ? ` · ${s.description}` : ""}`, text: s.steps };
-				if (!kitBots.has(lower(s.bot))) return { ...row, state: "skipped" as const, reason: said("kit.notAdded", { bot: s.bot }) };
-				if ((ctx.skills[lower(s.bot)] ?? []).includes(s.name)) return { ...row, state: "skipped" as const, reason: said("kit.skillExists") };
+				const row = { id: s.name, label: s.name, detail: s.description, text: s.steps };
+				if (taken.has(s.name)) return { ...row, state: "skipped" as const, reason: said("kit.skillExists") };
+				taken.add(s.name);
 				return { ...row, state: "added" as const };
 			}),
 		});
@@ -179,7 +182,7 @@ export function planKit(kit: Kit, ctx: KitContext): KitPlan {
 	if (kit.routines?.length) {
 		const rows = kit.routines.map((r) => {
 			const row = { id: r.name, label: r.name, detail: parts(r.bot, describeTrigger(r.schedule), r.time_zone), text: r.instruction };
-			if (!kitBots.has(lower(r.bot))) return { ...row, state: "skipped" as const, reason: said("kit.notAdded", { bot: r.bot }) };
+			if (!kitBots.has(lower(r.bot))) return { ...row, state: "skipped" as const, reason: lower(r.bot) === "jarvis" ? said("kit.noJarvis") : said("kit.notAdded", { bot: r.bot }) };
 			if (ctx.routines.includes(`${lower(r.bot)}/${lower(r.name)}`)) return { ...row, state: "skipped" as const, reason: said("kit.routineExists") };
 			return { ...row, state: "paused" as const };
 		});

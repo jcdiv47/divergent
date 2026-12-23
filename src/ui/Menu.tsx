@@ -1,8 +1,9 @@
 // Menus: one popup surface and one row geometry for `Menu` (a trigger's drop-down) and `ContextMenu` (the object
 // under the pointer or a held finger). Phones show both as sheets, by `nsh/base`.
 
-import { type JSX, Text, View } from "nsh";
+import { type JSX, Text, View, type ViewRef } from "nsh";
 import {
+  Button as BaseButton,
   ContextMenu as BaseContextMenu,
   Menu as BaseMenu,
   MenuButton as BaseMenuButton,
@@ -11,9 +12,10 @@ import {
   MenuSeparator as BaseMenuSeparator,
   Popover as BasePopover,
 } from "nsh/base";
+import { BotAvatar, type Look } from "./BotAvatar";
 import { Icon, type IconName } from "./Icon";
 import { glass, glassFill, liquidGlass } from "./glass";
-import { popupMotion, type PopupPlacement, popupStartingFor } from "./motion";
+import { popupMotion, type PopupPlacement, popupStartingFor, transition } from "./motion";
 import { dimensions, pointer } from "./size";
 
 /** The surface every popup shares (menus, selects, popovers): Liquid Glass floating over the window, a solid popover
@@ -138,9 +140,14 @@ export function MenuItem(props: {
   /** In the icon's slot, in place of an icon (a Space's emoji). The check of a `checked` item then goes to the end,
    * as a `Select`'s does, so the labels stay in one column. */
   leading?: JSX.Element;
+  /** A bot's avatar in the icon's slot; the check goes to the end, as with `leading`. */
+  avatar?: { name: string; look: Look };
+  /** `avatar`: the icon takes an avatar's width, so its label lines up with items that have one. */
+  lane?: "avatar";
   onSelect: () => void;
   testID?: string;
 }) {
+  const wide = () => props.avatar !== undefined || props.lane === "avatar";
   return (
     <BaseMenuItem
       onSelect={props.onSelect}
@@ -151,10 +158,10 @@ export function MenuItem(props: {
       testID={props.testID}
       class={`group flex-row items-center gap-2 rounded-(--radius-tight) outline-none ${pointer ? "min-h-7 px-2" : "min-h-12 px-3"} hover:bg-hover focus-visible:bg-hover active:bg-pressed data-destructive:hover:bg-destructive-wash data-destructive:focus-visible:bg-destructive-wash disabled:opacity-50 transition-colors duration-120 motion-reduce:transition-none`}
     >
-      <View class={`items-center justify-center ${pointer ? "w-4" : "w-6"}`}>
+      <View class={`items-center justify-center ${wide() && pointer ? "w-5" : pointer ? "w-4" : "w-6"}`}>
         <If
-          when={props.checked !== undefined && !props.leading}
-          else={props.leading ?? (props.icon ? <Icon name={props.icon} size={pointer ? 14 : 20} tone={props.destructive ? "destructive" : "muted"} /> : null)}
+          when={props.checked !== undefined && !props.leading && !props.avatar}
+          else={props.avatar ? <BotAvatar name={props.avatar.name} look={props.avatar.look} size="xs" /> : props.leading ?? (props.icon ? <Icon name={props.icon} size={pointer ? 14 : 20} tone={props.destructive ? "destructive" : "muted"} /> : null)}
         >
           <If when={props.checked}>
             <Icon name="check" size={pointer ? 14 : 20} tone="primary" />
@@ -162,7 +169,7 @@ export function MenuItem(props: {
         </If>
       </View>
       <Text class={`flex-1 truncate ${pointer ? "text-[13px]" : "text-base"} ${props.destructive ? "text-destructive" : "text-popover-foreground"}`}>{props.label}</Text>
-      <If when={props.leading && props.checked !== undefined}>
+      <If when={(props.avatar || props.leading) && props.checked !== undefined}>
         <View class={`items-center justify-center ${pointer ? "w-4" : "w-6"}`}>
           <If when={props.checked}>
             <Icon name="check" size={pointer ? 14 : 20} tone="primary" />
@@ -222,20 +229,21 @@ export function SystemMenu(props: {
   );
 }
 
-/** A page title that opens the system's menu (the phone's Thread title, which switches bots): the title with a small
- * chevron, on glass of its own, since the Thread scrolls under it. */
-export function TitleMenu(props: { title: string; label: string; items: MenuButtonItem[]; onSelect: (id: string) => void; testID?: string }) {
+/** A page title that opens what it names (the Thread's, its bot's page): the avatar and the name, a full touch target.
+ * `glass`: on glass of its own, where the page scrolls under it. */
+export function TitleButton(props: { title: string; avatar: { name: string; look: Look }; label: string; glass?: boolean; /** Whether what it opens beside it is open. */ expanded?: boolean; onPress: () => void; ref?: (button: ViewRef) => void; testID?: string }) {
   return (
-    <BaseMenuButton
-      items={props.items}
-      onSelect={({ id }) => props.onSelect(id)}
+    <BaseButton
+      ref={props.ref}
+      onPress={props.onPress}
+      expanded={props.expanded}
       accessibilityLabel={props.label}
       testID={props.testID}
-      style={glass("regular", undefined, true)}
-      class={`min-h-11 max-w-56 flex-row items-center gap-1 rounded-full px-4 ${glassFill} ${liquidGlass ? "" : "active:opacity-60"} transition-opacity duration-120 motion-reduce:transition-none`}
+      style={props.glass ? glass("regular", undefined, true) : undefined}
+      class={`flex-row items-center rounded-full ${pointer ? "min-h-8 gap-2 ps-1 pe-3 hover:bg-hover active:bg-pressed" : `min-h-11 gap-2 ${props.glass ? `ps-2 pe-4 ${glassFill}` : "px-3"} ${props.glass && liquidGlass ? "" : "active:opacity-60"}`} focus-visible:outline-2 focus-visible:outline-ring ${transition.wash}`}
     >
-      <Text class="shrink truncate text-[17px] font-semibold text-foreground">{props.title}</Text>
-      <Icon name="chevron-down" size={14} tone="muted" />
-    </BaseMenuButton>
+      <BotAvatar name={props.avatar.name} look={props.avatar.look} size="title" />
+      <Text class={`${pointer ? "text-[15px]" : "text-[17px]"} max-w-60 truncate font-semibold text-foreground`}>{props.title}</Text>
+    </BaseButton>
   );
 }

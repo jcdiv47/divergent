@@ -91,7 +91,8 @@ export type AvailableModel = { provider: string; id: string; name: string; vendo
 export type AppState = {
 	status: "starting" | "running" | "needs-key" | "failed";
 	bots: Bot[];
-	accessGroups: { id: string; title: Said; detail: Said }[];
+	/** The primary bot: at the top of the list, and the one what is outside the window goes to. */
+	primary?: string;
 	mcp: McpServer[];
 	/** The Mac's SSH hosts; null on iPhone and iPad. */
 	ssh: SshHost[] | null;
@@ -137,6 +138,8 @@ export type McpServer = {
 	env: Record<string, string>;
 	description: string;
 	policy: "allow" | "ask" | "review";
+	/** The bots it is limited to; null: every bot's. */
+	bots: string[] | null;
 	enabled: boolean;
 	builtin: "amap" | null;
 	status: McpStatus;
@@ -146,8 +149,22 @@ export type McpServer = {
 	hasToken: boolean;
 	plainHttp: boolean;
 };
-export type SshHost = { id: string; alias: string; user: string | null; port: number | null; policy: "read" | "allow" | "ask" | "review"; rev: number };
-export type Bot = { id: string; name: string; description: string; persona: string; handoffs: boolean; access: Record<string, boolean>; busy: boolean; folder: string };
+export type SshHost = { id: string; alias: string; user: string | null; port: number | null; policy: "read" | "allow" | "ask" | "review"; /** As a server's. */ bots: string[] | null; rev: number };
+/** `look`: the color and symbol chosen for it; none until then (`src/components/look.ts` draws one from its ID). */
+export type Bot = {
+	id: string;
+	name: string;
+	description: string;
+	persona: string;
+	look?: { color: string; symbol?: string } | null;
+	handoffs: boolean;
+	busy: boolean;
+	folder: string;
+	/** When its Thread last moved, the last thing said there, and whether that came unseen. */
+	at?: number;
+	last?: { at: number; text: Said; mine: boolean } | null;
+	unread?: boolean;
+};
 export type Room = {
 	id: string;
 	name: string;
@@ -159,13 +176,14 @@ export type RoomMessage = { id: string; author: string; authorName: Said; text: 
 export type Handoff = { id: string; from: string; to: string; fromName: Said; toName: Said; request: string; answer: string | null; status: "waiting" | "answered" | "unanswered"; at: number };
 export type Device = { kind: "phone" | "tablet" | "mac"; platform: string; simulator: boolean; dataDir: string; vaultDir: string; defaultVault: string };
 
-export const DEFAULT_BOT = "jarvis";
+/** The one a message is for when it is about this device rather than one of its bots. */
+export const DEVICE = null;
 const IDLE: LiveState = { live: null, busy: false, failure: null };
 const NO_ITEMS: Item[] = [];
 
 const device = signal<Device | null>(null);
 /** The bot this window shows (bots.md: the app switches bots like chats). */
-const selectedBot = signal(DEFAULT_BOT);
+const selectedBot = signal("");
 const itemsByBot = signal<Record<string, Item[]>>({});
 const earlierByBot = signal<Record<string, boolean>>({});
 const liveByBot = signal<Record<string, LiveState>>({});
@@ -196,16 +214,29 @@ export const currentBot = () => selectedBot();
 export const currentBotRecord = () => store().state()?.bots.find((b) => b.id === selectedBot());
 /** The hub this window shows a bot of, or null. */
 export const currentHub = () => selectedHub();
-/** The hub's state while this device is paired and it was reached (the bot menu's On <Mac name> section). */
+/** The hub's state while this device is paired and it was reached (the list's On <Mac name> section). */
 export const hubState = () => hubStore.state();
 /** The bot's name as the composer and the title show it: a hub bot's carries the Mac's ("Jarvis · On Studio"). */
 export const currentBotTitle = () => {
-	const name = currentBotRecord()?.name ?? "Jarvis";
+	const name = currentBotRecord()?.name ?? "";
 	return selectedHub() ? `${name} · ${t("bots.onHub", { mac: hubReach()?.hubName ?? "Mac" })}` : name;
 };
-/** Shows another bot's Thread, Board, tasks, routines and memory in this window: one of this device's, or with `hubId`
- * one of the paired Mac's, which opens the tunnel. */
+/** The bots as every list shows them: the primary one, then by when their Threads last moved. */
+export function inOrder(s: Pick<AppState, "bots" | "primary"> | null): Bot[] {
+	return [...(s?.bots ?? [])].sort((a, b) => Number(b.id === s?.primary) - Number(a.id === s?.primary) || (b.at ?? 0) - (a.at ?? 0));
+}
+/** This device's primary bot, whichever bot the window shows. */
+export const primaryBot = () => inOrder(state())[0];
+
+let chosen = false;
+/** Shows another bot's Thread, Board, tasks and routines in this window: one of this device's, or with `hubId` one of the
+ * paired Mac's, which opens the tunnel. */
 export function selectBot(botId: string, hubId: string | null = null) {
+	chosen = true;
+	turnTo(botId, hubId);
+}
+
+function turnTo(botId: string, hubId: string | null) {
 	batch(() => {
 		selectedHub.set(hubId);
 		selectedBot.set(botId);
@@ -251,7 +282,7 @@ export async function loadEarlier(): Promise<void> {
 }
 /** The live run: progress, streaming text, a failure. */
 export const liveState = () => store().liveByBot()[selectedBot()] ?? IDLE;
-/** Every bot's state on this device (the menu bar, the bot menu). */
+/** Every bot's state on this device (the list, the menu bar). */
 export const deviceState = () => state();
 /** What the screens show: the device's state with the per-bot lists narrowed to the bot this window shows. */
 const botView = computed(() => {
@@ -284,11 +315,11 @@ export function requestId(prefix = "ui"): string {
 const pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 
 /** Messages about the device rather than one bot; everything else goes to the bot this window shows. */
-const DEVICE_MESSAGES = new Set(["hello", "attend", "keys-changed", "setup", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-test", "kit-preview"]);
+const DEVICE_MESSAGES = new Set(["hello", "attend", "keys-changed", "setup", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-test", "kit-preview", "skills", "skill-save"]);
 
-/** The message as sent: addressed to a bot other than the default one through `bot-request` (host.md "Bot routing"). */
-function addressed(type: string, body: Record<string, unknown>, id: string, botId: string): string {
-	if (botId === DEFAULT_BOT || DEVICE_MESSAGES.has(type)) return JSON.stringify({ ...body, type, requestId: id });
+/** The message as sent: one for a bot is addressed to it through `bot-request` (host.md "Bot routing"). */
+function addressed(type: string, body: Record<string, unknown>, id: string, botId: string | null): string {
+	if (botId === DEVICE || DEVICE_MESSAGES.has(type)) return JSON.stringify({ ...body, type, requestId: id });
 	return JSON.stringify({ type: "bot-request", botId, requestId: id, command: { ...body, type } });
 }
 
@@ -309,13 +340,13 @@ export function requestMove<T = unknown>(type: string, body: Record<string, unkn
 	});
 }
 
-/** Sends a client message for one of this device's bots and waits for its reply. Settings and kits use it: they are
- * never a hub's. */
-export function requestFor<T = unknown>(botId: string, type: string, body: Record<string, unknown> = {}): Promise<T> {
+/** Sends a client message for one of this device's bots, or for `DEVICE`, and waits for its reply. Settings, kits and
+ * bot pages use it: they are never a hub's. */
+export function requestFor<T = unknown>(botId: string | null, type: string, body: Record<string, unknown> = {}): Promise<T> {
 	return sendFor<T>(false, botId, type, body);
 }
 
-function sendFor<T>(toHub: boolean, botId: string, type: string, body: Record<string, unknown>): Promise<T> {
+function sendFor<T>(toHub: boolean, botId: string | null, type: string, body: Record<string, unknown>): Promise<T> {
 	const id = (body.requestId as string | undefined) ?? requestId(type);
 	return new Promise<T>((resolve, reject) => {
 		pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
@@ -345,8 +376,8 @@ export function deviceKind(): "mac" | "tablet" | "phone" {
 	return kind === "mac" ? "mac" : kind === "tablet" ? "tablet" : "phone";
 }
 
-/** As `confirmed`, for one bot, and waits for the agent's reply: `undefined` when authentication was cancelled. */
-export async function confirmedFor<T = unknown>(botId: string, type: string, body: Record<string, unknown>, reason: string): Promise<{ result: T } | undefined> {
+/** As `confirmed`, for one bot or for `DEVICE`, and waits for the agent's reply: `undefined` when authentication was cancelled. */
+export async function confirmedFor<T = unknown>(botId: string | null, type: string, body: Record<string, unknown>, reason: string): Promise<{ result: T } | undefined> {
 	const id = requestId(type);
 	const reply = new Promise<T>((resolve, reject) => pending.set(id, { resolve: resolve as (value: unknown) => void, reject }));
 	const sent = await Agent.confirm(addressed(type, body, id, botId), reason);
@@ -381,6 +412,9 @@ function keepPassed(s: Store, botId: string, next: Item[]) {
 }
 
 let attended = false;
+let reading = false;
+/** The hub was last told that this device shows something of its. */
+let hubAttended = false;
 let mirrored = "";
 
 /** Keeps iOS's scheduled reminder alerts equal to the agent's upcoming reminders. */
@@ -405,7 +439,7 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 			if (!fromHub && message.message && typeof message.message === "object") handle(message.message as { type: string }, hubStore);
 			return;
 		case "thread": {
-			const botId = String(message.botId ?? DEFAULT_BOT);
+			const botId = String(message.botId);
 			batch(() => {
 				keepPassed(s, botId, message.items as Item[]);
 				s.itemsByBot.update((all) => ({ ...all, [botId]: share(s, botId, message.items as Item[]) }));
@@ -414,20 +448,25 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 			return;
 		}
 		case "live": {
-			const botId = String(message.botId ?? DEFAULT_BOT);
+			const botId = String(message.botId);
 			s.liveByBot.update((all) => ({ ...all, [botId]: { live: (message.live as Live | null) ?? null, busy: message.busy === true, failure: (message.failure as LiveState["failure"]) ?? null } }));
 			return;
 		}
 		case "state": {
 			const next = message as unknown as AppState;
-			// A removed bot's window goes back to Jarvis, this device's own when the hub's is gone.
+			// At the start, and when the bot shown is gone: the first of the list, this device's own when the hub's is gone.
 			if (fromHub === (untracked(selectedHub) !== null) && !next.bots.some((b) => b.id === untracked(selectedBot))) {
-				selectedBot.set(DEFAULT_BOT);
-				if (fromHub) selectedHub.set(null);
+				turnTo(inOrder(fromHub ? untracked(state) : next)[0]?.id ?? "", null);
 			}
 			if (Date.now() < movingUntil) glideNextLayout("frames");
 			s.state.set(next);
-			if (fromHub) return;
+			if (fromHub) {
+				// Without a model key of its own this device's bots can't answer: the window starts on the hub's.
+				const first = inOrder(next)[0];
+				const hubId = untracked(hubReach)?.hubId;
+				if (!chosen && first && hubId && untracked(selectedHub) === null && !hasModelKey()) turnTo(first.id, hubId);
+				return;
+			}
 			refreshKeys();
 			mirror(next.reminders ?? []);
 			return;
@@ -446,7 +485,7 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 		case "notify":
 			// A hub's notifications come through push (devices.md "Notifications"), never through the tunnel.
 			if (fromHub) return;
-			void notify(say((message.title as Said) ?? "Jarvis"), say(message.body as Said), String(message.kind ?? "answer"));
+			void notify(say((message.title as Said) ?? "Divergent"), say(message.body as Said), String(message.kind ?? "answer"));
 			return;
 		case "ready":
 			ready.set(true);
@@ -522,24 +561,30 @@ export function startAgent() {
 	watchHub();
 }
 
-/** Whether a window shows the Thread now; the agent notifies only while none does. */
-export function setAttended(on: boolean) {
-	if (attended === on) return;
+/** What is on screen now: `on`, a Thread or the list of bots, and whether it is a Thread, the shown bot's. The agent
+ * notifies only while neither is, and a bot whose Thread is on screen has nothing unread. */
+export function setAttended(on: boolean, thread: boolean) {
+	if (attended === on && reading === thread) return;
 	attended = on;
+	reading = thread;
 	sendAttend();
 }
 
 /** Tells this device's agent and the hub which of them the window attends: each keeps its own flag per client. */
 function sendAttend() {
 	const hub = untracked(selectedHub) !== null;
+	const botId = reading ? untracked(selectedBot) : undefined;
 	try {
-		Agent.send(JSON.stringify({ type: "attend", on: attended && !hub }));
-		if (hub) Agent.hubSend(JSON.stringify({ type: "attend", on: attended }));
+		// The list shows both this device's bots and the hub's.
+		Agent.send(JSON.stringify({ type: "attend", on: attended && !(hub && reading), botId: hub ? undefined : botId }));
+		// Turning from the hub's bot to one of this device's, the hub hears that nothing of its shows.
+		if (hub || hubAttended) Agent.hubSend(JSON.stringify({ type: "attend", on: hub && attended, botId: hub ? botId : undefined }));
+		hubAttended = hub && attended;
 	} catch {}
 }
 
-/** The paired Mac's link, polled while this device has one: whether it can be reached, for the bot menu and the
- * composer. */
+/** The paired Mac's link, polled while this device has one: whether it can be reached, for the list of bots and
+ * the composer. */
 const hubReach = signal<HubLinkStatus | null>(null);
 export const currentHubReach = () => hubReach();
 function watchHub() {
@@ -547,13 +592,14 @@ function watchHub() {
 		void hubLink
 			.status()
 			.then((next) => {
+				const back = next.reach === "connected" && untracked(hubReach)?.reach !== "connected";
 				hubReach.set(next.paired ? next : null);
-				// Paired without a model key of its own: the window opens on the Mac's Jarvis.
-				if (next.paired && next.hubId && untracked(selectedHub) === null && !hasModelKey()) selectBot(DEFAULT_BOT, next.hubId);
-				// Paired: stay connected, so the bot menu lists the Mac's bots (the native side dials once at a time).
+				// The hub forgot what this device shows when the tunnel went.
+				if (back && untracked(selectedHub) !== null) sendAttend();
+				// Paired: stay connected, so the list shows the Mac's bots (the native side dials once at a time).
 				if (next.paired && next.reach !== "connected") void Promise.resolve(Agent.hubConnect()).catch(() => {});
-				// Unpaired: the hub's view goes, and a window that showed it goes back to this device's Jarvis.
-				if (!next.paired && untracked(selectedHub) !== null) selectBot(DEFAULT_BOT);
+				// Unpaired: the hub's view goes, and a window that showed it goes back to this device's bots.
+				if (!next.paired && untracked(selectedHub) !== null) turnTo(inOrder(untracked(state))[0]?.id ?? "", null);
 				if (!next.paired) hubStore.state.set(null);
 			})
 			.catch(() => {});
@@ -607,7 +653,7 @@ export const kits = {
 	/** Opens the claimed kit and asks the agent what it would do here. */
 	open: async (pin: string) => {
 		const opened = (await Agent.kitOpen(pin)) as { kit: Record<string, unknown>; digest: string; keys: string[] };
-		const plan = await requestFor<KitPlan>(DEFAULT_BOT, "kit-preview", { kit: opened.kit });
+		const plan = await requestFor<KitPlan>(DEVICE, "kit-preview", { kit: opened.kit });
 		return { digest: opened.digest, plan };
 	},
 	/** Set Up Divergent: authenticates, then waits for the agent to finish applying. `undefined` when cancelled. */

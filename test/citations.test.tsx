@@ -12,6 +12,7 @@ function agent(history: unknown[] = [], refuse = false) {
 		{ type: "state", status: "running", bots: [{ id: "jarvis", name: "Jarvis" }], tasks: [], routines: [], artifacts: [], approvals: [], decisions: [], reminders: [], answeredApprovals: {}, answeredDecisions: {}, models: {}, tiers: {}, grants: [], keyed: ["deepseek"] },
 		{
 			type: "thread",
+			botId: "jarvis",
 			items: [
 				{ kind: "user", id: "u11", text: "Flights to Lisbon?", source: "typed" },
 				{ kind: "answer", id: "a11", steps: [], text: FLIGHTS, entry: 12 },
@@ -20,7 +21,7 @@ function agent(history: unknown[] = [], refuse = false) {
 			],
 			hasEarlier: true,
 		},
-		{ type: "live", live: null, busy: false, failure: null },
+		{ type: "live", botId: "jarvis", live: null, busy: false, failure: null },
 	].map((m) => JSON.stringify(m));
 	const sent: { type: string; requestId?: string; [key: string]: unknown }[] = [];
 	return {
@@ -31,7 +32,8 @@ function agent(history: unknown[] = [], refuse = false) {
 				"Agent.keys": { deepseek: true },
 				"Agent.hubLinkStatus": () => ({ paired: false, joining: null }),
 				"Agent.send": (message: string) => {
-					const m = JSON.parse(message);
+					const raw = JSON.parse(message);
+					const m = raw.type === "bot-request" ? { ...raw.command, requestId: raw.requestId } : raw;
 					sent.push(m);
 					if (m.type === "submit") queue.push(JSON.stringify({ type: "reply", requestId: m.requestId, ok: !refuse, result: null, error: "No such luck" }));
 					if (m.type === "thread-history") queue.push(JSON.stringify({ type: "reply", requestId: m.requestId, ok: true, result: history }));

@@ -45,7 +45,7 @@ async function openBoard(pages: unknown[], platform: "ios" | "macos" = "macos") 
 		await app.press("id:place-board");
 	}
 	await app.waitFor("id:board");
-	return { a, app, sent: (type: string) => a.sent.map((m) => JSON.parse(m) as Record<string, unknown>).filter((m) => m.type === type) };
+	return { a, app, sent: (type: string) => a.sent.map((m) => JSON.parse(m) as Record<string, unknown>).map((m) => (m.command ?? m) as Record<string, unknown>).filter((m) => m.type === type) };
 }
 
 test("the Board says each thing once: a summary only where the view doesn't, pinned pages only as tiles", async () => {

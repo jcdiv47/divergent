@@ -5,7 +5,7 @@ import { lifecycle, effect, mount, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { agentFatal, agentReady, currentHubReach, hasModelKey, setAttended, startAgent } from "./src/agent";
-import { place, push, wide } from "./src/nav";
+import { onThread, place, push, wide } from "./src/nav";
 import { appearance } from "./src/screens/Settings";
 import { Welcome } from "./src/screens/Welcome";
 import { ConnectSheet, SetupLinkSheet } from "./src/screens/Kits";
@@ -22,11 +22,10 @@ installQuickAsk();
 startUpdates();
 void appearance;
 
-// The agent notifies only while no window shows the Thread.
+// The agent notifies only while no window shows a Thread or the bots; the Thread on screen is read.
 effect(() => {
 	const active = lifecycle() === "active";
-	const onThread = wide() ? place() === "thread" : true;
-	setAttended(active && onThread);
+	setAttended(active && (wide() ? place() === "thread" : true), active && onThread());
 });
 
 function App() {

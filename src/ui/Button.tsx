@@ -1,4 +1,4 @@
-import { context, createMotion, effect, signal, Text, untracked, View } from "nsh";
+import { context, createMotion, effect, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Spinner } from "./feedback";
 import { Icon, type IconName, type IconTone } from "./Icon";
@@ -167,6 +167,7 @@ export interface IconButtonProps {
   testID?: string;
   class?: string;
   onPress?: () => void;
+  ref?: (button: ViewRef) => void;
 }
 
 /** The motion of a button's glyph as another takes its place (Copy's check): it grows in over `base`. Made at the first
@@ -199,6 +200,7 @@ export function IconButton(props: IconButtonProps) {
   const radius = () => ((props.shape ?? surfaceShape) === "round" ? "rounded-full" : "rounded-(--radius)");
   return (
     <BaseButton
+      ref={props.ref}
       onPress={() => {
         if (!props.loading) props.onPress?.();
       }}

@@ -6,7 +6,7 @@ What the bot knows about you, how each request's context is assembled, and how a
 
 | Layer | Stored on the device as | Loaded | Written by | Notes |
 | --- | --- | --- | --- | --- |
-| **Directions** | `Directions.md` in the bot's [vault](vault.md) folder (Markdown prose, edited in **Settings → Directions** or any editor) | Always, whole | Only from your own words in attended runs (`remember`, with a confirm card), or by you: in Settings (with device authentication, [Trust](trust.md#settings-changes)), or in another editor and accepted on a review card ([Vault](vault.md#changes-made-outside-the-app)) | Standing rules and preferences: "metric units", "never email my boss without asking", "call me JC". Revisioned, with provenance. |
+| **Directions** | `Directions.md` in the bot's [vault](vault.md) folder (Markdown prose, edited on the bot's page, **Directions**, or in any editor) | Always, whole | Only from your own words in attended runs (`remember`, with a confirm card), or by you: on the bot's page (with device authentication, [Trust](trust.md#settings-changes)), or in another editor and accepted on a review card ([Vault](vault.md#changes-made-outside-the-app)) | Standing rules and preferences: "metric units", "never email my boss without asking", "call me JC". Revisioned, with provenance. |
 | **Facts** | `Facts.md` in the bot's vault folder (one dated line per fact, with its tag and a stable block ID, [Layout](vault.md#layout)) | Prompt prefix (budget ~8 KiB) | Settings, `remember` tool, memory flush, `stow` routine, you in any editor | One fact per line, dated, with a decay tier: **pinned / aging / perishable**. Rewrite and merge, never just append. |
 | **Notes** | One Markdown file per note in the bot's `notes/` vault folder | On demand (`vault_search`, `vault_read`) | Workers (`vault_write`), you ([Notes](#notes)) | Longer material: trip plans, homelab inventory, research results |
 | **Archive** | Durable transcript originals in the runtime store, and a full-text index of them beside it | On demand (`recall`, `recall_zoom`) + automatic recall | Automatic | Every entry, kept forever. Compaction never deletes. The index is derived: it holds your messages and the bot's answers, and rebuilds from the transcripts when it is missing or after a restore. |
@@ -15,7 +15,7 @@ What the bot knows about you, how each request's context is assembled, and how a
 
 **Provenance rule**: anything derived from a page, an email, a tool result, or another bot is *derived data*. It may become a Fact or a Note, but **never a Direction**. Only your own words become Directions.
 
-**Editing from Settings.** In **Settings → Memory**, **Add Fact** creates an entry for the current bot. Open a row to edit or forget it. Pinned gives a fact priority in the prompt. Standard (`aging`) orders it by date after pinned facts. Temporary (`perishable`) requires a calendar date through which it applies, inclusive in the assistant’s time zone. Expired facts leave the prompt immediately on the next request and stay editable until the daily cleanup removes them. Forget removes the fact from active memory. It leaves the Thread and existing backups intact.
+**Editing in the app.** On a bot's page, **Memory → Add Fact** creates an entry for that bot. Open a row to edit or forget it. Pinned gives a fact priority in the prompt. Standard (`aging`) orders it by date after pinned facts. Temporary (`perishable`) requires a calendar date through which it applies, inclusive in the assistant’s time zone. Expired facts leave the prompt immediately on the next request and stay editable until the daily cleanup removes them. Forget removes the fact from active memory. It leaves the Thread and existing backups intact.
 
 The agent sends a `memory-changed` notice without any content. Open Settings pages for that bot request a fresh snapshot. Settings edits write through the [vault layer](vault.md#the-vault-layer) like a tool call. A `memory-edit` request carries the revision seen when editing began (the file's content hash). The vault layer checks it inside the write transaction, including for deletion. A conflict returns the current snapshot and keeps the unsaved text in the editor. If the file changes on disk after the edit committed but before it is written, the edit is saved as a conflict copy instead ([Where it lives](#where-it-lives)). A user correction updates the date and source. Facts edited through Settings never become standing directions.
 
@@ -35,7 +35,7 @@ Workers find notes with `vault_search`, open one with `vault_read`, and save one
 
 - **Search** covers titles, bodies, and tags, and returns 50 summaries at a time, with more on request. The full Markdown source loads only when a note is opened.
 - **Versioned writes.** Every write carries the version that was opened, and the vault layer refuses a write against a newer version. A file changed on disk after the write committed gets a conflict copy instead of being overwritten. A new note carries a stable draft ID, so a retry after a lost response never makes a duplicate.
-- **Unsaved edits.** Going back keeps an unsaved edit in memory for the current bot; switching bots or quitting the app drops it.
+- **Unsaved edits.** Going back keeps an unsaved edit in memory for its bot; quitting the app drops it.
 
 ## Context assembly
 

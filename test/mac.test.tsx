@@ -1,6 +1,6 @@
 // What only the Mac has: servers and hosts, the shell, webhooks, backups, Keep Running and Quick Ask.
 import { expect, open, test } from "nsh/test";
-import { agent, state } from "./agent";
+import { agent, state, twoBots } from "./agent";
 
 const mcpState = {
 	...state,
@@ -107,7 +107,7 @@ test("Mac webhooks show the signing key once; backups show the recovery code onc
 	a.close();
 });
 
-test("Mac Running and Keys turns on Keep Running, which replaces Open at Login; Quick Ask asks the selected bot", async () => {
+test("Mac Running and Keys turns on Keep Running, which replaces Open at Login; Quick Ask asks the primary bot", async () => {
 	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, mcp: [], ssh: [], shell: null }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => ({}), "mac");
 	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
 	await app.press("id:nav-settings");
@@ -126,5 +126,57 @@ test("Mac Running and Keys turns on Keep Running, which replaces Open at Login; 
 	await app.press("id:quick-ask-send");
 	await app.waitUntil(() => a.sent.some((m) => m.includes('"type":"submit"') && m.includes('"source":"quick-ask"') && m.includes("What's on today?")));
 	await app.waitUntil(() => !app.windowIds().includes("quick-ask"));
+	a.close();
+});
+
+test("Quick Ask asks the primary bot, whichever one the window shows", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, twoBots], () => ({}), "mac");
+	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:bot-homelab");
+	await app.waitFor("text:/Message Homelab/");
+	await app.press("id:nav-settings");
+	await app.press("Quick Ask and Shortcuts");
+	await app.press("id:open-quick-ask");
+	await app.waitUntil(() => app.windowIds().includes("quick-ask"));
+	await app.waitFor("Ask Jarvis");
+	await app.type("id:quick-ask-input", "What's on today?");
+	await app.press("id:quick-ask-send");
+	const asked = () => a.sent.map((m) => JSON.parse(m) as { botId?: string }).find((m) => JSON.stringify(m).includes("What's on today?"));
+	await app.waitUntil(() => asked() !== undefined);
+	expect(asked()!.botId).toBe("jarvis");
+	// Asking turned nothing in the window.
+	await app.waitFor("text:/Message Homelab/");
+	a.close();
+});
+
+test("a server is every bot's, or only the ones chosen in its editor; the lists say which", async () => {
+	const limited = { ...mcpState.mcp[1]!, bots: ["homelab"] };
+	const view = { ...twoBots, mcp: [mcpState.mcp[0], limited], ssh: [{ id: "nas0000001", alias: "nas", user: null, port: null, policy: "ask", bots: [], rev: 1 }] };
+	const a = agent({ deepseek: true }, [{ type: "ready" }, view], (m) => (m.type === "mcp-save" ? { id: "memos01" } : undefined), "mac");
+	const app = await open("../App.tsx", { platform: "macos", height: 1600, modules: a.modules });
+	const saved = () => a.sent.map((m) => JSON.parse(m) as { type: string; server?: { bots: unknown }; authenticated?: boolean }).filter((m) => m.type === "mcp-save");
+	await app.press("id:nav-settings");
+	await app.press("SSH Hosts");
+	await app.waitFor("text:/no bots/");
+	// The page of a bot left out names what it can't use.
+	await app.press("id:about-bot");
+	await app.waitFor("The same for every bot, except for Files, nas (limited to other bots)");
+	await app.press("MCP Servers");
+	await app.waitFor("text:/Homelab only/");
+	await app.press("id:mcp-memos01");
+	await app.waitFor("Every bot can use it, the ones you make later too.");
+	// Limiting it starts from everyone, and is saved with the rest, after authentication.
+	await app.press("Chosen Bots");
+	await app.press("id:allowed-jarvis");
+	await app.press("id:mcp-save");
+	await app.waitFor("id:mcp-editor", { state: "gone" });
+	expect(saved()).toMatchObject([{ authenticated: true, server: { bots: ["homelab"] } }]);
+	await app.press("id:mcp-files0001");
+	await app.press("id:allowed-homelab");
+	await app.waitFor("No bot can use it until you choose one.");
+	await app.press("All Bots");
+	await app.press("id:mcp-save");
+	await app.waitFor("id:mcp-editor", { state: "gone" });
+	expect(saved()[1]!.server!.bots).toBe(null);
 	a.close();
 });

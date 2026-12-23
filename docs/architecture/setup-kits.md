@@ -9,11 +9,11 @@ A kit is UTF-8 JSON with `format: "divergent.setup-kit"` and `version: 1`, at mo
 | Field | Holds | On arrival |
 | --- | --- | --- |
 | `name` | What the kit is called ("Family setup"), shown on the preview | — |
-| `models` | The model provider and the model for each tier ([Models and tiers](runtime.md#models-and-tiers)) | Set in **Settings → Profile and Models** |
+| `models` | The model provider and the model for each tier ([Models and tiers](runtime.md#models-and-tiers)) | Set in **Settings → Models and Home Area** |
 | `keys` | Model and service keys, by provider ([Keys in a kit](#keys-in-a-kit)) | Written to the Keychain |
-| `jarvis` | Jarvis's persona and Directions | Set for Jarvis |
-| `bots` | Bots: name, description, persona, Directions, and the tool groups they may use | Created, with handoffs off |
-| `skills` | Skills: name, description and steps, each for Jarvis or a named bot in the kit | Saved as skills of that bot |
+| `jarvis` | The persona and Directions of Jarvis, the bot every new device starts with | Set for the bot of that name; skipped when there is none |
+| `bots` | Bots: name, description, persona and Directions | Created, with handoffs off |
+| `skills` | Skills: name, description and steps | Saved as skills, which every bot has; one whose name is taken is skipped |
 | `routines` | Repeating routines: name, schedule, time zone, instruction, delivery | Created **paused** |
 | `tools` | This device's tool groups to turn on, and their write policy | Turned on; the OS asks for each permission on first use |
 | `tasks_provider` | Apple Reminders, Google Tasks or CalDAV, with no account | Chosen; an account is signed in to on the device |
@@ -30,8 +30,8 @@ Text limits count characters. Names are one line, and compare without case.
 | `models` | `{ provider, tiers? }`: `provider` is `openai`, `openrouter` or `deepseek`; `tiers` maps `fast`, `smart`, `cheap` or `classifier` to `{ provider, model }`, the model's ID up to 128 (OpenRouter aliases such as `~maker/model` included). Like a choice saved in Settings it names a model only; the recipient's [model catalog](runtime.md#the-model-catalog) supplies the tier's thinking level and providers for it |
 | `keys` | `{ <provider>: <key> }` for a model provider, `brave` or `amap`; a key is up to 512 with no spaces |
 | `jarvis` | `{ persona?, directions? }`, up to 4,000 and 16,000 |
-| `bots` | Up to 8 of `{ name, description?, persona?, directions?, tools? }`: a name up to 32 other than Jarvis, a description up to 140, persona and Directions as for Jarvis; `tools` holds `web` and `mcp:<name>` of a server in the kit |
-| `skills` | Up to 32 of `{ bot, name, description?, steps }`: `bot` is `Jarvis` or a bot in the kit, the name a short lowercase name like `ferry-check`, a description up to 200, steps up to 16,000 |
+| `bots` | Up to 8 of `{ name, description?, persona?, directions?, tools? }`: a name up to 32 other than Jarvis, a description up to 140, persona and Directions as for Jarvis; `tools` holds `web` and `mcp:<name>` of a server in the kit, and has no effect: every bot has the same tools |
+| `skills` | Up to 32 of `{ name, description?, steps, bot? }`: the name a short lowercase name like `ferry-check`, a description up to 200, steps up to 16,000; `bot` is `Jarvis` or a bot in the kit, and has no effect: a skill is every bot's |
 | `routines` | Up to 32 of `{ bot, name, schedule, time_zone, instruction, delivery }`: a name up to 80; `schedule` is `{ kind: "every", every }` (an interval like `2h`, at least a minute) or `{ kind: "cron", time, days? }` (`HH:MM`, weekdays 0 for Sunday to 6); an IANA time zone; an instruction up to 4,000; `direct`, `assistant` or `silent` |
 | `tools` | `{ groups?, write_policy? }`: device tool groups (`calendar`, `reminders`, `location`, `health`, `photos`, `alarms`, `music`, `maps`, `shortcuts`, `messages`), and for a group the kit turns on `ask` or `review`, never `allow` |
 | `tasks_provider` | `apple-reminders`, `google-tasks` or `caldav` |
@@ -44,7 +44,7 @@ Text limits count characters. Names are one line, and compare without case.
 
 **Settings → Devices → Make Setup Kit…** on a Mac, iPhone or iPad opens a sheet built from this device's setup:
 
-- **Models**, **Jarvis**, **Bots**, **Skills**, **Routines**, **Tools**, **Tasks Provider**, **Home Area** and **MCP Servers** as cards, each row checked one by one, showing what the kit will hold. Persona and Directions show in full.
+- **Models**, **Jarvis** (the bot of that name here, if there is one), **Bots**, **Skills**, **Routines**, **Tools**, **Tasks Provider**, **Home Area** and **MCP Servers** as cards, each row checked one by one, showing what the kit will hold. Persona and Directions show in full.
 - **Keys**: a row per provider the kit's models need, each with **Add Key for This Kit…**, which opens a native secure field. The key goes from the field into the sealed kit in Rust: it never enters JavaScript, and your own key is never read back from the Keychain ([Keys in a kit](#keys-in-a-kit)).
 - **Expires**: one day, three days (the default) or seven days.
 - **Create Link** asks for device authentication, seals the kit and puts it on the relay. The sheet then shows the link, copied already, its QR code, **Share…**, and the kit's PIN when it holds a key.
@@ -63,7 +63,7 @@ Text limits count characters. Names are one line, and compare without case.
 On a device with no model key, the welcome screen offers **Use a Setup Link** beside **Start Jarvis** ([DESIGN](../DESIGN.md#navigation-and-settings)); **Settings → Devices → Use a Setup Link** offers it later. A scanned QR code or an opened link goes straight there.
 
 1. **Fetch and open.** The app fetches the ciphertext from the kit's relay (no token), asks for the PIN when the kit holds a key, and opens it in Rust. The Rust side writes nothing yet. JavaScript receives the kit with each key replaced by the provider's name, so the UI can say a key is included without ever holding it.
-2. **Preview.** One screen shows everything the kit sets, card by card: providers and models, which keys are included, persona and Directions in full, each bot with its tool groups, skills, routines (marked paused), tools, the Tasks provider, the home area and MCP server addresses (marked off). Anything the kit can't set on this device (a Mac-only tool group on an iPhone, or a tier's model this app can't call, which leaves the tier on its default) is listed as skipped.
+2. **Preview.** One screen shows everything the kit sets, card by card: providers and models, which keys are included, persona and Directions in full, each bot, skills, routines (marked paused), tools, the Tasks provider, the home area and MCP server addresses (marked off). Anything the kit can't set on this device (a Mac-only tool group on an iPhone, or a tier's model this app can't call, which leaves the tier on its default) is listed as skipped.
 3. **Apply.** **Set Up Divergent** asks for device authentication, then applies the kit as one change: the Rust side writes the keys to the Keychain, and the agent applies the rest in one commit with the preview's digest, refusing a kit that changed since the preview. On the Mac, the vault folder is chosen first, as in a normal setup.
 4. **After.** The Thread opens with a card listing what was set up and what is waiting: paused routines to resume, MCP servers to review, Tasks provider accounts to sign in to.
 
