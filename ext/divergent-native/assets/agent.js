@@ -90899,7 +90899,7 @@ ${passages.join("\n\n")}`;
   // catalog.json
   var catalog_default = {
     version: 2,
-    updated: "2026-12-21T08:07:41Z",
+    updated: "2026-12-23T05:32:56Z",
     models: {
       openai: [
         {
@@ -90948,9 +90948,9 @@ ${passages.join("\n\n")}`;
           contextWindow: 1048576,
           maxTokens: 384e3,
           cost: {
-            input: 0.034,
+            input: 0.15,
             output: 0.6,
-            cacheRead: 0.0165,
+            cacheRead: 3e-3,
             cacheWrite: 0
           }
         },
@@ -90960,11 +90960,11 @@ ${passages.join("\n\n")}`;
           vendor: "DeepSeek",
           base: "deepseek/deepseek-v4.1-flash",
           contextWindow: 1048576,
-          maxTokens: 384e3,
+          maxTokens: 393216,
           cost: {
-            input: 0.034,
+            input: 0.15,
             output: 0.6,
-            cacheRead: 0.0165,
+            cacheRead: 3e-3,
             cacheWrite: 0
           }
         },
