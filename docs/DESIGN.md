@@ -173,8 +173,8 @@ options, over `ToggleGroup`; `sm` is the Mac's compact control beside a card's t
 label, over `Checkbox`), `Switch` (its label and an optional detail leading, the switch trailing, as Apple's), `Slider`, `Picker` (over `Select`), `Stepper`, `InlineField` (one line with a
 submit button), `Progress`, `MenuButton` (the system's menu from an icon button), `ActionMenu` (a menu its content opens: the
 system's menu on phones, a popup anchored under the trigger on the desktops), `ScrollEdge` (the fade under what floats),
-`Drawer` (a page that moves aside to show what its left edge holds: the phone's Places), `Arrive` and `Appear` (a card
-that comes, a button that takes its place),
+`Drawer` (a page that moves aside to show what its left edge holds: the phone's Places), `Arrive`, `Appear` and
+`Reflow` (a card that comes, a button that takes its place, a view that changes height),
 `PlaceTile` and `SearchTrigger` (a place's tile with its live state, and the field that opens a search page, in Places), `Chip` (an artifact reference: icon
 and title in a pill), `Panel` (a hairline panel inside a card, with an optional icon, title and detail: an artifact's
 `Card`), `TabBar` (tabs over NSH's `Tabs` and `Tab`, with a `primary` underline that springs to the chosen tab)
@@ -398,6 +398,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 |---|---|---|
 | Rows pressed | wash + scale 0.97, `fast`; rows in a `Group` wash only (they are flush with the card) | wash only |
 | Page push / pop | phones: the system's navigation transition (the swipe back follows it); Mac: the page swaps in place, no slide | the system's / same |
+| A form that opens in place (a key, a bot, a room, a skill, a routine's words, an artifact's history) | it fades in, `fast`, as what follows glides down on a spring without overshoot, `base`; it fades out, `instant`, as the rest closes up | jumps |
 | Routine paused / resumed | its switch's thumb springs over; its icon and words change in place, `fast` | instant |
 | Routine deleted | `AlertDialog` (system), then the row leaves with `LayoutAnimation` `base` | jumps |
 | Settings saved | button label swap "Save" → "Saved", rising 4pt, `fast` | instant |
@@ -413,11 +414,11 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Embed card arrives in an answer | rises 8pt and fades, `slow` (as other cards) | appears |
 | Check / Toggle tapped | the control shows its new state at once (optimistic), box fill crossfade `fast`; a failure puts it back and its message fades in under the card, `fast` | instant |
 | A value changes after a tap (count, summary, chart) | text swaps in place; the chart eases to its new values (`Plot` motion, `base`) | instant |
-| Row added / removed in a List, Timeline | `LayoutAnimation` `base` (ease-in-out) | jumps |
+| Row added / removed in a List, Timeline | the view opens or closes to its new height on a spring without overshoot, `base`, cut to it meanwhile, and what follows moves with it | jumps |
 | TextField submitted | the field clears; the new row arrives with the list's layout animation | jumps |
 | Stepper / Slider changed | thumb or number follows the finger; the value commits on release | same |
 | Board tile pressed | wash + scale 0.97, `fast` | wash only |
-| Board: pinned, unpinned, resized, moved | the grid reflows with `LayoutAnimation` `base` | jumps |
+| Board: pinned, unpinned, resized, moved | the tiles that stay glide to their places, `base`; the one that goes is gone at once | jumps |
 | Interactive page | Only on the full page. Keep Back, More, Show Card and change review in native controls outside the page. | same |
 | Artifact page push / pop | as every page: the system push on phones, an in-place swap on the Mac | the system's / same |
 | More menu (its items are listed once in [Artifacts](architecture/artifacts.md#the-more-menu)) and a tile's menu (size, move, unpin, archive) | the system's menu (`MenuButton`) | the system's |
@@ -427,7 +428,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | `@` typed in the composer | the suggestions panel rises 4pt and fades in above the composer, `fast`; leaves `instant` | appears / disappears |
 | Reference added / removed in the composer | the chip row grows or shrinks with `LayoutAnimation` `base` | jumps |
 | Ask About This | the page pops; the composer shows the chip | the system's pop |
-| Tab chosen in an artifact's `Tabs` | the underline springs to the tab (`Tabs` indicator); the page reflows to the new content with `LayoutAnimation` `base` | the underline moves, content jumps |
+| Tab chosen in an artifact's `Tabs` | the underline springs to the tab (`Tabs` indicator); the page opens or closes to the new content's height, `base` | the underline moves, content jumps |
 | `Disclosure` opened / closed | its height springs open or shut (`Collapsible` reveal), what follows moves with it; the chevron turns 90°, `fast` | instant |
 | `Columns` or tiles reflow (window resized, rotated) | the layout follows the width; no animation of its own | same |
 | Kanban card dragged by its handle | follows the finger on the UI thread, lifts to 1.03 with a shadow, `fast`; its lane draws over the others | follows, no lift |

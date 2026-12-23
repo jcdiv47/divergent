@@ -4,7 +4,7 @@
 import { AlertDialog } from "nsh/base";
 import { effect, type InputRef, keymap, platform, resource, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, type Artifact, currentBotRecord, request, type Routine, type Task } from "../agent";
+import { appState, type Artifact, currentBotRecord, request, requestMove, type Routine, type Task } from "../agent";
 import { errorText } from "../errors";
 import { ArtifactBody } from "../components/ArtifactView";
 import { AnswerText, TASK_TONE } from "../components/thread";
@@ -12,7 +12,7 @@ import { headerMenu, Page } from "../components/Page";
 import { ago, dayAndTime, elapsed, sentence } from "../format";
 import { back, composerSeed, openArtifact, openPlace, push } from "../nav";
 import { type Said, say } from "../said";
-import { type Action, ActionMenu, Badge, Button, Empty, Field, Group, Icon, type IconName, IconButton, KeyValue, Markdown, pointer, Pressable, Row, SearchField, Segmented, Separator, Spinner, Switch, TextArea, toast, toastError } from "../ui";
+import { type Action, ActionMenu, Badge, Button, Empty, Field, gliding, Group, Icon, type IconName, IconButton, KeyValue, Markdown, pointer, Pressable, Row, SearchField, Segmented, Separator, Spinner, Switch, TextArea, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
 import { TIERS } from "./ModelTier";
 
@@ -27,7 +27,7 @@ export function artifactIcon(icon: string): IconName {
 
 function Tile(props: { artifact: Artifact }) {
 	const size = () => props.artifact.pin?.size ?? "medium";
-	const change = (op: string, more: Record<string, unknown> = {}) => () => void request("artifact", { id: props.artifact.id, op, ...more }).catch((e) => toastError(t("artifact.actionFailed"), errorText(e)));
+	const change = (op: string, more: Record<string, unknown> = {}) => () => void requestMove("artifact", { id: props.artifact.id, op, ...more }).catch((e) => toastError(t("artifact.actionFailed"), errorText(e)));
 	const actions = (): Action[] => [
 		...(["small", "medium", "large"] as const).map((s) => ({ id: s, label: t(`board.${s}`), checked: size() === s, onSelect: change("resize", { size: s }) })),
 		{ id: "up", label: t("board.moveUp"), icon: "arrow-up", symbol: "arrow.up", separated: true, onSelect: change("move", { delta: -1 }) },
@@ -37,7 +37,7 @@ function Tile(props: { artifact: Artifact }) {
 	];
 	return (
 		<View
-			class={`gap-2.5 rounded-(--radius-lg) p-3.5 ${pointer ? "bg-muted" : "bg-card"} ${size() === "small" ? "min-w-[45%] flex-1" : "w-full"}`}
+			class={`gap-2.5 overflow-hidden rounded-(--radius-lg) p-3.5 ${pointer ? "bg-muted" : "bg-card"} ${size() === "small" ? "min-w-[45%] flex-1" : "w-full"}`}
 			style={continuous}
 			testID={`tile-${props.artifact.id}`}
 		>
@@ -131,7 +131,7 @@ export function ArtifactPage(props: { id: string }) {
 		artifact()?.pin
 			? { id: "pin", label: t("artifact.unpin"), icon: "pin-off", symbol: "pin.slash", onSelect: change("unpin") }
 			: { id: "pin", label: t("artifact.pin"), icon: "pin", symbol: "pin", onSelect: change("pin") },
-		{ id: "history", label: showHistory() ? t("artifact.hideHistory") : t("artifact.history"), icon: "history", symbol: "clock.arrow.circlepath", onSelect: () => showHistory.update((v) => !v) },
+		{ id: "history", label: showHistory() ? t("artifact.hideHistory") : t("artifact.history"), icon: "history", symbol: "clock.arrow.circlepath", onSelect: () => gliding(() => showHistory.update((v) => !v)) },
 		...(artifact()?.tainted ? [{ id: "trust", label: t("artifact.trust"), icon: "shield-check", symbol: "checkmark.shield", onSelect: change("trust") } as const] : []),
 		artifact()?.status === "archived"
 			? { id: "archive", label: t("artifact.restore"), icon: "archive-restore", symbol: "arrow.uturn.backward", onSelect: change("restore") }
@@ -161,7 +161,7 @@ export function ArtifactPage(props: { id: string }) {
 											first={i() === 0}
 											title={say(h().what)}
 											detail={`${say(h().by)} · ${dayAndTime(h().at)}`}
-											action={h().rev !== a().rev ? <Button label={t("common.undo")} size="sm" onPress={() => void request("artifact", { id: props.id, op: "undo", rev: h().rev })} /> : undefined}
+											action={h().rev !== a().rev ? <Button label={t("common.undo")} size="sm" onPress={() => void requestMove("artifact", { id: props.id, op: "undo", rev: h().rev })} /> : undefined}
 										/>
 									)}
 								</Each>
@@ -336,14 +336,14 @@ function RoutineRow(props: { routine: Routine; first: boolean }) {
 	};
 	const actions = (): Action[] => [
 		{ id: "test", label: t("routine.test"), icon: "play", symbol: "play", onSelect: () => void change("test") },
-		{ id: "edit", label: t("routine.edit"), icon: "pencil", symbol: "pencil", onSelect: () => editing.set(true) },
+		{ id: "edit", label: t("routine.edit"), icon: "pencil", symbol: "pencil", onSelect: () => gliding(() => editing.set(true)) },
 		{ id: "delete", label: t("common.deleteAsk"), icon: "trash-2", symbol: "trash", destructive: true, separated: true, onSelect: () => void remove() },
 	];
 	const save = async () => {
 		saving.set(true);
 		try {
 			await request("routine", { id: r().id, op: "edit", name: name(), ...(r().action.kind === "notify" ? { text: body() } : { instruction: body() }) });
-			editing.set(false);
+			gliding(() => editing.set(false));
 		} catch (error) {
 			toastError(t("routine.saveFailed"), errorText(error));
 		} finally {
@@ -358,7 +358,7 @@ function RoutineRow(props: { routine: Routine; first: boolean }) {
 				{ id: "delete", label: t("common.delete"), role: "destructive" },
 			],
 		});
-		if (action === "delete") await request("routine", { id: r().id, op: "delete" });
+		if (action === "delete") await requestMove("routine", { id: r().id, op: "delete" });
 	};
 	return (
 		<View class={`gap-2 ${pointer ? "px-3 py-2.5" : "px-4 py-3"} ${props.first ? "" : "border-t border-hairline"}`} testID={`routine-${r().id}`}>
@@ -385,7 +385,7 @@ function RoutineRow(props: { routine: Routine; first: boolean }) {
 					<Field label={t("common.name")} value={name()} onChange={name.set} />
 					<TextArea variant="field" label={r().action.kind === "notify" ? t("routine.reminderText") : t("routine.instructions")} value={body()} onChange={body.set} maxHeight={240} class="min-h-20" />
 					<View class="flex-row gap-2">
-						<Button label={t("common.cancel")} size="sm" onPress={() => editing.set(false)} />
+						<Button label={t("common.cancel")} size="sm" onPress={() => gliding(() => editing.set(false))} />
 						<Button label={t("common.save")} variant="primary" size="sm" loading={saving()} disabled={!name().trim() || !body().trim()} onPress={() => void save()} />
 					</View>
 				</View>

@@ -6,6 +6,7 @@ import { t } from "nsh/i18n";
 import { Agent } from "divergent-native";
 import { type Said, say } from "./said";
 import { errorText } from "./errors";
+import { glideNextLayout } from "./ui/motion";
 
 export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: Said; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
 /** A passage of an earlier answer a message points at; `[^1]` in the message marks where the first one sits. */
@@ -293,6 +294,18 @@ export function request<T = unknown>(type: string, body: Record<string, unknown>
 	return sendFor<T>(untracked(selectedHub) !== null, untracked(selectedBot), type, body);
 }
 
+/** Until when the agent's next state may hold what the user just moved, added or removed. */
+let movingUntil = 0;
+
+/** As `request`, for a change that moves what is on the page (a pin, a routine deleted): the page glides to it as the
+ * agent's new state arrives, which can be before or after the reply. */
+export function requestMove<T = unknown>(type: string, body: Record<string, unknown> = {}): Promise<T> {
+	movingUntil = Number.POSITIVE_INFINITY;
+	return request<T>(type, body).finally(() => {
+		movingUntil = Date.now() + 500;
+	});
+}
+
 /** Sends a client message for one of this device's bots and waits for its reply. Settings and kits use it: they are
  * never a hub's. */
 export function requestFor<T = unknown>(botId: string, type: string, body: Record<string, unknown> = {}): Promise<T> {
@@ -409,6 +422,7 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 				selectedBot.set(DEFAULT_BOT);
 				if (fromHub) selectedHub.set(null);
 			}
+			if (Date.now() < movingUntil) glideNextLayout("frames");
 			s.state.set(next);
 			if (fromHub) return;
 			refreshKeys();

@@ -4,7 +4,7 @@ export { Chart, type ChartKind, type ChartSeries, type ChartValue, Ring } from "
 export { Select, Switch, type SelectOption } from "./controls";
 export { confirm, Dialog, FormSheet, PageSheet } from "./Dialog";
 export { Drawer } from "./Drawer";
-export { Appear, Arrive, Banner, Empty, Skeleton, Spinner } from "./feedback";
+export { Appear, Arrive, Banner, Empty, Reflow, Skeleton, Spinner } from "./feedback";
 export { Field, KeyField, type KeyFieldControl, SearchField, TextArea } from "./Field";
 export { Icon, type IconName, type IconTone } from "./Icon";
 export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, Popover, popupSurface, SystemMenu, TitleMenu } from "./Menu";
@@ -13,6 +13,7 @@ export {
   duration,
   ease,
   glideNextLayout,
+  gliding,
   popupMotion,
   popupStartingFor,
   type PopupPlacement,

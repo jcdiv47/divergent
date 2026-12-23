@@ -33,7 +33,7 @@ import { bytes, sentence, shortDate } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
 import { openRoom, type SettingsPage, settingsPage } from "../nav";
 import { type Said, say } from "../said";
-import { Badge, Button, confirm, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
+import { Badge, Button, confirm, Empty, Field, gliding, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
 import type { IconName } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -271,7 +271,7 @@ function KeyRow(props: KeyService & { first: boolean }) {
 	};
 	const saved = () => {
 		busy.set(false);
-		open.set(false);
+		gliding(() => open.set(false));
 		refreshKeys();
 		toast({ title: t("settings.keys.savedToast", { service: props.title }) });
 	};
@@ -301,7 +301,7 @@ function KeyRow(props: KeyService & { first: boolean }) {
 				iconTone={has() ? "success" : "muted"}
 				action={has() ? <Button label={t("settings.keys.remove")} size="sm" onPress={() => void remove()} /> : <Button label={open() ? t("common.cancel") : t("settings.keys.add")} size="sm" onPress={() => {
 							error.set(null);
-							open.update((v) => !v);
+							gliding(() => open.update((v) => !v));
 						}} testID={`add-${props.service}`} />}
 			/>
 			<If when={open()}>
@@ -557,7 +557,7 @@ function Memory() {
 			skillDescription.set("");
 			skillBody.set("");
 			memoryVersion.update((v) => v + 1);
-			newSkill.set(false);
+			gliding(() => newSkill.set(false));
 			toast({ title: t("settings.skills.saved") });
 		} catch (error) {
 			toastError(t("settings.skills.failed"), errorText(error));
@@ -590,7 +590,7 @@ function Memory() {
 				<Each of={memory()?.skills ?? []} key={(s) => s.name}>
 					{(s, i) => <Row first={i() === 0} title={s().name} detail={s().description} icon="book-open" />}
 				</Each>
-				<Row first={(memory()?.skills.length ?? 0) === 0} title={t("settings.skills.add")} icon="plus" iconTone="primary" onPress={() => newSkill.update((v) => !v)} testID="new-skill" />
+				<Row first={(memory()?.skills.length ?? 0) === 0} title={t("settings.skills.add")} icon="plus" iconTone="primary" onPress={() => gliding(() => newSkill.update((v) => !v))} testID="new-skill" />
 				<If when={newSkill()}>
 					<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
 						<Field label={t("settings.skills.new")} value={skillName()} onChange={skillName.set} placeholder="ferry-check" autoCapitalize="none" />
@@ -629,7 +629,7 @@ function Bots() {
 						/>
 					)}
 				</Each>
-				<Row title={t("settings.bots.new")} icon="plus" iconTone="primary" onPress={() => creating.update((v) => !v)} testID="new-bot" />
+				<Row title={t("settings.bots.new")} icon="plus" iconTone="primary" onPress={() => gliding(() => creating.update((v) => !v))} testID="new-bot" />
 			</Group>
 			<If when={currentHubReach()?.paired && hubState()}>
 				{/* A paired Mac's bots, read-only: their settings are changed on the Mac (devices.md "Using a hub's bots"). */}
@@ -653,11 +653,11 @@ function Bots() {
 				<Each of={deviceState()?.rooms ?? []} key={(r) => r.id}>
 					{(r, i) => <Row first={i() === 0} title={r().name} detail={r().members.map((m) => say(m.name)).join(t("list.separator"))} icon="users" chevron onPress={() => openRoom(r().id)} testID={`rooms-${r().id}`} />}
 				</Each>
-				<Row first={(deviceState()?.rooms ?? []).length === 0} title={t("settings.rooms.new")} icon="plus" iconTone="primary" onPress={() => newRoom.update((v) => !v)} testID="new-room" />
+				<Row first={(deviceState()?.rooms ?? []).length === 0} title={t("settings.rooms.new")} icon="plus" iconTone="primary" onPress={() => gliding(() => newRoom.update((v) => !v))} testID="new-room" />
 			</Group>
 			<If when={newRoom()}>
 				<NewRoom onDone={(id) => {
-					newRoom.set(false);
+					gliding(() => newRoom.set(false));
 					if (id) openRoom(id);
 				}} />
 			</If>
@@ -665,7 +665,7 @@ function Bots() {
 				<NewBot
 					groups={groups()}
 					onDone={(id) => {
-						creating.set(false);
+						gliding(() => creating.set(false));
 						if (id) selectBot(id);
 					}}
 				/>

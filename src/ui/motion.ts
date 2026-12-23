@@ -97,13 +97,21 @@ export function waveDelay(index: number): number | undefined {
 }
 
 /** Animates the next layout change (an item added, removed or moved): frames glide on a critically damped spring
- * (no overshoot), new views fade in and removed ones fade out quickly; nothing with reduced motion. */
-export function glideNextLayout() {
+ * (no overshoot), new views fade in and removed ones fade out quickly; nothing with reduced motion. `frames`: only what
+ * stays moves, for an update that draws parts of the page again (an artifact's view), which would flicker as they faded. */
+export function glideNextLayout(what: "all" | "frames" = "all") {
   if (reduceMotion()) return;
   LayoutAnimation.configureNext({
     duration: duration.base,
-    create: { type: "easeOut", property: "opacity", duration: 180 },
     update: { type: "spring", springDamping: 1 },
-    delete: { type: "easeOut", property: "opacity", duration: 150 },
+    ...(what === "all"
+      ? { create: { type: "bezier", bezier: ease.enter, property: "opacity", duration: duration.fast }, delete: { type: "bezier", bezier: ease.exit, property: "opacity", duration: duration.instant } }
+      : {}),
   });
+}
+
+/** Runs `change` (a form opening in place, a row leaving) with what is around it gliding to its new place. */
+export function gliding(change: () => void) {
+  glideNextLayout();
+  change();
 }

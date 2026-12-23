@@ -1,7 +1,7 @@
 // Waiting, nothing to show, things gone wrong and things arriving: `Spinner`, `Skeleton`, `Empty`, `Banner`, `Arrive`,
-// `Appear`.
+// `Appear`, `Reflow`.
 
-import { createMotion, type JSX, reduceMotion, Text, View } from "nsh";
+import { cleanup, createMotion, effect, type JSX, reduceMotion, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon, type IconName, type IconTone } from "./Icon";
 import { distance, duration, ease, scale } from "./motion";
@@ -99,6 +99,34 @@ export function Appear(props: { children: JSX.Element; still?: boolean; class?: 
   const grow = props.still || reduceMotion() ? undefined : createMotion({ enter: { keyframes: { opacity: [0, 1], scale: [scale.glyph, 1] }, duration: duration.base, easing: ease.settle } });
   return (
     <View class={props.class} style={grow?.style}>
+      {props.children}
+    </View>
+  );
+}
+
+/** Content drawn again at another height (a row added to an artifact's list, another of its tabs): it opens or closes to
+ * that height, and what follows moves with it. `on`: what a change of height comes from. */
+export function Reflow(props: { on: unknown; children: JSX.Element }) {
+  let region: ViewRef | undefined;
+  let last: unknown;
+  let settle: ReturnType<typeof setTimeout> | undefined;
+  /** Cut to its height while that changes, so a new row shows as there is room for it. */
+  const moving = signal(false);
+  effect(() => {
+    const on = props.on;
+    const changed = last !== undefined && last !== on;
+    last = on;
+    if (!changed || untracked(reduceMotion)) return;
+    untracked(() => {
+      region?.animateLayout({ type: "spring", springDamping: 1, duration: duration.base });
+      moving.set(true);
+      clearTimeout(settle);
+      settle = setTimeout(() => moving.set(false), duration.slow);
+    });
+  });
+  cleanup(() => clearTimeout(settle));
+  return (
+    <View ref={(view) => (region = view)} class={moving() ? "overflow-hidden" : ""}>
       {props.children}
     </View>
   );

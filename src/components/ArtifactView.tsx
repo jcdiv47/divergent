@@ -7,7 +7,7 @@ import { t } from "nsh/i18n";
 import { type Artifact, request } from "../agent";
 import { errorText } from "../errors";
 import { openArtifact } from "../nav";
-import { type Action, ActionMenu, Badge, type BadgeTone, Button, Chart, type ChartKind, type ChartValue, Checkbox, DateField, Disclosure, Field, Icon, type IconName, InlineField, KeyValue, Markdown, Metric, pointer, Progress, Ring, SearchField, Segmented, Select, Slider, Stepper, Switch, TextArea, toastError } from "../ui";
+import { type Action, ActionMenu, Badge, type BadgeTone, Button, Chart, type ChartKind, type ChartValue, Checkbox, DateField, Disclosure, Field, Icon, type IconName, InlineField, KeyValue, Markdown, Metric, pointer, Progress, Reflow, Ring, SearchField, Segmented, Select, Slider, Stepper, Switch, TextArea, toastError } from "../ui";
 import { icons } from "../ui/icons";
 
 type Scope = { root: Record<string, unknown>; here: unknown; ui: Record<string, string> };
@@ -575,11 +575,13 @@ export function ArtifactBody(props: { artifact: Artifact; view: "card" | "page";
 	return (
 		<If when={!props.artifact.error} else={<Text class="text-sm text-destructive">{t("artifact.broken", { error: props.artifact.error ?? "" })}</Text>}>
 			{/* Rebuilt whenever the view model or the screen state changes: a new revision redraws the tree. */}
-			{(() => {
-				const model = props.artifact.model;
-				const state = ui();
-				return <ViewNode node={node()} scope={{ root: model, here: model, ui: state }} ctx={ctx} />;
-			})()}
+			<Reflow on={`${props.artifact.rev}:${JSON.stringify(ui())}`}>
+				{(() => {
+					const model = props.artifact.model;
+					const state = ui();
+					return <ViewNode node={node()} scope={{ root: model, here: model, ui: state }} ctx={ctx} />;
+				})()}
+			</Reflow>
 		</If>
 	);
 }
