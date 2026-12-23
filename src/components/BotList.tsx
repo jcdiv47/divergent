@@ -1,12 +1,12 @@
 // The list of bots (docs/DESIGN.md "The list of bots"): this device's bots, the primary one first and then by when their
-// Threads last moved, a paired Mac's under its name, and the rooms. The phone's first page, and the top of the sidebar on
-// the Mac and a wide iPad. A press opens the Thread; a long press or a right click has the commands for the bot.
+// Threads last moved, a paired Mac's under its name, and the rooms. In the phone's Places drawer, and at the top of the
+// sidebar on the Mac and a wide iPad (`compact`). A press opens the Thread; a long press or a right click has the commands for the bot.
 
 import { computed, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type AppState, type Bot, currentBot, currentHub, currentHubReach, deviceState, hubState, inOrder } from "../agent";
 import { ago, listTime, plainStart } from "../format";
-import { openRoom, place, shownRoom, showBot, wide } from "../nav";
+import { openRoom, shownRoom, showBot, showsBot } from "../nav";
 import { say } from "../said";
 import { aboutBot, editBot, makePrimary, newBot, newRoom } from "../screens/Bots";
 import { ChatRow, ContextMenu, IconButton, Menu, MenuItem } from "../ui";
@@ -28,7 +28,7 @@ function BotRow(props: { bot: Bot; state: AppState | null; hub?: string; compact
 	const activity = () => botActivity(bot(), props.state);
 	const line = () => activity() ?? lineOf(bot(), props.state);
 	const time = () => (bot().last ? listTime(bot().last!.at) : undefined);
-	const selected = () => props.compact === true && place() === "thread" && shownRoom() === undefined && currentHub() === (props.hub ?? null) && currentBot() === bot().id;
+	const selected = () => showsBot() && currentHub() === (props.hub ?? null) && currentBot() === bot().id;
 	const label = () => [bot().name, primary() && t("bots.primary"), bot().unread && t("bots.unread"), line(), time()].filter(Boolean).join(t("list.separator"));
 	const row = () => (
 		<ChatRow
@@ -69,11 +69,14 @@ function BotRow(props: { bot: Bot; state: AppState | null; hub?: string; compact
 	);
 }
 
-function Section(props: { title?: string; compact?: boolean; children: import("nsh").JSX.Element }) {
+function Section(props: { title?: string; /** At the end of the title's line. */ trailing?: import("nsh").JSX.Element; compact?: boolean; children: import("nsh").JSX.Element }) {
 	return (
-		<View class={props.compact ? "gap-0.5" : ""}>
+		<View class={props.compact ? "gap-0.5" : "px-1.5"}>
 			<If when={props.title}>
-				<Text role="header" class={`font-semibold text-muted-foreground ${props.compact ? "px-2.5 pb-1 text-[11px]" : "px-4 pt-5 pb-1 text-[13px]"}`}>{props.title}</Text>
+				<View class={`flex-row items-center ${props.compact ? "px-2.5 pb-1" : "min-h-8 px-2.5"}`}>
+					<Text role="header" class={`flex-1 font-semibold text-muted-foreground ${props.compact ? "text-[11px]" : "text-[13px]"}`}>{props.title}</Text>
+					{props.trailing}
+				</View>
 			</If>
 			{props.children}
 		</View>
@@ -93,8 +96,9 @@ export function BotList(props: { compact?: boolean }) {
 		return `${on} · ${reach?.lastSeen ? t("bots.awaySeen", { ago: ago(reach.lastSeen * 1000).toLowerCase() }) : t("bots.away")}`;
 	};
 	return (
-		<View class={props.compact ? "gap-4" : ""} testID="bot-list">
-			<Section compact={props.compact}>
+		<View class={props.compact ? "gap-4" : "gap-3"} testID="bot-list">
+			{/* The sidebar has + in its title bar. */}
+			<Section title={props.compact ? undefined : t("bots.title")} trailing={props.compact ? undefined : <AddMenu />} compact={props.compact}>
 				<Each of={bots()} key={(b) => b.id}>
 					{(b) => <BotRow bot={b()} state={deviceState()} compact={props.compact} />}
 				</Each>
@@ -118,7 +122,7 @@ export function BotList(props: { compact?: boolean }) {
 									icon="users"
 									line={talking() ?? line()}
 									active={talking() !== undefined}
-									selected={props.compact === true && wide() && shownRoom() === r().id}
+									selected={shownRoom() === r().id}
 									compact={props.compact}
 									label={[r().name, talking() ?? line()].join(t("list.separator"))}
 									onPress={() => openRoom(r().id)}

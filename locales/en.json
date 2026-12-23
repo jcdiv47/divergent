@@ -16,7 +16,8 @@
   "elapsed": {
     "seconds": "%{seconds}s",
     "minutes": "%{minutes}m %{seconds}s",
-    "hours": "%{hours}h %{minutes}m"
+    "hours": "%{hours}h %{minutes}m",
+    "wholeHours": "%{hours}h"
   },
   "welcome": {
     "title": "Set Up Jarvis",
@@ -33,7 +34,8 @@
         "mac": "The key goes straight to this Mac's Keychain and never leaves it.",
         "tablet": "The key goes straight to this iPad's Keychain and never leaves it.",
         "phone": "The key goes straight to this iPhone's Keychain and never leaves it."
-      }
+      },
+      "get": "Get a Key from %{provider}"
     },
     "vault": {
       "title": "Vault",
@@ -233,7 +235,9 @@
     "grants": {
       "note": "Tools you allowed from an approval card with Always Allow This. Revoke one to be asked again.",
       "empty": "Nothing yet",
-      "emptyDetail": "Grants appear here when you choose Always Allow This."
+      "emptyDetail": "Grants appear here when you choose Always Allow This.",
+      "revoke": "Revoke",
+      "failed": "Couldn't revoke it"
     },
     "hub": {
       "theMac": "the Mac",
@@ -298,25 +302,29 @@
       "label": "Fact",
       "placeholder": "Allergic to peanuts",
       "retention": "Retention",
-      "temporary": "Temporary"
+      "temporary": "Temporary",
+      "added": "added %{date}",
+      "forgetTitle": "Forget this fact?",
+      "forgetDetail": "“%{fact}” is removed from memory. The conversation it came from stays in the Thread."
     },
     "skills": {
       "note": "Saved procedures every bot can follow. Keep passwords and keys out of them.",
       "saved": "Skill saved",
       "failed": "The skill wasn't saved",
-      "new": "New Skill",
       "when": "When to use it",
       "whenPlaceholder": "Checking ferry times to the island",
       "steps": "Steps",
       "stepsPlaceholder": "1. Search the ferry company's timetable…",
       "save": "Save Skill",
-      "empty": "No skills yet"
+      "empty": "No skills yet",
+      "add": "New Skill"
     },
     "usage": {
       "tokens": "%{count} tokens",
       "title": "Spend by Model",
       "note": "Estimated from each provider's prices. Budgets come later.",
-      "empty": "No usage yet"
+      "empty": "No usage yet",
+      "total": "Total"
     },
     "directions": {
       "reason": "Change %{bot}'s Directions",
@@ -358,7 +366,26 @@
         "one": "%{count} bot running",
         "other": "%{count} bots running"
       }
-    }
+    },
+    "keywords": {
+      "running": "api key keys openai openrouter deepseek brave amap keep running open at login start keychain",
+      "usage": "cost spend money tokens price budget",
+      "vault": "folder files notes storage dataset size finder",
+      "backups": "backup restore recovery code",
+      "devices": "pair iphone ipad mac relay setup kit link",
+      "mcp": "server connector tools home assistant",
+      "ssh": "server host remote",
+      "webhooks": "hook event http signing",
+      "tools": "weather web search shell calendar reminders location",
+      "always": "grants permission approval revoke allow",
+      "appearance": "dark light theme mode language chinese english",
+      "notifications": "alerts sound permission",
+      "quickask": "keyboard shortcut hotkey global",
+      "updates": "version upgrade release",
+      "models": "home area location weather model tier fast smart cheap classifier provider",
+      "skills": "procedure steps instructions"
+    },
+    "saveFailed": "Couldn't save"
   },
   "device": {
     "this": {
@@ -370,7 +397,7 @@
   "tier": {
     "fast": {
       "title": "Fast",
-      "detail": "Jarvis itself, quick lookups, routines"
+      "detail": "Your bots' answers, quick lookups, routines"
     },
     "smart": {
       "title": "Smart",
@@ -750,7 +777,8 @@
     "deleteAsk": "Delete…",
     "continue": "Continue",
     "saved": "Saved",
-    "add": "Add"
+    "add": "Add",
+    "forward": "Forward"
   },
   "restore": {
     "readyDetail": "%{count} vault files were written. Quit and reopen Divergent to finish.",
@@ -921,7 +949,9 @@
     "copy": "Copy",
     "modelUnavailable": "The model is unavailable right now; trying again shortly.",
     "tryAgain": "Try Again",
-    "emptyBot": "Tell %{bot} what you'd like help with."
+    "emptyBot": "Tell %{bot} what you'd like help with.",
+    "earlier": "Load Earlier",
+    "earlierFailed": "Couldn't load earlier messages"
   },
   "task": {
     "status": {
@@ -959,7 +989,8 @@
     "stepFailed": "Failed",
     "declined": "%{count} declined",
     "failed": "%{count} failed",
-    "thought": "Thought process"
+    "thought": "Thought process",
+    "fewer": "Show Fewer Steps"
   },
   "weather": {
     "savedHome": "Saved home",
@@ -996,7 +1027,9 @@
       "95": "Thunderstorm",
       "96": "Thunderstorm with hail",
       "99": "Thunderstorm with hail"
-    }
+    },
+    "today": "Today",
+    "linkFailed": "Couldn't open the link"
   },
   "review": {
     "accepted": "Accepted",
@@ -1039,7 +1072,7 @@
     "coder": "coder"
   },
   "routine": {
-    "next": "Next %{time}",
+    "next": "Next: %{time}",
     "last": "Last: %{outcome}",
     "paused": "Paused",
     "draft": "Draft",
@@ -1049,9 +1082,6 @@
     "enable": "Enable",
     "discard": "Discard",
     "saveFailed": "Couldn't save the routine",
-    "on": "On",
-    "resume": "Resume",
-    "pause": "Pause",
     "test": "Test Now",
     "testing": "Running it now",
     "edit": "Edit",
@@ -1059,7 +1089,8 @@
     "instructions": "Instructions",
     "empty": "No routines yet",
     "emptyDetail": "Ask for a reminder or a daily brief: “Every weekday at 8, tell me the weather.”",
-    "note": "Reminders fire on time. Other routines run while the app runs; a Mac with Keep Running runs them on time."
+    "note": "Reminders fire on time. Other routines run while the app runs; a Mac with Keep Running runs them on time.",
+    "changeFailed": "Couldn't change the routine"
   },
   "agent": {
     "requestFailed": "The request failed",
@@ -1069,20 +1100,25 @@
   },
   "chart": {
     "label": "Chart of %{count} values",
-    "recentDays": "Recent days"
+    "recentDays": "Recent days",
+    "other": "Other",
+    "spoken": "%{name}: from %{low} to %{high}, latest %{latest}"
   },
   "sidebar": {
     "label": "Sidebar",
     "pinned": "Pinned"
   },
   "places": {
-    "titleRunning": "Places, %{count} running",
     "pinned": "%{count} pinned",
     "running": "%{count} running",
     "routinesOn": "%{count} on",
-    "title": "Places",
+    "title": "Bots and Places",
     "noneRunning": "None running",
-    "notesDetail": "In your vault"
+    "notesDetail": "In your vault",
+    "titleNew": {
+      "one": "Bots and Places, %{count} bot has something new",
+      "other": "Bots and Places, %{count} bots have something new"
+    }
   },
   "artifact": {
     "open": "Open %{title}",
@@ -1106,9 +1142,10 @@
     "nothing": "Nothing yet",
     "noRows": "No rows",
     "done": "Done",
-    "moveLeft": "Move left",
-    "moveRight": "Move right",
-    "emptyLane": "Empty"
+    "emptyLane": "Empty",
+    "sortBy": "Sort by %{column}",
+    "moveTo": "Move to %{lane}",
+    "hideHistory": "Hide History"
   },
   "quickAsk": {
     "question": "Question for %{bot}",
@@ -1137,7 +1174,8 @@
     "asked": "Asked %{bot}",
     "askedOther": "Asked another bot",
     "replyOther": "Reply from another bot",
-    "nothing": "Nothing was shared."
+    "nothing": "Nothing was shared.",
+    "openRoom": "Open Room"
   },
   "decision": {
     "closed": "That question is closed",
@@ -1151,7 +1189,7 @@
     "dismiss": "Dismiss"
   },
   "board": {
-    "emptyDetail": "Ask %{bot} to track, list or plan something: “Make a packing list for Tokyo”.",
+    "emptyDetail": "Ask %{bot} for one, or start from a kind.",
     "archivedDetail": "Archived · %{summary}",
     "small": "Small",
     "medium": "Medium",
@@ -1159,9 +1197,49 @@
     "moveUp": "Move Up",
     "moveDown": "Move Down",
     "empty": "Nothing on the Board yet",
-    "all": "All Artifacts",
-    "search": "Search artifacts",
-    "pinned": "Pinned"
+    "search": "Search pages",
+    "pinned": "Pinned",
+    "edit": "Edit",
+    "new": "New Page",
+    "more": "More Pages",
+    "archived": "Archived",
+    "onBoard": "On the Board",
+    "nothingPinned": "No page is pinned",
+    "noMatch": "No matching pages",
+    "pinHint": "Pin a page to keep it in view here.",
+    "arrangeHint": "Hold a grip and drag to change the order.",
+    "pinPage": "Pin %{title}",
+    "unpinPage": "Unpin %{title}",
+    "sizeOf": "Size of %{title}",
+    "short": {
+      "small": "S",
+      "medium": "M",
+      "large": "L"
+    },
+    "kind": {
+      "checklist": "Checklist",
+      "habits": "Habits",
+      "log": "Number Log",
+      "plan": "Plan",
+      "project": "Project Board",
+      "dashboard": "Dashboard"
+    },
+    "for": {
+      "checklist": "Groceries, packing, a list to tick off",
+      "habits": "What you do every day, with streaks",
+      "log": "Weight, water or spending, with a chart",
+      "plan": "A trip or an event, by date",
+      "project": "Work in columns, from to do to done",
+      "dashboard": "A few numbers at a glance"
+    },
+    "ask": {
+      "checklist": "Make me a checklist for ",
+      "habits": "Track these habits for me: ",
+      "log": "Keep a log with a chart of my ",
+      "plan": "Plan this by date: ",
+      "project": "Make a project board for ",
+      "dashboard": "Make a dashboard that shows "
+    }
   },
   "tasks": {
     "emptyDetail": "When %{bot} hands work to a worker, it shows here.",
@@ -1195,7 +1273,9 @@
     "thread": "Search this Thread",
     "empty": "No matches",
     "emptyDetail": "Search looks at messages and answers in this Thread.",
-    "you": "You"
+    "you": "You",
+    "match": "Match",
+    "start": "Find something you talked about"
   },
   "interval": {
     "minutes": "%{count}m",
@@ -1757,5 +1837,10 @@
     "noneNote": "No bot can use it until you choose one.",
     "only": "%{bots} only",
     "nobody": "no bots"
+  },
+  "control": {
+    "less": "Less %{name}",
+    "more": "More %{name}",
+    "chooseDate": "Choose a Date"
   }
 }

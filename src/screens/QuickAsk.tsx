@@ -8,7 +8,7 @@ import { currentWindow, GlobalShortcut, isAvailable, Window } from "nsh/desktop"
 import { t } from "nsh/i18n";
 import { bringToFront, hasModelKey, primaryBot, requestFor } from "../agent";
 import { errorText } from "../errors";
-import { IconButton, TextArea, toastError } from "../ui";
+import { IconButton, TextArea, Toaster, toastError } from "../ui";
 
 /** ⌥⌘J. */
 export const QUICK_ASK_SHORTCUT = "alt+cmd+j";
@@ -112,6 +112,7 @@ function QuickAsk() {
 				<IconButton icon="arrow-up" label={t("common.send")} variant="primary" shape="round" disabled={!draft().trim()} loading={sending()} onPress={() => void send()} testID="quick-ask-send" />
 			</View>
 			<Text class="text-center text-[11px] text-muted-foreground">{t("quickAsk.note")}</Text>
+			<Toaster window="quick-ask" />
 		</View>
 	);
 }

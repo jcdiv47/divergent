@@ -5,7 +5,8 @@ import { computed, resource, signal, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { confirmedFor, deviceState, requestFor } from "../agent";
 import { errorText } from "../errors";
-import { Button, Field, Group, pointer, Row, Segmented, TextArea, toast, toastError } from "../ui";
+import { shortDate } from "../format";
+import { Button, confirm, Field, Group, pointer, Row, Segmented, TextArea, toast, toastError } from "../ui";
 
 type MemorySnapshot = { facts: { id: string; tag: string; until?: string; date: string; text: string }[]; directions: string; revision: string };
 
@@ -59,9 +60,9 @@ export function Directions(props: { bot: string }) {
 	};
 	return (
 		<>
-			<Group title={t("settings.category.directions")} note={t("settings.directions.note")}>
+			<Group note={t("settings.directions.note")}>
 				<View class={pointer ? "p-3" : "p-4"}>
-					<TextArea label={t("settings.category.directions")} variant="field" value={value()} onChange={draft.set} placeholder={t("settings.directions.placeholder")} testID="directions-text" />
+					<TextArea label={t("settings.category.directions")} variant="field" value={value()} onChange={draft.set} placeholder={t("settings.directions.placeholder")} maxHeight={pointer ? 420 : 320} class="min-h-48" testID="directions-text" />
 				</View>
 			</Group>
 			<View class="flex-row gap-2">
@@ -90,6 +91,15 @@ export function Memory(props: { bot: string }) {
 			toastError(t("settings.facts.failed"), errorText(error));
 		}
 	};
+	const forget = async (fact: { id: string; text: string }) => {
+		if (!(await confirm({ title: t("settings.facts.forgetTitle"), description: t("settings.facts.forgetDetail", { fact: fact.text }), action: t("settings.facts.forget"), destructive: true }))) return;
+		try {
+			await request("memory-edit", { op: "forget", id: fact.id, revision: memory()?.revision });
+			memoryVersion.update((v) => v + 1);
+		} catch (error) {
+			toastError(t("settings.facts.failed"), errorText(error));
+		}
+	};
 	return (
 		<>
 			<Group title={t("settings.facts.title", { bot: nameOf(botId()) })} note={t("settings.facts.note", { bot: nameOf(botId()) })}>
@@ -99,8 +109,8 @@ export function Memory(props: { bot: string }) {
 							<Row
 								first={i() === 0}
 								title={f().text}
-								detail={`${f().tag === "pinned" ? t("settings.facts.pinned") : f().tag === "perishable" ? t("settings.facts.until", { date: f().until ?? "" }) : t("settings.facts.standard")} · ${f().date}`}
-								action={<Button label={t("settings.facts.forget")} size="sm" variant="ghost" onPress={() => void request("memory-edit", { op: "forget", id: f().id, revision: memory()?.revision }).then(() => memoryVersion.update((v) => v + 1))} />}
+								detail={`${f().tag === "pinned" ? t("settings.facts.pinned") : f().tag === "perishable" ? t("settings.facts.until", { date: f().until ? shortDate(f().until!) : "" }) : t("settings.facts.standard")} · ${t("settings.facts.added", { date: shortDate(f().date) })}`}
+								action={<Button label={t("settings.facts.forget")} size="sm" variant="ghost" onPress={() => void forget(f())} />}
 							/>
 						)}
 					</Each>
@@ -110,7 +120,7 @@ export function Memory(props: { bot: string }) {
 				<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
 					<Field label={t("settings.facts.label")} value={newFact()} onChange={newFact.set} placeholder={t("settings.facts.placeholder")} onSubmit={() => void add()} />
 					<Segmented label={t("settings.facts.retention")} options={[{ value: "pinned", label: t("settings.facts.pinned") }, { value: "aging", label: t("settings.facts.standard") }, { value: "perishable", label: t("settings.facts.temporary") }]} value={tag()} onChange={(v) => tag.set(v as never)} />
-					<Button label={t("settings.facts.add")} variant="primary" size="sm" onPress={() => void add()} class="self-start" />
+					<Button label={t("settings.facts.add")} variant="primary" size="sm" disabled={!newFact().trim()} onPress={() => void add()} class="self-start" />
 				</View>
 			</Group>
 		</>

@@ -1,5 +1,5 @@
 // A row of the list of bots (docs/DESIGN.md "The list of bots"): who it is, the last thing said there on one line, when,
-// and a dot while it is unread. `compact` is the sidebar's, which has no room for the time.
+// and a dot while it is unread. `compact` is the sidebar's, which has no room for the time; otherwise it is the drawer's.
 
 import { Text, View } from "nsh";
 import { BotAvatar, type Look } from "./BotAvatar";
@@ -34,7 +34,7 @@ export function ChatRow(props: {
 			accessibilityState={{ selected: props.selected === true }}
 			onPress={props.onPress}
 			testID={props.testID}
-			class={`flex-row items-center focus-visible:outline-2 focus-visible:outline-ring ${transition.wash} ${props.compact ? `gap-2.5 rounded-(--radius-sm) px-2.5 ${pointer ? "py-1.5" : "min-h-11 py-2"}` : "gap-3 px-4 py-2.5"} ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}`}
+			class={`flex-row items-center focus-visible:outline-2 focus-visible:outline-ring ${transition.wash} ${props.compact ? `gap-2.5 rounded-(--radius-sm) px-2.5 ${pointer ? "py-1.5" : "min-h-11 py-2"}` : "gap-3 rounded-(--radius-md) px-2.5 py-2"} ${props.selected ? (props.compact ? "bg-sidebar-selected" : "bg-primary-wash") : "hover:bg-hover active:bg-pressed"}`}
 		>
 			<If when={props.avatar} else={<View accessibilityElementsHidden class="shrink-0 items-center justify-center rounded-full bg-fill" style={{ width: slot, height: slot }}><Icon name={props.icon ?? "users"} size={Math.round(slot * 0.46)} tone="muted" /></View>}>
 				<BotAvatar {...props.avatar!} size={props.compact ? "md" : "lg"} />

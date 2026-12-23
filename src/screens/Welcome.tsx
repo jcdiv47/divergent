@@ -2,22 +2,24 @@
 // provider, the key field, where the key stays, on the Mac the vault folder, then Start Jarvis and Open Settings, and
 // below them Use a Setup Link.
 
-import { keyboardFrame, Scroll, signal, Text, View } from "nsh";
+import { keyboardFrame, openUrl, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { currentDevice, deviceKind, kitLink, pairLink, refreshKeys, request } from "../agent";
 import { errorText } from "../errors";
-import { Button, Icon, KeyField, type KeyFieldControl, pointer, Segmented } from "../ui";
+import { Button, Icon, KeyField, type KeyFieldControl, pointer, Pressable, Segmented, toast } from "../ui";
 
 type Provider = "openai" | "openrouter" | "deepseek";
 
-const PROVIDERS: { value: Provider; label: string; hint: string }[] = [
-	{ value: "openai", label: "OpenAI", hint: "sk-…" },
-	{ value: "openrouter", label: "OpenRouter", hint: "sk-or-…" },
-	{ value: "deepseek", label: "DeepSeek", hint: "sk-…" },
+/** `keys`: the provider's own page where a key is made. */
+const PROVIDERS: { value: Provider; label: string; hint: string; keys: string }[] = [
+	{ value: "openai", label: "OpenAI", hint: "sk-…", keys: "https://platform.openai.com/api-keys" },
+	{ value: "openrouter", label: "OpenRouter", hint: "sk-or-…", keys: "https://openrouter.ai/keys" },
+	{ value: "deepseek", label: "DeepSeek", hint: "sk-…", keys: "https://platform.deepseek.com/api_keys" },
 ];
 
 export function Welcome(props: { onOpenSettings: () => void }) {
 	const provider = signal<Provider>("deepseek");
+	const chosen = () => PROVIDERS.find((p) => p.value === provider())!;
 	let field: KeyFieldControl | undefined;
 	const error = signal<string | null>(null);
 	const saving = signal(false);
@@ -79,6 +81,10 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 						control={(c) => (field = c)}
 						testID="welcome-key"
 					/>
+					<Pressable role="link" label={t("welcome.key.get", { provider: chosen().label })} onPress={() => void openUrl(chosen().keys).catch(() => toast({ title: chosen().keys }))} class={`-mt-2 flex-row items-center gap-1 self-start cursor-pointer ${pointer ? "min-h-6" : "min-h-9"}`}>
+						<Text class={`${pointer ? "text-xs" : "text-sm"} text-accent-foreground`}>{t("welcome.key.get", { provider: chosen().label })}</Text>
+						<Icon name="arrow-up-right" size={12} tone="primary" />
+					</Pressable>
 					<If when={device()?.kind === "mac"}>
 						<View class="flex-row items-center gap-3 rounded-(--radius) bg-muted px-3 py-2.5" style={{ borderCurve: "continuous" }}>
 							<Icon name="folder" size={16} tone="muted" />

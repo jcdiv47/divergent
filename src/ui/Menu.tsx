@@ -14,7 +14,7 @@ import {
 } from "nsh/base";
 import { BotAvatar, type Look } from "./BotAvatar";
 import { Icon, type IconName } from "./Icon";
-import { glass, liquidGlass } from "./glass";
+import { glass, glassFill, liquidGlass } from "./glass";
 import { popupMotion, type PopupPlacement, popupStartingFor, transition } from "./motion";
 import { dimensions, pointer } from "./size";
 
@@ -108,9 +108,12 @@ export function ContextMenu(props: {
   disabled?: boolean;
   items?: MenuButtonItem[];
   onSelect?: (id: string) => void;
+  /** Layout only: how the object sits in its parent. */
+  class?: string;
 }) {
   return (
     <BaseContextMenu
+      class={props.class}
       trigger={props.trigger}
       disabled={props.disabled}
       items={pointer ? undefined : props.items}
@@ -226,8 +229,9 @@ export function SystemMenu(props: {
   );
 }
 
-/** A page title that opens what it names (the Thread's, its bot's page): the avatar and the name, a full touch target. */
-export function TitleButton(props: { title: string; avatar: { name: string; look: Look }; label: string; /** Whether what it opens beside it is open. */ expanded?: boolean; onPress: () => void; ref?: (button: ViewRef) => void; testID?: string }) {
+/** A page title that opens what it names (the Thread's, its bot's page): the avatar and the name, a full touch target.
+ * `glass`: on glass of its own, where the page scrolls under it. */
+export function TitleButton(props: { title: string; avatar: { name: string; look: Look }; label: string; glass?: boolean; /** Whether what it opens beside it is open. */ expanded?: boolean; onPress: () => void; ref?: (button: ViewRef) => void; testID?: string }) {
   return (
     <BaseButton
       ref={props.ref}
@@ -235,7 +239,8 @@ export function TitleButton(props: { title: string; avatar: { name: string; look
       expanded={props.expanded}
       accessibilityLabel={props.label}
       testID={props.testID}
-      class={`flex-row items-center rounded-full ${pointer ? "min-h-8 gap-2 ps-1 pe-3 hover:bg-hover active:bg-pressed" : "min-h-11 gap-2 px-3 active:opacity-60"} focus-visible:outline-2 focus-visible:outline-ring ${transition.wash}`}
+      style={props.glass ? glass("regular", undefined, true) : undefined}
+      class={`flex-row items-center rounded-full ${pointer ? "min-h-8 gap-2 ps-1 pe-3 hover:bg-hover active:bg-pressed" : `min-h-11 gap-2 ${props.glass ? `ps-2 pe-4 ${glassFill}` : "px-3"} ${props.glass && liquidGlass ? "" : "active:opacity-60"}`} focus-visible:outline-2 focus-visible:outline-ring ${transition.wash}`}
     >
       <BotAvatar name={props.avatar.name} look={props.avatar.look} size="title" />
       <Text class={`${pointer ? "text-[15px]" : "text-[17px]"} max-w-60 truncate font-semibold text-foreground`}>{props.title}</Text>

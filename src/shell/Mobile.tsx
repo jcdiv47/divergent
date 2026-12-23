@@ -1,143 +1,97 @@
-// The phone (and compact iPad) shell: the list of bots at the root of the stack, a bot's Thread above it with its places
-// in a sheet from the header, and every page pushed with the system's transition (docs/DESIGN.md "Navigation and
-// Settings").
+// The phone (and compact iPad) shell: the Thread, or the page chosen in Places that stands in its place, with Places (the
+// bots, the rooms and the places of the bot shown) in a drawer to the left that a swipe to the right (or the header's
+// button) uncovers. Every page opened from another is pushed
+// with the system's transition, and a swipe to the right goes back to it (docs/DESIGN.md "Navigation and Settings").
 
-import { safeArea, Scroll, Text, untracked, View } from "nsh";
-import { NavPage, NavStack, Sheet } from "nsh/base";
+import { cleanup, safeArea, Scroll, Text, View } from "nsh";
+import { NavPage, NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
-import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, liveState } from "../agent";
-import { AddMenu, BotList } from "../components/BotList";
+import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub } from "../agent";
+import { BotList } from "../components/BotList";
 import { avatarOf } from "../components/look";
-import { ArtifactBody } from "../components/ArtifactView";
-import { openPlace, phoneNav, type Place, placesOpen, push, type Route } from "../nav";
-import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
+import { PlacesButton, placesItem, runningTasks } from "../components/PlacesButton";
+import { besidePlaces, choose, isChosen, openPlace, pagesAtOnce, phoneNav, placesOpen, push, type Route } from "../nav";
+import { Board } from "../screens/Board";
+import { ArtifactPage, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
+import { aboutBot, BotPage, BotSheet, RoomSheet } from "../screens/Bots";
 import { SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor } from "../screens/McpServers";
 import { SshEditor } from "../screens/SshHosts";
 import { ModelTierPage } from "../screens/ModelTier";
-import { aboutBot, BotPage, BotSheet, newBot, newRoom, RoomSheet } from "../screens/Bots";
 import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
-import { topClearance } from "../components/Page";
-import { Icon, type IconName, IconButton, liquidGlass, TitleButton } from "../ui";
+import { ChosenContext, topClearance } from "../components/Page";
+import { Drawer, Icon, type IconName, IconButton, largeText, liquidGlass, Pressable, ScrollEdge, TitleButton } from "../ui";
 
-const continuous = { borderCurve: "continuous" } as const;
-
-function go(p: Place) {
-	placesOpen.set(false);
-	setTimeout(() => openPlace(p), 250);
-}
-
-function PlaceTile(props: { label: string; icon: IconName; detail: string; onPress: () => void; testID?: string }) {
+function PlaceTile(props: { label: string; icon: IconName; detail: string; selected: boolean; onPress: () => void; testID?: string }) {
 	return (
-		<View role="button" accessibilityLabel={`${props.label}, ${props.detail}`} onPress={props.onPress} testID={props.testID} class="min-w-[45%] flex-1 gap-2 rounded-(--radius-xl) bg-card dark:bg-raised p-4 active:opacity-80" style={continuous}>
+		<Pressable
+			label={`${props.label}, ${props.detail}`}
+			selected={props.selected}
+			onPress={props.onPress}
+			testID={props.testID}
+			class={`gap-2 rounded-(--radius-xl) p-4 ${props.selected ? "bg-primary-wash" : "bg-card dark:bg-raised"} ${largeText() ? "w-full" : "min-w-[45%] flex-1"}`}
+		>
 			<Icon name={props.icon} size={22} tone="primary" />
 			<View class="gap-0.5">
 				<Text class="text-base font-semibold text-foreground">{props.label}</Text>
 				<Text class="text-[13px] text-muted-foreground">{props.detail}</Text>
 			</View>
+		</Pressable>
+	);
+}
+
+/** What the drawer holds, as the Mac's sidebar does: Search and Settings, the bots and the rooms, then the places of the
+ * bot shown with their live state. What shows beside the drawer is selected. */
+function Places() {
+	const s = () => appState();
+	const running = runningTasks;
+	const shows = () => phoneNav.routes().at(-1)?.name;
+	const pinned = () => (s()?.artifacts ?? []).filter((a) => a.pin && a.status === "active").length;
+	const routines = () => (s()?.routines ?? []).filter((r) => r.status === "enabled").length;
+	return (
+		<View class="flex-1">
+			<Scroll class="flex-1" contentClass="gap-5" contentStyle={{ paddingTop: safeArea().top + 8, paddingBottom: Math.max(safeArea().bottom, 20) }} testID="places">
+				<View class="flex-row gap-3 px-4">
+					<Pressable label={t("place.search")} onPress={() => openPlace("search")} class="h-11 flex-1 flex-row items-center gap-2 rounded-full bg-fill px-4 dark:bg-raised" testID="places-search">
+						<Icon name="search" size={17} tone="muted" />
+						<Text class="text-base text-muted-foreground">{t("place.search")}</Text>
+					</Pressable>
+					<IconButton icon="settings" label={t("settings.title")} variant="secondary" shape="round" selected={shows() === "settings"} onPress={() => choose({ name: "settings" })} testID="places-settings" />
+				</View>
+				<BotList />
+				<View class="gap-2 px-4">
+					<Text role="header" class="text-[13px] font-semibold text-muted-foreground">{currentBotTitle()}</Text>
+					<View class="flex-row flex-wrap gap-3">
+						<PlaceTile label={t("place.board")} icon="layout-grid" detail={t("places.pinned", { count: pinned() })} selected={shows() === "board"} onPress={() => openPlace("board")} testID="place-board" />
+						<PlaceTile label={t("place.tasks")} icon="send" detail={running() > 0 ? t("places.running", { count: running() }) : t("places.noneRunning")} selected={shows() === "tasks"} onPress={() => openPlace("tasks")} testID="place-tasks" />
+						<PlaceTile label={t("place.routines")} icon="alarm-clock" detail={t("places.routinesOn", { count: routines() })} selected={shows() === "routines"} onPress={() => openPlace("routines")} testID="place-routines" />
+						<PlaceTile label={t("place.notes")} icon="notebook" detail={t("places.notesDetail")} selected={shows() === "notes"} onPress={() => openPlace("notes")} testID="place-notes" />
+					</View>
+				</View>
+			</Scroll>
+			{/* What scrolls under the status bar dissolves into the drawer. */}
+			<ScrollEdge height={safeArea().top} fade={12} ground="drawer" visible />
 		</View>
 	);
 }
 
-function PlacesSheet() {
-	const s = () => appState();
-	const running = () => (s()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
-	const pinned = () => (s()?.artifacts ?? []).filter((a) => a.pin && a.status === "active").sort((a, b) => a.pin!.order - b.pin!.order).slice(0, 8);
-	const routines = () => (s()?.routines ?? []).filter((r) => r.status === "enabled").length;
-	return (
-		<Sheet
-			open={placesOpen()}
-			onOpenChange={({ open }) => placesOpen.set(open)}
-			side="bottom"
-			detents={pinned().length > 0 ? ["medium", "large"] : ["medium"]}
-			grabber
-			accessibilityLabel={t("places.title")}
-			popupClass="rounded-t-(--radius-xl) bg-grouped dark:bg-card"
-			backdropClass="bg-scrim"
-		>
-			<Scroll class="flex-1" contentClass="gap-4 px-4 pt-4" contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 20) }}>
-				<View role="button" accessibilityLabel={t("place.search")} onPress={() => go("search")} class="h-11 flex-row items-center gap-2 rounded-full bg-fill dark:bg-raised px-4" testID="places-search">
-					<Icon name="search" size={17} tone="muted" />
-					<Text class="text-base text-muted-foreground">{t("place.search")}</Text>
-				</View>
-				<View class="flex-row flex-wrap gap-3">
-					<PlaceTile label={t("place.board")} icon="layout-grid" detail={t("places.pinned", { count: pinned().length })} onPress={() => go("board")} testID="place-board" />
-					<PlaceTile label={t("place.tasks")} icon="send" detail={running() > 0 ? t("places.running", { count: running() }) : t("places.noneRunning")} onPress={() => go("tasks")} testID="place-tasks" />
-					<PlaceTile label={t("place.routines")} icon="alarm-clock" detail={t("places.routinesOn", { count: routines() })} onPress={() => go("routines")} testID="place-routines" />
-					<PlaceTile label={t("place.notes")} icon="notebook" detail={t("places.notesDetail")} onPress={() => go("notes")} testID="place-notes" />
-				</View>
-				<Each of={pinned()} key={(a) => a.id}>
-					{(a) => (
-						<View class="gap-2.5 rounded-(--radius-xl) bg-card dark:bg-raised p-4" style={continuous}>
-							<View role="button" accessibilityLabel={t("artifact.open", { title: a().title })} onPress={() => go(`artifact:${a().id}`)} class="flex-row items-center gap-2">
-								<Icon name={artifactIcon(a().icon)} size={17} tone="primary" />
-								<Text class="flex-1 text-base font-semibold text-foreground">{a().title}</Text>
-								<Text class="text-[13px] text-muted-foreground">{a().summary}</Text>
-							</View>
-							<ArtifactBody artifact={a()} view="card" compact />
-						</View>
-					)}
-				</Each>
-			</Scroll>
-		</Sheet>
-	);
-}
-
-/** The list of bots, the phone's first page: Settings, and New Bot or New Room. */
-function HomePage() {
-	const add = () => [
-		{ label: t("bots.new"), symbol: "plus.bubble", onSelect: newBot },
-		{ label: t("bots.newRoom"), symbol: "person.2.badge.plus", onSelect: newRoom },
-	];
-	return (
-		<NavPage
-			title={t("bots.title")}
-			headerClass="bg-background text-foreground tint-primary"
-			headerShadowVisible={false}
-			headerTransparent={liquidGlass}
-			ios={{
-				headerLeftItems: [{ key: "settings", symbol: "gearshape", label: t("settings.title"), onPress: () => push({ name: "settings" }) }],
-				headerRightItems: [{ key: "add", systemItem: "add", label: t("bots.add"), menu: add() }],
-			}}
-			headerLeft={<IconButton icon="settings" label={t("settings.title")} onPress={() => push({ name: "settings" })} testID="open-settings" />}
-			headerRight={<AddMenu />}
-			testID="home"
-		>
-			{/* The ground is behind the scroll view, not its own: the header's edge would keep the old one when the appearance changes. */}
-			<View class="flex-1 bg-background">
-				<Scroll class="flex-1" contentStyle={{ paddingTop: topClearance() + 4, paddingBottom: Math.max(safeArea().bottom, 24) }}>
-					<BotList />
-				</Scroll>
-			</View>
-		</NavPage>
-	);
-}
-
 function ThreadPage() {
-	const running = () => (appState()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
-	const places = () => (running() > 0 ? t("places.titleRunning", { count: running() }) : t("places.title"));
 	const name = () => currentBotTitle();
 	return (
 		<NavPage
 			title={name()}
-			headerTitle={<TitleButton title={name()} avatar={avatarOf(currentBotRecord() ?? { id: currentBot(), name: name() })} label={t("bots.about", { bot: name() })} onPress={() => aboutBot(currentBot(), currentHub())} testID="about-bot" />}
+			headerTitle={<TitleButton glass title={name()} avatar={avatarOf(currentBotRecord() ?? { id: currentBot(), name: name() })} label={t("bots.about", { bot: name() })} onPress={() => aboutBot(currentBot(), currentHub())} testID="about-bot" />}
 			headerClass="bg-background text-foreground tint-primary"
 			headerShadowVisible={false}
 			headerTransparent={liquidGlass}
 			ios={{
-				headerRightItems: [
-					{ key: "places", symbol: running() > 0 ? "square.grid.2x2.fill" : "square.grid.2x2", label: places(), onPress: () => placesOpen.set(true) },
-					{ key: "search", symbol: "magnifyingglass", label: t("place.search"), onPress: () => openPlace("search") },
-				],
+				headerLeftItems: [placesItem()],
+				headerRightItems: [{ key: "search", symbol: "magnifyingglass", label: t("place.search"), onPress: () => push({ name: "search" }) }],
 			}}
-			headerRight={
-				<View class="flex-row">
-					<IconButton icon="search" label={t("place.search")} onPress={() => openPlace("search")} testID="open-search" />
-					<IconButton icon="layout-grid" label={places()} onPress={() => placesOpen.set(true)} testID="open-places" />
-				</View>
-			}
+			headerLeft={<PlacesButton />}
+			headerRight={<IconButton icon="search" label={t("place.search")} onPress={() => push({ name: "search" })} testID="open-search" />}
 			testID="thread-page"
 		>
 			<View class="flex-1 bg-background">
@@ -149,14 +103,12 @@ function ThreadPage() {
 
 function page(route: Route) {
 	switch (route.name) {
-		case "home":
-			return <HomePage />;
 		case "thread":
 			return <ThreadPage />;
 		case "search":
 			return <SearchPage />;
 		case "message":
-			return <MessagePage citation={route.citation} />;
+			return <MessagePage citation={route.citation} match={route.match} />;
 		case "board":
 			return <Board />;
 		case "artifact":
@@ -189,20 +141,30 @@ function page(route: Route) {
 }
 
 export function MobileShell() {
-	// With one bot there is nothing to choose: the app opens in its Thread, the list a step back.
-	untracked(() => {
-		if (phoneNav.routes().length === 1 && deviceState()?.bots.length === 1 && currentHubReach() === null) openPlace("thread");
+	// An iPad's window that grew into the sidebar layout leaves no drawer open behind it.
+	cleanup(() => {
+		placesOpen.set(false);
+		pagesAtOnce.set(false);
 	});
 	return (
-		<View class="flex-1 bg-background">
-			<NavStack state={phoneNav} class="flex-1">
-				{(route) => page(route)}
-			</NavStack>
-			<PlacesSheet />
+		<View class="flex-1">
+			<Drawer
+				open={placesOpen()}
+				onOpenChange={placesOpen.set}
+				// On a page opened from another a swipe to the right goes back there instead.
+				swipe={besidePlaces()}
+				// The page it uncovered came at once; the next one moves as usual.
+				onClosed={() => setTimeout(() => pagesAtOnce.set(false), 50)}
+				label={t("places.title")}
+				drawer={() => <Places />}
+				testID="places-drawer"
+			>
+				<NavStack state={phoneNav} class="flex-1">
+					{(route) => <ChosenContext.Provider value={isChosen(route)}>{page(route)}</ChosenContext.Provider>}
+				</NavStack>
+			</Drawer>
 			<BotSheet />
 			<RoomSheet />
 		</View>
 	);
 }
-
-export { liveState };

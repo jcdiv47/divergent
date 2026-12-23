@@ -1,7 +1,7 @@
-// Where the user is: the list of bots, the Thread of the one it shows, its places, and the pages pushed from them. The
-// list is the phone's first page and part of the sidebar on the Mac and a wide iPad.
+// Where the user is: the Thread of the bot shown, its places, and the pages pushed from them. The bots, the rooms and the
+// places are in the sidebar on the Mac and a wide iPad, and in the Places drawer on phones.
 
-import { computed, platform, signal, windowSize, horizontalSizeClass } from "nsh";
+import { computed, platform, signal, untracked, windowSize, horizontalSizeClass } from "nsh";
 import { Window } from "nsh/desktop";
 import { createNavStack } from "nsh/base";
 import { type Citation, primaryBot, selectBot } from "./agent";
@@ -9,12 +9,12 @@ import { type Citation, primaryBot, selectBot } from "./agent";
 export type SettingsPage =
 	| "running"
 	| "models"
+	| "skills"
 	| "away"
 	| "usage"
 	| "vault"
 	| "tools"
 	| "always"
-	| "skills"
 	| "mcp"
 	| "ssh"
 	| "webhooks"
@@ -27,11 +27,9 @@ export type SettingsPage =
 	| "updates";
 
 export type Route =
-	/** The list of bots, the phone's first page. */
-	| { name: "home" }
 	| { name: "thread" }
 	| { name: "search" }
-	| { name: "message"; citation: Citation }
+	| { name: "message"; citation: Citation; /** Found by a search: it keeps a border and a Match label. */ match?: boolean }
 	| { name: "board" }
 	| { name: "artifact"; id: string }
 	| { name: "tasks" }
@@ -57,12 +55,23 @@ export const wide = computed(() => {
 	return platform.idiom === "pad" && horizontalSizeClass() === "regular" && size.width >= 760 && size.height >= 540;
 });
 
-// The same values each time: a stack keeps the page of a route that stays, and what it holds.
-const HOME: Route = { name: "home" };
+// The same value each time: a stack keeps the page of a route that stays, and what it holds.
 const THREAD: Route = { name: "thread" };
 
-/** The phone stack (and a compact iPad window): the list of bots at its root, the Thread above it. */
-export const phoneNav = createNavStack<Route>([HOME]);
+/** The phone stack (and a compact iPad window): the Thread at its root, which stays there, as it was left, under
+ * whatever covers it. */
+export const phoneNav = createNavStack<Route>([THREAD]);
+
+/** The page chosen in the Places drawer. It stands in the Thread's place, so the drawer is what lies to its left. */
+const chosen = signal<Route | null>(null);
+export const isChosen = (route: Route) => chosen() === route;
+
+/** The phone shows the Thread or a page chosen in Places: a swipe to the right opens the drawer. Any other page was
+ * opened from the one under it, and a swipe goes back there. */
+export const besidePlaces = computed(() => {
+	const routes = phoneNav.routes();
+	return routes.length === 1 || routes[routes.length - 1] === chosen();
+});
 
 /** The desktop's place, and the stack of pages above it. */
 export const place = signal<Place>("thread");
@@ -74,13 +83,13 @@ function rootOf(p: Place): Route {
 	return { name: p } as Route;
 }
 
-/** Opens a place of the bot shown: in the sidebar layout it replaces what shows beside the sidebar; on phones it is
- * pushed above the Thread. */
+/** Opens a place of the bot shown, which takes the place of the one that shows. */
 export function openPlace(p: Place) {
 	if (wide()) {
 		place.set(p);
 		placeNav.setRoutes([rootOf(p)]);
-	} else phoneNav.setRoutes(p === "thread" ? [HOME, THREAD] : [HOME, THREAD, rootOf(p)]);
+	} else if (p === "thread") returnToThread();
+	else choose(rootOf(p));
 }
 
 /** Turns to a bot, one of this device's or with `hubId` the paired Mac's, and shows its Thread in the main window. */
@@ -108,16 +117,31 @@ export function showPrimary(p: Place) {
 	showMainWindow();
 }
 
-/** Back to the list of bots, which the sidebar layout always shows: there, the Thread. */
-export function showBots() {
-	if (wide()) openPlace("thread");
-	else phoneNav.popToRoot();
+/** Shows a page chosen in the Places drawer in the Thread's place (the sidebar layout pushes it). */
+export function choose(route: Route) {
+	if (wide()) return placeNav.push(route);
+	const shown = untracked(chosen);
+	// The place that shows already: the drawer only closes over it.
+	if (JSON.stringify(shown) === JSON.stringify(route) && untracked(phoneNav.routes).at(-1) === shown) return placesOpen.set(false);
+	showOnPhone(() => {
+		replaces = untracked(phoneNav.routes).length > 1;
+		chosen.set(route);
+		phoneNav.setRoutes([untracked(phoneNav.routes)[0]!, route]);
+	});
+}
+
+function returnToThread() {
+	if (!untracked(placesOpen)) return phoneNav.popToRoot();
+	pagesAtOnce.set(true);
+	phoneNav.popToRoot();
+	// The Thread stands already: it only has to be uncovered before the drawer moves.
+	pageStands();
 }
 
 /** Pushes a page above the current place. */
 export function push(route: Route) {
 	if (wide()) placeNav.push(route);
-	else phoneNav.push(route);
+	else showOnPhone(() => phoneNav.push(route));
 }
 
 export function back() {
@@ -127,12 +151,22 @@ export function back() {
 	} else phoneNav.pop();
 }
 
-/** Opens a room, which belongs to no one bot: from the list, or from the Thread it came up in. */
+/** Opens a Settings category: its own window on the Mac (the desktop shell says how), a pushed page elsewhere. */
+let settingsOpener = (page: SettingsPage) => push({ name: "settings-page", page });
+export const goToSettings = (page: SettingsPage) => settingsOpener(page);
+export function setSettingsOpener(open: (page: SettingsPage) => void) {
+	settingsOpener = open;
+}
+
+/** Opens a room, which belongs to no one bot: chosen in the drawer it stands in the Thread's place, and from the Thread it
+ * came up in it is pushed above it. */
 export function openRoom(id: string) {
+	const room: Route = { name: "room", id };
 	if (wide()) {
 		place.set("thread");
-		placeNav.setRoutes([THREAD, { name: "room", id }]);
-	} else phoneNav.push({ name: "room", id });
+		placeNav.setRoutes([THREAD, room]);
+	} else if (untracked(placesOpen)) choose(room);
+	else push(room);
 }
 
 export function openArtifact(id: string) {
@@ -152,17 +186,50 @@ export const composerSeed = signal<{ text: string; at: number } | null>(null);
 /** Previous Message or Next Message was chosen in the Go menu: the Thread goes there, then clears it. */
 export const messageStep = signal<{ to: "previous" | "next" } | null>(null);
 
-/** The Thread itself is on screen: not another place, nor a page above it. */
-export const onThread = computed(() => (wide() ? place() === "thread" && placeNav.routes().length === 1 : phoneNav.routes().at(-1) === THREAD));
+/** The phone's Places drawer. */
+export const placesOpen = signal(false);
 
+/** The Thread itself is on screen: not another place, nor a page above it, nor the drawer beside it. */
+export const onThread = computed(() => (wide() ? place() === "thread" && placeNav.routes().length === 1 : phoneNav.routes().length === 1 && !placesOpen()));
+
+const top = () => (wide() ? placeNav : phoneNav).routes().at(-1);
 /** The room on screen, for the list to mark. */
 export const shownRoom = computed(() => {
-	const top = (wide() ? placeNav : phoneNav).routes().at(-1);
-	return top?.name === "room" ? top.id : undefined;
+	const route = top();
+	return route?.name === "room" ? route.id : undefined;
 });
+/** The bot shown is the one to mark in the list: its Thread shows, or on the wide layouts a page above it. */
+export const showsBot = computed(() => (wide() ? place() === "thread" && shownRoom() === undefined : top()?.name === "thread"));
 
-/** The phone's Places sheet. */
-export const placesOpen = signal(false);
+/** Pages come and go at once: one opened from the drawer is there before the drawer uncovers it. */
+export const pagesAtOnce = signal(false);
+
+/** Shows a page on the phone. With the Places drawer open (a place chosen, a bot's page, a notification) it
+ * takes the Thread's place while the drawer is over it, and the drawer closes once it stands there (`pageStands`).
+ * Building a page takes some frames; the drawer would skip them, moving. */
+function showOnPhone(open: () => void) {
+	if (!untracked(placesOpen)) return open();
+	pagesAtOnce.set(true);
+	open();
+	// A page that never says so doesn't keep the drawer open.
+	setTimeout(() => pagesAtOnce() && placesOpen.set(false), 400);
+}
+
+/** A page finished coming in. */
+export function pageStands() {
+	if (pagesAtOnce()) requestAnimationFrame(() => placesOpen.set(false));
+}
+
+/** The page being chosen replaces another one above the Thread. */
+let replaces = false;
+
+/** A chosen page has its layout. The system tells when a page came in over the Thread, but not when one replaced
+ * another: that one stands a frame after its layout, once it was drawn. */
+export function pageLaidOut() {
+	if (!replaces) return;
+	replaces = false;
+	requestAnimationFrame(pageStands);
+}
 
 /** The Mac Settings window's page stack. */
 export const settingsNav = createNavStack<Route>([{ name: "settings-page", page: "running" }]);

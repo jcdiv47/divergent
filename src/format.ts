@@ -45,8 +45,12 @@ export function elapsed(ms: number): string {
 	const s = Math.max(0, Math.floor(ms / 1000));
 	if (s < 60) return t("elapsed.seconds", { seconds: s });
 	const m = Math.floor(s / 60);
-	return m < 60 ? t("elapsed.minutes", { minutes: m, seconds: s % 60 }) : t("elapsed.hours", { hours: Math.floor(m / 60), minutes: m % 60 });
+	if (m < 60) return t("elapsed.minutes", { minutes: m, seconds: s % 60 });
+	return m % 60 === 0 ? t("elapsed.wholeHours", { hours: m / 60 }) : t("elapsed.hours", { hours: Math.floor(m / 60), minutes: m % 60 });
 }
+
+/** A line that starts with a word of its own case ("researcher · 2 min ago"), as a sentence starts. */
+export const sentence = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1);
 
 export function shortDate(iso: string): string {
 	const [y, m, d] = iso.slice(0, 10).split("-").map(Number);

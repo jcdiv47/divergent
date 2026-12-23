@@ -1,17 +1,18 @@
 // The Mac (and wide iPad) workspace: a glass sidebar with the bots, and the places and pinned pages of the one shown, its
 // Thread in a centred column beside it, and Settings in a window of its own (docs/DESIGN.md "Targets").
 
-import { computed, createMotion, effect, inputModality, keymap, reduceMotion, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
+import { batch, computed, createMotion, effect, inputModality, keymap, reduceMotion, safeArea, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { currentWindow, isAvailable as desktopAvailable, Menu as AppMenu, type MenuItem, Window } from "nsh/desktop";
-import { NavStack } from "nsh/base";
+import { NavPage, NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
 import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, deviceState } from "../agent";
 import { AddMenu, BotList } from "../components/BotList";
 import { avatarOf } from "../components/look";
-import { PageHeader } from "../components/Page";
-import { back, DETAILS_WIDTH, detailsOpen, messageStep, onThread, openPlace, openRoom, paneWidth, type Place, place, placeNav, push, roomBeside, type Route, type SettingsPage, settingsPage, showBot, showMainWindow } from "../nav";
-import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
-import { categories, DeviceCard, SETTINGS_GROUPS, SettingsContent, SettingsIndex } from "../screens/Settings";
+import { PageHeader, TITLE_BAR, type Trail, TrailContext } from "../components/Page";
+import { back, DETAILS_WIDTH, detailsOpen, messageStep, onThread, openPlace, openRoom, paneWidth, type Place, place, placeNav, push, roomBeside, type Route, type SettingsPage, setSettingsOpener, settingsPage, showBot, showMainWindow } from "../nav";
+import { Board } from "../screens/Board";
+import { artifactIcon, ArtifactPage, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
+import { DeviceCard, searchSettings, SETTINGS_GROUPS, SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
 import { ModelTierPage, tierEditing } from "../screens/ModelTier";
@@ -20,7 +21,7 @@ import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
 import { checkForUpdates } from "../updates";
-import { distance, duration, Icon, type IconName, IconTile, pointer, SearchField, TitleButton } from "../ui";
+import { distance, duration, ease, Icon, type IconName, IconTile, pointer, SearchField, TitleButton, Toaster, transition } from "../ui";
 
 /** `symbol`: its SF Symbol in the Go menu. */
 const PLACES: { place: Exclude<Place, `artifact:${string}`>; icon: IconName; symbol: string; key?: string }[] = [
@@ -40,7 +41,7 @@ function SidebarRow(props: { label: string; icon: IconName; selected: boolean; d
 			accessibilityState={{ selected: props.selected }}
 			onPress={props.onPress}
 			testID={props.testID}
-			class={`flex-row items-center gap-2.5 rounded-(--radius-sm) px-2.5 ${pointer ? "h-8" : "h-11"} transition-colors duration-120 motion-reduce:transition-none ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}`}
+			class={`flex-row items-center gap-2.5 rounded-(--radius-sm) px-2.5 ${pointer ? "h-8" : "h-11"} ${transition.wash} ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"} focus-visible:outline-2 focus-visible:outline-ring`}
 		>
 			<Icon name={props.icon} size={pointer ? 15 : 18} tone={props.selected ? "primary" : "muted"} />
 			<Text class={`flex-1 truncate ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{props.label}</Text>
@@ -68,13 +69,15 @@ export function openSettings(page: SettingsPage = "running") {
 	});
 }
 
+if (desktopAvailable) setSettingsOpener(openSettings);
+
 function Sidebar() {
 	const win = desktopAvailable ? currentWindow() : null;
 	const running = () => (appState()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
 	const pinned = () => (appState()?.artifacts ?? []).filter((a) => a.pin && a.status === "active").sort((a, b) => a.pin!.order - b.pin!.order).slice(0, 8);
 	return (
 		<View class="w-60 border-r border-sidebar-border bg-sidebar" accessibilityLabel={t("sidebar.label")} testID="sidebar">
-			<View class="flex-row items-center pe-2.5" style={{ height: win?.titleBar().height || 52 }}>
+			<View class="flex-row items-center pe-2.5" style={{ height: win?.titleBar().height || TITLE_BAR + safeArea().top, paddingTop: win ? 0 : safeArea().top }}>
 				<View desktop={{ windowDrag: true }} class="h-full flex-1" />
 				<AddMenu />
 			</View>
@@ -118,7 +121,7 @@ function PlacePage(props: { route: Route }) {
 		case "search":
 			return <SearchPage />;
 		case "message":
-			return <MessagePage citation={r.citation} />;
+			return <MessagePage citation={r.citation} match={r.match} />;
 		case "board":
 			return <Board />;
 		case "artifact":
@@ -189,7 +192,7 @@ function ThreadPane() {
 }
 
 function DetailsPane(props: { onClose: () => void }) {
-	const enter = reduceMotion() ? undefined : createMotion({ enter: { keyframes: { opacity: [0, 1], translateX: [distance.item, 0] }, duration: duration.base, easing: [0.16, 1, 0.3, 1] } });
+	const enter = reduceMotion() ? undefined : createMotion({ enter: { keyframes: { opacity: [0, 1], translateX: [distance.item, 0] }, duration: duration.base, easing: ease.enter } });
 	return (
 		<View class="border-l border-border" style={{ width: DETAILS_WIDTH }} accessibilityLabel={t("bots.about", { bot: currentBotTitle() })}>
 			<View class="flex-1" style={enter?.style}>
@@ -265,7 +268,9 @@ export function DesktopShell() {
 			{/* A mouse's back button goes back a page, as the header's Back does. */}
 			<View class="min-w-0 flex-1" onLayout={({ bounds }) => paneWidth.set(bounds.size.width)} onAuxClick={(e) => e.button === "back" && placeNav.routes().length > 1 && back()}>
 				<NavStack state={placeNav} class="flex-1">
-					{(route) => <PlacePage route={route} />}
+					{/* On the Mac pages swap in place, and so do the places on an iPad, where a page above one slides as iPadOS's
+					    do. The pages draw the header here too: without this the iPad's own, empty, sits above it. */}
+					{(route, index) => <NavPage headerVisible={false} animation={desktopAvailable || index() === 0 ? "none" : "default"}><View class="flex-1"><PlacePage route={route} /></View></NavPage>}
 				</NavStack>
 			</View>
 			<BotSheet />
@@ -276,17 +281,61 @@ export function DesktopShell() {
 
 // ---- the Mac Settings window --------------------------------------------------
 
+/** What the Settings window shows: a category, or an editor in its place. */
+const spotNow = () => ({ page: settingsPage(), mcp: mcpEditing(), ssh: sshEditing(), tier: tierEditing() });
+type Spot = ReturnType<typeof spotNow>;
+
+/** Follows what the window shows, so Back and Forward walk all of it. Leaving an editor for the page it came from is a
+ * step back, not a new place. */
+function settingsTrail(): Trail {
+	const trail = signal<{ spots: Spot[]; at: number }>({ spots: [untracked(spotNow)], at: 0 });
+	const same = (a: Spot | undefined, b: Spot) => JSON.stringify(a) === JSON.stringify(b);
+	effect(() => {
+		const spot = spotNow();
+		untracked(() => {
+			const { spots, at } = trail();
+			if (same(spots[at], spot)) return;
+			if (same(spots[at - 1], spot)) trail.set({ spots: spots.slice(0, at), at: at - 1 });
+			else trail.set({ spots: [...spots.slice(0, at + 1), spot].slice(-50), at: Math.min(at + 1, 49) });
+		});
+	});
+	const go = (by: number) => {
+		const { spots, at } = untracked(trail);
+		const spot = spots[at + by];
+		if (!spot) return;
+		batch(() => {
+			trail.set({ spots, at: at + by });
+			settingsPage.set(spot.page);
+			mcpEditing.set(spot.mcp);
+			sshEditing.set(spot.ssh);
+			tierEditing.set(spot.tier);
+		});
+	};
+	return { canBack: () => trail().at > 0, canForward: () => trail().at < trail().spots.length - 1, back: () => go(-1), forward: () => go(1) };
+}
+
+/** Shows a category from its top, leaving any editor that was open. */
+function showCategory(page: SettingsPage) {
+	batch(() => {
+		mcpEditing.set(null);
+		sshEditing.set(null);
+		tierEditing.set(null);
+		settingsPage.set(page);
+	});
+}
+
 function SettingsWindow() {
 	const query = signal("");
+	const trail = settingsTrail();
 	const win = desktopAvailable ? currentWindow() : null;
-	const shown = () => categories().filter((c) => !query() || c.title.toLowerCase().includes(query().toLowerCase()));
+	const shown = () => searchSettings(query()).filter((c) => c.page !== "running" || query());
 	return (
 		<View class="flex-1 flex-row bg-background" testID="settings-window">
 			<View class="w-56 border-r border-sidebar-border bg-sidebar">
 				<View desktop={{ windowDrag: true }} style={{ minHeight: win?.titleBar().height || 52 }} />
 				<View class="gap-3 px-2.5 pb-2">
 					<SearchField value={query()} onChange={query.set} placeholder={t("settings.search")} label={t("settings.search")} />
-					<DeviceCard onPress={() => settingsPage.set("running")} />
+					<DeviceCard compact selected={settingsPage() === "running"} onPress={() => showCategory("running")} />
 				</View>
 				<Scroll class="flex-1" contentClass="gap-4 px-2.5 pb-4">
 					<If when={shown().length > 0} else={<Text class="px-2 text-xs text-muted-foreground">{t("settings.noResults")}</Text>}>
@@ -298,13 +347,9 @@ function SettingsWindow() {
 											<View
 												role="button"
 												accessibilityLabel={c().title}
-												onPress={() => {
-													mcpEditing.set(null);
-													sshEditing.set(null);
-													tierEditing.set(null);
-													settingsPage.set(c().page);
-												}}
-												class={`h-8 flex-row items-center gap-2.5 rounded-(--radius-sm) px-2 ${settingsPage() === c().page ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}`}
+												accessibilityState={{ selected: settingsPage() === c().page }}
+												onPress={() => showCategory(c().page)}
+												class={`h-8 flex-row items-center gap-2.5 rounded-(--radius-sm) px-2 ${transition.wash} ${settingsPage() === c().page ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"} focus-visible:outline-2 focus-visible:outline-ring`}
 											>
 												<IconTile icon={c().icon} color={c().color} size="sm" />
 												<Text class="flex-1 truncate text-[13px] text-foreground">{c().title}</Text>
@@ -318,11 +363,17 @@ function SettingsWindow() {
 				</Scroll>
 			</View>
 			<View class="flex-1">
-				{(() => {
-					const page = settingsPage();
-					return <SettingsContent page={page} />;
-				})()}
+				<TrailContext.Provider value={trail}>
+					{/* A view of its own: only a view's child is drawn again when the category changes. */}
+					<View class="flex-1">
+						{(() => {
+							const page = settingsPage();
+							return <SettingsContent page={page} />;
+						})()}
+					</View>
+				</TrailContext.Provider>
 			</View>
+			<Toaster window="settings" />
 		</View>
 	);
 }

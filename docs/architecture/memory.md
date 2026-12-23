@@ -31,7 +31,7 @@ Directions, Facts and notes are plain files in the device's [vault](vault.md), o
 
 ### Notes
 
-Workers find notes with `vault_search`, open one with `vault_read`, and save one with `vault_write` ([Agent access](vault.md#agent-access)). In **Notes**, a place beside the Thread (the Places sheet on phones, the sidebar on the Mac and a wide iPad), you can create, edit, and delete notes on every device, and any editor can change the files in `notes/`; a Markdown file added there becomes a note.
+Workers find notes with `vault_search`, open one with `vault_read`, and save one with `vault_write` ([Agent access](vault.md#agent-access)). In **Notes**, a place beside the Thread (the Places drawer on phones, the sidebar on the Mac and a wide iPad), you can create, edit, and delete notes on every device, and any editor can change the files in `notes/`; a Markdown file added there becomes a note.
 
 - **Search** covers titles, bodies, and tags, and returns 50 summaries at a time, with more on request. The full Markdown source loads only when a note is opened.
 - **Versioned writes.** Every write carries the version that was opened, and the vault layer refuses a write against a newer version. A file changed on disk after the write committed gets a conflict copy instead of being overwritten. A new note carries a stable draft ID, so a retry after a lost response never makes a duplicate.

@@ -1,13 +1,12 @@
 // A citation (docs/DESIGN.md "Citing an answer"): the chip that stands for a passage inside a message, and the sheet a
 // press on it opens.
 
-import { Clipboard, keyboardFrame, safeArea, signal, Text, untracked, View } from "nsh";
-import { Sheet } from "nsh/base";
+import { Clipboard, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type Citation, threadItems } from "../agent";
 import { goToCitation, holdsEntry, openCitation, type OpenCitation } from "../citations";
 import { locate, plainText } from "../markdown";
-import { Button, Dialog, Icon, IconButton, pointer, Row, TextArea, toast } from "../ui";
+import { Button, ContentSheet, Dialog, Icon, IconButton, pointer, Row, TextArea, toast, transition } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
 
@@ -29,7 +28,7 @@ export function CitationChip(props: { citation: Citation; tone: "composer" | "bu
 			accessibilityLabel={spoken(props.citation)}
 			onPress={props.onPress}
 			testID={props.testID}
-			class={`max-w-[220px] flex-row items-center gap-1 rounded-(--radius-tight) px-1.5 py-px active:scale-97 motion-reduce:active:scale-100 ${bubble() ? "bg-bubble-foreground/20 hover:bg-bubble-foreground/30" : props.selected ? "bg-primary-wash-strong" : "bg-primary-wash hover:bg-primary-wash-strong"}`}
+			class={`max-w-[220px] flex-row items-center gap-1 rounded-(--radius-tight) px-1.5 py-px ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${bubble() ? "bg-bubble-foreground/20 hover:bg-bubble-foreground/30" : props.selected ? "bg-primary-wash-strong" : "bg-primary-wash hover:bg-primary-wash-strong"}`}
 			style={continuous}
 		>
 			<Icon name={props.citation.comment ? "message-square-text" : "text-quote"} size={pointer ? 12 : 14} tone={bubble() ? "onPrimary" : "primary"} />
@@ -130,17 +129,8 @@ export function CitationSheet() {
 			</Dialog>
 		);
 	return (
-		<Sheet
-			open={openCitation() !== null}
-			onOpenChange={({ open }) => !open && close()}
-			side="bottom"
-			closeOnSwipe
-			accessibilityLabel={t("citation.title")}
-			popupClass="rounded-t-(--radius-xl) bg-grouped dark:bg-card"
-			backdropClass="bg-scrim"
-			testID="citation-sheet"
-		>
-			<View class="gap-3 px-4 pt-4" style={{ paddingBottom: Math.max(safeArea().bottom, 20, keyboardFrame().height + 12) }}>
+		<ContentSheet open={openCitation() !== null} onClose={close} label={t("citation.title")} testID="citation-sheet">
+			<View class="gap-3 px-4">
 				<View class="flex-row items-center">
 					<View class="w-11" />
 					<Text role="header" class="flex-1 text-center text-[17px] font-semibold text-foreground">{t("citation.title")}</Text>
@@ -148,6 +138,6 @@ export function CitationSheet() {
 				</View>
 				{body()}
 			</View>
-		</Sheet>
+		</ContentSheet>
 	);
 }

@@ -8,7 +8,7 @@ import { type Bot, confirmedFor, currentHubReach, DEVICE, deviceKind, deviceStat
 import { avatarOf, botActivity, freeColor, lookOf } from "../components/look";
 import { Page, SidePanel } from "../components/Page";
 import { errorText } from "../errors";
-import { detailsOpen, openRoom, push, roomBeside, showBot, showBots, wide } from "../nav";
+import { detailsOpen, openPlace, openRoom, push, roomBeside, showBot, wide } from "../nav";
 import { plural } from "../language";
 import { say } from "../said";
 import { Directions, draftFor, knowledgeOf, Memory } from "./Memory";
@@ -197,7 +197,7 @@ function BotControls(props: { bot: Bot; onOpen: (page: Knowledge) => void }) {
 			if (reply === undefined) return;
 			const { folder, where } = reply.result;
 			// The window turns to another bot once the agent says this one is gone.
-			showBots();
+			openPlace("thread");
 			toast({ title: t("settings.bots.removed.title", { name }), description: t(`settings.bots.removed.${where !== "trash" ? "kept" : deviceKind() === "mac" ? "trash" : "files"}`, { folder }) });
 		} catch (e) {
 			toastError(t("settings.bots.removeFailed", { name }), errorText(e));
@@ -229,7 +229,7 @@ function BotControls(props: { bot: Bot; onOpen: (page: Knowledge) => void }) {
 			</Group>
 			<Group title={t("settings.persona.title")} note={t("settings.persona.note", { bot: props.bot.name })}>
 				<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
-					<TextArea label={t("settings.persona.title")} variant="field" value={persona.text() ?? props.bot.persona} onChange={persona.set} placeholder={t("settings.persona.placeholder")} testID="bot-persona" />
+					<TextArea label={t("settings.persona.title")} variant="field" value={persona.text() ?? props.bot.persona} onChange={persona.set} placeholder={t("settings.persona.placeholder")} maxHeight={220} class="min-h-20" testID="bot-persona" />
 					<If when={changed()}>
 						<View class="flex-row gap-2">
 							<Button label={t("common.save")} variant="primary" size="sm" loading={saving()} onPress={() => void savePersona()} testID="bot-persona-save" />

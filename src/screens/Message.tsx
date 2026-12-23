@@ -1,15 +1,26 @@
 // A message from further back than the live Thread holds (docs/architecture/app.md "Citing an answer"): the cited
 // answer with the messages around it, read-only, opened at the passage.
 
-import { resource, Text, View } from "nsh";
+import { resource, View, type ViewRef } from "nsh";
 import { t } from "nsh/i18n";
 import { type Citation, type Item, request } from "../agent";
 import { holdsEntry, showPassage } from "../citations";
 import { Page } from "../components/Page";
 import { Answer, UserMessage } from "../components/thread";
-import { Empty, Spinner } from "../ui";
+import { Badge, Empty, Spinner } from "../ui";
 
-export function MessagePage(props: { citation: Citation }) {
+/** The message a search found, brought to the middle of the page, with a border and a label that stay. */
+function Match(props: { children: import("nsh").JSX.Element }) {
+	const center = (view: ViewRef) => void setTimeout(() => view.reveal({ vertical: "center" }), 60);
+	return (
+		<View ref={center} class="gap-2 rounded-(--radius-lg) border-2 border-primary/45 p-3" style={{ borderCurve: "continuous" }} testID="search-match">
+			<View class="self-start"><Badge label={t("search.match")} tone="primary" /></View>
+			{props.children}
+		</View>
+	);
+}
+
+export function MessagePage(props: { citation: Citation; match?: boolean }) {
 	const failed = "failed" as const;
 	const items = resource(
 		() => props.citation.entry,
@@ -29,7 +40,8 @@ export function MessagePage(props: { citation: Citation }) {
 					<Each of={items() === failed ? [] : (items() as Item[])} key={(i) => i.id}>
 						{(item) => {
 							const i = item();
-							return i.kind === "user" ? <UserMessage item={i} /> : i.kind === "answer" ? <Answer item={i} /> : <Text />;
+							const message = i.kind === "user" ? <UserMessage item={i} /> : i.kind === "answer" ? <Answer item={i} /> : null;
+							return props.match && holdsEntry(i, props.citation.entry) ? <Match>{message}</Match> : message;
 						}}
 					</Each>
 				</If>

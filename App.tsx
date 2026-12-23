@@ -1,10 +1,10 @@
 // The app shell: starts the agent on this device, then shows Set Up Jarvis until there is a model key, and the
 // workspace for the device after (the sidebar on the Mac and a wide iPad, the stack on phones). No page logic here.
 
-import { computed, lifecycle, effect, mount, Text, View } from "nsh";
+import { lifecycle, effect, mount, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { agentFatal, agentReady, currentHubReach, deviceState, hasModelKey, hubState, setAttended, startAgent } from "./src/agent";
+import { agentFatal, agentReady, currentHubReach, hasModelKey, setAttended, startAgent } from "./src/agent";
 import { onThread, place, push, wide } from "./src/nav";
 import { appearance } from "./src/screens/Settings";
 import { Welcome } from "./src/screens/Welcome";
@@ -22,14 +22,11 @@ installQuickAsk();
 startUpdates();
 void appearance;
 
-// The agent notifies only while no window shows a Thread or the list of bots; the Thread on screen is read.
+// The agent notifies only while no window shows a Thread or the bots; the Thread on screen is read.
 effect(() => {
 	const active = lifecycle() === "active";
 	setAttended(active && (wide() ? place() === "thread" : true), active && onThread());
 });
-
-/** The phone opens on the list of bots, or in the one Thread there is, which takes knowing the bots. */
-const known = computed(() => wide() || deviceState() !== null || hubState() !== null);
 
 function App() {
 	return (
@@ -46,9 +43,7 @@ function App() {
 				<If when={agentReady() || hasModelKey()} else={<View class="flex-1 items-center justify-center"><Spinner size={22} label={t("agent.starting")} /></View>}>
 					{/* A device paired to a Mac uses the Mac's bots even without a model key of its own. */}
 				<If when={hasModelKey() || currentHubReach() !== null} else={<Welcome onOpenSettings={() => (wide() ? openSettings("running") : push({ name: "settings-page", page: "running" }))} />}>
-						<If when={known()} else={<View class="flex-1 items-center justify-center"><Spinner size={22} label={t("agent.starting")} /></View>}>
-							{wide() ? <DesktopShell /> : <MobileShell />}
-						</If>
+						{wide() ? <DesktopShell /> : <MobileShell />}
 					</If>
 				</If>
 			</If>

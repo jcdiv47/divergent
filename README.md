@@ -16,9 +16,11 @@ Someone may have sent you a setup link or QR code instead: choose **Use a Setup 
 
 ### Find your way around
 
-On iPhone the app opens on your bots: each with the last thing said, when, and a dot when something new came. Tap one to open its Thread. With only one bot, the app opens right in its Thread, and Back shows the list. Settings (top left) and **+** for a new bot or room (top right) are on the list.
+The Thread is home, and what you do every day is a tap or two from it. On iPhone the app opens in your primary bot's Thread. Swipe right on it (or tap the button at the top left) and it moves aside to show **Places**: Search and Settings at the top, then your bots, each with the last thing said, when, and a dot when something new came, then your rooms, then the **Board**, **Tasks**, **Routines** and **Notes** of the bot you are talking to. Tap a bot to open its Thread. A number on the button says how many bots have something new. Swipe left, or tap what is left of the page, to close Places again.
 
-What you do every day is a tap or two from the Thread. **Places** (top right) opens one sheet: Search at the top, then **Board**, **Tasks**, **Routines** and **Notes**, then your pinned pages as live cards. Check an item or log a reading right there; tap a card's title to open its page. The search button beside it searches the Thread. On the Mac, the sidebar has your bots, then the places of the one you are talking to; the menu bar's **Go** menu reaches them with ⌘1–⌘5 and ⌘F, and the **Bot** menu switches bots with ⌃1–⌃9. **Settings…** is ⌘,.
+Swiping right always takes you back to where you came from: from something you chose in Places, to Places again; from a page you opened on another page, to that page. The speech bubble at the top of a place goes straight to the Thread. The search button (top right) searches the Thread.
+
+On the Mac, the sidebar has the same beside the Thread; the menu bar's **Go** menu reaches the places with ⌘1–⌘5 and ⌘F, and the **Bot** menu switches bots with ⌃1–⌃9. **Settings…** is ⌘,.
 
 In a long Thread on the Mac, the ticks to the left of the conversation are your messages. Point at one to see what you asked and how the answer starts, click it to go there, or drag along them. ⌥⌘↑ and ⌥⌘↓ go to your previous and next message. The ticks need some margin, so widen the window if you don't see them.
 
@@ -243,9 +245,9 @@ On iPhone, **Settings → Widgets → Live Activities** can also show work, voic
 
 A device starts with one bot, Jarvis, and keeps up to nine. They can all do the same things: every tool, skill, MCP server and SSH host you set up on the device is there for each of them, and they share its provider keys and budget. What each has of its own is its conversation, its persona and its memory, and the Board, notes, tasks, routines and approvals that go with them.
 
-To make a bot, choose **+**, then **New Bot…**. Give it a name, pick a color and a symbol so you recognize it, and say what it's for. Its Thread opens next, ready for your first message.
+To make a bot, choose **+** (beside **Bots** in Places on iPhone, at the top of the sidebar on the Mac), then **New Bot…**. Give it a name, pick a color and a symbol so you recognize it, and say what it's for. Its Thread opens next, ready for your first message.
 
-To switch, choose a bot from the list: the first screen on iPhone and in a narrow iPad window, the sidebar on the Mac and in a wide iPad window. On the Mac, ⌃1–⌃9 also switch, in the order you made the bots. When another bot is waiting for your approval, the list says so and a line above the composer names it: tap **Review** to go to it, then Allow or Deny there.
+To switch, choose a bot from the list: in Places on iPhone and in a narrow iPad window, in the sidebar on the Mac and in a wide iPad window. On the Mac, ⌃1–⌃9 also switch, in the order you made the bots. When another bot is waiting for your approval, the list says so and a line above the composer names it: tap **Review** to go to it, then Allow or Deny there.
 
 One bot is your **primary bot**: Jarvis, until you choose another. It is at the top of the list, with the others after it by their latest message, and it handles what starts outside the window: Quick Ask, Talk, widgets, Spotlight and the menu bar. To replace it, press and hold another bot (or right-click it) and choose **Make Primary**, or choose **Replace…** on the primary bot's page.
 

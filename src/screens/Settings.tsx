@@ -23,10 +23,10 @@ import { UpdatesPage } from "./Updates";
 import { WebhooksPage } from "./Webhooks";
 import { ModelTierPage, openTier, tierEditing, TIERS } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
-import { bytes } from "../format";
+import { bytes, sentence, shortDate } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
 import { type SettingsPage, settingsPage } from "../nav";
-import { Badge, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, Segmented, StatusDot, Switch, type TileColor, toast, toastError } from "../ui";
+import { Badge, Button, Empty, Field, gliding, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, type TileColor, toast, toastError, transition } from "../ui";
 import type { IconName } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -63,6 +63,17 @@ export function categories(): Category[] {
 	];
 }
 
+/** The categories a search finds, by their name or by what is in them ("OpenAI", "dark"); all of them without one.
+ * Running and Keys, which the identity card opens, is one of them. */
+export function searchSettings(query: string): Category[] {
+	const all: Category[] = [{ page: "running", title: t("settings.category.running"), icon: "key-round", color: "gray", group: "device" }, ...categories()];
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	return all.filter((c) => {
+		const text = `${c.title} ${t(`settings.keywords.${c.page}` as Parameters<typeof t>[0])}`.toLowerCase();
+		return words.every((word) => text.includes(word));
+	});
+}
+
 export function statusText(): { label: string; tone: "success" | "warning" | "muted" } {
 	const s = deviceState();
 	if (!s) return { label: t("settings.status.starting"), tone: "muted" };
@@ -78,15 +89,17 @@ const runs = () => {
 };
 
 /** This device's card: how many bots run on it, or what keeps them from running. Opens Running and Keys. */
-export function DeviceCard(props: { onPress: () => void }) {
+export function DeviceCard(props: { onPress: () => void; /** In the Mac Settings sidebar: a row of it. */ compact?: boolean; selected?: boolean }) {
 	return (
-		<View role="button" accessibilityLabel={[deviceName(), runs()].join(t("list.separator"))} onPress={props.onPress} class={`flex-row items-center gap-3 rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"} active:opacity-80`} style={continuous} testID="device-card">
+		<View role="button" accessibilityLabel={[deviceName(), runs()].join(t("list.separator"))} accessibilityState={{ selected: props.selected === true }} onPress={props.onPress} class={`flex-row items-center gap-3 ${props.compact ? `rounded-(--radius) p-2 ${transition.wash} ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}` : `rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"} active:opacity-80`} focus-visible:outline-2 focus-visible:outline-ring`} style={continuous} testID="device-card">
 			<IconTile icon={deviceIcon()} color="gray" />
 			<View class="flex-1 gap-0.5">
 				<Text class={`line-clamp-1 ${pointer ? "text-[14px]" : "text-lg"} font-semibold text-foreground`}>{deviceName()}</Text>
 				<Text class={`text-[13px] ${statusText().tone === "warning" ? "text-warning" : "text-muted-foreground"}`}>{runs()}</Text>
 			</View>
-			<Icon name="chevron-right" size={14} tone="faint" />
+			<If when={!props.compact}>
+				<Icon name="chevron-right" size={14} tone="faint" />
+			</If>
 		</View>
 	);
 }
@@ -95,18 +108,31 @@ const groupTitle = (group: SettingsGroup) => (group === "device" ? deviceName() 
 
 /** The phone's Settings index. */
 export function SettingsIndex(props: { open: (page: SettingsPage) => void }) {
+	const query = signal("");
+	const found = () => searchSettings(query());
+	const row = (c: Category, first: boolean) => <Row first={first} title={c.title} icon={c.icon} tile={c.color} chevron onPress={() => props.open(c.page)} testID={`settings-${c.page}`} />;
 	return (
 		<Page title={t("settings.title")} grouped testID="settings">
-			<DeviceCard onPress={() => props.open("running")} />
-			<Each of={[...SETTINGS_GROUPS]}>
-				{(group) => (
-					<Group title={groupTitle(group())}>
-						<Each of={categories().filter((c) => c.group === group())} key={(c) => c.page}>
-							{(c, i) => <Row first={i() === 0} title={c().title} icon={c().icon} tile={c().color} chevron onPress={() => props.open(c().page)} testID={`settings-${c().page}`} />}
-						</Each>
-					</Group>
-				)}
-			</Each>
+			<SearchField value={query()} onChange={query.set} placeholder={t("settings.search")} label={t("settings.search")} />
+			<If
+				when={!query().trim()}
+				else={
+					<If when={found().length > 0} else={<Empty icon="search" title={t("settings.noResults")} />}>
+						<Group>
+							<Each of={found()} key={(c) => c.page}>{(c, i) => row(c(), i() === 0)}</Each>
+						</Group>
+					</If>
+				}
+			>
+				<DeviceCard onPress={() => props.open("running")} />
+				<Each of={[...SETTINGS_GROUPS]}>
+					{(group) => (
+						<Group title={groupTitle(group())}>
+							<Each of={categories().filter((c) => c.group === group())} key={(c) => c.page}>{(c, i) => row(c(), i() === 0)}</Each>
+						</Group>
+					)}
+				</Each>
+			</If>
 		</Page>
 	);
 }
@@ -205,7 +231,7 @@ function KeyRow(props: KeyService & { first: boolean }) {
 	};
 	const saved = () => {
 		busy.set(false);
-		open.set(false);
+		gliding(() => open.set(false));
 		refreshKeys();
 		toast({ title: t("settings.keys.savedToast", { service: props.title }) });
 	};
@@ -235,7 +261,7 @@ function KeyRow(props: KeyService & { first: boolean }) {
 				iconTone={has() ? "success" : "muted"}
 				action={has() ? <Button label={t("settings.keys.remove")} size="sm" onPress={() => void remove()} /> : <Button label={open() ? t("common.cancel") : t("settings.keys.add")} size="sm" onPress={() => {
 							error.set(null);
-							open.update((v) => !v);
+							gliding(() => open.update((v) => !v));
 						}} testID={`add-${props.service}`} />}
 			/>
 			<If when={open()}>
@@ -364,6 +390,9 @@ function Models() {
 	const lat = signal(deviceState()?.homeArea ? String(deviceState()!.homeArea!.latitude) : "");
 	const lon = signal(deviceState()?.homeArea ? String(deviceState()!.homeArea!.longitude) : "");
 	const saved = signal(false);
+	const saving = signal(false);
+	const values = () => JSON.stringify([homeName(), lat(), lon()]);
+	const kept = signal(values());
 	const savePrefs = async () => {
 		const latitude = Number(lat().replace(",", "."));
 		const longitude = Number(lon().replace(",", "."));
@@ -372,7 +401,16 @@ function Models() {
 			toastError(t("settings.home.check"), t("settings.home.checkDetail"));
 			return;
 		}
-		await request("preferences", { homeArea: home });
+		saving.set(true);
+		try {
+			await request("preferences", { homeArea: home });
+		} catch (e) {
+			toastError(t("settings.saveFailed"), errorText(e));
+			return;
+		} finally {
+			saving.set(false);
+		}
+		kept.set(values());
 		saved.set(true);
 		setTimeout(() => saved.set(false), 1500);
 	};
@@ -385,7 +423,7 @@ function Models() {
 						<Field label={t("settings.home.latitude")} value={lat()} onChange={lat.set} placeholder="30.27" class="flex-1" />
 						<Field label={t("settings.home.longitude")} value={lon()} onChange={lon.set} placeholder="120.15" class="flex-1" />
 					</View>
-					<Button label={saved() ? t("common.saved") : t("settings.home.save")} variant="primary" size="sm" onPress={() => void savePrefs()} class="self-start" />
+					<Button label={saved() ? t("common.saved") : t("settings.home.save")} variant="primary" size="sm" icon={saved() ? "check" : undefined} loading={saving()} disabled={values() === kept()} onPress={() => void savePrefs()} class="self-start" />
 				</View>
 			</Group>
 			<Group title={t("settings.tiers.title")} note={t("settings.tiers.note")}>
@@ -402,13 +440,24 @@ function Models() {
 
 function Usage() {
 	const usage = resource(() => request<{ models?: Record<string, { cost?: { total?: number }; input?: number; output?: number }> }>("usage"));
-	const rows = () => Object.entries(usage()?.models ?? {}).map(([model, u]) => ({ model, cost: u.cost?.total ?? 0, tokens: (u.input ?? 0) + (u.output ?? 0) }));
+	/** A model by the name the catalog gives it, else its id without the provider's. */
+	const nameOf = (model: string) => Object.values(deviceState()?.models ?? {}).flat().find((m) => model === m.id || model === `${m.provider}/${m.id}`)?.name ?? model.split("/").at(-1)!;
+	const rows = () =>
+		Object.entries(usage()?.models ?? {})
+			.map(([model, u]) => ({ model, cost: u.cost?.total ?? 0, tokens: (u.input ?? 0) + (u.output ?? 0) }))
+			.sort((a, b) => b.cost - a.cost);
+	const dollars = (n: number) => (n > 0 && n < 0.01 ? "< $0.01" : `$${n.toLocaleString(formatLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 	return (
 		<Group title={t("settings.usage.title")} note={t("settings.usage.note")}>
-			<If when={rows().length > 0} else={<Row first title={t("settings.usage.empty")} />}>
-				<Each of={rows()} key={(r) => r.model}>
-					{(r, i) => <Row first={i() === 0} title={r().model} detail={t("settings.usage.tokens", { count: r().tokens.toLocaleString(formatLocale()) })} value={`$${r().cost.toFixed(4)}`} icon="cpu" />}
-				</Each>
+			<If when={usage()} else={<View class="items-center py-6"><Spinner size={18} /></View>}>
+				<If when={rows().length > 0} else={<Row first title={t("settings.usage.empty")} icon="gauge" />}>
+					<Each of={rows()} key={(r) => r.model}>
+						{(r, i) => <Row first={i() === 0} title={nameOf(r().model)} detail={t("settings.usage.tokens", { count: r().tokens.toLocaleString(formatLocale()) })} value={dollars(r().cost)} icon="cpu" />}
+					</Each>
+					<If when={rows().length > 1}>
+						<Row title={t("settings.usage.total")} value={dollars(rows().reduce((sum, r) => sum + r.cost, 0))} icon="gauge" iconTone="primary" />
+					</If>
+				</If>
 			</If>
 		</Group>
 	);
@@ -557,10 +606,10 @@ function AlwaysAllowed() {
 	const grants = () => deviceState()?.grants ?? [];
 	const botOf = (id: string) => deviceState()?.bots.find((b) => b.id === id);
 	return (
-		<Group title={t("settings.category.always")} note={t("settings.grants.note")}>
+		<Group note={t("settings.grants.note")}>
 			<If when={grants().length > 0} else={<Row first title={t("settings.grants.empty")} detail={t("settings.grants.emptyDetail")} />}>
 				<Each of={grants()} key={(g) => `${g.botId}/${g.tool}`}>
-					{(g, i) => <Row first={i() === 0} title={g().tool} detail={botOf(g().botId)?.name} avatar={botOf(g().botId) && avatarOf(botOf(g().botId)!)} action={<Button label={t("common.revoke")} size="sm" onPress={() => void requestFor(g().botId, "preferences", { revokeGrant: g().tool })} />} />}
+					{(g, i) => <Row first={i() === 0} title={g().tool} detail={botOf(g().botId)?.name} avatar={botOf(g().botId) && avatarOf(botOf(g().botId)!)} action={<Button label={t("settings.grants.revoke")} size="sm" onPress={() => void requestFor(g().botId, "preferences", { revokeGrant: g().tool }).catch((e) => toastError(t("settings.grants.failed"), errorText(e)))} />} />}
 				</Each>
 			</If>
 		</Group>
@@ -609,7 +658,7 @@ function Appearance() {
 function NotificationsPage() {
 	const permission = resource(() => Notifications.permission().catch(() => "unavailable" as const));
 	return (
-		<Group title={t("settings.category.notifications")} note={t("settings.notifications.note")}>
+		<Group note={t("settings.notifications.note")}>
 			<Row
 				first
 				title={t("settings.category.notifications")}
