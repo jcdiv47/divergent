@@ -146,7 +146,8 @@ export type McpServer = {
 	plainHttp: boolean;
 };
 export type SshHost = { id: string; alias: string; user: string | null; port: number | null; policy: "read" | "allow" | "ask" | "review"; rev: number };
-export type Bot = { id: string; name: string; description: string; persona: string; handoffs: boolean; access: Record<string, boolean>; busy: boolean; folder: string };
+/** `look`: the color and symbol chosen for it; none until then (`src/components/look.ts` draws one from its ID). */
+export type Bot = { id: string; name: string; description: string; persona: string; look?: { color: string; symbol?: string } | null; handoffs: boolean; access: Record<string, boolean>; busy: boolean; folder: string };
 export type Room = {
 	id: string;
 	name: string;

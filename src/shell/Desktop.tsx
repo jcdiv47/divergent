@@ -8,12 +8,13 @@ import { t } from "nsh/i18n";
 import { appState, currentBotRecord, deviceState, selectBot } from "../agent";
 import { BotCard } from "../components/BotMenu";
 import { PageHeader } from "../components/Page";
-import { back, messageStep, onThread, openPlace, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage } from "../nav";
+import { back, messageStep, onThread, openPlace, openRoom, type Place, place, placeNav, push, type Route, type SettingsPage, settingsPage, showMainWindow } from "../nav";
 import { artifactIcon, ArtifactPage, Board, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
 import { categories, IdentityCard, SETTINGS_GROUPS, SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
 import { ModelTierPage, tierEditing } from "../screens/ModelTier";
+import { botOpen, BotPage, BotSheet, newBot } from "../screens/Bots";
 import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
@@ -66,6 +67,13 @@ export function openSettings(page: SettingsPage = "running") {
 	});
 }
 
+/** Settings → Bots: the list, or one bot's page. On the iPad the page is pushed as any other. */
+function manageBots(id?: string) {
+	if (desktopAvailable) botOpen.set(id ? { id } : null);
+	else if (id) return push({ name: "bot", id });
+	openSettings("bots");
+}
+
 function Sidebar() {
 	const win = desktopAvailable ? currentWindow() : null;
 	const running = () => (appState()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
@@ -74,7 +82,7 @@ function Sidebar() {
 		<View class="w-60 border-r border-sidebar-border bg-sidebar" accessibilityLabel={t("sidebar.label")} testID="sidebar">
 			<View desktop={{ windowDrag: true }} style={{ minHeight: win?.titleBar().height || 52 }} />
 			<View class="px-2.5 pb-2">
-				<BotCard onManage={() => openSettings("bots")} />
+				<BotCard onNew={() => newBot()} onManage={() => manageBots()} />
 			</View>
 			<Scroll class="flex-1" contentClass="gap-5 px-2.5 pb-3">
 				<View class="gap-0.5">
@@ -132,6 +140,8 @@ function PlacePage(props: { route: Route }) {
 			return <SettingsContent page={r.page} />;
 		case "room":
 			return <RoomPage id={r.id} />;
+		case "bot":
+			return <BotPage id={r.id} hub={r.hub} />;
 		case "mcp-server":
 			return <McpEditor id={r.id} kind={r.kind} />;
 		case "ssh-host":
@@ -190,7 +200,8 @@ function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: s
 				...bots.slice(0, 9).map((b, i) => ({ label: b.name, shortcut: `ctrl+${i + 1}`, onSelect: () => selectBot(b.id) })),
 				...(rooms.length ? [{ type: "separator" } satisfies MenuItem, ...rooms.map((r) => ({ label: r.name, onSelect: () => openRoom(r.id) }))] : []),
 				{ type: "separator" },
-				{ label: t("bots.menu.manage"), onSelect: () => openSettings("bots") },
+				{ label: t("bots.menu.new"), onSelect: () => { showMainWindow(); newBot(); } },
+				{ label: t("bots.menu.manage"), onSelect: () => manageBots() },
 			],
 		},
 		{ label: t("menu.window"), submenu: [{ role: "minimize" }, { role: "zoom" }] },
@@ -219,6 +230,7 @@ export function DesktopShell() {
 					{(route) => <PlacePage route={route} />}
 				</NavStack>
 			</View>
+			<BotSheet window="main" onCreated={manageBots} />
 		</View>
 	);
 }
@@ -251,6 +263,7 @@ function SettingsWindow() {
 													mcpEditing.set(null);
 													sshEditing.set(null);
 													tierEditing.set(null);
+													botOpen.set(null);
 													settingsPage.set(c().page);
 												}}
 												class={`h-8 flex-row items-center gap-2.5 rounded-(--radius-sm) px-2 ${settingsPage() === c().page ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}`}
@@ -272,6 +285,7 @@ function SettingsWindow() {
 					return <SettingsContent page={page} />;
 				})()}
 			</View>
+			<BotSheet window="settings" />
 		</View>
 	);
 }

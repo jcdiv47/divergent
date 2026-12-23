@@ -83469,6 +83469,12 @@ ${body.trim()}
 `;
   }
   __name(frontmatter, "frontmatter");
+  function botFile(id, name) {
+    return frontmatter({ id, name }, `# ${name}
+
+This folder is ${name}'s part of your Divergent vault.`);
+  }
+  __name(botFile, "botFile");
   function shortId() {
     return Array.from(crypto.getRandomValues(new Uint8Array(4)), (b2) => b2.toString(36).padStart(2, "0")).join("").slice(0, 6);
   }
@@ -83517,15 +83523,22 @@ ${lines2.join("\n")}
     ensureBot(botId, name) {
       const folder = this.folderOf(botId);
       if (native2.vaultStat("vault", `${folder}/Bot.md`) === "") {
-        native2.vaultWrite("vault", `${folder}/Bot.md`, frontmatter({ id: botId, name }, `# ${name}
-
-This folder is ${name}'s part of your Divergent vault.`));
+        native2.vaultWrite("vault", `${folder}/Bot.md`, botFile(botId, name));
       }
       if (native2.vaultStat("vault", `${folder}/Directions.md`) === "") {
         native2.vaultWrite("vault", `${folder}/Directions.md`, "# Directions\n\n");
       }
       if (native2.vaultStat("vault", `${folder}/Facts.md`) === "") native2.vaultWrite("vault", `${folder}/Facts.md`, serializeFacts([]));
       if (native2.vaultStat("vault", "Import") === "") native2.vaultWrite("vault", "Import/README.md", "Drop CSV, JSON or SQLite files here to import them as datasets.\n");
+    }
+    /** Queues a renamed bot's new name in its `Bot.md`. Its folder keeps its place, and what the user wrote in the file stays. */
+    async renameBot(tx, botId, from, to2) {
+      const path4 = `${this.folderOf(botId)}/Bot.md`;
+      const text4 = this.read(path4);
+      if (text4 === null) return;
+      const line = botFile(botId, to2).split("\n").find((l2) => l2.startsWith("name: ")) ?? "";
+      const next3 = text4 === botFile(botId, from) ? botFile(botId, to2) : text4.replace(/^(---\n(?:(?!---\n)[^\n]*\n)*?)name: [^\n]*/, (_2, before) => before + line);
+      if (next3 !== text4) await this.queue(tx, botId, path4, next3);
     }
     /** Queues a write in the caller's commit; `materialize()` writes it after the commit is stored. */
     async queue(tx, botId, path4, content, baseHash) {
@@ -91978,6 +91991,13 @@ ${recent.join("\n")}`
     return name.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
   }
   __name(folderName, "folderName");
+  function botLook(value2) {
+    const { color, symbol } = value2 ?? {};
+    const isName = /* @__PURE__ */ __name((x2) => typeof x2 === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(x2), "isName");
+    if (!isName(color)) return void 0;
+    return isName(symbol) ? { color, symbol } : { color };
+  }
+  __name(botLook, "botLook");
   var App = class {
     static {
       __name(this, "App");
@@ -92888,6 +92908,7 @@ ${error.stack}` : String(error)}`);
           name: b2.name,
           description: b2.description,
           persona: b2.persona,
+          look: b2.look ?? null,
           handoffs: b2.handoffs === true,
           access: Object.fromEntries(groups.map((g4) => [g4.id, b2.access?.[g4.id] ?? b2.id === JARVIS])),
           busy: this.isBusy(b2.id),
@@ -93376,7 +93397,6 @@ ${String(m2.text ?? "").trim()}
       }
     }
     // ---- bots ---------------------------------------------------------------
-    /** `bot-save`: a new bot, a change to a bot's description or access, or removing one (bots.md). */
     // ---- setup kits ---------------------------------------------------------
     /** What this device has, for a kit's plan. `written`: keys the kit just wrote, which don't make it set up. */
     kitContext(written) {
@@ -93488,23 +93508,31 @@ ${body.trim()}
       this.changed();
       return done;
     }
+    /** A name for a bot, tidied; refuses one that is empty, too long or another bot's. */
+    botName(value2, botId) {
+      const name = String(value2 ?? "").trim().replace(/\s+/g, " ");
+      if (!name || name.length > 32) throw refuse("error.botName");
+      if (!folderName(name)) throw refuse("error.botLetters");
+      if (this.prefsCache.bots.some((b2) => b2.id !== botId && b2.name.toLowerCase() === name.toLowerCase())) throw refuse("error.botTaken", { name });
+      return name;
+    }
+    /** `bot-save`: a new bot, a change to a bot (its name, look, description, persona, access or handoffs), or removing
+     * one (bots.md). */
     async botSave(m2) {
       const op = String(m2.op ?? "");
       if (op === "create") {
-        const name = String(m2.name ?? "").trim().replace(/\s+/g, " ");
-        if (!name || name.length > 32) throw refuse("error.botName");
-        if (!folderName(name)) throw refuse("error.botLetters");
-        if (this.prefsCache.bots.some((b2) => b2.name.toLowerCase() === name.toLowerCase())) throw refuse("error.botTaken", { name });
+        const name = this.botName(m2.name);
         if (this.prefsCache.bots.length >= 9) throw refuse("error.botLimit");
         const description = String(m2.description ?? "").trim().slice(0, 140);
         let folder = folderName(name);
         for (let n2 = 2; native.vaultStat("vault", folder) !== ""; n2++) folder = `${folderName(name)} ${n2}`;
         const id = `b${shortId()}`;
+        const look = botLook(m2.look);
         const access = Object.fromEntries(accessGroups().map((g4) => [g4.id, Array.isArray(m2.access) ? m2.access.includes(g4.id) : false]));
         const conversation = await this.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
         await this.harness.commit(async (tx) => {
           const prefs = await tx.doc(PrefsDoc);
-          prefs.bots.push({ id, name, description, persona: "", conversationId: conversation.id, createdAt: Date.now(), folder, handoffs: m2.handoffs === true, access });
+          prefs.bots.push({ id, name, description, persona: "", ...look && { look }, conversationId: conversation.id, createdAt: Date.now(), folder, handoffs: m2.handoffs === true, access });
           Object.assign(await tx.doc(RoleDoc, conversation.id), { role: "orchestrator", botId: id, origin: "user" });
         }, context);
         this.prefsCache = await this.harness.snapshot(PrefsDoc, context);
@@ -93519,9 +93547,19 @@ ${body.trim()}
       const bot = this.bot(botId);
       if (bot === void 0) throw refuse("error.noBot");
       if (op === "edit") {
+        const name = m2.name === void 0 ? bot.name : this.botName(m2.name, botId);
+        if (botId === JARVIS && name !== bot.name) throw new Error("Jarvis keeps its name");
+        const look = botLook(m2.look);
         await this.harness.commit(async (tx) => {
           const b2 = (await tx.doc(PrefsDoc)).bots.find((x2) => x2.id === botId);
           if (b2 === void 0) throw refuse("error.noBot");
+          if (name !== b2.name) {
+            b2.folder ??= folderName(b2.name);
+            await this.vault.renameBot(tx, botId, b2.name, name);
+            b2.name = name;
+          }
+          if (look) b2.look = look;
+          if (typeof m2.persona === "string") b2.persona = m2.persona.trim();
           if (typeof m2.description === "string") b2.description = m2.description.trim().slice(0, 140);
           if (typeof m2.handoffs === "boolean") b2.handoffs = m2.handoffs;
           if (m2.handoffs === false) await this.stopDiscussionsWith(tx, botId, said2("room.end.handoffs"), false);
@@ -93533,6 +93571,7 @@ ${body.trim()}
           }
         }, context);
         this.prefsCache = await this.harness.snapshot(PrefsDoc, context);
+        if (name !== bot.name) await this.materialize();
         await this.configureBots();
         this.changed();
         return;

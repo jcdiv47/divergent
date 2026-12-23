@@ -2,6 +2,7 @@
 // and the pages pushed from it.
 
 import { computed, platform, signal, windowSize, horizontalSizeClass } from "nsh";
+import { Window } from "nsh/desktop";
 import { createNavStack } from "nsh/base";
 import type { Citation } from "./agent";
 
@@ -42,6 +43,7 @@ export type Route =
 	| { name: "settings" }
 	| { name: "settings-page"; page: SettingsPage }
 	| { name: "room"; id: string }
+	| { name: "bot"; id: string; hub?: string }
 	| { name: "mcp-server"; id?: string; kind: "http" | "stdio" }
 	| { name: "ssh-host"; id?: string }
 	| { name: "model-tier"; tier: "fast" | "smart" | "cheap" | "classifier" };
@@ -101,6 +103,13 @@ export function openRoom(id: string) {
 
 export function openArtifact(id: string) {
 	push({ name: "artifact", id });
+}
+
+/** Brings the Mac's main window back (closing it only hides it). */
+export function showMainWindow() {
+	const main = Window.get("main");
+	main?.show();
+	main?.focus();
 }
 
 /** A draft to put in the composer (Ask About This). */

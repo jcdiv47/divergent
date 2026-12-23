@@ -11,6 +11,10 @@ export type ModelRef = { provider: string; modelId: string };
 export type Origin = "user" | "worker" | "routine" | "event" | "bot";
 export type Policy = "allow" | "ask" | "review";
 
+/** How a bot is drawn: the names of a color and, in place of its initial, a symbol the UI knows (docs/DESIGN.md "Bot
+ * avatars"). */
+export type BotLook = { color: string; symbol?: string };
+
 export type BotRecord = {
 	id: string;
 	name: string;
@@ -18,6 +22,8 @@ export type BotRecord = {
 	description: string;
 	/** Extra persona text the user wrote in Profile and Models. */
 	persona: string;
+	/** Absent until one is chosen: the UI then draws one from its ID. */
+	look?: BotLook;
 	conversationId: number;
 	createdAt: number;
 	/** Its vault folder, found by the stable ID in its `Bot.md`; never reused by another bot. */

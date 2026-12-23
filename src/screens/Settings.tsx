@@ -7,7 +7,7 @@ import { Application } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { appState, authenticate, localShell, login, type LoginStatus, type Bot, confirmedFor, currentBot, currentBotRecord, currentDevice, currentHub, currentHubReach, DEFAULT_BOT, deviceKind, deviceState, hubState, keyState, refreshKeys, removeKey, requestFor, selectBot, showInFinder } from "../agent";
 import { errorText } from "../errors";
-import { botActivity } from "../components/BotMenu";
+import { defaultAvatar } from "../components/look";
 
 const botName = () => currentBotRecord()?.name ?? "Jarvis";
 
@@ -23,6 +23,7 @@ const BOT_PAGES = new Set<SettingsPage>(["profile", "directions", "memory", "usa
 import { Page } from "../components/Page";
 import { McpPage } from "./McpServers";
 import { BackupsPage } from "./Backups";
+import { BotsPage } from "./Bots";
 import { DevicesPage } from "./Kits";
 import { SshPage } from "./SshHosts";
 import { UpdatesPage } from "./Updates";
@@ -33,7 +34,7 @@ import { bytes } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
 import { openRoom, type SettingsPage, settingsPage } from "../nav";
 import { type Said, say } from "../said";
-import { Badge, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, Segmented, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
+import { Badge, BotAvatar, Button, Empty, Field, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, Segmented, StatusDot, Switch, TextArea, type TileColor, toast, toastError } from "../ui";
 import type { IconName } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -88,9 +89,7 @@ export function IdentityCard(props: { onPress: () => void; compact?: boolean }) 
 	return (
 		<View role="button" accessibilityLabel={t(`settings.identity.label.${deviceKind()}`, { name: name(), status: statusText().label })} onPress={props.onPress} class={`flex-row items-center gap-3 rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"} active:opacity-80`} style={continuous} testID="identity-card">
 			<View>
-				<View class={`items-center justify-center rounded-full bg-primary ${props.compact ? "size-9" : "size-12"}`}>
-					<Text class={`${props.compact ? "text-base" : "text-xl"} font-semibold text-primary-foreground`}>{name().slice(0, 1)}</Text>
-				</View>
+				<BotAvatar {...defaultAvatar()} size={props.compact ? "md" : "lg"} />
 				<If when={!running()}>
 					<View class={`absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-2 ${pointer ? "border-muted" : "border-card"} ${dot()}`} />
 				</If>
@@ -133,6 +132,7 @@ export function titleOf(page: SettingsPage): string {
 export function SettingsContent(props: { page: SettingsPage }) {
 	// MCP Servers has its own pages: the list and each server's editor.
 	if (props.page === "mcp") return <McpPage />;
+	if (props.page === "bots") return <BotsPage />;
 	if (props.page === "ssh") return <SshPage />;
 	if (props.page === "webhooks") return <WebhooksPage />;
 	if (props.page === "backups") return <BackupsPage />;
@@ -191,8 +191,6 @@ function BotOrDevicePage(props: { page: SettingsPage }) {
 			return <Directions />;
 		case "memory":
 			return <Memory />;
-		case "bots":
-			return <Bots />;
 		case "usage":
 			return <Usage />;
 		case "vault":
@@ -308,9 +306,7 @@ function RunningAndKeys() {
 	return (
 		<>
 			<View class={`flex-row items-center gap-3 rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"}`} style={continuous}>
-				<View class="size-11 items-center justify-center rounded-full bg-primary">
-					<Text class="text-lg font-semibold text-primary-foreground">{(deviceState()?.bots[0]?.name ?? "J").slice(0, 1)}</Text>
-				</View>
+				<BotAvatar {...defaultAvatar()} size="lg" />
 				<View class="flex-1 gap-1">
 					<Text class="text-[15px] font-semibold text-foreground">{t(`settings.running.runsOn.${deviceKind()}`, { name: deviceState()?.bots[0]?.name ?? "Jarvis" })}</Text>
 					<StatusDot tone={statusText().tone} label={statusText().label} />
@@ -548,216 +544,6 @@ function Memory() {
 					<Button label={t("settings.skills.save")} variant="primary" size="sm" disabled={!skillName().trim()} onPress={() => void saveSkill()} class="self-start" />
 				</View>
 			</Group>
-		</>
-	);
-}
-
-/** Settings → Bots (bots.md, DESIGN.md "Switching bots and reading handoffs"): the bots, New Bot, and the current bot's
- * access with Remove Bot… apart below it. New bots start with tools and handoffs off. */
-function Bots() {
-	const bots = () => deviceState()?.bots ?? [];
-	const groups = () => deviceState()?.accessGroups ?? [];
-	const creating = signal(false);
-	const newRoom = signal(false);
-	const removed = signal<string | null>(null);
-	return (
-		<>
-			<Group title={t("settings.category.bots")} note={removed() ?? t("settings.bots.note")}>
-				<Each of={bots()} key={(b) => b.id}>
-					{(b, i) => (
-						<Row
-							first={i() === 0}
-							title={b().name}
-							detail={[b().description, botActivity(b())].filter(Boolean).join(" · ") || undefined}
-							icon="bot"
-							iconTone={!currentHub() && b().id === currentBot() ? "primary" : "muted"}
-							value={!currentHub() && b().id === currentBot() ? t("settings.bots.current") : b().id === DEFAULT_BOT ? t("common.default") : undefined}
-							onPress={() => selectBot(b().id)}
-							testID={`bots-${b().id}`}
-						/>
-					)}
-				</Each>
-				<Row title={t("settings.bots.new")} icon="plus" iconTone="primary" onPress={() => creating.update((v) => !v)} testID="new-bot" />
-			</Group>
-			<If when={currentHubReach()?.paired && hubState()}>
-				{/* A paired Mac's bots, read-only: their settings are changed on the Mac (devices.md "Using a hub's bots"). */}
-				<Group title={t("bots.onHub", { mac: currentHubReach()?.hubName ?? t("settings.hub.theMac") })} note={t("settings.bots.onHubNote", { mac: currentHubReach()?.hubName ?? t("settings.hub.theMac") })}>
-					<Each of={hubState()?.bots ?? []} key={(b) => b.id}>
-						{(b, i) => (
-							<Row
-								first={i() === 0}
-								title={b().name}
-								detail={b().description || undefined}
-								icon="monitor"
-								value={currentHub() && b().id === currentBot() ? t("settings.bots.current") : undefined}
-								onPress={() => selectBot(b().id, currentHubReach()?.hubId ?? null)}
-								testID={`hub-bots-${b().id}`}
-							/>
-						)}
-					</Each>
-				</Group>
-			</If>
-			<Group title={t("settings.rooms.title")} note={t("settings.rooms.note")}>
-				<Each of={deviceState()?.rooms ?? []} key={(r) => r.id}>
-					{(r, i) => <Row first={i() === 0} title={r().name} detail={r().members.map((m) => say(m.name)).join(t("list.separator"))} icon="users" chevron onPress={() => openRoom(r().id)} testID={`rooms-${r().id}`} />}
-				</Each>
-				<Row first={(deviceState()?.rooms ?? []).length === 0} title={t("settings.rooms.new")} icon="plus" iconTone="primary" onPress={() => newRoom.update((v) => !v)} testID="new-room" />
-			</Group>
-			<If when={newRoom()}>
-				<NewRoom onDone={(id) => {
-					newRoom.set(false);
-					if (id) openRoom(id);
-				}} />
-			</If>
-			<If when={creating()}>
-				<NewBot
-					groups={groups()}
-					onDone={(id) => {
-						creating.set(false);
-						if (id) selectBot(id);
-					}}
-				/>
-			</If>
-			<If when={!currentHub() && currentBotRecord()}>
-				<BotAccess
-					bot={currentBotRecord()!}
-					groups={groups()}
-					onRemoved={(text) => {
-						removed.set(text);
-						selectBot(DEFAULT_BOT);
-					}}
-				/>
-			</If>
-		</>
-	);
-}
-
-function NewRoom(props: { onDone: (id?: string) => void }) {
-	const name = signal("");
-	const members = signal<string[]>([]);
-	const busy = signal(false);
-	const error = signal<string | null>(null);
-	const create = async () => {
-		busy.set(true);
-		error.set(null);
-		try {
-			const { id } = await request<{ id: string }>("room", { op: "create", name: name(), members: members() });
-			props.onDone(id);
-		} catch (e) {
-			error.set(errorText(e));
-		} finally {
-			busy.set(false);
-		}
-	};
-	return (
-		<Group title={t("settings.rooms.new")} note={t("settings.rooms.newNote")}>
-			<View class={pointer ? "p-3" : "p-4"}>
-				<Field label={t("common.name")} value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder={t("settings.rooms.placeholder")} autoCapitalize="sentences" error={error()} testID="new-room-name" />
-			</View>
-			<Each of={deviceState()?.bots ?? []} key={(b) => b.id}>
-				{(b) => (
-					<Row
-						title={b().name}
-						detail={b().handoffs ? b().description || undefined : t("settings.rooms.handoffsOff")}
-						action={<Switch hideLabel label={b().name} disabled={!b().handoffs} checked={members().includes(b().id)} onChange={(on) => members.update((list) => (on ? [...list, b().id] : list.filter((id) => id !== b().id)))} testID={`room-member-${b().id}`} />}
-					/>
-				)}
-			</Each>
-			<View class={`flex-row gap-2 ${pointer ? "p-3" : "p-4"}`}>
-				<Button label={t("settings.rooms.create")} variant="primary" size="sm" loading={busy()} disabled={!name().trim() || members().length < 2} onPress={() => void create()} testID="create-room" />
-				<Button label={t("common.cancel")} size="sm" onPress={() => props.onDone()} />
-			</View>
-		</Group>
-	);
-}
-
-function NewBot(props: { groups: { id: string; title: Said; detail: Said }[]; onDone: (id?: string) => void }) {
-	const name = signal("");
-	const description = signal("");
-	const access = signal<Record<string, boolean>>({});
-	const handoffs = signal(false);
-	const busy = signal(false);
-	const error = signal<string | null>(null);
-	const create = async () => {
-		busy.set(true);
-		error.set(null);
-		try {
-			const { id } = await request<{ id: string }>("bot-save", {
-				op: "create",
-				name: name(),
-				description: description(),
-				handoffs: handoffs(),
-				access: Object.entries(access()).filter(([, on]) => on).map(([g]) => g),
-			});
-			toast({ title: t("settings.bots.ready", { name: name().trim() }), description: t("settings.bots.readyDetail") });
-			props.onDone(id);
-		} catch (e) {
-			error.set(errorText(e));
-		} finally {
-			busy.set(false);
-		}
-	};
-	return (
-		<Group title={t("settings.bots.new")} note={t("settings.bots.newNote")}>
-			<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
-				<Field label={t("common.name")} value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder={t("settings.bots.namePlaceholder")} autoCapitalize="sentences" error={error()} autoFocus testID="new-bot-name" />
-				<Field label={t("settings.bots.seenAs")} value={description()} onChange={description.set} placeholder={t("settings.bots.seenAsPlaceholder")} testID="new-bot-description" />
-			</View>
-			<Each of={props.groups}>
-				{(g) => <Row title={say(g().title)} detail={say(g().detail)} action={<Switch hideLabel label={say(g().title)} checked={access()[g().id] === true} onChange={(on) => access.update((a) => ({ ...a, [g().id]: on }))} />} />}
-			</Each>
-			<Row title={t("settings.bots.handoffs")} detail={t("settings.bots.handoffsNew")} action={<Switch hideLabel label={t("settings.bots.handoffs")} checked={handoffs()} onChange={handoffs.set} testID="new-bot-handoffs" />} />
-			<View class={`flex-row gap-2 ${pointer ? "p-3" : "p-4"}`}>
-				<Button label={t("settings.bots.create")} variant="primary" size="sm" loading={busy()} disabled={!name().trim()} onPress={() => void create()} testID="create-bot" />
-				<Button label={t("common.cancel")} size="sm" onPress={() => props.onDone()} />
-			</View>
-		</Group>
-	);
-}
-
-function BotAccess(props: { bot: Bot; groups: { id: string; title: Said; detail: Said }[]; onRemoved: (text: string) => void }) {
-	const description = signal(props.bot.description);
-	const removing = signal(false);
-	const save = (body: Record<string, unknown>) => void request("bot-save", { op: "edit", botId: props.bot.id, ...body }).catch((e) => toastError(t("settings.bots.changeFailed"), errorText(e)));
-	const remove = async () => {
-		const name = props.bot.name;
-		const { action } = await AlertDialog.show({
-			title: t("settings.bots.removeTitle", { name }),
-			description: t("settings.bots.removeDetail"),
-			actions: [
-				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
-				{ id: "remove", label: t("settings.bots.remove"), role: "destructive" },
-			],
-		});
-		if (action !== "remove") return;
-		removing.set(true);
-		try {
-			const reply = await confirmedFor<{ name: string; folder: string; where: string }>(DEFAULT_BOT, "bot-save", { op: "remove", botId: props.bot.id }, t("auth.remove", { name }));
-			if (reply === undefined) return;
-			const { folder, where } = reply.result;
-			props.onRemoved(t(`settings.bots.removed.${where !== "trash" ? "kept" : deviceKind() === "mac" ? "trash" : "files"}`, { name, folder }));
-		} catch (e) {
-			toastError(t("settings.bots.removeFailed", { name }), errorText(e));
-		} finally {
-			removing.set(false);
-		}
-	};
-	return (
-		<>
-			<Group title={t("settings.bots.access", { bot: props.bot.name })} note={t("settings.bots.accessNote")}>
-				<View class={pointer ? "p-3" : "p-4"}>
-					<Field label={t("settings.bots.seenAs")} value={description()} onChange={description.set} onBlur={() => description() !== props.bot.description && save({ description: description() })} placeholder={t("settings.bots.descriptionPlaceholder")} testID="bot-description" />
-				</View>
-				<Each of={props.groups}>
-					{(g) => <Row title={say(g().title)} detail={say(g().detail)} action={<Switch hideLabel label={say(g().title)} checked={props.bot.access[g().id] === true} onChange={(on) => save({ access: { [g().id]: on } })} testID={`access-${g().id}`} />} />}
-				</Each>
-				<Row title={t("settings.bots.handoffs")} detail={t("settings.bots.handoffsBoth")} action={<Switch hideLabel label={t("settings.bots.handoffs")} checked={props.bot.handoffs} onChange={(on) => save({ handoffs: on })} testID="bot-handoffs" />} />
-			</Group>
-			<If when={props.bot.id !== DEFAULT_BOT}>
-				<View class="items-start">
-					<Button label={t("settings.bots.removeButton")} variant="danger" size="sm" loading={removing()} onPress={() => void remove()} testID="remove-bot" />
-				</View>
-			</If>
 		</>
 	);
 }

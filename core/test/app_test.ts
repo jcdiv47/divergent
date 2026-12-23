@@ -187,3 +187,45 @@ test("at open, a card for a changed file waits until every bot's Directions are 
 	expect(steps.slice(0, 2)).toEqual(["checked", "submitted"]);
 	await app.close();
 });
+
+test("a bot is made with a look, renamed and given a persona, and its folder stays where it is", async () => {
+	clean();
+	const app = new App();
+	await app.open();
+	let n = 0;
+	const client = async (message: Record<string, unknown>) => {
+		const requestId = `b${++n}`;
+		await app.client({ requestId, type: "bot-save", ...message } as never);
+		return emitted.filter((m) => m.type === "reply" && m.requestId === requestId).pop()!;
+	};
+	const bots = () => emitted.filter((m) => m.type === "state").pop()!.bots as { id: string; name: string; look: unknown; persona: string; description: string; folder: string }[];
+	await app.client({ requestId: "hello", type: "hello" } as never);
+	const made = await client({ op: "create", name: "  Home   lab ", description: "Looks after the server", look: { color: "green", symbol: "server" } });
+	const { id } = made.result as { id: string };
+	const bot = () => bots().find((b) => b.id === id)!;
+	await until("the new bot", () => bots().some((b) => b.id === id));
+	expect(bot()).toMatchObject({ name: "Home lab", look: { color: "green", symbol: "server" }, folder: "Home lab" });
+	expect(bots()[0]!.look).toBeNull();
+
+	// Renaming keeps the folder, and what you wrote in its Bot.md; the letter again takes the symbol away.
+	outside("vault", "Home lab/Bot.md", file("vault", "Home lab/Bot.md")! + "\nMy own line. name: untouched\n");
+	expect((await client({ op: "edit", botId: id, name: "Rack: one", persona: " Be dry. ", look: { color: "orange" } })).ok).toBe(true);
+	await until("the new name", () => bot().name === "Rack: one");
+	expect(bot()).toMatchObject({ look: { color: "orange" }, persona: "Be dry.", description: "Looks after the server", folder: "Home lab" });
+	const written = file("vault", "Home lab/Bot.md")!;
+	expect(written).toContain(`id: ${id}\nname: "Rack: one"\n---`);
+	expect(written).toContain("My own line. name: untouched");
+	expect(file("vault", "Rack one/Bot.md")).toBeNull();
+
+	// Its own name again is fine; another bot's, none, and a new one for Jarvis are not. What isn't a name is no look.
+	expect((await client({ op: "edit", botId: id, name: "rack: ONE" })).ok).toBe(true);
+	expect((await client({ op: "edit", botId: id, name: "jarvis" })).ok).toBe(false);
+	expect((await client({ op: "edit", botId: id, name: " " })).ok).toBe(false);
+	expect((await client({ op: "edit", botId: "jarvis", name: "Friday" })).ok).toBe(false);
+	expect((await client({ op: "edit", botId: "jarvis", look: { color: "pink", symbol: "zap" }, description: "Mine" })).ok).toBe(true);
+	expect((await client({ op: "edit", botId: id, look: { color: "<script>", symbol: 4 } })).ok).toBe(true);
+	await until("Jarvis's look", () => bots()[0]!.look !== null);
+	expect(bots()[0]).toMatchObject({ name: "Jarvis", look: { color: "pink", symbol: "zap" } });
+	expect(bot().look).toEqual({ color: "orange" });
+	await app.close();
+});

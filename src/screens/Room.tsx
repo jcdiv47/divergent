@@ -7,9 +7,10 @@ import { Input } from "nsh/base";
 import { t } from "nsh/i18n";
 import { DEFAULT_BOT, deviceState, requestFor, requestId, type RoomMessage } from "../agent";
 import { errorText } from "../errors";
+import { lookOf } from "../components/look";
 import { say } from "../said";
 import { Page } from "../components/Page";
-import { Arrive, Badge, Button, glass, glassFill, Icon, IconButton, pointer, Spinner, toastError } from "../ui";
+import { Arrive, Badge, BotAvatar, Button, glass, glassFill, Icon, IconButton, pointer, Spinner, toastError } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
 const POST_LIMIT = 4000;
@@ -137,9 +138,7 @@ function RoomLine(props: { message: RoomMessage; onReply: () => void }) {
 		<Arrive>
 			<View class="gap-1 pr-6" testID={`room-line-${m().id}`}>
 				<View class="flex-row items-center gap-2">
-					<View class="size-5 items-center justify-center rounded-full bg-primary">
-						<Text class="text-[10px] font-semibold text-primary-foreground">{say(m().authorName).slice(0, 1)}</Text>
-					</View>
+					<BotAvatar name={say(m().authorName)} look={lookOf(deviceState()?.bots.find((b) => b.id === m().author) ?? { id: m().author })} size="xs" />
 					<Text class="text-[13px] font-semibold text-foreground">{say(m().authorName)}</Text>
 					<View class="flex-1" />
 					<Button label={t("room.reply")} size="sm" variant="ghost" onPress={props.onReply} testID={`reply-${m().id}`} />

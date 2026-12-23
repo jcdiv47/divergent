@@ -435,6 +435,7 @@ async function chineseSettings(pages: string[], then: { press: string; shows: st
 
 test("Settings in Chinese has no English left: the assistant", () => chineseSettings(["指令", "记忆", "用量与预算"]));
 test("Settings in Chinese has no English left: bots", () => chineseSettings(["机器人"], [{ press: "id:new-room", shows: "创建讨论组" }, { press: "id:new-bot", shows: "创建机器人" }]));
+test("Settings in Chinese has no English left: a bot's page", () => chineseSettings(["机器人"], [{ press: "id:bots-jarvis", shows: "发消息" }, { press: "id:bot-edit", shows: "编辑 Jarvis" }]));
 test("Settings in Chinese has no English left: the Mac", () => chineseSettings(["资料库", "备份", "这台 Mac 的工具", "设备"], [{ press: "id:kit-make", shows: "制作配置包" }]));
 test("Settings in Chinese has no English left: the app", () => chineseSettings(["始终允许", "外观", "通知", "快速提问与快捷键", "更新", "Webhook"]));
 test("Settings in Chinese has no English left: Quick Ask and its window", () => chineseSettings(["快速提问与快捷键"], [{ press: "id:open-quick-ask", shows: "回答会显示在对话中。" }]));
@@ -842,7 +843,7 @@ test("another bot waiting on you shows Review above the composer", async () => {
 });
 
 for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone", "ios", "phone"]] as const) {
-	const openBots = async (a: ReturnType<typeof agent>) => {
+	const openBots = async (a: ReturnType<typeof agent>, shows = "id:new-bot") => {
 		const app = await open("./App.tsx", { platform, height: 2000, modules: a.modules });
 		if (kind === "mac") {
 			await app.press("id:nav-settings");
@@ -852,27 +853,159 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 			await app.press("label:Settings");
 			await app.press("id:settings-bots");
 		}
-		await app.waitFor("id:new-bot");
+		await app.waitFor(shows);
 		return app;
 	};
 	const start = (bots: unknown[]) => [{ type: "ready" }, { ...state, bots }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
 	const sentOf = (a: ReturnType<typeof agent>, type: string) => a.sent.map((m) => JSON.parse(m) as Record<string, unknown>).find((m) => m.type === type);
 
-	test(`New Bot on ${where} opens its form, keeps it while the agent reports, and creates the bot`, async () => {
-		const a = agent({ deepseek: true }, start(state.bots), (m) => (m.type === "bot-save" ? { id: "homelab" } : undefined), kind);
+	/** An agent that keeps the bots it is asked to make, change and remove, and reports them. */
+	const keeper = (first: Record<string, unknown>[]) => {
+		let bots = first;
+		const a = agent({ deepseek: true }, start(bots), (m) => {
+			if (m.type !== "bot-save") return undefined;
+			const { op, botId, type, requestId, access, ...change } = m as Record<string, unknown> & { access?: Record<string, boolean> };
+			if (op === "create") bots = [...bots, { ...state.bots[0], id: "homelab", access: {}, persona: "", folder: "Homelab", ...change }];
+			if (op === "edit") bots = bots.map((b) => (b.id === botId ? { ...b, ...change, access: { ...(b.access as object), ...access } } : b));
+			if (op === "remove") bots = bots.filter((b) => b.id !== botId);
+			a.push({ ...state, bots });
+			return op === "create" ? { id: "homelab" } : op === "remove" ? { name: "Homelab", folder: "Homelab", where: "trash" } : {};
+		}, kind);
+		return a;
+	};
+	const saves = (a: ReturnType<typeof agent>) => a.sent.map((m) => JSON.parse(m) as Record<string, unknown>).filter((m) => m.type === "bot-save");
+
+	test(`New Bot on ${where} asks for a name, a look and a purpose, and opens the new bot's page`, async () => {
+		const a = keeper(state.bots);
 		const app = await openBots(a);
 		await app.press("id:new-bot");
-		await app.type("id:new-bot-name", "Homelab");
-		// A new state from the agent while the form is open leaves what was typed.
+		await app.waitFor("id:bot-sheet");
+		// Nothing to create without a name.
+		await expect(app.press("id:create-bot")).rejects.toThrow("is disabled");
+		await app.type("id:bot-name", "Homelab");
+		await app.press("label:Green");
+		await app.press("label:Server");
+		await app.type("id:bot-purpose", "Looks after the server");
+		// A new state from the agent while the sheet is open leaves what was typed.
 		a.push({ ...state, bots: [{ ...state.bots[0], description: "Changed meanwhile", busy: true }] });
 		await app.waitFor("Changed meanwhile · working");
-		expect(app.value("id:new-bot-name")).toBe("Homelab");
-		await app.press("id:new-bot-handoffs");
+		expect(app.value("id:bot-name")).toBe("Homelab");
 		await app.press("id:create-bot");
 		await app.waitFor("Homelab is ready");
-		expect(sentOf(a, "bot-save")).toMatchObject({ op: "create", name: "Homelab", handoffs: true, access: [] });
+		expect(saves(a)[0]).toMatchObject({ op: "create", name: "Homelab", look: { color: "green", symbol: "server" }, description: "Looks after the server" });
+		// Its page, with every tool off; turning one on asks for that one alone.
+		await app.waitFor("id:bot-page");
+		await app.press("id:access-web");
+		await app.waitUntil(() => saves(a).length === 2);
+		expect(saves(a)[1]).toMatchObject({ op: "edit", botId: "homelab", access: { web: true } });
 		a.close();
 	});
+
+	const homelab = { ...state.bots[0], id: "homelab", name: "Homelab", description: "Looks after the server", folder: "Homelab" };
+
+	test(`Edit on a bot's page changes its name and look on ${where}`, async () => {
+		const a = keeper([state.bots[0]!, homelab]);
+		const app = await openBots(a);
+		await app.press("id:bots-homelab");
+		await app.press("id:bot-edit");
+		await app.waitFor("Edit Homelab");
+		await app.press("label:Pink");
+		await app.clear("id:bot-name");
+		await app.type("id:bot-name", "Rack");
+		await app.press("id:save-bot");
+		await app.waitFor("id:bot-sheet", { state: "gone" });
+		await app.waitFor("Rack");
+		expect(saves(a)).toMatchObject([{ op: "edit", botId: "homelab", name: "Rack", look: { color: "pink" }, description: "Looks after the server" }]);
+		a.close();
+	});
+
+	test(`a bot's persona is saved from its page on ${where}`, async () => {
+		const a = keeper([state.bots[0]!, homelab]);
+		const app = await openBots(a);
+		await app.press("id:bots-homelab");
+		await app.waitFor("id:bot-persona-save", { state: "gone" });
+		await app.type("id:bot-persona", "Be ");
+		// A new state from the agent leaves what was typed, and the field focused.
+		a.push({ ...state, bots: [state.bots[0]!, { ...homelab, busy: true }] });
+		await app.waitFor("Working");
+		await app.type("id:bot-persona", "dry.");
+		await app.press("id:bot-persona-save");
+		await app.waitFor("id:bot-persona-save", { state: "gone" });
+		expect(saves(a)).toMatchObject([{ op: "edit", botId: "homelab", persona: "Be dry." }]);
+		a.close();
+	});
+
+	test(`opening a bot's page doesn't switch to it, and Message does, on ${where}`, async () => {
+		const a = keeper([state.bots[0]!, homelab]);
+		const app = await openBots(a);
+		await app.press("id:bots-homelab");
+		await app.waitFor("id:bot-page");
+		await app.press("id:bot-message");
+		await app.type("id:composer-input", "For the lab");
+		await app.press("id:send");
+		const said = () => a.sent.map((m) => JSON.parse(m) as { botId?: string }).find((m) => JSON.stringify(m).includes("For the lab"));
+		await app.waitUntil(() => said() !== undefined);
+		expect(said()!.botId).toBe("homelab");
+		a.close();
+	});
+
+	test(`the list still says Jarvis is current after another bot's page was opened on ${where}`, async () => {
+		const a = keeper([state.bots[0]!, homelab]);
+		const app = await openBots(a);
+		await app.press("id:bots-homelab");
+		await app.waitFor("id:bot-page");
+		if (kind === "mac") await app.press("label:Back");
+		else await app.back();
+		await app.waitFor("id:bots-homelab");
+		// Were it Homelab's, Jarvis would say Default.
+		await app.waitFor("Current");
+		await app.waitFor("Default", { state: "gone" });
+		a.close();
+	});
+
+	test(`removing a bot on ${where} goes back to the list, which says where its folder went`, async () => {
+		const a = keeper([state.bots[0]!, { ...state.bots[0], id: "homelab", name: "Homelab", folder: "Homelab" }]);
+		const app = await openBots(a);
+		await app.press("id:bots-jarvis");
+		await app.waitFor("id:bot-page");
+		// Jarvis stays, and keeps its name.
+		await app.waitFor("id:remove-bot", { state: "gone" });
+		await app.press("id:bot-edit");
+		await app.waitFor("id:bot-purpose");
+		await app.waitFor("id:bot-name", { state: "gone" });
+		await app.press("label:Cancel");
+		if (kind === "mac") await app.press("label:Back");
+		else await app.back();
+		await app.press("id:bots-homelab");
+		app.onDialog((dialog) => {
+			expect(dialog.title).toBe("Remove Homelab?");
+			return "Remove Bot";
+		});
+		await app.press("id:remove-bot");
+		await app.waitFor(kind === "mac" ? "Homelab was removed. Its folder “Homelab” is in the Trash." : "Homelab was removed. Its folder “Homelab” is in Recently Deleted in Files.");
+		expect(saves(a)[0]).toMatchObject({ op: "remove", botId: "homelab", authenticated: true });
+		await app.waitFor("id:bots-homelab", { state: "gone" });
+		a.close();
+	});
+
+	test(`nine bots on ${where} are the most: the list says so in New Bot's place`, async () => {
+		const a = agent({ deepseek: true }, start(Array.from({ length: 9 }, (_, i) => (i === 0 ? state.bots[0]! : { ...state.bots[0], id: `b${i}`, name: `Bot ${i}` }))), undefined, kind);
+		const app = await openBots(a, "This device has nine bots, the most it keeps");
+		await app.waitFor("id:new-bot", { state: "gone" });
+	});
+
+	if (kind === "mac")
+		test("the bot menu on the Mac offers New Bot, which opens the new bot's page in Settings", async () => {
+			const a = keeper(state.bots);
+			const app = await open("./App.tsx", { platform, height: 2000, modules: a.modules });
+			await app.press("id:bot-card");
+			await app.press("id:menu-new-bot");
+			await app.type("id:bot-name", "Homelab");
+			await app.press("id:create-bot");
+			await app.waitFor("id:settings-window");
+			await app.waitFor("id:access-web");
+			a.close();
+		});
 
 	test(`New Room on ${where} opens its form and creates the room`, async () => {
 		const both = [{ ...state.bots[0], handoffs: true }, { ...state.bots[0], id: "homelab", name: "Homelab", handoffs: true, folder: "Homelab" }];

@@ -4,20 +4,14 @@
 // menu has the same shortcuts.
 
 import { effect } from "nsh";
-import { Application, isAvailable, Menu as AppMenu, type MenuItem, Tray, Window } from "nsh/desktop";
+import { Application, isAvailable, Menu as AppMenu, type MenuItem, Tray } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import sparkles from "../../assets/icons/sparkles.svg";
 import { appState, liveState } from "../agent";
 import { plural } from "../language";
-import { openPlace, type Place } from "../nav";
+import { openPlace, type Place, showMainWindow } from "../nav";
 import { openSettings } from "./Desktop";
 import { openQuickAsk, QUICK_ASK_SHORTCUT, shortcutOn } from "../screens/QuickAsk";
-
-export function showMainWindow() {
-	const main = Window.get("main");
-	main?.show();
-	main?.focus();
-}
 
 function go(place: Place) {
 	showMainWindow();

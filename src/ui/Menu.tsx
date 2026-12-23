@@ -11,6 +11,7 @@ import {
   MenuSeparator as BaseMenuSeparator,
   Popover as BasePopover,
 } from "nsh/base";
+import { BotAvatar, type Look } from "./BotAvatar";
 import { Icon, type IconName } from "./Icon";
 import { glass, liquidGlass } from "./glass";
 import { popupMotion, type PopupPlacement, popupStartingFor } from "./motion";
@@ -135,9 +136,14 @@ export function MenuItem(props: {
   /** In the icon's slot, in place of an icon (a Space's emoji). The check of a `checked` item then goes to the end,
    * as a `Select`'s does, so the labels stay in one column. */
   leading?: JSX.Element;
+  /** A bot's avatar in the icon's slot; the check goes to the end, as with `leading`. */
+  avatar?: { name: string; look: Look };
+  /** `avatar`: the icon takes an avatar's width, so its label lines up with items that have one. */
+  lane?: "avatar";
   onSelect: () => void;
   testID?: string;
 }) {
+  const wide = () => props.avatar !== undefined || props.lane === "avatar";
   return (
     <BaseMenuItem
       onSelect={props.onSelect}
@@ -148,10 +154,10 @@ export function MenuItem(props: {
       testID={props.testID}
       class={`group flex-row items-center gap-2 rounded-(--radius-tight) outline-none ${pointer ? "min-h-7 px-2" : "min-h-12 px-3"} hover:bg-hover focus-visible:bg-hover active:bg-pressed data-destructive:hover:bg-destructive-wash data-destructive:focus-visible:bg-destructive-wash disabled:opacity-50 transition-colors duration-120 motion-reduce:transition-none`}
     >
-      <View class={`items-center justify-center ${pointer ? "w-4" : "w-6"}`}>
+      <View class={`items-center justify-center ${wide() && pointer ? "w-5" : pointer ? "w-4" : "w-6"}`}>
         <If
-          when={props.checked !== undefined && !props.leading}
-          else={props.leading ?? (props.icon ? <Icon name={props.icon} size={pointer ? 14 : 20} tone={props.destructive ? "destructive" : "muted"} /> : null)}
+          when={props.checked !== undefined && !props.leading && !props.avatar}
+          else={props.avatar ? <BotAvatar name={props.avatar.name} look={props.avatar.look} size="xs" /> : props.leading ?? (props.icon ? <Icon name={props.icon} size={pointer ? 14 : 20} tone={props.destructive ? "destructive" : "muted"} /> : null)}
         >
           <If when={props.checked}>
             <Icon name="check" size={pointer ? 14 : 20} tone="primary" />
@@ -159,7 +165,7 @@ export function MenuItem(props: {
         </If>
       </View>
       <Text class={`flex-1 truncate ${pointer ? "text-[13px]" : "text-base"} ${props.destructive ? "text-destructive" : "text-popover-foreground"}`}>{props.label}</Text>
-      <If when={props.leading && props.checked !== undefined}>
+      <If when={(props.avatar || props.leading) && props.checked !== undefined}>
         <View class={`items-center justify-center ${pointer ? "w-4" : "w-6"}`}>
           <If when={props.checked}>
             <Icon name="check" size={pointer ? 14 : 20} tone="primary" />

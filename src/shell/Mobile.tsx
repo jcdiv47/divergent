@@ -13,6 +13,7 @@ import { SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor } from "../screens/McpServers";
 import { SshEditor } from "../screens/SshHosts";
 import { ModelTierPage } from "../screens/ModelTier";
+import { BotPage, BotSheet, newBot } from "../screens/Bots";
 import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
@@ -90,7 +91,7 @@ function ThreadPage() {
 	return (
 		<NavPage
 			title={currentBotRecord()?.name ?? "Jarvis"}
-			headerTitle={<BotTitleMenu onManage={() => push({ name: "settings-page", page: "bots" })} />}
+			headerTitle={<BotTitleMenu onNew={() => newBot()} onManage={() => push({ name: "settings-page", page: "bots" })} />}
 			headerClass="bg-background text-foreground tint-primary"
 			headerShadowVisible={false}
 			headerTransparent={liquidGlass}
@@ -137,6 +138,8 @@ function page(route: Route) {
 			return <SettingsContent page={route.page} />;
 		case "room":
 			return <RoomPage id={route.id} />;
+		case "bot":
+			return <BotPage id={route.id} hub={route.hub} />;
 		case "mcp-server":
 			return <McpEditor id={route.id} kind={route.kind} />;
 		case "ssh-host":
@@ -153,6 +156,7 @@ export function MobileShell() {
 				{(route) => page(route)}
 			</NavStack>
 			<PlacesSheet />
+			<BotSheet window="main" />
 		</View>
 	);
 }

@@ -496,8 +496,9 @@ action, Allow re-authenticates and Deny needs no authentication.
 
 ### Switching bots and reading handoffs
 
-The bot menu lists the bots (the current one checked; one waiting on you or working says so in words), the rooms, then
-**Manage Bots…** (**Settings → Bots**: new bots, rooms and access). On a paired device the hub's bots and rooms follow
+The bot menu lists the bots, each with its [avatar](#bot-avatars) (the current one checked; one waiting on you or working
+says so in words), the rooms, then **New Bot…** and **Manage Bots…** (**Settings → Bots**, [Managing bots](#managing-bots)).
+On a paired device the hub's bots and rooms follow
 this device's in their own section, titled **On <Mac name>**; an unreachable hub's section says so in words with when it
 was last seen, and its bots stay choosable to read the notice. A hub bot's name above the composer carries the Mac's
 name ("Jarvis · On Studio") so two Jarvises never look alike. On iPhone and in a compact iPad window the Thread
@@ -508,18 +509,57 @@ state under it: what the assistant is doing shows in the Thread itself (live pro
 When another bot waits on your approval, one line above the composer names it with **Review**,
 which switches to that bot's Thread and never answers anything itself. Keep the current name
 visible above the composer. The list identifies the current bot with text and indicates any outstanding
-review in a different Thread. New bots start with tools and handoffs off. Leave the default assistant
+review in a different Thread. Leave the default assistant
 in charge of voice mode, widgets and Spotlight. A handoff expands to plain text, with no links or action buttons.
 
 | Change | Motion | Reduced motion |
 |---|---|---|
 | Open the bot menu | The system's menu on phones; on the desktops the popup fades in under its trigger, `instant` | Appears |
 | Another bot waits on you | The Review line rises 4pt and fades in above the composer, `slow`; leaves at once once it no longer waits | Appears / disappears |
-| Remove a bot (**Remove Bot…**, apart below the access form, `danger`) | `AlertDialog` says what ends and that the folder goes to the Trash, then device authentication; the button shows its spinner until the assistant answers, then the bot list says where the folder went and the window shows Jarvis | System dialog; static spinner icon |
-| Change access | Shared switch feedback | System switch behavior |
 | Switch Thread | Replace history, draft and Board together | Same |
 | Open an exchange | Reveal text below its label and point the chevron down | Same, no animation |
 | Handoff arrives with empty composer | Dismiss the iOS keyboard to make room | System keyboard behavior |
+
+### Bot avatars
+
+A bot is recognized by its avatar before its name is read: a disc in one of the eight tile colors with the first letter of
+its name, or one of fifteen symbols from the app's icons in the letter's place, in white. It stands beside the bot's name in
+the bot menu, the assistant card, Settings, the bot's page and a room's messages. The colors identify and never signal a
+state. The phone's bot menu is the system's and draws no avatars, so there a bot has the matching SF Symbol, or its initial
+in a circle. Until a look is chosen, Jarvis is blue and another bot's color follows from its ID, so it stays the same.
+Screen readers skip the avatar; the name beside it says who it is.
+
+**The picker** has one row of colors and two of symbols, the letter first, in the same eight columns. The chosen color
+carries a check, and the chosen symbol stands on the chosen color. Choosing one updates the avatar at the head of the sheet.
+
+### Managing bots
+
+**Settings → Bots** lists the bots, each with its avatar, its purpose and what it is doing, and marks the one the window shows
+**Current**. **New Bot** closes the list; with nine bots, a line in its place says that is the most. The rooms follow. Choosing
+a bot opens its page and never switches to it.
+
+**A bot's page** opens with its avatar, name and purpose, then **Message** (primary), which switches to the bot and shows its
+Thread (on the Mac, in the main window), and **Edit…**. Below: **Persona**, whose **Save** shows once the text differs; **Tools**,
+a switch per tool group; **Other Bots** (**Ask and Answer Other Bots**); and apart at the end **Remove Bot…** (`danger`), which
+Jarvis doesn't have. The name stands under the avatar alone, not in the bar too. A paired Mac's bot has the same page
+read-only, with **Message** and where it runs.
+
+**New Bot** and **Edit…** are one sheet (a dialog with a pointer): the avatar, **Name**, the picker and **What it's for**, which
+other bots read. Only the name is required, and a new bot starts with a color no other bot has. Jarvis's sheet has no name
+field. The agent's refusal (a name already taken) shows under the field and keeps the draft. **Create Bot** opens the new
+bot's page, where its tools are turned on. The bot menu opens the same sheet over the Thread.
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| New Bot or Edit opens | The system's page sheet on phones; a dialog fading in on the desktops | The system's |
+| A color is chosen | The avatar's color changes over `base`; the check moves at once, with a selection haptic on phones | Instant |
+| A symbol is chosen, or the name's first letter changes | No motion: the glyph is replaced at once, as the letter is on every key typed | Same |
+| A color or symbol pressed | Its disc scales to 0.95, `fast`; a wash under the pointer | Wash only |
+| A bot is chosen in the list | The page is pushed; in the Mac's Settings window it takes the list's place, with Back | The system's |
+| The bot is created | The sheet closes, its page opens and a toast says it is ready | Same |
+| Persona differs from what is saved | **Save** appears under the field at once, and shows its spinner until saved | Static spinner icon |
+| Change access | Shared switch feedback | System switch behavior |
+| Remove a bot | `AlertDialog` says what ends and that the folder goes to the Trash, then device authentication; the button shows its spinner until the assistant answers, then the list shows again and says where the folder went. A window that showed the bot shows Jarvis | System dialog; static spinner icon |
 
 ### Bot rooms
 

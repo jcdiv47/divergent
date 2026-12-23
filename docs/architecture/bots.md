@@ -19,13 +19,16 @@ A **Bot** is a persona with its own Thread, memory, routines, and model policy. 
 
 - each Thread is an ownerless conversation (`createConversation`), and the first bot uses `root()`;
 - each bot has its own folder in the device's [vault](vault.md#layout), found by the stable ID in its `Bot.md`, holding its Directions, Facts, notes, skills and assets; it reads and writes only that folder. The vault's `data/` folder is shared by the device's bots, and every bot may query every file there by default;
+- each bot has a name, a one-line purpose that its other bots read, and a look (a color, and a symbol or its initial) that identifies it in the app. Its record holds only the look's names; the app draws them ([Bot avatars](../DESIGN.md#bot-avatars));
 - each bot has its own persona and role overrides, and its own runtime-store documents for routines, tool grants, tasks, approvals, and the Board; its SSH jobs run in their own namespace;
 - connectors are configured once per device and shared, and per-bot **access** (per-bot tool switches) narrows them. The trust gate enforces each bot's access for the bot and its workers. Turning a tool group off applies on the next call; it cannot recall work already dispatched;
 - provider keys and the daily budget belong to the device and are shared by all its bots ([Cost controls](runtime.md#cost-controls));
 - the app switches bots like chats, and each window chooses its own bot. One bot stays the default.
 - handoffs and rooms stay on one device: a bot asks and meets only bots with the same home device.
 
-**Removing a bot** (**Settings → Bots**, any bot but Jarvis, with device authentication) ends it:
+**Making and changing a bot** happens in **Settings → Bots** ([Managing bots](../DESIGN.md#managing-bots)). A new bot starts with every tool and handoffs off. A device keeps up to nine bots. A name has up to 32 characters and is unique on the device. Renaming changes the name in `Bot.md` and leaves the folder where it is; what the user wrote in `Bot.md` stays. Jarvis keeps its name.
+
+**Removing a bot** (from its page in **Settings → Bots**, any bot but Jarvis, with device authentication) ends it:
 
 - its routines stop, its current run and its tasks are stopped, and its workers' durable tasks end;
 - it leaves its rooms; a room left with fewer than two members closes, and a discussion it was in stops;
@@ -40,7 +43,7 @@ Start with one bot. Add bots when a persona or permission set is genuinely diffe
 
 - `message_bot({ bot, request, expected_output, acceptance })` creates a **handoff**. The other bot gets it as an `origin: bot` input in its own Thread, fenced as untrusted text, works on it, and replies. The asker's run sleeps until that exact submission settles and reads only its answer, like an awaited task result. After a restart the same wait reattaches.
 - A handoff needs **Ask and Answer Other Bots** on for both bots, the one asking and the one asked.
-- Each bot has a one-line "how other bots see me" description, used to choose whom to ask.
+- Each bot's one-line purpose (**What it's for**) is what the others see of it, used to choose whom to ask.
 - **Busy bots refuse.** A bot whose Thread is busy declines a new handoff, so two bots can never wait on each other; the asker can try again later.
 - **Hop cap**: at most 8 handoffs without a user message, branches included.
 - `bot` origin is unattended: `write` calls always ask, even on an SSH host set to Allow, and `admin` (changing Directions, for one) is never allowed ([Trust](trust.md#policy-matrix)).

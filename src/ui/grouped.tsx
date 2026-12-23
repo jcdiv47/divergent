@@ -5,8 +5,10 @@ import { type JSX, signal, Text, View } from "nsh";
 import { Button as BaseButton, Checkbox as BaseCheckbox, Collapsible, Input, type MarkdownExtension, TextView, type TextViewRef } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Icon, type IconName } from "./Icon";
+import { BotAvatar, type Look } from "./BotAvatar";
 import { transition } from "./motion";
 import { pointer } from "./size";
+import { tileBg, type TileColor } from "./tile";
 
 const continuous = { borderCurve: "continuous" } as const;
 
@@ -29,19 +31,6 @@ export function Group(props: { title?: string; note?: string; children: JSX.Elem
 	);
 }
 
-export type TileColor = "blue" | "orange" | "pink" | "green" | "indigo" | "gray" | "cyan" | "purple";
-
-const tileBg: Record<TileColor, string> = {
-	blue: "bg-tile-blue",
-	orange: "bg-tile-orange",
-	pink: "bg-tile-pink",
-	green: "bg-tile-green",
-	indigo: "bg-tile-indigo",
-	gray: "bg-tile-gray",
-	cyan: "bg-tile-cyan",
-	purple: "bg-tile-purple",
-};
-
 /** A Settings category's colored tile with a white glyph: these colors identify, never signal state. */
 export function IconTile(props: { icon: IconName; color: TileColor; size?: "sm" | "md" }) {
 	const s = () => (props.size === "sm" ? 20 : pointer ? 22 : 30);
@@ -58,6 +47,10 @@ export function Row(props: {
 	detail?: string;
 	icon?: IconName;
 	tile?: TileColor;
+	/** A bot's avatar in the icon's place. */
+	avatar?: { name: string; look: Look };
+	/** `avatar`: the icon takes an avatar's width, so its title lines up with rows that have one. */
+	lane?: "avatar";
 	value?: string;
 	chevron?: boolean;
 	selected?: boolean;
@@ -78,8 +71,11 @@ export function Row(props: {
 			<If when={props.tile && props.icon}>
 				<IconTile icon={props.icon!} color={props.tile!} />
 			</If>
+			<If when={props.avatar}>
+				<BotAvatar name={props.avatar!.name} look={props.avatar!.look} size="sm" />
+			</If>
 			<If when={!props.tile && props.icon}>
-				<View class={`items-center justify-center ${pointer ? "w-5" : "w-7"}`}>
+				<View class={`items-center justify-center ${props.lane === "avatar" ? (pointer ? "w-6" : "w-8") : pointer ? "w-5" : "w-7"}`}>
 					<Icon name={props.icon!} size={pointer ? 16 : 20} tone={props.iconTone === "success" ? "primary" : props.iconTone === "destructive" ? "destructive" : props.iconTone === "primary" ? "primary" : "muted"} />
 				</View>
 			</If>

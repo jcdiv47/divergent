@@ -35,6 +35,7 @@ import {
 	ArtifactsDoc,
 	type ArtifactsState,
 	DeliveriesDoc,
+	type BotLook,
 	type BotRecord,
 	HandoffsDoc,
 	type HandoffsState,
@@ -98,6 +99,14 @@ function localIso(now: number): string {
 /** A bot's folder name in the vault: its name without the characters file systems refuse. */
 function folderName(name: string): string {
 	return name.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** The look a client chose for a bot: only names, which the UI matches against the colors and symbols it draws. */
+function botLook(value: unknown): BotLook | undefined {
+	const { color, symbol } = (value ?? {}) as { color?: unknown; symbol?: unknown };
+	const isName = (x: unknown): x is string => typeof x === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(x);
+	if (!isName(color)) return undefined;
+	return isName(symbol) ? { color, symbol } : { color };
 }
 
 export class App implements AppEnv {
@@ -1052,6 +1061,7 @@ export class App implements AppEnv {
 				name: b.name,
 				description: b.description,
 				persona: b.persona,
+				look: b.look ?? null,
 				handoffs: b.handoffs === true,
 				access: Object.fromEntries(groups.map((g) => [g.id, b.access?.[g.id] ?? b.id === JARVIS])),
 				busy: this.isBusy(b.id),
@@ -1569,7 +1579,6 @@ export class App implements AppEnv {
 
 	// ---- bots ---------------------------------------------------------------
 
-	/** `bot-save`: a new bot, a change to a bot's description or access, or removing one (bots.md). */
 	// ---- setup kits ---------------------------------------------------------
 
 	/** What this device has, for a kit's plan. `written`: keys the kit just wrote, which don't make it set up. */
@@ -1685,24 +1694,33 @@ export class App implements AppEnv {
 		return done;
 	}
 
+	/** A name for a bot, tidied; refuses one that is empty, too long or another bot's. */
+	private botName(value: unknown, botId?: string): string {
+		const name = String(value ?? "").trim().replace(/\s+/g, " ");
+		if (!name || name.length > 32) throw refuse("error.botName");
+		if (!folderName(name)) throw refuse("error.botLetters");
+		if (this.prefsCache.bots.some((b) => b.id !== botId && b.name.toLowerCase() === name.toLowerCase())) throw refuse("error.botTaken", { name });
+		return name;
+	}
+
+	/** `bot-save`: a new bot, a change to a bot (its name, look, description, persona, access or handoffs), or removing
+	 * one (bots.md). */
 	private async botSave(m: ClientMessage): Promise<unknown> {
 		const op = String(m.op ?? "");
 		if (op === "create") {
-			const name = String(m.name ?? "").trim().replace(/\s+/g, " ");
-			if (!name || name.length > 32) throw refuse("error.botName");
-			if (!folderName(name)) throw refuse("error.botLetters");
-			if (this.prefsCache.bots.some((b) => b.name.toLowerCase() === name.toLowerCase())) throw refuse("error.botTaken", { name });
+			const name = this.botName(m.name);
 			if (this.prefsCache.bots.length >= 9) throw refuse("error.botLimit");
 			const description = String(m.description ?? "").trim().slice(0, 140);
 			// A new bot is a new identity: it never takes over another folder, even a removed bot's with its name.
 			let folder = folderName(name);
 			for (let n = 2; native.vaultStat("vault", folder) !== ""; n++) folder = `${folderName(name)} ${n}`;
 			const id = `b${shortId()}`;
+			const look = botLook(m.look);
 			const access = Object.fromEntries(accessGroups().map((g) => [g.id, Array.isArray(m.access) ? (m.access as string[]).includes(g.id) : false]));
 			const conversation = await this.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
 			await this.harness.commit(async (tx) => {
 				const prefs = await tx.doc(PrefsDoc);
-				prefs.bots.push({ id, name, description, persona: "", conversationId: conversation.id as number, createdAt: Date.now(), folder, handoffs: m.handoffs === true, access });
+				prefs.bots.push({ id, name, description, persona: "", ...(look && { look }), conversationId: conversation.id as number, createdAt: Date.now(), folder, handoffs: m.handoffs === true, access });
 				Object.assign(await tx.doc(RoleDoc, conversation.id), { role: "orchestrator", botId: id, origin: "user" });
 			}, context);
 			this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
@@ -1717,9 +1735,20 @@ export class App implements AppEnv {
 		const bot = this.bot(botId);
 		if (bot === undefined) throw refuse("error.noBot");
 		if (op === "edit") {
+			const name = m.name === undefined ? bot.name : this.botName(m.name, botId);
+			if (botId === JARVIS && name !== bot.name) throw new Error("Jarvis keeps its name");
+			const look = botLook(m.look);
 			await this.harness.commit(async (tx) => {
 				const b = (await tx.doc(PrefsDoc)).bots.find((x) => x.id === botId);
 				if (b === undefined) throw refuse("error.noBot");
+				if (name !== b.name) {
+					// Its folder stays where it is: one never recorded was named after the old name.
+					b.folder ??= folderName(b.name);
+					await this.vault.renameBot(tx, botId, b.name, name);
+					b.name = name;
+				}
+				if (look) b.look = look;
+				if (typeof m.persona === "string") b.persona = m.persona.trim();
 				if (typeof m.description === "string") b.description = m.description.trim().slice(0, 140);
 				if (typeof m.handoffs === "boolean") b.handoffs = m.handoffs;
 				if (m.handoffs === false) await this.stopDiscussionsWith(tx, botId, said("room.end.handoffs"), false);
@@ -1731,6 +1760,7 @@ export class App implements AppEnv {
 				}
 			}, context);
 			this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
+			if (name !== bot.name) await this.materialize();
 			await this.configureBots();
 			this.changed();
 			return;

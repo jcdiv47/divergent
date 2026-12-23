@@ -1,4 +1,5 @@
 // The app's styled components. Features import from here, never from `nsh/base`.
+export { BotAvatar, BOT_SYMBOLS, type BotSymbol, type Look, LookPicker } from "./BotAvatar";
 export { Button, ButtonRow, IconButton, type ButtonVariant } from "./Button";
 export { Select, Switch, type SelectOption } from "./controls";
 export { confirm, Dialog, FormSheet, PageSheet } from "./Dialog";
@@ -27,4 +28,5 @@ export { glass, glassDestructiveFill, glassFill, glassProminentFill, type GlassK
 export { type Tick, TickRail, tickRailWidth } from "./TickRail";
 export { toast, toastError, Toaster } from "./Toast";
 export { hint } from "./Tooltip";
-export { BarChart, Checkbox, Disclosure, Group, IconTile, InlineField, KeyValue, Markdown, Metric, Progress, Row, StatusDot, type TileColor } from "./grouped";
+export { BarChart, Checkbox, Disclosure, Group, IconTile, InlineField, KeyValue, Markdown, Metric, Progress, Row, StatusDot } from "./grouped";
+export { TILE_COLORS, type TileColor } from "./tile";

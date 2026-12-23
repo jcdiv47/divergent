@@ -1,14 +1,16 @@
 // The bot menu (docs/DESIGN.md "Switching bots and reading handoffs"): the bots, the current one checked, one waiting
 // on you or working says so in words, then, on a device paired to a Mac, the Mac's bots under On <Mac name> (an
-// unreachable Mac says so, with when it was last seen), then Manage Bots…. On phones the Thread title opens it as the
-// system's menu; on the desktops the assistant card at the top of the sidebar opens it as a popup under the card.
+// unreachable Mac says so, with when it was last seen), then New Bot… and Manage Bots…. On phones the Thread title opens
+// it as the system's menu; on the desktops the assistant card at the top of the sidebar opens it as a popup under the
+// card.
 
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { type Bot, currentBot, currentBotTitle, currentHub, currentHubReach, deviceState, hubState, selectBot } from "../agent";
+import { type Bot, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hubState, selectBot } from "../agent";
 import { ago } from "../format";
 import { openRoom } from "../nav";
-import { Icon, Menu, MenuItem, MenuSeparator, pointer, TitleMenu } from "../ui";
+import { avatarOf, sfSymbolOf } from "./look";
+import { BotAvatar, Icon, Menu, MenuItem, MenuSeparator, pointer, TitleMenu } from "../ui";
 
 /** What a bot is doing that needs words in the menu: waiting on you comes first. */
 export function botActivity(bot: Bot): string | undefined {
@@ -36,7 +38,7 @@ function botLabel(bot: Bot): string {
 }
 
 /** The phone's Thread title: the bot's name, opening the bot menu. */
-export function BotTitleMenu(props: { onManage: () => void }) {
+export function BotTitleMenu(props: { onNew: () => void; onManage: () => void }) {
 	const bots = () => deviceState()?.bots ?? [];
 	const rooms = () => deviceState()?.rooms ?? [];
 	const hub = () => hubSection();
@@ -45,13 +47,15 @@ export function BotTitleMenu(props: { onManage: () => void }) {
 			title={currentBotTitle()}
 			label={t("bots.menu.switch", { bot: currentBotTitle() })}
 			items={[
-				{ id: "bots", label: "", inline: true, items: bots().map((b) => ({ id: `bot:${b.id}`, label: botLabel(b), checked: !currentHub() && b.id === currentBot() })) },
+				{ id: "bots", label: "", inline: true, items: bots().map((b) => ({ id: `bot:${b.id}`, label: botLabel(b), icon: sfSymbolOf(b), checked: !currentHub() && b.id === currentBot() })) },
 				...(rooms().length ? [{ id: "rooms", label: t("settings.rooms.title"), inline: true, items: rooms().map((r) => ({ id: `room:${r.id}`, label: r.name, icon: "person.3" })) }] : []),
-				...(hub() ? [{ id: "hub", label: hub()!.title, inline: true, items: hub()!.bots.map((b) => ({ id: `hub:${hub()!.id}:${b.id}`, label: b.name, checked: currentHub() === hub()!.id && b.id === currentBot() })) }] : []),
+				...(hub() ? [{ id: "hub", label: hub()!.title, inline: true, items: hub()!.bots.map((b) => ({ id: `hub:${hub()!.id}:${b.id}`, label: b.name, icon: sfSymbolOf(b), checked: currentHub() === hub()!.id && b.id === currentBot() })) }] : []),
+				{ id: "new", label: t("bots.menu.new"), icon: "plus" },
 				{ id: "manage", label: t("bots.menu.manage"), icon: "gearshape" },
 			]}
 			onSelect={(id) => {
 				if (id === "manage") props.onManage();
+				else if (id === "new") props.onNew();
 				else if (id.startsWith("bot:")) selectBot(id.slice(4));
 				else if (id.startsWith("hub:")) {
 					const [, hubId, botId] = id.split(":");
@@ -65,7 +69,7 @@ export function BotTitleMenu(props: { onManage: () => void }) {
 }
 
 /** The desktop sidebar's assistant card: the bot's name alone, opening the bot menu under it. */
-export function BotCard(props: { onManage: () => void }) {
+export function BotCard(props: { onNew: () => void; onManage: () => void }) {
 	const bots = () => deviceState()?.bots ?? [];
 	const rooms = () => deviceState()?.rooms ?? [];
 	const name = () => currentBotTitle();
@@ -82,32 +86,31 @@ export function BotCard(props: { onManage: () => void }) {
 					testID="bot-card"
 					class={`flex-row items-center gap-2.5 rounded-(--radius) px-2 ${pointer ? "py-2" : "py-2.5"} hover:bg-hover active:bg-pressed transition-colors duration-120 motion-reduce:transition-none`}
 				>
-					<View class="size-8 items-center justify-center rounded-full bg-primary">
-						<Text class="text-sm font-semibold text-primary-foreground">{name().slice(0, 1)}</Text>
-					</View>
+					<BotAvatar {...avatarOf(currentBotRecord() ?? { id: currentBot(), name: name() })} size="md" />
 					<Text class="flex-1 truncate text-[14px] font-semibold text-foreground">{name()}</Text>
 					<Icon name="chevrons-up-down" size={13} tone="faint" />
 				</View>
 			}
 		>
 			<Each of={bots()} key={(b) => b.id}>
-				{(b, i) => <MenuItem label={botLabel(b())} checked={!currentHub() && b().id === currentBot()} shortcut={i() < 9 ? `⌃${i() + 1}` : undefined} onSelect={() => selectBot(b().id)} testID={`bot-${b().id}`} />}
+				{(b, i) => <MenuItem label={botLabel(b())} avatar={avatarOf(b())} checked={!currentHub() && b().id === currentBot()} shortcut={i() < 9 ? `⌃${i() + 1}` : undefined} onSelect={() => selectBot(b().id)} testID={`bot-${b().id}`} />}
 			</Each>
 			<If when={hub()}>
 				<MenuSeparator />
 				<Text class="px-2 py-1 text-xs text-muted-foreground">{hub()!.title}</Text>
 				<Each of={hub()!.bots} key={(b) => b.id}>
-					{(b) => <MenuItem label={b().name} checked={currentHub() === hub()!.id && b().id === currentBot()} onSelect={() => selectBot(b().id, hub()!.id)} testID={`hub-bot-${b().id}`} />}
+					{(b) => <MenuItem label={b().name} avatar={avatarOf(b())} checked={currentHub() === hub()!.id && b().id === currentBot()} onSelect={() => selectBot(b().id, hub()!.id)} testID={`hub-bot-${b().id}`} />}
 				</Each>
 			</If>
 			<If when={rooms().length > 0}>
 				<MenuSeparator />
 				<Each of={rooms()} key={(r) => r.id}>
-					{(r) => <MenuItem label={r().name} icon="users" onSelect={() => openRoom(r().id)} testID={`room-${r().id}`} />}
+					{(r) => <MenuItem label={r().name} icon="users" lane="avatar" onSelect={() => openRoom(r().id)} testID={`room-${r().id}`} />}
 				</Each>
 			</If>
 			<MenuSeparator />
-			<MenuItem label={t("bots.menu.manage")} icon="settings" onSelect={props.onManage} testID="manage-bots" />
+			<MenuItem label={t("bots.menu.new")} icon="plus" lane="avatar" onSelect={props.onNew} testID="menu-new-bot" />
+			<MenuItem label={t("bots.menu.manage")} icon="settings" lane="avatar" onSelect={props.onManage} testID="manage-bots" />
 		</Menu>
 	);
 }

@@ -23,7 +23,9 @@ export function PageHeader(props: { title: string; trailing?: JSX.Element; canGo
 			</If>
 			{/* Only the title drags the window, so the header's buttons always take presses. */}
 			<View desktop={{ windowDrag: true }} class="h-full flex-1 justify-center">
-				<Text role="header" class="truncate text-[15px] font-semibold text-foreground">{props.title}</Text>
+				<If when={props.title}>
+					<Text role="header" class="truncate text-[15px] font-semibold text-foreground">{props.title}</Text>
+				</If>
 			</View>
 			{props.trailing}
 		</View>
