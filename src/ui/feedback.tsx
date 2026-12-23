@@ -106,7 +106,7 @@ export function Appear(props: { children: JSX.Element; still?: boolean; class?: 
 
 /** Content drawn again at another height (a row added to an artifact's list, another of its tabs): it opens or closes to
  * that height, and what follows moves with it. `on`: what a change of height comes from. */
-export function Reflow(props: { on: unknown; children: JSX.Element }) {
+export function Reflow(props: { on: unknown; children: JSX.Element; class?: string }) {
   let region: ViewRef | undefined;
   let last: unknown;
   let settle: ReturnType<typeof setTimeout> | undefined;
@@ -126,7 +126,7 @@ export function Reflow(props: { on: unknown; children: JSX.Element }) {
   });
   cleanup(() => clearTimeout(settle));
   return (
-    <View ref={(view) => (region = view)} class={moving() ? "overflow-hidden" : ""}>
+    <View ref={(view) => (region = view)} class={`${props.class ?? ""} ${moving() ? "overflow-hidden" : ""}`}>
       {props.children}
     </View>
   );

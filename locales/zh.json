@@ -1145,7 +1145,7 @@
     "dismiss": "忽略"
   },
   "board": {
-    "emptyDetail": "让 %{bot} 记录、列出或规划点什么，例如“列一份去东京的行李清单”。",
+    "emptyDetail": "让 %{bot} 做一个，或从下面选一种开始。",
     "archivedDetail": "已归档 · %{summary}",
     "small": "小",
     "medium": "中",
@@ -1153,9 +1153,49 @@
     "moveUp": "上移",
     "moveDown": "下移",
     "empty": "看板上还没有页面",
-    "all": "全部页面",
     "search": "搜索页面",
-    "pinned": "已置顶"
+    "pinned": "已置顶",
+    "edit": "编辑",
+    "new": "新建页面",
+    "more": "更多页面",
+    "archived": "已归档",
+    "onBoard": "看板上",
+    "nothingPinned": "没有置顶的页面",
+    "noMatch": "没有匹配的页面",
+    "pinHint": "置顶一个页面，它就会一直显示在这里。",
+    "arrangeHint": "按住右侧的手柄拖动，即可调整顺序。",
+    "pinPage": "置顶“%{title}”",
+    "unpinPage": "取消置顶“%{title}”",
+    "sizeOf": "“%{title}”的大小",
+    "short": {
+      "small": "小",
+      "medium": "中",
+      "large": "大"
+    },
+    "kind": {
+      "checklist": "清单",
+      "habits": "习惯",
+      "log": "数值记录",
+      "plan": "计划",
+      "project": "项目看板",
+      "dashboard": "仪表板"
+    },
+    "for": {
+      "checklist": "购物、行李，逐项勾选",
+      "habits": "每天要做的事，附连续天数",
+      "log": "体重、喝水或开支，附图表",
+      "plan": "按日期安排旅行或活动",
+      "project": "按栏推进工作，从待办到完成",
+      "dashboard": "一眼看到几个数字"
+    },
+    "ask": {
+      "checklist": "帮我列一份清单：",
+      "habits": "帮我记录这些习惯：",
+      "log": "帮我记录并画出图表：",
+      "plan": "帮我按日期安排：",
+      "project": "帮我建一个项目看板：",
+      "dashboard": "帮我做一个仪表板，显示"
+    }
   },
   "tasks": {
     "emptyDetail": "%{bot} 把工作交给后台助手后，会显示在这里。",

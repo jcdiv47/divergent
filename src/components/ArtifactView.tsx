@@ -7,7 +7,7 @@ import { t } from "nsh/i18n";
 import { type Artifact, request } from "../agent";
 import { errorText } from "../errors";
 import { openArtifact } from "../nav";
-import { type Action, ActionMenu, Badge, type BadgeTone, Button, Chart, type ChartKind, type ChartValue, Checkbox, DateField, Disclosure, Field, Icon, type IconName, InlineField, KeyValue, Markdown, Metric, pointer, Progress, Reflow, Ring, SearchField, Segmented, Select, Slider, Stepper, Switch, TextArea, toastError } from "../ui";
+import { type Action, ActionMenu, Badge, type BadgeTone, Button, Chart, type ChartKind, type ChartValue, Checkbox, DateField, Disclosure, Field, Icon, type IconName, InlineField, KeyValue, largeText, Markdown, Metric, pointer, Progress, Reflow, Ring, SearchField, Segmented, Select, Slider, Stepper, Switch, TextArea, toastError } from "../ui";
 import { icons } from "../ui/icons";
 
 type Scope = { root: Record<string, unknown>; here: unknown; ui: Record<string, string> };
@@ -99,7 +99,7 @@ function narrow<T>(rows: T[], raw: unknown, scope: Scope): T[] {
 	});
 }
 
-type Ctx = { artifact: Artifact; ui: () => Record<string, string>; setUi: (name: string, value: string) => void; compact: boolean };
+type Ctx = { artifact: Artifact; ui: () => Record<string, string>; setUi: (name: string, value: string) => void; compact: boolean; /** On a tile, which can be taller than its view: a chart that ends it takes the room. */ fill?: boolean };
 
 /** Runs a view's action; resolves whether it went through. */
 async function perform(ctx: Ctx, action: unknown, scope: Scope, extra: Record<string, unknown> = {}): Promise<boolean> {
@@ -128,12 +128,38 @@ function children(value: unknown): unknown[] {
 	return value === undefined ? [] : [value];
 }
 
+/** Whether a tile's view grows with it: it ends in a chart that has something to draw. */
+function growsWith(ctx: Ctx, nodes: unknown[], scope: Scope): boolean {
+	const last = nodes[nodes.length - 1];
+	return ctx.fill === true && nodeKind(last) === "Chart" && visible({ ...((last as { Chart: Node }).Chart), ...(last as Node) }, scope);
+}
+
 function Nodes(props: { nodes: unknown[]; scope: Scope; ctx: Ctx; gap?: string }) {
 	return (
-		<View class={props.gap ?? "gap-2"}>
+		<View class={`${props.gap ?? "gap-2"} ${growsWith(props.ctx, props.nodes, props.scope) ? "flex-1" : ""}`}>
 			<Each of={props.nodes}>{(node) => <ViewNode node={node()} scope={props.scope} ctx={props.ctx} />}</Each>
 		</View>
 	);
+}
+
+/** Rows side by side in `count` equal columns, as many of them as have `least` points; one under the other without. */
+function SideBySide(props: { count: number; least: number; class: string; children: JSX.Element }) {
+	const width = signal(0);
+	const fits = () => (width() === 0 ? props.count : Math.max(1, Math.min(props.count, Math.floor((width() + 8) / (props.least + 8)))));
+	return (
+		<View onLayout={({ bounds }) => width.set(bounds.size.width)} class={props.count > 1 ? "grid gap-2" : props.class} style={props.count > 1 ? { gridTemplateColumns: `repeat(${fits()}, minmax(0, 1fr))` } : undefined}>
+			{props.children}
+		</View>
+	);
+}
+
+/** Whether a view already says what its artifact's summary does: it leads with a number, counts its lanes, or shows the
+ * summary itself. */
+export function saysSummary(node: unknown): boolean {
+	if (typeof node === "string") return node.includes("$.summary");
+	if (Array.isArray(node)) return node.some(saysSummary);
+	if (node === null || typeof node !== "object") return false;
+	return Object.entries(node).some(([key, value]) => key === "Metric" || key === "Lanes" || (key !== "action" && saysSummary(value)));
 }
 
 export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.Element {
@@ -151,7 +177,7 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 		case "Stack":
 		case "Section":
 			return (
-				<View class="gap-2.5">
+				<View class={`gap-2.5 ${growsWith(ctx, children(raw), scope) ? "flex-1" : ""}`}>
 					<If when={p.title}>
 						<Text class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{text(p.title, scope)}</Text>
 					</If>
@@ -161,8 +187,9 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 		case "Row":
 			return (
 				// The words take the room and the marks after them keep their size, so rows of a list line up in columns.
-				<View class="flex-row items-center gap-2.5">
-					<Each of={children(raw)}>{(child, i) => <View class={growing(children(raw), i()) ? "min-w-0 flex-1" : "shrink-0"}><ViewNode node={child()} scope={scope} ctx={ctx} /></View>}</Each>
+				// With large text the words that lead it take a line of their own, and the marks go under them.
+				<View class={`flex-row items-center gap-2.5 ${largeText() && growing(children(raw), 0) ? "flex-wrap gap-y-1" : ""}`}>
+					<Each of={children(raw)}>{(child, i) => <View class={growing(children(raw), i()) ? (largeText() && i() === 0 ? "w-full" : "min-w-0 flex-1") : "shrink-0"}><ViewNode node={child()} scope={scope} ctx={ctx} /></View>}</Each>
 				</View>
 			);
 		case "Grid":
@@ -252,7 +279,7 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 			const listed = (value: unknown) => { const v = bind(value, scope); return (Array.isArray(v) ? v : []) as ChartValue[]; };
 			const series = (p.series as { label?: string; values: unknown }[] | undefined)?.map((x) => ({ label: x.label ? text(x.label, scope) : undefined, values: listed(x.values) })) ?? [{ values: listed(p.values) }];
 			const kinds: Record<string, ChartKind> = { line: "line", area: "area", bar: "bar", dots: "dots", heatmap: "heatmap", calendar: "heatmap", pie: "pie" };
-			return <Chart kind={kinds[String(p.kind ?? "line")] ?? "line"} series={series} labels={listed(p.labels).map(String)} label={p.label ? text(p.label, scope) : undefined} tone={statusTone(bind(p.tone, scope))} size={ctx.compact ? "sm" : "md"} />;
+			return <Chart kind={kinds[String(p.kind ?? "line")] ?? "line"} series={series} labels={listed(p.labels).map(String)} label={p.label ? text(p.label, scope) : undefined} tone={statusTone(bind(p.tone, scope))} size={ctx.fill ? "fill" : ctx.compact ? "sm" : "md"} />;
 		}
 		case "List":
 		case "Timeline": {
@@ -261,19 +288,19 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 			const filtered = () => narrow(rows, p.filter, scope);
 			return (
 				<If when={filtered().length > 0} else={<Text class="py-1 text-sm text-muted-foreground">{text(p.empty ?? t("artifact.nothing"), scope)}</Text>}>
-					<View class={kind === "Timeline" ? "gap-0" : p.columns ? "flex-row flex-wrap gap-2" : "gap-0.5"}>
+					<SideBySide count={kind === "List" ? Number(p.columns ?? 0) : 0} least={nodeKind(p.row) === "Metric" ? 84 : 144} class={kind === "Timeline" ? "gap-0" : "gap-0.5"}>
 						<Each of={filtered()} key={(row) => String((row as { id?: string })?.id ?? JSON.stringify(row))}>
 							{(row, i) =>
 								kind === "Timeline" ? (
 									<TimelineRow row={row()} p={p} scope={scope} ctx={ctx} last={i() === filtered().length - 1} />
 								) : (
-									<View class={p.columns ? "min-w-36 flex-1" : ""}>
+									<View>
 										<ViewNode node={p.row ?? { Text: "$.text" }} scope={{ ...scope, here: row() }} ctx={ctx} />
 									</View>
 								)
 							}
 						</Each>
-					</View>
+					</SideBySide>
 				</If>
 			);
 		}
@@ -561,7 +588,7 @@ function FormNode(props: { p: Node; scope: Scope; ctx: Ctx }) {
 const screenState = signal<Record<string, Record<string, string>>>({});
 
 /** An artifact's `card` or `page` view. */
-export function ArtifactBody(props: { artifact: Artifact; view: "card" | "page"; compact?: boolean }) {
+export function ArtifactBody(props: { artifact: Artifact; view: "card" | "page"; compact?: boolean; /** It can be taller than its view, as a tile beside a taller one is. */ fill?: boolean }) {
 	const ui = () => screenState()[props.artifact.id] ?? {};
 	const ctx: Ctx = {
 		get artifact() {
@@ -570,12 +597,13 @@ export function ArtifactBody(props: { artifact: Artifact; view: "card" | "page";
 		ui,
 		setUi: (name, value) => screenState.update((all) => ({ ...all, [props.artifact.id]: { ...(all[props.artifact.id] ?? {}), [name]: value } })),
 		compact: props.compact ?? false,
+		fill: props.fill,
 	};
 	const node = () => (props.view === "page" ? (props.artifact.views.page ?? props.artifact.views.card) : props.artifact.views.card);
 	return (
 		<If when={!props.artifact.error} else={<Text class="text-sm text-destructive">{t("artifact.broken", { error: props.artifact.error ?? "" })}</Text>}>
 			{/* Rebuilt whenever the view model or the screen state changes: a new revision redraws the tree. */}
-			<Reflow on={`${props.artifact.rev}:${JSON.stringify(ui())}`}>
+			<Reflow on={`${props.artifact.rev}:${JSON.stringify(ui())}`} class={props.fill ? "flex-1" : ""}>
 				{(() => {
 					const model = props.artifact.model;
 					const state = ui();

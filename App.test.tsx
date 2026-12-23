@@ -605,14 +605,19 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 	test(`the Board in Chinese on ${where} has no English left`, async () => {
 		const { a, app, go } = await start();
 		await go("board");
-		await app.waitFor("全部页面");
+		await app.press("id:board-archived");
+		await app.waitFor("已归档 · 三件");
 		expect(englishIn(app)).toEqual([]);
 		// A phone shows the system's own menu, which a headless run has none of.
 		if (kind === "mac") {
-			await app.press("label:“行李1”的选项");
+			await app.rightClick("id:tile-1");
 			await app.waitFor("取消置顶");
 			expect(englishIn(app)).toEqual([]);
+			await app.keyboard.press("Escape");
 		}
+		await app.press("id:board-edit-toggle");
+		await app.waitFor("看板上");
+		expect(englishIn(app)).toEqual([]);
 		a.close();
 	});
 
@@ -1743,3 +1748,105 @@ test("the drawer opens and closes with less motion too", async () => {
 	await app.waitFor("id:routines");
 	await app.waitFor("id:places", { state: "gone" });
 });
+
+// ---- the Board ------------------------------------------------------------------
+
+/** Pinned pages in order, then one that isn't pinned and one that is archived; `more` adds others. */
+function boardPages(more: unknown[] = []) {
+	const base = { botId: "jarvis", icon: "list", status: "active", rev: 1, tainted: false, updatedAt: 1, history: [] };
+	const list = { ...base, id: "list", title: "Groceries", summary: "2 left", pin: { order: 0, size: "small" }, model: { items: [{ id: "i1", text: "Oat milk", done: false }] }, views: { card: { List: { each: "$.items", row: { Check: { value: "$.done", label: "$.text", action: { run: "toggle", args: { id: "$.id" } } } } } } } };
+	const water = { ...base, id: "water", title: "Water", summary: "Water: 0 ml today", pin: { order: 1, size: "medium" }, model: { latest: "0 ml", chart: [0, 200, 0] }, views: { card: { Stack: [{ Metric: { value: "$.latest" } }, { Chart: { kind: "line", values: "$.chart" } }] } } };
+	const trip = { ...base, id: "trip", title: "Lisbon", summary: "In 9 days", pin: { order: 2, size: "medium" }, model: {}, views: { card: { Text: "Flights booked" } } };
+	return [list, water, trip, { ...trip, id: "loose", title: "Gift ideas", summary: "3 ideas", pin: undefined }, { ...trip, id: "old", title: "Old packing", summary: "Empty", status: "archived", pin: undefined }, ...more];
+}
+
+async function openBoard(pages: unknown[], platform: "ios" | "macos" = "macos") {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, artifacts: pages }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "act" || m.type === "artifact" ? null : undefined), platform === "macos" ? "mac" : "phone");
+	const app = await open("./App.tsx", platform === "macos" ? { platform, width: 1180, height: 1200, modules: a.modules } : { modules: a.modules });
+	if (platform === "macos") await app.press("id:nav-board");
+	else {
+		await app.press("id:open-places");
+		await app.press("id:place-board");
+	}
+	await app.waitFor("id:board");
+	return { a, app, sent: (type: string) => a.sent.map((m) => JSON.parse(m) as Record<string, unknown>).filter((m) => m.type === type) };
+}
+
+test("the Board says each thing once: a summary only where the view doesn't, pinned pages only as tiles", async () => {
+	const { a, app } = await openBoard(boardPages(), "ios");
+	await app.waitFor("2 left");
+	await app.waitFor("0 ml");
+	expect(app.texts()).not.toContain("Water: 0 ml today");
+	expect(app.texts().filter((text) => text === "Water").length).toBe(1);
+	await app.waitFor("Gift ideas");
+	expect(app.texts()).not.toContain("Old packing");
+	await app.press("id:board-archived");
+	await app.waitFor("Old packing");
+	// Few pages need no search.
+	expect(app.count("label:Search pages")).toBe(0);
+	a.close();
+});
+
+test("a tap on a tile opens its page, and one on a control in it only works the control", async () => {
+	const { a, app, sent } = await openBoard(boardPages(), "ios");
+	await app.press("label:Oat milk");
+	expect(sent("act").length).toBe(1);
+	await app.waitFor("id:board-grid");
+	expect(app.count("id:artifact-page")).toBe(0);
+	await app.press("Flights booked");
+	await app.waitFor("id:artifact-page");
+	a.close();
+});
+
+test("the Mac's Board: a tile's menu, a drag to another's place, and a pin for the others", async () => {
+	const { a, app, sent } = await openBoard(boardPages());
+	await app.rightClick("id:tile-water");
+	await app.press("Large");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "water", op: "resize", size: "large" });
+	await app.drag("id:tile-trip", "id:tile-list");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "trip", op: "move", delta: -2 });
+	await app.press("id:pin-loose");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "loose", op: "pin" });
+	a.close();
+});
+
+test("Edit arranges the Board as a list: sizes, a grip, a minus and a plus", async () => {
+	const { a, app, sent } = await openBoard(boardPages());
+	await app.press("id:board-edit-toggle");
+	await app.waitFor("id:board-edit");
+	expect(app.count("id:board-grid")).toBe(0);
+	await app.press("id:edit-water >> label:Small");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "water", op: "resize", size: "small" });
+	await app.drag("id:grip-list", "id:edit-trip");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "list", op: "move", delta: 1 });
+	await app.press("id:unpin-trip");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "trip", op: "unpin" });
+	await app.press("id:add-loose");
+	expect(sent("artifact").at(-1)).toMatchObject({ id: "loose", op: "pin" });
+	await app.press("id:board-edit-toggle");
+	await app.waitFor("id:board-grid");
+	a.close();
+});
+
+test("from eight pages on the Board has a search, which finds pinned and archived pages too", async () => {
+	const loose = (n: number) => ({ ...(boardPages()[3] as object), id: `n${n}`, title: `Page ${n}`, summary: "" });
+	const { a, app } = await openBoard(boardPages([loose(1), loose(2), loose(3)]));
+	await app.type("label:Search pages", "gro");
+	await app.waitFor("id:board-grid", { state: "gone" });
+	await app.waitFor("id:page-list");
+	await app.clear("label:Search pages");
+	await app.type("label:Search pages", "old");
+	await app.waitFor("Archived · Empty");
+	await app.type("label:Search pages", "zzz");
+	await app.waitFor("No matching pages");
+	a.close();
+});
+
+for (const platform of ["ios", "macos"] as const)
+	test(`an empty Board offers kinds of page, which begin the request in the composer (${platform})`, async () => {
+		const { a, app } = await openBoard([], platform);
+		await app.press("id:begin-checklist");
+		await app.waitFor("id:composer");
+		await app.waitUntil(() => app.texts().some((text) => text.includes("Make me a checklist for")));
+		a.close();
+	});

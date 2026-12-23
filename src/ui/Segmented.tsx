@@ -9,6 +9,8 @@ import { pointer } from "./size";
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
+  /** What screen readers say, when the label is only a letter. */
+  spoken?: string;
   icon?: IconName;
 }
 
@@ -78,7 +80,7 @@ export function Segmented<T extends string>(props: {
                 props.onChange(option().value);
               }
             }}
-            accessibilityLabel={option().label}
+            accessibilityLabel={option().spoken ?? option().label}
             class={`group flex-1 flex-row items-center justify-center gap-1.5 ${pointer ? "rounded-(--radius-tight) min-h-7" : "rounded-full min-h-9"} px-3 focus-visible:outline-2 focus-visible:outline-ring`}
           >
             <If when={option().icon}>

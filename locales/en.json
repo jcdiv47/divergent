@@ -1145,7 +1145,7 @@
     "dismiss": "Dismiss"
   },
   "board": {
-    "emptyDetail": "Ask %{bot} to track, list or plan something: “Make a packing list for Tokyo”.",
+    "emptyDetail": "Ask %{bot} for one, or start from a kind.",
     "archivedDetail": "Archived · %{summary}",
     "small": "Small",
     "medium": "Medium",
@@ -1153,9 +1153,49 @@
     "moveUp": "Move Up",
     "moveDown": "Move Down",
     "empty": "Nothing on the Board yet",
-    "all": "All Artifacts",
-    "search": "Search artifacts",
-    "pinned": "Pinned"
+    "search": "Search pages",
+    "pinned": "Pinned",
+    "edit": "Edit",
+    "new": "New Page",
+    "more": "More Pages",
+    "archived": "Archived",
+    "onBoard": "On the Board",
+    "nothingPinned": "No page is pinned",
+    "noMatch": "No matching pages",
+    "pinHint": "Pin a page to keep it in view here.",
+    "arrangeHint": "Hold a grip and drag to change the order.",
+    "pinPage": "Pin %{title}",
+    "unpinPage": "Unpin %{title}",
+    "sizeOf": "Size of %{title}",
+    "short": {
+      "small": "S",
+      "medium": "M",
+      "large": "L"
+    },
+    "kind": {
+      "checklist": "Checklist",
+      "habits": "Habits",
+      "log": "Number Log",
+      "plan": "Plan",
+      "project": "Project Board",
+      "dashboard": "Dashboard"
+    },
+    "for": {
+      "checklist": "Groceries, packing, a list to tick off",
+      "habits": "What you do every day, with streaks",
+      "log": "Weight, water or spending, with a chart",
+      "plan": "A trip or an event, by date",
+      "project": "Work in columns, from to do to done",
+      "dashboard": "A few numbers at a glance"
+    },
+    "ask": {
+      "checklist": "Make me a checklist for ",
+      "habits": "Track these habits for me: ",
+      "log": "Keep a log with a chart of my ",
+      "plan": "Plan this by date: ",
+      "project": "Make a project board for ",
+      "dashboard": "Make a dashboard that shows "
+    }
   },
   "tasks": {
     "emptyDetail": "When %{bot} hands work to a worker, it shows here.",

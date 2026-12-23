@@ -90,10 +90,10 @@ function Donut(props: { values: ChartValue[]; labels: string[]; label: string })
 	);
 }
 
-/** Values over time, or beside each other. Lines and areas take the range of their values, so a small change shows; bars
- * start at zero. Lines go straight from one value to the next: a smooth one dips below values that never did. Up to
- * four series share one axis, named with their latest value. */
-export function Chart(props: { kind: ChartKind; series: ChartSeries[]; labels?: string[]; label?: string; tone?: Tone; size?: "sm" | "md" }) {
+/** Values over time, or beside each other. Lines and areas take the range of their values, so a small change shows, and
+ * go straight from one to the next: a smooth line dips below values that never did. Bars start at zero. Up to four series share one axis, named with their latest value. */
+export function Chart(props: { kind: ChartKind; series: ChartSeries[]; labels?: string[]; label?: string; tone?: Tone; /** `fill`: small, at the foot of the room it is given and up to 128pt tall in it. */ size?: "sm" | "md" | "fill" }) {
+	const small = () => props.size === "sm" || props.size === "fill";
 	const series = () => props.series.slice(0, 4);
 	const first = () => series()[0]?.values ?? [];
 	const numbers = () => series().flatMap((s) => s.values.map(num)).filter((v): v is number => v !== null);
@@ -114,22 +114,22 @@ export function Chart(props: { kind: ChartKind; series: ChartSeries[]; labels?: 
 		return [low - room, high + room];
 	};
 	const hovered = signal<number | null>(null);
-	const height = () => (props.size === "sm" ? "h-10" : "h-28");
+	const height = () => (props.size === "fill" ? "min-h-14 max-h-32 flex-1" : props.size === "sm" ? "h-10" : "h-28");
 	const plot = (): JSX.Element => (
-		<View class="gap-2">
+		<View class={`gap-2 ${props.size === "fill" ? "flex-1 justify-end" : ""}`}>
 			<Plot
 				data={rows()}
 				xScale={props.kind === "bar" ? { type: "band", paddingInner: 0.25, groupPadding: 0.1 } : { type: "point" }}
 				yScale={{ type: "linear", domain: domain() }}
 				motion={motion()}
-				interactive={props.size !== "sm"}
+				interactive={!small()}
 				accessibilityLabel={spoken()}
 				onHoverChange={({ index }) => hovered.set(index)}
 				crossLineClass="w-px h-full bg-border"
 				dotClass="size-2 rounded-full bg-chart-1"
 				class={height()}
 			>
-				<If when={props.size !== "sm"}>
+				<If when={!small()}>
 					<Grid y={[domain()[0], (domain()[0] + domain()[1]) / 2, domain()[1]]} class="stroke-hairline" />
 				</If>
 				<Each of={series().map((_, n) => n)}>
@@ -147,7 +147,7 @@ export function Chart(props: { kind: ChartKind; series: ChartSeries[]; labels?: 
 					}
 				</Each>
 			</Plot>
-			<If when={props.size !== "sm" && (series().length > 1 || props.label)}>
+			<If when={!small() && (series().length > 1 || props.label)}>
 				<View class="flex-row flex-wrap items-center justify-between gap-x-4 gap-y-1">
 					<If when={series().length > 1} else={<Text class="text-xs text-muted-foreground">{props.label ?? ""}</Text>}>
 						<Legend items={series().map((s, n) => ({ label: s.label ?? String(n + 1), value: written(num(s.values[hovered() ?? -1]) ?? latest(s)), swatch: swatches[n]! }))} />

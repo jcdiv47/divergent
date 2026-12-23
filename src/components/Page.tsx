@@ -62,6 +62,8 @@ export function Page(props: {
 	iosItems?: import("nsh/types").HeaderItem[];
 	/** Settings and lists: the grouped ground on phones. */
 	grouped?: boolean;
+	/** As wide as 1080pt on the desktops, for a page of tiles (720pt otherwise). */
+	wide?: boolean;
 	/** Scrolls as one column (default true). */
 	scroll?: boolean;
 	testID?: string;
@@ -76,7 +78,7 @@ export function Page(props: {
 			<Scroll class="flex-1" contentClass={`gap-6 ${pointer ? "px-6 pt-2 pb-10" : "px-4 pt-3"}`}
 				// On phones the content clears the home indicator and, while it shows, the keyboard, so a focused field can scroll above it.
 				contentStyle={{ paddingTop: pointer ? 8 : 12, paddingBottom: pointer ? undefined : Math.max(safeArea().bottom, 24) + keyboardFrame().height }} keyboardShouldPersistTaps="handled">
-				<View class={`w-full gap-6 ${pointer ? "max-w-[720px] self-center" : ""}`}>{props.children}</View>
+				<View class={`w-full gap-6 ${pointer ? `${props.wide ? "max-w-[1080px]" : "max-w-[720px]"} self-center` : ""}`}>{props.children}</View>
 			</Scroll>
 		);
 	// One branch only: each read of a JSX prop builds new views, so the header's commands and the content exist once.

@@ -106,9 +106,12 @@ export function ContextMenu(props: {
   disabled?: boolean;
   items?: MenuButtonItem[];
   onSelect?: (id: string) => void;
+  /** Layout only: how the object sits in its parent. */
+  class?: string;
 }) {
   return (
     <BaseContextMenu
+      class={props.class}
       trigger={props.trigger}
       disabled={props.disabled}
       items={pointer ? undefined : props.items}

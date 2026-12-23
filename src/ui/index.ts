@@ -28,7 +28,7 @@ export { Segmented, type SegmentedOption } from "./Segmented";
 export { dimensions, largeText, pointer, type Size } from "./size";
 export { Avatar, Badge, type BadgeTone, Card, Chip, GlassBar, GlassPanel, ListRow, Pill, Pressable, ReactionChip, ReactionOption, ScopeButton, ScrollEdge, SectionHeader, Separator } from "./surfaces";
 export { glass, glassDestructiveFill, glassFill, glassProminentFill, type GlassKind, type GlassTint, liquidGlass } from "./glass";
-export { type Action, ActionMenu, DateField, Slider, Stepper } from "./inputs";
+export { type Action, ActionMenu, DateField, ObjectMenu, Slider, Stepper } from "./inputs";
 export { type Tick, TickRail, tickRailWidth } from "./TickRail";
 export { toast, toastError, Toaster } from "./Toast";
 export { hint } from "./Tooltip";

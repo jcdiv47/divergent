@@ -7,7 +7,7 @@ import { formatLocale } from "../language";
 import { IconButton } from "./Button";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
-import { Menu, MenuItem, MenuSeparator, popupMaterial, popupSurface, SystemMenu } from "./Menu";
+import { ContextMenu, Menu, MenuItem, MenuSeparator, popupMaterial, popupSurface, SystemMenu } from "./Menu";
 import { popupMotion, transition } from "./motion";
 import { pointer } from "./size";
 
@@ -133,23 +133,51 @@ export interface Action {
 	onSelect: () => void;
 }
 
+/** Actions as the system's menu takes them: a section for each group. */
+function sections(actions: Action[]) {
+	const groups: Action[][] = [[]];
+	for (const action of actions) {
+		if (action.separated && groups[groups.length - 1]!.length > 0) groups.push([]);
+		groups[groups.length - 1]!.push(action);
+	}
+	return groups.map((group, i) => ({ id: `group${i}`, label: "", inline: true, items: group.map((a) => ({ id: a.id, label: a.label, icon: a.symbol, checked: a.checked, destructive: a.destructive, disabled: a.disabled })) }));
+}
+
+/** Actions as the items of the desktops' popup. */
+function ActionItems(props: { actions: Action[] }) {
+	return (
+		<Each of={props.actions} key={(a) => a.id}>
+			{(action, i) => (
+				<>
+					<If when={action().separated && i() > 0}>
+						<MenuSeparator />
+					</If>
+					<MenuItem label={action().label} icon={action().icon} checked={action().checked} destructive={action().destructive} disabled={action().disabled} onSelect={() => action().onSelect()} />
+				</>
+			)}
+		</Each>
+	);
+}
+
+/** The commands of the object `children` draws, for a held finger or a right click: the system's menu on phones, with
+ * the object lifted over the screen, and a popup at the pointer on the desktops. */
+export function ObjectMenu(props: { actions: Action[]; children: JSX.Element; class?: string }) {
+	return (
+		<ContextMenu trigger={props.children} class={props.class} items={sections(props.actions)} onSelect={(id) => props.actions.find((a) => a.id === id)?.onSelect()}>
+			<ActionItems actions={props.actions} />
+		</ContextMenu>
+	);
+}
+
 /** The commands of an object behind one button: the system's own menu on phones, a popup under the button with a
  * pointer. `trigger` replaces the "…" button (desktops only). */
 export function ActionMenu(props: { label: string; actions: Action[]; icon?: IconName; trigger?: JSX.Element; size?: "sm" | "md"; testID?: string; class?: string }) {
 	if (!pointer) {
-		const groups = () => {
-			const out: Action[][] = [[]];
-			for (const action of props.actions) {
-				if (action.separated && out[out.length - 1]!.length > 0) out.push([]);
-				out[out.length - 1]!.push(action);
-			}
-			return out;
-		};
 		return (
 			<SystemMenu
 				label={props.label}
 				icon={props.icon ?? "ellipsis"}
-				items={groups().map((group, i) => ({ id: `group${i}`, label: "", inline: true, items: group.map((a) => ({ id: a.id, label: a.label, icon: a.symbol, checked: a.checked, destructive: a.destructive, disabled: a.disabled })) }))}
+				items={sections(props.actions)}
 				onSelect={(id) => props.actions.find((a) => a.id === id)?.onSelect()}
 				testID={props.testID}
 				class={props.class}
@@ -158,16 +186,7 @@ export function ActionMenu(props: { label: string; actions: Action[]; icon?: Ico
 	}
 	return (
 		<Menu trigger={props.trigger ?? <IconButton icon={props.icon ?? "ellipsis"} label={props.label} size={props.size ?? "sm"} tone="muted" hasPopup testID={props.testID} class={props.class} />}>
-			<Each of={props.actions} key={(a) => a.id}>
-				{(action, i) => (
-					<>
-						<If when={action().separated && i() > 0}>
-							<MenuSeparator />
-						</If>
-						<MenuItem label={action().label} icon={action().icon} checked={action().checked} destructive={action().destructive} disabled={action().disabled} onSelect={() => action().onSelect()} />
-					</>
-				)}
-			</Each>
+			<ActionItems actions={props.actions} />
 		</Menu>
 	);
 }

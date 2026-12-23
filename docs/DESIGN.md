@@ -36,10 +36,10 @@ How deep an action sits follows how often it is done. From the Thread:
   Thread, answer a decision, Copy or Read Aloud an answer, open a citation, Try Again, Jump to Latest, Search. On the Mac
   and a wide iPad, every place in the sidebar too, and on the Mac a shortcut for each place (⌘1–⌘5, ⌘F, ⌘,) and each bot
   (⌃1–⌃9), and any of your loaded messages through the [message rail](#message-rail) or ⌥⌘↑ and ⌥⌘↓.
-- **Two taps**: every place (Board, Tasks, Routines, Notes) and Settings through Places; a control on a pinned page
-  (check an item, log a reading) on its tile on the Board; switching bots or opening a room from the bot menu; the
-  approval another bot waits on (**Review** above the composer, then Allow or Deny); a photo or a document from the
-  attach menu.
+- **Two taps**: every place (Board, Tasks, Routines, Notes) and Settings through Places; switching bots or opening a
+  room from the bot menu; the approval another bot waits on (**Review** above the composer, then Allow or Deny); a
+  photo or a document from the attach menu.
+- **Three taps**: a control on a pinned page (check an item), on its tile on the Board.
 - Deeper: setting things up and changing them (Settings categories and their pages), history, archives.
 
 A frequent action never hides behind a page whose only job is choosing (a list pushed to pick one name is a menu); a
@@ -197,9 +197,35 @@ controls themselves.
 An artifact's views are data ([Artifacts](architecture/artifacts.md#views-a-declarative-vocabulary)); the app
 draws each node from the `ui` layer, so a bot-made view looks like the rest of the app and cannot bring colors, fonts or
 radii of its own. Tones map to the status tokens (`accent` → `primary`, `success`, `warning`, `danger` → `destructive`,
-`muted` → `muted-foreground`). Embeds are `Surface` cards with the artifact's icon and title on top. On the Board a
-small tile is half the width and medium and large the full width; small and medium show the `card` view, large shows
-the `page` view when there is one, else the card.
+`muted` → `muted-foreground`). Embeds are `Surface` cards with the artifact's icon and title on top.
+
+### The Board
+
+What you do there, most often first: glance at the pages you keep and tick or log something on them, find another page,
+arrange them. Each has its place, and nothing shows twice.
+
+- **The grid.** The pinned pages, in your order, and nothing above them but Search, once there is one. Two columns on
+  phones; with room, two to four of at least 250pt, in a page as wide as 1080pt; one on a phone from one and a half
+  times the usual text size. A small tile takes one column, a medium one two, a large one all of them; tiles beside
+  each other are equally tall (a chart that ends one sits at its foot, up to 128pt tall), and a small tile fills a gap
+  an earlier one left. Small and medium show the `card` view, large the `page` view when there is one, else the card.
+- **A tile** is its icon and title, then its view. Its summary shows under the title only when the view doesn't already
+  say it: a view that leads with a number (`Metric`), or that shows the summary itself, goes without. A tap anywhere but
+  on a control opens the page. A tile carries no buttons of its own: a held finger or a right click brings its menu (Ask
+  About This, its size, Move Up, Move Down, Unpin, Archive), the system's on iPhone and iPad. With a pointer a tile drags
+  to another's place.
+- **More Pages**, under the grid: the pages that aren't pinned, latest first, each with a pin that puts it on the Board.
+  **Archived** folds under them. With neither, the page ends with the grid.
+- **Search** heads the page from eight pages on. While it holds words, the pages they match take the grid's place, pinned
+  and archived ones included.
+- **Edit**, in the header, turns the grid into a list: each pinned page with a minus that unpins it, its size (S, M, L)
+  and a grip that drags it to another place, a line showing where it lands; then the other pages, each with a plus. Done
+  goes back to the grid.
+- **New Page** (+), in the header, lists the kinds of page there are; choosing one opens the Thread with the request
+  begun in the composer. The bot makes the page, never a form. A Board with no pages shows the same kinds as its first
+  step.
+- Tiles whose `List` has `columns` keep that many side by side while each has room (84pt for numbers, 144pt for the
+  rest).
 
 ## Navigation and Settings
 
@@ -416,7 +442,12 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Row added / removed in a List, Timeline | the view opens or closes to its new height on a spring without overshoot, `base`, cut to it meanwhile, and what follows moves with it | jumps |
 | TextField submitted | the field clears; the new row arrives with the list's layout animation | jumps |
 | Stepper / Slider changed | thumb or number follows the finger; the value commits on release | same |
-| Board tile pressed | wash + scale 0.97, `fast` | wash only |
+| Board tile pressed | scale 0.98, `fast`, settling; a control in it presses alone | none |
+| Tile menu (a held finger, a right click) | the system's on iPhone and iPad: the tile lifts over the blurred screen; a popup growing from the pointer on the Mac | the system's / appears |
+| Tile dragged (Mac), page dragged by its grip (Edit) | its title follows the pointer in a chip while it dims to 40%; a line in the accent shows where it lands | same |
+| Edit ↔ Done | the list, or the grid again, fades in over `slow` where the other was | instant |
+| Archived opened / closed | as every `Disclosure` | instant |
+| Search on the Board typed | the matches replace the grid at once | same |
 | Board: pinned, unpinned, resized, moved | the tiles that stay glide to their places, `base`; the one that goes is gone at once | jumps |
 | Interactive page | Only on the full page. Keep Back, More, Show Card and change review in native controls outside the page. | same |
 | Artifact page push / pop | as every page: the system push on phones, an in-place swap on the Mac | the system's / same |

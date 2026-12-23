@@ -1,5 +1,5 @@
-// The places beside the Thread (docs/architecture/app.md "Surfaces"): the Board, Tasks, Routines, Notes and Search,
-// and the pages pushed from them.
+// The places beside the Thread (docs/architecture/app.md "Surfaces"): Tasks, Routines, Notes and Search, and the pages
+// pushed from them and from the Board (Board.tsx).
 
 import { AlertDialog } from "nsh/base";
 import { effect, type InputRef, keymap, platform, resource, signal, Text, View } from "nsh";
@@ -23,83 +23,7 @@ export function artifactIcon(icon: string): IconName {
 	return (alias[icon] ?? (icon in icons ? icon : "layout-grid")) as IconName;
 }
 
-// ---- Board ----------------------------------------------------------------
-
-function Tile(props: { artifact: Artifact }) {
-	const size = () => props.artifact.pin?.size ?? "medium";
-	const change = (op: string, more: Record<string, unknown> = {}) => () => void requestMove("artifact", { id: props.artifact.id, op, ...more }).catch((e) => toastError(t("artifact.actionFailed"), errorText(e)));
-	const actions = (): Action[] => [
-		...(["small", "medium", "large"] as const).map((s) => ({ id: s, label: t(`board.${s}`), checked: size() === s, onSelect: change("resize", { size: s }) })),
-		{ id: "up", label: t("board.moveUp"), icon: "arrow-up", symbol: "arrow.up", separated: true, onSelect: change("move", { delta: -1 }) },
-		{ id: "down", label: t("board.moveDown"), icon: "arrow-down", symbol: "arrow.down", onSelect: change("move", { delta: 1 }) },
-		{ id: "unpin", label: t("artifact.unpin"), icon: "pin-off", symbol: "pin.slash", separated: true, onSelect: change("unpin") },
-		{ id: "archive", label: t("artifact.archive"), icon: "archive", symbol: "archivebox", onSelect: change("archive") },
-	];
-	return (
-		<View
-			class={`gap-2.5 overflow-hidden rounded-(--radius-lg) p-3.5 ${pointer ? "bg-muted" : "bg-card"} ${size() === "small" ? "min-w-[45%] flex-1" : "w-full"}`}
-			style={continuous}
-			testID={`tile-${props.artifact.id}`}
-		>
-			<View class="flex-row items-center gap-2">
-				<Pressable label={t("artifact.open", { title: props.artifact.title })} onPress={() => openArtifact(props.artifact.id)} class="min-h-7 flex-1 flex-row items-center gap-2">
-					<Icon name={artifactIcon(props.artifact.icon)} size={16} tone="primary" />
-					<Text role="header" class="flex-1 truncate text-[15px] font-semibold text-foreground">{props.artifact.title}</Text>
-				</Pressable>
-				<ActionMenu label={t("artifact.options", { title: props.artifact.title })} actions={actions()} class={pointer ? "" : "-my-2 -mr-2"} />
-			</View>
-			<Text class="text-xs text-muted-foreground">{props.artifact.summary}</Text>
-			<ArtifactBody artifact={props.artifact} view={size() === "large" ? "page" : "card"} compact />
-		</View>
-	);
-}
-
-export function Board() {
-	const query = signal("");
-	const artifacts = () => appState()?.artifacts ?? [];
-	const pinned = () => artifacts().filter((a) => a.pin && a.status === "active").sort((a, b) => a.pin!.order - b.pin!.order);
-	const all = () => {
-		const q = query().toLowerCase();
-		return artifacts()
-			.filter((a) => !q || a.title.toLowerCase().includes(q) || a.summary.toLowerCase().includes(q))
-			.sort((a, b) => (a.status === b.status ? b.updatedAt - a.updatedAt : a.status === "archived" ? 1 : -1));
-	};
-	return (
-		<Page title={t("place.board")} grouped testID="board">
-			<If when={appState()} else={<View class="items-center py-12"><Spinner size={20} /></View>}>
-				<If
-					when={artifacts().length > 0}
-					else={<Empty icon="layout-grid" title={t("board.empty")} description={t("board.emptyDetail", { bot: currentBotRecord()?.name ?? "Jarvis" })} />}
-				>
-					<If when={pinned().length > 0}>
-						<View class="flex-row flex-wrap gap-3">
-							<Each of={pinned()} key={(a) => a.id}>
-								{(a) => <Tile artifact={a()} />}
-							</Each>
-						</View>
-					</If>
-					<Group title={t("board.all")}>
-						<View class={pointer ? "p-2" : "p-3"}>
-							<SearchField value={query()} onChange={query.set} placeholder={t("board.search")} label={t("board.search")} />
-						</View>
-						<Each of={all()} key={(a) => a.id}>
-							{(a) => (
-								<Row
-									title={a().title}
-									detail={a().status === "archived" ? t("board.archivedDetail", { summary: a().summary }) : a().summary}
-									icon={artifactIcon(a().icon)}
-									value={a().pin ? t("board.pinned") : undefined}
-									chevron
-									onPress={() => openArtifact(a().id)}
-								/>
-							)}
-						</Each>
-					</Group>
-				</If>
-			</If>
-		</Page>
-	);
-}
+// ---- an artifact's page ------------------------------------------------------
 
 export function ArtifactPage(props: { id: string }) {
 	const artifact = () => appState()?.artifacts.find((a) => a.id === props.id);
