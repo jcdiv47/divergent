@@ -16,7 +16,7 @@ routines. A phone or tablet paired to a Mac also opens the Mac's bots, and an An
 - **Minimum OS: iOS 26, iPadOS 26, macOS 26.** Liquid Glass is on every target, so nothing needs a fallback material.
 - **Mobile first: iOS** (Android's own agent is Later). System headers and back, 44pt touch targets, body text 16pt, safe areas,
   the keyboard following the composer.
-- **iPad**: a compact window uses the iPhone layout (the Thread title's menu switches bots, places open in the Places sheet).
+- **iPad**: a compact window uses the iPhone layout (the Thread title's menu switches bots, places open in the Places drawer).
   A window of at least 760 × 540pt in the regular horizontal size class uses the sidebar layout of the Mac. The
   device is named This iPad whatever the window size.
 - **macOS**: a sidebar workspace: the title bar is hidden, a glass
@@ -144,7 +144,7 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
   | Artifact | 页面 | Worker | 后台助手 |
   | Citation, Cite | 引用 | Passage | 引文 |
   | Pin, Unpin | 置顶、取消置顶 | Archive | 归档 |
-  | Places (the phone's sheet) | 菜单 | Suggested direction | 建议的指令 |
+  | Places (the phone's drawer) | 菜单 | Suggested direction | 建议的指令 |
 
 - **Permission prompts** follow the device's language, which the system chooses, not the one chosen in the app.
 - **What Face ID, Touch ID or the password is asked for** is in the app's language. Where it names what is saved, run or
@@ -173,7 +173,8 @@ options, over `ToggleGroup`; `sm` is the Mac's compact control beside a card's t
 label, over `Checkbox`), `Switch` (its label and an optional detail leading, the switch trailing, as Apple's), `Slider`, `Picker` (over `Select`), `Stepper`, `InlineField` (one line with a
 submit button), `Progress`, `MenuButton` (the system's menu from an icon button), `ActionMenu` (a menu its content opens: the
 system's menu on phones, a popup anchored under the trigger on the desktops), `ScrollEdge` (the fade under what floats),
-`Arrive` and `Appear` (a card that comes, a button that takes its place),
+`Drawer` (a page that moves aside to show what its left edge holds: the phone's Places), `Arrive` and `Appear` (a card
+that comes, a button that takes its place),
 `PlaceTile` and `SearchTrigger` (a place's tile with its live state, and the field that opens a search page, in Places), `Chip` (an artifact reference: icon
 and title in a pill), `Panel` (a hairline panel inside a card, with an optional icon, title and detail: an artifact's
 `Card`), `TabBar` (tabs over NSH's `Tabs` and `Tab`, with a `primary` underline that springs to the chosen tab)
@@ -200,11 +201,15 @@ the `page` view when there is one, else the card.
 
 ## Navigation and Settings
 
-- **Places.** The Thread is home. On a phone (and a compact iPad window) its header has two glass buttons: Places (a
-  sheet: Search and Settings on its top row, the four places Board, Tasks, Routines and Notes as tiles with their live
-  state, then up to eight pinned pages as their live cards, whose controls work in the sheet and whose title opens the
-  page; with pinned pages it rests at half height and drags to full; a badge on the button counts running tasks) and
-  Search. The Mac and a wide iPad keep the same places, with the same up to eight pinned pages, in the
+- **Places.** The Thread is home. On a phone (and a compact iPad window) its header has two glass buttons: Places (a badge
+  on it counts running tasks) and Search. Places is a drawer at the left: a swipe to the right anywhere on the Thread
+  moves the Thread aside and shows it, as the button does, and a swipe to the left or a tap on the strip of the Thread
+  still in view closes it. What scrolls or drags sideways under the finger (a wide table, a slider) keeps its drags. The
+  drawer is as tall as the screen and scrolls to its end: Search and Settings on its top row, the four places Board,
+  Tasks, Routines and Notes as tiles with their live state, then up to eight pinned pages as their live cards, each with
+  its summary under its title; their controls work in the drawer and their titles open the page. On a page above the
+  Thread a swipe to the right goes back, as everywhere on iOS. The Mac and a wide iPad keep the same
+  places, with the same up to eight pinned pages, in the
   sidebar; a place replaces the one above the Thread. The Board is a place like Tasks and Routines, never pushed from the
   Thread header.
 - **Rooms** are not places. A room opens from **Settings → Bots** (choose the room) and from the handoff items in the
@@ -372,10 +377,9 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 
 | Change | Motion | Reduced motion |
 |---|---|---|
-| Places opens / closes | the system bottom sheet; a downward swipe or the backdrop closes it | the system's |
-| Place chosen in the sheet | the sheet closes, then the page pushes (system) | the system's |
-| Places dragged between half and full height | the sheet follows the finger and springs to the nearer height (system detents) | the system's |
-| A control on a pinned card in Places | as on the Board: optimistic, box fill crossfade `fast`; the sheet stays open | instant |
+| Places opens / closes | the Thread moves aside with the finger, dimming, over the drawer, which comes 48pt with it; let go, it springs on (`gentle`, no overshoot) with the finger's speed: a flick opens or closes it, a drag let go at rest goes to the nearer end. The header's button and a tap on the Thread's strip send it the same way | the drag follows the finger; it opens and closes at once |
+| Place chosen in the drawer, or any page opened over it | the page takes the Thread's place under the drawer at once, then the drawer closes over it: one move | the page is there at once |
+| A control on a pinned card in Places | as on the Board: optimistic, box fill crossfade `fast`; the drawer stays open | instant |
 | Sidebar place chosen | selection fill moves and the page swaps at once, no slide; hover wash `instant` | same |
 | Mac Settings window opens / closes (⌘,, the sidebar's Settings, ⌘W) | the system's window animation | the system's |
 | A note changes from what is saved | Save Note takes the accent (⌘S on the Mac); it is dimmed while there is nothing to save | same |

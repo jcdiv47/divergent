@@ -407,7 +407,7 @@ export function ScrollEdge(props: {
   /** `bottom`: under what floats at the foot of the page (a composer), the fade rising above it. */
   edge?: "top" | "bottom";
   /** The page's own ground, which the fade is made of. */
-  ground?: "background" | "grouped";
+  ground?: "background" | "grouped" | "drawer";
   visible: boolean;
   class?: string;
 }) {
@@ -418,7 +418,7 @@ export function ScrollEdge(props: {
   return (
     <View
       accessibilityElementsHidden
-      class={`absolute ${props.edge === "bottom" ? "bottom-0" : "top-0"} right-0 left-0 ${props.ground === "grouped" ? "bg-grouped" : "bg-background"} transition-opacity duration-180 ease-settle motion-reduce:transition-none ${
+      class={`absolute ${props.edge === "bottom" ? "bottom-0" : "top-0"} right-0 left-0 ${props.ground === "drawer" ? "bg-grouped dark:bg-card" : props.ground === "grouped" ? "bg-grouped" : "bg-background"} transition-opacity duration-180 ease-settle motion-reduce:transition-none ${
         props.visible ? "opacity-100" : "opacity-0"
       } ${props.class ?? ""}`}
       style={{ height: props.height + fade(), pointerEvents: "none", maskImage: mask() }}

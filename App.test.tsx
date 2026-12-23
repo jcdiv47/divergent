@@ -1690,3 +1690,56 @@ test("an artifact's screen controls work in any language: a search narrows as yo
 	expect(a.sent.some((m) => m.includes('"type":"act"') && m.includes('"action":"toggle"') && m.includes('"id":"s1"'))).toBe(true);
 	a.close();
 });
+
+// ---- the phone's Places drawer --------------------------------------------------
+
+test("a swipe to the right opens Places, one to the left closes it, and one let go halfway changes nothing", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [{ kind: "user", id: "u1", text: "Hello", source: "typed" }], hasEarlier: false }]);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.waitFor("Hello");
+	expect(app.count("id:places")).toBe(0);
+	// Let go at rest before halfway, it goes back; the same way with speed is a flick, and opens.
+	await app.dragAndHold("id:thread", { x: 60 });
+	await app.wait(100);
+	await app.drop();
+	await app.waitFor("id:places", { state: "gone" });
+	await app.drag("id:thread", { x: -200 });
+	expect(app.count("id:places")).toBe(0);
+	await app.drag("id:thread", { x: 260 });
+	await app.waitFor("id:place-board");
+	await app.drag("id:places", { x: -220 });
+	await app.waitFor("id:places", { state: "gone" });
+});
+
+test("a tap on the Thread beside the drawer closes it, and only that", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [{ kind: "user", id: "u1", text: "Hello", source: "typed" }], hasEarlier: false }]);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("id:open-places");
+	await app.press("id:places-drawer-close", { position: { x: 20, y: 400 } });
+	await app.waitFor("id:places", { state: "gone" });
+	await app.waitFor("Hello");
+});
+
+test("a place chosen in the drawer opens as the drawer closes; there a swipe to the right goes back instead", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }]);
+	const app = await open("./App.tsx", { modules: a.modules });
+	await app.press("id:open-places");
+	await app.press("id:place-tasks");
+	await app.waitFor("id:tasks");
+	await app.waitFor("id:places", { state: "gone" });
+	await app.drag("id:tasks", { x: 260 });
+	expect(app.count("id:places")).toBe(0);
+	await app.back();
+	await app.waitFor("id:tasks", { state: "gone" });
+	await app.press("id:open-places");
+	await app.waitFor("id:places");
+});
+
+test("the drawer opens and closes with less motion too", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }]);
+	const app = await open("./App.tsx", { modules: a.modules, reducedMotion: true });
+	await app.press("id:open-places");
+	await app.press("id:place-routines");
+	await app.waitFor("id:routines");
+	await app.waitFor("id:places", { state: "gone" });
+});

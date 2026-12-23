@@ -31,8 +31,8 @@ export const ease = {
   move: [0.4, 0, 0.2, 1],
 } as const satisfies Record<string, [number, number, number, number]>;
 
-/** Distances, points. */
-export const distance = { label: 4, popup: 6, row: 8, item: 16 } as const;
+/** Distances, points. `drawer`: how far a drawer lags behind the page that uncovers it. */
+export const distance = { label: 4, popup: 6, row: 8, item: 16, drawer: 48 } as const;
 
 /** Scales. */
 export const scale = { press: 0.97, iconPress: 0.95, cardPress: 0.98, enter: 0.97, /** What a glyph grows from as it takes another's place. */ glyph: 0.6 } as const;

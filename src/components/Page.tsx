@@ -5,7 +5,7 @@ import { context, type JSX, keyboardFrame, safeArea, Scroll, Text, View } from "
 import { currentWindow, isAvailable as desktopAvailable } from "nsh/desktop";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
-import { back, phoneNav, placeNav, wide } from "../nav";
+import { back, pagesAtOnce, pageStands, phoneNav, placeNav, wide } from "../nav";
 import { type Action, IconButton, liquidGlass, pointer, ScrollEdge } from "../ui";
 
 export const TITLE_BAR = 52;
@@ -92,6 +92,8 @@ export function Page(props: {
 			headerShadowVisible={false}
 			ios={props.iosItems ? { headerRightItems: props.iosItems } : undefined}
 			headerRight={props.trailing}
+			animation={pagesAtOnce() ? "none" : "default"}
+			onTransitionEnd={({ closing }) => !closing && pageStands()}
 			testID={props.testID}
 		>
 			<View class={`flex-1 ${ground()}`}>

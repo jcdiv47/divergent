@@ -1,7 +1,7 @@
-// Where the user is: the place beside the Thread (the sidebar on the Mac and a wide iPad, the Places sheet on phones)
+// Where the user is: the place beside the Thread (the sidebar on the Mac and a wide iPad, the Places drawer on phones)
 // and the pages pushed from it.
 
-import { computed, platform, signal, windowSize, horizontalSizeClass } from "nsh";
+import { computed, platform, signal, untracked, windowSize, horizontalSizeClass } from "nsh";
 import { createNavStack } from "nsh/base";
 import type { Citation } from "./agent";
 
@@ -72,16 +72,16 @@ export function openPlace(p: Place) {
 	if (wide()) {
 		place.set(p);
 		placeNav.setRoutes([rootOf(p)]);
-	} else {
-		if (p === "thread") phoneNav.popToRoot();
-		else phoneNav.setRoutes([{ name: "thread" }, rootOf(p)]);
-	}
+	} else if (p === "thread") {
+		phoneNav.popToRoot();
+		placesOpen.set(false);
+	} else showOnPhone(() => phoneNav.setRoutes([{ name: "thread" }, rootOf(p)]));
 }
 
 /** Pushes a page above the current place. */
 export function push(route: Route) {
 	if (wide()) placeNav.push(route);
-	else phoneNav.push(route);
+	else showOnPhone(() => phoneNav.push(route));
 }
 
 export function back() {
@@ -103,7 +103,7 @@ export function openRoom(id: string) {
 	if (wide()) {
 		place.set("thread");
 		placeNav.setRoutes([{ name: "thread" }, { name: "room", id }]);
-	} else phoneNav.setRoutes([{ name: "thread" }, { name: "room", id }]);
+	} else showOnPhone(() => phoneNav.setRoutes([{ name: "thread" }, { name: "room", id }]));
 }
 
 export function openArtifact(id: string) {
@@ -119,8 +119,27 @@ export const messageStep = signal<{ to: "previous" | "next" } | null>(null);
 /** The desktop shows the Thread itself: not another place, nor a page above it. */
 export const onThread = computed(() => place() === "thread" && placeNav.routes().length === 1);
 
-/** The phone's Places sheet. */
+/** The phone's Places drawer. */
 export const placesOpen = signal(false);
+
+/** Pages come and go at once: one opened from the drawer is there before the drawer uncovers it. */
+export const pagesAtOnce = signal(false);
+
+/** Shows a page on the phone. With the Places drawer open (a place chosen, a link in a pinned page, a notification) it
+ * takes the Thread's place while the drawer is over it, and the drawer closes once it stands there (`pageStands`).
+ * Building a page takes some frames; the drawer would skip them, moving. */
+function showOnPhone(open: () => void) {
+	if (!untracked(placesOpen)) return open();
+	pagesAtOnce.set(true);
+	open();
+	// A page that never says so doesn't keep the drawer open.
+	setTimeout(() => pagesAtOnce() && placesOpen.set(false), 400);
+}
+
+/** A page finished coming in. */
+export function pageStands() {
+	if (pagesAtOnce()) requestAnimationFrame(() => placesOpen.set(false));
+}
 
 /** The Mac Settings window's page stack. */
 export const settingsNav = createNavStack<Route>([{ name: "settings-page", page: "running" }]);
