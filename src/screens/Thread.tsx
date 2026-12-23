@@ -3,7 +3,7 @@
 
 import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, loadEarlier, request, selectBot, submit, threadHasEarlier, threadItems } from "../agent";
+import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, loadEarlier, request, selectBot, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
 import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
@@ -12,7 +12,7 @@ import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, Us
 import { plainStart } from "../format";
 import { composerSeed, goToSettings, messageStep, openPlace } from "../nav";
 import { say } from "../said";
-import { Appear, Arrive, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, TickRail, tickRailWidth, toast, toastError } from "../ui";
+import { Appear, Arrive, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, Spinner, TickRail, tickRailWidth, toast, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
 const COLUMN_WIDTH = 768;
@@ -26,7 +26,14 @@ const RAIL_FROM = 3;
 
 type RowData = Item | { kind: "earlier"; id: "earlier" } | { kind: "live"; id: "live" } | { kind: "failure"; id: "failure" } | { kind: "empty"; id: "empty" };
 
-function ThreadRow(props: { row: RowData }) {
+/** For the first second what a Thread opens with is still being measured (its last card, an approval above the
+ * composer): its end is followed at once. After that a large step at the end is news, and is scrolled to. */
+const OPENING = 1000;
+
+/** The wait for a Thread the agent has yet to send that starts to show. */
+const LATE = 1500;
+
+function ThreadRow(props: { row: RowData; /** Whether a row came while the Thread was open and is drawn for the first time. */ arrives: (id: string) => boolean }) {
 	return (
 		<View class={`px-4 ${pointer ? "py-2.5" : "py-2"}`}>
 			<View class={COLUMN}>
@@ -37,8 +44,10 @@ function ThreadRow(props: { row: RowData }) {
 							return <UserMessage item={row} />;
 						case "answer":
 							return <Answer item={row} />;
-						case "card":
-							return <CardRow item={row} />;
+						case "card": {
+							const still = !props.arrives(row.id);
+							return <CardRow item={row} still={still} />;
+						}
 						case "handoff":
 							return <HandoffRow item={row} />;
 						case "earlier":
@@ -78,6 +87,36 @@ const SUGGESTIONS: { key: "weather" | "packing" | "reminder" | "water"; icon: Ic
 	{ key: "reminder", icon: "bell-ring" },
 	{ key: "water", icon: "droplets" },
 ];
+
+/** A Thread the agent has yet to send: its ground alone, and a spinner once that takes long. A Mac that can't be reached
+ * sends nothing, and the composer says so. */
+function OpeningThread() {
+	const late = signal(false);
+	const timer = setTimeout(() => late.set(true), LATE);
+	cleanup(() => clearTimeout(timer));
+	const coming = () => currentHub() === null || currentHubReach()?.reach === "connected";
+	return (
+		<View class="flex-1 items-center justify-center" testID="thread-opening">
+			<If when={late() && coming()}>
+				<Spinner size={22} label={t("agent.starting")} />
+			</If>
+		</View>
+	);
+}
+
+/** Which rows make an entrance: those after the ones the Thread opened with, the first time each is drawn. A cell
+ * drawn again, a card that changes and Load Earlier's rows are no news. */
+function arrivals() {
+	const opened = new Set(untracked(threadItems).map((item) => item.id));
+	const drawn = new Set<string>();
+	return (id: string) =>
+		untracked(() => {
+			if (opened.has(id) || drawn.has(id)) return false;
+			drawn.add(id);
+			const items = threadItems();
+			return items.findIndex((item) => item.id === id) > items.findLastIndex((item) => opened.has(item.id));
+		});
+}
 
 function EmptyThread() {
 	return (
@@ -276,7 +315,15 @@ export function ThreadView(props: { topInset?: number }) {
 		if (liveState().failure && !liveState().busy) out.push({ kind: "failure", id: "failure" });
 		return out;
 	};
+	/** There are rows to show. Until the agent sent the Thread that isn't known, and neither they nor the greeting show. */
+	const shown = () => threadKnown() && !empty();
 	const empty = () => threadItems().length === 0 && !liveState().busy;
+	/** A Thread the agent had yet to send fades in as it comes; one that is at hand is just there. */
+	let waited = false;
+	effect(() => {
+		if (!threadKnown()) waited = true;
+		else setTimeout(() => (waited = false), 0);
+	});
 
 	// ---- the message rail and ⌥⌘↑ ⌥⌘↓ (the Mac; DESIGN.md "Message rail") ----
 	const width = signal(0);
@@ -397,57 +444,70 @@ export function ThreadView(props: { topInset?: number }) {
 		});
 	});
 	/** The row Jump to Latest adds to the dock: nothing fades behind it. */
-	const jumpRow = () => (!atEnd() && !empty() ? (pointer ? 40 : 52) : 0);
+	const jumpRow = () => (!atEnd() && shown() ? (pointer ? 40 : 52) : 0);
 	const bottomInset = () => (pointer ? 14 : Math.max(safeArea().bottom, keyboardFrame().height + 8));
 	return (
 		<View class="flex-1" onLayout={({ bounds }) => width.set(bounds.size.width)}>
 			<If
-				when={!empty()}
+				when={shown()}
 				else={
 					<View class="flex-1" style={{ paddingTop: props.topInset ?? 0, paddingBottom: 96 }}>
-						<EmptyThread />
+						<If when={threadKnown()} else={<OpeningThread />}>
+							<Arrive from={0} still={!waited} class="flex-1">
+								<EmptyThread />
+							</Arrive>
+						</If>
 					</View>
 				}
 			>
 				{/* A list of its own for each bot, so its Thread opens at the end and never where the last one was. */}
 				<Each of={[thread()]} key={(id) => id}>
-					{() => (
-						<List
-							ref={list}
-							each={rows()}
-							keyExtractor={(row) => row.id}
-							estimatedItemSize={80}
-							initialScrollAtEnd
-							// The list follows its end while the reader is there: a streamed answer, a new card, a taller dock.
-							maintainVisibleContentPosition={{ autoscrollToBottomThreshold: NEAR_END, animated: true }}
-							keyboardDismissMode="interactive"
-							// The reader scrolls: the next step starts from where that leaves them.
-							onWheel={() => { going = undefined; }}
-							onScroll={({ offset, contentSize, size }) => {
-								// Following stops only when the reader scrolls up; content growing under them never stops it.
-								const near = contentSize.height - (offset.y + size.height) < NEAR_END;
-								if (near) atEnd.set(true);
-								else if (offset.y < lastOffset - 2) atEnd.set(false);
-								if (platform.desktop) {
-									lastMost = contentSize.height - size.height;
-									if (!near && offset.y !== lastOffset) wake();
-									// At the end it is the last message, whatever the top row.
-									if (near) topRow.set(null);
-									else void follow();
-								}
-								lastOffset = offset.y;
-							}}
-							contentStyle={{ paddingTop: (props.topInset ?? 0) + 8, paddingBottom: dock() + 16 }}
-							class="flex-1"
-							testID="thread"
-						>
-							{(row) => <ThreadRow row={row()} />}
-						</List>
-					)}
+					{() => {
+						const opening = signal(true);
+						const opened = setTimeout(() => opening.set(false), OPENING);
+						cleanup(() => clearTimeout(opened));
+						const arrives = arrivals();
+						const still = !waited;
+						return (
+							<Arrive from={0} still={still} class="flex-1">
+								<List
+									ref={list}
+									each={rows()}
+									keyExtractor={(row) => row.id}
+									estimatedItemSize={80}
+									initialScrollAtEnd
+									// The list follows its end while the reader is there: a streamed answer, a new card, a taller dock.
+									maintainVisibleContentPosition={{ autoscrollToBottomThreshold: NEAR_END, animated: !opening() }}
+									keyboardDismissMode="interactive"
+									// The reader scrolls: the next step starts from where that leaves them.
+									onWheel={() => { going = undefined; }}
+									onScroll={({ offset, contentSize, size }) => {
+										// Following stops only when the reader scrolls up; content growing under them never stops it.
+										const near = contentSize.height - (offset.y + size.height) < NEAR_END;
+										if (near) atEnd.set(true);
+										else if (offset.y < lastOffset - 2) atEnd.set(false);
+										if (platform.desktop) {
+											lastMost = contentSize.height - size.height;
+											if (!near && offset.y !== lastOffset) wake();
+											// At the end it is the last message, whatever the top row.
+											if (near) topRow.set(null);
+											else void follow();
+										}
+										lastOffset = offset.y;
+									}}
+									contentStyle={{ paddingTop: (props.topInset ?? 0) + 8, paddingBottom: dock() + 16 }}
+									class="flex-1"
+									testID="thread"
+								>
+									{(row) => <ThreadRow row={row()} arrives={arrives} />}
+								</List>
+							</Arrive>
+						);
+					}}
 				</Each>
 			</If>
 			{/* What scrolls under the header and the composer dissolves into the page, so neither is read through text. */}
-			<If when={!empty()}>
+			<If when={shown()}>
 				<ScrollEdge height={props.topInset ?? 0} fade={pointer ? 14 : 20} visible />
 				<ScrollEdge edge="bottom" height={Math.max(0, dock() - jumpRow() - 12)} fade={28} visible />
 			</If>
@@ -471,7 +531,7 @@ export function ThreadView(props: { topInset?: number }) {
 				</View>
 			</If>
 			<View class="absolute right-0 bottom-0 left-0" style={{ paddingBottom: bottomInset(), pointerEvents: "box-none" }} onLayout={({ bounds }) => dock.set(bounds.size.height)}>
-				<If when={!atEnd() && !empty()}>
+				<If when={!atEnd() && shown()}>
 					<View class="items-center pb-2" style={{ pointerEvents: "box-none" }}>
 						<Arrive from={distance.label}>
 							<IconButton icon="arrow-down" label={t("thread.latest")} variant="glass" shape="round" onPress={() => toEnd()} testID="jump-latest" />

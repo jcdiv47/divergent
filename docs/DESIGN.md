@@ -362,6 +362,8 @@ a view that changes height is laid out again with a layout animation.
 
 | Change | Motion | Reduced motion |
 |---|---|---|
+| The app opens | the header and the composer stand on the page's ground until the agent has sent the Thread and the state its cards draw from; then the Thread fades in once, `slow`, already at its latest message. The greeting shows only for a Thread known to be empty. A spinner takes the ground after 1.5 s | the Thread appears |
+| A Thread's rows are measured, or an approval comes above the composer, in its first second | the end is followed at once, never scrolled to | same |
 | Send / icon buttons pressed | scale 0.95, `fast`, ease-out | no scale; wash only |
 | Buttons and rows hovered (desktop) | `hover` wash in, `instant` | same |
 | Send ↔ Stop while a run works | The button that comes grows in from 0.6 and fades in, `base`, settling; the other goes at once. When a draft makes Send active, keep a separate Stop next to it. | Instant swap |
@@ -380,7 +382,7 @@ a view that changes height is laid out again with a layout animation.
 | Load Earlier pressed (the top of a Thread that goes further back) | its spinner turns; the earlier messages take their place above and what you were reading stays put | static spinner icon |
 | Copy answer, Copy table, Copy code pressed | the glyph becomes a check for 1.5 s, which grows in over `base` as every icon button's new glyph does (code blocks use the text view's own copy control). Tables copy as tab-separated rows and scroll sideways when wider than the column | same |
 | A run fails | the explanation and Try Again replace the trace, with the Settings category that fixes a refused key, a quota or a missing model beside it; Try Again shows a spinner until the run starts | static spinner icon |
-| Card arrives (any [card type](architecture/app.md#cards)) | rises 8pt and fades, `slow` | appears |
+| Card arrives (any [card type](architecture/app.md#cards)) | rises 8pt and fades, `slow`, once and only when it comes while the Thread is open; the cards a Thread opens with, those Load Earlier brings and a card that changes are just there | appears |
 | Task card status changes | badge color crossfade, `fast` | instant |
 | Approval card appears / leaves | slides up 16pt and fades in, `slow`; leaves `base` | appears / disappears |
 | Decision answered | options fade to disabled, `fast` | instant |

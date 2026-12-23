@@ -227,6 +227,9 @@ const allItems = computed(() => {
 	return [...earlier.filter((item) => !held.has(item.id)), ...live];
 });
 export const threadItems = () => allItems();
+/** The agent (or the hub) sent this Thread and the state its cards draw from. Until then it isn't known whether the
+ * Thread is empty. */
+export const threadKnown = () => store().itemsByBot()[selectedBot()] !== undefined && store().state() !== null;
 export const threadHasEarlier = () => store().earlierByBot()[selectedBot()] === true && loadedEarlier()[threadKey()]?.done !== true;
 
 /** Load Earlier: the messages before the first one the Thread holds. A long run is many entries that show as nothing, so

@@ -81,9 +81,10 @@ export function Banner(props: {
 }
 
 /** Content that arrives (a message, a card, a control that comes with what you do): it fades in and rises `from` points
- * (8) over `slow`, so what was there stays put and the new part reads as new. Still with reduced motion. */
-export function Arrive(props: { children: JSX.Element; from?: number; class?: string }) {
-  const rise = reduceMotion()
+ * (8) over `slow`, so what was there stays put and the new part reads as new. `still` when it is there from the start,
+ * which is no news, and with reduced motion. */
+export function Arrive(props: { children: JSX.Element; from?: number; still?: boolean; class?: string }) {
+  const rise = props.still || reduceMotion()
     ? undefined
     : createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [props.from ?? distance.row, 0] }, duration: duration.slow, easing: ease.enter } });
   return (

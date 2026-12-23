@@ -736,6 +736,27 @@ test("the first key starts Jarvis: the secure field saves it itself and only say
 const longThread = (count: number) =>
 	Array.from({ length: count }, (_, i) => ({ kind: "answer", id: `a${i}`, steps: [], text: `Answer number ${i}` }));
 
+test("the Thread waits for the agent: no greeting before it is known to be empty, and no card before what it draws from", async () => {
+	const task = { id: "t1", botId: "jarvis", role: "worker", title: "Compare the ferries", brief: "", status: "done", tier: "fast", reports: [{ status: "done", summary: "Two sail on Friday.", at: 1 }], createdAt: 1, updatedAt: 1 };
+	const items = [{ kind: "user", id: "u1", text: "Compare the ferries for me", source: "typed" }, { kind: "card", id: "c2", card: { type: "task", taskId: "t1" } }];
+	for (const [thread, shows] of [[items, "Two sail on Friday."], [[], "How can I help?"]] as const) {
+		const a = agent({ deepseek: true }, [], () => undefined);
+		const app = await open("./App.tsx", { modules: a.modules });
+		await app.waitFor("id:composer");
+		expect(app.count("How can I help?")).toBe(0);
+		// The host sends each bot's Thread before the state its cards draw from.
+		a.push({ type: "ready" });
+		a.push({ type: "thread", items: thread, hasEarlier: false });
+		await app.wait(120);
+		expect(app.count("Compare the ferries for me")).toBe(0);
+		expect(app.count("How can I help?")).toBe(0);
+		a.push({ ...state, tasks: [task] });
+		await app.waitFor(shows);
+		expect(app.count("How can I help?")).toBe(thread.length ? 0 : 1);
+		a.close();
+	}
+});
+
 test("the Thread follows its end while you are there, and stays put once you scroll up", async () => {
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: longThread(40), hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined);
 	const app = await open("./App.tsx", { platform: "macos", modules: a.modules });

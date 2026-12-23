@@ -611,10 +611,11 @@ function HandoffText(props: { title: string; text: string; icon: IconName; onOpe
 	);
 }
 
-export function CardRow(props: { item: Extract<Item, { kind: "card" }> }) {
+/** `still` for a card that was in the Thread already: only one that comes while you watch rises in. */
+export function CardRow(props: { item: Extract<Item, { kind: "card" }>; still?: boolean }) {
 	const card = () => props.item.card;
 	return (
-		<Arrive>
+		<Arrive still={props.still}>
 			{(() => {
 				const c = card();
 				switch (c.type) {
