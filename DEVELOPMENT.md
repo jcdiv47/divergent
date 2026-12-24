@@ -110,18 +110,24 @@ cd helper/divergent-shell && cargo build
 From `core/`, with everything to ship in the working tree:
 
 ```sh
-bun run release               # iPhone and iPad to TestFlight, the Mac app into /Applications and to other Macs
-bun run release ios           # or one of them: ios, mac
+bun run release               # iPhone and iPad to TestFlight, the Mac app into /Applications, the Mac and Android apps to installed ones
+bun run release ios           # or one of them: ios, mac (the Android app goes with the Mac app)
 bun run release ota           # only the UI's code changed: to installed apps, without a new app
+bun run release site          # copies the newest release from GitHub to our own site again
 bun run release --dry-run     # the version, build number and signing it would use
 ```
 
 Every push to `main` also sends the iPhone and iPad app to TestFlight, from GitHub (`.github/workflows/testflight.yml`),
 unless it changes only docs, the relay or the shell helper, or its last commit only records a release made with the
 script. Pushes that arrive while one is being released share the next build. GitHub cancels a job it finds no Mac for
-within 15 minutes; `retry.yml` starts it again, here and in the Tests workflow, up to 24 attempts.
+within 15 minutes; `retry.yml` starts it again, here and in the Tests and Release workflows, up to 24 attempts.
 
-The Mac app can release itself too, once a day from one Mac, which keeps the keys that sign it:
+The **Release** workflow (`.github/workflows/release.yml`) publishes the Mac and Android apps from GitHub, every day at
+05:07 in Beijing or when someone chooses **Run workflow**. When `main` changed the app, it runs every test, then waits for a
+person to approve it: the run's page lists what would be released. A newer run withdraws one nobody approved. When it
+published to GitHub and not to our own site, run its failed job again.
+
+A Mac can do the same without asking anyone. Use one or the other, since this one doesn't wait for approval:
 
 ```sh
 bun run daily on              # every day at 05:00, or when this Mac next wakes; off stops it
@@ -136,8 +142,8 @@ Console says why.
 
 How updates reach apps is in [Platforms](docs/architecture/platforms.md#updates). The version is `version` in `nsh.json`.
 A release with the Mac app is one patch above the version Macs were last offered, unless you already set a higher one,
-such as `0.1.0` for a milestone; `ios` and `ota` take the last release's when it is higher. The build number is one more
-than the highest used so far; `build` in `nsh.json` is only for builds made without the script. `release.json` records
+such as `0.1.0` for a milestone; `ios` and `ota` take the last release's when it is higher. The build number is
+above the highest used so far, odd for TestFlight alone and even otherwise, so two workflows never use the same one; `build` in `nsh.json` is only for builds made without the script. `release.json` records
 the last app released, here and with every published release, and the newer one counts: `ota` compares the native part
 with it, and refuses when that changed. After a release by hand, commit it with the other files the release changed.
 
@@ -151,13 +157,28 @@ What it needs:
   `release.secret` and `release.cert`. Keep a copy of the folder: without these keys, apps already installed can never
   be updated again. `root.secret` isn't used to release; keep it offline. The certificate lasts a year, and is renewed
   with it: `nsh certify --root root.secret --key release.pub --apps dev.divergent.app -o release.cert`.
+- **For the Android app:** `android.jks` (key alias `divergent`) and `android.password` in the same folder, and `ANDROID_HOME`
+  and `JAVA_HOME`. Android takes an update only when the same key signed it, so losing the file or its password means
+  everyone has to remove the app, and their data with it. `SITE` in `src/feeds.ts` has to be set. Without any of these a
+  release leaves the Android app out, and is refused once installed Android apps have been offered one. Run
+  `bun run daily on` again after setting the two variables, which it keeps for its runs.
+- **Our own site:** the public address in `SITE`, served by a Cloudflare R2 bucket, and `r2.json` in the same folder:
+  `{ "endpoint": "https://<account>.r2.cloudflarestorage.com", "bucket": "divergent-updates", "accessKeyId": "…", "secretAccessKey": "…" }`,
+  with a token that reads and writes objects in that bucket only. Installed apps keep the address, so the domain must
+  stay ours. Files of older releases are deleted after 30 days. The newest APK is at `<SITE>/Divergent.apk`.
 - **The feed:** the public GitHub repository `updater.github` in `nsh.json` names. Until it exists, `mac` installs on this
   Mac only and `ota` refuses.
 
 GitHub keeps what the workflow signs and uploads with in its `testflight` environment, which only `main` can use:
 `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` and `APP_STORE_KEY` (the `.p8` file's text), and `DISTRIBUTION_P12` (the
 certificate with its private key, in Base64) with `DISTRIBUTION_P12_PASSWORD`. Replace them when the key or the
-certificate is renewed. The update keys stay off GitHub.
+certificate is renewed.
+
+Its `release` environment, which only `main` can use and only after a person approves, holds what the Release workflow
+needs: the same three `APP_STORE_` secrets; `DEVELOPMENT_P12` with `DEVELOPMENT_P12_PASSWORD`, the Apple Development
+certificate the Mac app is signed with, which has to stay the same for keys and permissions to carry over; and the files of
+the update keys' folder: `UPDATE_SECRET`, `RELEASE_SECRET`, `RELEASE_CERT`, `ANDROID_JKS` (in Base64), `ANDROID_PASSWORD` and
+`R2_JSON`. Whoever has them can send an update to every installed app. `root.secret` never goes there.
 
 The Mac app isn't on TestFlight, which takes only sandboxed apps. Installing it quits a running Divergent, keeps the app
 it replaces in `.nsh/previous`, and signs with the certificate of the installed one, so its keys and permissions carry
