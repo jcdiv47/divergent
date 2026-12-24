@@ -53,3 +53,19 @@ test("a new note with a title already taken gets its own file, and a retry keeps
 	// One still waiting in the outbox counts too.
 	expect(vault.notePath("jarvis", "Trip", "n3", [entry(second, text("n2"), null)])).toBe(first.replace(/\.md$/, " 3.md"));
 });
+
+test("a note's tags are read however the file lists them, and are saved as a list that reads back the same", () => {
+	const tags = (lines: string) => vault.parseNote("Jarvis/notes/a.md", `---\nid: n1\n${lines}\ntitle: Sky\n---\n\nBody`, 0).tags;
+	expect(tags("tags: [essay, astronomy, history]")).toEqual(["essay", "astronomy", "history"]);
+	expect(tags("tags: ['big ideas', \"a, b\", #sky, 天文]")).toEqual(["big ideas", "a, b", "sky", "天文"]);
+	expect(tags("tags:\n  - essay\n  - big ideas\n- \"#sky\"")).toEqual(["essay", "big ideas", "sky"]);
+	expect(tags("tags: essay, astronomy history")).toEqual(["essay", "astronomy", "history"]);
+	for (const none of ["tags: []", "tags:", "tags: \"\""]) expect(tags(none)).toEqual([]);
+
+	for (const list of [["essay"], ["big ideas", "a: b", "it's \"so\"", "天文", "a/b-c"], []]) {
+		const note = vault.parseNote("Jarvis/notes/a.md", vault.noteText({ id: "n1", title: "Sky", tags: list, body: "Body" }), 0);
+		expect(note.tags).toEqual(list);
+		expect(note.title).toBe("Sky");
+	}
+	expect(vault.noteText({ id: "n1", title: "Sky", tags: ["essay", "big ideas"], created: "2026-12-24", body: "Body" })).toContain("\ntags: [essay, big ideas]\n");
+});
