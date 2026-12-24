@@ -1,27 +1,27 @@
 # Host
 
-The Divergent app runs the agent in process on every device: a Mac, an iPhone, an iPad. Each device is its own host:
+The Divergent app runs the agent in process on every device: a Mac, an iPhone, an iPad, an Android device. Each device is its own host:
 its own bots and their Threads, runtime store, vault, keys, routines, and memory. Nothing syncs between devices. A Mac
-can also be a hub whose bots paired devices open through an encrypted tunnel; pairing, the relay and the Android
-client are in [Devices](devices.md). This doc covers what a host holds, the Mac setup, the protocol between the UI and the agent, device tools,
+can also be a hub whose bots paired devices open through an encrypted tunnel; pairing and the relay
+are in [Devices](devices.md). This doc covers what a host holds, the Mac setup, the protocol between the UI and the agent, device tools,
 reminders, notifications, backups, and what happens when something is offline ([decision 1](../ARCHITECTURE.md#decisions)).
 
 ## What it holds
 
 Everything, on the device:
 
-| | Mac | iPhone, iPad |
-| --- | --- | --- |
-| Thread, orchestrator runs, worker conversations, tasks, routines, approvals, artifacts (the runtime store) | ✓ | ✓ |
-| The vault: Directions, Facts, notes, skills, assets ([Vault](vault.md)) | A folder you choose | The app's Documents folder |
-| Datasets, the vault's private `data/` ([Private datasets](vault.md#private-datasets)) | The app's App Group container | The app's private Application Support folder |
-| Provider and service keys | Keychain | Keychain |
-| Connectors: web, HTTP MCP, Tasks provider | ✓ | ✓ |
-| Connectors: SSH (system OpenSSH), local shell, stdio MCP, webhooks, Mac services | ✓ | — |
-| Device tools (location, calendar, reminders, music, Health, photos, alarms, maps) | What the Mac has ([Device tools](#device-tools)) | What the iPhone or iPad has |
-| Usage, budgets | ✓ | ✓ |
-| Nightly sealed backups | ✓ ([Backups](#backups)) | **Later** |
-| Reminders due soon | The agent's timer | The agent's timer, and a mirror as local notifications ([Reminders](#reminders)) |
+| | Mac | iPhone, iPad | Android |
+| --- | --- | --- | --- |
+| Thread, orchestrator runs, worker conversations, tasks, routines, approvals, artifacts (the runtime store) | ✓ | ✓ | ✓ |
+| The vault: Directions, Facts, notes, skills, assets ([Vault](vault.md)) | A folder you choose | The app's Documents folder | The app's private storage |
+| Datasets, the vault's private `data/` ([Private datasets](vault.md#private-datasets)) | The app's App Group container | The app's private Application Support folder | The app's private storage |
+| Provider and service keys | Keychain | Keychain | Keystore ([Secrets](platforms.md#secrets)) |
+| Connectors: web, HTTP MCP, Tasks provider | ✓ | ✓ | ✓ |
+| Connectors: SSH (system OpenSSH), local shell, stdio MCP, webhooks, Mac services | ✓ | — | — |
+| Device tools (location, calendar, reminders, music, Health, photos, alarms, maps) | What the Mac has ([Device tools](#device-tools)) | What the iPhone or iPad has | **Later** |
+| Usage, budgets | ✓ | ✓ | ✓ |
+| Nightly sealed backups | ✓ ([Backups](#backups)) | **Later** | **Later** |
+| Reminders due soon | The agent's timer | The agent's timer, and a mirror as local notifications ([Reminders](#reminders)) | The agent's timer, and a mirror as alarms ([Reminders](#reminders)) |
 
 The runtime store is one SQLite file in the app's data directory, written by one Harness in one VM. The vault is a folder of plain files the app writes through its vault layer ([Vault](vault.md#the-vault-layer)). `divergent-host` keeps its
 tenancy model and runs a single tenant, `"me"` ([Platforms](platforms.md#the-host-contract)).
@@ -143,6 +143,11 @@ A reminder (`action: notify`, [Routines](routines.md#reminders-and-todos)) needs
   request accepted by iOS but missing from that list before its due time keeps the agent's own delivery available.
 - If iOS accepts only part of the schedule, the app retries after 1, 4 and 15 seconds, with the same IDs. A change of bot
   or schedule cancels the old retry. **Retry Offline Reminders** retries the current schedule.
+- **On Android the system freezes or ends the app** soon after you leave it, so it mirrors the same alerts as exact
+  alarms, whose receiver shows the notification whether or not the app runs. The permission for exact alarms comes with
+  installing the app. The alerts to come are kept in the app's private storage and set again after the phone restarts or
+  the app is updated, when Android drops its alarms; one that came due meanwhile is shown then. After a **Force stop**,
+  alarms wait until the app is opened.
 - Each view replaces the whole mirror, so a changed reminder is rescheduled and a deleted one cancelled. The agent's own
   notification for a firing that was mirrored is not shown again. The card in the Thread is the record.
 
@@ -157,6 +162,10 @@ the [`local` tier](platforms.md#the-local-model-tier) for the alert, where the d
 On iOS the agent runs only while iOS lets the app run: in the foreground, for a short background task while a run is busy
 (about 30 s), and on Background App Refresh, when routines that came due catch up. The app asks for the next refresh no
 sooner than 30 minutes later; iOS decides whether and when it runs.
+
+On Android the agent runs while the app is on screen and, when you leave during a run or with a task running, in a short
+foreground service for as long as that lasts, up to the three minutes the system gives one. Its notification says which bot
+is working. A run that takes longer stops where it is and goes on when the app opens.
 
 ## Backups
 
@@ -190,7 +199,7 @@ iPhone and iPad backups are **Later**.
 | You quit the app | It stays quit, and nothing runs until you open it again or log in (Keep Running starts it at login). Routines due meanwhile run on start (`coalesce`) or are dropped (`skip`). |
 | The app crashes | On the Mac, Keep Running starts it again. Pi Durable resumes every run, worker, and parked call on start. Routines due meanwhile run on start (`coalesce`) or are dropped (`skip`). |
 | The Mac sleeps | Same as quit until it wakes. |
-| iOS suspends the app | The agent stops with it. Mirrored reminders still fire; routines catch up on the next foreground or background refresh. A hub's notifications still arrive through push. |
+| iOS suspends the app, or Android freezes it | The agent stops with it. Mirrored reminders still fire; routines catch up on the next foreground or background refresh. A hub's notifications still arrive through push. |
 | A paired device can't reach its hub | The hub's bots stay listed, marked unreachable with when the hub was last seen, and their composer is off; the device's own bots work as usual ([Devices](devices.md#using-a-hubs-bots)). |
 
 ## Later

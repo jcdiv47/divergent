@@ -1,6 +1,6 @@
 # App
 
-One NSH app, packaged for iPhone, iPad, and Mac, and as a client for Android. On every Apple device it runs its own agent in process ([Host](host.md)) and is that agent's UI: it renders the Thread, sends what you say, serves the device's tools, and is where you answer approvals. Paired to a Mac hub, it is also a client of the Mac's bots, and on Android that is all it is ([Devices](devices.md)); the other Android notes below are Later design notes for Android's own agent. Nothing syncs between devices. Platform specifics are in [Platforms](platforms.md); visual and motion rules are in [DESIGN](../DESIGN.md).
+One NSH app, packaged for iPhone, iPad, Mac, and Android. On every device it runs its own agent in process ([Host](host.md)) and is that agent's UI: it renders the Thread, sends what you say, serves the device's tools, and is where you answer approvals. Paired to a Mac hub, it is also a client of the Mac's bots ([Devices](devices.md)). Nothing syncs between devices. Platform specifics are in [Platforms](platforms.md); visual and motion rules are in [DESIGN](../DESIGN.md).
 
 ## Surfaces
 
@@ -161,26 +161,27 @@ In both modes the assistant applies its usual approvals. Interrupting an answer 
 
 ## In the background
 
-On the Mac the app keeps running (Keep Running), so the agent does too. On iPhone and iPad the agent stops when iOS suspends the app:
+On the Mac the app keeps running (Keep Running), so the agent does too. On iPhone and iPad the agent stops when iOS suspends the app, and on Android when the system freezes or ends it soon after you leave. Nothing is lost: the agent picks up where it stopped when the app runs again.
 
-| Need | iPhone, iPad | Android (Later) |
+| Need | iPhone, iPad | Android |
 | --- | --- | --- |
-| Finish a run you left | A background task while a run is busy (about 30 s) | Foreground service |
-| Routines that came due | Background App Refresh (asked for no sooner than 30 minutes ahead), then the next launch | Exact alarms |
-| Reminders on time | Mirrored as local notifications ([Reminders](host.md#reminders)) | Exact alarms (with the grant), else notifications |
-| Keep Realtime Talk alive (iPhone) | Live Activity + audio background mode | Microphone foreground service |
+| Finish a run you left | A background task while a run is busy (about 30 s) | A foreground service while a run or a task is busy (about three minutes) |
+| Routines that came due | Background App Refresh (asked for no sooner than 30 minutes ahead), then the next launch | When the app opens |
+| Reminders on time | Mirrored as local notifications ([Reminders](host.md#reminders)) | Mirrored as exact alarms ([Reminders](host.md#reminders)) |
+| Keep Realtime Talk alive (iPhone) | Live Activity + audio background mode | — |
 
 ## Notifications
 
 - **Permission on iOS** comes from a deliberate tap. Sending a message, or a reminder due within seven days, offers setup in the Thread; only **Turn On** asks iOS. Dismissing the offer leaves setup available in **Settings → Notifications**. The app checks access when it returns to the foreground and reschedules reminders after a grant. Settings and Routines show how many upcoming alerts iOS has scheduled. If scheduling fails, they offer **Retry Offline Reminders**.
+- **Permission on Android** (13 and later) comes the same way: a reminder set while notifications are off says in its card that it shows only in the Thread, with **Turn On**. The system asks once; after a no, **Turn On** and **Settings → Notifications** open the system's settings for the app.
 - **Local**, posted by the app: answers you didn't wait for, approvals, decision cards, and routine results, while no window shows the Thread ([Notifications](host.md#notifications)). Long answers can use the [`local` tier](platforms.md#the-local-model-tier) for the alert; generated previews start with "Summary · ". The complete text remains in the Thread.
-- **Mirrored reminders** on iOS, keyed by reminder ID so a reschedule replaces rather than doubles.
+- **Mirrored reminders** on iOS and Android, keyed by reminder ID so a reschedule replaces rather than doubles.
 - **Opening** a notification finds its bot's Thread from the assistant's alert history.
 - **Reply** on an answer sends your text to that answer's Thread only, after the device owner authenticates.
-- **Approvals** open the review in the app. A notification, Lock Screen or widget link never Allows or Denies by itself. The app shows the exact action, checks the bot and the pending call again, and then: **Allow** re-authenticates (Face ID, Touch ID or the passcode; device unlock on Android); **Deny** needs no authentication; cancelling authentication leaves the request pending.
+- **Approvals** open the review in the app. A notification, Lock Screen or widget link never Allows or Denies by itself. The app shows the exact action, checks the bot and the pending call again, and then: **Allow** re-authenticates (Face ID, Touch ID or the passcode; a fingerprint, face or the screen lock on Android); **Deny** needs no authentication; cancelling authentication leaves the request pending.
 - **Decisions** alert with the question. Tapping opens the Thread to review the options; only choosing an option in the app answers it.
-- **Priority**: approvals and reminders use time-sensitive delivery on iOS and a high-importance channel on Android. Answers and decision questions use normal priority. Informational routine results arrive quietly (passive on iOS, a silent channel on Android). A preamble, narration and thinking are never sent.
-- **Read**: no notification while the Thread is on screen. An answer, decision, reminder or routine result in the Thread is marked read once it has been in the foreground viewport for 650 ms; leaving the Thread or scrolling it away cancels the timer. A read retires that item's notification and nothing else: it never answers an approval or a decision. Answering or expiring a decision also retires its alert. Each Thread keeps up to 96 outstanding and 96 recently read notification IDs.
+- **Priority**: approvals and reminders use time-sensitive delivery on iOS and high-importance channels on Android. Answers and decision questions use normal priority. On Android each kind has a channel of its own in the system's settings: Answers and Questions, Approvals, Reminders, Routine Results and Work in Progress. Informational routine results arrive quietly (passive on iOS, a silent channel on Android). A preamble, narration and thinking are never sent.
+- **Read**: no notification while the Thread is on screen. An answer, decision, reminder or routine result in the Thread is marked read once it has been in the foreground viewport for 650 ms; leaving the Thread or scrolling it away cancels the timer. A read retires that item's notification (on Android, opening a bot's Thread retires all of that bot's) and nothing else: it never answers an approval or a decision. Answering or expiring a decision also retires its alert. Each Thread keeps up to 96 outstanding and 96 recently read notification IDs.
 
 ### Live Activities
 
@@ -218,5 +219,5 @@ The iPad runs its own agent, as the iPhone does, and serves the same device tool
 ## Later
 
 - Talk on the Mac and iPad.
-- Android, then Android tablets with a wider layout.
+- A wider layout for Android tablets.
 - Apple Watch and Wear OS: complications/tiles and voice for reminders and approvals.

@@ -105,7 +105,8 @@ export function Page(props: {
 		) : (
 			<Scroll class="flex-1" contentClass={`gap-6 ${pointer ? "px-6 pt-2 pb-10" : "px-4 pt-3"}`}
 				// On phones the content clears the home indicator and, while it shows, the keyboard, so a focused field can scroll above it.
-				contentStyle={{ paddingTop: pointer ? 8 : 12, paddingBottom: pointer ? undefined : Math.max(safeArea().bottom, 24) + keyboardFrame().height }} keyboardShouldPersistTaps="handled">
+				// Turned on its side, a phone's camera is beside the content too.
+				contentStyle={{ paddingTop: pointer ? 8 : 12, paddingBottom: pointer ? undefined : Math.max(safeArea().bottom, 24) + keyboardFrame().height, ...(pointer ? {} : { paddingLeft: Math.max(safeArea().left, 16), paddingRight: Math.max(safeArea().right, 16) }) }} keyboardShouldPersistTaps="handled">
 				<View class={`w-full gap-6 ${pointer ? `${props.wide ? "max-w-[1080px]" : "max-w-[720px]"} self-center` : ""}`}>{props.children}</View>
 			</Scroll>
 		);

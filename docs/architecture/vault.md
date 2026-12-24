@@ -61,6 +61,7 @@ Private (app storage, not in the folder above):
 | --- | --- |
 | Mac | A folder you choose during setup, by default `~/Library/Application Support/dev.divergent.app/Divergent Vault`. **Show in Finder** opens it. |
 | iPhone, iPad | The app's Documents folder, visible in the Files app under **On My iPhone** (or iPad) **→ Divergent**. |
+| Android | The app's private storage, which other apps can't read. |
 
 The Mac's default is the app's own directory because macOS guards Documents, Desktop and Downloads: a vault there is unreadable until you allow it, on each Mac. A vault in `~/Documents/Divergent Vault` stays in use until you move its folder. Backups go to `~/Divergent Backups` by default, apart from the app's directory, so removing the app with its files leaves them.
 
@@ -142,10 +143,11 @@ Datasets are the part of the vault most worth protecting: years of Health values
 | Device | Where | Who else can read it |
 | --- | --- | --- |
 | iPhone, iPad | The app's private Application Support folder, not shown in the Files app, with Data Protection *complete until first unlock* (encrypted until the device is first unlocked after a restart, readable to the app in the background after that) | No other app. |
+| Android | The app's private storage, encrypted by the system | No other app. |
 | Mac | The app's App Group container (`group.dev.divergent.app`), not the folder you chose | Another app must pass the system prompt for access to other apps' data. Apps you have given Full Disk Access, and anything running with administrator rights, can still read it. |
 
 - **Your way in is Settings.** **Settings → Vault → Datasets** offers **Export Copy…** and **Replace from File…** for each dataset, and imports come in through `Import/` or the share sheet. There is no Show in Finder for private data.
-- **Device backups.** On iPhone and iPad, the private folder is included in the device's own backup (encrypted backups keep it encrypted). Deleting the app deletes its datasets: export them first. On the Mac, Divergent's sealed backups include datasets ([Backups and restore](#backups-and-restore)).
+- **Device backups.** On iPhone and iPad, the private folder is included in the device's own backup (encrypted backups keep it encrypted). On Android nothing of the app's is ([Platforms](platforms.md#decisions)). Deleting the app deletes its datasets: export them first. On the Mac, Divergent's sealed backups include datasets ([Backups and restore](#backups-and-restore)).
 - **The assistant's access is unchanged**: `vault_query`, `vault_append` and collectors work on private datasets through the vault layer.
 
 ### Datasets and the Board
@@ -175,4 +177,4 @@ A backup seals the vault folder (without `.divergent/`), the private datasets an
 
 ## Settings
 
-**Settings → Vault** (in the This Mac / This iPhone / This iPad group) shows the vault's location and size, **Show in Finder** on the Mac, **Rebuild Index**, files the layer couldn't read, and unlinked assets. **Datasets** lists each dataset with its size and row counts, any mismatch with its declaration, **Export Copy…** and **Replace from File…**, and the collectors with their switches. On the Mac, **Move Vault…** moves the folder and its index together.
+**Settings → Vault** (in the This Mac / This iPhone / This iPad / This Android Device group) shows the vault's location and size, **Show in Finder** on the Mac, **Rebuild Index**, files the layer couldn't read, and unlinked assets. **Datasets** lists each dataset with its size and row counts, any mismatch with its declaration, **Export Copy…** and **Replace from File…**, and the collectors with their switches. On the Mac, **Move Vault…** moves the folder and its index together.

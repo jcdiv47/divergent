@@ -9,7 +9,7 @@ import { headerMenu, Page } from "../components/Page";
 import { errorText } from "../errors";
 import { composerSeed, openArtifact, openPlace } from "../nav";
 import { type Action, ActionMenu, Arrive, Button, Disclosure, Empty, Group, Icon, type IconName, IconButton, largeText, ObjectMenu, pointer, Pressable, Row, SearchField, Segmented, Spinner, toastError, transition } from "../ui";
-import { artifactIcon } from "./places";
+import { artifactIcon } from "../components/look";
 
 const continuous = { borderCurve: "continuous" } as const;
 

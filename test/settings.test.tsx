@@ -74,6 +74,20 @@ test("a key is added in a secure field that saves it itself", async () => {
 	expect(a.sent.some((m) => m.includes("key"))).toBe(false);
 });
 
+test("an Android device runs its own bots: it asks for a key, says the Keystore keeps it, and offers no pairing its build can't do", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }], () => undefined);
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	native["Agent.start"] = { ...(native["Agent.start"] as object), platform: "android", pairs: false };
+	const app = await open("../App.tsx", { platform: "android", modules: a.modules });
+	await app.waitFor("Jarvis runs here, on this Android device. Choose a model provider and paste its key.");
+	await app.waitFor("The key goes straight to this device's Keystore and never leaves it.");
+	// The native field draws its own text, so it is given the theme's colors.
+	expect(app.nativeProps("id:welcome-key")).toMatchObject({ name: "divergent.key-field", props: { color: "#000000ff", hintColor: "#6e6e73ff" } });
+	expect(app.layout("id:welcome-setup-link")).toBeTruthy();
+	expect(app.layout("id:welcome-connect")).toBe(null);
+	a.close();
+});
+
 test("the first key starts Jarvis: the secure field saves it itself and only says how that went", async () => {
 	const a = agent({ deepseek: false }, [{ type: "ready" }], (m) => (m.type === "setup" ? null : undefined));
 	const app = await open("../App.tsx", { modules: a.modules });

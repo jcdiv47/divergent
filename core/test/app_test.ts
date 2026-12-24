@@ -452,3 +452,50 @@ test("what passed between two bots is neither the last thing said nor unread", (
 	const card = [...entries, { id: 5, kind: "app.card", data: { type: "notice", text: "Disk nearly full" } }];
 	expect(lastSaid(buildThread(card, undefined, false, undefined).items, card, (c) => (c as { text: string }).text)).toEqual({ last: { at: 4000, text: "Disk nearly full", mine: false }, arrived: 5 });
 });
+
+test("a card posted once a run has answered comes after the answer, and one posted before it comes before", () => {
+	const user = (id: number, text: string) => ({ id, kind: "app.input", data: { origin: "user", text }, model: [{ role: "user", content: text }] });
+	const answer = (id: number, text: string) => ({ id, kind: "pi.assistant", model: [{ role: "assistant", content: [{ type: "text", text }] }] });
+	const card = (id: number, type: string) => ({ id, kind: "app.card", data: { type } });
+	const rows = (entries: Parameters<typeof buildThread>[0]) => buildThread(entries, undefined, false, undefined).items.map((item) => (item.kind === "card" ? (item.card as { type: string }).type : item.kind === "answer" ? item.text : item.kind));
+	// The reminder came due minutes after the answer that set it, with nothing said since.
+	const entries = [user(1, "Remind me to stretch"), card(2, "routine-created"), answer(3, "Done."), card(4, "reminder")];
+	expect(rows(entries)).toEqual(["user", "routine-created", "Done.", "reminder"]);
+	expect(rows([...entries, user(5, "Thanks"), answer(6, "Any time.")])).toEqual(["user", "routine-created", "Done.", "reminder", "user", "Any time."]);
+});
+
+test("a task runs from its start to its report, and a page is made and changed, when what may be left out is", async () => {
+	clean();
+	keyed.add("deepseek");
+	const app = new App();
+	const faux = fauxProvider({ provider: "faux", models: [{ id: "m", contextWindow: 100_000 }] });
+	app.models.models.setProvider(faux.provider);
+	app.models.resolve = () => ({ provider: "faux", modelId: "m" });
+	app.models.thinking = () => "off";
+	await app.open();
+	let n = 0;
+	const client = (message: Record<string, unknown>) => app.client({ requestId: `t${++n}`, ...message } as never);
+	const state = () => emitted.filter((m) => m.type === "state").pop() as { tasks: { title: string; status: string; reports: { summary: string }[] }[]; artifacts: { id: string; title: string; summary: string }[] } | undefined;
+	const call = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: "toolUse" });
+	const page = { title: "Ferries", schema: { type: "object" }, data: { note: "Two on Friday" }, views: { card: { Text: { value: "$.note" } } } };
+	const asked = [call("delegate", { role: "worker", title: "Ferry times", brief: "Find the Friday ferries." }), call("artifact_create", page), call("artifact_update", { id: "a_1", title: "Friday ferries" })];
+	/** What each tool answered. */
+	const results = new Set<string>();
+	// The worker and the bot ask the model at once: only the worker can report.
+	const answer = (request: unknown) => {
+		const { messages } = request as { messages: { role: string; content: { text?: string }[]; sections?: { role?: string } }[] };
+		for (const message of messages) if (message.role === "toolResult") results.add(message.content.map((c) => c.text ?? "").join(""));
+		if (messages[0]!.sections?.role?.includes("You are a worker")) return call("report", { status: "done", summary: "Two ferries on Friday." });
+		return asked.shift() ?? fauxAssistantMessage("Done.");
+	};
+	faux.setResponses(Array.from({ length: 12 }, () => answer) as never);
+	await client({ type: "hello" });
+	await client({ type: "submit", text: "Find the ferries in the background" });
+	await until("the report", () => state()?.tasks[0]?.reports.length);
+	await until("the page", () => state()?.artifacts[0]?.title === "Friday ferries");
+	expect(state()!.tasks[0]).toMatchObject({ title: "Ferry times", status: "done", reports: [{ summary: "Two ferries on Friday." }] });
+	expect([...results].filter((text) => /error|undefined/i.test(text))).toEqual([]);
+	await until("the run to end", () => !app.isBusy("jarvis"));
+	keyed.clear();
+	await app.close();
+}, 20_000);

@@ -26,6 +26,12 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 	let closed = false;
 	/** What the kit calls received, to check that no key ever reaches the UI. */
 	const kitCalls: { name: string; args: unknown[] }[] = [];
+	/** What the native side was asked to do with the system's notifications and in the background, in order. */
+	const system: { name: string; args: unknown[] }[] = [];
+	const asked = (name: string, answer: unknown) => (...args: unknown[]) => {
+		system.push({ name, args });
+		return answer;
+	};
 	const relay = { address: null as string | null, token: false };
 	const hubState = { role: "hub", name: "Studio", tunnel: "running", error: null, paired: [{ id: "d1", name: "Old iPad", platform: "ios", pairedAt: 1, connected: true }] as { id: string; name: string; platform: string; pairedAt: number; connected: boolean }[] };
 	const pairing = { state: "none", polls: 0 };
@@ -34,6 +40,7 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 		sent,
 		languages,
 		kitCalls,
+		system,
 		/** Delivers a message as if the native side sent it. */
 		push(message: unknown) {
 			queue.push(...lines(message));
@@ -44,7 +51,7 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 		},
 		modules: {
 			"divergent-native": {
-				"Agent.start": { ...device, kind, platform: kind === "mac" ? "macos" : "ios" },
+				"Agent.start": { ...device, kind, platform: kind === "mac" ? "macos" : kind === "android" ? "android" : "ios", ...(kind === "android" && { kind: "phone", pairs: false }) },
 				"Agent.keys": keys,
 				"Agent.setLanguage": (language: string) => void languages.push(language),
 				"Agent.send": (message: string) => {
@@ -120,6 +127,10 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 				"Agent.keepRunningDisable": () => {
 					loginState.keepRunning = false;
 				},
+				"Agent.mirrorReminders": asked("mirrorReminders", 0),
+				"Agent.showAlert": asked("showAlert", true),
+				"Agent.clearAlerts": asked("clearAlerts", undefined),
+				"Agent.keepWorking": asked("keepWorking", true),
 				"Agent.bringToFront": () => undefined,
 				"Agent.showInFinder": async (path: string) => {
 					sent.push(JSON.stringify({ type: "show-in-finder", path }));

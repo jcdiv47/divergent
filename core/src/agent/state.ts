@@ -274,3 +274,7 @@ export const HandoffsDoc = defineDoc<HandoffsState>({
 	initial: () => ({ next: 1, hops: 0, handoffs: {} }),
 	checkpointWhen: never,
 });
+
+/** A record as a stored document takes it: strict JSON. A field with no value is left out, since the store refuses a
+ * record that holds `undefined`. */
+export const stored = <T>(record: T): T => JSON.parse(JSON.stringify(record)) as T;

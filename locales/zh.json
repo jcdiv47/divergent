@@ -24,16 +24,18 @@
     "intro": {
       "mac": "Jarvis 在这台 Mac 上运行。选择模型提供商并粘贴密钥。",
       "tablet": "Jarvis 在这台 iPad 上运行。选择模型提供商并粘贴密钥。",
-      "phone": "Jarvis 在这台 iPhone 上运行。选择模型提供商并粘贴密钥。"
+      "phone": "Jarvis 在这台 iPhone 上运行。选择模型提供商并粘贴密钥。",
+      "android": "Jarvis 在这台 Android 设备上运行。选择模型提供商并粘贴密钥。"
     },
     "provider": "模型提供商",
     "key": {
       "label": "%{provider} API 密钥",
       "missing": "请先粘贴 API 密钥。",
       "help": {
-        "mac": "密钥直接存入这台 Mac 的钥匙串，不会离开本机。",
-        "tablet": "密钥直接存入这台 iPad 的钥匙串，不会离开本机。",
-        "phone": "密钥直接存入这台 iPhone 的钥匙串，不会离开本机。"
+        "mac": "密钥直接存入这台 Mac 的%{store}，不会离开本机。",
+        "tablet": "密钥直接存入这台 iPad 的%{store}，不会离开本机。",
+        "phone": "密钥直接存入这台 iPhone 的%{store}，不会离开本机。",
+        "android": "密钥直接存入这台设备的%{store}，不会离开本机。"
       },
       "get": "从 %{provider} 获取密钥"
     },
@@ -69,7 +71,8 @@
       "tools": {
         "mac": "这台 Mac 的工具",
         "tablet": "这台 iPad 的工具",
-        "phone": "这台 iPhone 的工具"
+        "phone": "这台 iPhone 的工具",
+        "android": "这台 Android 设备的工具"
       },
       "backups": "备份",
       "devices": "设备",
@@ -120,14 +123,14 @@
       "saved": "已保存 · %{unlocks}",
       "label": "%{service} 密钥",
       "missing": "请先粘贴密钥。",
-      "removeDetail": "将从本设备的钥匙串中删除。",
+      "removeDetail": "将从本设备的%{store}中删除。",
       "removeFailed": "未能移除密钥",
       "remove": "移除…",
       "add": "添加…",
       "placeholder": "粘贴密钥",
       "save": "保存密钥",
       "model": "模型密钥",
-      "modelNote": "密钥存入本设备的钥匙串，不会离开本机。助手只知道哪些服务有密钥。",
+      "modelNote": "密钥存入本设备的%{store}，不会离开本机。助手只知道哪些服务有密钥。",
       "service": "服务密钥"
     },
     "bots": {
@@ -171,7 +174,8 @@
       "sharedDetail": {
         "mac": "这台 Mac 上的所有机器人都相同",
         "tablet": "这台 iPad 上的所有机器人都相同",
-        "phone": "这台 iPhone 上的所有机器人都相同"
+        "phone": "这台 iPhone 上的所有机器人都相同",
+        "android": "这台 Android 设备上的所有机器人都相同"
       },
       "withheld": "与其他机器人相同，但不能使用 %{names}（仅限其他机器人）"
     },
@@ -179,12 +183,14 @@
       "where": {
         "mac": "资料库文件夹",
         "tablet": "文件 → 我的 iPad → Divergent",
-        "phone": "文件 → 我的 iPhone → Divergent"
+        "phone": "文件 → 我的 iPhone → Divergent",
+        "android": "Divergent 的私有存储空间"
       },
       "datasets": {
         "note": {
           "mac": "你的数据表，存放在 App 的私有存储中，其他 App 无法读取。要导入 CSV、JSON 或 SQLite 文件，请把它放进资料库的 Import 文件夹，然后告诉助手。",
-          "other": "你的数据表，存放在 App 的私有存储中，其他 App 无法读取。删除 App 会一并删除这些数据。要导入 CSV、JSON 或 SQLite 文件，请把它放进资料库的 Import 文件夹，然后告诉助手。"
+          "other": "你的数据表，存放在 App 的私有存储中，其他 App 无法读取。删除 App 会一并删除这些数据。要导入 CSV、JSON 或 SQLite 文件，请把它放进资料库的 Import 文件夹，然后告诉助手。",
+          "android": "你的数据表，存放在 App 的私有存储中，其他 App 无法读取。删除 App 会一并删除这些数据。"
         },
         "problem": "未写入：%{problem}",
         "title": "数据集",
@@ -197,7 +203,10 @@
       "files": "%{count} 个文件 · %{size}",
       "openFailed": "无法打开资料库文件夹",
       "location": "位置",
-      "note": "你的指令、记忆条目、笔记和技能都是这里的普通文件。可以用任何 App 编辑，Divergent 会察觉更改。每台设备都有自己的资料库，不会同步。",
+      "note": {
+        "files": "你的指令、记忆条目、笔记和技能都是这里的普通文件。可以用任何 App 编辑，Divergent 会察觉更改。每台设备都有自己的资料库，不会同步。",
+        "android": "你的指令、记忆条目、笔记和技能都是这里的普通文件，其他 App 无法打开。删除 App 会一并删除它们。每台设备都有自己的资料库，不会同步。"
+      },
       "show": "在访达中显示",
       "size": "大小"
     },
@@ -357,7 +366,8 @@
       "denied": "已在系统设置中关闭",
       "unavailable": "此版本不可用",
       "notSetUp": "未设置",
-      "turnOn": "开启"
+      "turnOn": "开启",
+      "openSettings": "系统设置…"
     },
     "search": "搜索设置",
     "noResults": "无结果",
@@ -391,7 +401,12 @@
     "this": {
       "mac": "这台 Mac",
       "tablet": "这台 iPad",
-      "phone": "这台 iPhone"
+      "phone": "这台 iPhone",
+      "android": "这台 Android 设备"
+    },
+    "keyStore": {
+      "apple": "钥匙串",
+      "android": "密钥库"
     }
   },
   "tier": {
@@ -457,7 +472,7 @@
     "reconnectFailed": "无法重新连接",
     "add": "添加 MCP 服务器",
     "servers": "服务器",
-    "serversNote": "每台服务器的工具按其策略提供给你的机器人。令牌保存在本设备的钥匙串中。",
+    "serversNote": "每台服务器的工具按其策略提供给你的机器人。令牌保存在本设备的%{store}中。",
     "builtIn": "内建",
     "refusedBadge": "已拒绝",
     "remote": "远程服务器",
@@ -470,7 +485,7 @@
     },
     "aServer": "MCP 服务器",
     "savedDetail": "稍后即可找到它的工具。",
-    "removeRemote": "你的机器人将无法使用它的工具，它的令牌会从本设备的钥匙串中删除。",
+    "removeRemote": "你的机器人将无法使用它的工具，它的令牌会从本设备的%{store}中删除。",
     "remove": "移除服务器",
     "newLocal": "新建本地程序",
     "newRemote": "新建 MCP 服务器",
@@ -486,7 +501,7 @@
     "keyRefs": "密钥引用，每行一个",
     "descriptionPlaceholder": "它的工具有什么用途",
     "authorization": "授权",
-    "authorizationNote": "单独的令牌会以 Bearer <token> 发送；如果服务器需要其他方案，请自行加上（Token …）。令牌保存在本设备的钥匙串中，不会再次显示；更改地址时需要重新输入令牌。",
+    "authorizationNote": "单独的令牌会以 Bearer <token> 发送；如果服务器需要其他方案，请自行加上（Token …）。令牌保存在本设备的%{store}中，不会再次显示；更改地址时需要重新输入令牌。",
     "token": "令牌",
     "tokenSaved": "已保存。粘贴新令牌可替换",
     "tokenPlaceholder": "如果服务器需要令牌，请粘贴",
@@ -529,7 +544,8 @@
   "updates": {
     "note": {
       "desktop": "更新会自动下载，并在 Divergent 启动时生效。每个更新在运行前都会核对 Divergent 的签名。",
-      "mobile": "更新会自动下载，并在 Divergent 启动时生效。每个更新在运行前都会核对 Divergent 的签名。较大的更新通过 TestFlight 或 App Store 提供。"
+      "mobile": "更新会自动下载，并在 Divergent 启动时生效。每个更新在运行前都会核对 Divergent 的签名。较大的更新通过 TestFlight 或 App Store 提供。",
+      "android": "新版本以 APK 形式提供，覆盖安装即可。你的机器人、密钥和资料库都会保留。"
     },
     "downloading": "正在下载 %{version}…",
     "ready": "%{version} 已就绪",
@@ -603,7 +619,7 @@
       "token": "中继服务器令牌",
       "tokenSaved": "已保存 · 粘贴新令牌可替换",
       "tokenPlaceholder": "粘贴中继服务器的令牌",
-      "tokenHelp": "保存在本设备的钥匙串中。",
+      "tokenHelp": "保存在本设备的%{store}中。",
       "tokenToast": "已保存中继服务器令牌",
       "saveToken": "保存令牌"
     },
@@ -1090,7 +1106,8 @@
     "empty": "还没有自动化",
     "emptyDetail": "可以要求设置提醒或每日简报，例如“每个工作日 8 点告诉我天气”。",
     "note": "提醒会准时触发。其他自动化在 App 运行时执行；开启了“保持运行”的 Mac 会准时执行。",
-    "changeFailed": "无法更改自动化"
+    "changeFailed": "无法更改自动化",
+    "done": "已完成"
   },
   "agent": {
     "requestFailed": "请求失败",
@@ -1486,6 +1503,7 @@
       "directionsText": "指令：%{text}",
       "notOnMac": "Mac 上不可用",
       "notOnMobile": "iPhone 和 iPad 上不可用",
+      "notOnAndroid": "Android 上不可用",
       "writesAsk": "写入：询问",
       "writesReview": "写入：自动审核",
       "tier": {
@@ -1659,7 +1677,9 @@
       "none": "本设备没有 %{service} 密钥",
       "wrongHost": "%{service} 密钥不能发送到 %{host}",
       "refused": "钥匙串拒绝保存密钥：%{error}",
-      "removeRefused": "钥匙串拒绝移除密钥：%{error}"
+      "keystoreRefused": "密钥库拒绝保存密钥：%{error}",
+      "removeRefused": "钥匙串拒绝移除密钥：%{error}",
+      "removeFailed": "无法移除密钥：%{error}"
     },
     "token": {
       "relayMissing": "请粘贴中继服务器显示的令牌（divergent-relay token）。",
@@ -1842,5 +1862,19 @@
     "less": "减少%{name}",
     "more": "增加%{name}",
     "chooseDate": "选择日期"
+  },
+  "notifications": {
+    "channel": {
+      "answers": "回答与提问",
+      "approvals": "审批",
+      "routines": "自动化结果",
+      "reminders": "提醒",
+      "working": "进行中的工作"
+    },
+    "offer": "通知已关闭，这条提醒只会显示在对话中。",
+    "working": {
+      "title": "%{bot} 正在工作",
+      "detail": "完成后会通知你。"
+    }
   }
 }

@@ -10,9 +10,9 @@ for reminders, briefs, and watches. Built on [Pi Durable](https://github.com/ear
 ## Get Started
 
 On first run the Thread shows **Set Up Jarvis**: choose a model provider, paste its key into the secure field and choose
-**Start Jarvis**. On the Mac, also choose where your [vault](#your-vault) goes. The key goes straight to this device's Keychain. Add or remove keys later in **Settings → Running and Keys**.
+**Start Jarvis**. On the Mac, also choose where your [vault](#your-vault) goes. The key goes straight to this device's Keychain (on Android, its Keystore). Add or remove keys later in **Settings → Running and Keys**.
 
-Someone may have sent you a setup link or QR code instead: choose **Use a Setup Link**, or just open the link or scan the code ([Set up someone else](#set-up-someone-else)). To use the bots on your Mac from this device, choose **Connect to a Mac** ([Use your Mac's bots on your phone](#use-your-macs-bots-on-your-phone)). On Android, connecting to a Mac is the only setup.
+Someone may have sent you a setup link or QR code instead: choose **Use a Setup Link**, or just open the link or scan the code ([Set up someone else](#set-up-someone-else)). To use the bots on your Mac from this device, choose **Connect to a Mac** ([Use your Mac's bots on your phone](#use-your-macs-bots-on-your-phone)).
 
 ### Find your way around
 
@@ -29,8 +29,8 @@ On an iPad in a wide window, the sidebar has your bots, then Search, Board, Task
 Settings holds what all the bots on a device share; what belongs to one bot is on its page ([Your bots](#your-bots)). The card at the top says how many bots run on this device and opens **Running and Keys**, which holds **Model Keys** (OpenAI, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for maps). Below it, Settings is grouped by what it is about:
 
 - **General**: Models and Home Area (home area, Apple Weather, model tiers, the Inactivity pause), Away Mode, Usage and Budgets.
-- **This Mac**, **This iPhone** or **This iPad**: Running and Keys (through the card), Vault, Backups on the Mac, and Devices (pairing, the relay and setup kits).
-- **Tools**: Skills, MCP Servers, SSH Hosts and Webhooks on the Mac, Tasks Provider, Always Allowed, and this device’s tools (**This Mac’s Tools**, **This iPhone’s Tools** or **This iPad’s Tools**).
+- **This Mac**, **This iPhone**, **This iPad** or **This Android Device**: Running and Keys (through the card), Vault, Backups on the Mac, and Devices (pairing, the relay and setup kits).
+- **Tools**: Skills, MCP Servers, SSH Hosts and Webhooks on the Mac, Tasks Provider, Always Allowed, and this device’s tools (**This Mac’s Tools**, **This iPhone’s Tools**, **This iPad’s Tools** or **This Android Device’s Tools**).
 - **App**: Appearance (light or dark, and the language: English or Simplified Chinese), Notifications, Talk on iPhone, Widgets on iPhone and iPad, Quick Ask and Shortcuts on the Mac, Spotlight on iPhone and iPad.
 
 Paths in this guide name the category and then the item, such as **Settings → This iPhone’s Tools → Health**. On the Mac, choose a category on the left to edit it beside the list.
@@ -319,7 +319,7 @@ Sources use 1–64 letters, digits, underscores or hyphens. IDs allow those char
 
 ### Edit Routines
 
-In **Routines**, choose **Edit** to change the name, reminder text or instructions. For a single regular schedule you can change the time or interval. The days and time zone stay the same. Paused routines stay paused. The iPhone and iPad schedule the first 48 reminder alerts due within seven days, including repeats, so they can fire while the app is suspended. Opening the app refreshes the schedule. Other routines on iPhone and iPad run while the app runs: in the foreground, briefly after you leave it, and when iOS grants a background refresh. A Mac with **Keep Running** runs them on time. If you don’t write to a bot for seven days, its routines other than reminders pause; change the number of days in **Settings → Models and Home Area**.
+In **Routines**, choose **Edit** to change the name, reminder text or instructions. For a single regular schedule you can change the time or interval. The days and time zone stay the same. Paused routines stay paused. The iPhone and iPad schedule the first 48 reminder alerts due within seven days, including repeats, so they can fire while the app is suspended. Opening the app refreshes the schedule. Other routines on iPhone and iPad run while the app runs: in the foreground, briefly after you leave it, and when iOS grants a background refresh. An Android device schedules the same reminder alerts with the system, so they come on time even when the app is closed. Other routines run while the app runs, and what came due while it was closed catches up when you open it. A Mac with **Keep Running** runs them on time. If you don’t write to a bot for seven days, its routines other than reminders pause; change the number of days in **Settings → Models and Home Area**.
 
 ### Weather sources
 
@@ -333,6 +333,6 @@ With [WeatherKit](https://developer.apple.com/weatherkit/), choose **Settings �
 
 ### Notifications
 
-The app posts answers you didn't wait for, approvals, decision questions, reminders and routine results as local notifications while the Thread isn't on screen. On iPhone and iPad, allow notifications when the Thread or **Settings → Notifications** offers it. Timed reminders are scheduled with iOS ahead of time, so they fire while the app is suspended.
+The app posts answers you didn't wait for, approvals, decision questions, reminders and routine results as local notifications while the Thread isn't on screen. On iPhone and iPad, allow notifications when the Thread or **Settings → Notifications** offers it. Timed reminders are scheduled with iOS ahead of time, so they fire while the app is suspended. On Android, choose **Turn On** in the card of a reminder or in **Settings → Notifications**. If you leave while a bot is answering, it goes on for about three minutes and notifies you when it’s done.
 
 If a bot needs you to choose between options, the alert shows the question. Tap to open the bot’s Thread and review the choices. The question stays open until you pick an option or it expires. Once the assistant confirms the choice, the card shows the option it accepted.

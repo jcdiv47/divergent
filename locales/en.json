@@ -24,16 +24,18 @@
     "intro": {
       "mac": "Jarvis runs here, on this Mac. Choose a model provider and paste its key.",
       "tablet": "Jarvis runs here, on this iPad. Choose a model provider and paste its key.",
-      "phone": "Jarvis runs here, on this iPhone. Choose a model provider and paste its key."
+      "phone": "Jarvis runs here, on this iPhone. Choose a model provider and paste its key.",
+      "android": "Jarvis runs here, on this Android device. Choose a model provider and paste its key."
     },
     "provider": "Model provider",
     "key": {
       "label": "%{provider} API key",
       "missing": "Paste your API key to start.",
       "help": {
-        "mac": "The key goes straight to this Mac's Keychain and never leaves it.",
-        "tablet": "The key goes straight to this iPad's Keychain and never leaves it.",
-        "phone": "The key goes straight to this iPhone's Keychain and never leaves it."
+        "mac": "The key goes straight to this Mac's %{store} and never leaves it.",
+        "tablet": "The key goes straight to this iPad's %{store} and never leaves it.",
+        "phone": "The key goes straight to this iPhone's %{store} and never leaves it.",
+        "android": "The key goes straight to this device's %{store} and never leaves it."
       },
       "get": "Get a Key from %{provider}"
     },
@@ -69,7 +71,8 @@
       "tools": {
         "mac": "This Mac's Tools",
         "tablet": "This iPad's Tools",
-        "phone": "This iPhone's Tools"
+        "phone": "This iPhone's Tools",
+        "android": "This Android Device's Tools"
       },
       "backups": "Backups",
       "devices": "Devices",
@@ -120,14 +123,14 @@
       "saved": "Saved · %{unlocks}",
       "label": "%{service} key",
       "missing": "Paste the key first.",
-      "removeDetail": "It's deleted from this device's Keychain.",
+      "removeDetail": "It's deleted from this device's %{store}.",
       "removeFailed": "The key wasn't removed",
       "remove": "Remove…",
       "add": "Add…",
       "placeholder": "Paste the key",
       "save": "Save Key",
       "model": "Model Keys",
-      "modelNote": "Keys go to this device's Keychain and never leave it. The assistant only knows which services have one.",
+      "modelNote": "Keys go to this device's %{store} and never leave it. The assistant only knows which services have one.",
       "service": "Service Keys"
     },
     "bots": {
@@ -171,7 +174,8 @@
       "sharedDetail": {
         "mac": "The same for every bot on this Mac",
         "tablet": "The same for every bot on this iPad",
-        "phone": "The same for every bot on this iPhone"
+        "phone": "The same for every bot on this iPhone",
+        "android": "The same for every bot on this Android device"
       },
       "withheld": "The same for every bot, except for %{names} (limited to other bots)"
     },
@@ -179,12 +183,14 @@
       "where": {
         "mac": "Vault folder",
         "tablet": "Files → On My iPad → Divergent",
-        "phone": "Files → On My iPhone → Divergent"
+        "phone": "Files → On My iPhone → Divergent",
+        "android": "Divergent's private storage"
       },
       "datasets": {
         "note": {
           "mac": "Tables of your data, kept in the app's private storage, where other apps can't read them. To bring in a CSV, JSON or SQLite file, put it in the vault's Import folder and ask your assistant.",
-          "other": "Tables of your data, kept in the app's private storage, where other apps can't read them. Deleting the app deletes them. To bring in a CSV, JSON or SQLite file, put it in the vault's Import folder and ask your assistant."
+          "other": "Tables of your data, kept in the app's private storage, where other apps can't read them. Deleting the app deletes them. To bring in a CSV, JSON or SQLite file, put it in the vault's Import folder and ask your assistant.",
+          "android": "Tables of your data, kept in the app's private storage, where other apps can't read them. Deleting the app deletes them."
         },
         "problem": "Not being written: %{problem}",
         "title": "Datasets",
@@ -197,7 +203,10 @@
       "files": "%{count} files · %{size}",
       "openFailed": "Couldn't open the vault folder",
       "location": "Location",
-      "note": "Your directions, facts, notes and skills are plain files here. Edit them in any app; Divergent notices. Each device has its own vault and never syncs it.",
+      "note": {
+        "files": "Your directions, facts, notes and skills are plain files here. Edit them in any app; Divergent notices. Each device has its own vault and never syncs it.",
+        "android": "Your directions, facts, notes and skills are plain files here, which other apps can't open. Deleting the app deletes them. Each device has its own vault and never syncs it."
+      },
       "show": "Show in Finder",
       "size": "Size"
     },
@@ -357,7 +366,8 @@
       "denied": "Turned off in system settings",
       "unavailable": "Not available in this build",
       "notSetUp": "Not set up",
-      "turnOn": "Turn On"
+      "turnOn": "Turn On",
+      "openSettings": "System Settings…"
     },
     "search": "Search Settings",
     "noResults": "No results",
@@ -391,7 +401,12 @@
     "this": {
       "mac": "This Mac",
       "tablet": "This iPad",
-      "phone": "This iPhone"
+      "phone": "This iPhone",
+      "android": "This Android Device"
+    },
+    "keyStore": {
+      "apple": "Keychain",
+      "android": "Keystore"
     }
   },
   "tier": {
@@ -457,7 +472,7 @@
     "reconnectFailed": "Couldn't reconnect",
     "add": "Add MCP Server",
     "servers": "Servers",
-    "serversNote": "Each server's tools go to your bots through its policy. Tokens stay in this device's Keychain.",
+    "serversNote": "Each server's tools go to your bots through its policy. Tokens stay in this device's %{store}.",
     "builtIn": "Built in",
     "refusedBadge": "Refused",
     "remote": "Remote Server",
@@ -470,7 +485,7 @@
     },
     "aServer": "an MCP server",
     "savedDetail": "Its tools are found in a moment.",
-    "removeRemote": "Your bots lose its tools, and its token is deleted from this device's Keychain.",
+    "removeRemote": "Your bots lose its tools, and its token is deleted from this device's %{store}.",
     "remove": "Remove Server",
     "newLocal": "New Local Program",
     "newRemote": "New MCP Server",
@@ -486,7 +501,7 @@
     "keyRefs": "Key references, one per line",
     "descriptionPlaceholder": "What its tools are for",
     "authorization": "Authorization",
-    "authorizationNote": "A bare token is sent as Bearer <token>; include a scheme yourself (Token …) if the server wants another. It's saved in this device's Keychain and never shown again; to change the address, enter the token again.",
+    "authorizationNote": "A bare token is sent as Bearer <token>; include a scheme yourself (Token …) if the server wants another. It's saved in this device's %{store} and never shown again; to change the address, enter the token again.",
     "token": "Token",
     "tokenSaved": "Saved. Paste a new token to replace it",
     "tokenPlaceholder": "Paste the server's token, if it needs one",
@@ -529,7 +544,8 @@
   "updates": {
     "note": {
       "desktop": "Updates download by themselves and start when Divergent does. Each is checked against Divergent's signature before it runs.",
-      "mobile": "Updates download by themselves and start when Divergent does. Each is checked against Divergent's signature before it runs. Larger ones come through TestFlight or the App Store."
+      "mobile": "Updates download by themselves and start when Divergent does. Each is checked against Divergent's signature before it runs. Larger ones come through TestFlight or the App Store.",
+      "android": "A new version comes as an APK that you install over this one. Your bots, keys and vault stay."
     },
     "downloading": "Downloading %{version}…",
     "ready": "%{version} is ready",
@@ -603,7 +619,7 @@
       "token": "Relay token",
       "tokenSaved": "Saved · paste a new one to replace it",
       "tokenPlaceholder": "Paste the relay's token",
-      "tokenHelp": "It stays in this device's Keychain.",
+      "tokenHelp": "It stays in this device's %{store}.",
       "tokenToast": "Relay token saved",
       "saveToken": "Save Token"
     },
@@ -1090,7 +1106,8 @@
     "empty": "No routines yet",
     "emptyDetail": "Ask for a reminder or a daily brief: “Every weekday at 8, tell me the weather.”",
     "note": "Reminders fire on time. Other routines run while the app runs; a Mac with Keep Running runs them on time.",
-    "changeFailed": "Couldn't change the routine"
+    "changeFailed": "Couldn't change the routine",
+    "done": "Done"
   },
   "agent": {
     "requestFailed": "The request failed",
@@ -1486,6 +1503,7 @@
       "directionsText": "Directions: %{text}",
       "notOnMac": "Not on the Mac",
       "notOnMobile": "Not on iPhone or iPad",
+      "notOnAndroid": "Not on Android",
       "writesAsk": "Writes: Ask",
       "writesReview": "Writes: Review",
       "tier": {
@@ -1659,7 +1677,9 @@
       "none": "No %{service} key on this device",
       "wrongHost": "The %{service} key may not be sent to %{host}",
       "refused": "The Keychain refused the key: %{error}",
-      "removeRefused": "The Keychain refused to remove the key: %{error}"
+      "keystoreRefused": "The Keystore refused the key: %{error}",
+      "removeRefused": "The Keychain refused to remove the key: %{error}",
+      "removeFailed": "The key couldn't be removed: %{error}"
     },
     "token": {
       "relayMissing": "Paste the token the relay shows (divergent-relay token).",
@@ -1842,5 +1862,19 @@
     "less": "Less %{name}",
     "more": "More %{name}",
     "chooseDate": "Choose a Date"
+  },
+  "notifications": {
+    "channel": {
+      "answers": "Answers and Questions",
+      "approvals": "Approvals",
+      "routines": "Routine Results",
+      "reminders": "Reminders",
+      "working": "Work in Progress"
+    },
+    "offer": "Notifications are off, so this reminder shows only in the Thread.",
+    "working": {
+      "title": "%{bot} is working",
+      "detail": "You'll be notified when it's done."
+    }
   }
 }

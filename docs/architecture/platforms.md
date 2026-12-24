@@ -1,15 +1,16 @@
 # Platforms
 
-How one Divergent app runs on **iOS, iPadOS and macOS**, and as a client on **Android**: the agent in the app on every Apple device, what each platform provides, and what stays platform-only.
+How one Divergent app runs on **iOS, iPadOS, macOS and Android**: the agent in the app on every device, what each platform provides, and what stays platform-only.
 
 ## Decisions
 
 1. **Apps are built with NSH** (Native Shell): one TSX UI, rendered with native views on each platform (UIKit, Android views, AppKit).
-2. **The agent runs on every Apple device.** One Rust host, `divergent-host`, runs Pi Durable on QuickJS inside the app on the Mac, iPhone, and iPad ([Host](host.md)). The Node dev host runs the same core for development and tests only; the apps never connect to it.
-3. **A phone runs its own agent, and can also be a client of a Mac.** An iPhone or iPad runs its own bots with its own runtime store, vault and keys, and serves its device tools to them in process. Paired to a Mac hub, it also opens the Mac's bots through the tunnel ([Devices](devices.md)). An Android device is only such a client: it runs no agent until Android's own agent comes (**Later**), so the Android columns below describe that later agent. One person's assistant never connects to another's.
+2. **The agent runs on every device.** One Rust host, `divergent-host`, runs Pi Durable on QuickJS inside the app on the Mac, iPhone, iPad, and Android ([Host](host.md)). The Node dev host runs the same core for development and tests only; the apps never connect to it.
+3. **A phone runs its own agent, and can also be a client of a Mac.** An iPhone, iPad or Android device runs its own bots with its own runtime store, vault and keys, and serves its device tools to them in process. Paired to a Mac hub, it also opens the Mac's bots through the tunnel ([Devices](devices.md)). One person's assistant never connects to another's.
 4. **The Mac app adds Mac-only connectors**: a menu bar item, Keep Running, Mac services, the local shell, stdio MCP, SSH, webhooks, and backups.
 5. **Tools are platform-neutral.** Each tool has one name, one schema, and one card. Each device offers the tools it has, so the agent never needs to know the operating system.
-6. **Minimum OS: iOS 26, iPadOS 26, macOS 26.** Liquid Glass and the system APIs the app uses are there on every target, so nothing needs a fallback.
+6. **Minimum OS: iOS 26, iPadOS 26, macOS 26, Android 8.** Liquid Glass and the system APIs the app uses are there on every Apple target, so nothing needs a fallback.
+7. **No Google services.** On Android the app uses only the system's own APIs: no Play services and no Firebase, and it is installed from an APK. Its data stays out of Android's cloud backup and device transfer, which would copy the vault and the Threads to a Google account.
 
 ## Layers
 
@@ -26,8 +27,8 @@ How one Divergent app runs on **iOS, iPadOS and macOS**, and as a client on **An
 │ One QuickJS VM on the host's agent thread.                     │
 └───────────── host contract: native bindings + `hostCall` ──────┘
 ┌ divergent-host (Rust) ───────────────────────────────────────┐
-│ SQLite · vault files · fetch + secrets (Keychain) · timers     │
-│ crypto · codemode sandboxes                                    │
+│ SQLite · vault files · fetch + secrets (Keychain, Keystore) ·  │
+│ timers · crypto · codemode sandboxes                           │
 └───────────── native services: one provider per platform ───────┘
 ┌ Device tools + platform glue ────────────────── per platform ┐
 │ iOS, iPadOS: location, EventKit, MusicKit, HealthKit, maps,    │
@@ -75,9 +76,9 @@ The native boundary is a small set of bindings: log, timers, clock, random, UTF-
 
 **NSH builds the apps; Xcode and Gradle build only pieces.**
 
-- **`nsh package`** builds the iOS and macOS apps from one project. Both embed the agent's bytecode, and packaging refuses a bytecode build older than the agent core.
+- **`nsh package`** builds the iOS, macOS and Android apps from one project. Each embeds the agent's bytecode, and packaging refuses a bytecode build older than the agent core.
 - **Xcode builds the iOS extensions** as Swift `.appex` bundles, which NSH embeds: the Save Question intent goes in `Extensions` for ExtensionKit, Share and Widgets (including the Live Activity) in `PlugIns`, then the enclosing app is signed and verified. The extensions run no agent and hold no keys.
-- **Android packaging**: the Android client is the NSH UI with `divergent-host` built without the agent core: the tunnel, the client protocol, the Keystore and FCM. Gradle builds one fat `.aar` with the Kotlin glue (the messaging service for sealed push, the QR scanner, later receivers, widgets, the assistant service and device tools) and its resolved dependencies, which NSH accepts as an Android library; manifest entries come from the native modules' NSH metadata.
+- **Android packaging**: the same UI, agent core and `divergent-host` in one signed APK. The key field, the Keystore, the screen lock and time zones are Rust over JNI. Java is only for the classes the system starts itself, which Rust can't define: the receiver of [reminders' alarms](host.md#reminders) and the service that [finishes a run](app.md#in-the-background). They are compiled into one jar, kept beside the source, and their manifest entries come from the native module's NSH metadata. **Later**, Gradle builds one `.aar` with those that bring resources (widgets, the assistant service).
 
 **If Android packaging fails, only that platform would move to a thin native shell** (a Gradle app) that embeds the NSH UI and the agent.
 
@@ -90,7 +91,7 @@ working.
 | Update | Carries | Reaches |
 | --- | --- | --- |
 | **Code** | The UI: TSX, its text in each language, icons, the theme | Mac, iPhone and iPad, without a new app |
-| **App** | Everything: the agent core, the Rust module, NSH, what the system reads from the app | The Mac through the same feed; iPhone and iPad through TestFlight or the App Store |
+| **App** | Everything: the agent core, the Rust module, NSH, what the system reads from the app | The Mac through the same feed; iPhone and iPad through TestFlight or the App Store; Android through a new APK you install |
 
 - **Two signatures.** The feed's manifest is signed with the update key, and a code update with a release key that a root key certifies for this app. The app carries the two public keys and refuses anything else, so whoever holds the host can withhold updates but not make one. The private keys never enter the repository; the root's stays offline.
 - **The UI and the agent still match.** The client protocol has one version ([decision 9](../ARCHITECTURE.md#decisions)), so a code update is made only while nothing native changed since the last app. An app that changes the native part raises the Rust module's version, and a code update names the version it needs: an app with an older module isn't offered it.
@@ -122,10 +123,10 @@ Tool names are neutral (`calendar_list`, `reminders_create`, `music_play`, …).
 
 | Tool family | Mac | iPhone, iPad | Android (**Later**) |
 | --- | --- | --- | --- |
-| `calendar_*` | EventKit | EventKit | `CalendarContract` (Google/Exchange/CalDAV accounts) |
+| `calendar_*` | EventKit | EventKit | `CalendarContract` (the accounts on the phone) |
 | `reminders_*` | EventKit (Apple Reminders), or a Tasks provider (Google Tasks, CalDAV `VTODO`) | The same | A Tasks provider |
 | `weather` | Open-Meteo by default, native WeatherKit on provisioned builds | The same | Open-Meteo |
-| `location_current` | Core Location, else your home place | Core Location, else your home place | Fused location |
+| `location_current` | Core Location, else your home place | Core Location, else your home place | The system's `LocationManager`, else your home place |
 | `music_*` | Music app on the Mac (plays there) | MusicKit (Apple Music) | Media intents (`PLAY_FROM_SEARCH`) + `MediaController` |
 | `health_query` | — | HealthKit | Health Connect |
 | `photos_search` | — | MobileCLIP index | MediaStore + an on-device CLIP model (later) |
@@ -158,14 +159,14 @@ The same concepts exist on every platform, implemented natively ([App](app.md#en
 
 The agent runs in the app, so it runs only while the platform lets the app run:
 
-| Need | Mac | iPhone, iPad | Android (**Later**) |
+| Need | Mac | iPhone, iPad | Android |
 | --- | --- | --- | --- |
-| Timers, routines, long jobs | Keep Running: a LaunchAgent keeps the app up | A background task while a run is busy (about 30 s); Background App Refresh to catch up | Foreground service, exact alarms |
-| Reminders on time | The agent's timer | Mirrored as local notifications ([Reminders](host.md#reminders)) | Exact alarms (with the grant), else notifications |
-| Answers, approvals, routine results | Local notifications | Local notifications | Notifications |
-| Keep Talk alive | — | Live Activity + audio background mode (iPhone) | Microphone foreground service |
+| Timers, routines, long jobs | Keep Running: a LaunchAgent keeps the app up | A background task while a run is busy (about 30 s); Background App Refresh to catch up | A short foreground service while a run is busy (about three minutes); routines while the app runs, catching up when it opens ([In the background](app.md#in-the-background)) |
+| Reminders on time | The agent's timer | Mirrored as local notifications ([Reminders](host.md#reminders)) | Mirrored as exact alarms ([Reminders](host.md#reminders)) |
+| Answers, approvals, routine results | Local notifications | Local notifications | Local notifications |
+| Keep Talk alive | — | Live Activity + audio background mode (iPhone) | — |
 
-On iOS, routines fire late when the app is suspended: they catch up on the next refresh or launch. A Mac that stays awake runs them on time.
+On iOS, routines fire late when the app is suspended: they catch up on the next refresh or launch. On Android they catch up when the app next runs; an alarm that starts the app for one is **Later**. A Mac that stays awake runs them on time.
 
 ## The vault on each device
 
@@ -175,7 +176,7 @@ Each device keeps its own [vault](vault.md), next to the runtime store but outsi
 | --- | --- | --- |
 | Mac | A folder you choose during setup, by default `Divergent Vault` in the app's data directory ([Vault](vault.md#where-the-vault-lives)); **Move Vault…** moves it with its index. The Mac warns when the folder is in iCloud Drive or another synced folder. | File coordination and file presenters for edits made through other apps, plus a file-system event stream for changes made by any process |
 | iPhone, iPad | The app's Documents folder, shown in the Files app under **On My iPhone** (or iPad) **→ Divergent**, and kept out of iCloud Drive | File coordination and file presenters, so edits made in the Files app and other apps are seen |
-| Android (**Later**) | The app's files directory, exposed through a documents provider | — |
+| Android | The app's files directory, which other apps can't read; showing it to them through a documents provider is **Later** | — |
 
 Datasets live apart from the vault folder, in storage other apps can't read: the app's App Group container on the Mac, and the app's private Application Support folder on iPhone and iPad, with Data Protection *complete until first unlock* ([Private datasets](vault.md#private-datasets)).
 
@@ -183,7 +184,7 @@ The app reads and writes vault files only under coordination, so another app nev
 
 ## Secrets
 
-Each device's **Keychain** (on Android, the Keystore). Keys are typed into a native secure field in **Settings → Running and Keys** on that device, which writes them straight to the Keychain; they never leave it and backups hold none. Talk's **Use OpenAI Realtime** mode gets only a short-lived Realtime session secret the agent mints. JS only ever sees placeholders, and the host's Rust fetch substitutes them for the service's allow-listed hosts ([Trust](trust.md#secrets)).
+Each device's **Keychain**, or on Android the **Keystore**. Keys are typed into a native secure field on the welcome screen or in **Settings → Running and Keys** on that device, which writes them straight there; they never leave it and backups hold none. The Keystore holds one encryption key, in the device's secure hardware where it has some, and never gives it out; each credential is a file in the app's private storage encrypted with it (AES-256-GCM) and bound to its service's name. It needs no unlock to use, since routines call models on their own. The Android field asks autofill services and the keyboard to keep nothing typed in it. Talk's **Use OpenAI Realtime** mode gets only a short-lived Realtime session secret the agent mints. JS only ever sees placeholders, and the host's Rust fetch substitutes them for the service's allow-listed hosts ([Trust](trust.md#secrets)).
 
 ## The `local` model tier
 
@@ -199,7 +200,7 @@ Each request starts a fresh session with a bounded excerpt: up to 3,600 UTF-16 u
 Parity is for concepts. These are welcome where they exist and are never required:
 
 - **iOS, iPadOS**: Save Question in Shortcuts, Spotlight for Board pages, Live Activities and Dynamic Island, Talk (iPhone), MusicKit, AlarmKit, HealthKit, Apple Intelligence for the `local` tier, HomeKit (later), Apple Watch (later).
-- **Android** (**Later**): assistant role, exact alarms for the reminder mirror, broadcasts and intents for automation, reading other apps' notifications (a `NotificationListenerService` whose content is untrusted, forwarded as device events), SMS.
+- **Android** (all **Later**): assistant role, broadcasts and intents for automation, reading other apps' notifications (a `NotificationListenerService` whose content is untrusted, forwarded as device events), SMS.
 - **Mac**: Keep Running, Shortcuts, Messages, Music, a local shell, stdio MCP servers, SSH, webhooks, backups, Apple Foundation Models.
 
 ## Generated UI
@@ -213,4 +214,4 @@ A typed component vocabulary is the contract for what the agent may draw. [Artif
 
 ## Many devices
 
-A person can run Divergent on any number of devices: a Mac, an iPhone, an iPad, an Android device. Each Apple device runs its own bots with their own Threads, memory, routines, and keys. Nothing syncs between them, and switching phones starts a new assistant on it (the Mac can restore its own backups; a [setup kit](setup-kits.md) prefills the new one). Pairing a phone to a Mac hub lets it open the Mac's bots, which don't change when the phone does ([Devices](devices.md)).
+A person can run Divergent on any number of devices: a Mac, an iPhone, an iPad, an Android device. Each runs its own bots with their own Threads, memory, routines, and keys. Nothing syncs between them, and switching phones starts a new assistant on it (the Mac can restore its own backups; a [setup kit](setup-kits.md) prefills the new one). Pairing a phone to a Mac hub lets it open the Mac's bots, which don't change when the phone does ([Devices](devices.md)).

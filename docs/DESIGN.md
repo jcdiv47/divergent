@@ -6,15 +6,14 @@ visible, with supporting details available on demand. Review each request in the
 
 ## Targets
 
-Every Apple device (Mac, iPhone, iPad) runs its own bots, in the app: each device has its own Threads, keys, memory and
-routines. A phone or tablet paired to a Mac also opens the Mac's bots, and an Android device does only that
-([Devices](architecture/devices.md)). Nothing syncs, and one person's assistant never connects to another's.
+Every device (Mac, iPhone, iPad, Android) runs its own bots, in the app: each device has its own Threads, keys, memory
+and routines. A phone or tablet paired to a Mac also opens the Mac's bots ([Devices](architecture/devices.md)). Nothing syncs, and one person's assistant never connects to another's.
 
-- **Android**: the client only (pairing, a hub's Threads, approvals, notifications), in the same TSX with Material
-  system controls where NSH maps them; Android's own agent is Later.
+- **Android**: the iPhone's layout in the same TSX, with Material system controls where NSH maps them and the system's
+  Back. A wider layout for tablets is Later.
 
 - **Minimum OS: iOS 26, iPadOS 26, macOS 26.** Liquid Glass is on every target, so nothing needs a fallback material.
-- **Mobile first: iOS** (Android's own agent is Later). System headers and back, 44pt touch targets, body text 16pt, safe areas,
+- **Mobile first: iOS**. System headers and back, 44pt touch targets, body text 16pt, safe areas,
   the keyboard following the composer.
 - **iPad**: a compact window uses the iPhone layout (the bots and the places open in the Places drawer).
   A window of at least 760 × 540pt in the regular horizontal size class uses the sidebar layout of the Mac. The
@@ -104,7 +103,8 @@ rare action never takes a frequent one's place. Any change to where something li
   live answer Stop and Send stay separate, and stopping leaves the draft editable.
 - Toasts show in the window they were asked from: Settings and Quick Ask on the Mac draw their own.
 - App icon: the welcome screen's mark, white sparkles on the accent (`systemBlue`); inset and rounded on the Mac, full
-  bleed on iPhone and iPad, where the system rounds it.
+  bleed on iPhone and iPad, where the system rounds it. On Android it is an adaptive icon the launcher cuts to its own
+  shape, with a one-color layer for themed icons; notifications carry the mark alone.
 - Icons: one family (Lucide outlines, 24-unit box, stroke 2) through `Icon`, tinted from tokens (white on the Mac
   Settings category tiles). Never glyph characters.
 
@@ -237,8 +237,8 @@ arrange them. Each has its place, and nothing shows twice.
 ## Navigation and Settings
 
 - **The Thread is home.** A phone (and a compact iPad window) opens in the Thread of the
-  [primary bot](architecture/bots.md#the-primary-bot), whose header has two glass buttons beside the bot's name: Places and
-  Search.
+  [primary bot](architecture/bots.md#the-primary-bot), whose header has the bot's avatar and name in the middle, between two
+  glass buttons: Places and Search.
 - **Places is a drawer at the left**, and holds what the Mac's sidebar does: Search and Settings on its top row, the
   [bots](#the-list-of-bots) and the rooms, then under the shown bot's name its four places, Board, Tasks, Routines and
   Notes, as tiles with their live state. What shows beside it is selected. A swipe to the right anywhere on the Thread
@@ -260,18 +260,18 @@ arrange them. Each has its place, and nothing shows twice.
   at your reading position if you had scrolled up. Choosing another bot opens its Thread at the latest message. A tap on
   the status bar never scrolls the Thread to its top.
 - **Settings** holds what belongs to the device and all its bots; what belongs to one bot is on its page
-  ([Managing bots](#managing-bots)). It is one catalog in four groups under the device's card (This Mac, This iPhone or This
-  iPad, with how many bots run on it, or what keeps them from running). The card opens
+  ([Managing bots](#managing-bots)). It is one catalog in four groups under the device's card (This Mac, This iPhone, This
+  iPad or This Android Device, with how many bots run on it, or what keeps them from running). The card opens
   **Running and Keys** (every device), as an Apple Account opens from the top of iOS Settings, so the index doesn't list
   it again. The groups and their categories, with these exact names:
   - **General**: Models and Home Area (home area, Apple Weather, model tiers, the Inactivity pause), Away Mode, Usage and
     Budgets.
-  - **This Mac / This iPhone / This iPad**: Running and Keys (through the device's card), Vault, Backups (Mac only),
+  - **This Mac / This iPhone / This iPad / This Android Device**: Running and Keys (through the device's card), Vault, Backups (Mac only),
     Devices (the relay; on the Mac **Pair a Device** and the paired devices; elsewhere **Connect to a Mac** and the hub;
     everywhere **Make Setup Kit…**, **Setup Kits** and **Use a Setup Link**) ([Devices](architecture/devices.md),
-    [Setup kits](architecture/setup-kits.md)). On Android, Settings holds only Devices, Notifications and Appearance.
+    [Setup kits](architecture/setup-kits.md)).
   - **Tools**: Skills, MCP Servers, SSH Hosts (Mac), Webhooks (Mac), Tasks Provider, Always Allowed, and the device's own tools
-    as one category named for it: This Mac's Tools, This iPhone's Tools or This iPad's Tools.
+    as one category named for it: This Mac's Tools, This iPhone's Tools, This iPad's Tools or This Android Device's Tools.
   - **App**: Appearance, Notifications, Talk (iPhone), Widgets (iPhone, iPad), Quick Ask and Shortcuts (Mac),
     Spotlight (iPhone, iPad), Updates.
 
@@ -325,7 +325,7 @@ arrange them. Each has its place, and nothing shows twice.
   Settings** (ghost). Under the key field a link opens the provider's own page where a key is made. Below them, two plain links: **Use a Setup Link** (scan or paste, then the kit's preview,
   [Setup kits](architecture/setup-kits.md#applying-a-kit)) and **Connect to a Mac** (scan the hub's pairing code,
   [Pairing](architecture/devices.md#pairing)). A scanned or opened link skips the welcome screen and goes straight to
-  its sheet. On Android the welcome screen is **Connect to a Mac** alone.
+  its sheet.
 
 ### Message rail
 
@@ -750,7 +750,7 @@ Keep drafts visible on validation errors, an agent restart or a conflicting edit
 then one row for where an update stands, with **Check for Updates**, or **Restart** on the Mac once one is ready. iPhone
 and iPad can't restart an app, so the row says it starts the next time Divergent opens. On the Mac a toast says once that
 an update is ready, with **Restart**. Restarting asks first only while the assistant works. A check nobody asked for fails
-silently.
+silently. On Android the page has only the version and says that a new one is an APK.
 
 | Interaction | Motion | Reduce Motion |
 | --- | --- | --- |
@@ -761,7 +761,7 @@ silently.
 
 **Settings → Vault** (every device, in the This Mac / This iPhone / This iPad group) leads with where the vault is: the
 path on the Mac with **Show in Finder** and **Move Vault…**, or **On My iPhone → Divergent** (**On My iPad** on iPad) in the Files app,
-then its size. **Rebuild Index** is a plain button that shows progress in place; the vault stays usable meanwhile.
+or on Android Divergent's private storage, which other apps can't open, then its size. **Rebuild Index** is a plain button that shows progress in place; the vault stays usable meanwhile.
 Below, files the vault layer couldn't read and assets nothing links to, each with its path, never a delete button: the
 person removes files in Finder or the Files app. On the Mac, warn in the group note when the folder is in iCloud Drive
 or another synced folder. A **Datasets** group lists each dataset (title, size, row count; a mismatch with its

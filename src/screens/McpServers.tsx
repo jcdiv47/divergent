@@ -5,7 +5,7 @@
 import { AlertDialog } from "nsh/base";
 import { platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { approveProgram, confirmedFor, currentDevice, DEVICE, deviceState, type McpServer, requestFor } from "../agent";
+import { approveProgram, confirmedFor, currentDevice, DEVICE, deviceState, keyStoreName, type McpServer, requestFor } from "../agent";
 import { errorText, hostText } from "../errors";
 import { BotsAllowed, onlyFor } from "../components/BotsAllowed";
 import { Page } from "../components/Page";
@@ -82,7 +82,7 @@ function McpList() {
 	);
 	return (
 		<Page title={t("settings.category.mcp")} grouped>
-			<Group title={t("mcp.servers")} note={t("mcp.serversNote")}>
+			<Group title={t("mcp.servers")} note={t("mcp.serversNote", { store: keyStoreName() })}>
 				<Each of={servers()} key={(s) => s.id}>
 					{(s, i) => (
 						<Row
@@ -194,7 +194,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 		if (!initial) return;
 		const { action } = await AlertDialog.show({
 			title: t("mcp.removeTitle", { name: initial.name }),
-			description: kind === "stdio" ? t("mcp.removeLocal", { command: initial.command ?? "" }) : t("mcp.removeRemote"),
+			description: kind === "stdio" ? t("mcp.removeLocal", { command: initial.command ?? "" }) : t("mcp.removeRemote", { store: keyStoreName() }),
 			actions: [
 				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
 				{ id: "remove", label: t("mcp.remove"), role: "destructive" },
@@ -245,7 +245,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 					</View>
 				</Group>
 				<If when={kind === "http"}>
-					<Group title={t("mcp.authorization")} note={t("mcp.authorizationNote")}>
+					<Group title={t("mcp.authorization")} note={t("mcp.authorizationNote", { store: keyStoreName() })}>
 						<View class={pad}>
 							<KeyField
 								service={`mcp-${id}`}

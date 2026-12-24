@@ -122,6 +122,8 @@ export function buildThread(
 			continue;
 		}
 		if (entry.kind === "app.card") {
+			// The run has answered: what is posted after (a reminder that came due, a task's report) comes after the answer.
+			if (group?.entry !== undefined) flush();
 			items.push({ kind: "card", id: `c${entry.id}`, card: entry.data });
 			continue;
 		}

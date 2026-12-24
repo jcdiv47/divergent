@@ -3,10 +3,10 @@
 // its own Settings window.
 
 import { AlertDialog } from "nsh/base";
-import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, View } from "nsh";
+import { platform, resource, setColorScheme, signal, Storage, Text, View } from "nsh";
 import { Application } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { authenticate, localShell, login, type LoginStatus, currentDevice, DEVICE, deviceKind, deviceState, keyState, primaryBot, refreshKeys, removeKey, requestFor, showInFinder } from "../agent";
+import { authenticate, localShell, login, type LoginStatus, currentDevice, DEVICE, deviceKind, deviceState, deviceWording, keyState, keyStoreName, primaryBot, refreshKeys, removeKey, requestFor, showInFinder } from "../agent";
 import { errorText } from "../errors";
 import { avatarOf } from "../components/look";
 
@@ -26,6 +26,7 @@ import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./
 import { bytes, sentence, shortDate } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
 import { type SettingsPage, settingsPage } from "../nav";
+import { notificationAccess, turnOnNotifications } from "../notifications";
 import { Badge, Button, Empty, Field, gliding, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, type TileColor, toast, toastError, transition } from "../ui";
 import type { IconName } from "../ui";
 
@@ -36,7 +37,7 @@ export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
 export const SETTINGS_GROUPS = ["general", "device", "tools", "app"] as const;
 
 export function deviceName(): string {
-	return t(`device.this.${deviceKind()}`);
+	return t(`device.this.${deviceWording()}`);
 }
 
 export function categories(): Category[] {
@@ -54,7 +55,7 @@ export function categories(): Category[] {
 					{ page: "webhooks" as const, title: t("settings.category.webhooks"), icon: "link" as const, color: "purple" as const, group: "tools" as const },
 				]
 			: []),
-		{ page: "tools", title: t(`settings.category.tools.${deviceKind()}`), icon: "wrench", color: "gray", group: "tools" },
+		{ page: "tools", title: t(`settings.category.tools.${deviceWording()}`), icon: "wrench", color: "gray", group: "tools" },
 		{ page: "always", title: t("settings.category.always"), icon: "badge-check", color: "green", group: "tools" },
 		{ page: "appearance", title: t("settings.appearance.title"), icon: "palette", color: "purple", group: "app" },
 		{ page: "notifications", title: t("settings.category.notifications"), icon: "bell", color: "orange", group: "app" },
@@ -238,7 +239,7 @@ function KeyRow(props: KeyService & { first: boolean }) {
 	const remove = async () => {
 		const { action } = await AlertDialog.show({
 			title: t("settings.keys.removeTitle", { service: props.title }),
-			description: t("settings.keys.removeDetail"),
+			description: t("settings.keys.removeDetail", { store: keyStoreName() }),
 			actions: [
 				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
 				{ id: "remove", label: t("common.remove"), role: "destructive" },
@@ -303,7 +304,7 @@ function RunningAndKeys() {
 			<If when={currentDevice()?.kind === "mac"}>
 				<OnThisMac />
 			</If>
-			<Group title={t("settings.keys.model")} note={t("settings.keys.modelNote")}>
+			<Group title={t("settings.keys.model")} note={t("settings.keys.modelNote", { store: keyStoreName() })}>
 				<Each of={MODEL_KEYS}>{(k, i) => <KeyRow {...k()} first={i() === 0} />}</Each>
 			</Group>
 			<Group title={t("settings.keys.service")}>
@@ -470,13 +471,13 @@ function Vault() {
 	const show = () => void showInFinder().catch((e) => toastError(t("settings.vault.openFailed"), errorText(e)));
 	return (
 		<>
-			<Group title={t("settings.vault.location")} note={t("settings.vault.note")}>
-				<Row first title={t(`settings.vault.where.${deviceKind()}`)} detail={info()?.location ?? "…"} icon="folder" action={currentDevice()?.kind === "mac" ? <Button label={t("settings.vault.show")} size="sm" onPress={show} testID="vault-show" /> : undefined} />
+			<Group title={t("settings.vault.location")} note={t(`settings.vault.note.${deviceWording() === "android" ? "android" : "files"}`)}>
+				<Row first title={t(`settings.vault.where.${deviceWording()}`)} detail={deviceWording() === "android" ? undefined : (info()?.location ?? "…")} icon="folder" action={currentDevice()?.kind === "mac" ? <Button label={t("settings.vault.show")} size="sm" onPress={show} testID="vault-show" /> : undefined} />
 				<Row title={t("settings.vault.size")} value={info() ? t("settings.vault.files", { count: info()!.files, size: bytes(info()!.bytes) }) : "…"} icon="hard-drive" />
 			</Group>
 			<Group
 				title={t("settings.vault.datasets.title")}
-				note={t(`settings.vault.datasets.note.${deviceKind() === "mac" ? "mac" : "other"}`)}
+				note={t(`settings.vault.datasets.note.${deviceWording() === "android" ? "android" : deviceKind() === "mac" ? "mac" : "other"}`)}
 			>
 				<If when={(info()?.datasetList?.length ?? 0) > 0} else={<Row first title={info() ? t("settings.vault.datasets.empty") : "…"} icon="database" />}>
 					<Each of={info()!.datasetList!} key={(d) => d.name}>
@@ -656,7 +657,7 @@ function Appearance() {
 }
 
 function NotificationsPage() {
-	const permission = resource(() => Notifications.permission().catch(() => "unavailable" as const));
+	const permission = notificationAccess;
 	return (
 		<Group note={t("settings.notifications.note")}>
 			<Row
@@ -664,7 +665,11 @@ function NotificationsPage() {
 				title={t("settings.category.notifications")}
 				detail={permission() === "granted" ? t("common.on") : permission() === "denied" ? t("settings.notifications.denied") : permission() === "unavailable" ? t("settings.notifications.unavailable") : t("settings.notifications.notSetUp")}
 				icon="bell"
-				action={permission() === "default" ? <Button label={t("settings.notifications.turnOn")} size="sm" variant="primary" onPress={() => void Notifications.requestPermission().then(() => permission.refetch())} /> : undefined}
+				action={
+					<If when={permission() === "default" || (permission() === "denied" && !platform.desktop)}>
+						<Button label={t(permission() === "denied" ? "settings.notifications.openSettings" : "settings.notifications.turnOn")} size="sm" variant={permission() === "denied" ? "secondary" : "primary"} onPress={() => void turnOnNotifications()} testID="turn-on-notifications" />
+					</If>
+				}
 			/>
 		</Group>
 	);

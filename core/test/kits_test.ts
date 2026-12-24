@@ -40,6 +40,8 @@ test("a fresh device takes the whole kit, with routines paused and servers off",
 	expect(plan.waiting.map(english)).toContain("Sign in to Google Tasks");
 	expect(plan.waiting.map(english)).toContain("Review each MCP server in Settings before turning it on");
 	expect(planKit(kit, { ...fresh, platform: "macos" }).sections.find((s) => s.id === "tools")!.rows[2]!.state).toBe("skipped");
+	const android = planKit(kit, { ...fresh, platform: "android" }).sections.find((s) => s.id === "tools")!.rows;
+	expect(android.map((r) => [r.state, english(r.reason!)])).toEqual(android.map(() => ["skipped", "Not on Android"]));
 });
 
 test("on a device already set up a kit only adds", () => {

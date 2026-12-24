@@ -4,7 +4,7 @@
 import { AlertDialog } from "nsh/base";
 import { computed, inputModality, type InputRef, keyboardFrame, Scroll, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { type Bot, confirmedFor, currentHubReach, DEVICE, deviceKind, deviceState, hubState, inOrder, primaryBot, requestFor } from "../agent";
+import { type Bot, confirmedFor, currentHubReach, DEVICE, deviceKind, deviceState, deviceWording, hubState, inOrder, primaryBot, requestFor } from "../agent";
 import { avatarOf, botActivity, freeColor, lookOf } from "../components/look";
 import { Page, SidePanel } from "../components/Page";
 import { errorText } from "../errors";
@@ -247,7 +247,7 @@ function BotControls(props: { bot: Bot; onOpen: (page: Knowledge) => void }) {
 					first
 					title={t("settings.bots.shared")}
 					icon="wrench"
-					detail={withheld().length ? t("settings.bots.withheld", { names: withheld().join(t("list.separator")) }) : t(`settings.bots.sharedDetail.${deviceKind()}`)}
+					detail={withheld().length ? t("settings.bots.withheld", { names: withheld().join(t("list.separator")) }) : t(`settings.bots.sharedDetail.${deviceWording()}`)}
 					testID="bot-shared"
 				/>
 			</Group>

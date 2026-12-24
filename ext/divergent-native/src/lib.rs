@@ -33,10 +33,24 @@ fn components(components: &nsh_platform_macos::Components) {
     components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
 }
 
-/// The secure key field on iPhone and iPad.
+/// The secure key field on iPhone and iPad, and what a pressed reminder opens.
 #[native_components(ios)]
 fn components(components: &nsh_platform_ios::Components) {
     components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
+    reminders::on_open(open_thread);
+}
+
+/// The secure key field on Android, and what a pressed notification opens.
+#[native_components(android)]
+fn components(components: &nsh::Components) {
+    components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
+    reminders::on_open(open_thread);
+}
+
+/// Has the UI open the Thread of `bot`, whose notification was pressed.
+#[cfg(any(target_os = "ios", target_os = "android"))]
+fn open_thread(bot: &str) {
+    let _ = events().0.send(serde_json::json!({ "type": "open-thread", "botId": bot }).to_string());
 }
 
 /// The agent's bundle, built from `core/` by `bun core/build.ts`.
@@ -64,9 +78,15 @@ fn home() -> PathBuf {
 }
 
 /// The default vault folder: `Divergent Vault` in the app's own directory on the Mac, which macOS lets the app read
-/// without asking; the app's Documents folder on iPhone and iPad.
+/// without asking; the app's Documents folder on iPhone and iPad; the app's files directory on Android.
 fn default_vault(data_dir: &std::path::Path) -> PathBuf {
-    if cfg!(target_os = "ios") { home().join("Documents") } else { mac_vault(data_dir, &home()) }
+    if cfg!(target_os = "ios") {
+        home().join("Documents")
+    } else if cfg!(target_os = "android") {
+        data_dir.join("Divergent Vault")
+    } else {
+        mac_vault(data_dir, &home())
+    }
 }
 
 /// A vault still in Documents, the default of earlier versions, stays the vault until its folder is moved: the app
@@ -229,12 +249,20 @@ impl Agent {
                 if cfg!(debug_assertions) { std::env::var_os("DIVERGENT_DEV_VAULT").map(PathBuf::from) } else { None }
             })
             .unwrap_or_else(|| default_vault(&data_dir));
-        let platform = if cfg!(target_os = "ios") { "ios" } else { "macos" };
-        let kind = options.get("kind").and_then(|v| v.as_str()).unwrap_or(if cfg!(target_os = "ios") { "phone" } else { "mac" });
+        let platform = if cfg!(target_os = "ios") {
+            "ios"
+        } else if cfg!(target_os = "android") {
+            "android"
+        } else {
+            "macos"
+        };
+        let kind = options.get("kind").and_then(|v| v.as_str()).unwrap_or(if platform == "macos" { "mac" } else { "phone" });
         let device = serde_json::json!({
             "kind": kind,
             "platform": platform,
             "simulator": cfg!(all(target_os = "ios", target_abi = "sim")),
+            // Whether this build can pair with a Mac: it carries the tunnel.
+            "pairs": cfg!(all(tailcat, target_os = "ios")),
             "dataDir": tenant.display().to_string(),
             "vaultDir": vault_dir.display().to_string(),
             "datasetsDir": datasets_dir.display().to_string(),
@@ -295,10 +323,11 @@ impl Agent {
         Ok(())
     }
 
-    /// Replaces the reminder mirror: schedules the upcoming reminders (`{ id, at, title, body }[]`, at most 48) as
-    /// local notifications on iPhone and iPad, so they fire while the app is suspended. Resolves how many it
-    /// scheduled; 0 on the Mac, whose agent fires reminders itself.
-    pub fn mirror_reminders(reminders: JsonValue) -> u32 {
+    /// Replaces the reminder mirror: schedules the upcoming reminders (`{ id, at, title, body, botId }[]`, at most 48) as
+    /// local notifications on iPhone and iPad and as alarms on Android, so they fire while the app is suspended.
+    /// `channel` is what Android's settings call them. Resolves how many it scheduled; 0 on the Mac, whose agent fires
+    /// reminders itself.
+    pub fn mirror_reminders(reminders: JsonValue, channel: String) -> u32 {
         let alerts = reminders
             .as_array()
             .map(|list| {
@@ -309,12 +338,52 @@ impl Agent {
                             at: r.get("at")?.as_f64()?,
                             title: r.get("title").and_then(|v| v.as_str()).unwrap_or("Reminder").to_owned(),
                             body: r.get("body").and_then(|v| v.as_str()).unwrap_or("").to_owned(),
+                            bot: r.get("botId").and_then(|v| v.as_str()).unwrap_or("").to_owned(),
                         })
                     })
                     .collect()
             })
             .unwrap_or_default();
-        reminders::mirror(alerts) as u32
+        reminders::mirror(alerts, &channel) as u32
+    }
+
+    /// Shows a notification on Android: `{ id, title, body, botId, channel, channelName, priority }` (`high`, `normal`
+    /// or `quiet`). Pressing it sends
+    /// `open-thread` with its bot. Resolves whether it shows; elsewhere the UI shows its own.
+    pub fn show_alert(alert: JsonValue) -> bool {
+        #[cfg(target_os = "android")]
+        {
+            reminders::show(["id", "title", "body", "botId", "channel", "channelName", "priority"].map(|key| alert.get(key).and_then(|v| v.as_str()).unwrap_or("")))
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = alert;
+            false
+        }
+    }
+
+    /// Keeps the app running on Android after it left the screen, while a bot works (about three minutes at most):
+    /// `{ title, text, botId, channelName }` of the notification that says so, or null once nothing does or the app is
+    /// back. Resolves whether it runs on.
+    pub fn keep_working(notice: JsonValue) -> bool {
+        #[cfg(target_os = "android")]
+        {
+            let text = |key: &str| notice.get(key).and_then(|v| v.as_str()).unwrap_or("");
+            reminders::keep_working((!notice.is_null()).then(|| [text("title"), text("text"), text("botId"), text("channelName")]))
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = notice;
+            false
+        }
+    }
+
+    /// Takes away the notifications `bot_id` has showing on Android, once its Thread is on screen.
+    pub fn clear_alerts(bot_id: String) {
+        #[cfg(target_os = "android")]
+        reminders::clear(&bot_id);
+        #[cfg(not(target_os = "android"))]
+        let _ = bot_id;
     }
 
     /// The language the app shows (`en`, `zh`), for what device authentication says it is for.

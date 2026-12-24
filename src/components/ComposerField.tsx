@@ -135,7 +135,7 @@ export function ComposerField(props: { ref: (field: ComposerFieldRef) => void; o
 			accessibilityLabel={t("thread.message")}
 			testID="composer-input"
 			class={`max-h-40 flex-1 text-foreground ${pointer ? "min-h-9 text-[14px]" : "min-h-10 text-base"}`}
-			classes={{ content: `px-3 ${pointer ? "py-2" : "py-2.5"}`, nodes: { paragraph: pointer ? "text-[14px] leading-[1.6]" : "text-base leading-[1.55]" } }}
+			classes={{ caret: "android:bg-primary", content: `px-3 ${pointer ? "py-2" : "py-2.5"}`, nodes: { paragraph: pointer ? "text-[14px] leading-[1.6]" : "text-base leading-[1.55]" } }}
 		/>
 	);
 }

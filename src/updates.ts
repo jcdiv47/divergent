@@ -21,8 +21,8 @@ export type UpdateState =
 const state = signal<UpdateState>({ step: "idle" });
 export const updateState = () => state();
 
-/** Only the installed app updates itself; a development run doesn't. */
-export const canUpdate = () => shellInfo().packages;
+/** Only the installed app updates itself; a development run doesn't, nor an Android app, which a new APK replaces. */
+export const canUpdate = () => shellInfo().packages && platform.os !== "android";
 
 /** The version whose code runs now, as `0.0.2 (5)`; null in a development run. */
 export function runningVersion(): string | null {

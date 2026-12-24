@@ -1,6 +1,6 @@
 // The Thread: its messages, cards and composer.
 import { expect, open, test } from "nsh/test";
-import { plainStart } from "../src/format";
+import { plainExcerpt, plainStart } from "../src/format";
 import { agent, state } from "./agent";
 
 test("without a model key, the Thread offers Set Up Jarvis", async () => {
@@ -168,6 +168,21 @@ test("a preview's plain words keep code, arithmetic and links as they read", () 
 		["```sh\ncat a | grep b\n```", "cat a | grep b"],
 	];
 	for (const [markdown, plain] of cases) expect(plainStart(markdown)).toBe(plain);
+});
+
+test("a found piece of an answer reads as plain words where it cuts the markup in two", () => {
+	expect(plainExcerpt("…** — roasted within six weeks.\n- **Filtered water** — coffee is 98% water, **so i")).toBe("… — roasted within six weeks. Filtered water — coffee is 98% water, so i");
+	expect(plainExcerpt("…use `2*x + 3*y` for the ra")).toBe("…use 2*x + 3*y for the ra");
+});
+
+test("a reminder for one time says Done once it came, and Removed once it was undone", async () => {
+	const card = (id: string, routineId: string, name: string) => ({ kind: "card", id, card: { type: "routine-created", routineId, name, schedule: "Today at 6 PM", draft: false } });
+	const items = [card("c1", "r1", "Stretch"), { kind: "card", id: "c2", card: { type: "reminder", routineId: "r1", text: "Time to stretch", at: 1 } }, card("c3", "r2", "Call Mum")];
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
+	const app = await open("../App.tsx", { height: 1600, modules: a.modules });
+	await app.waitFor("Time to stretch");
+	expect(app.texts().filter((text) => text === "Done" || text === "Removed")).toEqual(["Done", "Removed"]);
+	a.close();
 });
 
 test("Load Earlier puts the messages before the live window above it, once each, and goes when there are no more", async () => {

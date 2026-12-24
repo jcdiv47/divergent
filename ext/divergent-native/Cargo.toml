@@ -40,7 +40,7 @@ libc = "0.2"
 security-framework = "3"
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString", "NSError", "NSTimeZone", "NSDate", "NSNotification", "NSGeometry", "NSFileManager", "NSURL"] }
+objc2-foundation = { version = "0.3", features = ["NSString", "NSDictionary", "NSError", "NSTimeZone", "NSDate", "NSNotification", "NSGeometry", "NSFileManager", "NSURL"] }
 objc2-local-authentication = { version = "0.3", features = ["LAContext", "LAError", "block2"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -49,8 +49,22 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 
 [target.'cfg(target_os = "ios")'.dependencies]
 nsh-platform-ios = { version = "0.10.1", default-features = false }
+# The handler of the notifications NSH didn't show, which nsh-platform-ios keeps to itself.
+nsh-platform-apple = { version = "0.10.1", default-features = false }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "UIResponder", "UIView", "UIControl", "UITextField", "UITextInputTraits", "UITextInput", "UIColor", "UIInterface", "UIFont"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationRequest", "UNNotificationContent", "UNNotificationTrigger", "UNNotificationSound"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+nsh-platform-android = { version = "0.10.1", default-features = false }
+ndk-context = "0.1.1"
+
+# What only the system starts (android/src, built by android/build.sh): the receiver of reminders' alarms, and the service
+# that keeps a run going after you leave the app. An alarm at the exact time needs
+# USE_EXACT_ALARM from Android 13 and SCHEDULE_EXACT_ALARM on 12, both granted at install; before, none.
+[package.metadata.nsh.android]
+libraries = ["android/alerts.jar"]
+permissions = ["USE_EXACT_ALARM", "SCHEDULE_EXACT_ALARM", "RECEIVE_BOOT_COMPLETED", "FOREGROUND_SERVICE", "WAKE_LOCK"]
+application = ["""<receiver android:name="dev.divergent.Alerts" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter></receiver>""", """<service android:name="dev.divergent.Working" android:exported="false" android:foregroundServiceType="shortService"/>"""]
 
 # Argon2id at the kit's 64 MiB cost takes seconds unoptimized; tests and debug runs derive at release speed.
 [profile.dev.package.argon2]

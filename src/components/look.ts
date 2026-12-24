@@ -1,9 +1,11 @@
 // How each bot looks (docs/DESIGN.md "Bot avatars"): the color and symbol chosen for it, or until one is chosen, its
-// initial on a color that follows from its ID, so it is the same on every screen and after every start.
+// initial on a color that follows from its ID, so it is the same on every screen and after every start. And the icon of
+// each artifact.
 
 import { t } from "nsh/i18n";
 import { type AppState, type Bot, deviceState } from "../agent";
-import { BOT_SYMBOLS, type Look, TILE_COLORS } from "../ui";
+import { BOT_SYMBOLS, type IconName, type Look, TILE_COLORS } from "../ui";
+import { icons } from "../ui/icons";
 
 /** The bot a device starts with is blue, as the app's icon is. */
 const FIRST_BOT = "jarvis";
@@ -39,4 +41,10 @@ export function botActivity(bot: Bot, s: AppState | null = deviceState()): strin
 	if (s?.approvals.some((a) => a.botId === bot.id) || s?.decisions.some((d) => d.botId === bot.id)) return t("bots.activity.waiting");
 	if (bot.busy) return t("bots.activity.working");
 	return undefined;
+}
+
+/** The icon an artifact names, or one for any page when it names none of the app's. */
+export function artifactIcon(icon: string): IconName {
+	const alias: Record<string, IconName> = { list: "list-checks", grid: "layout-grid", chart: "chart-line", calendar: "calendar", flame: "flame" };
+	return (alias[icon] ?? (icon in icons ? icon : "layout-grid")) as IconName;
 }

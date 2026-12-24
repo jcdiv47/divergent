@@ -1,11 +1,11 @@
 // The app shell: starts the agent on this device, then shows Set Up Jarvis until there is a model key, and the
 // workspace for the device after (the sidebar on the Mac and a wide iPad, the stack on phones). No page logic here.
 
-import { lifecycle, effect, mount, Text, View } from "nsh";
+import { lifecycle, effect, mount, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { agentFatal, agentReady, currentHubReach, hasModelKey, setAttended, startAgent } from "./src/agent";
-import { onThread, place, push, wide } from "./src/nav";
+import { agentFatal, agentReady, currentHubReach, deviceState, hasModelKey, openedAlert, setAttended, startAgent } from "./src/agent";
+import { onThread, place, push, showBot, wide } from "./src/nav";
 import { appearance } from "./src/screens/Settings";
 import { Welcome } from "./src/screens/Welcome";
 import { ConnectSheet, SetupLinkSheet } from "./src/screens/Kits";
@@ -26,6 +26,17 @@ void appearance;
 effect(() => {
 	const active = lifecycle() === "active";
 	setAttended(active && (wide() ? place() === "thread" : true), active && onThread());
+});
+
+// A pressed notification opens the Thread of its bot, once the agent has said which bots there are.
+effect(() => {
+	const id = openedAlert();
+	const bots = deviceState()?.bots;
+	if (id === null || !bots) return;
+	untracked(() => {
+		openedAlert.set(null);
+		if (bots.some((bot) => bot.id === id)) showBot(id);
+	});
 });
 
 function App() {
