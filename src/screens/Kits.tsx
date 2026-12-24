@@ -14,7 +14,7 @@ import { say } from "../said";
 import { formatLocale } from "../language";
 import type { TierName } from "./ModelTier";
 import type { Skill } from "./Skills";
-import { Badge, Button, Checkbox, Field, FormSheet, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, toast, toastError } from "../ui";
+import { Badge, Button, Checkbox, CodeScanner, Field, FormSheet, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, toast, toastError } from "../ui";
 
 const PROVIDERS: Record<string, string> = { openai: "OpenAI", openrouter: "OpenRouter", deepseek: "DeepSeek", brave: "Brave Search", amap: "Amap" };
 const until = (at: number) => new Date(at * 1000).toLocaleDateString(formatLocale(), { month: "short", day: "numeric" });
@@ -332,7 +332,7 @@ function HubLinkGroup() {
 	);
 }
 
-/** Connect to a Mac: paste or open the Mac's pairing code, compare the six digits, and wait for Pair on the Mac. */
+/** Connect to a Mac: scan, paste or open the Mac's pairing code, compare the six digits, and wait for Pair on the Mac. */
 export function ConnectSheet() {
 	const code = signal("");
 	const status = signal<HubLinkStatus>({ paired: false, joining: null });
@@ -419,6 +419,7 @@ export function ConnectSheet() {
 		>
 			<View class="gap-4">
 				<If when={!started()}>
+					<CodeScanner label={t("scanner.label")} onCode={(text) => void start(text)} onOther={() => error.set(t("scanner.other"))} testID="connect-scanner" />
 					<Field label={t("devices.join.link")} value={code()} onChange={(v) => { code.set(v); error.set(null); }} placeholder="divergent://pair?…" autoCapitalize="none" autoComplete="off" testID="connect-code" />
 				</If>
 				<If when={joining()?.state === "confirm"}>

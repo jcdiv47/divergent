@@ -609,7 +609,7 @@
       "doneDetail": "Its bots are in the list.",
       "confirm": "Check that the Mac shows the same six digits, then choose Pair on the Mac.",
       "connecting": "Connecting to the Mac…",
-      "detail": "On the Mac, open Settings → Devices → Pair a Device, then scan its code with the camera or paste its link here.",
+      "detail": "On the Mac, open Settings → Devices → Pair a Device, then scan its code or paste its link here.",
       "connect": "Connect",
       "link": "Pairing link",
       "replaces": "This takes the place of pairing with %{mac}."
@@ -1946,5 +1946,12 @@
     "openFailed": "Couldn't open the link",
     "starFailed": "The star wasn't saved",
     "linksFailed": "Couldn't load the links"
+  },
+  "scanner": {
+    "label": "Camera, looking for the pairing code",
+    "denied": "Divergent can't use the camera. Turn it on in Settings, or paste the link below.",
+    "unavailable": "There's no camera to scan with here. Paste the link below.",
+    "openSettings": "Open Settings",
+    "other": "That code isn't a pairing code from a Mac."
   }
 }

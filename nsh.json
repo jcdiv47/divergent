@@ -90,6 +90,7 @@
       "ITSAppUsesNonExemptEncryption": false,
       "NSHealthShareUsageDescription": "Your assistant reads the health data you choose, such as steps and sleep, to answer when you ask.",
       "NSHealthUpdateUsageDescription": "Your assistant doesn't change your health data.",
+      "NSCameraUsageDescription": "Divergent uses the camera to scan the code that pairs this device with your Mac.",
       "NSFaceIDUsageDescription": "Divergent asks for Face ID before it allows an action or saves a change to your keys.",
       "NSLocationWhenInUseUsageDescription": "Your assistant uses your location for weather and nearby places when you ask.",
       "NSMicrophoneUsageDescription": "Dictation turns what you say into a message.",
@@ -101,6 +102,7 @@
       "zh-Hans": {
         "NSHealthShareUsageDescription": "助手会读取你选择的健康数据（如步数和睡眠），用来回答你的问题。",
         "NSHealthUpdateUsageDescription": "助手不会更改你的健康数据。",
+        "NSCameraUsageDescription": "Divergent 使用相机扫描二维码，将本设备与你的 Mac 配对。",
         "NSFaceIDUsageDescription": "在允许操作或保存密钥更改之前，Divergent 会要求使用面容 ID。",
         "NSLocationWhenInUseUsageDescription": "你询问天气和附近地点时，助手会使用你的位置。",
         "NSMicrophoneUsageDescription": "听写会把你说的话转成消息。",

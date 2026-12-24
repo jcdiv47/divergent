@@ -13,6 +13,8 @@ pub mod kit;
 mod login;
 mod reason;
 mod reminders;
+#[cfg(target_os = "ios")]
+mod scanner;
 pub mod secrets;
 pub mod tunnel;
 
@@ -35,10 +37,11 @@ fn components(components: &nsh_platform_macos::Components) {
     components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
 }
 
-/// The secure key field on iPhone and iPad, and what a pressed reminder opens.
+/// The secure key field and the pairing code scanner on iPhone and iPad, and what a pressed reminder opens.
 #[native_components(ios)]
 fn components(components: &nsh_platform_ios::Components) {
     components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
+    components.register(scanner::NAME, std::rc::Rc::new(scanner::make));
     reminders::on_open(open_thread);
 }
 

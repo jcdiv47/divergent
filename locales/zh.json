@@ -609,7 +609,7 @@
       "doneDetail": "它的机器人在列表中。",
       "confirm": "请确认 Mac 显示相同的六位数字，然后在 Mac 上选择“配对”。",
       "connecting": "正在连接 Mac…",
-      "detail": "在 Mac 上打开“设置 → 设备 → 配对设备”，然后用相机扫描二维码，或在此粘贴链接。",
+      "detail": "在 Mac 上打开“设置 → 设备 → 配对设备”，然后在此扫描二维码或粘贴链接。",
       "connect": "连接",
       "link": "配对链接",
       "replaces": "这将取代与 %{mac} 的配对。"
@@ -1946,5 +1946,12 @@
     "openFailed": "无法打开链接",
     "starFailed": "未能保存星标",
     "linksFailed": "无法载入链接"
+  },
+  "scanner": {
+    "label": "相机，正在寻找配对二维码",
+    "denied": "Divergent 无法使用相机。请在“设置”中开启，或在下方粘贴链接。",
+    "unavailable": "此处没有可用于扫描的相机。请在下方粘贴链接。",
+    "openSettings": "打开设置",
+    "other": "这不是来自 Mac 的配对二维码。"
   }
 }
