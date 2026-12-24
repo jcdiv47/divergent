@@ -99,7 +99,11 @@ mod store {
             return super::fallback::set(service, value);
         }
         match passwords::set_generic_password(KEYCHAIN_SERVICE, service, value.as_bytes()) {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                #[cfg(target_os = "ios")]
+                keep_readable();
+                Ok(())
+            }
             Err(error) if super::fallback::enabled() => {
                 log::warn!("Keychain unavailable ({error}); using the simulator's key file");
                 super::fallback::set(service, value)
@@ -119,6 +123,41 @@ mod store {
             Err(error) => Err(format!("The Keychain refused to remove the key: {error}")),
         }
     }
+
+    /// Lets every key be read while the iPhone or iPad is locked, once it was unlocked after a restart, those an earlier
+    /// version stored too: routines call models on their own, and most background refreshes find the device locked.
+    #[cfg(target_os = "ios")]
+    pub fn keep_readable() {
+        use objc2::runtime::AnyObject;
+        use objc2_foundation::{NSDictionary, NSString};
+
+        #[link(name = "Security", kind = "framework")]
+        unsafe extern "C" {
+            static kSecClass: &'static NSString;
+            static kSecClassGenericPassword: &'static NSString;
+            static kSecAttrService: &'static NSString;
+            static kSecAttrAccessible: &'static NSString;
+            static kSecAttrAccessibleAfterFirstUnlock: &'static NSString;
+            fn SecItemUpdate(query: &NSDictionary<NSString, AnyObject>, attributes: &NSDictionary<NSString, AnyObject>) -> i32;
+        }
+        let service = NSString::from_str(KEYCHAIN_SERVICE);
+        // SAFETY: constants of the Security framework, and its call with dictionaries of the values it documents.
+        let status = unsafe {
+            let query = NSDictionary::from_slices(&[kSecClass, kSecAttrService], &[kSecClassGenericPassword.as_ref(), service.as_ref()]);
+            let change = NSDictionary::from_slices(&[kSecAttrAccessible], &[kSecAttrAccessibleAfterFirstUnlock.as_ref()]);
+            SecItemUpdate(&query, &change)
+        };
+        // errSecItemNotFound: there is no key yet.
+        if status != 0 && status != -25300 {
+            log::warn!("Keychain: the keys can't be read while the device is locked ({status})");
+        }
+    }
+}
+
+/// Lets the keys stored be read while the device is locked (`store::keep_readable`).
+#[cfg(target_os = "ios")]
+pub fn keep_readable() {
+    store::keep_readable();
 }
 
 /// Each key is a file in the app's private storage, encrypted (AES-256-GCM) by a key the Android Keystore made and

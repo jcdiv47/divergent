@@ -225,6 +225,8 @@ impl Agent {
     /// deviceName? }`. Resolves the device: kind, platform, data and vault
     /// folders.
     pub fn start(options: JsonValue) -> Result<JsonValue, String> {
+        #[cfg(target_os = "ios")]
+        secrets::keep_readable();
         let _guard = START_LOCK.lock().map_err(|e| e.to_string())?;
         if let Some(running) = RUNNING.get() {
             return Ok(running.device.clone());
