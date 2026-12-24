@@ -429,6 +429,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | A page opens with a field that takes the keys by itself (Search, New Note, a new MCP server) | on phones the page comes in first, complete and still but for its own transition; once it stands (a chosen one, once the drawer closed over it) the field takes the focus and the keyboard rises. The two never move together | the same order |
 | Sidebar place chosen | selection fill moves and the page swaps at once, no slide; hover wash `instant` | same |
 | Mac Settings window opens / closes (⌘,, the sidebar's Settings, ⌘W) | the system's window animation | the system's |
+| Edit Note / Read Note | the note's source and the note as it reads swap at once, no slide; the button becomes the other's. The title and tags stay above the source, whose text scrolls under them by itself, so a long note is drawn wherever it is scrolled to | same |
 | A note changes from what is saved | Save Note takes the accent (⌘S on the Mac); it is dimmed while there is nothing to save | same |
 | Mac Settings category chosen, Back or Forward | selection fill and detail swap at once (the content is already there) | same |
 | Mac Settings search typed | the categories narrow at once; No results when none match | same |

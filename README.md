@@ -105,7 +105,7 @@ Tables of your data are **datasets**: SQLite files, each described by a Markdown
 
 ### Notes and connections
 
-Open **Notes** from Places (or the sidebar on the Mac and iPad, ⌘5) and search titles, text or tags. Choose **New Note** or edit an existing note. Back keeps unsaved edits in memory until you switch assistants or quit. If the assistant changes your note meanwhile, copy your edits before reopening it.
+Open **Notes** from Places (or the sidebar on the Mac and iPad, ⌘5) and search titles, text or tags. A note opens with its Markdown formatted: headings, lists, tables, links and code. Choose **Edit Note** to change it, **Read Note** to see your edit formatted, and **Save Note** to keep it, or start one with **New Note**. The notes of a paired Mac's bots open on your other devices too; edit them on the Mac. Back keeps unsaved edits in memory until you switch assistants or quit. If the assistant changes your note meanwhile, copy your edits before reopening it.
 
 On iPhone, **Review Draft → Copy to a New Note** brings shared text or a Shortcuts question into the editor. This keeps the original in the inbox. You can also start from a blank note. Choose **Suggest Title and Tag** to see a proposed title and category. Review the source and choose **Use Suggestion** or **Dismiss**. Only **Save Note** writes the note to your assistant.
 

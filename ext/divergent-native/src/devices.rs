@@ -52,6 +52,9 @@ pub const ALLOWED: &[&str] = &[
     "task-transcript",
     "artifact-history",
     "artifact-revision",
+    // Notes are read from a paired device, and written and deleted on the hub.
+    "notes",
+    "note",
 ];
 
 /// Fields only the hub sets: a paired device's copy is dropped.
@@ -610,7 +613,7 @@ mod tests {
     #[test]
     fn settings_and_everything_unlisted_are_refused_over_the_tunnel() {
         let (hub, id, wire, _) = hub();
-        for kind in ["connections", "grants", "grant-revoke", "preferences", "skills", "notes", "bot-save", "room", "directions", "memory", "memory-edit", "forget", "away", "away-end", "vault", "vault-review", "voice-session", "voice-ask", "speak", "keys-changed", "programs-changed", "shell-changed", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-test", "setup", "kit-preview", "kit-apply", "usage", "something-new", ""] {
+        for kind in ["connections", "grants", "grant-revoke", "preferences", "skills", "note-save", "note-delete", "bot-save", "room", "directions", "memory", "memory-edit", "forget", "away", "away-end", "vault", "vault-review", "voice-session", "voice-ask", "speak", "keys-changed", "programs-changed", "shell-changed", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-test", "setup", "kit-preview", "kit-apply", "usage", "something-new", ""] {
             let refused = pass(&hub, &id, &wire, json!({ "type": kind, "requestId": format!("r-{kind}") })).unwrap_err();
             assert_eq!(refused["ok"], false, "{kind}");
             assert_eq!(refused["requestId"], format!("r-{kind}"));
@@ -618,6 +621,16 @@ mod tests {
             assert!(pass(&hub, &id, &wire, json!({ "type": "bot-request", "botId": "b1", "requestId": "x", "command": { "type": kind } })).is_err(), "bot-request {kind}");
         }
         assert!(pass(&hub, &id, &wire, json!({ "type": "bot-request", "botId": "b1", "command": { "type": "bot-request", "command": { "type": "submit" } } })).is_err());
+    }
+
+    #[test]
+    fn a_paired_device_reads_the_hubs_notes() {
+        let (hub, id, wire, _) = hub();
+        for command in [json!({ "type": "notes" }), json!({ "type": "note", "id": "n1" })] {
+            let got = pass(&hub, &id, &wire, json!({ "type": "bot-request", "botId": "b1", "requestId": "r1", "command": command })).unwrap();
+            assert_eq!(got["command"], command);
+            assert_eq!(got["client"], format!("device:{id}"));
+        }
     }
 
     #[test]

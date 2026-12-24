@@ -83441,17 +83441,38 @@ ${loaded.map((name) => {
   __name(looksSecret, "looksSecret");
   function parseFrontmatter(text4) {
     const match = /^---\n([\s\S]*?)\n---\n?/.exec(text4);
-    if (match === null) return { meta: {}, body: text4 };
+    if (match === null) return { meta: {}, lists: {}, body: text4 };
     const meta = {};
+    const lists = {};
+    let open;
     for (const line of match[1].split("\n")) {
       const m2 = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
-      if (m2) meta[m2[1]] = m2[2].trim().replace(/^"(.*)"$/, "$1");
+      const item = /^\s*-\s+(.*)$/.exec(line);
+      if (m2) {
+        const value2 = m2[2].trim();
+        meta[m2[1]] = value2.replace(/^"(.*)"$/, "$1");
+        if (/^\[.*\]$/.test(value2)) lists[m2[1]] = inlineList(value2.slice(1, -1));
+        open = value2 === "" ? m2[1] : void 0;
+      } else if (item && open !== void 0) (lists[open] ??= []).push(unquoted(item[1]));
     }
-    return { meta, body: text4.slice(match[0].length) };
+    return { meta, lists, body: text4.slice(match[0].length) };
   }
   __name(parseFrontmatter, "parseFrontmatter");
+  function unquoted(value2) {
+    const text4 = value2.trim();
+    if (/^'.*'$/.test(text4)) return text4.slice(1, -1).replace(/''/g, "'");
+    if (!/^".*"$/.test(text4)) return text4;
+    try {
+      return String(JSON.parse(text4));
+    } catch {
+      return text4.slice(1, -1);
+    }
+  }
+  __name(unquoted, "unquoted");
+  var inlineList = /* @__PURE__ */ __name((text4) => [...text4.matchAll(/\s*("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^,]*?)\s*(?:,|$)/g)].map((m2) => unquoted(m2[1])).filter(Boolean), "inlineList");
   function frontmatter(meta, body) {
-    const lines2 = Object.entries(meta).filter(([, v2]) => v2 !== void 0 && v2 !== "").map(([k2, v2]) => `${k2}: ${/[:#\n"]/.test(v2) ? JSON.stringify(v2) : v2}`);
+    const item = /* @__PURE__ */ __name((text4) => /^[\p{L}\p{N}_][\p{L}\p{N}_ ./-]*$/u.test(text4) ? text4 : JSON.stringify(text4), "item");
+    const lines2 = Object.entries(meta).filter(([, v2]) => v2 !== void 0 && v2.length > 0).map(([k2, v2]) => `${k2}: ${Array.isArray(v2) ? `[${v2.map(item).join(", ")}]` : /[:#\n"]/.test(v2) ? JSON.stringify(v2) : v2}`);
     return `---
 ${lines2.join("\n")}
 ---
@@ -83606,14 +83627,15 @@ ${lines2.join("\n")}
       return notes.sort((a2, b2) => b2.mtime - a2.mtime);
     }
     parseNote(path4, text4, mtime) {
-      const { meta, body } = parseFrontmatter(text4);
+      const { meta, lists, body } = parseFrontmatter(text4);
       const fileTitle = path4.split("/").pop().replace(/\.md$/, "").replace(/^\d{4}-\d{2} /, "");
       const heading = /^#\s+(.+)$/m.exec(body)?.[1];
       return {
         id: meta.id ?? `p:${path4}`,
         path: path4,
         title: meta.title || heading || fileTitle,
-        tags: (meta.tags ?? "").split(/[,\s]+/).map((t2) => t2.replace(/^#/, "")).filter(Boolean),
+        // Text rather than a list, as the app once wrote them: commas or spaces between tags.
+        tags: (lists.tags ?? (meta.tags ?? "").split(/[,\s]+/)).map((t2) => t2.replace(/^#/, "").trim()).filter(Boolean),
         created: meta.created ?? "",
         source: meta.source,
         body: body.trim(),
@@ -83631,7 +83653,7 @@ ${lines2.join("\n")}
       }
     }
     noteText(note2) {
-      return frontmatter({ id: note2.id, title: note2.title, tags: note2.tags.join(", "), created: note2.created || today(), source: note2.source }, note2.body);
+      return frontmatter({ id: note2.id, title: note2.title, tags: note2.tags, created: note2.created || today(), source: note2.source }, note2.body);
     }
     /** The device's skills, which every bot has. */
     skills() {
@@ -93355,7 +93377,7 @@ ${error.stack}` : ""}`);
         }
         case "notes": {
           const pending3 = await this.pendingOutbox();
-          return this.vault.notes(botId, pending3).map((n2) => ({ id: n2.id, title: n2.title, tags: n2.tags, mtime: n2.mtime, excerpt: n2.body.replace(/\s+/g, " ").slice(0, 160), version: hash(this.vault.read(n2.path, pending3)) }));
+          return this.vault.notes(botId, pending3).map((n2) => ({ id: n2.id, title: n2.title, tags: n2.tags, mtime: n2.mtime, excerpt: n2.body.slice(0, 640), version: hash(this.vault.read(n2.path, pending3)) }));
         }
         case "note": {
           const pending3 = await this.pendingOutbox();

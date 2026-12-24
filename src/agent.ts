@@ -314,7 +314,7 @@ export function requestId(prefix = "ui"): string {
 	return `${prefix}-${Date.now().toString(36)}-${counter.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-const pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+const pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void; toHub?: boolean }>();
 
 /** Messages about the device rather than one bot; everything else goes to the bot this window shows. */
 const DEVICE_MESSAGES = new Set(["hello", "attend", "keys-changed", "setup", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-test", "kit-preview", "skills", "skill-save"]);
@@ -351,7 +351,7 @@ export function requestFor<T = unknown>(botId: string | null, type: string, body
 function sendFor<T>(toHub: boolean, botId: string | null, type: string, body: Record<string, unknown>): Promise<T> {
 	const id = (body.requestId as string | undefined) ?? requestId(type);
 	return new Promise<T>((resolve, reject) => {
-		pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
+		pending.set(id, { resolve: resolve as (value: unknown) => void, reject, toHub });
 		try {
 			const message = addressed(type, body, id, botId);
 			if (toHub) Agent.hubSend(message);
@@ -361,6 +361,15 @@ function sendFor<T>(toHub: boolean, botId: string | null, type: string, body: Re
 			reject(error instanceof Error ? error : new Error(String(error)));
 		}
 	});
+}
+
+/** The tunnel closed: the hub's replies went with it, so what waits for one ends here instead of waiting for good. */
+function hubGone(mac: string) {
+	for (const [id, waiter] of [...pending]) {
+		if (!waiter.toHub) continue;
+		pending.delete(id);
+		waiter.reject(new Error(t("host.link.unreachable", { mac })));
+	}
 }
 
 /** Sends a client message that needs device authentication first (Allow, a Directions change). Resolves whether it
@@ -635,7 +644,9 @@ function watchHub() {
 		void hubLink
 			.status()
 			.then((next) => {
-				const back = next.reach === "connected" && untracked(hubReach)?.reach !== "connected";
+				const was = untracked(hubReach);
+				const back = next.reach === "connected" && was?.reach !== "connected";
+				if (was?.reach === "connected" && next.reach !== "connected") hubGone(was.hubName ?? "Mac");
 				hubReach.set(next.paired ? next : null);
 				// The hub forgot what this device shows when the tunnel went.
 				if (back && untracked(selectedHub) !== null) sendAttend();

@@ -81,6 +81,19 @@ export function SidePanel(props: { title: string; children: JSX.Element; onBack?
 	);
 }
 
+/** A page's content in one scrolling column. A page that also has a part that scrolls by itself (a note's text while it is
+ * edited) uses it inside `scroll={false}`. */
+export function PageScroll(props: { children: JSX.Element; wide?: boolean }) {
+	return (
+		<Scroll class="flex-1" contentClass={`gap-6 ${pointer ? "px-6 pt-2 pb-10" : "px-4 pt-3"}`}
+			// On phones the content clears the home indicator and, while it shows, the keyboard, so a focused field can scroll above it.
+			// Turned on its side, a phone's camera is beside the content too.
+			contentStyle={{ paddingTop: pointer ? 8 : 12, paddingBottom: pointer ? undefined : Math.max(safeArea().bottom, 24) + keyboardFrame().height, ...(pointer ? {} : { paddingLeft: Math.max(safeArea().left, 16), paddingRight: Math.max(safeArea().right, 16) }) }} keyboardShouldPersistTaps="handled">
+			<View class={`w-full gap-6 ${pointer ? `${props.wide ? "max-w-[1080px]" : "max-w-[720px]"} self-center` : ""}`}>{props.children}</View>
+		</Scroll>
+	);
+}
+
 export function Page(props: {
 	title: string;
 	children: JSX.Element;
@@ -94,6 +107,8 @@ export function Page(props: {
 	wide?: boolean;
 	/** Scrolls as one column (default true). */
 	scroll?: boolean;
+	/** What it holds scrolls under the header (default: as `scroll`), for a page that lays out its own scrolling. */
+	underHeader?: boolean;
 	testID?: string;
 	/** Back for a page that isn't on a stack (an editor inside the Mac's Settings window). */
 	onBack?: () => void;
@@ -103,12 +118,7 @@ export function Page(props: {
 		props.scroll === false ? (
 			<View class="flex-1">{props.children}</View>
 		) : (
-			<Scroll class="flex-1" contentClass={`gap-6 ${pointer ? "px-6 pt-2 pb-10" : "px-4 pt-3"}`}
-				// On phones the content clears the home indicator and, while it shows, the keyboard, so a focused field can scroll above it.
-				// Turned on its side, a phone's camera is beside the content too.
-				contentStyle={{ paddingTop: pointer ? 8 : 12, paddingBottom: pointer ? undefined : Math.max(safeArea().bottom, 24) + keyboardFrame().height, ...(pointer ? {} : { paddingLeft: Math.max(safeArea().left, 16), paddingRight: Math.max(safeArea().right, 16) }) }} keyboardShouldPersistTaps="handled">
-				<View class={`w-full gap-6 ${pointer ? `${props.wide ? "max-w-[1080px]" : "max-w-[720px]"} self-center` : ""}`}>{props.children}</View>
-			</Scroll>
+			<PageScroll wide={props.wide}>{props.children}</PageScroll>
 		);
 	const chosen = ChosenContext();
 	// It stands once its transition ended, or, opened from the drawer, once the drawer closed over it.
@@ -145,7 +155,7 @@ export function Page(props: {
 			<View class={`flex-1 ${ground()}`} onLayout={chosen ? pageLaidOut : undefined}>
 				<StandingContext.Provider value={{ stands }}>{content()}</StandingContext.Provider>
 				{/* What scrolls under the bar dissolves into the page instead of being cut at a line. */}
-				<ScrollEdge height={0} fade={12} ground={props.grouped ? "grouped" : "background"} visible={props.scroll !== false} />
+				<ScrollEdge height={0} fade={12} ground={props.grouped ? "grouped" : "background"} visible={props.underHeader ?? props.scroll !== false} />
 			</View>
 		</NavPage>
 	);

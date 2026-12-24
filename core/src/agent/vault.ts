@@ -75,21 +75,48 @@ export type Fact = { id: string; tag: "pinned" | "aging" | "perishable"; until?:
 export type Note = { id: string; path: string; title: string; tags: string[]; created: string; source?: string; body: string; mtime: number };
 export type Skill = { id: string; name: string; description: string; body: string; path: string };
 
-function parseFrontmatter(text: string): { meta: Record<string, string>; body: string } {
+/** `lists`: the keys whose value is a YAML list, `[a, b]` or an item a line. */
+function parseFrontmatter(text: string): { meta: Record<string, string>; lists: Record<string, string[]>; body: string } {
 	const match = /^---\n([\s\S]*?)\n---\n?/.exec(text);
-	if (match === null) return { meta: {}, body: text };
+	if (match === null) return { meta: {}, lists: {}, body: text };
 	const meta: Record<string, string> = {};
+	const lists: Record<string, string[]> = {};
+	/** The key without a value just read, which the items on the next lines belong to. */
+	let open: string | undefined;
 	for (const line of match[1]!.split("\n")) {
 		const m = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
-		if (m) meta[m[1]!] = m[2]!.trim().replace(/^"(.*)"$/, "$1");
+		const item = /^\s*-\s+(.*)$/.exec(line);
+		if (m) {
+			const value = m[2]!.trim();
+			meta[m[1]!] = value.replace(/^"(.*)"$/, "$1");
+			if (/^\[.*\]$/.test(value)) lists[m[1]!] = inlineList(value.slice(1, -1));
+			open = value === "" ? m[1]! : undefined;
+		} else if (item && open !== undefined) (lists[open] ??= []).push(unquoted(item[1]!));
 	}
-	return { meta, body: text.slice(match[0].length) };
+	return { meta, lists, body: text.slice(match[0].length) };
 }
 
-function frontmatter(meta: Record<string, string | undefined>, body: string): string {
+/** A YAML value without its quotes. */
+function unquoted(value: string): string {
+	const text = value.trim();
+	if (/^'.*'$/.test(text)) return text.slice(1, -1).replace(/''/g, "'");
+	if (!/^".*"$/.test(text)) return text;
+	try {
+		return String(JSON.parse(text));
+	} catch {
+		return text.slice(1, -1);
+	}
+}
+
+/** The items between the brackets of `[a, "b, c"]`: a comma inside quotes separates nothing. */
+const inlineList = (text: string) => [...text.matchAll(/\s*("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^,]*?)\s*(?:,|$)/g)].map((m) => unquoted(m[1]!)).filter(Boolean);
+
+function frontmatter(meta: Record<string, string | string[] | undefined>, body: string): string {
+	// Quoted when YAML would read it as something else.
+	const item = (text: string) => (/^[\p{L}\p{N}_][\p{L}\p{N}_ ./-]*$/u.test(text) ? text : JSON.stringify(text));
 	const lines = Object.entries(meta)
-		.filter(([, v]) => v !== undefined && v !== "")
-		.map(([k, v]) => `${k}: ${/[:#\n"]/.test(v!) ? JSON.stringify(v) : v}`);
+		.filter(([, v]) => v !== undefined && v.length > 0)
+		.map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.map(item).join(", ")}]` : /[:#\n"]/.test(v!) ? JSON.stringify(v) : v}`);
 	return `---\n${lines.join("\n")}\n---\n\n${body.trim()}\n`;
 }
 
@@ -246,14 +273,15 @@ export class Vault {
 	}
 
 	parseNote(path: string, text: string, mtime: number): Note {
-		const { meta, body } = parseFrontmatter(text);
+		const { meta, lists, body } = parseFrontmatter(text);
 		const fileTitle = path.split("/").pop()!.replace(/\.md$/, "").replace(/^\d{4}-\d{2} /, "");
 		const heading = /^#\s+(.+)$/m.exec(body)?.[1];
 		return {
 			id: meta.id ?? `p:${path}`,
 			path,
 			title: meta.title || heading || fileTitle,
-			tags: (meta.tags ?? "").split(/[,\s]+/).map((t) => t.replace(/^#/, "")).filter(Boolean),
+			// Text rather than a list, as the app once wrote them: commas or spaces between tags.
+			tags: (lists.tags ?? (meta.tags ?? "").split(/[,\s]+/)).map((t) => t.replace(/^#/, "").trim()).filter(Boolean),
 			created: meta.created ?? "",
 			source: meta.source,
 			body: body.trim(),
@@ -273,7 +301,7 @@ export class Vault {
 	}
 
 	noteText(note: { id: string; title: string; tags: string[]; created?: string; source?: string; body: string }): string {
-		return frontmatter({ id: note.id, title: note.title, tags: note.tags.join(", "), created: note.created || today(), source: note.source }, note.body);
+		return frontmatter({ id: note.id, title: note.title, tags: note.tags, created: note.created || today(), source: note.source }, note.body);
 	}
 
 	/** The device's skills, which every bot has. */

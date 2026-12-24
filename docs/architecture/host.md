@@ -85,8 +85,9 @@ Grouped:
 | `routine`, `routine-edit`, `directions`, `forget`, `away`, `away-end` | Routine, memory, and away-mode controls |
 | `memory-edit { revision, … }` | Adds, edits or forgets a fact from Settings, checked against the revision seen when editing began ([Memory](memory.md#layers)) |
 | `thread-history` | Searches visible text in the selected bot's Thread. Each find scans up to 192 records for up to 20 excerpts. A context read returns the selected message and its neighbors. |
-| `earlier`, `transcript`, `memory`, `artifact-history`, `artifact-revision` | Reads for the screens |
-| `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `notes`, `bot-save`, `room` | Settings, bots, and rooms |
+| `earlier`, `transcript`, `memory`, `artifact-history`, `artifact-revision`, `notes`, `note` | Reads for the screens |
+| `note-save`, `note-delete` | Saves a note, checked against the version that was read, or deletes it |
+| `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room` | Settings, bots, and rooms |
 | `vault`, `vault-review` | **Settings → Vault** (location, size, unreadable files, unlinked assets, **Rebuild Index**, **Move Vault…** on the Mac), and the answer to a Directions review card (**Accept** after device authentication, or **Keep Current**) ([Vault](vault.md)) |
 | `voice-session` | Mints a short-lived OpenAI Realtime session secret for Talk on the iPhone; the stored key never leaves the Keychain |
 | `speak { text }` | Synthesizes an OpenAI TTS clip for Read aloud; without an OpenAI key or network the app uses the system voice |

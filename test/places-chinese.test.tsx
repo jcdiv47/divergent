@@ -68,6 +68,9 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		await app.waitFor("渡轮");
 		expect(englishIn(app)).toEqual([]);
 		await app.press("text:渡轮");
+		await app.waitFor("正文");
+		expect(englishIn(app)).toEqual([]);
+		await app.press("label:编辑笔记");
 		await app.waitFor("保存笔记");
 		expect(englishIn(app)).toEqual([]);
 		a.close();

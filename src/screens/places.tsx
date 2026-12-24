@@ -2,14 +2,14 @@
 // pushed from them and from the Board (Board.tsx).
 
 import { AlertDialog } from "nsh/base";
-import { effect, type InputRef, keymap, platform, resource, signal, Text, View } from "nsh";
+import { batch, effect, type InputRef, keyboardFrame, keymap, platform, resource, safeArea, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, type Artifact, currentBotRecord, request, requestMove, type Routine, type Task } from "../agent";
+import { appState, type Artifact, currentBotRecord, currentHub, currentHubReach, request, requestMove, type Routine, type Task } from "../agent";
 import { errorText } from "../errors";
 import { ArtifactBody } from "../components/ArtifactView";
 import { AnswerText, TASK_TONE } from "../components/thread";
-import { headerMenu, Page } from "../components/Page";
-import { ago, dayAndTime, elapsed, plainExcerpt, sentence } from "../format";
+import { headerMenu, Page, PageScroll } from "../components/Page";
+import { ago, dayAndTime, elapsed, plainExcerpt, plainStart, sentence } from "../format";
 import { back, composerSeed, openArtifact, openPlace, push } from "../nav";
 import { type Said, say } from "../said";
 import { type Action, ActionMenu, Badge, Button, Empty, Field, gliding, Group, Icon, type IconName, IconButton, KeyValue, Markdown, pointer, Pressable, Row, SearchField, Segmented, Separator, Spinner, Switch, TextArea, toast, toastError } from "../ui";
@@ -333,28 +333,41 @@ type NoteSummary = { id: string; title: string; tags: string[]; mtime: number; e
 
 export const notesVersion = signal(0);
 
+/** A paired Mac's notes are read here and changed on the Mac (devices.md "Using a hub's bots"). */
+const readOnly = () => currentHub() !== null;
+
+/** What didn't load, why, and another try. */
+function LoadFailed(props: { title: string; why: string; onRetry: () => void }) {
+	return <Empty icon="circle-alert" title={props.title} description={props.why} action={<Button label={t("thread.tryAgain")} onPress={props.onRetry} testID="notes-retry" />} />;
+}
+
 export function Notes() {
 	const query = signal("");
-	const notes = resource(
-		() => notesVersion() + 1,
-		() => request<NoteSummary[]>("notes"),
+	const attempt = signal(0);
+	const loaded = resource(
+		() => `${notesVersion()}/${attempt()}`,
+		() => request<NoteSummary[]>("notes").then((notes) => ({ notes, failed: null }), (error) => ({ notes: null, failed: errorText(error) })),
 	);
+	const notes = () => loaded()?.notes ?? [];
 	const filtered = () => {
 		const q = query().toLowerCase();
-		return (notes() ?? []).filter((n) => !q || n.title.toLowerCase().includes(q) || n.excerpt.toLowerCase().includes(q) || n.tags.some((t) => t.toLowerCase().includes(q)));
+		return notes().filter((n) => !q || n.title.toLowerCase().includes(q) || n.excerpt.toLowerCase().includes(q) || n.tags.some((t) => t.toLowerCase().includes(q)));
 	};
+	const create = () => push({ name: "note" });
 	return (
-		<Page title={t("place.notes")} grouped trailing={<IconButton icon="square-pen" label={t("notes.new")} onPress={() => push({ name: "note" })} testID="new-note" />} iosItems={[{ key: "new-note", symbol: "square.and.pencil", label: t("notes.new"), onPress: () => push({ name: "note" }) }]} testID="notes">
-			<If when={(notes()?.length ?? 0) > 0}>
+		<Page title={t("place.notes")} grouped trailing={<If when={!readOnly()}><IconButton icon="square-pen" label={t("notes.new")} onPress={create} testID="new-note" /></If>} iosItems={readOnly() ? [] : [{ key: "new-note", symbol: "square.and.pencil", label: t("notes.new"), onPress: create }]} testID="notes">
+			<If when={notes().length > 0}>
 				<SearchField value={query()} onChange={query.set} placeholder={t("notes.search")} label={t("notes.search")} />
 			</If>
-			<If when={notes()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
-				<If when={filtered().length > 0} else={<Empty icon="notebook" title={query() ? t("notes.noMatch") : t("notes.empty")} description={query() ? undefined : t("notes.emptyDetail")} action={<Button label={t("notes.new")} variant="primary" icon="square-pen" onPress={() => push({ name: "note" })} />} />}>
-					<Group>
-						<Each of={filtered()} key={(n) => n.id}>
-							{(n, i) => <Row first={i() === 0} title={n().title} titleLines={1} detail={[ago(n().mtime), n().excerpt].filter(Boolean).join(" · ")} detailLines={pointer ? 1 : 2} action={n().tags[0] ? <Badge label={`#${n().tags[0]}`} /> : undefined} icon="file-text" chevron onPress={() => push({ name: "note", id: n().id })} />}
-						</Each>
-					</Group>
+			<If when={loaded()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
+				<If when={loaded()?.failed == null} else={<LoadFailed title={t("notes.loadFailed")} why={loaded()?.failed ?? ""} onRetry={() => attempt.update((n) => n + 1)} />}>
+					<If when={filtered().length > 0} else={<Empty icon="notebook" title={query() ? t("notes.noMatch") : t("notes.empty")} description={query() ? undefined : t("notes.emptyDetail")} action={readOnly() ? undefined : <Button label={t("notes.new")} variant="primary" icon="square-pen" onPress={create} />} />}>
+						<Group note={readOnly() ? t("notes.onHub", { mac: currentHubReach()?.hubName ?? "Mac" }) : undefined}>
+							<Each of={filtered()} key={(n) => n.id}>
+								{(n, i) => <Row first={i() === 0} title={n().title} titleLines={1} detail={[ago(n().mtime), plainStart(withoutTitle(n().excerpt, n().title), 160)].filter(Boolean).join(" · ")} detailLines={pointer ? 1 : 2} action={n().tags[0] ? <Badge label={`#${n().tags[0]}`} /> : undefined} icon="file-text" chevron onPress={() => push({ name: "note", id: n().id })} />}
+							</Each>
+						</Group>
+					</If>
 				</If>
 			</If>
 		</Page>
@@ -364,7 +377,16 @@ export function Notes() {
 /** Unsaved note edits, kept in memory until the app quits. */
 const drafts = new Map<string, { title: string; body: string; tags: string }>();
 
-export function NoteEditor(props: { id?: string }) {
+/** A note's text without a first heading that only says its title again, which the page shows by itself. */
+const withoutTitle = (body: string, title: string) => {
+	const heading = /^#[ \t]+(.+?)[ \t]*(?:\n+|$)/.exec(body);
+	return heading?.[1] === title.trim() ? body.slice(heading[0].length) : body;
+};
+
+const splitTags = (tags: string) => tags.split(",").map((tag) => tag.trim()).filter(Boolean);
+
+/** A note, read as Markdown or edited as its source. A new one, and one with unsaved edits, opens in the editor. */
+export function NotePage(props: { id?: string }) {
 	const key = props.id ?? "new";
 	const draftId = `n${Date.now().toString(36)}`;
 	const title = signal(drafts.get(key)?.title ?? "");
@@ -373,22 +395,33 @@ export function NoteEditor(props: { id?: string }) {
 	const version = signal<string | undefined>(undefined);
 	const saving = signal(false);
 	const loaded = signal(props.id === undefined);
-	if (props.id) {
-		void request<{ title: string; body: string; tags: string[]; version: string }>("note", { id: props.id }).then((note) => {
-			const saved = { title: note.title, body: note.body.replace(/^#\s+.*\n+/, ""), tags: note.tags.join(", ") };
-			original.set(JSON.stringify([saved.title, saved.body, saved.tags]));
-			if (!drafts.has(key)) {
-				title.set(saved.title);
-				body.set(saved.body);
-				tags.set(saved.tags);
-			}
-			version.set(note.version);
-			loaded.set(true);
-		}, (e) => toastError(t("notes.openFailed"), errorText(e)));
-	}
-	let text: InputRef | undefined;
+	const failed = signal<string | null>(null);
+	const editing = signal(props.id === undefined || drafts.has(key));
 	/** The note as it was last saved: nothing to save until something differs from it. */
 	const original = signal<string | null>(props.id ? null : JSON.stringify(["", "", ""]));
+	const load = async () => {
+		try {
+			const note = await request<{ title: string; body: string; tags: string[]; version: string }>("note", { id: props.id });
+			const saved = { title: note.title, body: withoutTitle(note.body, note.title), tags: note.tags.join(", ") };
+			batch(() => {
+				original.set(JSON.stringify([saved.title, saved.body, saved.tags]));
+				if (!drafts.has(key)) {
+					title.set(saved.title);
+					body.set(saved.body);
+					tags.set(saved.tags);
+				}
+				version.set(note.version);
+				loaded.set(true);
+			});
+		} catch (error) {
+			failed.set(errorText(error));
+		}
+	};
+	if (props.id) void load();
+	let text: InputRef | undefined;
+	// The text scrolls at the page's full width, its lines in the column the title is in.
+	const width = signal(0);
+	const gutter = () => (pointer ? Math.max(28, (width() - 768) / 2 + 28) : 20);
 	const changed = () => loaded() && original() !== null && JSON.stringify([title(), body(), tags()]) !== original();
 	effect(() => {
 		if (!loaded()) return;
@@ -401,7 +434,7 @@ export function NoteEditor(props: { id?: string }) {
 		if (!changed() || saving()) return;
 		saving.set(true);
 		try {
-			await request("note-save", { id: props.id, draftId, title: title(), body: body(), tags: tags().split(",").map((t) => t.trim()).filter(Boolean), version: version() });
+			await request("note-save", { id: props.id, draftId, title: title(), body: body(), tags: splitTags(tags()), version: version() });
 			drafts.delete(key);
 			notesVersion.update((v) => v + 1);
 			toast({ title: t("common.saved") });
@@ -413,7 +446,6 @@ export function NoteEditor(props: { id?: string }) {
 		}
 	};
 	const remove = async () => {
-		if (!props.id) return back();
 		const { action } = await AlertDialog.show({
 			title: t("notes.deleteTitle"),
 			description: t("notes.deleteDetail"),
@@ -428,33 +460,70 @@ export function NoteEditor(props: { id?: string }) {
 		notesVersion.update((v) => v + 1);
 		back();
 	};
+	const changeable = () => loaded() && !readOnly();
 	return (
 		<Page
 			title={props.id ? t("notes.fallback") : t("notes.new")}
+			scroll={false}
+			underHeader={!editing()}
 			trailing={
-				<View class="flex-row items-center gap-1">
-					<If when={props.id}>
-						<IconButton icon="trash-2" label={t("notes.delete")} onPress={() => void remove()} />
-					</If>
-					<Button label={t("notes.save")} variant="primary" size="sm" loading={saving()} disabled={!changed()} onPress={() => void save()} testID="save-note" />
-				</View>
+				<If when={changeable()}>
+					<View class="flex-row items-center gap-1">
+						<If when={props.id}>
+							<IconButton icon="trash-2" label={t("notes.delete")} onPress={() => void remove()} />
+						</If>
+						<IconButton icon={editing() ? "book-open" : "pencil"} label={editing() ? t("notes.read") : t("notes.edit")} onPress={() => editing.update((on) => !on)} testID="note-mode" />
+						<If when={editing() || changed()}>
+							<Button label={t("notes.save")} variant="primary" size="sm" loading={saving()} disabled={!changed()} onPress={() => void save()} testID="save-note" />
+						</If>
+					</View>
+				</If>
 			}
-			iosItems={[
-				{ key: "save", symbol: "checkmark", label: t("notes.save"), disabled: !changed() || saving(), onPress: () => void save() },
-				...(props.id ? [{ key: "delete", symbol: "trash", label: t("notes.delete"), onPress: () => void remove() }] : []),
+			iosItems={!changeable() ? [] : [
+				editing() ? { key: "read", symbol: "book", label: t("notes.read"), onPress: () => editing.set(false) } : { key: "edit", symbol: "pencil", label: t("notes.edit"), onPress: () => editing.set(true) },
+				...(editing() || changed() ? [{ key: "save", symbol: "checkmark", label: t("notes.save"), disabled: !changed() || saving(), onPress: () => void save() }] : []),
+				...(props.id && !editing() ? [{ key: "delete", symbol: "trash", label: t("notes.delete"), onPress: () => void remove() }] : []),
 			]}
-			testID="note-editor"
+			testID="note-page"
 		>
-			<View class="gap-3">
-				<TextArea label={t("notes.titleField")} textSize="title" value={title()} onChange={(v) => title.set(v.replace(/\n/g, " "))} placeholder={t("notes.untitled")} submitBehavior="submit" onSubmit={() => text?.focus()} autoFocus={!props.id} testID="note-title" />
-				<View class="flex-row items-center gap-1.5 px-1">
-					<Icon name="tag" size={pointer ? 13 : 16} tone="muted" />
-					<TextArea label={t("notes.tags")} value={tags()} onChange={(v) => tags.set(v.replace(/\n/g, " "))} placeholder={t("notes.tagsPlaceholder")} submitBehavior="submit" onSubmit={() => text?.focus()} class="flex-1" />
-				</View>
-				<Separator quiet />
-				<TextArea ref={(input) => (text = input)} label={t("notes.text")} textSize="reading" value={body()} onChange={body.set} placeholder={t("notes.textPlaceholder")} class="min-h-96" testID="note-body" />
-			</View>
+			<If when={loaded()} else={
+				<If when={failed()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
+					<LoadFailed title={t("notes.openFailed")} why={failed() ?? ""} onRetry={() => { failed.set(null); void load(); }} />
+				</If>
+			}>
+				<If when={editing()} else={<NoteReader title={title()} tags={splitTags(tags())} body={body()} />}>
+					<View class="flex-1" style={pointer ? undefined : { paddingBottom: Math.max(safeArea().bottom, keyboardFrame().height), paddingLeft: safeArea().left, paddingRight: safeArea().right }} onLayout={({ bounds }) => width.set(bounds.size.width)} testID="note-editor">
+						<View class={`w-full gap-3 self-center ${pointer ? "max-w-[768px] px-6 pt-2" : "px-4 pt-3"}`}>
+							<TextArea label={t("notes.titleField")} textSize="title" value={title()} onChange={(v) => title.set(v.replace(/\n/g, " "))} placeholder={t("notes.untitled")} submitBehavior="submit" onSubmit={() => text?.focus()} autoFocus={!props.id} testID="note-title" />
+							<View class="flex-row items-center gap-1.5 px-1">
+								<Icon name="tag" size={pointer ? 13 : 16} tone="muted" />
+								<TextArea label={t("notes.tags")} value={tags()} onChange={(v) => tags.set(v.replace(/\n/g, " "))} placeholder={t("notes.tagsPlaceholder")} submitBehavior="submit" onSubmit={() => text?.focus()} class="flex-1" />
+							</View>
+							<Separator quiet />
+						</View>
+						<TextArea ref={(input) => (text = input)} label={t("notes.text")} textSize="reading" value={body()} onChange={body.set} placeholder={t("notes.textPlaceholder")} scrolls={{ gutter: gutter() }} class="flex-1 pt-3" testID="note-body" />
+					</View>
+				</If>
+			</If>
 		</Page>
+	);
+}
+
+/** A note as it reads: its title, its tags and its text as Markdown. */
+function NoteReader(props: { title: string; tags: string[]; body: string }) {
+	return (
+		<PageScroll>
+			<View class="gap-3 px-1" testID="note-reader">
+				<Text role="header" class={`font-semibold tracking-tight text-foreground ${pointer ? "text-xl" : "text-2xl"}`}>{props.title || t("notes.untitled")}</Text>
+				<If when={props.tags.length > 0}>
+					<View class="flex-row flex-wrap gap-1.5">
+						<Each of={props.tags} key={(tag) => tag}>{(tag) => <Badge label={`#${tag()}`} />}</Each>
+					</View>
+				</If>
+				<Separator quiet />
+				<Markdown text={props.body} selectable />
+			</View>
+		</PageScroll>
 	);
 }
 
