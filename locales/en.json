@@ -189,7 +189,8 @@
       "datasets": {
         "note": {
           "mac": "Tables of your data, kept in the app's private storage, where other apps can't read them. To bring in a CSV, JSON or SQLite file, put it in the vault's Import folder and ask your assistant.",
-          "other": "Tables of your data, kept in the app's private storage, where other apps can't read them. Deleting the app deletes them. To bring in a CSV, JSON or SQLite file, put it in the vault's Import folder and ask your assistant."
+          "other": "Tables of your data, kept in the app's private storage, where other apps can't read them. Deleting the app deletes them. To bring in a CSV, JSON or SQLite file, put it in the vault's Import folder and ask your assistant.",
+          "android": "Tables of your data, kept in the app's private storage, where other apps can't read them. Deleting the app deletes them."
         },
         "problem": "Not being written: %{problem}",
         "title": "Datasets",
@@ -202,7 +203,10 @@
       "files": "%{count} files · %{size}",
       "openFailed": "Couldn't open the vault folder",
       "location": "Location",
-      "note": "Your directions, facts, notes and skills are plain files here. Edit them in any app; Divergent notices. Each device has its own vault and never syncs it.",
+      "note": {
+        "files": "Your directions, facts, notes and skills are plain files here. Edit them in any app; Divergent notices. Each device has its own vault and never syncs it.",
+        "android": "Your directions, facts, notes and skills are plain files here, which other apps can't open. Deleting the app deletes them. Each device has its own vault and never syncs it."
+      },
       "show": "Show in Finder",
       "size": "Size"
     },
@@ -540,7 +544,8 @@
   "updates": {
     "note": {
       "desktop": "Updates download by themselves and start when Divergent does. Each is checked against Divergent's signature before it runs.",
-      "mobile": "Updates download by themselves and start when Divergent does. Each is checked against Divergent's signature before it runs. Larger ones come through TestFlight or the App Store."
+      "mobile": "Updates download by themselves and start when Divergent does. Each is checked against Divergent's signature before it runs. Larger ones come through TestFlight or the App Store.",
+      "android": "A new version comes as an APK that you install over this one. Your bots, keys and vault stay."
     },
     "downloading": "Downloading %{version}…",
     "ready": "%{version} is ready",

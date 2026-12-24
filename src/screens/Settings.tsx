@@ -471,13 +471,13 @@ function Vault() {
 	const show = () => void showInFinder().catch((e) => toastError(t("settings.vault.openFailed"), errorText(e)));
 	return (
 		<>
-			<Group title={t("settings.vault.location")} note={t("settings.vault.note")}>
-				<Row first title={t(`settings.vault.where.${deviceWording()}`)} detail={info()?.location ?? "…"} icon="folder" action={currentDevice()?.kind === "mac" ? <Button label={t("settings.vault.show")} size="sm" onPress={show} testID="vault-show" /> : undefined} />
+			<Group title={t("settings.vault.location")} note={t(`settings.vault.note.${deviceWording() === "android" ? "android" : "files"}`)}>
+				<Row first title={t(`settings.vault.where.${deviceWording()}`)} detail={deviceWording() === "android" ? undefined : (info()?.location ?? "…")} icon="folder" action={currentDevice()?.kind === "mac" ? <Button label={t("settings.vault.show")} size="sm" onPress={show} testID="vault-show" /> : undefined} />
 				<Row title={t("settings.vault.size")} value={info() ? t("settings.vault.files", { count: info()!.files, size: bytes(info()!.bytes) }) : "…"} icon="hard-drive" />
 			</Group>
 			<Group
 				title={t("settings.vault.datasets.title")}
-				note={t(`settings.vault.datasets.note.${deviceKind() === "mac" ? "mac" : "other"}`)}
+				note={t(`settings.vault.datasets.note.${deviceWording() === "android" ? "android" : deviceKind() === "mac" ? "mac" : "other"}`)}
 			>
 				<If when={(info()?.datasetList?.length ?? 0) > 0} else={<Row first title={info() ? t("settings.vault.datasets.empty") : "…"} icon="database" />}>
 					<Each of={info()!.datasetList!} key={(d) => d.name}>

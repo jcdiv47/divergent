@@ -53,3 +53,19 @@ test("a run goes on after you leave the app, and only a run", async () => {
 	expect(kept()).toEqual(["Jarvis is working", null]);
 	a.close();
 });
+
+test("Settings says what is so on Android: a new version is an APK, and no other app opens the vault", async () => {
+	const { a, app: opening } = start(state);
+	const app = await opening;
+	await app.press("id:open-places");
+	await app.press("id:places-settings");
+	await app.press("id:settings-updates");
+	await app.waitFor("text:/^A new version comes as an APK/");
+	expect(app.layout("id:update-check")).toBe(null);
+	expect(app.texts().some((text) => /TestFlight|App Store/.test(text))).toBe(false);
+	await app.back();
+	await app.press("id:settings-vault");
+	await app.waitFor("text:/which other apps can't open/");
+	expect(app.texts().some((text) => /Edit them in any app|Import folder/.test(text))).toBe(false);
+	a.close();
+});

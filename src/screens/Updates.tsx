@@ -31,7 +31,7 @@ export function UpdatesPage() {
 				note={
 					canUpdate()
 						? t(`updates.note.${platform.desktop ? "desktop" : "mobile"}`)
-						: t("updates.installedOnly")
+						: t(platform.os === "android" ? "updates.note.android" : "updates.installedOnly")
 				}
 			>
 				<Row first title={t("updates.version")} value={runningVersion() ?? t("updates.development")} icon="info" />

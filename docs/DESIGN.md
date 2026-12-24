@@ -750,7 +750,7 @@ Keep drafts visible on validation errors, an agent restart or a conflicting edit
 then one row for where an update stands, with **Check for Updates**, or **Restart** on the Mac once one is ready. iPhone
 and iPad can't restart an app, so the row says it starts the next time Divergent opens. On the Mac a toast says once that
 an update is ready, with **Restart**. Restarting asks first only while the assistant works. A check nobody asked for fails
-silently.
+silently. On Android the page has only the version and says that a new one is an APK.
 
 | Interaction | Motion | Reduce Motion |
 | --- | --- | --- |
@@ -761,7 +761,7 @@ silently.
 
 **Settings → Vault** (every device, in the This Mac / This iPhone / This iPad group) leads with where the vault is: the
 path on the Mac with **Show in Finder** and **Move Vault…**, or **On My iPhone → Divergent** (**On My iPad** on iPad) in the Files app,
-then its size. **Rebuild Index** is a plain button that shows progress in place; the vault stays usable meanwhile.
+or on Android Divergent's private storage, which other apps can't open, then its size. **Rebuild Index** is a plain button that shows progress in place; the vault stays usable meanwhile.
 Below, files the vault layer couldn't read and assets nothing links to, each with its path, never a delete button: the
 person removes files in Finder or the Files app. On the Mac, warn in the group note when the folder is in iCloud Drive
 or another synced folder. A **Datasets** group lists each dataset (title, size, row count; a mismatch with its

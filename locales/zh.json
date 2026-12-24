@@ -189,7 +189,8 @@
       "datasets": {
         "note": {
           "mac": "你的数据表，存放在 App 的私有存储中，其他 App 无法读取。要导入 CSV、JSON 或 SQLite 文件，请把它放进资料库的 Import 文件夹，然后告诉助手。",
-          "other": "你的数据表，存放在 App 的私有存储中，其他 App 无法读取。删除 App 会一并删除这些数据。要导入 CSV、JSON 或 SQLite 文件，请把它放进资料库的 Import 文件夹，然后告诉助手。"
+          "other": "你的数据表，存放在 App 的私有存储中，其他 App 无法读取。删除 App 会一并删除这些数据。要导入 CSV、JSON 或 SQLite 文件，请把它放进资料库的 Import 文件夹，然后告诉助手。",
+          "android": "你的数据表，存放在 App 的私有存储中，其他 App 无法读取。删除 App 会一并删除这些数据。"
         },
         "problem": "未写入：%{problem}",
         "title": "数据集",
@@ -202,7 +203,10 @@
       "files": "%{count} 个文件 · %{size}",
       "openFailed": "无法打开资料库文件夹",
       "location": "位置",
-      "note": "你的指令、记忆条目、笔记和技能都是这里的普通文件。可以用任何 App 编辑，Divergent 会察觉更改。每台设备都有自己的资料库，不会同步。",
+      "note": {
+        "files": "你的指令、记忆条目、笔记和技能都是这里的普通文件。可以用任何 App 编辑，Divergent 会察觉更改。每台设备都有自己的资料库，不会同步。",
+        "android": "你的指令、记忆条目、笔记和技能都是这里的普通文件，其他 App 无法打开。删除 App 会一并删除它们。每台设备都有自己的资料库，不会同步。"
+      },
       "show": "在访达中显示",
       "size": "大小"
     },
@@ -540,7 +544,8 @@
   "updates": {
     "note": {
       "desktop": "更新会自动下载，并在 Divergent 启动时生效。每个更新在运行前都会核对 Divergent 的签名。",
-      "mobile": "更新会自动下载，并在 Divergent 启动时生效。每个更新在运行前都会核对 Divergent 的签名。较大的更新通过 TestFlight 或 App Store 提供。"
+      "mobile": "更新会自动下载，并在 Divergent 启动时生效。每个更新在运行前都会核对 Divergent 的签名。较大的更新通过 TestFlight 或 App Store 提供。",
+      "android": "新版本以 APK 形式提供，覆盖安装即可。你的机器人、密钥和资料库都会保留。"
     },
     "downloading": "正在下载 %{version}…",
     "ready": "%{version} 已就绪",
