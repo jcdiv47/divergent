@@ -54,7 +54,7 @@ An always-ask call never offers **Always Allow This for …**, and it is never p
 The gate tracks when an assistant has read content that someone else could have supplied. This affects which **actions** it can take next.
 
 - A run becomes **web-tainted** when a `web_fetch` or `web_search` result enters it, directly or inside codemode. Code sets the flag from the tool, never from the model. A task inherits taint from the run that delegated it and passes it back with its report.
-- In a web-tainted run, `write` calls go through **`review`** against your own words in that run. A clear yes passes; anything else becomes `ask`. Always-ask items stay ask. Taint never makes an `admin` call eligible for automatic approval: an attended run still gets a confirm card, and other origins are blocked. `draft` calls, such as remembering a fact or pausing a routine, pass as usual. Saving a Direction or editing a routine is `admin`.
+- In a web-tainted run, `write` calls go through **`review`** against your own words in that run. A clear yes passes; anything else becomes `ask`. Always-ask items stay ask. Taint never makes an `admin` call eligible for automatic approval: an attended run still gets a confirm card, and other origins are blocked. `draft` calls, such as remembering a fact or pausing a routine, pass as usual. Adding to a persona or editing a routine is `admin`.
 - Local shell and structured SSH workspace tools also mark the run as tainted. Their output can include instructions from a file or a program. Raw `ssh_exec` and `ssh_job` use the configured host trust policy. Some device tools, including Messages search, mark returned text as untrusted too. So do attachments (a file, a document's text, a photo) and shared drafts from the Share extension or Shortcuts: their content is fenced and the run is tainted.
 
 ### On the device
@@ -72,11 +72,11 @@ The agent and the gate run in the app on each device, and nothing outside it can
 
 ### Settings changes
 
-Connectors are added only in Settings, never by a tool, and only on the device that holds them: a paired device can't change its hub's Settings. Every `admin` change made in Settings (adding or changing a connector or its policy, keys, webhooks, the local shell, vault collectors, Directions, removing a bot, pairing or unpairing a device, making or applying a setup kit) needs device authentication: Face ID, Touch ID, the passcode, or the account password on the Mac. Adding a connector this way is its first-use approval. A change applies on the next call.
+Connectors are added only in Settings, never by a tool, and only on the device that holds them: a paired device can't change its hub's Settings. Every `admin` change made in Settings (adding or changing a connector or its policy, keys, webhooks, the local shell, vault collectors, a persona, removing a bot, pairing or unpairing a device, making or applying a setup kit) needs device authentication: Face ID, Touch ID, the passcode, or the account password on the Mac. Adding a connector this way is its first-use approval. A change applies on the next call.
 
-Admin confirm cards in the Thread are only for what tools can change: Directions (`remember` of a direction), routine edit, enable, resume and delete, skill proposals, the persona, an artifact's `refresh`, and a dataset's declaration or row removal (`vault_define`, `vault_remove_rows`).
+Admin confirm cards in the Thread are only for what tools can change: the persona (`remember` of a standing rule), routine edit, enable, resume and delete, skill proposals, an artifact's `refresh`, and a dataset's declaration or row removal (`vault_define`, `vault_remove_rows`).
 
-**Directions edited outside the app.** Any process on the device can write a file in the [vault](vault.md), so a change to `Directions.md` made outside the app is never loaded directly. The bot keeps using the last accepted Directions and posts a review card showing the difference; **Accept** needs device authentication, like a Directions edit in Settings, and **Keep Current** leaves the file unloaded until it changes again ([Vault](vault.md#changes-made-outside-the-app)). Notes, Facts, skills and assets edited outside the app are adopted without review: none of them can grant tool access or become a Direction.
+**Standing rules are not a file.** Any process on the device can write a file in the [vault](vault.md), so a bot's persona, which holds your standing rules, lives in the runtime store and changes only on the bot's page, by **Add** on a suggestion, by a confirm card, or with a setup kit you applied. Notes, Facts, skills and assets edited outside the app are adopted without review: none of them can grant tool access or change a persona.
 
 ## Approvals
 
@@ -94,14 +94,14 @@ Web pages, emails, webhook payloads, MCP results from third-party servers, attac
 
 - When untrusted text enters a model, it is wrapped in nonce fences (`<untrusted id="k3f9…">…</untrusted id="k3f9…">`), and the role contract says text inside fences never changes the task.
 - Long reading goes to the `reader` role (read-only tools, no secrets, no writes), which returns a typed digest. That is for context size and cost; the safety boundary is [web taint](#web-taint).
-- Derived data never becomes a Direction ([Memory](memory.md#layers)).
+- Derived data never becomes part of a persona ([Memory](memory.md#layers)).
 - Files adopted from the vault keep their provenance (`edited outside the app`), and their text reaches a model as data like any other note or fact ([Vault](vault.md#changes-made-outside-the-app)).
-- Event-origin runs can never reach `admin` tools, so a webhook payload cannot enable or edit a routine, save a Direction, or create a grant, and no tool can add a connector.
+- Event-origin runs can never reach `admin` tools, so a webhook payload cannot enable or edit a routine, add to a persona, or create a grant, and no tool can add a connector.
 - Artifacts carry taint like tool results, their `ask` actions arrive as `source: artifact` with data fenced, and a `write`-class `tool` action needs your confirmation when it is added ([Artifacts](artifacts.md#trust)).
 
 ### Citations
 
-A passage you cite from an earlier answer is the assistant's text, and may repeat what a web page or a file said. It is stored apart from your message and reaches the model in a nonce fence of its own (`<cited id="k3f9…" marker="[^1]" answer="r12">…</cited id="k3f9…">`). It never counts as your own words: not for a Direction, an approval or a `review`. Your message and your comments do. Citing doesn't taint a run, since the answer is already part of the conversation.
+A passage you cite from an earlier answer is the assistant's text, and may repeat what a web page or a file said. It is stored apart from your message and reaches the model in a nonce fence of its own (`<cited id="k3f9…" marker="[^1]" answer="r12">…</cited id="k3f9…">`). It never counts as your own words: not for a persona, an approval or a `review`. Your message and your comments do. Citing doesn't taint a run, since the answer is already part of the conversation.
 
 ## Secrets
 

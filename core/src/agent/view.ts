@@ -78,6 +78,16 @@ function mergeSteps(steps: Step[]): Step[] {
 	return out;
 }
 
+/** A card as the UI draws it now. Before Personas held the standing rules, cards said "direction"; the ones about a
+ * `Directions.md` have nothing left to show. */
+function currentCard(data: unknown): unknown {
+	const card = data as { type?: string; kind?: string; title?: { key?: string } };
+	if (card?.type === "direction-suggested") return { ...card, type: "persona-suggested" };
+	if (card?.type === "memory" && card.kind === "direction") return { ...card, kind: "persona" };
+	if (card?.type === "directions-review" || (card?.type === "notice" && card.title?.key === "notice.secret.title")) return undefined;
+	return data;
+}
+
 export function buildThread(
 	entries: readonly Entry[],
 	live: LiveState | undefined,
@@ -124,7 +134,8 @@ export function buildThread(
 		if (entry.kind === "app.card") {
 			// The run has answered: what is posted after (a reminder that came due, a task's report) comes after the answer.
 			if (group?.entry !== undefined) flush();
-			items.push({ kind: "card", id: `c${entry.id}`, card: entry.data });
+			const card = currentCard(entry.data);
+			if (card !== undefined) items.push({ kind: "card", id: `c${entry.id}`, card });
 			continue;
 		}
 		if (entry.kind === "pi.assistant" && message) {

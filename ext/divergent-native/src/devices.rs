@@ -307,7 +307,7 @@ pub fn signed_bytes(hub_id: &str, request_id: &str, command: &Value) -> Vec<u8> 
 }
 
 /// Whether a command needs the approval key's signature: Allow on an approval, with or without Always Allow, and Add
-/// on a suggested Direction.
+/// on a rule suggested for the Persona.
 fn needs_signature(command: &Value) -> bool {
     (command["type"] == "approval" && command["allow"] == true) || (command["type"] == "proposal" && command["accept"] == true)
 }
@@ -779,7 +779,7 @@ mod tests {
     #[test]
     fn settings_and_everything_unlisted_are_refused_over_the_tunnel() {
         let (hub, id, wire, _) = hub();
-        for kind in ["connections", "grants", "grant-revoke", "preferences", "skills", "note-save", "note-delete", "bot-save", "room", "directions", "memory", "memory-edit", "forget", "away", "away-end", "vault", "vault-review", "voice-session", "voice-ask", "speak", "keys-changed", "programs-changed", "shell-changed", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-test", "setup", "kit-preview", "kit-apply", "usage", "something-new", ""] {
+        for kind in ["connections", "grants", "grant-revoke", "preferences", "skills", "note-save", "note-delete", "bot-save", "room", "memory", "memory-edit", "forget", "away", "away-end", "vault", "vault-review", "voice-session", "voice-ask", "speak", "keys-changed", "programs-changed", "shell-changed", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-test", "setup", "kit-preview", "kit-apply", "usage", "something-new", ""] {
             let refused = pass(&hub, &id, &wire, json!({ "type": kind, "requestId": format!("r-{kind}") })).unwrap_err();
             assert_eq!(refused["ok"], false, "{kind}");
             assert_eq!(refused["requestId"], format!("r-{kind}"));
@@ -860,7 +860,7 @@ mod tests {
     }
 
     #[test]
-    fn adding_a_suggested_direction_needs_the_signature_and_dismissing_doesnt() {
+    fn adding_a_suggested_rule_needs_the_signature_and_dismissing_doesnt() {
         let (hub, id, wire, phone) = hub();
         let hub_id = hub.paired.lock().unwrap().hub_id().to_owned();
         let dismiss = pass(&hub, &id, &wire, json!({ "type": "proposal", "id": "d1", "accept": false, "requestId": "r1" })).unwrap();

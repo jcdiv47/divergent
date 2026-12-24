@@ -39,7 +39,7 @@ A Node dev host runs the same core for **development and tests only**. It implem
 | `app.tasks` (every task: role, brief, schema, status, reports) | Document on the Thread |
 | Routines | `app.routines` doc + one sleeping task each |
 | Reminders due soon | Sleeping tasks; on iOS also mirrored as local notifications |
-| Directions, Facts, notes, skills, assets | Files in the device's vault folder; a derived index in its `.divergent/` ([Vault](vault.md)) |
+| Facts, notes, skills, assets | Files in the device's vault folder; a derived index in its `.divergent/` ([Vault](vault.md)) |
 | Datasets (`data/*.sqlite`) | Files in the app's private storage ([Private datasets](vault.md#private-datasets)) |
 | Pending vault writes | Outbox entries, committed with the run that made them, until the materializer writes the files ([Vault](vault.md#the-vault-layer)) |
 | Artifacts | `app.artifact` docs + revisions |

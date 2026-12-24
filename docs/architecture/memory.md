@@ -6,27 +6,27 @@ What the bot knows about you, how each request's context is assembled, and how a
 
 | Layer | Stored on the device as | Loaded | Written by | Notes |
 | --- | --- | --- | --- | --- |
-| **Directions** | `Directions.md` in the bot's [vault](vault.md) folder (Markdown prose, edited on the bot's page, **Directions**, or in any editor) | Always, whole | Only from your own words in attended runs (`remember`, with a confirm card), or by you: on the bot's page (with device authentication, [Trust](trust.md#settings-changes)), or in another editor and accepted on a review card ([Vault](vault.md#changes-made-outside-the-app)) | Standing rules and preferences: "metric units", "never email my boss without asking", "call me JC". Revisioned, with provenance. |
+| **Persona** | Your text in the bot's record in the runtime store, edited on the bot's page, **Persona** | Always, whole | Only from your own words in attended runs (`remember`, with a confirm card), or by you on the bot's page or by **Add** on a suggestion (with device authentication, [Trust](trust.md#settings-changes)) | How it speaks, and standing rules and preferences: "be playful", "metric units", "never email my boss without asking", "call me JC". Text that looks like a credential is refused. |
 | **Facts** | `Facts.md` in the bot's vault folder (one dated line per fact, with its tag and a stable block ID, [Layout](vault.md#layout)) | Prompt prefix (budget ~8 KiB) | Settings, `remember` tool, memory flush, `stow` routine, you in any editor | One fact per line, dated, with a decay tier: **pinned / aging / perishable**. Rewrite and merge, never just append. |
 | **Notes** | One Markdown file per note in the bot's `notes/` vault folder | On demand (`vault_search`, `vault_read`) | Workers (`vault_write`), you ([Notes](#notes)) | Longer material: trip plans, homelab inventory, research results |
 | **Archive** | Durable transcript originals in the runtime store, and a full-text index of them beside it | On demand (`recall`, `recall_zoom`) + automatic recall | Automatic | Every entry, kept forever. Compaction never deletes. The index is derived: it holds your messages and the bot's answers, and rebuilds from the transcripts when it is missing or after a restore. |
 | **State index** | Durable docs in the runtime store (`app.tasks`, `app.routines`, approvals, open threads) | Per request, as a turn note | Code; open threads by the memory flush | Open tasks, pending decisions, upcoming routines, and threads the conversation left open. Truth lives in docs, not in the transcript. |
-| **Artifacts** | `app.artifact` docs in the runtime store ([Artifacts](artifacts.md)) | Index always; summaries in the turn note; data on demand (`artifacts.get`) | Artifact actions and tools, you tapping | State you look at and touch. Not memory: never a Direction, and not recalled as text. |
+| **Artifacts** | `app.artifact` docs in the runtime store ([Artifacts](artifacts.md)) | Index always; summaries in the turn note; data on demand (`artifacts.get`) | Artifact actions and tools, you tapping | State you look at and touch. Not memory: never part of the persona, and not recalled as text. |
 
-**Provenance rule**: anything derived from a page, an email, a tool result, or another bot is *derived data*. It may become a Fact or a Note, but **never a Direction**. Only your own words become Directions.
+**Provenance rule**: anything derived from a page, an email, a tool result, or another bot is *derived data*. It may become a Fact or a Note, but **never part of a persona**. Only your own words become standing rules.
 
 **Editing in the app.** On a bot's page, **Memory → Add Fact** creates an entry for that bot. Open a row to edit or forget it. Pinned gives a fact priority in the prompt. Standard (`aging`) orders it by date after pinned facts. Temporary (`perishable`) requires a calendar date through which it applies, inclusive in the assistant’s time zone. Expired facts leave the prompt immediately on the next request and stay editable until the daily cleanup removes them. Forget removes the fact from active memory. It leaves the Thread and existing backups intact.
 
-The agent sends a `memory-changed` notice without any content. Open Settings pages for that bot request a fresh snapshot. Settings edits write through the [vault layer](vault.md#the-vault-layer) like a tool call. A `memory-edit` request carries the revision seen when editing began (the file's content hash). The vault layer checks it inside the write transaction, including for deletion. A conflict returns the current snapshot and keeps the unsaved text in the editor. If the file changes on disk after the edit committed but before it is written, the edit is saved as a conflict copy instead ([Where it lives](#where-it-lives)). A user correction updates the date and source. Facts edited through Settings never become standing directions.
+The agent sends a `memory-changed` notice without any content. Open Settings pages for that bot request a fresh snapshot. Settings edits write through the [vault layer](vault.md#the-vault-layer) like a tool call. A `memory-edit` request carries the revision seen when editing began (the file's content hash). The vault layer checks it inside the write transaction, including for deletion. A conflict returns the current snapshot and keeps the unsaved text in the editor. If the file changes on disk after the edit committed but before it is written, the edit is saved as a conflict copy instead ([Where it lives](#where-it-lives)). A user correction updates the date and source. Facts edited through Settings never become standing rules.
 
 **Scrubbing.** The memory writer filters common credential formats, including during transcript cleanup, manual edits and files adopted from outside the app ([Vault](vault.md#changes-made-outside-the-app)). Avoid saving secrets. The filter cannot recognize every format.
 
 ### Where it lives
 
-Directions, Facts and notes are plain files in the device's [vault](vault.md), one folder per bot; the files are the truth, and the search index in `.divergent/` is derived from them. A memory write (a tool call, a Settings edit) commits an **outbox** entry to the runtime store in the same transaction as the run that made it; a **materializer** then writes the file safely and marks the entry done, replaying pending entries after a crash. Until then, reads see the pending content. Workers read the same vault through the same layer.
+Facts and notes are plain files in the device's [vault](vault.md), one folder per bot; the files are the truth, and the search index in `.divergent/` is derived from them. A memory write (a tool call, a Settings edit) commits an **outbox** entry to the runtime store in the same transaction as the run that made it; a **materializer** then writes the file safely and marks the entry done, replaying pending entries after a crash. Until then, reads see the pending content. Workers read the same vault through the same layer.
 
 - **Conflict copies.** If a file changed since the version an edit started from, nothing is overwritten: the app's version is saved beside it as `<name> (conflict <date>).md`, and a vault conflict card in the Thread points to both ([Cards](app.md#cards)).
-- **Edits made outside the app.** Notes and Facts you change in another editor are adopted when the app notices. A Directions change made outside the app is never loaded directly: the bot keeps the last accepted Directions and posts a review card, and **Accept** needs device authentication. The last accepted Directions, with their revisions and provenance, stay in the runtime store for this check ([Vault](vault.md#changes-made-outside-the-app)).
+- **Edits made outside the app.** Notes and Facts you change in another editor are adopted when the app notices.
 - **Backups** seal the vault together with the runtime store ([Host](host.md#backups)).
 
 ### Notes
@@ -43,8 +43,8 @@ Each orchestrator request is built in this order. Volatile parts go last so the 
 
 ```text
 ┌ stable prefix (cached) ─────────────────────────────────────────────┐
-│ persona.md + roles/orchestrator.md                                  │
-│ DIRECTIONS                                                          │
+│ PERSONA: persona.md + your Persona text                             │
+│ roles/orchestrator.md                                               │
 │ FACTS                                                               │
 │ tool index: codemode namespaces (one line each), skills index        │
 │ DATASETS: each dataset's name, tables and columns                    │
@@ -68,9 +68,9 @@ Each orchestrator request is built in this order. Volatile parts go last so the 
 ## Prompt-cache discipline
 
 - System prompt sections are stable. Pi Durable resends only sections that changed, and a section that changes every request (clock, state) defeats caching. So time, state, and recall go in the **turn note**.
-- Directions and Facts change rarely. A change costs one cache miss and is batched (the `stow` routine rewrites Facts at most daily).
+- The persona and Facts change rarely. A change costs one cache miss and is batched (the `stow` routine rewrites Facts at most daily).
 - Each conversation keeps its stable provider `sessionId` across compactions and model changes.
-- Workers inherit no Thread history. Their prefix is role contract + Directions + brief, and a short "relevant facts" block chosen by the orchestrator.
+- Workers inherit no Thread history. Their prefix is your Persona text + role contract + brief, and a short "relevant facts" block chosen by the orchestrator.
 
 ## Compaction
 
@@ -98,8 +98,8 @@ A daily built-in routine, `stow`, runs at 04:00 in the device's time zone with `
 
 - drops `perishable` facts past their expiry in code, with no model call;
 - only when facts changed since its last pass, runs a `cheap`-tier pass that merges duplicate facts, resolves contradictions (newest from you wins), re-checks or demotes `aging` facts, and keeps Facts under budget. Its spend counts in the bot's Thread. If `Facts.md` changed while the pass ran, the pass leaves it alone and the next one sees the change;
-- proposes Direction changes as suggested-direction cards, never writes them. A suggestion the Directions already hold, or one still waiting on a card, isn't posted again. **Add** saves it with device authentication, like a Directions edit in Settings; from a paired device it carries the approval-key signature ([Devices](devices.md#approvals-from-a-paired-device)). **Dismiss** drops it.
+- proposes standing rules it finds among the facts for the persona, as cards, and never adds them itself. A suggestion the persona already holds, or one still waiting on a card, isn't posted again. **Add** saves it with device authentication, like an edit of the persona on the bot's page; from a paired device it carries the approval-key signature ([Devices](devices.md#approvals-from-a-paired-device)). **Dismiss** drops it.
 
 ## Workers' context
 
-A worker sees: role contract, Directions, the brief (Intent + Spec), the relevant facts the orchestrator passed, its tools index, and its own transcript. Workers use native compaction. Long research tasks save their findings as a note and return it in their report's `artifacts`, so the Thread only carries the summary and a link.
+A worker sees: your Persona text (without `persona.md`: it follows the rules in it but doesn't speak as the bot), role contract, the brief (Intent + Spec), the relevant facts the orchestrator passed, its tools index, and its own transcript. Workers use native compaction. Long research tasks save their findings as a note and return it in their report's `artifacts`, so the Thread only carries the summary and a link.

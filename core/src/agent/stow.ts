@@ -1,7 +1,7 @@
 // `stow`, the daily built-in routine that curates each bot's Facts (docs/architecture/memory.md "Curation"). One
 // sleeping task wakes at 04:00 local time. For each bot it drops perishable facts past their date in code; only when
 // Facts changed since its last pass does it ask the `cheap` tier to merge, resolve and re-check them, and to suggest
-// Directions, which become cards: it never writes a Direction.
+// rules for the Persona, which become cards: it never changes a Persona.
 
 import { defineTask, type Tx, UsageDoc } from "@earendil-works/pi-durable";
 import { env } from "./env.ts";
@@ -75,13 +75,13 @@ export async function stowBot(botId: string, today: string): Promise<void> {
 	// 2. On the cheap tier, only when Facts changed since the last pass.
 	const ref = e.models.resolve(e.prefs(), "cheap");
 	if (ref === undefined) return;
-	const directions = await e.directions(botId);
-	const { text: reply, message } = await cheapCall(e.models.models, ref, e.models.thinking(ref, "cheap"), stowPrompt(read.facts, directions, today), {
+	const persona = e.prefs().bots.find((b) => b.id === botId)?.persona ?? "";
+	const { text: reply, message } = await cheapCall(e.models.models, ref, e.models.thinking(ref, "cheap"), stowPrompt(read.facts, persona, today), {
 		maxTokens: MEMORY_REPLY_TOKENS,
 		sessionId: `stow:${botId}`,
 	});
 	const stow = parseStow(reply);
-	const suggestions = newSuggestions(stow.suggestions, directions);
+	const suggestions = newSuggestions(stow.suggestions, persona);
 	const proposals = await commit(async (tx) => {
 		const usage = await tx.doc(UsageDoc, e.threadOf(botId) as never);
 		const key = `${message.provider}/${message.model}`;
@@ -111,5 +111,5 @@ export async function stowBot(botId: string, today: string): Promise<void> {
 		}
 		return made;
 	});
-	for (const p of proposals) await e.postCard(botId, { type: "direction-suggested", proposalId: p.id, text: p.text }, `proposal:${p.id}`);
+	for (const p of proposals) await e.postCard(botId, { type: "persona-suggested", proposalId: p.id, text: p.text }, `proposal:${p.id}`);
 }

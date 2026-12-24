@@ -46,8 +46,8 @@ export type Route =
 	| { name: "settings" }
 	| { name: "settings-page"; page: SettingsPage }
 	| { name: "room"; id: string }
-	/** A bot's page, or its Persona, Directions or Memory above it: on phones, and with no room beside the Thread. */
-	| { name: "bot"; id: string; hub?: string; page?: "persona" | "directions" | "memory" }
+	/** A bot's page, or its Persona or Memory above it: on phones, and with no room beside the Thread. */
+	| { name: "bot"; id: string; hub?: string; page?: "persona" | "memory" }
 	| { name: "mcp-server"; id?: string; kind: "http" | "stdio" }
 	| { name: "ssh-host"; id?: string }
 	| { name: "model-tier"; tier: "fast" | "smart" | "cheap" | "classifier" };

@@ -12,13 +12,13 @@ const native = { ...host, vaultRead: (root: "vault" | "data", path: string): str
 
 export type OutboxEntry = { id: string; path: string; baseHash: string | null; content: string | null; botId: string; at: number };
 /** `entries` are writes to vault files, `data` changes to datasets; each list applies in order. */
-export type OutboxState = { next: number; entries: OutboxEntry[]; data?: DatasetWrite[]; /** Recent dataset changes, oldest first, and why one failed. */ queued?: { id: string; failed?: string }[]; directions: Record<string, { hash: string; text: string }>; [key: string]: any };
+export type OutboxState = { next: number; entries: OutboxEntry[]; data?: DatasetWrite[]; /** Recent dataset changes, oldest first, and why one failed. */ queued?: { id: string; failed?: string }[]; [key: string]: any };
 
 export const OutboxDoc = defineDoc<OutboxState>({
 	kind: "app.outbox",
 	version: 1,
 	scope: "session",
-	initial: () => ({ next: 1, entries: [], directions: {} }),
+	initial: () => ({ next: 1, entries: [] }),
 	checkpointWhen: () => false,
 });
 
@@ -174,9 +174,6 @@ export class Vault {
 		if (native.vaultStat("vault", `${folder}/Bot.md`) === "") {
 			native.vaultWrite("vault", `${folder}/Bot.md`, botFile(botId, name));
 		}
-		if (native.vaultStat("vault", `${folder}/Directions.md`) === "") {
-			native.vaultWrite("vault", `${folder}/Directions.md`, "# Directions\n\n");
-		}
 		if (native.vaultStat("vault", `${folder}/Facts.md`) === "") native.vaultWrite("vault", `${folder}/Facts.md`, serializeFacts([]));
 		if (native.vaultStat("vault", "Import") === "") native.vaultWrite("vault", "Import/README.md", "Drop CSV, JSON or SQLite files here to import them as datasets.\n");
 	}
@@ -210,7 +207,7 @@ export class Vault {
 			const currentHash = hash(current);
 			// A later entry of the same file is on disk: a run before a crash got that far, and this one is behind it.
 			if (entries.slice(i + 1).some((later) => later.path === entry.path && hash(later.content) === currentHash)) continue;
-			if (entry.content !== null && currentHash === hash(entry.content)) continue;
+			if (currentHash === hash(entry.content)) continue;
 			// A base of `null` says there was no file: one that appeared since is a change like any other.
 			if (current !== null && currentHash !== entry.baseHash) {
 				if (entry.content === null) continue;
@@ -238,6 +235,7 @@ export class Vault {
 		}
 	}
 
+	/** Where a bot's standing rules were before its Persona held them (persona.ts `foldDirections`). */
 	directionsPath(botId: string): string {
 		return `${this.folderOf(botId)}/Directions.md`;
 	}

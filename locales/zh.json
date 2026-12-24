@@ -76,7 +76,6 @@
       },
       "backups": "备份",
       "devices": "设备",
-      "directions": "指令",
       "mcp": "MCP 服务器",
       "memory": "记忆",
       "usage": "用量与预算",
@@ -205,8 +204,8 @@
       "openFailed": "无法打开资料库文件夹",
       "location": "位置",
       "note": {
-        "files": "你的指令、记忆条目、笔记和技能都是这里的普通文件。可以用任何 App 编辑，Divergent 会察觉更改。每台设备都有自己的资料库，不会同步。",
-        "android": "你的指令、记忆条目、笔记和技能都是这里的普通文件，其他 App 无法打开。删除 App 会一并删除它们。每台设备都有自己的资料库，不会同步。"
+        "files": "你的记忆条目、笔记和技能都是这里的普通文件。可以用任何 App 编辑，Divergent 会察觉更改。每台设备都有自己的资料库，不会同步。",
+        "android": "你的记忆条目、笔记和技能都是这里的普通文件，其他 App 无法打开。删除 App 会一并删除它们。每台设备都有自己的资料库，不会同步。"
       },
       "show": "在访达中显示",
       "size": "大小"
@@ -252,14 +251,15 @@
     },
     "hub": {
       "theMac": "那台 Mac",
-      "note": "%{bot} 在 %{mac} 上运行，模型、指令、记忆、用量和授权都保存在那里。请在 %{mac} 上打开“设置”查看或更改。",
+      "note": "%{bot} 在 %{mac} 上运行，模型、个性、记忆、用量和授权都保存在那里。请在 %{mac} 上打开“设置”查看或更改。",
       "bot": "机器人",
       "runsOn": "运行于"
     },
     "persona": {
       "title": "个性",
-      "note": "会加入 %{bot} 自己的语气中。请尽量简短。",
-      "placeholder": "叫我 JC。风趣一点。"
+      "note": "%{bot} 的说话方式，以及用你自己的话写下的长期规则。会加入它自己的语气中。保存时需要验证身份。",
+      "placeholder": "叫我 JC。风趣一点。\n- 使用公制单位",
+      "reason": "更改 %{bot} 的个性"
     },
     "home": {
       "title": "常住地区",
@@ -336,12 +336,6 @@
       "note": "按各提供商的价格估算。预算功能即将推出。",
       "empty": "还没有用量",
       "total": "合计"
-    },
-    "directions": {
-      "reason": "更改 %{bot} 的指令",
-      "saved": "已保存指令",
-      "note": "用你自己的话写下长期规则，例如“使用公制单位”。以 Directions.md 保存在资料库中。保存时需要验证身份。",
-      "placeholder": "- 使用公制单位\n- 叫我 JC"
     },
     "title": "设置",
     "status": {
@@ -1081,25 +1075,9 @@
     "today": "今天",
     "linkFailed": "无法打开链接"
   },
-  "review": {
-    "accepted": "已接受",
-    "kept": "已保留当前版本",
-    "replaced": "又有更改",
-    "closed": "已关闭",
-    "addedLine": "新增：%{text}",
-    "removedLine": "移除：%{text}",
-    "reason": "接受更改后的指令",
-    "failed": "未能处理此更改",
-    "title": "指令在 Divergent 之外被更改",
-    "spacing": "只有空格或空行的顺序有变化。",
-    "note": "在你接受之前，机器人仍遵循原来的指令。",
-    "onMac": "请在 Mac 上查看。",
-    "keep": "保留当前版本",
-    "accept": "接受"
-  },
   "card": {
     "memory": {
-      "direction": "已保存指令：%{text}",
+      "persona": "已加入个性：%{text}",
       "fact": "已记住：%{text}"
     },
     "conflict": {
@@ -1226,10 +1204,10 @@
     "closed": "该问题已关闭",
     "expired": "此问题已过期。"
   },
-  "direction": {
-    "reason": "添加指令",
+  "suggestion": {
+    "reason": "加入个性",
     "answered": "该建议已处理过",
-    "suggested": "建议的指令",
+    "suggested": "建议加入个性",
     "answeredBadge": "已处理",
     "dismiss": "忽略"
   },
@@ -1342,14 +1320,6 @@
   },
   "said": {
     "notice": {
-      "secret": {
-        "text": "%{path} 中有疑似密码或密钥的内容，因此 %{bot} 没有采用在 Divergent 之外写入的部分。请将它从文件中移除。",
-        "title": "请从指令中移除机密信息"
-      },
-      "directions": {
-        "text": "在你查看此更改之前，%{bot} 会继续使用原来的指令。",
-        "title": "指令在 Divergent 之外被更改"
-      },
       "dataset": "对“%{dataset}”的更改未保存"
     },
     "ssh": {
@@ -1396,7 +1366,7 @@
       "import": "导入文件",
       "define": "设置数据集",
       "deleteRows": "删除数据行",
-      "saveDirection": "保存指令",
+      "savePersona": "更新个性",
       "remember": "记住信息",
       "recall": "回顾对话",
       "openArtifact": "打开页面",
@@ -1517,7 +1487,6 @@
       "keyIncluded": "包含密钥",
       "keyExists": "本设备已有该密钥",
       "persona": "个性",
-      "directions": "指令",
       "botExists": "已有同名机器人",
       "botLimit": "本设备的机器人已达上限",
       "handoffsOff": "转交已关闭",
@@ -1537,7 +1506,6 @@
       "servers": "MCP 服务器",
       "untitled": "配置包",
       "personaText": "个性：%{text}",
-      "directionsText": "指令：%{text}",
       "notOnMac": "Mac 上不可用",
       "notOnMobile": "iPhone 和 iPad 上不可用",
       "notOnAndroid": "Android 上不可用",
@@ -1566,7 +1534,6 @@
       "needsKey": "请先在“设置 → 运行与密钥”中添加模型密钥。",
       "notWaiting": "该请求已不再等待处理",
       "suggestionAnswered": "该建议已处理过",
-      "changedAgain": "此卡片发出后，文件又有更改。请查看新的更改。",
       "questionClosed": "该问题已关闭",
       "noArtifact": "没有这个页面",
       "noVersion": "该版本已不再保留",
@@ -1599,7 +1566,7 @@
       "shellRead": "以 %{user} 身份读取文件",
       "shellEdit": "以 %{user} 身份编辑文件",
       "sshRun": "在 %{host} 上运行",
-      "direction": "保存一条长期指令",
+      "persona": "加入个性",
       "noValues": "（没有参数）",
       "confirm": "确认更改",
       "needed": "需要审批",
@@ -1657,10 +1624,7 @@
       "working": "正在工作"
     },
     "vault": {
-      "secret": "该文字似乎包含密码或密钥，资料库绝不会存储这些内容"
-    },
-    "directions": {
-      "answered": "该更改已处理过"
+      "secret": "该文字似乎包含密码或密钥，Divergent 绝不会以明文存储这些内容"
     },
     "card": {
       "reminder": "提醒"

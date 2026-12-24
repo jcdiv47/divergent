@@ -18,7 +18,7 @@ Someone may have sent you a setup link or QR code instead: choose **Use a Setup 
 
 On iPhone the app opens in the Thread of the bot you used last (your primary bot, the first time). Go back, or swipe right, for the list of your **bots**: each with the last thing said, when, and a dot when something new came, then your rooms. Tap one to open its Thread. A number beside Back says how many bots have something new. **Settings** is at the top left of the list, **+** makes a bot or a room, and **Search** at the bottom looks through every bot's Thread at once.
 
-Tap the name at the top of a Thread for the bot's page. It holds everything of that bot's: its [**Library**](#library), **Board**, **Tasks** and **Notes**, then its **Routines**, persona, Directions and memory. Swiping right always takes you back to where you came from. The search button (top right) searches the Thread you are in.
+Tap the name at the top of a Thread for the bot's page. It holds everything of that bot's: its [**Library**](#library), **Board**, **Tasks** and **Notes**, then its **Routines**, persona and memory. Swiping right always takes you back to where you came from. The search button (top right) searches the Thread you are in.
 
 To keep a bot at the top of the list, press and hold it and choose **Pin to Top**, or tap the pin on its page.
 
@@ -37,7 +37,7 @@ Settings holds what all the bots on a device share; what belongs to one bot is o
 
 Paths in this guide name the category and then the item, such as **Settings → This iPhone’s Tools → Health**. On the Mac, choose a category on the left to edit it beside the list.
 
-Connectors are added here, never by the assistant. Adding or changing a connector or its policy, a key, webhooks, the local shell or Directions asks for Face ID, Touch ID, your passcode or your Mac account password first. Adding a connector is also its first approval. Each connector’s page (every MCP server, SSH host and group of this device’s tools) has a write policy: **Allow**, **Ask** or **Review**. **Review** lets a change go ahead only when it clearly matches what you asked in that conversation; otherwise it asks. This device’s tools start at **Allow**, except those that always ask; MCP servers and SSH hosts start at **Ask**. **Settings → Always Allowed** lists the tools you allowed from an approval card, one grant per bot and tool.
+Connectors are added here, never by the assistant. Adding or changing a connector or its policy, a key, webhooks, the local shell or a bot's persona asks for Face ID, Touch ID, your passcode or your Mac account password first. Adding a connector is also its first approval. Each connector’s page (every MCP server, SSH host and group of this device’s tools) has a write policy: **Allow**, **Ask** or **Review**. **Review** lets a change go ahead only when it clearly matches what you asked in that conversation; otherwise it asks. This device’s tools start at **Allow**, except those that always ask; MCP servers and SSH hosts start at **Ask**. **Settings → Always Allowed** lists the tools you allowed from an approval card, one grant per bot and tool.
 
 ### Ask from the Mac menu bar
 
@@ -95,9 +95,9 @@ Back keeps unfinished edits in memory for this session. If the saved skill chang
 
 ### Your vault
 
-Your directions, facts, notes, skills and the files you attach are plain files in a folder on this device, the **vault**. On the Mac you choose the folder during setup (by default **Divergent Vault** in Divergent's own folder, in your Library); **Settings → Vault → Show in Finder** opens it. Tools that uninstall an app with its files delete that folder too. On iPhone and iPad it is in the Files app under **On My iPhone → Divergent** (**On My iPad** on iPad). Each bot has its own folder; `data/` holds tables the bots share.
+Your facts, notes, skills and the files you attach are plain files in a folder on this device, the **vault**. On the Mac you choose the folder during setup (by default **Divergent Vault** in Divergent's own folder, in your Library); **Settings → Vault → Show in Finder** opens it. Tools that uninstall an app with its files delete that folder too. On iPhone and iPad it is in the Files app under **On My iPhone → Divergent** (**On My iPad** on iPad). Each bot has its own folder; `data/` holds tables the bots share.
 
-Open and edit the files in any app. Divergent notices and uses your changes to notes, facts and skills. A change to **Directions.md** made outside Divergent is not used until you review it: the bot keeps your previous directions and shows the difference in the Thread. Choose **Accept** and authenticate, or **Keep Current**. Keep passwords and keys out of the vault: a file that contains one is withheld from the assistant until you remove it.
+Open and edit the files in any app. Divergent notices and uses your changes to notes, facts and skills. Keep passwords and keys out of the vault: a file that contains one is withheld from the assistant until you remove it.
 
 If a file changes while Divergent is also saving it, nothing is overwritten. Divergent saves its version beside yours as `<name> (conflict <date>).md` and points to both in the Thread. Compare them and keep what you want.
 
@@ -259,7 +259,7 @@ To switch, choose a bot from the list: one step back from any Thread on iPhone a
 
 One bot is your **primary bot**: Jarvis, until you choose another. It has a star on its picture and is first in the list, with the others after it by their latest message, and it handles what starts outside the window: Quick Ask, Talk, widgets, Spotlight and the menu bar. To replace it, press and hold another bot (or right-click it) and choose **Make Primary**, or choose **Replace…** on the primary bot's page.
 
-To change a bot, tap its name at the top of its Thread, or choose **About** from the same press-and-hold menu. On the Mac, and on an iPad with room for it, its details open beside the chat, so you can change something and try it right away. **Edit…** changes its name, avatar and what it's for; its persona, **Directions**, **Memory** and handoffs are on the page.
+To change a bot, tap its name at the top of its Thread, or choose **About** from the same press-and-hold menu. On the Mac, and on an iPad with room for it, its details open beside the chat, so you can change something and try it right away. **Edit…** changes its name, avatar and what it's for; its **Persona** (how it speaks, and standing rules like “use metric units”), **Memory** and handoffs are on the page.
 
 If a server or a host should stay with some bots, such as your work account with a work bot, open it in **Settings → MCP Servers** or **SSH Hosts**, and under **Available To** choose **Chosen Bots**. A change applies on the next call. It cannot recall a command already sent.
 
@@ -283,7 +283,7 @@ To unpair, choose the device in **Settings → Devices** on the Mac and **Unpair
 
 ### Set up someone else
 
-To give a family member a ready-made start, open **Settings → Devices → Make Setup Kit…**. Check what to include: the model provider and models, Jarvis's persona and directions, bots, skills, routines, tools, a to-do provider, a home area and MCP server addresses. To include a model key, choose **Add Key for This Kit…** and paste a key you made for that person, with a spending limit (an OpenRouter key with a credit limit, for example). Your own saved keys are never copied. Choose **Create Link** and confirm.
+To give a family member a ready-made start, open **Settings → Devices → Make Setup Kit…**. Check what to include: the model provider and models, Jarvis's persona, bots, skills, routines, tools, a to-do provider, a home area and MCP server addresses. To include a model key, choose **Add Key for This Kit…** and paste a key you made for that person, with a spending limit (an OpenRouter key with a credit limit, for example). Your own saved keys are never copied. Choose **Create Link** and confirm.
 
 Send the link, or show the QR code. A kit with a key also has a six-digit PIN: tell it to them separately, for example on a call. The link works once and expires after the days you chose; **Settings → Devices → Setup Kits** lists your open kits and can revoke one.
 

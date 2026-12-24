@@ -8,7 +8,7 @@ import { looksSecret } from "./vault.ts";
 import { parts, refuse, said, type Said } from "./said.ts";
 
 export type KitModelRef = { provider: string; model: string };
-export type KitBot = { name: string; description?: string; persona?: string; directions?: string };
+export type KitBot = { name: string; description?: string; persona?: string };
 export type KitSkill = { name: string; description?: string; steps: string };
 export type KitRoutine = {
 	bot: string;
@@ -25,7 +25,7 @@ export type Kit = {
 	models?: { provider: string; tiers?: Record<string, KitModelRef> };
 	/** Provider → provider: the native side kept the keys. */
 	keys?: Record<string, string>;
-	jarvis?: { persona?: string; directions?: string };
+	jarvis?: { persona?: string };
 	bots?: KitBot[];
 	skills?: KitSkill[];
 	routines?: KitRoutine[];
@@ -43,7 +43,7 @@ export type KitPlan = { name: Said; fresh: boolean; sections: KitSection[]; wait
 
 /** What this device has, which decides each row. */
 export type KitContext = {
-	/** No model key yet: the kit may set models, persona, Directions and settings. */
+	/** No model key yet: the kit may set models, persona and settings. */
 	fresh: boolean;
 	platform: "macos" | "ios" | "android";
 	botNames: string[];
@@ -141,13 +141,10 @@ export function planKit(kit: Kit, ctx: KitContext): KitPlan {
 			),
 		});
 	}
-	if (kit.jarvis && (kit.jarvis.persona || kit.jarvis.directions)) {
-		const rows: KitRow[] = [];
+	if (kit.jarvis?.persona) {
 		const state: RowState = ctx.fresh && hasJarvis ? "set" : "skipped";
 		const reason = state === "set" ? undefined : hasJarvis ? existing : said("kit.noJarvis");
-		if (kit.jarvis.persona) rows.push({ id: "persona", label: said("kit.persona"), text: kit.jarvis.persona, state, reason });
-		if (kit.jarvis.directions) rows.push({ id: "directions", label: said("kit.directions"), text: kit.jarvis.directions, state, reason });
-		sections.push({ id: "jarvis", title: "Jarvis", rows });
+		sections.push({ id: "jarvis", title: "Jarvis", rows: [{ id: "persona", label: said("kit.persona"), text: kit.jarvis.persona, state, reason }] });
 	}
 
 	const kitBots = new Set<string>(hasJarvis ? ["jarvis"] : []);
@@ -155,8 +152,7 @@ export function planKit(kit: Kit, ctx: KitContext): KitPlan {
 		const rows: KitRow[] = [];
 		let count = ctx.botNames.length;
 		for (const bot of kit.bots) {
-			const own = [bot.persona ? said("kit.personaText", { text: bot.persona }) : undefined, bot.directions ? said("kit.directionsText", { text: bot.directions }) : undefined].filter((x) => x !== undefined);
-			const text: Said = own.length > 1 ? { lines: [own[0]!, "", own[1]!] } : (own[0] ?? "");
+			const text: Said = bot.persona ? said("kit.personaText", { text: bot.persona }) : "";
 			if (ctx.botNames.some((n) => lower(n) === lower(bot.name))) {
 				rows.push({ id: bot.name, label: bot.name, detail: bot.description, text, state: "skipped", reason: said("kit.botExists") });
 			} else if (count >= ctx.botLimit) {

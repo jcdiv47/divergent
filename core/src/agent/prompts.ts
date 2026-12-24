@@ -55,7 +55,14 @@ export const BLUEPRINTS: Blueprint[] = [
 	blueprint(dashboardSkill, dashboardJson),
 ];
 
+/** A bot's persona under its name, with what the user added to it. */
 export function personaText(name: string, extra: string): string {
 	const text = PERSONA.replaceAll("{{name}}", name).trim();
 	return extra.trim() ? `${text}\n\n${extra.trim()}` : text;
+}
+
+/** What a worker reads of the Persona. It follows the rules in it, but doesn't speak as the bot. */
+export function workerPersona(persona: string): string | undefined {
+	if (!persona.trim()) return undefined;
+	return `What the user wrote for the assistant you work for. Follow any rules and preferences in it; how it says to speak is for the assistant's own messages, not your report:\n<persona>\n${persona.trim()}\n</persona>`;
 }

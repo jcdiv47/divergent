@@ -134,7 +134,7 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
   | Thread | 对话 | Board | 看板 |
   | Task | 任务 | Routine | 自动化 |
   | Note | 笔记 | Vault | 资料库 |
-  | Persona | 个性 | Directions | 指令 |
+  | Persona | 个性 | | |
   | Fact | 记忆条目 | Skill | 技能 |
   | Room | 讨论组 | Handoff | 转交 |
   | Approval | 审批 | Grant | 授权 |
@@ -149,7 +149,7 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
   | Artifact | 页面 | Worker | 后台助手 |
   | Citation, Cite | 引用 | Passage | 引文 |
   | Pin, Unpin | 置顶、取消置顶 | Archive | 归档 |
-  | Library | 收藏库 | Suggested direction | 建议的指令 |
+  | Library | 收藏库 | Suggested for Persona | 建议加入个性 |
   | Primary bot | 主要机器人 | Available To | 可以使用的机器人 |
 
 - **Permission prompts** follow the device's language, which the system chooses, not the one chosen in the app.
@@ -301,7 +301,7 @@ the Library is for finding what you half remember.
   made with **Always Allow This for …** on an approval card, per bot and per tool, each revocable.
 - **Connectors and admin changes.** Connectors are added only in Settings, never by a tool; adding one is its first-use
   approval. Every admin change made in Settings (adding or changing a connector or its policy, keys, webhooks, the
-  local shell, Directions) asks for device authentication (Face ID, Touch ID, passcode or account password) when saved.
+  local shell, a persona) asks for device authentication (Face ID, Touch ID, passcode or account password) when saved.
   Every connector's page (each MCP server, each SSH host, each group in This Mac's Tools, This iPhone's Tools or This
   iPad's Tools) has a write policy picker, **Allow**, **Ask** or **Review**, as a segmented control; an SSH host also
   offers **Read Only**. Device tools default to Allow, except the always-ask ones
@@ -449,7 +449,7 @@ a view that changes height is laid out again with a layout animation.
 | Approval card appears / leaves | slides up 16pt and fades in, `slow`; leaves `base` | appears / disappears |
 | Decision answered | options fade to disabled, `fast` | instant |
 | Read Aloud ↔ Stop Reading | glyph swap like Send ↔ Stop, `base`; a spinner turns beside it while the audio loads | instant swap; static spinner icon |
-| Suggested direction answered | Add / Dismiss give way to "Answered" | same |
+| A rule suggested for the Persona is answered | Add / Dismiss give way to "Answered" | same |
 | Keyboard opens | the composer follows the keyboard (system) | same |
 | Search query changes | Replace results after a brief pause in typing. Highlight the matching phrase in bold blue. | Same |
 | Open a search result, one of yours or an answer | Use page navigation and center the matching passage immediately. Keep a border and a Match label on it. | No animated scrolling |
@@ -694,7 +694,7 @@ carries a check, and the chosen symbol stands on the chosen color. Choosing one 
 **A bot's page** opens from its Thread's title and from **About <name>** in the list. **On a phone it is the way to everything of the
 bot's**: under its avatar, name and purpose the first card has its places, **Library**, **Board**, **Tasks** and **Notes**, with
 their live state (**2 pinned**, **1 running**, **1 waiting on you**), and **Configure Bot** has **Routines** (**3 on**), **Persona**,
-**Directions**, **Memory**, and **Tools and Skills**. Opened from the list it doesn't turn to the bot by itself; choosing a place
+**Memory**, and **Tools and Skills**. Opened from the list it doesn't turn to the bot by itself; choosing a place
 does. Its header has the pin.
 
 **In the sidebar layout the page is a panel beside the Thread**, 320pt wide at the trailing edge, so a bot can be changed
@@ -703,7 +703,7 @@ while you talk to it:
 - **It is about the Thread it stands beside.** **About <name>** turns to that bot, and choosing another bot with the panel
   open shows that one's details. It stays open until closed, by the Thread's title or its own close button. A place or a
   room takes the whole width; the panel is there again back at the Thread.
-- **Directions and Memory** open inside it, with Back. From the keyboard, the page that opens has the focus on its first
+- **Memory** opens inside it, with Back. From the keyboard, the page that opens has the focus on its first
   button, and closing the panel returns it to the Thread's title.
 - **The Thread keeps at least 400pt.** With less room than both need, the details are a page above the Thread instead, with
   Back, and a panel that is open gives way until the window is wide enough again.
@@ -711,15 +711,15 @@ while you talk to it:
 Page and panel open with the bot's avatar, name and purpose, then **Message** (primary; not where the Thread is beside it or
 one step back), which shows its Thread, and **Edit…**. The name stands under the avatar alone, not in the bar too. What can be changed follows:
 
-- **Persona**, whose **Save** and **Cancel** show once the text differs: a page of its own on a phone, a field in the panel.
-- **Directions** and **Memory**, each with what is there (**None**, **3 facts**).
+- **Persona**, how it speaks and your standing rules, whose **Save** (which authenticates) and **Cancel** show once the text differs: a page of its own on a phone, a field in the panel.
+- **Memory**, with what is there (**None**, **3 facts**).
 - **Tools and Skills**, one line, for they are the device's and set in Settings: the same for every bot, or that but for the
   servers and hosts limited to others, by name.
 - **Other Bots**: **Ask and Answer Other Bots**.
 - **Primary Bot**, with what being primary means and **Make Primary**, or on the primary bot itself **Replace…**, a menu of the others.
 - Apart at the end **Remove Bot…** (`danger`), which the primary bot doesn't have.
 
-A paired Mac's bot has the same page with its places and where it runs, and nothing to change. A Persona or Directions typed and not saved
+A paired Mac's bot has the same page with its places and where it runs, and nothing to change. A Persona typed and not saved
 is kept, for that bot, until it is saved, canceled or the app quits. What a bot remembers while you talk shows on its page once
 it has answered.
 
@@ -742,11 +742,11 @@ chosen. **Create Room** opens it.
 | A symbol is chosen, or the name's first letter changes | No motion: the glyph is replaced at once, as the letter is on every key typed | Same |
 | A color or symbol pressed | Its disc scales to 0.95, `fast`; a wash under the pointer | Wash only |
 | The bot or room is created | The sheet closes, then its Thread or the room opens | Same |
-| About, Persona, Directions or Memory opens as a page | As every page: the system push on phones, an in-place swap in the sidebar layout | The system's / same |
+| About, Persona or Memory opens as a page | As every page: the system push on phones, an in-place swap in the sidebar layout | The system's / same |
 | The details open beside the Thread | The Thread takes its new width at once; the panel slides 16pt in from the trailing edge and fades in, `base` | Appears |
 | The details close, or give way to a narrow window | Gone at once, with the Thread at its full width | Same |
-| Directions, Memory or Back in the panel; another bot's details | The panel's content is replaced at once, as the Thread is | Same |
-| Persona or Directions differs from what is saved | **Save** and **Cancel** appear under the field at once (Directions always shows **Save**, dimmed until then); Save shows its spinner until saved | Static spinner icon |
+| Memory or Back in the panel; another bot's details | The panel's content is replaced at once, as the Thread is | Same |
+| Persona differs from what is saved | **Save** and **Cancel** appear under the field at once; Save shows its spinner until saved | Static spinner icon |
 | Change access | Shared switch feedback | System switch behavior |
 | Remove a bot | `AlertDialog` says what ends and that the folder goes to the Trash, then device authentication; the button shows its spinner until the assistant answers, then the list shows again and a toast says where the folder went. A window that showed the bot shows the primary one | System dialog; static spinner icon |
 
@@ -845,7 +845,5 @@ declaration in `warning`), each with **Export Copy…** and **Replace from File�
 collectors as switches; turning one on authenticates and says in the group note what it collects. The group note says
 datasets are kept in private storage, and on iPhone and iPad that deleting the app deletes them.
 
-The vault conflict and Directions review cards follow the card rules ([App](architecture/app.md#cards)). The
-Directions review shows the difference as removed and added lines; **Keep Current** is the default and **Accept**
-asks for device authentication. Status, progress and the index count update in place without extra motion, including
+The vault conflict card follows the card rules ([App](architecture/app.md#cards)). Status, progress and the index count update in place without extra motion, including
 with Reduce Motion.

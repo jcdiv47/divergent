@@ -5,7 +5,6 @@
 import type { AssistantMessage, Message, Usage } from "@earendil-works/pi-ai";
 import type { MutableModels } from "@earendil-works/pi-ai/models";
 import { CompactionTask, defineDoc, hook } from "@earendil-works/pi-durable";
-import type { DirectionsReview } from "./directions.ts";
 import type { ModelRef } from "./state.ts";
 import { type Fact, looksSecret } from "./vault.ts";
 
@@ -13,10 +12,8 @@ import { type Fact, looksSecret } from "./vault.ts";
 export type MemoryState = {
 	/** Per bot: the flush's open threads, and the Facts text stow last curated (its hash), so it runs only on a change. */
 	bots: Record<string, { open?: string[]; stowHash?: string }>;
-	/** Directions stow suggested, by ID, until you answer their card. */
+	/** Rules stow suggested for the Persona, by ID, until you answer their card. */
 	proposals: Record<string, { botId: string; text: string; at: number; status: "open" | "added" | "dismissed" }>;
-	/** Changes made to `Directions.md` outside the app, by ID, oldest first (directions.ts). */
-	reviews?: Record<string, DirectionsReview>;
 	next: number;
 	/** The sleeping task that runs stow every night. */
 	stowTaskId?: number;
@@ -233,7 +230,7 @@ export function factsSize(facts: readonly Fact[]): number {
 	return facts.reduce((n, f) => n + f.text.length + 32, 0);
 }
 
-export function stowPrompt(facts: readonly Fact[], directions: string, today: string): string {
+export function stowPrompt(facts: readonly Fact[], persona: string, today: string): string {
 	const list = facts.map((f) => `^${f.id} ${f.date} ${f.tag === "perishable" ? `perishable ${f.until ?? today}` : f.tag} ${f.text}`).join("\n");
 	const size = factsSize(facts);
 	const budget = size > FACTS_BUDGET ? `\nThe Facts are over their budget (${size} of ${FACTS_BUDGET} characters): merge and drop until they fit, least useful first.` : "";
@@ -243,23 +240,23 @@ export function stowPrompt(facts: readonly Fact[], directions: string, today: st
 ${list}
 </facts>
 
-Their standing Directions, which only the person changes:
-<directions>
-${directions.trim() || "(none)"}
-</directions>
+The assistant's Persona, which only the person changes: how it speaks and the standing rules it follows.
+<persona>
+${persona.trim() || "(none)"}
+</persona>
 
 Curate the Facts:
 - Merge facts that say the same thing, or parts of one thing, into one.
 - Resolve contradictions: the newer fact wins.
 - Re-check aging facts: one that has likely stopped being true becomes perishable with a date soon, or is dropped when it is clearly stale.
 - Keep every fact that may still matter; when unsure, keep it as it is.${budget}
-- If a fact reads as a standing rule the person set for the assistant (how to answer, what never to do), suggest it as a Direction, worded as the rule, unless the Directions already say it. Suggest nothing else.
+- If a fact reads as a standing rule the person set for the assistant (how to answer, what never to do), suggest it for the Persona, worded as the rule, unless the Persona already says it. Suggest nothing else.
 
 Write one line for each change, nothing else:
 MERGE <^id>,<^id>[,…] <pinned|aging|perishable> [YYYY-MM-DD] <the merged fact>
 EDIT <^id> <pinned|aging|perishable> [YYYY-MM-DD] <the corrected fact>
 DROP <^id>
-SUGGEST <a Direction, one sentence>
+SUGGEST <a rule for the Persona, one sentence>
 
 Facts you don't name stay as they are. Write NONE when nothing needs to change.`;
 }
@@ -331,9 +328,9 @@ export function applyStow(facts: readonly Fact[], stow: Stow, today: string): { 
 	return { facts: next, changed };
 }
 
-/** A suggested Direction the Directions don't already hold. */
-export function newSuggestions(suggestions: readonly string[], directions: string): string[] {
-	const have = normal(directions);
+/** The suggested rules a Persona doesn't already hold. */
+export function newSuggestions(suggestions: readonly string[], persona: string): string[] {
+	const have = normal(persona);
 	return suggestions.filter((s) => {
 		const key = normal(s);
 		return key.length > 0 && !have.includes(key);

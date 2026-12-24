@@ -15,12 +15,11 @@ export type Card =
 	| { type: "routine-result"; routineId: string; name: string; text: string; at: number }
 	| { type: "decision"; decisionId: string }
 	| { type: "approval"; approvalId: string }
-	| { type: "direction-suggested"; proposalId: string; text: string }
-	| { type: "directions-review"; reviewId: string; removed: string[]; added: string[] }
+	| { type: "persona-suggested"; proposalId: string; text: string }
 	| { type: "vault-conflict"; path: string; copy: string }
 	| { type: "kit-applied"; name: Said; set: Said[]; waiting: Said[] }
 	| { type: "notice"; title: Said; text: Said; tone?: "warning" | "danger" | "neutral" }
-	| { type: "memory"; text: string; kind: "fact" | "direction" }
+	| { type: "memory"; text: string; kind: "fact" | "persona" }
 	| { type: "handoff"; handoffId: string; direction: "asked" | "reply" };
 
 export interface AppEnv {
@@ -57,8 +56,6 @@ export interface AppEnv {
 	recallSearch(botId: string, query: string, limit: number): Promise<{ id: string; date: string; who: string; text: string }[]>;
 	/** One archived message of a bot's Thread in full, with its neighbours, as text. */
 	recallZoom(botId: string, id: string): Promise<string | undefined>;
-	/** A bot's last accepted Directions, as the prompt carries them. */
-	directions(botId: string): Promise<string>;
 	log(message: string): void;
 }
 

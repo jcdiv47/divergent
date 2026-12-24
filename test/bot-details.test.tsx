@@ -7,7 +7,7 @@ const besideThread = async (width = 1180) => {
 	let bots: Record<string, unknown>[] = twoBots.bots.map((b) => ({ ...b, at: 1 }));
 	let facts = 1;
 	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...twoBots, bots }, ...bots.map((b) => ({ type: "thread", botId: b.id, items: [{ kind: "answer", id: `a-${b.id}`, steps: [], text: `${b.name} here.` }], hasEarlier: false }))], (m) => {
-		if (m.type === "memory") return { facts: Array.from({ length: facts }, (_, i) => ({ id: `f${i}`, tag: "aging", date: "2026-12-01", text: `Fact ${i}` })), directions: "", revision: "1" };
+		if (m.type === "memory") return { facts: Array.from({ length: facts }, (_, i) => ({ id: `f${i}`, tag: "aging", date: "2026-12-01", text: `Fact ${i}` })), revision: "1" };
 		if (m.type !== "bot-save") return undefined;
 		const { op, botId, type, requestId, ...change } = m as Record<string, unknown>;
 		bots = op === "remove" ? bots.filter((b) => b.id !== botId) : bots.map((b) => (b.id === botId ? { ...b, ...change } : b));
@@ -72,11 +72,11 @@ test("the details are the shown bot's: they follow it, wait while a place shows,
 	await app.waitFor("id:bot-details");
 	await app.waitFor("Homelab here.");
 	expect(about()).toBe("About Homelab");
-	await app.press("id:bot-directions");
-	await app.waitFor("id:details-directions");
-	// Another bot's start at its own page, never at this one's Directions.
+	await app.press("id:bot-memory");
+	await app.waitFor("id:details-memory");
+	// Another bot's start at its own page, never at this one's Memory.
 	await app.press("id:bot-jarvis");
-	await app.waitFor("id:details-directions", { state: "gone" });
+	await app.waitFor("id:details-memory", { state: "gone" });
 	await app.waitFor("id:bot-replace");
 	await app.press("id:nav-board");
 	await app.waitFor("id:bot-details", { state: "gone" });
@@ -107,10 +107,10 @@ test("closing the details from the keyboard puts the focus back on the title tha
 test("a page opened in the details from the keyboard has the focus on Back, and the one returned to on Close", async () => {
 	const { a, app } = await besideThread();
 	await app.press("id:about-bot");
-	// From the field on past Save and Cancel to Directions.
+	// From the field on past Save and Cancel to Memory.
 	await app.type("id:bot-persona", "B");
 	for (const key of ["tab", "tab", "tab", "enter"]) await app.keyboard.press(key);
-	await app.waitFor("id:details-directions");
+	await app.waitFor("id:details-memory");
 	await app.keyboard.press("enter");
 	await app.waitFor("id:bot-details");
 	await app.keyboard.press("enter");
@@ -118,29 +118,20 @@ test("a page opened in the details from the keyboard has the focus on Back, and 
 	a.close();
 });
 
-test("a Persona or Directions not saved yet stays with its bot, until it is canceled", async () => {
+test("a Persona not saved yet stays with its bot, until it is canceled", async () => {
 	const { a, app } = await besideThread();
 	await app.press("id:about-bot");
 	await app.type("id:bot-persona", "Be dry.");
-	await app.press("id:bot-directions");
-	await app.type("id:directions-text", "- Metric");
 	await app.press("id:bot-homelab");
 	await app.waitFor("id:remove-bot");
 	expect(app.value("id:bot-persona")).toBe("");
-	await app.press("id:bot-directions");
-	await app.waitFor("id:directions-text");
-	expect(app.value("id:directions-text")).toBe("");
 	await app.press("id:bot-jarvis");
 	await app.waitFor("id:bot-persona-save");
 	expect(app.value("id:bot-persona")).toBe("Be dry.");
 	await app.press("id:bot-persona-cancel");
 	await app.waitFor("id:bot-persona-save", { state: "gone" });
 	expect(app.value("id:bot-persona")).toBe("");
-	await app.press("id:bot-directions");
-	await app.waitUntil(() => app.value("id:directions-text") === "- Metric");
-	await app.press("id:directions-cancel");
-	expect(app.value("id:directions-text")).toBe("");
-	expect(a.sent.some((m) => m.includes("Be dry.") || m.includes("- Metric"))).toBe(false);
+	expect(a.sent.some((m) => m.includes("Be dry."))).toBe(false);
 	a.close();
 });
 

@@ -224,7 +224,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		if (kind === "phone") await app.back();
 		await app.press("id:bot-primary");
 		await app.waitUntil(() => saves(a).length === 2);
-		expect(saves(a)).toMatchObject([{ op: "edit", botId: "homelab", persona: "Be dry." }, { op: "primary", botId: "homelab" }]);
+		expect(saves(a)).toMatchObject([{ op: "edit", botId: "homelab", persona: "Be dry.", authenticated: true }, { op: "primary", botId: "homelab" }]);
 		// Now it is, and like any primary bot it can't be removed: its page offers who takes its place.
 		await app.waitFor("id:bot-primary", { state: "gone" });
 		await app.waitFor("id:remove-bot", { state: "gone" });
@@ -281,22 +281,6 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		a.close();
 	});
 
-	test(`Directions open from a bot's page for that bot, not the one shown, on ${where}`, async () => {
-		const a = keeper([state.bots[0]!, homelab], (m, botId) => (m.type === "memory" ? { facts: [], directions: botId === "homelab" ? "- Ask before a restart" : "- Use metric units", revision: "1" } : m.type === "directions" ? {} : undefined));
-		const app = await openBots(a);
-		await choose(app, "homelab", "about");
-		await app.press("id:bot-directions");
-		await app.waitFor("id:directions-text");
-		await app.waitUntil(() => app.value("id:directions-text") === "- Ask before a restart");
-		await app.type("id:directions-text", " please");
-		await app.press("Save");
-		await app.waitFor("Directions saved");
-		const saved = a.sent.map((m) => JSON.parse(m) as { type: string; botId?: string; command?: { type: string; text: string } }).find((m) => m.command?.type === "directions" || m.type === "directions")!;
-		expect(JSON.stringify(saved)).toContain("- Ask before a restart please");
-		expect(saved.botId).toBe("homelab");
-		a.close();
-	});
-
 	test(`another bot's empty Thread says who it is on ${where}, with nothing to choose first`, async () => {
 		const a = agent({ deepseek: true }, start([state.bots[0]!, homelab]), undefined, kind);
 		const app = await openBots(a);
@@ -307,7 +291,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		await app.waitFor("What's the weather this weekend?", { state: "gone" });
 		// Its page has what is its own; tools and skills are the device's.
 		await about(app);
-		await app.waitFor("id:bot-directions");
+		await app.waitFor("id:bot-memory");
 		await app.waitFor(kind === "mac" ? "The same for every bot on this Mac" : "The same for every bot on this iPhone");
 		expect(app.count("id:bot-shared")).toBe(1);
 	});

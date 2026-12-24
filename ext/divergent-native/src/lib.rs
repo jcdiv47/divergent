@@ -402,7 +402,7 @@ impl Agent {
     }
 
     /// Asks the device owner to authenticate, then sends `message` marked as
-    /// authenticated (Allow on an approval, a Directions change). Resolves
+    /// authenticated (Allow on an approval, a Persona change). Resolves
     /// whether it was sent; cancelling leaves the request pending.
     pub async fn confirm(message: String, reason: String) -> Result<bool, String> {
         let running = RUNNING.get().ok_or("The agent is not running")?;

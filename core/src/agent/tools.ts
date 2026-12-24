@@ -9,7 +9,7 @@ import { arr, bool, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema"
 const anyObject = (description?: string) => obj({}, { open: true, ...(description ? { description } : {}) });
 import { act, artifactView, derive, prepare, validate } from "./artifacts.ts";
 import { checkRows, dataset, type ConfirmedImport, type DefineArgs, declarationText, importFiles, PLAN_STAMP, planDefine, planRemove, previewImport, queryDataset, ROWS_LIMIT } from "./datasets.ts";
-import { withDirection, writeDirections } from "./directions.ts";
+import { addRule } from "./persona.ts";
 import { env, type Card } from "./env.ts";
 import { BLUEPRINTS } from "./prompts.ts";
 import { describeTrigger, nextDue, parseTrigger } from "./schedule.ts";
@@ -109,7 +109,7 @@ export function classOf(name: string, args: Record<string, unknown>): ToolClass 
 	const ssh = sshHub.classOf(name, args);
 	if (ssh !== undefined) return ssh;
 	if (SHELL_TOOLS.has(name)) return "write";
-	if (name === "remember" && args.kind === "direction") return "admin";
+	if (name === "remember" && args.kind !== "fact") return "admin";
 	if (name === "routine") {
 		const op = String(args.op ?? "list");
 		if (op === "list") return "read";
@@ -554,10 +554,10 @@ const recallZoom = defineTool({
 const remember = defineTool({
 	name: "remember",
 	description:
-		"Save a durable fact about the user (dated; perishable ones with an expiry), or a standing direction from the user's own words. Replace an outdated fact by its id.",
+		"Save a durable fact about the user (dated; perishable ones with an expiry), or add a standing rule or preference from the user's own words to your persona. Replace an outdated fact by its id.",
 	parameters: obj({
-		kind: oneOf(["fact", "direction"]),
-		text: str({ description: "The fact or direction, one line" }),
+		kind: oneOf(["fact", "persona"]),
+		text: str({ description: "The fact, or the rule to add to the persona, one line" }),
 		tag: opt(oneOf(["pinned", "aging", "perishable"], { description: "Facts only: pinned (always first), aging (default) or perishable" })),
 		until: opt(str({ description: "Perishable facts: the last date it applies, YYYY-MM-DD" })),
 		replaces: opt(str({ description: "The id of a fact this one replaces" })),
@@ -570,8 +570,8 @@ const remember = defineTool({
 		await api.commit(async (tx) => {
 			const outbox = await tx.doc(OutboxDoc);
 			const entries = outbox.entries as OutboxEntry[];
-			if (args.kind === "direction") {
-				await writeDirections(tx, vault, role.botId, withDirection(args.text));
+			if (args.kind !== "fact") {
+				await addRule(tx, role.botId, args.text);
 			} else {
 				const path = vault.factsPath(role.botId);
 				const facts = parseFacts(vault.read(path, entries) ?? "").filter((f) => f.id !== args.replaces);
@@ -581,7 +581,7 @@ const remember = defineTool({
 		}, context);
 		env().afterCommit();
 		if (role.origin === "user") await env().postCard(role.botId, { type: "memory", text: args.text, kind: args.kind }, `memory:${api.taskId}`);
-		return text(args.kind === "direction" ? "Direction saved." : "Fact saved.");
+		return text(args.kind === "fact" ? "Fact saved." : "Added to your persona.");
 	},
 });
 
@@ -1342,7 +1342,7 @@ export function stepLabel(name: string, args: Record<string, unknown>): { label:
 		case "vault_remove_rows":
 			return { label: said("step.deleteRows"), icon: "database" };
 		case "remember":
-			return { label: args.kind === "direction" ? said("step.saveDirection") : said("step.remember"), icon: "brain" };
+			return { label: args.kind === "fact" ? said("step.remember") : said("step.savePersona"), icon: "brain" };
 		case "recall":
 		case "recall_zoom":
 			return { label: said("step.recall"), icon: "history" };

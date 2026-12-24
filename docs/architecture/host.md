@@ -13,7 +13,7 @@ Everything, on the device:
 | | Mac | iPhone, iPad | Android |
 | --- | --- | --- | --- |
 | Thread, orchestrator runs, worker conversations, tasks, routines, approvals, artifacts (the runtime store) | ✓ | ✓ | ✓ |
-| The vault: Directions, Facts, notes, skills, assets ([Vault](vault.md)) | A folder you choose | The app's Documents folder | The app's private storage |
+| The vault: Facts, notes, skills, assets ([Vault](vault.md)) | A folder you choose | The app's Documents folder | The app's private storage |
 | Datasets, the vault's private `data/` ([Private datasets](vault.md#private-datasets)) | The app's App Group container | The app's private Application Support folder | The app's private storage |
 | Provider and service keys | Keychain | Keychain | Keystore ([Secrets](platforms.md#secrets)) |
 | Connectors: web, HTTP MCP, Tasks provider | ✓ | ✓ | ✓ |
@@ -80,16 +80,16 @@ Grouped:
 | `submit { text, source, requestId, citations? }` | Typed or app input to the Thread (the composer, Talk's on-device transcript, Quick Ask, a reviewed share draft, a notification reply). Admits it as `origin: user`, with the paired device's ID when it came over the tunnel. A retry with the same request ID finds the same input. `citations` are passages of earlier answers, each `{ entry, text, comment? }`; `[^1]` in the text marks where the first one sits. One that names no answer of this Thread is refused ([Citing an answer](app.md#citing-an-answer)). |
 | `voice-ask { text, requestId }` | A spoken Talk request from the Realtime model's `ask_pi` (Talk's **Use OpenAI Realtime** mode). Admits it as `origin: user`, `source: voice`; the answer goes back to the voice session. |
 | `attend { on, botId? }` | Whether a Thread or the list of bots is on screen now, and the bot whose Thread it is. The agent notifies only while `on` is false |
-| `stop`, `retry`, `approval`, `decision`, `proposal` | Stop the run (the app's Stop button); try the last run again after it ended without an answer; answer an approval, a decision card, or a suggested Direction. From a paired device, an Allow or a confirmation carries its approval-key signature ([Devices](devices.md#approvals-from-a-paired-device)) |
+| `stop`, `retry`, `approval`, `decision`, `proposal` | Stop the run (the app's Stop button); try the last run again after it ended without an answer; answer an approval, a decision card, or a rule suggested for the persona. From a paired device, an Allow or a confirmation carries its approval-key signature ([Devices](devices.md#approvals-from-a-paired-device)) |
 | `act`, `artifact-ask`, `artifact`, `artifact-reorder`, `artifact-undo`, … | Artifact taps and Board operations, with request IDs ([Artifacts](artifacts.md)) |
-| `routine`, `routine-edit`, `directions`, `forget`, `away`, `away-end` | Routine, memory, and away-mode controls |
+| `routine`, `routine-edit`, `forget`, `away`, `away-end` | Routine, memory, and away-mode controls |
 | `memory-edit { revision, … }` | Adds, edits or forgets a fact from Settings, checked against the revision seen when editing began ([Memory](memory.md#layers)) |
 | `thread-history` | Searches visible text in the selected bot's Thread. Each find scans up to 192 records for up to 20 excerpts. A context read returns the selected message and its neighbors. |
 | `earlier`, `transcript`, `memory`, `artifact-history`, `artifact-revision`, `notes`, `note` | Reads for the screens |
 | `library`, `library-star { item, on }` | The links said in the bot's Thread and what is starred; stars `page:<id>`, `note:<id>` or `link:<address>`, or removes the star ([Library](app.md#library)) |
 | `note-save`, `note-delete` | Saves a note, checked against the version that was read, or deletes it |
 | `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room` | Settings, bots, and rooms |
-| `vault`, `vault-review` | **Settings → Vault** (location, size, unreadable files, unlinked assets, **Rebuild Index**, **Move Vault…** on the Mac), and the answer to a Directions review card (**Accept** after device authentication, or **Keep Current**) ([Vault](vault.md)) |
+| `vault` | **Settings → Vault** (location, size, unreadable files, unlinked assets, **Rebuild Index**, **Move Vault…** on the Mac) ([Vault](vault.md)) |
 | `voice-session` | Mints a short-lived OpenAI Realtime session secret for Talk on the iPhone; the stored key never leaves the Keychain |
 | `speak { text }` | Synthesizes an OpenAI TTS clip for Read aloud; without an OpenAI key or network the app uses the system voice |
 | `kit-preview { kit }`, `kit-apply` | What a [setup kit](setup-kits.md#applying-a-kit) would do on this device, row by row, from the kit with its keys replaced by provider names; and applying it in one commit. `kit-apply` comes only from the native side, after device authentication and its digest check: the UI can't send it |

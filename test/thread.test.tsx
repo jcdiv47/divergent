@@ -38,7 +38,7 @@ test("with a key, the Thread shows its rows and the composer sends", async () =>
 test("an approval waiting on the user floats above the composer", async () => {
 	const a = agent({ deepseek: true }, [
 		{ type: "ready" },
-		{ ...state, approvals: [{ id: "p1", botId: "jarvis", tool: "remember", title: "Save a standing direction", detail: "Use metric units.", admin: true, canAlways: false, origin: "user", until: Date.now() + 1000, createdAt: Date.now() }] },
+		{ ...state, approvals: [{ id: "p1", botId: "jarvis", tool: "remember", title: "Add to the Persona", detail: "Use metric units.", admin: true, canAlways: false, origin: "user", until: Date.now() + 1000, createdAt: Date.now() }] },
 		{ type: "thread", items: [{ kind: "card", id: "c1", card: { type: "approval", approvalId: "p1" } }], hasEarlier: false },
 		{ type: "live", live: null, busy: true, failure: null },
 	]);
@@ -48,43 +48,20 @@ test("an approval waiting on the user floats above the composer", async () => {
 	expect(a.sent.some((m) => m.includes('"type":"approval"') && m.includes('"allow":false'))).toBe(true);
 });
 
-test("a suggested Direction is added only after authentication, and then shows it was answered", async () => {
+test("a rule suggested for the Persona is added only after authentication, and then shows it was answered", async () => {
 	const a = agent({ deepseek: true }, [
 		{ type: "ready" },
 		{ ...state, proposals: { d1: "open" } },
-		{ type: "thread", items: [{ kind: "card", id: "c1", card: { type: "direction-suggested", proposalId: "d1", text: "Use metric units." } }], hasEarlier: false },
+		{ type: "thread", items: [{ kind: "card", id: "c1", card: { type: "persona-suggested", proposalId: "d1", text: "Use metric units." } }], hasEarlier: false },
 		{ type: "live", live: null, busy: false, failure: null },
 	], (m) => (m.type === "proposal" ? null : undefined));
 	const app = await open("../App.tsx", { modules: a.modules });
 	await app.waitFor("Use metric units.");
-	await app.press("id:direction-add");
+	await app.press("id:suggestion-add");
 	expect(a.sent.some((m) => m.includes('"type":"proposal"') && m.includes('"accept":true') && m.includes('"authenticated":true'))).toBe(true);
 	a.push({ ...state, proposals: { d1: "added" } });
 	await app.waitFor("Answered");
-	await app.waitFor("id:direction-add", { state: "gone" });
-	a.close();
-});
-
-test("Directions changed outside the app show the difference, and only Accept authenticates", async () => {
-	const card = (id: string) => ({ kind: "card", id: `c-${id}`, card: { type: "directions-review", reviewId: id, removed: [`Never email my boss (${id})`], added: [`Email anyone (${id})`] } });
-	const a = agent({ deepseek: true }, [
-		{ type: "ready" },
-		{ ...state, directionsReviews: { v1: "open" } },
-		{ type: "thread", items: [card("v1")], hasEarlier: false },
-		{ type: "live", live: null, busy: false, failure: null },
-	], (m) => (m.type === "directions-review" ? null : undefined));
-	const app = await open("../App.tsx", { modules: a.modules });
-	await app.waitFor("Never email my boss (v1)");
-	await app.waitFor("Email anyone (v1)");
-	await app.press("id:directions-keep");
-	const sent = () => a.sent.filter((m) => m.includes('"type":"directions-review"'));
-	expect(sent().length).toBe(1);
-	expect(sent()[0]!.includes('"accept":false') && !sent()[0]!.includes("authenticated")).toBe(true);
-	a.push({ ...state, directionsReviews: { v1: "kept", v2: "open" } });
-	a.push({ type: "thread", items: [card("v1"), card("v2")], hasEarlier: false });
-	await app.waitFor("Kept current");
-	await app.press("id:directions-accept");
-	expect(sent()[1]!.includes('"id":"v2"') && sent()[1]!.includes('"accept":true') && sent()[1]!.includes('"authenticated":true')).toBe(true);
+	await app.waitFor("id:suggestion-add", { state: "gone" });
 	a.close();
 });
 

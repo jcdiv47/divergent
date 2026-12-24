@@ -20,7 +20,7 @@ export type BotRecord = {
 	name: string;
 	/** A one-line "how other bots see me", used to choose whom to ask. */
 	description: string;
-	/** Extra persona text the user wrote in Profile and Models. */
+	/** What the user wrote on its page, **Persona**: how it speaks, and the standing rules it follows. */
 	persona: string;
 	/** Absent until one is chosen: the UI then draws one from its ID. */
 	look?: BotLook;

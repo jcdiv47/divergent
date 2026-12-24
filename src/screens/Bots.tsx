@@ -13,7 +13,7 @@ import { errorText } from "../errors";
 import { detailsOpen, openPlace, openPlaceOf, openRoom, type Place, push, roomBeside, showBot, threadUnder, wide } from "../nav";
 import { plural } from "../language";
 import { say } from "../said";
-import { Directions, draftFor, knowledgeOf, Memory } from "./Memory";
+import { knowledgeOf, Memory, personaDraft } from "./Memory";
 import { BotAvatar, Button, Field, FormSheet, Group, IconButton, type Look, LookPicker, Menu, MenuItem, pointer, Row, Switch, TextArea, toast, toastError } from "../ui";
 
 /** The most bots a device keeps; the agent refuses more. */
@@ -55,11 +55,11 @@ export const makePrimary = (id: string) => void request("bot-save", { op: "prima
 
 // ---- a bot's page ------------------------------------------------------------
 
-type Knowledge = "persona" | "directions" | "memory";
+type Knowledge = "persona" | "memory";
 
 function KnowledgePage(props: { bot: string; page: Knowledge }) {
 	return (
-		<If when={props.page === "persona"} else={<If when={props.page === "directions"} else={<Memory bot={props.bot} />}><Directions bot={props.bot} /></If>}>
+		<If when={props.page === "persona"} else={<Memory bot={props.bot} />}>
 			<PersonaEditor bot={props.bot} />
 		</If>
 	);
@@ -67,7 +67,7 @@ function KnowledgePage(props: { bot: string; page: Knowledge }) {
 
 const titleOf = (id: string, page: Knowledge) => t("settings.bots.pageOf", { page: page === "persona" ? t("settings.persona.title") : t(`settings.category.${page}`), bot: deviceState()?.bots.find((b) => b.id === id)?.name ?? "" });
 
-/** A bot's page, or its Persona, Directions or Memory above it. A phone's holds its places too. */
+/** A bot's page, or its Persona or Memory above it. A phone's holds its places too. */
 export function BotPage(props: { id: string; hub?: string; page?: Knowledge }) {
 	const pin = () => pinAction(props.id, props.hub ?? null);
 	return (
@@ -93,7 +93,7 @@ export function BotPage(props: { id: string; hub?: string; page?: Knowledge }) {
 	);
 }
 
-/** The same beside the bot's Thread, with its Directions and Memory inside. */
+/** The same beside the bot's Thread, with its Memory inside. */
 export function BotDetails(props: { id: string; hub?: string; onClose: () => void }) {
 	const page = signal<Knowledge | undefined>(undefined);
 	/** From the keyboard: the button it was on goes with the page, so the next page takes the focus. */
@@ -190,19 +190,19 @@ function RoutinesRow(props: { id: string; hub: string | null; first?: boolean })
 	return <Row first={props.first} title={t("place.routines")} icon="alarm-clock" value={s() ? t("places.routinesOn", { count: on() }) : undefined} chevron onPress={() => openPlaceOf(props.id, props.hub, "routines")} testID="place-routines" />;
 }
 
-/** The Persona: how a bot speaks, saved once it differs. Beside the Thread it is in the panel, on a phone a page. */
+/** The Persona: how a bot speaks and the rules it follows, saved once it differs, after device authentication. Beside the Thread it is in the panel, on a phone a page. */
 function PersonaEditor(props: { bot: string; titled?: boolean }) {
 	let last: Bot | undefined;
 	const bot = () => (last = deviceState()?.bots.find((b) => b.id === props.bot) ?? last);
-	const persona = draftFor("persona", () => props.bot);
+	const persona = personaDraft(() => props.bot);
 	const changed = () => persona.text() !== null && persona.text() !== bot()?.persona;
 	const saving = signal(false);
 	const save = async () => {
 		const id = props.bot;
 		saving.set(true);
 		try {
-			await request("bot-save", { op: "edit", botId: id, persona: persona.text() });
-			persona.drop(id);
+			const sent = await confirmedFor(DEVICE, "bot-save", { op: "edit", botId: id, persona: persona.text() }, t("settings.persona.reason", { bot: bot()?.name ?? "" }));
+			if (sent) persona.drop(id);
 		} catch (e) {
 			toastError(t("settings.bots.changeFailed"), errorText(e));
 		} finally {
@@ -275,8 +275,7 @@ function BotControls(props: { bot: Bot; onOpen: (page: Knowledge) => void }) {
 					<RoutinesRow first id={props.bot.id} hub={null} />
 					<Row title={t("settings.persona.title")} icon="user-round" value={props.bot.persona.trim() ? undefined : t("settings.bots.none")} chevron onPress={() => props.onOpen("persona")} testID="bot-open-persona" />
 				</If>
-				<Row first={wide()} title={t("settings.category.directions")} icon="shield-check" value={knowledge()?.directions.trim() === "" ? t("settings.bots.none") : undefined} chevron onPress={() => props.onOpen("directions")} testID="bot-directions" />
-				<Row title={t("settings.category.memory")} icon="brain" value={facts()} chevron onPress={() => props.onOpen("memory")} testID="bot-memory" />
+				<Row first={wide()} title={t("settings.category.memory")} icon="brain" value={facts()} chevron onPress={() => props.onOpen("memory")} testID="bot-memory" />
 				<Row title={t("settings.bots.shared")} icon="wrench" detail={withheld().length ? t("settings.bots.withheld", { names: withheld().join(t("list.separator")) }) : t(`settings.bots.sharedDetail.${deviceWording()}`)} testID="bot-shared" />
 			</Group>
 			<Group title={t("settings.bots.others")}>
