@@ -64,7 +64,8 @@ export function keepWorking(working: () => { id: string; name: string } | undefi
 	});
 }
 
-/** Calls `opened` with the bot a pressed notification is from. Android's come from the native side (`open-thread`). */
+/** Calls `opened` with the bot a pressed notification is from. Those the native side shows, Android's and an iPhone's
+ * reminders, come from it (`open-thread`). */
 export function onAlertPress(opened: (botId: string) => void) {
 	Notifications.on("press", ({ id }) => {
 		const botId = id.split(":")[1];

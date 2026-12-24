@@ -10,8 +10,7 @@ pub struct Alert {
     pub at: f64,
     pub title: String,
     pub body: String,
-    /// Whose Thread it opens: Android's alarms carry it.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    /// Whose Thread it opens.
     pub bot: String,
 }
 
@@ -19,9 +18,13 @@ pub struct Alert {
 #[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
 const MOST: usize = 48;
 
+/// What a reminder's notification says its bot under, for the press that opens it.
+#[cfg(any(target_os = "ios", target_os = "android"))]
+const BOT: &str = "dev.divergent.bot";
+
 #[cfg(target_os = "ios")]
 pub fn mirror(alerts: Vec<Alert>, _channel: &str) -> usize {
-    use objc2_foundation::NSString;
+    use objc2_foundation::{NSDictionary, NSString};
     use objc2_user_notifications::{
         UNMutableNotificationContent, UNNotificationRequest, UNNotificationSound, UNTimeIntervalNotificationTrigger, UNUserNotificationCenter,
     };
@@ -38,6 +41,9 @@ pub fn mirror(alerts: Vec<Alert>, _channel: &str) -> usize {
         content.setTitle(&NSString::from_str(&alert.title));
         content.setBody(&NSString::from_str(&alert.body));
         content.setSound(Some(&UNNotificationSound::defaultSound()));
+        let from = NSDictionary::from_slices(&[&*NSString::from_str(BOT)], &[&*NSString::from_str(&alert.bot)]);
+        // SAFETY: strings only, which a property list may hold.
+        unsafe { content.setUserInfo(from.cast_unchecked()) };
         let trigger = UNTimeIntervalNotificationTrigger::triggerWithTimeInterval_repeats(seconds, false);
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
             &NSString::from_str(&format!("divergent-reminder:{}", alert.id)),
@@ -48,6 +54,25 @@ pub fn mirror(alerts: Vec<Alert>, _channel: &str) -> usize {
         scheduled += 1;
     }
     scheduled
+}
+
+/// Calls `opened` with the bot a pressed reminder is from, the one that started the app included: iOS tells NSH's own
+/// `press` listeners only of what NSH showed. On the main thread.
+#[cfg(target_os = "ios")]
+pub fn on_open(opened: impl Fn(&str) + 'static) {
+    use nsh_platform_apple::notifications::{ForeignNotification, ForeignNotificationHandler, set_foreign_handler};
+
+    struct Opened<F>(F);
+
+    impl<F: Fn(&str)> ForeignNotificationHandler for Opened<F> {
+        fn pressed(&self, notification: &ForeignNotification) {
+            if let Some(bot) = notification.user_info[BOT].as_str() {
+                (self.0)(bot);
+            }
+        }
+    }
+
+    set_foreign_handler(Opened(opened));
 }
 
 #[cfg(target_os = "android")]
@@ -61,7 +86,7 @@ mod android {
     use nsh::jni::objects::{JClass, JObject, JString, JValue};
     use nsh::notifications::{ForeignNotification, ForeignNotificationHandler, set_foreign_handler};
 
-    use super::{Alert, MOST};
+    use super::{Alert, BOT, MOST};
 
     fn alerts<R>(f: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>, &JClass<'_>) -> Result<R>) -> Result<R> {
         with_class("dev.divergent.Alerts", f)
@@ -159,7 +184,7 @@ mod android {
 
     impl<F: Fn(&str)> ForeignNotificationHandler for Opened<F> {
         fn pressed(&self, notification: &ForeignNotification) {
-            if let Some(bot) = notification.extras["dev.divergent.bot"].as_str() {
+            if let Some(bot) = notification.extras[BOT].as_str() {
                 (self.0)(bot);
             }
         }

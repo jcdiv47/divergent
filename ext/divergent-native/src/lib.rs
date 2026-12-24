@@ -33,19 +33,24 @@ fn components(components: &nsh_platform_macos::Components) {
     components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
 }
 
-/// The secure key field on iPhone and iPad.
+/// The secure key field on iPhone and iPad, and what a pressed reminder opens.
 #[native_components(ios)]
 fn components(components: &nsh_platform_ios::Components) {
     components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
+    reminders::on_open(open_thread);
 }
 
 /// The secure key field on Android, and what a pressed notification opens.
 #[native_components(android)]
 fn components(components: &nsh::Components) {
     components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
-    reminders::on_open(|bot| {
-        let _ = events().0.send(serde_json::json!({ "type": "open-thread", "botId": bot }).to_string());
-    });
+    reminders::on_open(open_thread);
+}
+
+/// Has the UI open the Thread of `bot`, whose notification was pressed.
+#[cfg(any(target_os = "ios", target_os = "android"))]
+fn open_thread(bot: &str) {
+    let _ = events().0.send(serde_json::json!({ "type": "open-thread", "botId": bot }).to_string());
 }
 
 /// The agent's bundle, built from `core/` by `bun core/build.ts`.
