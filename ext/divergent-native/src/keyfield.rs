@@ -7,8 +7,8 @@
 //! Props: `service` (the key's service), `purpose` (`kit`: the key is for the setup kit being made, held in Rust until
 //! the kit is sealed, never written to this device's Keychain; `relay`: the relay's token for Settings → Devices),
 //! `origin` (for an MCP server's token, the address it is bound to), `placeholder`, `label` (for screen readers), `fontSize`, `returnKey`
-//! (`done` or `go`, iOS and Android), `color` and `hintColor` (`#rrggbbaa`, Android, whose views don't follow the app's
-//! appearance by themselves). Events: `filled` `{ filled }`, `editing` `{ active }`, `submit`, `saved` `{ service }`,
+//! (`done` or `go`, iOS and Android), `color`, `hintColor` and `caretColor` (`#rrggbbaa`, Android, whose views don't
+//! follow the app's appearance by themselves). Events: `filled` `{ filled }`, `editing` `{ active }`, `submit`, `saved` `{ service }`,
 //! `failed` `{ message }`. Commands: `save` (authenticates unless it is the first key, then stores it), `clear`.
 //! With `focusable` on its element it is a Tab stop, and `ref.focus()` puts the caret in it.
 
@@ -551,6 +551,20 @@ mod imp {
             Ok(env.get_string(&text)?.into())
         }
 
+        /// The cursor in the app's accent: the system's theme would draw its own. Android 9 and before keep that.
+        fn caret(&self, env: &mut JNIEnv<'_>, color: i32) -> Result<()> {
+            if env.get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?.i()? < 29 {
+                return Ok(());
+            }
+            let resources = env.call_method(&self.field, "getResources", "()Landroid/content/res/Resources;", &[])?.l()?;
+            let metrics = env.call_method(&resources, "getDisplayMetrics", "()Landroid/util/DisplayMetrics;", &[])?.l()?;
+            let density = env.get_field(&metrics, "density", "F")?.f()?;
+            let caret = env.new_object("android/graphics/drawable/GradientDrawable", "()V", &[])?;
+            env.call_method(&caret, "setColor", "(I)V", &[JValue::Int(color)])?;
+            env.call_method(&caret, "setSize", "(II)V", &[JValue::Int((2.0 * density).round() as i32), JValue::Int(0)])?;
+            env.call_method(&self.field, "setTextCursorDrawable", "(Landroid/graphics/drawable/Drawable;)V", &[JValue::Object(&caret)]).map(drop)
+        }
+
         fn keyboard(&self, env: &mut JNIEnv<'_>, show: bool) -> Result<()> {
             let name = env.new_string("input_method")?;
             let manager = env
@@ -583,6 +597,11 @@ mod imp {
                     let method = if name == "color" { "setTextColor" } else { "setHintTextColor" };
                     if let Some(color) = text.and_then(argb) {
                         env.call_method(&self.field, method, "(I)V", &[JValue::Int(color)])?;
+                    }
+                }
+                "caretColor" => {
+                    if let Some(color) = text.and_then(argb) {
+                        self.caret(env, color)?;
                     }
                 }
                 _ => {}

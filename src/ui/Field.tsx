@@ -9,6 +9,9 @@ import { duration, ease, transition } from "./motion";
 import { pointer } from "./size";
 import { focusesAtOnce } from "./standing";
 
+/** On Android an input's cursor and selection take the system theme's color unless given the app's; Apple's take its tint. */
+export const accentCaret = "android:caret-primary android:selection:bg-primary/40";
+
 const inputBox = pointer ? "min-h-8 px-2.5 text-sm" : "min-h-11 px-3 text-base";
 
 /** A labelled text field: the label above, the input, and its help or error line under it. */
@@ -64,7 +67,7 @@ export function Field(props: {
         accessibilityState={{ invalid: !!props.error, disabled: !!props.disabled }}
         accessibilityDescribedBy={message() ? line() ?? null : null}
         style={pointer ? undefined : { borderCurve: "continuous" }}
-        class={`${pointer ? "rounded-(--radius) bg-field placeholder:text-faint" : "rounded-(--radius-card) bg-card placeholder:text-muted-foreground"} border text-foreground ${inputBox} ${transition.wash} ${
+        class={`${pointer ? "rounded-(--radius) bg-field placeholder:text-faint" : "rounded-(--radius-card) bg-card placeholder:text-muted-foreground"} border text-foreground ${accentCaret} ${inputBox} ${transition.wash} ${
           props.error ? "border-destructive" : "border-input focus:border-ring/75 focus:outline-3 focus:outline-ring/15"
         } ${props.disabled ? "opacity-60" : ""}`}
       />
@@ -80,10 +83,10 @@ export function Field(props: {
 /** The native secure key field (`divergent-native`): what is typed into it goes straight to the Keychain (the
  * Keystore on Android) and never reaches JavaScript. It reports only whether it holds anything, Return, and how a save went. */
 const NativeKeyField = nativeComponent<
-  { service: string; origin?: string; purpose?: string; placeholder?: string; label?: string; fontSize?: number; returnKey?: "done" | "go"; color?: string; hintColor?: string },
+  { service: string; origin?: string; purpose?: string; placeholder?: string; label?: string; fontSize?: number; returnKey?: "done" | "go"; color?: string; hintColor?: string; caretColor?: string },
   { filled: { filled: boolean }; editing: { active: boolean }; submit: null; saved: { service: string }; failed: { message: string } }
 >("divergent.key-field", {
-  props: ["service", "origin", "purpose", "placeholder", "label", "fontSize", "returnKey", "color", "hintColor"],
+  props: ["service", "origin", "purpose", "placeholder", "label", "fontSize", "returnKey", "color", "hintColor", "caretColor"],
   events: ["filled", "editing", "submit", "saved", "failed"],
 });
 
@@ -162,6 +165,7 @@ export function KeyField(props: {
           returnKey={props.returnKeyType ?? "done"}
           color={token("foreground")}
           hintColor={token("muted-foreground")}
+          caretColor={token("primary")}
           onFilled={({ filled: value }) => {
             filled.set(value);
             props.onFilledChange?.(value);
@@ -279,7 +283,7 @@ export function SearchField(props: {
         onBlur={() => focused.set(false)}
         accessibilityLabel={props.label}
         testID={props.testID}
-        class={`flex-1 bg-transparent text-foreground ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${pointer ? (large() ? "text-[15px]" : "text-sm") : "text-base"}`}
+        class={`flex-1 bg-transparent text-foreground ${accentCaret} ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${pointer ? (large() ? "text-[15px]" : "text-sm") : "text-base"}`}
       />
       <If when={props.value}>
         <ClearButton onPress={() => props.onChange("")} />
@@ -339,7 +343,7 @@ export function TextArea(props: {
       testID={props.testID}
       scrollbar={props.maxHeight !== undefined}
       style={props.maxHeight !== undefined ? { maxHeight: props.maxHeight, ...(!pointer && field() ? { borderCurve: "continuous" as const } : {}) } : !pointer && field() ? { borderCurve: "continuous" } : undefined}
-      class={`${props.textSize === "reading" && !pointer ? "leading-[1.55]" : "leading-relaxed"} text-foreground ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${props.textSize === "title" ? `font-semibold tracking-tight ${pointer ? "text-xl" : "text-2xl"}` : pointer ? "text-sm" : props.textSize === "reading" ? "text-[17px]" : "text-base"} ${
+      class={`${props.textSize === "reading" && !pointer ? "leading-[1.55]" : "leading-relaxed"} text-foreground ${accentCaret} ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${props.textSize === "title" ? `font-semibold tracking-tight ${pointer ? "text-xl" : "text-2xl"}` : pointer ? "text-sm" : props.textSize === "reading" ? "text-[17px]" : "text-base"} ${
         field()
           ? `${pointer ? "rounded-(--radius)" : "rounded-(--radius-card)"} border border-input bg-card px-3 py-2 focus:border-ring ${transition.wash}`
           : "bg-transparent px-1"

@@ -5,6 +5,7 @@ import { type JSX, signal, Text, View } from "nsh";
 import { Button as BaseButton, Checkbox as BaseCheckbox, Collapsible, Input, type MarkdownExtension, TextView, type TextViewRef } from "nsh/base";
 import { haptics } from "./haptics";
 import { Spinner } from "./feedback";
+import { accentCaret } from "./Field";
 import { Icon, type IconName } from "./Icon";
 import { BotAvatar, type Look } from "./BotAvatar";
 import { spring, transition } from "./motion";
@@ -253,7 +254,7 @@ export function InlineField(props: { placeholder: string; onSubmit: (text: strin
 				returnKeyType="done"
 				submitBehavior="submit"
 				testID={props.testID}
-				class={`flex-1 bg-transparent text-foreground ${pointer ? "text-[13px]" : "text-base"}`}
+				class={`flex-1 bg-transparent text-foreground placeholder:text-muted-foreground ${accentCaret} ${pointer ? "text-[13px]" : "text-base"}`}
 			/>
 		</View>
 	);
