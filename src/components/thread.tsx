@@ -16,6 +16,7 @@ import { type Said, say, sky } from "../said";
 import { Arrive, Badge, type BadgeTone, Button, Disclosure, distance, haptics, Icon, type IconName, IconButton, type IconTone, Markdown, pointer, Pressable, Spinner, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
 import { ArtifactBody } from "./ArtifactView";
+import { artifactIcon } from "./look";
 import { CitationChip } from "./Citation";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -114,7 +115,7 @@ function ArtifactEmbed(props: { id: string }) {
 			{(a) => (
 				<View class={`gap-2.5 rounded-(--radius-lg) p-3.5 bg-muted`} style={continuous}>
 					<Pressable label={t("artifact.open", { title: a().title })} onPress={() => openArtifact(a().id)} class="flex-row items-center gap-2">
-						<Icon name={iconFor(a().icon === "list" ? "list-checks" : a().icon === "grid" ? "layout-grid" : a().icon === "chart" ? "chart-line" : a().icon)} size={16} tone="primary" />
+						<Icon name={artifactIcon(a().icon)} size={16} tone="primary" />
 						<Text class="shrink-0 text-sm font-semibold text-foreground">{a().title}</Text>
 						<Text class="flex-1 truncate text-right text-xs text-muted-foreground">{a().summary}</Text>
 						<Icon name="chevron-right" size={13} tone="faint" />

@@ -13,15 +13,9 @@ import { ago, dayAndTime, elapsed, sentence } from "../format";
 import { back, composerSeed, openArtifact, openPlace, push } from "../nav";
 import { type Said, say } from "../said";
 import { type Action, ActionMenu, Badge, Button, Empty, Field, gliding, Group, Icon, type IconName, IconButton, KeyValue, Markdown, pointer, Pressable, Row, SearchField, Segmented, Separator, Spinner, Switch, TextArea, toast, toastError } from "../ui";
-import { icons } from "../ui/icons";
 import { TIERS } from "./ModelTier";
 
 const continuous = { borderCurve: "continuous" } as const;
-
-export function artifactIcon(icon: string): IconName {
-	const alias: Record<string, IconName> = { list: "list-checks", grid: "layout-grid", chart: "chart-line", calendar: "calendar", flame: "flame" };
-	return (alias[icon] ?? (icon in icons ? icon : "layout-grid")) as IconName;
-}
 
 // ---- an artifact's page ------------------------------------------------------
 
