@@ -16,14 +16,19 @@ pub fn set_language(language: &str) {
     *CHINESE.lock().unwrap() = language == "zh";
 }
 
+/// The texts under `reason` and `said`.
 fn texts(chinese: bool) -> &'static Value {
     static TEXTS: OnceLock<[Value; 2]> = OnceLock::new();
-    let both = TEXTS.get_or_init(|| [EN, ZH].map(|text| serde_json::from_str::<Value>(text).map(|mut v| v["reason"].take()).unwrap_or_default()));
+    let both = TEXTS.get_or_init(|| {
+        [EN, ZH].map(|text| serde_json::from_str::<Value>(text).map(|mut v| serde_json::json!({ "reason": v["reason"].take(), "said": v["said"].take() })).unwrap_or_default())
+    });
     &both[usize::from(chinese)]
 }
 
+/// The text `key` (`section.name`, dots between), with its values filled in.
 fn write(chinese: bool, key: &str, values: &[(&str, &str)]) -> String {
-    let text = texts(chinese)[key].as_str().or_else(|| texts(false)[key].as_str()).unwrap_or(key);
+    let path = format!("/{}", key.replace('.', "/"));
+    let text = texts(chinese).pointer(&path).or_else(|| texts(false).pointer(&path)).and_then(Value::as_str).unwrap_or(key);
     // One pass over the text, so a value that looks like a pattern stays as it is.
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -40,7 +45,30 @@ fn write(chinese: bool, key: &str, values: &[(&str, &str)]) -> String {
 /// The reason `key`, with its values filled in.
 pub fn reason(key: &str, values: &[(&str, &str)]) -> String {
     let chinese = *CHINESE.lock().unwrap();
-    write(chinese, key, values)
+    write(chinese, &format!("reason.{key}"), values)
+}
+
+/// What the agent says (`{ key, values }`, or text as it is), for a notification no UI is there to word. A value with a
+/// form of its own, such as a time, is left out.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+pub fn said(text: &Value) -> String {
+    said_in(*CHINESE.lock().unwrap(), text)
+}
+
+fn said_in(chinese: bool, text: &Value) -> String {
+    let all = |list: &Value, between: &str| list.as_array().into_iter().flatten().map(|t| said_in(chinese, t)).collect::<Vec<_>>().join(between);
+    match text {
+        Value::String(text) => text.clone(),
+        Value::Number(number) => number.to_string(),
+        Value::Object(said) if said.contains_key("lines") => all(&text["lines"], "\n"),
+        Value::Object(said) if said.contains_key("parts") => all(&text["parts"], " · "),
+        Value::Object(said) if said.contains_key("key") => {
+            let values: Vec<_> = text["values"].as_object().into_iter().flatten().map(|(name, value)| (name.as_str(), said_in(chinese, value))).collect();
+            let values: Vec<_> = values.iter().map(|(name, value)| (*name, value.as_str())).collect();
+            write(chinese, &format!("said.{}", text["key"].as_str().unwrap_or_default()), &values)
+        }
+        _ => String::new(),
+    }
 }
 
 #[cfg(test)]
@@ -49,13 +77,23 @@ mod tests {
 
     #[test]
     fn a_reason_is_in_the_apps_language_with_its_values() {
-        assert_eq!(write(false, "saveToken", &[("host", "ha.local")]), "Save the token for ha.local");
-        assert_eq!(write(true, "saveToken", &[("host", "ha.local")]), "保存 ha.local 的令牌");
+        assert_eq!(write(false, "reason.saveToken", &[("host", "ha.local")]), "Save the token for ha.local");
+        assert_eq!(write(true, "reason.saveToken", &[("host", "ha.local")]), "保存 ha.local 的令牌");
+    }
+
+    #[test]
+    fn what_the_agent_says_is_worded_without_the_ui() {
+        use serde_json::json;
+        let title = json!({ "key": "approval.needed" });
+        assert_eq!((said_in(false, &title), said_in(true, &title)), ("Approval needed".to_owned(), "需要审批".to_owned()));
+        assert_eq!(said_in(false, &json!({ "key": "step.askBot", "values": { "bot": "Homelab" } })).matches("Homelab").count(), 1);
+        assert_eq!(said_in(false, &json!({ "parts": ["Two", { "time": "08:00" }, 3] })), "Two ·  · 3");
+        assert_eq!(said_in(false, &json!("Morning brief")), "Morning brief");
     }
 
     #[test]
     fn a_value_never_becomes_a_pattern() {
-        assert_eq!(write(false, "runProgram", &[("program", "/bin/%{program}")]), "Run /bin/%{program} as an MCP server");
+        assert_eq!(write(false, "reason.runProgram", &[("program", "/bin/%{program}")]), "Run /bin/%{program} as an MCP server");
     }
 
     /// Each `reason("key", …)` in the module has its text in both languages.
@@ -65,7 +103,7 @@ mod tests {
             for call in source.split("reason::reason(\"").skip(1) {
                 let key = call.split('"').next().unwrap();
                 for chinese in [false, true] {
-                    assert!(texts(chinese)[key].is_string(), "{key}");
+                    assert!(texts(chinese)["reason"][key].is_string(), "{key}");
                 }
             }
         }

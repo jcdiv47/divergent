@@ -164,8 +164,11 @@ the [`local` tier](platforms.md#the-local-model-tier) for the alert, where the d
 
 On iOS the agent runs only while iOS lets the app run: in the foreground, for a short background task while a run or a
 task is busy (about 30 s), and on Background App Refresh, when routines that came due catch up. The background task ends a
-moment after the work does, so that its notification is posted; a run that takes longer stops where it is and goes on when
-the app runs again. The app asks for the next refresh no sooner than 30 minutes later; iOS decides whether and when it runs.
+moment after the work does, so that its notification is posted. The app asks for a refresh when the next routine is due, no
+sooner than 30 minutes later, and for none while no routine is on; iOS decides whether and when it runs, and gives it about
+30 s. When iOS had ended the app, a refresh starts the agent without a window: the app's native side then posts the
+notifications, and opening the app joins the agent that runs. A run that takes longer than iOS gives stops where it is and
+goes on when the app runs again.
 
 A timer stands still while the device sleeps, so the agent looks at the clock every 30 seconds while it waits: what came due
 in the meantime runs once the device is awake and the app runs.

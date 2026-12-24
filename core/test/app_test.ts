@@ -615,6 +615,26 @@ async function sleeper() {
 }
 const brief = (when: Record<string, unknown>) => fauxAssistantMessage([fauxToolCall("routine", { op: "create", name: "Brief", ...when })], { stopReason: "toolUse" });
 
+test("a refresh runs the routine that came due while the device slept, and answers with when the next one is", async () => {
+	const s = await sleeper();
+	const asked = [brief({ every: "6h", instruction: "Write the brief." }), fauxAssistantMessage("Set.")];
+	s.faux.setResponses(Array.from({ length: 8 }, () => () => asked.shift() ?? fauxAssistantMessage("All is quiet.")) as never);
+	await s.client({ type: "hello" });
+	await s.client({ type: "submit", text: "A brief every six hours" });
+	await until("the routine", () => s.state()?.refreshAt);
+	await until("the run to end", () => !s.app.isBusy("jarvis"));
+	const due = s.state()!.refreshAt!;
+	// Nothing is due yet: it answers at once with the time it knows.
+	expect((await s.answer({ type: "catch-up" }))?.result).toEqual({ next: due });
+	expect(s.briefs()).toEqual([]);
+	s.sleep(7 * 3600_000);
+	const caught = await s.answer({ type: "catch-up" });
+	expect(s.briefs().length).toBe(1);
+	expect(s.briefs()[0]).toMatchObject({ botId: "jarvis", title: "Brief", body: "All is quiet." });
+	expect(caught?.result.next).toBeGreaterThan(Date.now());
+	await s.close();
+}, 20_000);
+
 test("a long wait looks at the clock, so what came due in the device's sleep runs once it wakes", async () => {
 	const s = await sleeper();
 	s.app.clockStep = 50;
@@ -622,9 +642,20 @@ test("a long wait looks at the clock, so what came due in the device's sleep run
 	s.faux.setResponses(Array.from({ length: 8 }, () => () => asked.shift() ?? fauxAssistantMessage("All is quiet.")) as never);
 	await s.client({ type: "hello" });
 	await s.client({ type: "submit", text: "A brief every six hours" });
-	await until("the routine", () => s.state()?.routines.find((r) => r.nextAt));
+	await until("the routine", () => s.state()?.refreshAt);
 	await until("the run to end", () => !s.app.isBusy("jarvis"));
 	s.sleep(7 * 3600_000);
 	await until("the routine to run", () => s.briefs().length === 1);
+	await s.close();
+}, 20_000);
+
+test("a refresh is asked for a routine, not for a reminder, which the system shows itself", async () => {
+	const s = await sleeper();
+	const asked = [brief({ every: "6h", notify: "Stretch" }), fauxAssistantMessage("Set.")];
+	s.faux.setResponses(Array.from({ length: 4 }, () => () => asked.shift() ?? fauxAssistantMessage("Done.")) as never);
+	await s.client({ type: "hello" });
+	await s.client({ type: "submit", text: "Remind me every six hours to stretch" });
+	await until("the reminder", () => s.state()?.routines.length);
+	expect(s.state()!.refreshAt).toBeNull();
 	await s.close();
 }, 20_000);

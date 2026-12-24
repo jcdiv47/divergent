@@ -13,6 +13,8 @@ pub mod kit;
 mod location;
 mod login;
 mod reason;
+#[cfg(any(target_os = "ios", test))]
+mod refresh;
 mod reminders;
 #[cfg(target_os = "ios")]
 mod scanner;
@@ -30,6 +32,8 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 #[native_module("divergent-native")]
 fn native(registry: &mut Registry) {
     registry.module::<Agent>();
+    #[cfg(target_os = "ios")]
+    refresh::install();
 }
 
 /// The secure key field on the Mac (`nativeComponent("divergent.key-field")` in TSX).
@@ -78,6 +82,113 @@ fn events() -> &'static (UnboundedSender<String>, tokio::sync::Mutex<UnboundedRe
 }
 
 static START_LOCK: Mutex<()> = Mutex::new(());
+
+/// Whether the agent was started.
+#[cfg(target_os = "ios")]
+fn running() -> bool {
+    RUNNING.get().is_some()
+}
+
+/// Now, in ms since the epoch.
+#[cfg(target_os = "ios")]
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// Starts the agent on its data in `data_dir`, once: the UI does, or on iPhone and iPad a refresh that has no UI. Resolves
+/// what the device is.
+fn start_agent(data_dir: &std::path::Path, options: JsonValue) -> Result<JsonValue, String> {
+    let _guard = START_LOCK.lock().map_err(|e| e.to_string())?;
+    if let Some(running) = RUNNING.get() {
+        return Ok(running.device.clone());
+    }
+    // With Keep Running on, a copy opened from the Dock or Finder hands itself to launchd before it opens the store.
+    if cfg!(target_os = "macos") && login::adopt() {
+        std::process::exit(0);
+    }
+    let tenant = data_dir.join("tenants").join("me");
+    std::fs::create_dir_all(&tenant).map_err(|e| e.to_string())?;
+    secrets::set_fallback_dir(tenant.clone());
+    kit::relay::set_dir(tenant.clone());
+    let datasets_dir = tenant.join("datasets");
+    // A restore staged for this launch replaces the store and datasets before the agent opens them.
+    let restored_vault = if cfg!(target_os = "macos") { host::backup::apply_staged(&tenant, &datasets_dir) } else { None };
+    let restored = std::fs::remove_file(tenant.join("restored")).is_ok();
+    let saved_vault = std::fs::read_to_string(tenant.join("vault-location")).ok().map(|s| PathBuf::from(s.trim())).filter(|p| p.is_absolute());
+    let vault_dir = options
+        .get("vaultDir")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or(restored_vault)
+        .or(saved_vault)
+        .or_else(|| {
+            // Development runs can point the vault elsewhere; packaged builds always use the user's.
+            if cfg!(debug_assertions) { std::env::var_os("DIVERGENT_DEV_VAULT").map(PathBuf::from) } else { None }
+        })
+        .unwrap_or_else(|| default_vault(data_dir));
+    let platform = if cfg!(target_os = "ios") {
+        "ios"
+    } else if cfg!(target_os = "android") {
+        "android"
+    } else {
+        "macos"
+    };
+    let kind = options.get("kind").and_then(|v| v.as_str()).unwrap_or(if platform == "macos" { "mac" } else { "phone" });
+    let device = serde_json::json!({
+        "kind": kind,
+        "platform": platform,
+        "simulator": cfg!(all(target_os = "ios", target_abi = "sim")),
+        // Whether this build can pair with a Mac: it carries the tunnel.
+        "pairs": cfg!(all(tailcat, target_os = "ios")),
+        "dataDir": tenant.display().to_string(),
+        "vaultDir": vault_dir.display().to_string(),
+        "datasetsDir": datasets_dir.display().to_string(),
+        "defaultVault": default_vault(data_dir).display().to_string(),
+    });
+    let tenant_dir = tenant.clone();
+    let config = host::HostConfig {
+        data_dir: tenant,
+        vault_dir,
+        datasets_dir,
+        bundle: BUNDLE.to_owned(),
+        boot: serde_json::json!({ "device": device.clone(), "options": options, "restored": restored }),
+    };
+    let sender = events().0.clone();
+    // A Mac is a hub: a message the agent addresses to a paired device goes only to it, and the views every
+    // client shows go to each connected device as well (devices.md "Using a hub's bots").
+    let hub = cfg!(target_os = "macos").then(|| hub_for(&tenant_dir));
+    let host = host::start(config, move |message| {
+        #[cfg(target_os = "ios")]
+        if refresh::takes(&message) {
+            return;
+        }
+        if hub.is_none_or(|hub| hub.dispatch(&message)) {
+            let _ = sender.send(message);
+        }
+    });
+    if cfg!(target_os = "macos") {
+        host::webhook::start(tenant_dir.clone(), host.clone());
+        host::backup::start(host::backup::Paths { tenant: tenant_dir.clone(), vault: PathBuf::from(device["vaultDir"].as_str().unwrap_or_default()), datasets: PathBuf::from(device["datasetsDir"].as_str().unwrap_or_default()) });
+    }
+    #[cfg(all(tailcat, target_os = "macos"))]
+    {
+        // The Mac is a hub: paired devices' messages reach the agent as any client's do, once the gate let them.
+        let to_agent = host.clone();
+        tunnel::service::init(hub.expect("the Mac's hub"), std::sync::Arc::new(move |message| to_agent.client(message))).start();
+    }
+    #[cfg(all(tailcat, target_os = "ios"))]
+    {
+        // An iPhone or iPad paired to a Mac opens the Mac's bots: the hub's messages go to the UI as they come.
+        let sender = events().0.clone();
+        tunnel::link::init(tenant_dir.clone(), std::sync::Arc::new(move |message| {
+            let _ = sender.send(message);
+        }))
+        .connect();
+    }
+    let _ = RUNNING.set(Running { host, device: device.clone() });
+    Ok(device)
+}
 
 fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
@@ -225,95 +336,12 @@ impl Agent {
     /// deviceName? }`. Resolves the device: kind, platform, data and vault
     /// folders.
     pub fn start(options: JsonValue) -> Result<JsonValue, String> {
+        let data_dir = nsh_core::data_dir().unwrap_or_else(|| home().join(".divergent"));
         #[cfg(target_os = "ios")]
         secrets::keep_readable();
-        let _guard = START_LOCK.lock().map_err(|e| e.to_string())?;
-        if let Some(running) = RUNNING.get() {
-            return Ok(running.device.clone());
-        }
-        // With Keep Running on, a copy opened from the Dock or Finder hands itself to launchd before it opens the store.
-        if cfg!(target_os = "macos") && login::adopt() {
-            std::process::exit(0);
-        }
-        let data_dir = nsh_core::data_dir().unwrap_or_else(|| home().join(".divergent"));
-        let tenant = data_dir.join("tenants").join("me");
-        std::fs::create_dir_all(&tenant).map_err(|e| e.to_string())?;
-        secrets::set_fallback_dir(tenant.clone());
-        kit::relay::set_dir(tenant.clone());
-        let datasets_dir = tenant.join("datasets");
-        // A restore staged for this launch replaces the store and datasets before the agent opens them.
-        let restored_vault = if cfg!(target_os = "macos") { host::backup::apply_staged(&tenant, &datasets_dir) } else { None };
-        let restored = std::fs::remove_file(tenant.join("restored")).is_ok();
-        let saved_vault = std::fs::read_to_string(tenant.join("vault-location")).ok().map(|s| PathBuf::from(s.trim())).filter(|p| p.is_absolute());
-        let vault_dir = options
-            .get("vaultDir")
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from)
-            .or(restored_vault)
-            .or(saved_vault)
-            .or_else(|| {
-                // Development runs can point the vault elsewhere; packaged builds always use the user's.
-                if cfg!(debug_assertions) { std::env::var_os("DIVERGENT_DEV_VAULT").map(PathBuf::from) } else { None }
-            })
-            .unwrap_or_else(|| default_vault(&data_dir));
-        let platform = if cfg!(target_os = "ios") {
-            "ios"
-        } else if cfg!(target_os = "android") {
-            "android"
-        } else {
-            "macos"
-        };
-        let kind = options.get("kind").and_then(|v| v.as_str()).unwrap_or(if platform == "macos" { "mac" } else { "phone" });
-        let device = serde_json::json!({
-            "kind": kind,
-            "platform": platform,
-            "simulator": cfg!(all(target_os = "ios", target_abi = "sim")),
-            // Whether this build can pair with a Mac: it carries the tunnel.
-            "pairs": cfg!(all(tailcat, target_os = "ios")),
-            "dataDir": tenant.display().to_string(),
-            "vaultDir": vault_dir.display().to_string(),
-            "datasetsDir": datasets_dir.display().to_string(),
-            "defaultVault": default_vault(&data_dir).display().to_string(),
-        });
-        let tenant_dir = tenant.clone();
-        let config = host::HostConfig {
-            data_dir: tenant,
-            vault_dir,
-            datasets_dir,
-            bundle: BUNDLE.to_owned(),
-            boot: serde_json::json!({ "device": device.clone(), "options": options, "restored": restored }),
-        };
-        let sender = events().0.clone();
-        // A Mac is a hub: a message the agent addresses to a paired device goes only to it, and the views every
-        // client shows go to each connected device as well (devices.md "Using a hub's bots").
-        let hub = cfg!(target_os = "macos").then(|| hub_for(&tenant_dir));
-        let host = host::start(config, move |message| {
-            if hub.is_none_or(|hub| hub.dispatch(&message)) {
-                let _ = sender.send(message);
-            }
-        });
-        if cfg!(target_os = "macos") {
-            host::webhook::start(tenant_dir.clone(), host.clone());
-            host::backup::start(host::backup::Paths { tenant: tenant_dir.clone(), vault: PathBuf::from(device["vaultDir"].as_str().unwrap_or_default()), datasets: PathBuf::from(device["datasetsDir"].as_str().unwrap_or_default()) });
-        }
-        #[cfg(all(tailcat, target_os = "macos"))]
-        {
-            // The Mac is a hub: paired devices' messages reach the agent as any client's do, once the gate let them.
-            let to_agent = host.clone();
-            tunnel::service::init(hub.expect("the Mac's hub"), std::sync::Arc::new(move |message| to_agent.client(message))).start();
-        }
-        #[cfg(all(tailcat, target_os = "ios"))]
-        {
-            // An iPhone or iPad paired to a Mac opens the Mac's bots: the hub's messages go to the UI as they come.
-            let sender = events().0.clone();
-            tunnel::link::init(tenant_dir.clone(), std::sync::Arc::new(move |message| {
-                let _ = sender.send(message);
-            }))
-            .connect();
-        }
-        let _ = RUNNING.set(Running { host, device: device.clone() });
-        Ok(device)
+        #[cfg(target_os = "ios")]
+        refresh::started(&data_dir, options.get("kind").and_then(|v| v.as_str()).unwrap_or("phone"));
+        start_agent(&data_dir, options)
     }
 
     /// Sends one client message (JSON text) to the agent. A message can't
@@ -391,6 +419,15 @@ impl Agent {
         }
     }
 
+    /// Says when something is due next that needs the agent (ms since the epoch), or null when nothing is: iPhone and iPad
+    /// ask iOS for a background refresh then, at the soonest 30 minutes from now.
+    pub fn refresh_at(next: JsonValue) {
+        #[cfg(target_os = "ios")]
+        refresh::ask(next.as_f64());
+        #[cfg(not(target_os = "ios"))]
+        let _ = next;
+    }
+
     /// Takes away the notifications `bot_id` has showing on Android, once its Thread is on screen.
     pub fn clear_alerts(bot_id: String) {
         #[cfg(target_os = "android")]
@@ -408,6 +445,8 @@ impl Agent {
     /// The language the app shows (`en`, `zh`), for what device authentication says it is for.
     pub fn set_language(language: String) {
         reason::set_language(&language);
+        #[cfg(target_os = "ios")]
+        refresh::language(&language);
     }
 
     /// Asks the device owner to authenticate, then sends `message` marked as
