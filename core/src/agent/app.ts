@@ -1109,13 +1109,13 @@ export class App implements AppEnv {
 			.sort((a, b) => (a.pin?.order ?? 999) - (b.pin?.order ?? 999) || b.updatedAt - a.updatedAt)
 			.map((a) => artifactView(a, ctx));
 		const now = Date.now();
-		const reminders: { id: string; at: number; title: Said; body: string }[] = [];
+		const reminders: { id: string; at: number; title: Said; body: string; botId: string }[] = [];
 		for (const r of Object.values(this.routines.routines)) {
 			if (r.status !== "enabled" || r.action.kind !== "notify") continue;
 			let at = r.nextAt;
 			let n = 0;
 			while (at !== undefined && at < now + 7 * 86_400_000 && reminders.length < 48 && n < 48) {
-				reminders.push({ id: `${r.id}@${at}`, at, title: r.name === r.action.text ? said("card.reminder") : r.name, body: r.action.text });
+				reminders.push({ id: `${r.id}@${at}`, at, title: r.name === r.action.text ? said("card.reminder") : r.name, body: r.action.text, botId: r.botId });
 				at = nextDue(r.trigger as never, r.tz, at, at);
 				n++;
 			}

@@ -1,11 +1,13 @@
 // The UI's client of the agent in this app (docs/architecture/host.md "Client protocol"). Signals here are the only
 // copy of agent state the UI keeps; it changes them only from the agent's messages. Writes go through `send`/`request`.
 
-import { effect, batch, computed, Notifications, platform, signal, untracked, UrlScheme } from "nsh";
+import { effect, batch, computed, platform, signal, untracked, UrlScheme } from "nsh";
 import { t } from "nsh/i18n";
 import { Agent } from "divergent-native";
 import { type Said, say } from "./said";
 import { errorText } from "./errors";
+import { plainExcerpt } from "./format";
+import { type AlertKind, notificationAccess, onAlertPress, reminderChannel, showAlert, watchNotificationAccess } from "./notifications";
 import { glideNextLayout } from "./ui/motion";
 
 export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: Said; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
@@ -122,7 +124,7 @@ export type AppState = {
 	proposals: Record<string, "open" | "added" | "dismissed">;
 	/** Changes made to Directions outside the app, by ID: waiting on you, or how they ended. */
 	directionsReviews?: Record<string, "open" | "accepted" | "kept" | "replaced" | "secret">;
-	reminders: { id: string; at: number; title: Said; body: string }[];
+	reminders: { id: string; at: number; title: Said; body: string; botId: string }[];
 	vault: { location: string };
 	blueprints: { name: string; description: string; title: string; icon?: string }[];
 };
@@ -432,15 +434,20 @@ let reading = false;
 let hubAttended = false;
 let mirrored = "";
 
-/** Keeps iOS's scheduled reminder alerts equal to the agent's upcoming reminders. */
+/** The system shows this device's reminders itself, whether or not the app runs: iOS as local notifications, Android by
+ * alarms. */
+const mirrors = platform.os === "ios" || platform.os === "android";
+
+/** Keeps the reminders scheduled with the system equal to the agent's upcoming ones. */
 function mirror(reminders: AppState["reminders"]) {
-	if (platform.os !== "ios") return;
+	if (!mirrors) return;
 	const alerts = reminders.map((r) => ({ ...r, title: say(r.title) }));
-	const json = JSON.stringify(alerts);
+	const channel = reminderChannel();
+	const json = JSON.stringify([alerts, channel]);
 	if (json === mirrored) return;
 	mirrored = json;
 	try {
-		Agent.mirrorReminders(alerts);
+		Agent.mirrorReminders(alerts, channel);
 	} catch (error) {
 		console.error("reminder mirror", error);
 	}
@@ -500,7 +507,10 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 		case "notify":
 			// A hub's notifications come through push (devices.md "Notifications"), never through the tunnel.
 			if (fromHub) return;
-			void notify(say((message.title as Said) ?? "Divergent"), say(message.body as Said), String(message.kind ?? "answer"));
+			void notify(say((message.title as Said) ?? "Divergent"), say(message.body as Said), (message.kind ?? "answer") as AlertKind, String(message.botId ?? ""));
+			return;
+		case "open-thread":
+			openedAlert.set(String(message.botId ?? ""));
 			return;
 		case "ready":
 			ready.set(true);
@@ -513,15 +523,16 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 	}
 }
 
-async function notify(title: string, body: string, kind: string) {
+async function notify(title: string, body: string, kind: AlertKind, botId: string) {
 	if (attended && kind !== "reminder") return;
-	// On iPhone and iPad, reminders are already scheduled with iOS (the mirror), which shows them.
-	if (kind === "reminder" && platform.os === "ios") return;
-	try {
-		if ((await Notifications.permission()) !== "granted") return;
-		await Notifications.show({ id: `${kind}-${Date.now()}`, title, body, silent: kind === "routine" });
-	} catch {}
+	// A mirrored reminder is the system's to show.
+	if (kind === "reminder" && mirrors) return;
+	// What a model wrote is Markdown, which a notification would show as it is.
+	await showAlert({ kind, botId, title, body: kind === "answer" || kind === "routine" ? plainExcerpt(body) : body }).catch(() => {});
 }
+
+/** The bot whose notification was pressed, until the window turns to its Thread. */
+export const openedAlert = signal<string | null>(null);
 
 export function refreshKeys() {
 	keys.set(Agent.keys() as Record<string, boolean>);
@@ -572,6 +583,16 @@ export function startAgent() {
 		if (url.startsWith("divergent://kit?")) kitLink.set(url);
 		else if (url.startsWith("divergent://pair?") && canPair()) pairLink.set(url);
 	});
+	onAlertPress(openedAlert.set);
+	watchNotificationAccess();
+	// Reminders scheduled while notifications were off never show: schedule them again once they are on.
+	effect(() => {
+		if (notificationAccess() !== "granted") return;
+		untracked(() => {
+			mirrored = "";
+			mirror(state()?.reminders ?? []);
+		});
+	});
 	// A Mac pairs to no other; its link always reports none, so its menus never change.
 	watchHub();
 }
@@ -590,6 +611,8 @@ function sendAttend() {
 	const hub = untracked(selectedHub) !== null;
 	const botId = reading ? untracked(selectedBot) : undefined;
 	try {
+		// What its notifications say is in the Thread on screen.
+		if (botId && !hub && platform.os === "android") Agent.clearAlerts(botId);
 		// The list shows both this device's bots and the hub's.
 		Agent.send(JSON.stringify({ type: "attend", on: attended && !(hub && reading), botId: hub ? undefined : botId }));
 		// Turning from the hub's bot to one of this device's, the hub hears that nothing of its shows.

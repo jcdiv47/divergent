@@ -362,7 +362,8 @@
       "denied": "已在系统设置中关闭",
       "unavailable": "此版本不可用",
       "notSetUp": "未设置",
-      "turnOn": "开启"
+      "turnOn": "开启",
+      "openSettings": "系统设置…"
     },
     "search": "搜索设置",
     "noResults": "无结果",
@@ -1856,5 +1857,14 @@
     "less": "减少%{name}",
     "more": "增加%{name}",
     "chooseDate": "选择日期"
+  },
+  "notifications": {
+    "channel": {
+      "answers": "回答与提问",
+      "approvals": "审批",
+      "routines": "自动化结果",
+      "reminders": "提醒"
+    },
+    "offer": "通知已关闭，这条提醒只会显示在对话中。"
   }
 }

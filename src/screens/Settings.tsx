@@ -3,7 +3,7 @@
 // its own Settings window.
 
 import { AlertDialog } from "nsh/base";
-import { Notifications, platform, resource, setColorScheme, signal, Storage, Text, View } from "nsh";
+import { platform, resource, setColorScheme, signal, Storage, Text, View } from "nsh";
 import { Application } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { authenticate, localShell, login, type LoginStatus, currentDevice, DEVICE, deviceKind, deviceState, deviceWording, keyState, keyStoreName, primaryBot, refreshKeys, removeKey, requestFor, showInFinder } from "../agent";
@@ -26,6 +26,7 @@ import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./
 import { bytes, sentence, shortDate } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
 import { type SettingsPage, settingsPage } from "../nav";
+import { notificationAccess, turnOnNotifications } from "../notifications";
 import { Badge, Button, Empty, Field, gliding, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, type TileColor, toast, toastError, transition } from "../ui";
 import type { IconName } from "../ui";
 
@@ -656,7 +657,7 @@ function Appearance() {
 }
 
 function NotificationsPage() {
-	const permission = resource(() => Notifications.permission().catch(() => "unavailable" as const));
+	const permission = notificationAccess;
 	return (
 		<Group note={t("settings.notifications.note")}>
 			<Row
@@ -664,7 +665,11 @@ function NotificationsPage() {
 				title={t("settings.category.notifications")}
 				detail={permission() === "granted" ? t("common.on") : permission() === "denied" ? t("settings.notifications.denied") : permission() === "unavailable" ? t("settings.notifications.unavailable") : t("settings.notifications.notSetUp")}
 				icon="bell"
-				action={permission() === "default" ? <Button label={t("settings.notifications.turnOn")} size="sm" variant="primary" onPress={() => void Notifications.requestPermission().then(() => permission.refetch())} /> : undefined}
+				action={
+					<If when={permission() === "default" || (permission() === "denied" && !platform.desktop)}>
+						<Button label={t(permission() === "denied" ? "settings.notifications.openSettings" : "settings.notifications.turnOn")} size="sm" variant={permission() === "denied" ? "secondary" : "primary"} onPress={() => void turnOnNotifications()} testID="turn-on-notifications" />
+					</If>
+				}
 			/>
 		</Group>
 	);

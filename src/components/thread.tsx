@@ -12,6 +12,7 @@ import { cite, messageParts, openCitation, spotlight } from "../citations";
 import { plural } from "../language";
 import { locate, plainText, selectionMarkdown } from "../markdown";
 import { goToSettings, openArtifact, openRoom, push } from "../nav";
+import { notificationAccess, turnOnNotifications } from "../notifications";
 import { type Said, say, sky } from "../said";
 import { Arrive, Badge, type BadgeTone, Button, Disclosure, distance, haptics, Icon, type IconName, IconButton, type IconTone, Markdown, pointer, Pressable, Spinner, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
@@ -564,10 +565,18 @@ function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-create
 	const routine = () => appState()?.routines.find((r) => r.id === props.card.routineId);
 	/** One for a single time is gone once it ran: what it posted tells it from one that was removed. */
 	const ran = computed(() => routine() === undefined && threadItems().some((item) => item.kind === "card" && (item.card.type === "reminder" || item.card.type === "routine-result") && item.card.routineId === props.card.routineId));
+	/** A reminder of this device's that can't reach you. */
+	const silent = () => currentHub() === null && routine()?.action.kind === "notify" && routine()?.status === "enabled" && (notificationAccess() === "default" || notificationAccess() === "denied");
 	return (
 		<CardFrame testID="routine-card">
 			<CardHeader icon="alarm-clock" title={props.card.name} trailing={<Badge label={routine()?.status === "paused" ? t("routine.paused") : props.card.draft && routine()?.status === "draft" ? t("routine.draft") : routine() ? (routine()!.trigger.kind === "event" ? t("routine.listening") : t("routine.scheduled")) : ran() ? t("routine.done") : t("routine.removed")} />} />
 			<Text class="text-[13px] text-muted-foreground">{say(props.card.schedule)}</Text>
+			<If when={silent()}>
+				<View class="flex-row items-center gap-3" testID="notifications-offer">
+					<Text class="flex-1 text-[13px] leading-snug text-warning-foreground">{t("notifications.offer")}</Text>
+					<Button label={t("settings.notifications.turnOn")} variant="tinted" size="sm" onPress={() => void turnOnNotifications()} testID="offer-turn-on" />
+				</View>
+			</If>
 			<If when={routine() && routine()!.status !== "done"}>
 				<View class="flex-row gap-2">
 					<If when={routine()!.status === "draft"}>

@@ -78,7 +78,7 @@ The native boundary is a small set of bindings: log, timers, clock, random, UTF-
 
 - **`nsh package`** builds the iOS, macOS and Android apps from one project. Each embeds the agent's bytecode, and packaging refuses a bytecode build older than the agent core.
 - **Xcode builds the iOS extensions** as Swift `.appex` bundles, which NSH embeds: the Save Question intent goes in `Extensions` for ExtensionKit, Share and Widgets (including the Live Activity) in `PlugIns`, then the enclosing app is signed and verified. The extensions run no agent and hold no keys.
-- **Android packaging**: the same UI, agent core and `divergent-host` in one signed APK. The key field, the Keystore, the screen lock and time zones are Rust over JNI, with no Java or Kotlin of our own. **Later**, Gradle builds one `.aar` with the classes only the system can start (services, receivers, widgets, the assistant service), which NSH accepts as an Android library; manifest entries come from the native modules' NSH metadata.
+- **Android packaging**: the same UI, agent core and `divergent-host` in one signed APK. The key field, the Keystore, the screen lock and time zones are Rust over JNI. Java is only for the classes the system starts itself, which Rust can't define: the receiver of [reminders' alarms](host.md#reminders). They are compiled into one jar, kept beside the source, and their manifest entries come from the native module's NSH metadata. **Later**, Gradle builds one `.aar` with those that bring resources (widgets, the assistant service).
 
 **If Android packaging fails, only that platform would move to a thin native shell** (a Gradle app) that embeds the NSH UI and the agent.
 
@@ -161,12 +161,12 @@ The agent runs in the app, so it runs only while the platform lets the app run:
 
 | Need | Mac | iPhone, iPad | Android |
 | --- | --- | --- | --- |
-| Timers, routines, long jobs | Keep Running: a LaunchAgent keeps the app up | A background task while a run is busy (about 30 s); Background App Refresh to catch up | While the app runs, catching up when it opens; a foreground service and exact alarms are **Later** |
-| Reminders on time | The agent's timer | Mirrored as local notifications ([Reminders](host.md#reminders)) | The agent's timer while the app runs; exact alarms are **Later** |
+| Timers, routines, long jobs | Keep Running: a LaunchAgent keeps the app up | A background task while a run is busy (about 30 s); Background App Refresh to catch up | While the app runs, catching up when it opens; a foreground service is **Later** |
+| Reminders on time | The agent's timer | Mirrored as local notifications ([Reminders](host.md#reminders)) | Mirrored as exact alarms ([Reminders](host.md#reminders)) |
 | Answers, approvals, routine results | Local notifications | Local notifications | Local notifications |
 | Keep Talk alive | — | Live Activity + audio background mode (iPhone) | — |
 
-On iOS, routines fire late when the app is suspended: they catch up on the next refresh or launch. On Android they catch up when the app next runs. A Mac that stays awake runs them on time.
+On iOS, routines fire late when the app is suspended: they catch up on the next refresh or launch. On Android they catch up when the app next runs; an alarm that starts the app for one is **Later**. A Mac that stays awake runs them on time.
 
 ## The vault on each device
 
@@ -200,7 +200,7 @@ Each request starts a fresh session with a bounded excerpt: up to 3,600 UTF-16 u
 Parity is for concepts. These are welcome where they exist and are never required:
 
 - **iOS, iPadOS**: Save Question in Shortcuts, Spotlight for Board pages, Live Activities and Dynamic Island, Talk (iPhone), MusicKit, AlarmKit, HealthKit, Apple Intelligence for the `local` tier, HomeKit (later), Apple Watch (later).
-- **Android** (all **Later**): assistant role, exact alarms for the reminder mirror, broadcasts and intents for automation, reading other apps' notifications (a `NotificationListenerService` whose content is untrusted, forwarded as device events), SMS.
+- **Android** (all **Later**): assistant role, broadcasts and intents for automation, reading other apps' notifications (a `NotificationListenerService` whose content is untrusted, forwarded as device events), SMS.
 - **Mac**: Keep Running, Shortcuts, Messages, Music, a local shell, stdio MCP servers, SSH, webhooks, backups, Apple Foundation Models.
 
 ## Generated UI

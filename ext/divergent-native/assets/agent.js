@@ -92977,7 +92977,7 @@ ${error.stack}` : String(error)}`);
         let at2 = r2.nextAt;
         let n2 = 0;
         while (at2 !== void 0 && at2 < now + 7 * 864e5 && reminders.length < 48 && n2 < 48) {
-          reminders.push({ id: `${r2.id}@${at2}`, at: at2, title: r2.name === r2.action.text ? said2("card.reminder") : r2.name, body: r2.action.text });
+          reminders.push({ id: `${r2.id}@${at2}`, at: at2, title: r2.name === r2.action.text ? said2("card.reminder") : r2.name, body: r2.action.text, botId: r2.botId });
           at2 = nextDue(r2.trigger, r2.tz, at2, at2);
           n2++;
         }

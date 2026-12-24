@@ -12,7 +12,7 @@ The agent code is one TypeScript core: the extensions for orchestration, routine
 | Storage | The runtime store (SQLite) in the app's data directory; the vault in a folder you choose ([Vault](vault.md#where-the-vault-lives)) | The runtime store in the app's container; the vault in the app's Documents folder | The same, in the app files dir |
 | Secrets | Keychain | Keychain | Keystore |
 | Tools | Device tools, Mac services (EventKit, Shortcuts, Messages, Music), process + files (local shell, stdio MCP), web, MCP, SSH | Device tools (location, calendar, reminders, music, Health, photos, maps, alarms), web, HTTP MCP | Web, HTTP MCP; device tools are **Later** |
-| Wake-ups | The app stays running (Keep Running) | Foreground, a short background task while a run is busy, Background App Refresh | Foreground; a foreground service and exact alarms are **Later** |
+| Wake-ups | The app stays running (Keep Running) | Foreground, a short background task while a run is busy, Background App Refresh | Foreground; a foreground service is **Later** |
 | Codemode | A native QuickJS runtime per script, on its own thread ([Platforms](platforms.md#the-host-contract)) | The same | The same |
 
 The core is one build, embedded as bytecode in every app, so the core, Pi, and the UI always ship at matching versions.

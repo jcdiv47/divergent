@@ -21,7 +21,7 @@ Everything, on the device:
 | Device tools (location, calendar, reminders, music, Health, photos, alarms, maps) | What the Mac has ([Device tools](#device-tools)) | What the iPhone or iPad has | **Later** |
 | Usage, budgets | ✓ | ✓ | ✓ |
 | Nightly sealed backups | ✓ ([Backups](#backups)) | **Later** | **Later** |
-| Reminders due soon | The agent's timer | The agent's timer, and a mirror as local notifications ([Reminders](#reminders)) | The agent's timer |
+| Reminders due soon | The agent's timer | The agent's timer, and a mirror as local notifications ([Reminders](#reminders)) | The agent's timer, and a mirror as alarms ([Reminders](#reminders)) |
 
 The runtime store is one SQLite file in the app's data directory, written by one Harness in one VM. The vault is a folder of plain files the app writes through its vault layer ([Vault](vault.md#the-vault-layer)). `divergent-host` keeps its
 tenancy model and runs a single tenant, `"me"` ([Platforms](platforms.md#the-host-contract)).
@@ -137,13 +137,17 @@ A reminder (`action: notify`, [Routines](routines.md#reminders-and-todos)) needs
 
 - **The agent fires it**: a sleeping task that posts the reminder card and a notification at the due time, while the app
   runs.
-- **On Android** a reminder that comes due while the app isn't running is posted when it next runs. Exact alarms are **Later**.
 - **On iOS the app is suspended** most of the time, so it mirrors reminders as local notifications. Repeating reminders
   expand into their occurrences, computed in the routine's time zone. The first 48 alerts due within seven days are
   scheduled with iOS, and the app checks the system's pending list. A
   request accepted by iOS but missing from that list before its due time keeps the agent's own delivery available.
 - If iOS accepts only part of the schedule, the app retries after 1, 4 and 15 seconds, with the same IDs. A change of bot
   or schedule cancels the old retry. **Retry Offline Reminders** retries the current schedule.
+- **On Android the system freezes or ends the app** soon after you leave it, so it mirrors the same alerts as exact
+  alarms, whose receiver shows the notification whether or not the app runs. The permission for exact alarms comes with
+  installing the app. The alerts to come are kept in the app's private storage and set again after the phone restarts or
+  the app is updated, when Android drops its alarms; one that came due meanwhile is shown then. After a **Force stop**,
+  alarms wait until the app is opened.
 - Each view replaces the whole mirror, so a changed reminder is rescheduled and a deleted one cancelled. The agent's own
   notification for a firing that was mirrored is not shown again. The card in the Thread is the record.
 
@@ -191,7 +195,7 @@ iPhone and iPad backups are **Later**.
 | You quit the app | It stays quit, and nothing runs until you open it again or log in (Keep Running starts it at login). Routines due meanwhile run on start (`coalesce`) or are dropped (`skip`). |
 | The app crashes | On the Mac, Keep Running starts it again. Pi Durable resumes every run, worker, and parked call on start. Routines due meanwhile run on start (`coalesce`) or are dropped (`skip`). |
 | The Mac sleeps | Same as quit until it wakes. |
-| iOS suspends the app | The agent stops with it. Mirrored reminders still fire; routines catch up on the next foreground or background refresh. A hub's notifications still arrive through push. |
+| iOS suspends the app, or Android freezes it | The agent stops with it. Mirrored reminders still fire; routines catch up on the next foreground or background refresh. A hub's notifications still arrive through push. |
 | A paired device can't reach its hub | The hub's bots stay listed, marked unreachable with when the hub was last seen, and their composer is off; the device's own bots work as usual ([Devices](devices.md#using-a-hubs-bots)). |
 
 ## Later

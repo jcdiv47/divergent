@@ -362,7 +362,8 @@
       "denied": "Turned off in system settings",
       "unavailable": "Not available in this build",
       "notSetUp": "Not set up",
-      "turnOn": "Turn On"
+      "turnOn": "Turn On",
+      "openSettings": "System Settings…"
     },
     "search": "Search Settings",
     "noResults": "No results",
@@ -1856,5 +1857,14 @@
     "less": "Less %{name}",
     "more": "More %{name}",
     "chooseDate": "Choose a Date"
+  },
+  "notifications": {
+    "channel": {
+      "answers": "Answers and Questions",
+      "approvals": "Approvals",
+      "routines": "Routine Results",
+      "reminders": "Reminders"
+    },
+    "offer": "Notifications are off, so this reminder shows only in the Thread."
   }
 }

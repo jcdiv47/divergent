@@ -48,6 +48,8 @@ names). Without Go, build with `cargo build --no-default-features`, which leaves
 Android needs the SDK with its `platform-tools`, `build-tools`, a platform and the NDK (`ANDROID_HOME`), JDK 17 (`JAVA_HOME`)
 and `rustup target add aarch64-linux-android`. The APK goes to `.nsh/out/`, signed with the debug key unless `--keystore`
 names another. `build.rs` builds no tunnel for Android, so that build runs its own bots and hides **Connect to a Mac**.
+The few classes only the system can start are Java, in `ext/divergent-native/android/src/`. After changing them run
+`ext/divergent-native/android/build.sh`, which compiles them into the `alerts.jar` NSH packages, kept in the repository.
 
 Run the agent without the UI on the Rust host (keys come from the environment into that process only):
 

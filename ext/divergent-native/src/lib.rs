@@ -39,10 +39,13 @@ fn components(components: &nsh_platform_ios::Components) {
     components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
 }
 
-/// The secure key field on Android.
+/// The secure key field on Android, and what a pressed notification opens.
 #[native_components(android)]
 fn components(components: &nsh::Components) {
     components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
+    reminders::on_open(|bot| {
+        let _ = events().0.send(serde_json::json!({ "type": "open-thread", "botId": bot }).to_string());
+    });
 }
 
 /// The agent's bundle, built from `core/` by `bun core/build.ts`.
@@ -315,10 +318,11 @@ impl Agent {
         Ok(())
     }
 
-    /// Replaces the reminder mirror: schedules the upcoming reminders (`{ id, at, title, body }[]`, at most 48) as
-    /// local notifications on iPhone and iPad, so they fire while the app is suspended. Resolves how many it
-    /// scheduled; 0 on the Mac, whose agent fires reminders itself.
-    pub fn mirror_reminders(reminders: JsonValue) -> u32 {
+    /// Replaces the reminder mirror: schedules the upcoming reminders (`{ id, at, title, body, botId }[]`, at most 48) as
+    /// local notifications on iPhone and iPad and as alarms on Android, so they fire while the app is suspended.
+    /// `channel` is what Android's settings call them. Resolves how many it scheduled; 0 on the Mac, whose agent fires
+    /// reminders itself.
+    pub fn mirror_reminders(reminders: JsonValue, channel: String) -> u32 {
         let alerts = reminders
             .as_array()
             .map(|list| {
@@ -329,12 +333,36 @@ impl Agent {
                             at: r.get("at")?.as_f64()?,
                             title: r.get("title").and_then(|v| v.as_str()).unwrap_or("Reminder").to_owned(),
                             body: r.get("body").and_then(|v| v.as_str()).unwrap_or("").to_owned(),
+                            bot: r.get("botId").and_then(|v| v.as_str()).unwrap_or("").to_owned(),
                         })
                     })
                     .collect()
             })
             .unwrap_or_default();
-        reminders::mirror(alerts) as u32
+        reminders::mirror(alerts, &channel) as u32
+    }
+
+    /// Shows a notification on Android: `{ id, title, body, botId, channel, channelName, priority }` (`high`, `normal`
+    /// or `quiet`). Pressing it sends
+    /// `open-thread` with its bot. Resolves whether it shows; elsewhere the UI shows its own.
+    pub fn show_alert(alert: JsonValue) -> bool {
+        #[cfg(target_os = "android")]
+        {
+            reminders::show(["id", "title", "body", "botId", "channel", "channelName", "priority"].map(|key| alert.get(key).and_then(|v| v.as_str()).unwrap_or("")))
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = alert;
+            false
+        }
+    }
+
+    /// Takes away the notifications `bot_id` has showing on Android, once its Thread is on screen.
+    pub fn clear_alerts(bot_id: String) {
+        #[cfg(target_os = "android")]
+        reminders::clear(&bot_id);
+        #[cfg(not(target_os = "android"))]
+        let _ = bot_id;
     }
 
     /// The language the app shows (`en`, `zh`), for what device authentication says it is for.

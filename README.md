@@ -319,7 +319,7 @@ Sources use 1–64 letters, digits, underscores or hyphens. IDs allow those char
 
 ### Edit Routines
 
-In **Routines**, choose **Edit** to change the name, reminder text or instructions. For a single regular schedule you can change the time or interval. The days and time zone stay the same. Paused routines stay paused. The iPhone and iPad schedule the first 48 reminder alerts due within seven days, including repeats, so they can fire while the app is suspended. Opening the app refreshes the schedule. Other routines on iPhone and iPad run while the app runs: in the foreground, briefly after you leave it, and when iOS grants a background refresh. On an Android device, reminders and other routines run while the app runs; what came due while it was closed catches up when you open it. A Mac with **Keep Running** runs them on time. If you don’t write to a bot for seven days, its routines other than reminders pause; change the number of days in **Settings → Models and Home Area**.
+In **Routines**, choose **Edit** to change the name, reminder text or instructions. For a single regular schedule you can change the time or interval. The days and time zone stay the same. Paused routines stay paused. The iPhone and iPad schedule the first 48 reminder alerts due within seven days, including repeats, so they can fire while the app is suspended. Opening the app refreshes the schedule. Other routines on iPhone and iPad run while the app runs: in the foreground, briefly after you leave it, and when iOS grants a background refresh. An Android device schedules the same reminder alerts with the system, so they come on time even when the app is closed. Other routines run while the app runs, and what came due while it was closed catches up when you open it. A Mac with **Keep Running** runs them on time. If you don’t write to a bot for seven days, its routines other than reminders pause; change the number of days in **Settings → Models and Home Area**.
 
 ### Weather sources
 
@@ -333,6 +333,6 @@ With [WeatherKit](https://developer.apple.com/weatherkit/), choose **Settings �
 
 ### Notifications
 
-The app posts answers you didn't wait for, approvals, decision questions, reminders and routine results as local notifications while the Thread isn't on screen. On iPhone and iPad, allow notifications when the Thread or **Settings → Notifications** offers it. Timed reminders are scheduled with iOS ahead of time, so they fire while the app is suspended.
+The app posts answers you didn't wait for, approvals, decision questions, reminders and routine results as local notifications while the Thread isn't on screen. On iPhone and iPad, allow notifications when the Thread or **Settings → Notifications** offers it. Timed reminders are scheduled with iOS ahead of time, so they fire while the app is suspended. On Android, choose **Turn On** in the card of a reminder or in **Settings → Notifications**.
 
 If a bot needs you to choose between options, the alert shows the question. Tap to open the bot’s Thread and review the choices. The question stays open until you pick an option or it expires. Once the assistant confirms the choice, the card shows the option it accepted.
