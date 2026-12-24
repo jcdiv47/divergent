@@ -92103,6 +92103,8 @@ ${recent.join("\n")}`
     emitTimer;
     stateDirty = true;
     wakeTimer;
+    /** How often a long wait looks at the clock (ms). */
+    clockStep = 3e4;
     status = "starting";
     failure;
     hello = false;
@@ -92337,9 +92339,16 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
       await this.harness.close(context);
     }
     onWake(wake) {
-      clearTimeout(this.wakeTimer);
-      if (wake.at !== void 0) this.wakeTimer = setTimeout(() => this.harness.resume(), Math.max(0, wake.at - Date.now()) + 50);
+      this.wakeAt(wake.at);
       emit({ type: "wake", at: wake.at ?? null, active: wake.active });
+    }
+    /** Goes on with what sleeps until `at`. A timer stands still while the device sleeps, so one set for the morning would
+     * come as much later as the device slept: a long wait looks at the clock in between. */
+    wakeAt(at2) {
+      clearTimeout(this.wakeTimer);
+      if (at2 === void 0) return;
+      const left = Math.max(0, at2 - Date.now()) + 50;
+      this.wakeTimer = setTimeout(() => at2 <= Date.now() ? this.harness.resume() : this.wakeAt(at2), Math.min(left, this.clockStep));
     }
     async ensureFirstBot() {
       const root = await this.harness.root(context);

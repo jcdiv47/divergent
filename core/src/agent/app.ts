@@ -138,6 +138,8 @@ export class App implements AppEnv {
 	private emitTimer: ReturnType<typeof setTimeout> | undefined;
 	private stateDirty = true;
 	private wakeTimer: ReturnType<typeof setTimeout> | undefined;
+	/** How often a long wait looks at the clock (ms). */
+	clockStep = 30_000;
 	private status: "starting" | "running" | "needs-key" | "failed" = "starting";
 	private failure: string | undefined;
 	private hello = false;
@@ -399,9 +401,17 @@ export class App implements AppEnv {
 	}
 
 	private onWake(wake: Wake): void {
-		clearTimeout(this.wakeTimer);
-		if (wake.at !== undefined) this.wakeTimer = setTimeout(() => this.harness.resume(), Math.max(0, wake.at - Date.now()) + 50);
+		this.wakeAt(wake.at);
 		emit({ type: "wake", at: wake.at ?? null, active: wake.active });
+	}
+
+	/** Goes on with what sleeps until `at`. A timer stands still while the device sleeps, so one set for the morning would
+	 * come as much later as the device slept: a long wait looks at the clock in between. */
+	private wakeAt(at: number | undefined): void {
+		clearTimeout(this.wakeTimer);
+		if (at === undefined) return;
+		const left = Math.max(0, at - Date.now()) + 50;
+		this.wakeTimer = setTimeout(() => (at <= Date.now() ? this.harness.resume() : this.wakeAt(at)), Math.min(left, this.clockStep));
 	}
 
 	private async ensureFirstBot(): Promise<void> {

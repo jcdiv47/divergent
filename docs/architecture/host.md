@@ -167,6 +167,9 @@ task is busy (about 30 s), and on Background App Refresh, when routines that cam
 moment after the work does, so that its notification is posted; a run that takes longer stops where it is and goes on when
 the app runs again. The app asks for the next refresh no sooner than 30 minutes later; iOS decides whether and when it runs.
 
+A timer stands still while the device sleeps, so the agent looks at the clock every 30 seconds while it waits: what came due
+in the meantime runs once the device is awake and the app runs.
+
 On Android the agent runs while the app is on screen and, when you leave during a run or with a task running, in a short
 foreground service for as long as that lasts, up to the three minutes the system gives one. Its notification says which bot
 is working. A run that takes longer stops where it is and goes on when the app opens.
