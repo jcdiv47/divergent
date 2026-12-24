@@ -103,9 +103,14 @@ rare action never takes a frequent one's place. Any change to where something li
   with the software keyboard up, Send stays above the input; expanded answer steps fit above the composer; during a
   live answer Stop and Send stay separate, and stopping leaves the draft editable.
 - Toasts show in the window they were asked from: Settings and Quick Ask on the Mac draw their own.
-- App icon: the welcome screen's mark, white sparkles on the accent (`systemBlue`); inset and rounded on the Mac, full
+- The mark is **Orbits**: two loops of growing size that leave from one point at the lower left and come back to it, around
+  a core, as work goes out from one conversation and returns to it. The loops are white and the core is `systemBlue`'s dark
+  value (`#0091FF`), on ink (`#26262B` to `#0E0E11`; `#17171A` where the ground is one color). In one color the shape alone
+  carries it. The loops stay closed: opened, they read as a feed icon. The sparkles icon marks a bot's
+  thinking, its messages in search results and Quick Ask, never the app.
+- App icon: the mark on ink, as on the welcome screen; inset and rounded on the Mac, full
   bleed on iPhone and iPad, where the system rounds it. On Android it is an adaptive icon the launcher cuts to its own
-  shape, with a one-color layer for themed icons; notifications carry the mark alone.
+  shape, with a one-color layer for themed icons; notifications and the Mac's menu bar carry the mark alone, in one color.
 - Icons: one family (Lucide outlines, 24-unit box, stroke 2) through `Icon`, tinted from tokens (white on the Mac
   Settings category tiles). Never glyph characters.
 
