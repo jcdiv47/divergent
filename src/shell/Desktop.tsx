@@ -11,7 +11,7 @@ import { artifactIcon, avatarOf } from "../components/look";
 import { PageHeader, TITLE_BAR, type Trail, TrailContext } from "../components/Page";
 import { back, DETAILS_WIDTH, detailsOpen, messageStep, onThread, openPlace, openRoom, paneWidth, type Place, place, placeNav, push, roomBeside, type Route, type SettingsPage, setSettingsOpener, settingsPage, showBot, showMainWindow } from "../nav";
 import { Board } from "../screens/Board";
-import { ArtifactPage, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
+import { ArtifactPage, NotePage, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
 import { DeviceCard, searchSettings, SETTINGS_GROUPS, SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
@@ -135,7 +135,7 @@ function PlacePage(props: { route: Route }) {
 		case "notes":
 			return <Notes />;
 		case "note":
-			return <NoteEditor id={r.id} />;
+			return <NotePage id={r.id} />;
 		case "settings-page":
 			return <SettingsContent page={r.page} />;
 		case "room":

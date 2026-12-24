@@ -12,7 +12,7 @@ import { avatarOf } from "../components/look";
 import { PlacesButton, placesItem, runningTasks } from "../components/PlacesButton";
 import { besidePlaces, choose, isChosen, openPlace, pagesAtOnce, phoneNav, placesOpen, push, type Route } from "../nav";
 import { Board } from "../screens/Board";
-import { ArtifactPage, NoteEditor, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
+import { ArtifactPage, NotePage, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
 import { aboutBot, BotPage, BotSheet, RoomSheet } from "../screens/Bots";
 import { SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor } from "../screens/McpServers";
@@ -124,7 +124,7 @@ function page(route: Route) {
 		case "notes":
 			return <Notes />;
 		case "note":
-			return <NoteEditor id={route.id} />;
+			return <NotePage id={route.id} />;
 		case "settings":
 			return <SettingsIndex open={(p) => push({ name: "settings-page", page: p })} />;
 		case "settings-page":

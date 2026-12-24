@@ -1521,7 +1521,7 @@ export class App implements AppEnv {
 			}
 			case "notes": {
 				const pending = await this.pendingOutbox();
-				return this.vault.notes(botId, pending).map((n) => ({ id: n.id, title: n.title, tags: n.tags, mtime: n.mtime, excerpt: n.body.replace(/\s+/g, " ").slice(0, 160), version: hash(this.vault.read(n.path, pending)) }));
+				return this.vault.notes(botId, pending).map((n) => ({ id: n.id, title: n.title, tags: n.tags, mtime: n.mtime, excerpt: n.body.slice(0, 640), version: hash(this.vault.read(n.path, pending)) }));
 			}
 			case "note": {
 				const pending = await this.pendingOutbox();

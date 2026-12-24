@@ -311,6 +311,9 @@ export function TextArea(props: {
   testID?: string;
   /** Grows with its text up to this height in points, then scrolls (a height the caller measures from the window). */
   maxHeight?: number;
+  /** Takes the height its layout gives it and scrolls its own text, with this much room at its sides: a long text stays
+   * drawn as it scrolls, where one as tall as its text in a scrolling page is laid out only after the page moved. */
+  scrolls?: { gutter: number };
   /** What the user pasted: its text still goes in; pictures and files are the caller's (`files`). */
   onPaste?: (e: PasteEvent) => void;
   /** `reading`: the size a phone reads memos at (17pt), so writing one looks as reading it does. */
@@ -341,8 +344,8 @@ export function TextArea(props: {
       placeholder={props.placeholder}
       accessibilityLabel={props.label}
       testID={props.testID}
-      scrollbar={props.maxHeight !== undefined}
-      style={props.maxHeight !== undefined ? { maxHeight: props.maxHeight, ...(!pointer && field() ? { borderCurve: "continuous" as const } : {}) } : !pointer && field() ? { borderCurve: "continuous" } : undefined}
+      scrollbar={props.maxHeight !== undefined || props.scrolls !== undefined}
+      style={props.scrolls ? { paddingHorizontal: props.scrolls.gutter } : props.maxHeight !== undefined ? { maxHeight: props.maxHeight, ...(!pointer && field() ? { borderCurve: "continuous" as const } : {}) } : !pointer && field() ? { borderCurve: "continuous" } : undefined}
       class={`${props.textSize === "reading" && !pointer ? "leading-[1.55]" : "leading-relaxed"} text-foreground ${accentCaret} ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${props.textSize === "title" ? `font-semibold tracking-tight ${pointer ? "text-xl" : "text-2xl"}` : pointer ? "text-sm" : props.textSize === "reading" ? "text-[17px]" : "text-base"} ${
         field()
           ? `${pointer ? "rounded-(--radius)" : "rounded-(--radius-card)"} border border-input bg-card px-3 py-2 focus:border-ring ${transition.wash}`

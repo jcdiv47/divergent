@@ -93355,7 +93355,7 @@ ${error.stack}` : ""}`);
         }
         case "notes": {
           const pending3 = await this.pendingOutbox();
-          return this.vault.notes(botId, pending3).map((n2) => ({ id: n2.id, title: n2.title, tags: n2.tags, mtime: n2.mtime, excerpt: n2.body.replace(/\s+/g, " ").slice(0, 160), version: hash(this.vault.read(n2.path, pending3)) }));
+          return this.vault.notes(botId, pending3).map((n2) => ({ id: n2.id, title: n2.title, tags: n2.tags, mtime: n2.mtime, excerpt: n2.body.slice(0, 640), version: hash(this.vault.read(n2.path, pending3)) }));
         }
         case "note": {
           const pending3 = await this.pendingOutbox();
