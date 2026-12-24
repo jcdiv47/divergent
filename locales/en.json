@@ -1100,7 +1100,8 @@
     "empty": "No routines yet",
     "emptyDetail": "Ask for a reminder or a daily brief: “Every weekday at 8, tell me the weather.”",
     "note": "Reminders fire on time. Other routines run while the app runs; a Mac with Keep Running runs them on time.",
-    "changeFailed": "Couldn't change the routine"
+    "changeFailed": "Couldn't change the routine",
+    "done": "Done"
   },
   "agent": {
     "requestFailed": "The request failed",

@@ -5,7 +5,7 @@ import { Clipboard, computed, createMotion, effect, cleanup, type JSX, openUrl, 
 import type { TextViewRef } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { appState, type Approval, type Card, confirmed, confirmedFor, currentBot, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task } from "../agent";
+import { appState, type Approval, type Card, confirmed, confirmedFor, currentBot, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task, threadItems } from "../agent";
 import { errorText } from "../errors";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { cite, messageParts, openCitation, spotlight } from "../citations";
@@ -561,9 +561,11 @@ function DirectionsReviewCard(props: { card: Extract<Card, { type: "directions-r
 
 function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-created" }> }) {
 	const routine = () => appState()?.routines.find((r) => r.id === props.card.routineId);
+	/** One for a single time is gone once it ran: what it posted tells it from one that was removed. */
+	const ran = computed(() => routine() === undefined && threadItems().some((item) => item.kind === "card" && (item.card.type === "reminder" || item.card.type === "routine-result") && item.card.routineId === props.card.routineId));
 	return (
 		<CardFrame testID="routine-card">
-			<CardHeader icon="alarm-clock" title={props.card.name} trailing={<Badge label={routine()?.status === "paused" ? t("routine.paused") : props.card.draft && routine()?.status === "draft" ? t("routine.draft") : routine() ? (routine()!.trigger.kind === "event" ? t("routine.listening") : t("routine.scheduled")) : t("routine.removed")} />} />
+			<CardHeader icon="alarm-clock" title={props.card.name} trailing={<Badge label={routine()?.status === "paused" ? t("routine.paused") : props.card.draft && routine()?.status === "draft" ? t("routine.draft") : routine() ? (routine()!.trigger.kind === "event" ? t("routine.listening") : t("routine.scheduled")) : ran() ? t("routine.done") : t("routine.removed")} />} />
 			<Text class="text-[13px] text-muted-foreground">{say(props.card.schedule)}</Text>
 			<If when={routine() && routine()!.status !== "done"}>
 				<View class="flex-row gap-2">

@@ -1100,7 +1100,8 @@
     "empty": "还没有自动化",
     "emptyDetail": "可以要求设置提醒或每日简报，例如“每个工作日 8 点告诉我天气”。",
     "note": "提醒会准时触发。其他自动化在 App 运行时执行；开启了“保持运行”的 Mac 会准时执行。",
-    "changeFailed": "无法更改自动化"
+    "changeFailed": "无法更改自动化",
+    "done": "已完成"
   },
   "agent": {
     "requestFailed": "请求失败",
