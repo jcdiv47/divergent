@@ -5986,13 +5986,13 @@ ${json}`
         env: overrides.env
       }, signal);
     }
-    const stored = await readCredential(credentials, provider2.id, signal);
-    if (stored) {
-      if (stored.type === "oauth" && provider2.auth.oauth) {
-        return resolveStoredOAuth(credentials, provider2.id, provider2.auth.oauth, stored, signal, overrides?.minOAuthValidityMs);
+    const stored2 = await readCredential(credentials, provider2.id, signal);
+    if (stored2) {
+      if (stored2.type === "oauth" && provider2.auth.oauth) {
+        return resolveStoredOAuth(credentials, provider2.id, provider2.auth.oauth, stored2, signal, overrides?.minOAuthValidityMs);
       }
-      if (stored.type === "api_key" && provider2.auth.apiKey) {
-        const credential = overrides?.env ? { ...stored, env: { ...stored.env, ...overrides.env } } : stored;
+      if (stored2.type === "api_key" && provider2.auth.apiKey) {
+        const credential = overrides?.env ? { ...stored2, env: { ...stored2.env, ...overrides.env } } : stored2;
         return resolveApiKey(requestAuthContext, provider2.auth.apiKey, provider2.id, credential, signal);
       }
       return void 0;
@@ -6036,10 +6036,10 @@ ${json}`
     }
     return post?.type === "oauth" ? post : void 0;
   }
-  async function resolveStoredOAuth(credentials, providerId, oauth, stored, signal, minOAuthValidityMs) {
+  async function resolveStoredOAuth(credentials, providerId, oauth, stored2, signal, minOAuthValidityMs) {
     const minimumValidityMs = Math.max(DEFAULT_OAUTH_MINIMUM_VALIDITY_MS, minOAuthValidityMs ?? 0);
     const expiresSoon = /* @__PURE__ */ __name((credential2) => Date.now() + minimumValidityMs >= credential2.expires, "expiresSoon");
-    let credential = stored;
+    let credential = stored2;
     if (expiresSoon(credential)) {
       const post = await refreshStoredOAuthCredential(credentials, providerId, oauth, expiresSoon, signal);
       if (!post)
@@ -6722,10 +6722,10 @@ ${json}`
           return raceWithAbortSignal(queued, signal);
         }
         async runProviderRefreshPhase(provider2, credential, allowNetwork, force, generation, signal) {
-          const stored = await this.modelsStore.read(provider2.id, { signal });
+          const stored2 = await this.modelsStore.read(provider2.id, { signal });
           await provider2.refreshModels({
             credential,
-            stored: stored ? withKnownModelTypes(structuredClone(stored)) : void 0,
+            stored: stored2 ? withKnownModelTypes(structuredClone(stored2)) : void 0,
             publish: /* @__PURE__ */ __name((publication) => this.publishProviderModels(provider2.id, generation, signal, publication), "publish"),
             allowNetwork,
             force: allowNetwork ? force : void 0,
@@ -6783,20 +6783,20 @@ ${json}`
           return { aborted: callerSignal.aborted, errors: new Map(errors) };
         }
         /** The credential for the network refresh phase, or undefined when the provider is not configured. */
-        async resolveNetworkRefresh(provider2, stored, signal) {
+        async resolveNetworkRefresh(provider2, stored2, signal) {
           if (provider2.refreshModelsAuth === "configured") {
-            return await this.checkProviderAuth(provider2, stored, signal) ? {} : void 0;
+            return await this.checkProviderAuth(provider2, stored2, signal) ? {} : void 0;
           }
-          const credential = await this.resolveRefreshCredential(provider2, stored, signal);
+          const credential = await this.resolveRefreshCredential(provider2, stored2, signal);
           return credential ? { credential } : void 0;
         }
-        async resolveRefreshCredential(provider2, stored, signal) {
-          if (stored?.type === "oauth") {
+        async resolveRefreshCredential(provider2, stored2, signal) {
+          if (stored2?.type === "oauth") {
             const oauth = provider2.auth.oauth;
             if (!oauth)
               return void 0;
-            if (Date.now() < stored.expires)
-              return stored;
+            if (Date.now() < stored2.expires)
+              return stored2;
             if (signal.aborted)
               return void 0;
             return refreshStoredOAuthCredential(this.credentials, provider2.id, oauth, (current2) => Date.now() >= current2.expires, signal);
@@ -6804,7 +6804,7 @@ ${json}`
           const apiKey = provider2.auth.apiKey;
           if (!apiKey)
             return void 0;
-          const credential = stored?.type === "api_key" ? stored : void 0;
+          const credential = stored2?.type === "api_key" ? stored2 : void 0;
           const result = await apiKey.resolve({ ctx: this.authContext, credential, signal });
           if (!result)
             return void 0;
@@ -59701,8 +59701,8 @@ ${value2.stack}` : ""}`;
     }
   }
   __name(checkRecordVersion, "checkRecordVersion");
-  function materializeDocument(definition, stored) {
-    return materializeDocumentValue(definition, stored.record, stored.version, stored.value);
+  function materializeDocument(definition, stored2) {
+    return materializeDocumentValue(definition, stored2.record, stored2.version, stored2.value);
   }
   __name(materializeDocument, "materializeDocument");
   function materializeDocumentValue(definition, record, version, value2) {
@@ -60411,13 +60411,13 @@ ${value2.stack}` : ""}`;
     const key = String(property);
     if (supplied === void 0)
       return deleteProperty(node, key);
-    const stored = clonePlacement(supplied);
+    const stored2 = clonePlacement(supplied);
     const current2 = objectValue(node, key);
     const wasDeleted = isObjectDeleted(node, key);
-    if (!wasDeleted && !isContainer2(stored) && current2 === stored)
+    if (!wasDeleted && !isContainer2(stored2) && current2 === stored2)
       return true;
     node.appends?.delete(key);
-    setObjectWrite(node, key, stored);
+    setObjectWrite(node, key, stored2);
     if (wasDeleted && Object.hasOwn(nodeBase(node), key)) {
       if (node.readded === void 0)
         node.readded = /* @__PURE__ */ new Set();
@@ -60951,32 +60951,32 @@ ${value2.stack}` : ""}`;
     ];
   }
   __name(insertPlacementPiece, "insertPlacementPiece");
-  function setArrayIndex(node, index, stored) {
+  function setArrayIndex(node, index, stored2) {
     const overlay = arrayOverlay(node);
     const length = arrayLength(overlay);
     if (index === length) {
-      replacePieceRange(node, length, 0, insertPiece(node, [stored]));
+      replacePieceRange(node, length, 0, insertPiece(node, [stored2]));
       return;
     }
     const piece = locatePiece(overlay, index);
     const sourceIndex = piece.start + piece.step * overlay.locatedOffset;
     const current2 = entryValueAt(node, piece, sourceIndex);
-    if (!isContainer2(stored) && current2 === stored)
+    if (!isContainer2(stored2) && current2 === stored2)
       return;
     if (piece.kind === "base") {
       const existingIndex = overlay.baseOverrides?.get(sourceIndex);
-      if (!isContainer2(stored) && stored === nodeBase(node)[sourceIndex]) {
+      if (!isContainer2(stored2) && stored2 === nodeBase(node)[sourceIndex]) {
         if (existingIndex !== void 0)
           releaseStoredValue(node.context, existingIndex);
         overlay.baseOverrides?.delete(sourceIndex);
       } else if (existingIndex === void 0) {
-        baseOverridesForWrite(overlay).set(sourceIndex, storeValue(node.context, stored));
+        baseOverridesForWrite(overlay).set(sourceIndex, storeValue(node.context, stored2));
       } else
-        overlay.baseOverrides.set(sourceIndex, replaceStoredValue(node.context, existingIndex, stored));
+        overlay.baseOverrides.set(sourceIndex, replaceStoredValue(node.context, existingIndex, stored2));
     } else {
       let overrides = overlay.insertOverrides?.get(piece.source);
       const existingIndex = overrides?.get(sourceIndex);
-      if (!isContainer2(stored) && stored === storedValue(node.context, piece.source.refs[sourceIndex])) {
+      if (!isContainer2(stored2) && stored2 === storedValue(node.context, piece.source.refs[sourceIndex])) {
         if (existingIndex !== void 0)
           releaseStoredValue(node.context, existingIndex);
         overrides?.delete(sourceIndex);
@@ -60988,9 +60988,9 @@ ${value2.stack}` : ""}`;
           insertOverridesForWrite(overlay).set(piece.source, overrides);
         }
         if (existingIndex === void 0)
-          overrides.set(sourceIndex, storeValue(node.context, stored));
+          overrides.set(sourceIndex, storeValue(node.context, stored2));
         else
-          overrides.set(sourceIndex, replaceStoredValue(node.context, existingIndex, stored));
+          overrides.set(sourceIndex, replaceStoredValue(node.context, existingIndex, stored2));
       }
     }
     markDirty(node);
@@ -66113,9 +66113,9 @@ ${value2.stack}` : ""}`;
     if (key === "" || !isJsonValue(value2) || !internalsOf(token).validator.check(value2))
       return { result: "invalid" };
     const name = signalMemoName(token.name, key);
-    const stored = memoOf(record.memos, name);
-    if (stored !== void 0)
-      return { result: stored.expired === true ? "closed" : "duplicate" };
+    const stored2 = memoOf(record.memos, name);
+    if (stored2 !== void 0)
+      return { result: stored2.expired === true ? "closed" : "duplicate" };
     if (state2.status === "sleeping" && state2.until !== void 0 && state2.until <= now && state2.signals?.some((listed) => listed.signal === token.name && listed.key === key) === true) {
       return { result: "closed", record: withMemos(record, { [name]: { expired: true } }) };
     }
@@ -66124,22 +66124,22 @@ ${value2.stack}` : ""}`;
   }
   __name(deliverSignal, "deliverSignal");
   function readSignal(memos, token, key) {
-    const stored = memoOf(memos, signalMemoName(token.name, key));
-    if (stored === void 0)
+    const stored2 = memoOf(memos, signalMemoName(token.name, key));
+    if (stored2 === void 0)
       return void 0;
-    if (stored.expired === true)
+    if (stored2.expired === true)
       return { kind: "expired" };
-    if (stored.version === token.version)
-      return { kind: "value", value: stored.value };
-    if (stored.version > token.version) {
-      throw new Error(`Signal ${token.name} value has version ${stored.version}, newer than ${token.version}`);
+    if (stored2.version === token.version)
+      return { kind: "value", value: stored2.value };
+    if (stored2.version > token.version) {
+      throw new Error(`Signal ${token.name} value has version ${stored2.version}, newer than ${token.version}`);
     }
     const { validator, migrate } = internalsOf(token);
     if (migrate === void 0)
-      throw new Error(`Signal ${token.name} has no migration from version ${stored.version}`);
-    const migrated = migrate(stored.value, stored.version);
+      throw new Error(`Signal ${token.name} has no migration from version ${stored2.version}`);
+    const migrated = migrate(stored2.value, stored2.version);
     if (!isJsonValue(migrated) || !validator.check(migrated)) {
-      throw new Error(`Signal ${token.name} migration from version ${stored.version} returned an invalid value`);
+      throw new Error(`Signal ${token.name} migration from version ${stored2.version} returned an invalid value`);
     }
     return { kind: "value", value: migrated };
   }
@@ -66149,12 +66149,12 @@ ${value2.stack}` : ""}`;
       throw new Error(`Task ${task} cannot sleep without until or signals`);
     }
     for (const { signal, key } of state2.signals ?? []) {
-      const stored = memoOf(memos, signalMemoName(signal, key));
-      if (stored === void 0)
+      const stored2 = memoOf(memos, signalMemoName(signal, key));
+      if (stored2 === void 0)
         continue;
-      if (stored.expired === true)
+      if (stored2.expired === true)
         throw new Error(`Task ${task} cannot sleep on signal ${signal} key ${key}: it expired`);
-      if (stored.consumed === true) {
+      if (stored2.consumed === true) {
         throw new Error(`Task ${task} cannot sleep on signal ${signal} key ${key}: it already woke a wait`);
       }
     }
@@ -66186,8 +66186,8 @@ ${value2.stack}` : ""}`;
   __name(sleepWake, "sleepWake");
   function readyKey(state2, memos) {
     return state2.signals?.find(({ signal, key }) => {
-      const stored = memoOf(memos, signalMemoName(signal, key));
-      return stored !== void 0 && stored.expired !== true && stored.consumed !== true;
+      const stored2 = memoOf(memos, signalMemoName(signal, key));
+      return stored2 !== void 0 && stored2.expired !== true && stored2.consumed !== true;
     });
   }
   __name(readyKey, "readyKey");
@@ -66664,15 +66664,15 @@ ${value2.stack}` : ""}`;
       return entry2.change.state;
     }
     async #acquireForkCopy(entry2, definition, target) {
-      const stored = await this.#host.storage.document(target.source.id, target.source.at, this.#context);
+      const stored2 = await this.#host.storage.document(target.source.id, target.source.at, this.#context);
       this.#assertOpen();
-      if (stored === void 0) {
+      if (stored2 === void 0) {
         throw new Error(`Fork source document ${target.source.id} cannot be read`);
       }
-      if (stored.record.scope.kind !== "conversation" || stored.record.kind !== target.record.kind || stored.record.key !== target.record.key || stored.record.history !== target.record.history || stored.record.fork !== target.record.fork) {
+      if (stored2.record.scope.kind !== "conversation" || stored2.record.kind !== target.record.kind || stored2.record.key !== target.record.key || stored2.record.history !== target.record.history || stored2.record.fork !== target.record.fork) {
         throw new Error(`Fork source document ${target.source.id} does not match the copied record`);
       }
-      const value2 = materializeDocumentValue(definition, target.record, stored.version, stored.value);
+      const value2 = materializeDocumentValue(definition, target.record, stored2.version, stored2.value);
       const tracker = track(value2);
       entry2.definition = definition;
       entry2.target = { kind: "created", record: target.record, version: definition.version, tracker };
@@ -66797,15 +66797,15 @@ ${value2.stack}` : ""}`;
         const own2 = plan.content?.type === "document.change" ? plan.content : void 0;
         const change = plan.change;
         const value2 = change?.prepared.value ?? hold.loaded.tracker.value;
-        const stored = storeHeld(hold, change?.prepared.ops ?? EMPTY_OPERATIONS, value2, hold.loaded.valueVersion);
-        const content = own2?.content.kind === "base" ? own2.content : stored.content;
+        const stored2 = storeHeld(hold, change?.prepared.ops ?? EMPTY_OPERATIONS, value2, hold.loaded.valueVersion);
+        const content = own2?.content.kind === "base" ? own2.content : stored2.content;
         const write = { type: "document.change", id: plan.record.id, content };
         if (own2 !== void 0)
           this.#writes[this.#writes.indexOf(own2)] = write;
         else
           this.#insertBeforeRetirement(write);
         if (!plan.retire)
-          plan.held = { ops: stored.ops, observed: own2 !== void 0 };
+          plan.held = { ops: stored2.ops, observed: own2 !== void 0 };
         plan.content = write;
         if (plan.record.scope.kind === "conversation")
           plan.conversationId = plan.record.scope.conversationId;
@@ -66840,7 +66840,7 @@ ${value2.stack}` : ""}`;
     /** Adopt every prepared change by pointer swap after Storage success and describe the publication. */
     adopt(seq) {
       const publications = [];
-      let stored;
+      let stored2;
       for (const plan of this.#plans) {
         const committed = plan.kind === "committed";
         let record = plan.kind === "committed" ? plan.record : { ...plan.record, createdAt: seq };
@@ -66881,15 +66881,15 @@ ${value2.stack}` : ""}`;
         const held = plan.held;
         if (held === void 0) {
           publications.push(publication);
-          stored?.push(publication);
+          stored2?.push(publication);
           continue;
         }
-        stored ??= [...publications];
+        stored2 ??= [...publications];
         if (held.observed)
           publications.push(publication);
-        stored.push(publication.type === "document" && publication.kind === "change" ? { ...publication, ops: held.ops } : publication);
+        stored2.push(publication.type === "document" && publication.kind === "change" ? { ...publication, ops: held.ops } : publication);
       }
-      return { observed: publications, stored: stored ?? publications };
+      return { observed: publications, stored: stored2 ?? publications };
     }
     async #assemble() {
       const storage = this.#host.storage;
@@ -67314,7 +67314,7 @@ ${value2.stack}` : ""}`;
     }
     /** Store `parts` in one call, then publish them in order; settles every one of them. */
     async #send(parts2) {
-      const stored = parts2.filter((part) => part.writes !== void 0);
+      const stored2 = parts2.filter((part) => part.writes !== void 0);
       const seqs = [];
       let result;
       let rejected;
@@ -67324,11 +67324,11 @@ ${value2.stack}` : ""}`;
           this.#unpublish(part, new SessionFailed(failed.error));
         return;
       }
-      if (stored.length > 0) {
+      if (stored2.length > 0) {
         try {
-          result = await this.#host.commit(stored.map((part) => part.writes), (index, seq) => {
+          result = await this.#host.commit(stored2.map((part) => part.writes), (index, seq) => {
             seqs[index] = seq;
-          }, withoutAbortSignal(stored[0].context));
+          }, withoutAbortSignal(stored2[0].context));
         } catch (error) {
           rejected = { error };
         }
@@ -67419,9 +67419,9 @@ ${value2.stack}` : ""}`;
         else
           this.#host.fail(stop2.error, stop2.at, own2);
       }
-      for (const { part, outcome, published: stored } of failing) {
+      for (const { part, outcome, published: stored2 } of failing) {
         const error = outcome.kind === "own" ? outcome.error : this.#failed(stop2.error);
-        if (stored) {
+        if (stored2) {
           part.settle.reject(error);
           this.#open(part);
         } else
@@ -67900,11 +67900,11 @@ ${value2.stack}` : ""}`;
         const record = await this.#gated.findDocument(address, storedEntry.commitSeq, context2);
         if (record === void 0)
           return { value: void 0 };
-        const stored = await this.#gated.document(record.id, storedEntry.commitSeq, context2);
-        if (stored === void 0) {
+        const stored2 = await this.#gated.document(record.id, storedEntry.commitSeq, context2);
+        if (stored2 === void 0) {
           throw new Error(`Historical document ${record.id} (${record.kind}) cannot be read`);
         }
-        return { value: materializeDocument(definition, stored) };
+        return { value: materializeDocument(definition, stored2) };
       });
     }
     close(context2) {
@@ -68346,11 +68346,11 @@ ${value2.stack}` : ""}`;
       for (const hold of holds) {
         const { record, tracker, valueVersion: version } = hold.loaded;
         const value2 = tracker.value;
-        const stored = storeHeld(hold, NO_OPERATIONS, value2, version);
-        writes.push({ type: "document.change", id: record.id, content: stored.content });
+        const stored2 = storeHeld(hold, NO_OPERATIONS, value2, version);
+        writes.push({ type: "document.change", id: record.id, content: stored2.content });
         keys.push(documentKey(hold.loaded.addressId), incarnationKey(record.id));
         const conversationId = record.scope.kind === "conversation" ? record.scope.conversationId : void 0;
-        changes.push({ type: "document", kind: "change", record, conversationId, version, value: value2, ops: stored.ops });
+        changes.push({ type: "document", kind: "change", record, conversationId, version, value: value2, ops: stored2.ops });
       }
       const publish2 = /* @__PURE__ */ __name((seq) => {
         for (const [index2, hold] of holds.entries()) {
@@ -68445,8 +68445,8 @@ ${value2.stack}` : ""}`;
         changes.push(document2);
       const observed = { kind: "stored", seq, changes };
       if (this.#commitListeners.size > 0) {
-        const stored = documents.stored === documents.observed ? observed : { seq, changes: [...changes.slice(0, tables), ...documents.stored] };
-        this.#notifyHosts(stored, context2);
+        const stored2 = documents.stored === documents.observed ? observed : { seq, changes: [...changes.slice(0, tables), ...documents.stored] };
+        this.#notifyHosts(stored2, context2);
       }
       let failure;
       for (const listener of [...this.#internalListeners]) {
@@ -68619,16 +68619,16 @@ ${value2.stack}` : ""}`;
       const record = await this.#storage.findDocument(address, "current", context2);
       if (record === void 0)
         return void 0;
-      const stored = await this.#storage.document(record.id, "current", context2);
-      if (stored === void 0)
+      const stored2 = await this.#storage.document(record.id, "current", context2);
+      if (stored2 === void 0)
         throw new Error(`Current document ${record.id} (${record.kind}) cannot be read`);
-      const value2 = materializeDocument(definition, stored);
+      const value2 = materializeDocument(definition, stored2);
       const loaded = {
         addressId: addressId2,
-        record: stored.record,
-        storedVersion: stored.version,
+        record: stored2.record,
+        storedVersion: stored2.version,
         valueVersion: definition.version,
-        deltasSinceBase: stored.deltasSinceBase,
+        deltasSinceBase: stored2.deltasSinceBase,
         tracker: track(value2)
       };
       this.#documents.set(addressId2, loaded);
@@ -69338,13 +69338,13 @@ ${value2.stack}` : ""}`;
     return tools.filter((tool) => !removed.has(tool.name));
   }
   __name(filterTools, "filterTools");
-  function selectExtensions(stored, snapshot, settings) {
+  function selectExtensions(stored2, snapshot, settings) {
     let selected;
-    if (Array.isArray(stored))
-      selected = stored;
+    if (Array.isArray(stored2))
+      selected = stored2;
     else {
       const base = settings.extensions?.map((extension) => extension.name) ?? snapshot.installed().map((e2) => e2.name);
-      const edit = stored;
+      const edit = stored2;
       const removed = new Set(edit?.remove ?? []);
       selected = [...base, ...edit?.add ?? []].filter((name) => !removed.has(name));
     }
@@ -73551,12 +73551,12 @@ ${text4}
     }
     /** Retained, sanitized output and what the limits dropped from the whole stream. */
     snapshot() {
-      const stored = this.#chunks.length === 1 ? this.#chunks[0].text : this.#chunks.map((chunk) => chunk.text).join("");
-      const kept = boundOutput(stored, this.#limits);
-      const storedLines = lines(this.#storedNewlines, stored === "" || stored.endsWith("\n"));
+      const stored2 = this.#chunks.length === 1 ? this.#chunks[0].text : this.#chunks.map((chunk) => chunk.text).join("");
+      const kept = boundOutput(stored2, this.#limits);
+      const storedLines = lines(this.#storedNewlines, stored2 === "" || stored2.endsWith("\n"));
       const keptLines = storedLines - kept.droppedLines;
       if (this.#limits.retain === "tail" || this.#chunks.length > 1) {
-        const text4 = this.#limits.retain === "tail" ? tailMargin(stored, this.#limits) : stored;
+        const text4 = this.#limits.retain === "tail" ? tailMargin(stored2, this.#limits) : stored2;
         const bytes2 = this.#limits.retain === "tail" ? utf8ByteLength(text4) : this.#storedBytes;
         this.#chunks = text4 === "" ? [] : [{ text: text4, bytes: bytes2, newlines: countNewlines(text4) }];
         this.#storedBytes = bytes2;
@@ -74931,8 +74931,8 @@ ${JSON.stringify(toolCall.arguments, null, 2)}`;
           taskId: id,
           result: /* @__PURE__ */ __name(async (resultContext) => {
             const settled3 = await runtime.waitForTask(id, resultContext);
-            const stored = (await runtime.snapshot(NestedCallDoc, runtime.taskId, key, resultContext))?.result;
-            return stored === void 0 ? fallbackResult(id, name, settled3.state.outcome) : copyJson(stored);
+            const stored2 = (await runtime.snapshot(NestedCallDoc, runtime.taskId, key, resultContext))?.result;
+            return stored2 === void 0 ? fallbackResult(id, name, settled3.state.outcome) : copyJson(stored2);
           }, "result")
         };
         return options.wait === false ? nested : nested.result(callContext);
@@ -78166,13 +78166,13 @@ ${SUMMARIZATION_PROMPT}${focus}`;
     }
     if (cursor === void 0)
       return { order: requested ?? fallback, after: void 0 };
-    const { after, order: stored } = cursor;
+    const { after, order: stored2 } = cursor;
     if (typeof after !== "number" || !Number.isSafeInteger(after))
       throw new StorageRequestError("Invalid storage cursor");
-    if (stored !== void 0 && stored !== "ascending" && stored !== "descending") {
+    if (stored2 !== void 0 && stored2 !== "ascending" && stored2 !== "descending") {
       throw new StorageRequestError("Invalid storage cursor");
     }
-    const order = stored ?? fallback;
+    const order = stored2 ?? fallback;
     if (requested !== void 0 && requested !== order) {
       throw new StorageRequestError(`The cursor continues a ${order} scan; the query asks for ${requested}`);
     }
@@ -79352,14 +79352,14 @@ ${SUMMARIZATION_PROMPT}${focus}`;
         if (action.copy === void 0)
           continue;
         try {
-          const stored = await this.materializeDocument(executor, action.copy.id, action.copy.at);
-          if (stored === void 0)
+          const stored2 = await this.materializeDocument(executor, action.copy.id, action.copy.at);
+          if (stored2 === void 0)
             throw new Error(`Fork source document ${action.copy.id} cannot be read`);
           const create = action.create;
-          if (stored.record.scope.kind !== "conversation" || create.scope.kind !== "conversation" || stored.record.kind !== create.kind || stored.record.key !== create.key || stored.record.history !== create.history || stored.record.fork !== create.fork) {
+          if (stored2.record.scope.kind !== "conversation" || create.scope.kind !== "conversation" || stored2.record.kind !== create.kind || stored2.record.key !== create.key || stored2.record.history !== create.history || stored2.record.fork !== create.fork) {
             throw new Error(`Fork source document ${action.copy.id} does not match the copied record`);
           }
-          action.content = { kind: "base", version: stored.version, value: stored.value };
+          action.content = { kind: "base", version: stored2.version, value: stored2.value };
         } catch (error) {
           throw new Error(`Document copy ${id} was rejected`, { cause: error });
         }
@@ -87844,6 +87844,7 @@ Facts you don't name stay as they are. Write NONE when nothing needs to change.`
     initial: /* @__PURE__ */ __name(() => ({ next: 1, hops: 0, handoffs: {} }), "initial"),
     checkpointWhen: never
   });
+  var stored = /* @__PURE__ */ __name((record) => JSON.parse(JSON.stringify(record)), "stored");
 
   // src/agent/shell.ts
   init_native();
@@ -89258,7 +89259,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`);
           createdBy: role.origin,
           history: [{ rev: 1, at: now, by: changedBy(role), what: said2("history.created"), data: definition.data }]
         };
-        state2.artifacts[id2] = record;
+        state2.artifacts[id2] = stored(record);
         return id2;
       }, context2);
       await api.memo("artifact.id", id, context2);
@@ -89571,7 +89572,7 @@ ${JSON.stringify(record.resultSchema)}`;
         });
         const workerRole = await tx.doc(RoleDoc, conversation.id);
         Object.assign(workerRole, { role: args.role, botId: role.botId, origin: role.origin, taskId: id, tainted: role.tainted === true, ...args.host !== void 0 ? { host: sshHub.host(args.host).alias } : {} });
-        tasks.tasks[id] = {
+        tasks.tasks[id] = stored({
           id,
           botId: role.botId,
           role: args.role,
@@ -89589,7 +89590,7 @@ ${JSON.stringify(record.resultSchema)}`;
           updatedAt: now,
           delivered: [],
           tainted: role.tainted === true
-        };
+        });
         return id;
       }, context2);
       await api.memo("delegate.task", taskId, context2);
@@ -89707,7 +89708,7 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
           const problem = firstError(record.resultSchema, args.result, "result");
           if (problem !== void 0) return `The result doesn't match result_schema: ${problem}. Fix it and call report again.`;
         }
-        record.reports.push({ status: args.status, summary: args.summary, result: args.result, artifacts: args.artifacts, at: Date.now(), round: record.round });
+        record.reports.push(stored({ status: args.status, summary: args.summary, result: args.result, artifacts: args.artifacts, at: Date.now(), round: record.round }));
         record.status = args.status;
         record.updatedAt = Date.now();
         if (role.tainted) record.tainted = true;

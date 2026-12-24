@@ -24,6 +24,7 @@ import {
 	type RoleState,
 	RoutinesDoc,
 	type RoutineRecord,
+	stored,
 	type TaskRecord,
 	TasksDoc,
 	type Tier,
@@ -647,7 +648,7 @@ const artifactCreate = defineTool({
 				createdBy: role.origin,
 				history: [{ rev: 1, at: now, by: changedBy(role), what: said("history.created"), data: definition.data }],
 			};
-			state.artifacts[id] = record as never;
+			state.artifacts[id] = stored(record) as never;
 			return id;
 		}, context);
 		await api.memo("artifact.id", id, context);
@@ -982,7 +983,7 @@ const delegate = defineTool({
 			});
 			const workerRole = await tx.doc(RoleDoc, conversation.id);
 			Object.assign(workerRole, { role: args.role, botId: role.botId, origin: role.origin, taskId: id, tainted: role.tainted === true, ...(args.host !== undefined ? { host: sshHub.host(args.host)!.alias } : {}) });
-			tasks.tasks[id] = {
+			tasks.tasks[id] = stored({
 				id,
 				botId: role.botId,
 				role: args.role,
@@ -1000,7 +1001,7 @@ const delegate = defineTool({
 				updatedAt: now,
 				delivered: [],
 				tainted: role.tainted === true,
-			} as never;
+			}) as never;
 			return id;
 		}, context);
 		await api.memo("delegate.task", taskId, context);
@@ -1121,7 +1122,7 @@ const report = defineTool({
 				const problem = firstError(record.resultSchema, args.result, "result");
 				if (problem !== undefined) return `The result doesn't match result_schema: ${problem}. Fix it and call report again.`;
 			}
-			record.reports.push({ status: args.status, summary: args.summary, result: args.result, artifacts: args.artifacts, at: Date.now(), round: record.round } as never);
+			record.reports.push(stored({ status: args.status, summary: args.summary, result: args.result, artifacts: args.artifacts, at: Date.now(), round: record.round }) as never);
 			record.status = args.status;
 			record.updatedAt = Date.now();
 			if (role.tainted) record.tainted = true;
