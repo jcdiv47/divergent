@@ -50,6 +50,7 @@ and `rustup target add aarch64-linux-android`. The APK goes to `.nsh/out/`, sign
 names another. `build.rs` builds no tunnel for Android, so that build runs its own bots and hides **Connect to a Mac**.
 The few classes only the system can start are Java, in `ext/divergent-native/android/src/`. After changing them run
 `ext/divergent-native/android/build.sh`, which compiles them into the `alerts.jar` NSH packages, kept in the repository.
+`--id dev.divergent.app.qa --name "Divergent QA"` packages a copy that installs beside the real app, with data of its own.
 
 Run the agent without the UI on the Rust host (keys come from the environment into that process only):
 
