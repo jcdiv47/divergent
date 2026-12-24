@@ -159,9 +159,10 @@ Thread. An approval notification opens the review in the app; it never allows or
 authentication and Allow needs Face ID, Touch ID, or the passcode ([App](app.md#notifications)). Long answers can use
 the [`local` tier](platforms.md#the-local-model-tier) for the alert, where the device has an on-device model.
 
-On iOS the agent runs only while iOS lets the app run: in the foreground, for a short background task while a run is busy
-(about 30 s), and on Background App Refresh, when routines that came due catch up. The app asks for the next refresh no
-sooner than 30 minutes later; iOS decides whether and when it runs.
+On iOS the agent runs only while iOS lets the app run: in the foreground, for a short background task while a run or a
+task is busy (about 30 s), and on Background App Refresh, when routines that came due catch up. The background task ends a
+moment after the work does, so that its notification is posted; a run that takes longer stops where it is and goes on when
+the app runs again. The app asks for the next refresh no sooner than 30 minutes later; iOS decides whether and when it runs.
 
 On Android the agent runs while the app is on screen and, when you leave during a run or with a task running, in a short
 foreground service for as long as that lasts, up to the three minutes the system gives one. Its notification says which bot

@@ -49,13 +49,13 @@ export async function showAlert(alert: { kind: AlertKind; botId: string; title: 
 	else await Notifications.show({ id, title, body, silent: priority === "quiet" });
 }
 
-/** Android freezes an app that left the screen: while `working` names a bot, a run goes on for about three minutes with a
- * notification that says so. */
+/** The system stops an app that left the screen: while `working` names a bot, a run goes on for about three minutes on
+ * Android, with a notification that says so, and for about 30 seconds on iPhone and iPad. */
 export function keepWorking(working: () => { id: string; name: string } | undefined) {
-	if (platform.os !== "android") return;
+	if (platform.os !== "android" && platform.os !== "ios") return;
 	let on = false;
 	effect(() => {
-		// Only as the app leaves can it be started: afterwards Android refuses.
+		// Asked for as the app leaves: afterwards Android refuses, and iOS has suspended it.
 		const bot = lifecycle() === "active" ? undefined : working();
 		if (!bot && !on) return;
 		if (bot && on) return;

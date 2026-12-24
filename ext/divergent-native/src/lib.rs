@@ -4,6 +4,8 @@
 //! process (docs/architecture/host.md "Client protocol").
 
 mod auth;
+#[cfg(target_os = "ios")]
+mod background;
 pub mod devices;
 pub mod host;
 mod keyfield;
@@ -362,16 +364,21 @@ impl Agent {
         }
     }
 
-    /// Keeps the app running on Android after it left the screen, while a bot works (about three minutes at most):
-    /// `{ title, text, botId, channelName }` of the notification that says so, or null once nothing does or the app is
-    /// back. Resolves whether it runs on.
+    /// Keeps the app running after it left the screen, while a bot works: about three minutes at most on Android, about
+    /// 30 s on iPhone and iPad. `{ title, text, botId, channelName }` of the notification that says so on Android, or null
+    /// once nothing works or the app is back. Resolves whether it was asked to run on, and on Android whether it does.
     pub fn keep_working(notice: JsonValue) -> bool {
         #[cfg(target_os = "android")]
         {
             let text = |key: &str| notice.get(key).and_then(|v| v.as_str()).unwrap_or("");
             reminders::keep_working((!notice.is_null()).then(|| [text("title"), text("text"), text("botId"), text("channelName")]))
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(target_os = "ios")]
+        {
+            background::keep_working(!notice.is_null());
+            !notice.is_null()
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
         {
             let _ = notice;
             false

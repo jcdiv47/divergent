@@ -51,7 +51,8 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 nsh-platform-ios = { version = "0.10.1", default-features = false }
 # The handler of the notifications NSH didn't show, which nsh-platform-ios keeps to itself.
 nsh-platform-apple = { version = "0.10.1", default-features = false }
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "UIResponder", "UIView", "UIControl", "UITextField", "UITextInputTraits", "UITextInput", "UIColor", "UIInterface", "UIFont"] }
+dispatch2 = "0.3"
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "UIApplication", "UIResponder", "UIView", "UIControl", "UITextField", "UITextInputTraits", "UITextInput", "UIColor", "UIInterface", "UIFont"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationRequest", "UNNotificationContent", "UNNotificationTrigger", "UNNotificationSound"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
