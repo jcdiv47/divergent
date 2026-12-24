@@ -34,7 +34,7 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 	};
 	const relay = { address: null as string | null, token: false };
 	const hubState = { role: "hub", name: "Studio", tunnel: "running", error: null, paired: [{ id: "d1", name: "Old iPad", platform: "ios", pairedAt: 1, connected: true }] as { id: string; name: string; platform: string; pairedAt: number; connected: boolean }[] };
-	const pairing = { state: "none", polls: 0 };
+	const pairing = { state: "none" };
 	const link = { paired: false, joining: "none", polls: 0, reachable: true };
 	return {
 		sent,
@@ -44,6 +44,10 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 		/** Delivers a message as if the native side sent it. */
 		push(message: unknown) {
 			queue.push(...lines(message));
+		},
+		/** The device being paired reaches the Mac: until then Pair a Device waits, however long a step takes. */
+		deviceArrives() {
+			pairing.state = "confirm";
 		},
 		/** Lets the test end: the channel stops waiting for replies. */
 		close() {
@@ -173,10 +177,7 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 					pairing.state = "waiting";
 					return { link: "divergent://pair?relay=relay.example.com#c2VjcmV0", qr: "data:image/png;base64,iVBORw0KGgo=", expiresIn: 600 };
 				},
-				// The device arrives on the second poll.
 				"Agent.pairStatus": () => {
-					pairing.polls += 1;
-					if (pairing.state === "waiting" && pairing.polls >= 2) pairing.state = "confirm";
 					if (pairing.state === "confirm") return { state: "confirm", name: "Ana's iPhone", platform: "ios", code: "314159" };
 					if (pairing.state === "paired") return { state: "paired", name: "Ana's iPhone" };
 					return { state: pairing.state, expiresIn: 600 };

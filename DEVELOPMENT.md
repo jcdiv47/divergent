@@ -45,7 +45,7 @@ names). Without Go, build with `cargo build --no-default-features`, which leaves
 `DIVERGENT_TAILCAT_ARCHIVE` at a folder holding a prebuilt `libtailcat.a` for the target. The tunnel's tests start
 `derper -dev` on loopback ports 3340 and 3478.
 
-Android needs the SDK with its `platform-tools`, `build-tools`, a platform and the NDK (`ANDROID_HOME`), JDK 17 (`JAVA_HOME`)
+Android needs the SDK with its `platform-tools`, `build-tools`, the platform of API 36 (`platforms;android-36`) and the NDK (`ANDROID_HOME`), JDK 17 (`JAVA_HOME`)
 and `rustup target add aarch64-linux-android`. The APK goes to `.nsh/out/`, signed with the debug key unless `--keystore`
 names another. `build.rs` builds no tunnel for Android, so that build runs its own bots and hides **Connect to a Mac**.
 The few classes only the system can start are Java, in `ext/divergent-native/android/src/`. After changing them run
