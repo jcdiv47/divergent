@@ -217,11 +217,14 @@ test("accepted Directions of an earlier version join the Persona, and a file cha
 				const prefs = await tx.doc(PrefsDoc);
 				prefs.bots.push({ id: "jarvis", name: "Jarvis", description: "", persona: "Be dry.", conversationId: root.id as number, createdAt: 1 });
 				prefs.primary = "jarvis";
+				prefs.homeArea = { name: "Home", latitude: 1, longitude: 2 };
 				(await tx.doc(OutboxDoc)).directions = { jarvis: { hash: "x", text: old }, gone: { hash: "x", text: old } };
 			}, context);
 		});
 		const persona = async () => (await app.harness.snapshot(PrefsDoc, context))!.bots[0]!.persona;
 		expect(await persona()).toBe("Be dry.\n\n- Use metric units");
+		// Nor are the home area's coordinates kept.
+		expect((await app.harness.snapshot(PrefsDoc, context))!.homeArea).toBeUndefined();
 		expect((await app.harness.snapshot(OutboxDoc, context))!.directions).toBeUndefined();
 		expect(file("vault", "Jarvis/Directions.md")).toBe(changed ? there : null);
 		// Once: another pass adds nothing.

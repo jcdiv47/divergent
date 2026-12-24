@@ -130,6 +130,7 @@ them under its own OS permissions and returns a typed result.
 - Turning a group off removes its tools from the next call on, and the native side refuses any call to them that still
   arrives. OS privacy permissions apply separately.
 - Approval happens before the call, on the agent's `beforeTool` gate, so the native code never decides policy.
+- `location_current` has no group: the system's permission is its switch ([Capabilities](capabilities.md#device-tools)).
 - Unattended runs (routines, events) get the same tools. A tool whose OS permission is missing or still unanswered
   returns `unavailable`, and the routine carries on without it.
 

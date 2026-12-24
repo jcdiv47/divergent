@@ -278,7 +278,12 @@ export class App implements AppEnv {
 			changed: () => this.changed(),
 		});
 		await this.levelBots();
-		await this.harness.commit((tx) => foldDirections(tx, this.vault), context);
+		await this.harness.commit(async (tx) => {
+			await foldDirections(tx, this.vault);
+			// The coordinates an earlier version kept as the home area.
+			const prefs = await tx.doc(PrefsDoc);
+			if (prefs.homeArea !== undefined) delete prefs.homeArea;
+		}, context);
 		this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
 		await this.watch();
 		await this.configureBots();
@@ -672,12 +677,6 @@ export class App implements AppEnv {
 					const shell = shellStatus();
 					if (!shell.enabled) return "The local Mac shell is off; shell_* tools are refused.";
 					return `The local Mac shell is on: shell_* tools work as the dedicated account ${shell.user}, in its ~/Divergent workspace.`;
-				}),
-				section("home", async (input) => {
-					const role = await roleOf(input as never);
-					const home = this.prefsCache.homeArea;
-					if (role.role === "reader" || home === undefined) return undefined;
-					return `The user's home area is ${home.name}. The weather tool uses it when no place is named.`;
 				}),
 				section("skills", async (input) => {
 					const role = await roleOf(input as never);
@@ -1130,7 +1129,6 @@ export class App implements AppEnv {
 			tiers,
 			models: this.models.available(),
 			primaryProvider: prefs.primaryProvider ?? null,
-			homeArea: prefs.homeArea ?? null,
 			toolGroups: prefs.toolGroups,
 			toolPolicies: prefs.toolPolicies,
 			tasksProvider: prefs.tasksProvider ?? null,
@@ -1452,7 +1450,6 @@ export class App implements AppEnv {
 							else prefs.tiers[tier as Tier] = ref as never;
 						}
 					}
-					if (m.homeArea !== undefined) prefs.homeArea = (m.homeArea ?? undefined) as never;
 					if (typeof m.inactivityDays === "number") prefs.inactivityDays = Math.max(1, Math.round(m.inactivityDays));
 					if (typeof m.name === "string") {
 						const bot = prefs.bots.find((b) => b.id === botId);
@@ -1668,7 +1665,6 @@ export class App implements AppEnv {
 					if (policy) prefs.toolPolicies[group] = policy;
 				}
 				if (kit.tasks_provider) prefs.tasksProvider = kit.tasks_provider;
-				if (kit.home_area) prefs.homeArea = { name: kit.home_area.name, latitude: kit.home_area.latitude, longitude: kit.home_area.longitude };
 			}
 			for (const c of created) {
 				prefs.bots.push({ id: c.id, name: c.kit.name, description: c.kit.description ?? "", persona: c.kit.persona ?? "", conversationId: c.conversationId, createdAt: Date.now(), folder: c.folder, handoffs: false });

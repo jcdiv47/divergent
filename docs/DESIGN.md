@@ -144,7 +144,7 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
   | Relay | 中继服务器 | Pair | 配对 |
   | Setup kit | 配置包 | Setup link | 配置链接 |
   | Recovery code | 恢复码 | Dataset | 数据集 |
-  | Home area | 常住地区 | Keep Running | 保持运行 |
+  | Location | 定位 | Keep Running | 保持运行 |
   | Quick Ask | 快速提问 | Local shell | 本地 Shell |
   | Artifact | 页面 | Worker | 后台助手 |
   | Citation, Cite | 引用 | Passage | 引文 |
@@ -285,7 +285,7 @@ the Library is for finding what you half remember.
   iPad or This Android Device, with how many bots run on it, or what keeps them from running). The card opens
   **Running and Keys** (every device), as an Apple Account opens from the top of iOS Settings, so the index doesn't list
   it again. The groups and their categories, with these exact names:
-  - **General**: Models and Home Area (home area, Apple Weather, model tiers, the Inactivity pause), Away Mode, Usage and
+  - **General**: Models (Apple Weather, model tiers, the Inactivity pause), Away Mode, Usage and
     Budgets.
   - **This Mac / This iPhone / This iPad / This Android Device**: Running and Keys (through the device's card), Vault, Backups (Mac only),
     Devices (the relay; on the Mac **Pair a Device** and the paired devices; elsewhere **Connect to a Mac** and the hub;
@@ -313,7 +313,7 @@ the Library is for finding what you half remember.
   categories in clusters by group, separated by space rather than titles, each with its colored tile (`IconTile`); the
   selection takes `sidebar-selected`. The detail shows the selected category under a toolbar of back and forward (a
   capsule) and its title, on `background`, in `muted` cards and groups, as System Settings.
-- **Model tiers** (in Models and Home Area): one row per chat tier (Fast, Smart, Cheap, Classifier) with what it does
+- **Model tiers** (in Models): one row per chat tier (Fast, Smart, Cheap, Classifier) with what it does
   and its model, which pushes the tier's page (on the Mac it takes the category's place in the Settings window, with
   Back). The page opens with **Default**, the model the tier uses with no choice saved, then the keyed providers in a
   segmented control (only with more than one key), a search field, and the setups the
@@ -797,13 +797,9 @@ Quick Ask keeps the primary bot’s name and a single focused question field tog
 | Switch status tabs | Standard segmented control feedback, immediate content switch | Immediate |
 | Clear the log or submit a question | Immediate update or system window close | Same |
 
-### Home area
+### Location
 
-Keep the home area beside the weather provider in **Settings → Models and Home Area**; weather uses it when no place is named. Coordinates are typed. Show the name the assistant will receive and leave saving to the user. Accept signed coordinates with a decimal point or comma.
-
-| Interaction | Motion | Reduce Motion |
-| --- | --- | --- |
-| Set, cancel, remove or undo | Show fields or the pending removal in place | Same |
+**Settings → This Mac's Tools** (This iPhone's, This iPad's, This Android Device's) has a **Location** row that shows what the system allows and never asks: **Ask** (the first request about where you are brings up the system's question), **Allowed**, **Off** or **Unavailable**. Off says that the assistant asks which city instead, with **Open Settings** on phones and tablets and the path in System Settings on the Mac. There is no place or coordinate to type. The row is read again when the app comes back, and its value changes in place, with Reduce Motion too.
 
 ### Model tiers
 

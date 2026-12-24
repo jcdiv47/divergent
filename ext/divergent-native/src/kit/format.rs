@@ -308,7 +308,7 @@ fn name<'a>(object: &'a Map<String, Value>, key: &str, max: usize, at: &str) -> 
 }
 
 fn check_root(root: &Map<String, Value>) -> Result<(), KitError> {
-    only(root, &["format", "version", "name", "models", "keys", "jarvis", "bots", "skills", "routines", "tools", "tasks_provider", "home_area", "mcp_servers"], "")?;
+    only(root, &["format", "version", "name", "models", "keys", "jarvis", "bots", "skills", "routines", "tools", "tasks_provider", "mcp_servers"], "")?;
     if root.contains_key("name") {
         name(root, "name", 80, "")?;
     }
@@ -355,17 +355,6 @@ fn check_root(root: &Map<String, Value>) -> Result<(), KitError> {
             return fail("A setup kit can't carry a Tasks provider account.");
         }
         Some(_) => return fail("tasks_provider must be apple-reminders, google-tasks or caldav."),
-    }
-    if let Some(area) = root.get("home_area") {
-        let area = object(area, "home_area")?;
-        only(area, &["name", "latitude", "longitude"], "home_area.")?;
-        name(area, "name", 80, "home_area.")?;
-        let coordinate = |key: &str, limit: f64| match area.get(key).and_then(Value::as_f64) {
-            Some(v) if v.is_finite() && v.abs() <= limit => Ok(()),
-            _ => fail(format!("home_area.{key} must be a number from -{limit} to {limit}.")),
-        };
-        coordinate("latitude", 90.0)?;
-        coordinate("longitude", 180.0)?;
     }
     Ok(())
 }
@@ -635,7 +624,6 @@ mod tests {
             "routines": [{ "bot": "Jarvis", "name": "Morning brief", "schedule": { "kind": "cron", "time": "07:30", "days": [1, 2, 3, 4, 5] }, "time_zone": "Asia/Shanghai", "instruction": "Brief me.", "delivery": "assistant" }],
             "tools": { "groups": ["calendar", "location"], "write_policy": { "calendar": "ask" } },
             "tasks_provider": "apple-reminders",
-            "home_area": { "name": "Home", "latitude": 31.2, "longitude": 121.5 },
             "mcp_servers": [{ "name": "Recipes", "url": "https://recipes.example.com/mcp" }]
         })
     }

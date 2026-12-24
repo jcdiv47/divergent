@@ -87,7 +87,7 @@
       "quickAsk": "Quick Ask and Shortcuts",
       "updates": "Updates",
       "running": "Running and Keys",
-      "models": "Models and Home Area",
+      "models": "Models",
       "skills": "Skills"
     },
     "running": {
@@ -215,7 +215,7 @@
       "builtIn": "Built In",
       "builtInNote": "Weather uses Open-Meteo and needs no key. Web search and page reading use your DeepSeek or Brave key.",
       "weather": "Weather",
-      "weatherDetail": "Forecasts for a named place or your home area",
+      "weatherDetail": "Forecasts for a named place, or where you are",
       "web": "Web",
       "brave": "Brave search",
       "deepseek": "DeepSeek search and Fetch",
@@ -224,10 +224,16 @@
       "board": "Board",
       "boardDetail": "Artifacts you keep",
       "device": "Device Tools",
-      "deviceNote": "Location, Calendar, Reminders and Health come later; a tool this device doesn't offer is never used.",
+      "deviceNote": "Calendar, Reminders and Health come later; a tool this device doesn't offer is never used.",
       "later": "Later",
       "calendar": "Calendar",
-      "reminders": "Reminders"
+      "reminders": "Reminders",
+      "locationOn": "Read only when a request needs it",
+      "locationAsks": "The first request about where you are asks you",
+      "locationOff": "Off for Divergent, so your assistant asks which city",
+      "locationOffMac": "Turn it on in System Settings → Privacy & Security → Location Services",
+      "allowed": "Allowed",
+      "unavailable": "Unavailable"
     },
     "shortcuts": {
       "thread": "Thread",
@@ -260,16 +266,6 @@
       "note": "How %{bot} speaks, and standing rules in your own words. Added to its own voice. Saving asks you to authenticate.",
       "placeholder": "Call me JC. Be playful.\n- Use metric units",
       "reason": "Change %{bot}'s Persona"
-    },
-    "home": {
-      "title": "Home Area",
-      "check": "Check the home area",
-      "checkDetail": "Enter a name and both coordinates, like 30.27 and 120.15.",
-      "note": "Weather uses it when no place is named. The assistant sees the name.",
-      "placeholder": "Home",
-      "latitude": "Latitude",
-      "longitude": "Longitude",
-      "save": "Save Home Area"
     },
     "quickAsk": {
       "note": "Asks %{bot}, your primary bot. The answer and any approvals appear in its Thread.",
@@ -382,13 +378,13 @@
       "mcp": "server connector tools home assistant",
       "ssh": "server host remote",
       "webhooks": "hook event http signing",
-      "tools": "weather web search shell calendar reminders location",
+      "tools": "weather web search shell calendar reminders location location weather gps permission",
       "always": "grants permission approval revoke allow",
       "appearance": "dark light theme mode language chinese english",
       "notifications": "alerts sound permission",
       "quickask": "keyboard shortcut hotkey global",
       "updates": "version upgrade release",
-      "models": "home area location weather model tier fast smart cheap classifier provider",
+      "models": "model tier fast smart cheap classifier provider",
       "skills": "procedure steps instructions"
     },
     "saveFailed": "Couldn't save"
@@ -1037,7 +1033,6 @@
     "fewer": "Show Fewer Steps"
   },
   "weather": {
-    "savedHome": "Saved home",
     "localTime": "Local time %{time}",
     "feelsLike": "Feels like %{temp}°",
     "wind": "Wind %{speed} km/h",
@@ -1391,7 +1386,8 @@
       "aTask": "a task",
       "aFile": "a file",
       "aHost": "a host",
-      "aRepository": "a repository"
+      "aRepository": "a repository",
+      "location": "Finding where you are"
     },
     "dataset": {
       "replaces": "%{count} of them replace rows already there with the same id",
@@ -1499,7 +1495,6 @@
       "tools": "Tools",
       "tasksProvider": "Tasks Provider",
       "signIn": "Sign in on this device",
-      "home": "Home Area",
       "serverExists": "A server with this name is already here",
       "serverLimit": "This device has as many servers as it keeps",
       "reviewServers": "Review each MCP server in Settings before turning it on",
@@ -1627,7 +1622,8 @@
       "secret": "That text looks like it contains a password or key; Divergent never stores those in plain text"
     },
     "card": {
-      "reminder": "Reminder"
+      "reminder": "Reminder",
+      "here": "Your location"
     },
     "outcome": {
       "reminded": "Reminded",

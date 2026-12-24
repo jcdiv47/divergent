@@ -463,7 +463,6 @@ function choices(skills: Skill[]): Choice[] {
 		if (on && group !== "weather") out.push({ key: `tool:${group}`, section: t("settings.group.tools"), title: group[0]!.toUpperCase() + group.slice(1) });
 	}
 	if (s.tasksProvider) out.push({ key: "tasks", section: t("kits.section.tasksProvider"), title: s.tasksProvider, detail: t("kits.withoutAccount") });
-	if (s.homeArea) out.push({ key: "home", section: t("settings.home.title"), title: s.homeArea.name });
 	for (const server of (s.mcp ?? []).filter((m) => m.kind === "http" && !m.builtin && m.url)) {
 		out.push({ key: `mcp:${server.id}`, section: t("settings.category.mcp"), title: server.name, detail: t("kits.serverDetail", { url: server.url ?? "" }) });
 	}
@@ -507,7 +506,6 @@ function buildKit(name: string, picked: Set<string>, held: Skill[]): Record<stri
 		kit.tools = Object.keys(policies).length ? { groups, write_policy: policies } : { groups };
 	}
 	if (picked.has("tasks") && s.tasksProvider) kit.tasks_provider = s.tasksProvider;
-	if (picked.has("home") && s.homeArea) kit.home_area = s.homeArea;
 	if (servers.length) kit.mcp_servers = servers.map((m) => ({ name: m.name, url: m.url }));
 	return kit;
 }

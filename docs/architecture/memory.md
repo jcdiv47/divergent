@@ -54,14 +54,14 @@ Each orchestrator request is built in this order. Volatile parts go last so the 
 ├ recent tail (verbatim) ─────────────────────────────────────────────┤
 │ user messages (with cited passages), answers, task results, cards   │
 ├ turn note (volatile, not cached) ───────────────────────────────────┤
-│ now: 2026-12-08 21:40 Asia/Shanghai · location: home (last report)  │
+│ now: 2026-12-08 21:40 Asia/Shanghai                                 │
 │ state: tasks t_41 running; 1 approval pending; open threads          │
 │ artifacts: pinned ones that changed, and any your input references  │
 │ recall: ≤6 excerpts from the archive matching this input            │
 └ user input ─────────────────────────────────────────────────────────┘
 ```
 
-- **Location** is the last fix this device reported, with its age, or your home place when there is none.
+- **Location** is not in it: it is read only when a request needs it ([Capabilities](capabilities.md#device-tools)).
 - The **state** is the state index as it is now: open tasks, approvals waiting on you, upcoming routines and open threads. The turn note is never kept in the transcript, so every request carries it whole. Once the context holds a compaction summary, it adds a `FOLD_RECOVERY` line: "trust the state index over the summary prose".
 - **Recall** is lexical (FTS/BM25) over archived originals, done per user input with no model call. It searches only what compaction moved out of the context, since the rest is in front of the model already, and matches the input's longer words, and three-character runs of text written without spaces (Chinese, Japanese, Korean). Each excerpt carries an ID the model can expand with `recall_zoom`, which returns the original with the message before and after it. The orchestrator can also search the archive itself with `recall`, from codemode; workers have no Thread history to recall.
 

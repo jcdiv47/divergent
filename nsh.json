@@ -113,11 +113,15 @@
   "macos": {
     "infoPlist": {
       "LSApplicationCategoryType": "public.app-category.productivity",
+      "NSLocationUsageDescription": "Your assistant uses your location for weather and nearby places when you ask.",
+      "NSLocationWhenInUseUsageDescription": "Your assistant uses your location for weather and nearby places when you ask.",
       "NSMicrophoneUsageDescription": "Dictation turns what you say into a message.",
       "NSSpeechRecognitionUsageDescription": "Dictation turns what you say into a message."
     },
     "infoPlistStrings": {
       "zh-Hans": {
+        "NSLocationUsageDescription": "你询问天气和附近地点时，助手会使用你的位置。",
+        "NSLocationWhenInUseUsageDescription": "你询问天气和附近地点时，助手会使用你的位置。",
         "NSMicrophoneUsageDescription": "听写会把你说的话转成消息。",
         "NSSpeechRecognitionUsageDescription": "听写会把你说的话转成消息。"
       }

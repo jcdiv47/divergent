@@ -10,6 +10,7 @@ pub mod devices;
 pub mod host;
 mod keyfield;
 pub mod kit;
+mod location;
 mod login;
 mod reason;
 mod reminders;
@@ -394,6 +395,12 @@ impl Agent {
         reminders::clear(&bot_id);
         #[cfg(not(target_os = "android"))]
         let _ = bot_id;
+    }
+
+    /// Whether the user lets the app read this device's location, without asking: `default` (not asked yet, or an Allow
+    /// Once is over), `granted`, `denied` or `unavailable`. A request about where the user is asks, never Settings.
+    pub async fn location_access() -> String {
+        location::access().await.to_owned()
     }
 
     /// The language the app shows (`en`, `zh`), for what device authentication says it is for.

@@ -103,10 +103,8 @@ async fn dispatch(name: String, args: Json) -> Result<Json, String> {
             "arch": std::env::consts::ARCH,
         })),
         "network.online" => Ok(json!(true)),
-        _ => {
-            let _ = args;
-            Err(format!("unavailable: this device has no {name}"))
-        }
+        "location.current" => Ok(crate::location::current(args["ask"] == true).await),
+        _ => Err(format!("unavailable: this device has no {name}")),
     }
 }
 

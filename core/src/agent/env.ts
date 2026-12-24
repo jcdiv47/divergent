@@ -8,7 +8,7 @@ import type { Vault } from "./vault.ts";
 import type { Said } from "./said.ts";
 
 export type Card =
-	| { type: "weather"; place: string; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[]; saved?: boolean }
+	| { type: "weather"; place: Said; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[] }
 	| { type: "task"; taskId: string }
 	| { type: "routine-created"; routineId: string; name: string; schedule: Said; draft: boolean }
 	| { type: "reminder"; routineId: string; text: string; at: number }

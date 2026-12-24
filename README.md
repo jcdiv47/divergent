@@ -30,7 +30,7 @@ On an iPad in a wide window, the sidebar has your bots, then Search, Board, Task
 
 Settings holds what all the bots on a device share; what belongs to one bot is on its page ([Your bots](#your-bots)). The card at the top says how many bots run on this device and opens **Running and Keys**, which holds **Model Keys** (OpenAI, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for maps). Below it, Settings is grouped by what it is about:
 
-- **General**: Models and Home Area (home area, Apple Weather, model tiers, the Inactivity pause), Away Mode, Usage and Budgets.
+- **General**: Models (Apple Weather, model tiers, the Inactivity pause), Away Mode, Usage and Budgets.
 - **This Mac**, **This iPhone**, **This iPad** or **This Android Device**: Running and Keys (through the card), Vault, Backups on the Mac, and Devices (pairing, the relay and setup kits).
 - **Tools**: Skills, MCP Servers, SSH Hosts and Webhooks on the Mac, Tasks Provider, Always Allowed, and this device’s tools (**This Mac’s Tools**, **This iPhone’s Tools**, **This iPad’s Tools** or **This Android Device’s Tools**).
 - **App**: Appearance (light or dark, and the language: English or Simplified Chinese), Notifications, Talk on iPhone, Widgets on iPhone and iPad, Quick Ask and Shortcuts on the Mac, Spotlight on iPhone and iPad.
@@ -117,9 +117,9 @@ Open **Notes** from the bot's page (or the sidebar on the Mac and iPad, ⌘5) an
 
 On iPhone, **Review Draft → Copy to a New Note** brings shared text or a Shortcuts question into the editor. This keeps the original in the inbox. You can also start from a blank note. Choose **Suggest Title and Tag** to see a proposed title and category. Review the source and choose **Use Suggestion** or **Dismiss**. Only **Save Note** writes the note to your assistant.
 
-To choose a tier's model, open **Settings → Models and Home Area** and choose the tier. **Default** follows the keys you have. Below it, pick a provider when you have more than one key, then a model, or search by name, maker or provider. Each tier has its own short list, chosen for Divergent and kept current with each release; under each model's name you see how much it thinks and, on OpenRouter, which providers serve it. A model you chose keeps working after it leaves the list.
+To choose a tier's model, open **Settings → Models** and choose the tier. **Default** follows the keys you have. Below it, pick a provider when you have more than one key, then a model, or search by name, maker or provider. Each tier has its own short list, chosen for Divergent and kept current with each release; under each model's name you see how much it thinks and, on OpenRouter, which providers serve it. A model you chose keeps working after it leaves the list.
 
-These suggestions and summaries of long answer notifications use the `local` model tier: the device’s on-device model where available (Apple Foundation Models on the Mac, and on an iPhone or iPad with Apple Intelligence). Otherwise they use the `cheap` tier, which sends the text to that tier’s provider. The full answer stays in the Thread. Model tiers are in **Settings → Models and Home Area**.
+These suggestions and summaries of long answer notifications use the `local` model tier: the device’s on-device model where available (Apple Foundation Models on the Mac, and on an iPhone or iPad with Apple Intelligence). Otherwise they use the `cheap` tier, which sends the text to that tier’s provider. The full answer stays in the Thread. Model tiers are in **Settings → Models**.
 
 Use **Share Markdown Copy…** on iPhone or **Save Markdown Copy…** on Mac to share a note’s current title, tags and text, including your unsaved edits. The copy is unencrypted. Choose a private destination if the text is sensitive.
 
@@ -283,7 +283,7 @@ To unpair, choose the device in **Settings → Devices** on the Mac and **Unpair
 
 ### Set up someone else
 
-To give a family member a ready-made start, open **Settings → Devices → Make Setup Kit…**. Check what to include: the model provider and models, Jarvis's persona, bots, skills, routines, tools, a to-do provider, a home area and MCP server addresses. To include a model key, choose **Add Key for This Kit…** and paste a key you made for that person, with a spending limit (an OpenRouter key with a credit limit, for example). Your own saved keys are never copied. Choose **Create Link** and confirm.
+To give a family member a ready-made start, open **Settings → Devices → Make Setup Kit…**. Check what to include: the model provider and models, Jarvis's persona, bots, skills, routines, tools, a to-do provider and MCP server addresses. To include a model key, choose **Add Key for This Kit…** and paste a key you made for that person, with a spending limit (an OpenRouter key with a credit limit, for example). Your own saved keys are never copied. Choose **Create Link** and confirm.
 
 Send the link, or show the QR code. A kit with a key also has a six-digit PIN: tell it to them separately, for example on a call. The link works once and expires after the days you chose; **Settings → Devices → Setup Kits** lists your open kits and can revoke one.
 
@@ -327,17 +327,15 @@ Sources use 1–64 letters, digits, underscores or hyphens. IDs allow those char
 
 ### Edit Routines
 
-In **Routines**, choose **Edit** to change the name, reminder text or instructions. For a single regular schedule you can change the time or interval. The days and time zone stay the same. Paused routines stay paused. The iPhone and iPad schedule the first 48 reminder alerts due within seven days, including repeats, so they can fire while the app is suspended. Opening the app refreshes the schedule. Other routines on iPhone and iPad run while the app runs: in the foreground, briefly after you leave it, and when iOS grants a background refresh. An Android device schedules the same reminder alerts with the system, so they come on time even when the app is closed. Other routines run while the app runs, and what came due while it was closed catches up when you open it. A Mac with **Keep Running** runs them on time. If you don’t write to a bot for seven days, its routines other than reminders pause; change the number of days in **Settings → Models and Home Area**.
+In **Routines**, choose **Edit** to change the name, reminder text or instructions. For a single regular schedule you can change the time or interval. The days and time zone stay the same. Paused routines stay paused. The iPhone and iPad schedule the first 48 reminder alerts due within seven days, including repeats, so they can fire while the app is suspended. Opening the app refreshes the schedule. Other routines on iPhone and iPad run while the app runs: in the foreground, briefly after you leave it, and when iOS grants a background refresh. An Android device schedules the same reminder alerts with the system, so they come on time even when the app is closed. Other routines run while the app runs, and what came due while it was closed catches up when you open it. A Mac with **Keep Running** runs them on time. If you don’t write to a bot for seven days, its routines other than reminders pause; change the number of days in **Settings → Models**.
 
 ### Weather sources
 
-Weather is always available. Open-Meteo is the default. Ask for a city to avoid using your device location. Without a named place, the assistant uses this device’s location when **Location** is on in this device’s tools, and falls back to your saved home area if the device cannot provide a fix. With no place at all, it tells you so rather than guessing. The forecast card shows the place, local time, source and up to seven days.
+Weather is always available. Open-Meteo is the default. Name a city, or ask about where you are: the first time, the system asks whether Divergent may use this device's location. On iPhone and iPad choose **Allow While Using App** to keep it, or **Allow Once** to be asked again another time. The forecast service gets the coordinates rounded to two decimal places, and Divergent doesn't store them. If you say no, the assistant asks which city instead. Routines never bring up the question.
 
-To set the fallback, open **Settings → Models and Home Area**. Choose **Set Home Area** and enter a nearby town’s latitude and longitude, or choose **Use This Device’s Location** for a one-time lookup rounded to two decimal places. Review the name and coordinates, then choose **Save Home Area**. Your bots see the name in its instructions and can use the coordinates for nearby places or send them to the selected forecast service. Use a general label such as Home. All the bots on a device share it.
+You can also tell a bot where you live; it remembers, and you can see it in its **Memory**. **Settings → This iPhone's Tools** (or this Mac's, or this iPad's) shows whether location is allowed; you change it in the system's settings. The forecast card shows the place, local time, source and up to seven days.
 
-A fallback forecast says **Saved home**. To clear it, choose **Remove Home Area** and save. If you change your mind before saving, choose **Undo Removal**.
-
-With [WeatherKit](https://developer.apple.com/weatherkit/), choose **Settings → Models and Home Area → Apple Weather**. Apple receives the place or coordinates for the lookup. If that source becomes unavailable, the assistant asks you to choose a provider before sending the request elsewhere.
+With [WeatherKit](https://developer.apple.com/weatherkit/), choose **Settings → Models → Apple Weather**. Apple receives the place or coordinates for the lookup. If that source becomes unavailable, the assistant asks you to choose a provider before sending the request elsewhere.
 
 ### Notifications
 

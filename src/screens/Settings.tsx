@@ -5,6 +5,7 @@
 import { AlertDialog } from "nsh/base";
 import { platform, resource, setColorScheme, signal, Storage, Text, View } from "nsh";
 import { Application } from "nsh/desktop";
+import { AppSettings } from "nsh/mobile";
 import { t } from "nsh/i18n";
 import { authenticate, localShell, login, type LoginStatus, currentDevice, DEVICE, deviceKind, deviceState, deviceWording, keyState, keyStoreName, primaryBot, refreshKeys, removeKey, requestFor, showInFinder } from "../agent";
 import { errorText } from "../errors";
@@ -26,6 +27,7 @@ import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./
 import { bytes, sentence, shortDate } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
 import { type SettingsPage, settingsPage } from "../nav";
+import { locationAccess } from "../location";
 import { notificationAccess, turnOnNotifications } from "../notifications";
 import { Badge, Button, Empty, Field, gliding, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, type TileColor, toast, toastError, transition } from "../ui";
 import type { IconName } from "../ui";
@@ -384,58 +386,18 @@ function OnThisMac() {
 	);
 }
 
-// ---- Models and Home Area -----------------------------------------------------
+// ---- Models --------------------------------------------------------------------
 
 function Models() {
-	const homeName = signal(deviceState()?.homeArea?.name ?? "");
-	const lat = signal(deviceState()?.homeArea ? String(deviceState()!.homeArea!.latitude) : "");
-	const lon = signal(deviceState()?.homeArea ? String(deviceState()!.homeArea!.longitude) : "");
-	const saved = signal(false);
-	const saving = signal(false);
-	const values = () => JSON.stringify([homeName(), lat(), lon()]);
-	const kept = signal(values());
-	const savePrefs = async () => {
-		const latitude = Number(lat().replace(",", "."));
-		const longitude = Number(lon().replace(",", "."));
-		const home = homeName().trim() && Number.isFinite(latitude) && Number.isFinite(longitude) && lat().trim() && lon().trim() ? { name: homeName().trim(), latitude, longitude } : homeName().trim() === "" ? null : undefined;
-		if (home === undefined) {
-			toastError(t("settings.home.check"), t("settings.home.checkDetail"));
-			return;
-		}
-		saving.set(true);
-		try {
-			await request("preferences", { homeArea: home });
-		} catch (e) {
-			toastError(t("settings.saveFailed"), errorText(e));
-			return;
-		} finally {
-			saving.set(false);
-		}
-		kept.set(values());
-		saved.set(true);
-		setTimeout(() => saved.set(false), 1500);
-	};
 	return (
-		<>
-			<Group title={t("settings.home.title")} note={t("settings.home.note")}>
-				<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
-					<Field label={t("common.name")} value={homeName()} onChange={homeName.set} placeholder={t("settings.home.placeholder")} />
-					<View class="flex-row gap-3">
-						<Field label={t("settings.home.latitude")} value={lat()} onChange={lat.set} placeholder="30.27" class="flex-1" />
-						<Field label={t("settings.home.longitude")} value={lon()} onChange={lon.set} placeholder="120.15" class="flex-1" />
-					</View>
-					<Button label={saved() ? t("common.saved") : t("settings.home.save")} variant="primary" size="sm" icon={saved() ? "check" : undefined} loading={saving()} disabled={values() === kept()} onPress={() => void savePrefs()} class="self-start" />
-				</View>
-			</Group>
-			<Group title={t("settings.tiers.title")} note={t("settings.tiers.note")}>
-				<Each of={TIERS}>
-					{(tier, i) => {
-						const current = () => deviceState()?.tiers[tier()];
-						return <Row first={i() === 0} title={t(`tier.${tier()}.title`)} detail={t(`tier.${tier()}.detail`)} value={current()?.name} chevron onPress={() => openTier(tier())} testID={`tier-${tier()}`} />;
-					}}
-				</Each>
-			</Group>
-		</>
+		<Group title={t("settings.tiers.title")} note={t("settings.tiers.note")}>
+			<Each of={TIERS}>
+				{(tier, i) => {
+					const current = () => deviceState()?.tiers[tier()];
+					return <Row first={i() === 0} title={t(`tier.${tier()}.title`)} detail={t(`tier.${tier()}.detail`)} value={current()?.name} chevron onPress={() => openTier(tier())} testID={`tier-${tier()}`} />;
+				}}
+			</Each>
+		</Group>
 	);
 }
 
@@ -499,6 +461,7 @@ function Vault() {
 }
 
 function DeviceTools() {
+	const location = locationAccess();
 	return (
 		<>
 			<Group title={t("settings.tools.builtIn")} note={t("settings.tools.builtInNote")}>
@@ -511,7 +474,19 @@ function DeviceTools() {
 				<LocalShell />
 			</If>
 			<Group title={t("settings.tools.device")} note={t("settings.tools.deviceNote")}>
-				<Row first title={t("settings.tools.location")} icon="map-pin" value={t("settings.tools.later")} />
+				<Row
+					first
+					title={t("settings.tools.location")}
+					detail={location() === "granted" ? t("settings.tools.locationOn") : location() === "denied" ? t(platform.desktop ? "settings.tools.locationOffMac" : "settings.tools.locationOff") : location() === "default" ? t("settings.tools.locationAsks") : undefined}
+					icon="map-pin"
+					value={location() === null ? undefined : t(location() === "granted" ? "settings.tools.allowed" : location() === "denied" ? "common.off" : location() === "default" ? "policy.ask" : "settings.tools.unavailable")}
+					action={
+						<If when={location() === "denied" && !platform.desktop}>
+							<Button label={t("settings.notifications.openSettings")} size="sm" onPress={() => void AppSettings.open().catch(() => {})} testID="location-settings" />
+						</If>
+					}
+					testID="location-row"
+				/>
 				<Row title={t("settings.tools.calendar")} icon="calendar" value={t("settings.tools.later")} />
 				<Row title={t("settings.tools.reminders")} icon="list-checks" value={t("settings.tools.later")} />
 			</Group>

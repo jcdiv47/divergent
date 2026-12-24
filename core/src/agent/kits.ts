@@ -31,7 +31,6 @@ export type Kit = {
 	routines?: KitRoutine[];
 	tools?: { groups?: string[]; write_policy?: Record<string, "ask" | "review"> };
 	tasks_provider?: "apple-reminders" | "google-tasks" | "caldav";
-	home_area?: { name: string; latitude: number; longitude: number };
 	mcp_servers?: { name: string; url: string }[];
 };
 
@@ -203,10 +202,6 @@ export function planKit(kit: Kit, ctx: KitContext): KitPlan {
 		const state: RowState = ctx.fresh ? "set" : "skipped";
 		sections.push({ id: "tasks", title: said("kit.tasksProvider"), rows: [{ id: "tasks", label: TASKS_TITLES[kit.tasks_provider] ?? kit.tasks_provider, detail: kit.tasks_provider === "apple-reminders" ? undefined : said("kit.signIn"), state, reason: ctx.fresh ? undefined : existing }] });
 		if (ctx.fresh && kit.tasks_provider !== "apple-reminders") waiting.push(said("kit.signInTo", { service: TASKS_TITLES[kit.tasks_provider] ?? kit.tasks_provider }));
-	}
-	if (kit.home_area) {
-		const state: RowState = ctx.fresh ? "set" : "skipped";
-		sections.push({ id: "home", title: said("kit.home"), rows: [{ id: "home", label: kit.home_area.name, detail: `${kit.home_area.latitude.toFixed(3)}, ${kit.home_area.longitude.toFixed(3)}`, state, reason: ctx.fresh ? undefined : existing }] });
 	}
 	if (kit.mcp_servers?.length) {
 		let count = ctx.serverNames.length;

@@ -43,7 +43,6 @@ export type Prefs = {
 	primaryProvider?: string;
 	/** Saved tier choices; a saved choice always wins over the default. */
 	tiers: Partial<Record<Tier, ModelRef>>;
-	homeArea?: { name: string; latitude: number; longitude: number };
 	/** The Tasks provider chosen on this device; its account is signed in to here. */
 	tasksProvider?: "apple-reminders" | "google-tasks" | "caldav";
 	/** Non-reminder routines pause after this many days without a message. */

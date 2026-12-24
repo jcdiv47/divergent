@@ -20,7 +20,6 @@ const kit: Kit = {
 	routines: [{ bot: "Jarvis", name: "Morning brief", schedule: { kind: "cron", time: "07:30" }, time_zone: "Europe/London", instruction: "Brief me.", delivery: "assistant" }],
 	tools: { groups: ["calendar", "shortcuts", "health"], write_policy: { calendar: "ask" } },
 	tasks_provider: "google-tasks",
-	home_area: { name: "Home", latitude: 51.5, longitude: -0.12 },
 	mcp_servers: [{ name: "Recipes", url: "https://recipes.example.com/mcp" }],
 };
 
@@ -55,7 +54,6 @@ test("on a device already set up a kit only adds", () => {
 	expect(state(plan, "skills")).toEqual(["weekly-menu:added", "ferry-check:skipped"]);
 	expect(state(planKit({ ...kit, skills: [kit.skills![0]!, kit.skills![0]!] }, ready), "skills")).toEqual(["weekly-menu:added", "weekly-menu:skipped"]);
 	expect(state(plan, "routines")).toEqual(["Morning brief:skipped"]);
-	expect(state(plan, "home")).toEqual(["Home:skipped"]);
 	expect(summary(plan).set.map(english)).toEqual(["Skills: weekly-menu", "MCP Servers: Recipes"]);
 });
 

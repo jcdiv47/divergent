@@ -59,7 +59,6 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 		ssh: [],
 		shell: null,
 		bots: [{ ...state.bots[0]!, persona: "Call me Sam." }],
-		homeArea: { name: "Home", latitude: 51.5, longitude: -0.12 },
 		routines: [{ id: "r1", botId: "jarvis", name: "Morning brief", schedule: "Daily at 7:30 AM", status: "enabled", action: { kind: "run", instruction: "Brief me." }, delivery: "assistant", runs: 3, trigger: { kind: "cron", time: "07:30" }, tz: "Europe/London" }],
 	};
 	const a = agent({ deepseek: true }, [{ type: "ready" }, withData, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "skills" ? [{ name: "ferry-check", description: "Ferry times", body: "Ask the harbor." }] : ({} as unknown)));
@@ -79,7 +78,6 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 	await app.press("id:kit-pick-jarvis:persona");
 	await app.press("id:kit-pick-routine:r1");
 	await app.press("id:kit-pick-skill:ferry-check");
-	await app.press("id:kit-pick-home");
 	await app.press("id:kit-create");
 	await app.waitFor("id:kit-pin");
 	await app.waitFor("042917");
@@ -91,7 +89,6 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 	expect(kit.jarvis).toEqual({ persona: "Call me Sam." });
 	expect(kit.routines).toEqual([{ bot: "Jarvis", name: "Morning brief", schedule: { kind: "cron", time: "07:30" }, time_zone: "Europe/London", instruction: "Brief me.", delivery: "assistant" }]);
 	expect(kit.skills).toEqual([{ name: "ferry-check", description: "Ferry times", steps: "Ask the harbor." }]);
-	expect(kit.home_area).toEqual({ name: "Home", latitude: 51.5, longitude: -0.12 });
 	a.close();
 });
 

@@ -22,7 +22,7 @@ export type Item =
 	| { kind: "card"; id: string; card: Card };
 
 export type Card =
-	| { type: "weather"; place: string; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[]; saved?: boolean }
+	| { type: "weather"; place: Said; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[] }
 	| { type: "task"; taskId: string }
 	| { type: "routine-created"; routineId: string; name: string; schedule: Said; draft: boolean }
 	| { type: "reminder"; routineId: string; text: string; at: number }
@@ -106,7 +106,6 @@ export type AppState = {
 	tiers: Record<"fast" | "smart" | "cheap" | "classifier", ModelRef | null>;
 	models: Record<"fast" | "smart" | "cheap" | "classifier", AvailableModel[]>;
 	primaryProvider: string | null;
-	homeArea: { name: string; latitude: number; longitude: number } | null;
 	/** Device tool groups turned on, their write policies, and the Tasks provider. */
 	toolGroups?: Record<string, boolean>;
 	toolPolicies?: Record<string, string>;
