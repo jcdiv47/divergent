@@ -357,6 +357,22 @@ impl Agent {
         }
     }
 
+    /// Keeps the app running on Android after it left the screen, while a bot works (about three minutes at most):
+    /// `{ title, text, botId, channelName }` of the notification that says so, or null once nothing does or the app is
+    /// back. Resolves whether it runs on.
+    pub fn keep_working(notice: JsonValue) -> bool {
+        #[cfg(target_os = "android")]
+        {
+            let text = |key: &str| notice.get(key).and_then(|v| v.as_str()).unwrap_or("");
+            reminders::keep_working((!notice.is_null()).then(|| [text("title"), text("text"), text("botId"), text("channelName")]))
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = notice;
+            false
+        }
+    }
+
     /// Takes away the notifications `bot_id` has showing on Android, once its Thread is on screen.
     pub fn clear_alerts(bot_id: String) {
         #[cfg(target_os = "android")]

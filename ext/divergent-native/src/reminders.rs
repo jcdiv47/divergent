@@ -51,7 +51,7 @@ pub fn mirror(alerts: Vec<Alert>, _channel: &str) -> usize {
 }
 
 #[cfg(target_os = "android")]
-pub use android::{clear, mirror, on_open, show};
+pub use android::{clear, keep_working, mirror, on_open, show};
 
 /// Android's half is Java (`android/src`), since only a class of the app's own can be started by an alarm.
 #[cfg(target_os = "android")]
@@ -117,6 +117,29 @@ mod android {
         });
         shown.unwrap_or_else(|error| {
             log::warn!("notifications: Android didn't take one: {error}");
+            false
+        })
+    }
+
+    /// Keeps the app running after it left the screen, for `(title, text, bot, channel name)` of the notification that says
+    /// so, or with `None` no longer.
+    pub fn keep_working(notice: Option<[&str; 4]>) -> bool {
+        let done = with_class("dev.divergent.Working", |env, app, class| {
+            let Some(notice) = notice else {
+                env.call_static_method(class, "stop", "()V", &[])?;
+                return Ok(false);
+            };
+            let mut texts: Vec<JString<'_>> = Vec::new();
+            for text in notice {
+                texts.push(env.new_string(text)?);
+            }
+            let mut arguments = vec![JValue::Object(app)];
+            arguments.extend(texts.iter().map(|text| JValue::Object(text)));
+            let signature = format!("(Landroid/content/Context;{})Z", "Ljava/lang/String;".repeat(4));
+            env.call_static_method(class, "start", signature, &arguments)?.z()
+        });
+        done.unwrap_or_else(|error| {
+            log::warn!("background: Android refused: {error}");
             false
         })
     }

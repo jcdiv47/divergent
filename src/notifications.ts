@@ -49,6 +49,21 @@ export async function showAlert(alert: { kind: AlertKind; botId: string; title: 
 	else await Notifications.show({ id, title, body, silent: priority === "quiet" });
 }
 
+/** Android freezes an app that left the screen: while `working` names a bot, a run goes on for about three minutes with a
+ * notification that says so. */
+export function keepWorking(working: () => { id: string; name: string } | undefined) {
+	if (platform.os !== "android") return;
+	let on = false;
+	effect(() => {
+		// Only as the app leaves can it be started: afterwards Android refuses.
+		const bot = lifecycle() === "active" ? undefined : working();
+		if (!bot && !on) return;
+		if (bot && on) return;
+		on = bot !== undefined;
+		Agent.keepWorking(bot ? { title: t("notifications.working.title", { bot: bot.name }), text: t("notifications.working.detail"), botId: bot.id, channelName: t("notifications.channel.working") } : null);
+	});
+}
+
 /** Calls `opened` with the bot a pressed notification is from. Android's come from the native side (`open-thread`). */
 export function onAlertPress(opened: (botId: string) => void) {
 	Notifications.on("press", ({ id }) => {

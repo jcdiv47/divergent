@@ -56,12 +56,13 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 nsh-platform-android = { version = "0.10.1", default-features = false }
 ndk-context = "0.1.1"
 
-# What only the system starts (android/src, built by android/build.sh): the receiver of reminders' alarms. An alarm at the
-# exact time needs USE_EXACT_ALARM from Android 13 and SCHEDULE_EXACT_ALARM on 12, both granted at install; before, none.
+# What only the system starts (android/src, built by android/build.sh): the receiver of reminders' alarms, and the service
+# that keeps a run going after you leave the app. An alarm at the exact time needs
+# USE_EXACT_ALARM from Android 13 and SCHEDULE_EXACT_ALARM on 12, both granted at install; before, none.
 [package.metadata.nsh.android]
 libraries = ["android/alerts.jar"]
-permissions = ["USE_EXACT_ALARM", "SCHEDULE_EXACT_ALARM", "RECEIVE_BOOT_COMPLETED"]
-application = ["""<receiver android:name="dev.divergent.Alerts" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter></receiver>"""]
+permissions = ["USE_EXACT_ALARM", "SCHEDULE_EXACT_ALARM", "RECEIVE_BOOT_COMPLETED", "FOREGROUND_SERVICE", "WAKE_LOCK"]
+application = ["""<receiver android:name="dev.divergent.Alerts" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter></receiver>""", """<service android:name="dev.divergent.Working" android:exported="false" android:foregroundServiceType="shortService"/>"""]
 
 # Argon2id at the kit's 64 MiB cost takes seconds unoptimized; tests and debug runs derive at release speed.
 [profile.dev.package.argon2]

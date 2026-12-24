@@ -1863,8 +1863,13 @@
       "answers": "回答与提问",
       "approvals": "审批",
       "routines": "自动化结果",
-      "reminders": "提醒"
+      "reminders": "提醒",
+      "working": "进行中的工作"
     },
-    "offer": "通知已关闭，这条提醒只会显示在对话中。"
+    "offer": "通知已关闭，这条提醒只会显示在对话中。",
+    "working": {
+      "title": "%{bot} 正在工作",
+      "detail": "完成后会通知你。"
+    }
   }
 }

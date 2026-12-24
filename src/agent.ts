@@ -7,7 +7,7 @@ import { Agent } from "divergent-native";
 import { type Said, say } from "./said";
 import { errorText } from "./errors";
 import { plainExcerpt } from "./format";
-import { type AlertKind, notificationAccess, onAlertPress, reminderChannel, showAlert, watchNotificationAccess } from "./notifications";
+import { type AlertKind, keepWorking, notificationAccess, onAlertPress, reminderChannel, showAlert, watchNotificationAccess } from "./notifications";
 import { glideNextLayout } from "./ui/motion";
 
 export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: Said; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
@@ -584,6 +584,11 @@ export function startAgent() {
 		else if (url.startsWith("divergent://pair?") && canPair()) pairLink.set(url);
 	});
 	onAlertPress(openedAlert.set);
+	// A bot that answers, or whose task runs.
+	keepWorking(() => {
+		const s = state();
+		return s?.bots.find((b) => b.busy || s.tasks.some((task) => task.botId === b.id && (task.status === "running" || task.status === "queued")));
+	});
 	watchNotificationAccess();
 	// Reminders scheduled while notifications were off never show: schedule them again once they are on.
 	effect(() => {

@@ -130,6 +130,7 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 				"Agent.mirrorReminders": asked("mirrorReminders", 0),
 				"Agent.showAlert": asked("showAlert", true),
 				"Agent.clearAlerts": asked("clearAlerts", undefined),
+				"Agent.keepWorking": asked("keepWorking", true),
 				"Agent.bringToFront": () => undefined,
 				"Agent.showInFinder": async (path: string) => {
 					sent.push(JSON.stringify({ type: "show-in-finder", path }));

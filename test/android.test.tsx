@@ -1,4 +1,5 @@
-// What only Android does: reminders by the system's alarms, and notifications the native side shows.
+// What only Android does: reminders by the system's alarms, notifications the native side shows, and a run that goes on
+// after you leave the app.
 import { expect, open, test } from "nsh/test";
 import { agent, state, twoBots } from "./agent";
 
@@ -30,5 +31,25 @@ test("a pressed notification opens the Thread of its bot from any page, and what
 	a.push({ type: "open-thread", botId: "gone" });
 	a.push({ ...twoBots, reminders: [] });
 	await app.waitFor("label:About Homelab");
+	a.close();
+});
+
+test("a run goes on after you leave the app, and only a run", async () => {
+	const { a, app: opening } = start(state);
+	const app = await opening;
+	await app.waitFor("id:composer");
+	const kept = () => a.system.filter((call) => call.name === "keepWorking").map((call) => (call.args[0] as { title: string } | null)?.title ?? null);
+	await app.setLifecycle("inactive");
+	await app.setLifecycle("active");
+	expect(kept()).toEqual([]);
+	a.push({ ...state, bots: [{ ...state.bots[0], busy: true }] });
+	await app.waitFor("id:composer");
+	await app.setLifecycle("inactive");
+	await app.waitUntil(() => kept().length === 1);
+	expect(kept()).toEqual(["Jarvis is working"]);
+	// It answered: nothing is left to run for.
+	a.push(state);
+	await app.waitUntil(() => kept().length === 2);
+	expect(kept()).toEqual(["Jarvis is working", null]);
 	a.close();
 });

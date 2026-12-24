@@ -78,7 +78,7 @@ The native boundary is a small set of bindings: log, timers, clock, random, UTF-
 
 - **`nsh package`** builds the iOS, macOS and Android apps from one project. Each embeds the agent's bytecode, and packaging refuses a bytecode build older than the agent core.
 - **Xcode builds the iOS extensions** as Swift `.appex` bundles, which NSH embeds: the Save Question intent goes in `Extensions` for ExtensionKit, Share and Widgets (including the Live Activity) in `PlugIns`, then the enclosing app is signed and verified. The extensions run no agent and hold no keys.
-- **Android packaging**: the same UI, agent core and `divergent-host` in one signed APK. The key field, the Keystore, the screen lock and time zones are Rust over JNI. Java is only for the classes the system starts itself, which Rust can't define: the receiver of [reminders' alarms](host.md#reminders). They are compiled into one jar, kept beside the source, and their manifest entries come from the native module's NSH metadata. **Later**, Gradle builds one `.aar` with those that bring resources (widgets, the assistant service).
+- **Android packaging**: the same UI, agent core and `divergent-host` in one signed APK. The key field, the Keystore, the screen lock and time zones are Rust over JNI. Java is only for the classes the system starts itself, which Rust can't define: the receiver of [reminders' alarms](host.md#reminders) and the service that [finishes a run](app.md#in-the-background). They are compiled into one jar, kept beside the source, and their manifest entries come from the native module's NSH metadata. **Later**, Gradle builds one `.aar` with those that bring resources (widgets, the assistant service).
 
 **If Android packaging fails, only that platform would move to a thin native shell** (a Gradle app) that embeds the NSH UI and the agent.
 
@@ -161,7 +161,7 @@ The agent runs in the app, so it runs only while the platform lets the app run:
 
 | Need | Mac | iPhone, iPad | Android |
 | --- | --- | --- | --- |
-| Timers, routines, long jobs | Keep Running: a LaunchAgent keeps the app up | A background task while a run is busy (about 30 s); Background App Refresh to catch up | While the app runs, catching up when it opens; a foreground service is **Later** |
+| Timers, routines, long jobs | Keep Running: a LaunchAgent keeps the app up | A background task while a run is busy (about 30 s); Background App Refresh to catch up | A short foreground service while a run is busy (about three minutes); routines while the app runs, catching up when it opens ([In the background](app.md#in-the-background)) |
 | Reminders on time | The agent's timer | Mirrored as local notifications ([Reminders](host.md#reminders)) | Mirrored as exact alarms ([Reminders](host.md#reminders)) |
 | Answers, approvals, routine results | Local notifications | Local notifications | Local notifications |
 | Keep Talk alive | — | Live Activity + audio background mode (iPhone) | — |

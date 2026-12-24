@@ -165,7 +165,7 @@ On the Mac the app keeps running (Keep Running), so the agent does too. On iPhon
 
 | Need | iPhone, iPad | Android |
 | --- | --- | --- |
-| Finish a run you left | A background task while a run is busy (about 30 s) | While the system keeps the app running, else when it opens; a foreground service is **Later** |
+| Finish a run you left | A background task while a run is busy (about 30 s) | A foreground service while a run or a task is busy (about three minutes) |
 | Routines that came due | Background App Refresh (asked for no sooner than 30 minutes ahead), then the next launch | When the app opens |
 | Reminders on time | Mirrored as local notifications ([Reminders](host.md#reminders)) | Mirrored as exact alarms ([Reminders](host.md#reminders)) |
 | Keep Realtime Talk alive (iPhone) | Live Activity + audio background mode | — |
@@ -180,7 +180,7 @@ On the Mac the app keeps running (Keep Running), so the agent does too. On iPhon
 - **Reply** on an answer sends your text to that answer's Thread only, after the device owner authenticates.
 - **Approvals** open the review in the app. A notification, Lock Screen or widget link never Allows or Denies by itself. The app shows the exact action, checks the bot and the pending call again, and then: **Allow** re-authenticates (Face ID, Touch ID or the passcode; a fingerprint, face or the screen lock on Android); **Deny** needs no authentication; cancelling authentication leaves the request pending.
 - **Decisions** alert with the question. Tapping opens the Thread to review the options; only choosing an option in the app answers it.
-- **Priority**: approvals and reminders use time-sensitive delivery on iOS and high-importance channels on Android. Answers and decision questions use normal priority. On Android each kind has a channel of its own in the system's settings: Answers and Questions, Approvals, Reminders and Routine Results. Informational routine results arrive quietly (passive on iOS, a silent channel on Android). A preamble, narration and thinking are never sent.
+- **Priority**: approvals and reminders use time-sensitive delivery on iOS and high-importance channels on Android. Answers and decision questions use normal priority. On Android each kind has a channel of its own in the system's settings: Answers and Questions, Approvals, Reminders, Routine Results and Work in Progress. Informational routine results arrive quietly (passive on iOS, a silent channel on Android). A preamble, narration and thinking are never sent.
 - **Read**: no notification while the Thread is on screen. An answer, decision, reminder or routine result in the Thread is marked read once it has been in the foreground viewport for 650 ms; leaving the Thread or scrolling it away cancels the timer. A read retires that item's notification (on Android, opening a bot's Thread retires all of that bot's) and nothing else: it never answers an approval or a decision. Answering or expiring a decision also retires its alert. Each Thread keeps up to 96 outstanding and 96 recently read notification IDs.
 
 ### Live Activities

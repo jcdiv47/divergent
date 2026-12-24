@@ -1863,8 +1863,13 @@
       "answers": "Answers and Questions",
       "approvals": "Approvals",
       "routines": "Routine Results",
-      "reminders": "Reminders"
+      "reminders": "Reminders",
+      "working": "Work in Progress"
     },
-    "offer": "Notifications are off, so this reminder shows only in the Thread."
+    "offer": "Notifications are off, so this reminder shows only in the Thread.",
+    "working": {
+      "title": "%{bot} is working",
+      "detail": "You'll be notified when it's done."
+    }
   }
 }
