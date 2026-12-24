@@ -391,9 +391,15 @@ impl Hub {
             }
             return;
         }
+        let kind = serde_json::from_str::<Value>(text).ok().and_then(|m| m["type"].as_str().map(str::to_owned));
+        // The device asks whether the hub is still there: the hub answers, so a busy agent never looks like a lost tunnel.
+        if session.greeted && kind.as_deref() == Some("ping") {
+            transport.send(json!({ "type": "pong" }).to_string());
+            return;
+        }
         // Unpair from <Mac name> on the device: it unpairs only itself, the device whose tunnel this is, whatever the
         // message says. It authenticated on the device; the hub answers, then removes it as Unpair… on the hub does.
-        if session.greeted && serde_json::from_str::<Value>(text).ok().is_some_and(|m| m["type"] == "unpair") {
+        if session.greeted && kind.as_deref() == Some("unpair") {
             transport.send(json!({ "type": "unpaired" }).to_string());
             drop(sessions);
             drop(paired);
@@ -536,6 +542,15 @@ mod tests {
     fn only_paired_tunnel_keys_connect() {
         let (hub, _, _, _) = hub();
         assert_eq!(hub.connect("someone-else", Arc::new(Wire::default())).unwrap_err(), Refused::Unpaired);
+    }
+
+    #[test]
+    fn the_hub_itself_says_it_is_there() {
+        let (hub, id, wire, _) = hub();
+        assert_eq!(pass(&hub, &id, &wire, json!({ "type": "ping" })), Err(json!({ "type": "pong" })));
+        // Only for itself, never for a bot.
+        assert!(pass(&hub, &id, &wire, json!({ "type": "bot-request", "botId": "jarvis", "command": { "type": "ping" }, "requestId": "r1" })).is_err());
+        assert_eq!(wire.last()["ok"], false);
     }
 
     #[test]

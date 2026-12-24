@@ -3,7 +3,7 @@
 
 import { Clipboard, computed, openUrl, resource, signal, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, currentBotRecord, request } from "../agent";
+import { appState, currentBotRecord, currentHub, hubReached, request } from "../agent";
 import { BotTitle } from "../components/BotTitle";
 import { artifactIcon } from "../components/look";
 import { Page } from "../components/Page";
@@ -43,8 +43,9 @@ export function Library() {
 	const limit = signal(PAGE);
 	const attempt = signal(0);
 	const loaded = resource(
-		// Again after a change to a note, and whenever the Thread moved: something may have been said or made in it.
-		() => `${notesVersion()}/${attempt()}/${currentBotRecord()?.at ?? 0}`,
+		// Again after a change to a note, when a Mac is back, and whenever the Thread moved: something may have been said or
+		// made in it.
+		() => `${notesVersion()}/${attempt()}/${currentHub() ? hubReached() : 0}/${currentBotRecord()?.at ?? 0}`,
 		async () => {
 			const [notes, said] = await Promise.all([settled(request<NoteSummary[]>("notes")), settled(request<{ links: Link[]; starred: string[] }>("library"))]);
 			if (said.value) starred.set(said.value.starred);

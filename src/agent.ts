@@ -496,6 +496,12 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 			// The paired Mac's messages, as it sent them to this device; never kept.
 			if (!fromHub && message.message && typeof message.message === "object") handle(message.message as { type: string }, hubStore);
 			return;
+		case "hub-gone":
+			// Said by this device's own side, after the last message of the tunnel that ended.
+			if (fromHub) return;
+			hubGone(untracked(macName));
+			pollHub();
+			return;
 		case "thread": {
 			const botId = String(message.botId);
 			batch(() => {
@@ -695,6 +701,11 @@ function sendAttend() {
  * the composer. */
 const hubReach = signal<HubLinkStatus | null>(null);
 export const currentHubReach = () => hubReach();
+/** How often the Mac was reached since the app opened. What a page read from it is read again each time: the tunnel may
+ * have closed on it, and the Mac moved on meanwhile. */
+const reached = signal(0);
+export const hubReached = () => reached();
+let pollHub = () => {};
 function watchHub() {
 	const poll = () =>
 		void hubLink
@@ -704,6 +715,7 @@ function watchHub() {
 				const back = next.reach === "connected" && was?.reach !== "connected";
 				if (was?.reach === "connected" && next.reach !== "connected") hubGone(was.hubName ?? "Mac");
 				hubReach.set(next.paired ? next : null);
+				if (back) reached.update((n) => n + 1);
 				// The hub forgot what this device shows when the tunnel went.
 				if (back && untracked(selectedHub) !== null) sendAttend();
 				// Paired: stay connected, so the list shows the Mac's bots (the native side dials once at a time).
@@ -714,6 +726,7 @@ function watchHub() {
 				if (!next.paired) hubStore.state.set(null);
 			})
 			.catch(() => {});
+	pollHub = poll;
 	poll();
 	setInterval(poll, 3000);
 }

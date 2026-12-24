@@ -255,7 +255,8 @@ the Library is for finding what you half remember.
   Mac's.
 - **All, Pages, Notes, Links, Starred** (`Filters`) choose what shows, and the search field above them narrows it by title,
   words, tags and address.
-- What didn't load (the notes, or the links) says so above the rest, with **Try Again**.
+- What didn't load (the notes, or the links) says so above the rest, with **Try Again**; a paired Mac's loads by itself once the
+  Mac is back.
 - **Later**: photos and files you attach.
 
 ## Navigation and Settings

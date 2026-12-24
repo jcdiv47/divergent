@@ -131,3 +131,42 @@ test("links that can't be loaded leave the pages and notes in the list, and can 
 	expect(app.count("Couldn't load the links")).toBe(0);
 	a.close();
 });
+
+test("a Mac that went away while its Library loads leaves no spinner, and the Library loads once it is back", async () => {
+	const a = library();
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const fromHub = (message: unknown) => a.push({ type: "hub-message", hubId: "h1", message });
+	let reach = "connecting";
+	let answers = false;
+	let asked = 0;
+	native["Agent.hubLinkStatus"] = () => ({ paired: true, hubName: "Studio", hubId: "h1", reach, lastSeen: 1, joining: null });
+	native["Agent.hubConnect"] = () => {
+		if (reach !== "connecting") return;
+		reach = "connected";
+		fromHub({ ...state, bots: [{ ...state.bots[0], id: "mini", name: "Mini" }] });
+		fromHub({ type: "thread", botId: "mini", items: [], hasEarlier: false });
+	};
+	native["Agent.hubSend"] = (text: string) => {
+		const m = JSON.parse(text) as { requestId?: string; command?: { type: string } };
+		if (m.command?.type === "library") asked += 1;
+		if (answers && m.requestId) fromHub({ type: "reply", client: "device:d1", requestId: m.requestId, ok: true, result: m.command?.type === "library" ? { links: LINKS, starred: [] } : [] });
+	};
+	const app = await open("../App.tsx", { height: 1200, modules: a.modules });
+	await app.waitFor("Jarvis here.");
+	await app.back();
+	await app.press("id:hub-bot-mini");
+	await app.press("id:about-bot");
+	await app.press("id:place-library");
+	await app.waitUntil(() => asked === 1);
+	expect(app.count("id:library-missing")).toBe(0);
+	// The tunnel ended: what waited says so at once, not when the link is next looked at.
+	reach = "unreachable";
+	a.push({ type: "hub-gone" });
+	await app.waitFor("id:library-missing", { timeout: 1000 });
+	await app.waitFor("text:Studio can't be reached.");
+	answers = true;
+	reach = "connecting";
+	await app.waitFor("Ferry times", { timeout: 10000 });
+	expect(app.count("id:library-missing")).toBe(0);
+	a.close();
+});

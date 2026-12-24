@@ -4,7 +4,7 @@
 import { AlertDialog } from "nsh/base";
 import { batch, effect, type InputRef, keyboardFrame, keymap, platform, resource, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, type Artifact, type Bot, currentBot, currentBotRecord, currentHub, currentHubReach, deviceState, hubState, inOrder, macAway, macBots, macName, request, requestMove, requestOf, selectBot, type Routine, type Task } from "../agent";
+import { appState, type Artifact, type Bot, currentBot, currentBotRecord, currentHub, currentHubReach, deviceState, hubReached, hubState, inOrder, macAway, macBots, macName, request, requestMove, requestOf, selectBot, type Routine, type Task } from "../agent";
 import { errorText } from "../errors";
 import { ArtifactBody } from "../components/ArtifactView";
 import { AnswerText, TASK_TONE } from "../components/thread";
@@ -347,7 +347,7 @@ export function Notes() {
 	const query = signal("");
 	const attempt = signal(0);
 	const loaded = resource(
-		() => `${notesVersion()}/${attempt()}`,
+		() => `${notesVersion()}/${attempt()}/${currentHub() ? hubReached() : 0}`,
 		() => request<NoteSummary[]>("notes").then((notes) => ({ notes, failed: null }), (error) => ({ notes: null, failed: errorText(error) })),
 	);
 	const notes = () => loaded()?.notes ?? [];
@@ -419,7 +419,15 @@ export function NotePage(props: { id?: string }) {
 			failed.set(errorText(error));
 		}
 	};
+	const again = () => {
+		failed.set(null);
+		void load();
+	};
 	if (props.id) void load();
+	// A Mac's note that didn't load does once the Mac is back.
+	effect(() => {
+		if (hubReached() > 0 && currentHub()) untracked(() => failed() && again());
+	});
 	let text: InputRef | undefined;
 	// The text scrolls at the page's full width, its lines in the column the title is in.
 	const width = signal(0);
@@ -490,7 +498,7 @@ export function NotePage(props: { id?: string }) {
 		>
 			<If when={loaded()} else={
 				<If when={failed()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
-					<LoadFailed title={t("notes.openFailed")} why={failed() ?? ""} onRetry={() => { failed.set(null); void load(); }} />
+					<LoadFailed title={t("notes.openFailed")} why={failed() ?? ""} onRetry={again} />
 				</If>
 			}>
 				<If when={editing()} else={<NoteReader title={title()} tags={splitTags(tags())} body={body()} />}>
