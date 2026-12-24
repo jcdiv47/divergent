@@ -912,8 +912,8 @@ impl Agent {
         }
     }
 
-    /// Unpair from <Mac name>…, after device authentication: tells the Mac when it can be reached, then forgets the hub
-    /// and this device's keys for it either way. Resolves `{ told }`: whether the Mac was told.
+    /// Unpair from <Mac name>…, after device authentication: forgets the hub, and tells the Mac: now
+    /// when it is connected, else once it can be reached. Resolves `{ told }`: whether the Mac was told now.
     pub async fn hub_unpair() -> Result<JsonValue, String> {
         #[cfg(all(tailcat, target_os = "ios"))]
         {

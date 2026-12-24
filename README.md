@@ -279,7 +279,7 @@ You need a relay, a small server you run that connects your devices without bein
 
 The list on the phone now has the phone's own bots under **On This iPhone**, then **On** your Mac's name with the Mac's bots. Those carry a small display on their picture everywhere, so you can tell the Mac's Jarvis from the phone's. Choose one to talk to it: it runs on the Mac with the Mac's keys and tools, and the phone keeps nothing said there after you leave. You can Allow or Deny its approvals on the phone with Face ID or your passcode, and its notifications reach the phone when you're not looking. Its Library, Board, Tasks, Notes and Routines are on its page as for any bot; its name, persona and memory are changed on the Mac. The top of each Thread says where its bot runs, and the app opens again on the one you used last, the Mac's too. If a bot on the Mac waits for your approval while you talk to one on the phone, a line above the composer says so. When the Mac is asleep or offline, its bots say so and wait; the phone's own bots keep working.
 
-To unpair, choose the device in **Settings → Devices** on the Mac and **Unpair…**, or **Unpair from** the Mac on the phone. Unpair a lost phone from the Mac: it stops working at once and held none of the Mac's data.
+To unpair, choose the device in **Settings → Devices** on the Mac and **Unpair…**, or **Unpair from** the Mac on the phone. Once is enough: the other device follows, as soon as the two can reach each other. To pair the same phone again, just scan a new code; it takes the place of the old pairing. Unpair a lost phone from the Mac: it stops working at once and held none of the Mac's data.
 
 ### Set up someone else
 

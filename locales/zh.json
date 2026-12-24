@@ -575,8 +575,7 @@
     },
     "link": {
       "lastSeen": "%{message}上次连接：%{ago}。",
-      "unpairDetail": "本设备将不再打开 %{mac} 的机器人；如果能连接到 %{mac}，会通知它。",
-      "notTold": "未能通知 %{mac}：请同时在它的“设置 → 设备”中取消配对本设备。",
+      "unpairDetail": "本设备将不再打开 %{mac} 的机器人，%{mac} 也会从已配对的设备中移除它。",
       "unpairButton": "取消与 %{mac} 的配对…",
       "unpaired": "已取消与 %{mac} 的配对",
       "unpairTitle": "取消与 %{mac} 的配对？",
@@ -585,7 +584,11 @@
       "mismatch": "请更新 Divergent，使两台设备运行相同版本。",
       "unreachable": "无法连接。",
       "note": "与本设备配对的 Mac 保存并运行它的机器人；本设备通过加密隧道打开它们，不保存所显示的内容。",
-      "connectDetail": "扫描 Mac 上“设置 → 设备 → 配对设备”中的二维码。"
+      "connectDetail": "扫描 Mac 上“设置 → 设备 → 配对设备”中的二维码。",
+      "toldLater": "目前无法连接 %{mac}。能连接时，它会移除本设备。",
+      "removed": "%{mac} 已取消与本设备的配对",
+      "removedDetail": "重新配对即可在此打开 Mac 的机器人。",
+      "again": "重新配对…"
     },
     "pair": {
       "commit": "配对“%{name}”",
@@ -598,7 +601,8 @@
       "copied": "已拷贝配对链接",
       "waiting": "正在等待设备…",
       "expired": "配对码已过期。请重新开始配对。",
-      "cancelled": "配对已取消。"
+      "cancelled": "配对已取消。",
+      "replaces": "它将取代“%{name}”，即之前配对过的同一台设备。"
     },
     "join": {
       "done": "已与 %{mac} 配对",
@@ -607,7 +611,8 @@
       "connecting": "正在连接 Mac…",
       "detail": "在 Mac 上打开“设置 → 设备 → 配对设备”，然后用相机扫描二维码，或在此粘贴链接。",
       "connect": "连接",
-      "link": "配对链接"
+      "link": "配对链接",
+      "replaces": "这将取代与 %{mac} 的配对。"
     },
     "unpairTitle": "取消配对“%{name}”？",
     "unpaired": "已取消配对 %{name}",
@@ -625,7 +630,7 @@
       "tokenToast": "已保存中继服务器令牌",
       "saveToken": "保存令牌"
     },
-    "unpairDetail": "它将无法再打开这台 Mac 的机器人或处理审批。重新配对即可恢复。",
+    "unpairDetail": "它将无法再打开这台 Mac 的机器人或处理审批，并会在下次连接时忘记这台 Mac。重新配对即可恢复。",
     "unpair": "取消配对",
     "unpairFailed": "未能取消配对",
     "tunnel": {
@@ -1868,7 +1873,6 @@
       "mobileOnly": "只有 iPhone 或 iPad 可以连接 Mac。",
       "notPaired": "本设备尚未与 Mac 配对。",
       "none": "未配对。",
-      "already": "本设备已与一台 Mac 配对。请先取消配对。",
       "damaged": "本设备与 Mac 的连接已损坏。请取消配对后重新配对。",
       "keyDamaged": "审批密钥已损坏。",
       "refused": "这台 Mac 拒绝了本设备。",

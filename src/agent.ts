@@ -502,6 +502,12 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 			hubGone(untracked(macName));
 			pollHub();
 			return;
+		case "hub-unpaired":
+			// Said by this device's own side too: the Mac removed this device, which forgot the Mac.
+			if (fromHub) return;
+			removedByHub.set(String(message.hubName ?? "Mac"));
+			pollHub();
+			return;
 		case "thread": {
 			const botId = String(message.botId);
 			batch(() => {
@@ -805,7 +811,7 @@ export type DevicesStatus = { role: "hub" | "device"; name?: string; tunnel: "of
 export type PairState =
 	| { state: "none" | "cancelled" | "expired" }
 	| { state: "waiting"; expiresIn: number }
-	| { state: "confirm"; name: string; platform: string; code: string }
+	| { state: "confirm"; name: string; platform: string; code: string; /** The paired device it takes the place of: the same one, paired before. */ replaces?: string | null }
 	| { state: "paired"; name: string }
 	| { state: "failed"; error: string };
 
@@ -822,6 +828,9 @@ export type HubLinkStatus = {
 /** The Connect to a Mac sheet: `null` closed, `""` open with nothing pasted, or the pairing link that opened the app. */
 export const pairLink = signal<string | null>(null);
 
+/** The Mac that just unpaired this device, until the app said so. */
+export const removedByHub = signal<string | null>(null);
+
 /** An iPhone or iPad's link to its Mac hub. The pairing code is a secret: it goes to the native side, never stored. */
 export const hubLink = {
 	status: async () => (await Agent.hubLinkStatus()) as HubLinkStatus,
@@ -830,7 +839,7 @@ export const hubLink = {
 	},
 	done: () => void Promise.resolve().then(() => Agent.connectDone()).catch(() => {}),
 	reconnect: () => void Promise.resolve().then(() => Agent.hubConnect()).catch(() => {}),
-	/** Tells the Mac when it can be reached, then forgets it either way: `told` says whether the Mac heard. */
+	/** Forgets the Mac at once. `told` says whether it heard already; one that didn't is told once it can be reached. */
 	unpair: async () => (await Agent.hubUnpair()) as { told: boolean },
 };
 

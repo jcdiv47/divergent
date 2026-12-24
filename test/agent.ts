@@ -178,7 +178,7 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 					return { link: "divergent://pair?relay=relay.example.com#c2VjcmV0", qr: "data:image/png;base64,iVBORw0KGgo=", expiresIn: 600 };
 				},
 				"Agent.pairStatus": () => {
-					if (pairing.state === "confirm") return { state: "confirm", name: "Ana's iPhone", platform: "ios", code: "314159" };
+					if (pairing.state === "confirm") return { state: "confirm", name: "Ana's iPhone", platform: "ios", code: "314159", replaces: "Old iPhone" };
 					if (pairing.state === "paired") return { state: "paired", name: "Ana's iPhone" };
 					return { state: pairing.state, expiresIn: 600 };
 				},
