@@ -483,6 +483,8 @@ export function ThreadView(props: { topInset?: number }) {
 									// The list follows its end while the reader is there: a streamed answer, a new card, a taller dock.
 									maintainVisibleContentPosition={{ autoscrollToBottomThreshold: NEAR_END, animated: !opening() }}
 									keyboardDismissMode="interactive"
+									// A button in a card takes its press while the keyboard is up; a press on nothing puts the keyboard away.
+									keyboardShouldPersistTaps="handled"
 									// The reader scrolls: the next step starts from where that leaves them.
 									onWheel={() => { going = undefined; }}
 									onScroll={({ offset, contentSize, size }) => {
