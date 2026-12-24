@@ -237,8 +237,8 @@ arrange them. Each has its place, and nothing shows twice.
 ## Navigation and Settings
 
 - **The Thread is home.** A phone (and a compact iPad window) opens in the Thread of the
-  [primary bot](architecture/bots.md#the-primary-bot), whose header has two glass buttons beside the bot's name: Places and
-  Search.
+  [primary bot](architecture/bots.md#the-primary-bot), whose header has the bot's avatar and name in the middle, between two
+  glass buttons: Places and Search.
 - **Places is a drawer at the left**, and holds what the Mac's sidebar does: Search and Settings on its top row, the
   [bots](#the-list-of-bots) and the rooms, then under the shown bot's name its four places, Board, Tasks, Routines and
   Notes, as tiles with their live state. What shows beside it is selected. A swipe to the right anywhere on the Thread

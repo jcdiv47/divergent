@@ -83,6 +83,8 @@ function ThreadPage() {
 		<NavPage
 			title={name()}
 			headerTitle={<TitleButton glass title={name()} avatar={avatarOf(currentBotRecord() ?? { id: currentBot(), name: name() })} label={t("bots.about", { bot: name() })} onPress={() => aboutBot(currentBot(), currentHub())} testID="about-bot" />}
+			// iOS centers a title by itself; Android would put it against the Places button.
+			headerTitleAlign="center"
 			headerClass="bg-background text-foreground tint-primary"
 			headerShadowVisible={false}
 			headerTransparent={liquidGlass}
