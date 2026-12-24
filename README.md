@@ -45,7 +45,7 @@ Open the sparkle menu and choose **Quick Ask**. You can also open it from **Sett
 
 The window names the selected bot. Return sends, Shift-Return adds a line, and Escape keeps the unsent question in memory for that bot. Switching assistants or quitting clears these drafts. Replies and approvals appear in the Thread. A separate message or edit in the main window stays intact.
 
-Divergent updates itself: it downloads new versions in the background and starts them the next time it opens. **Settings → Updates** shows the version and checks at once, and on the Mac offers **Restart**. On iPhone and iPad, larger updates come through TestFlight or the App Store.
+Divergent updates itself: it downloads new versions in the background and starts them the next time it opens. **Settings → Updates** shows the version and checks at once, and on the Mac offers **Restart**. On iPhone and iPad, larger updates come through TestFlight or the App Store. On Android, choose **Install** for a larger one; the first time, Android asks you to let Divergent install apps.
 
 To keep the assistant up on the Mac, turn on **Keep Running** in **Settings → Running and Keys**. Divergent restarts once, then starts at login and again after a crash; choosing **Quit** still stops it. **Open at Login** only opens it when you log in, and is dimmed while Keep Running is on.
 

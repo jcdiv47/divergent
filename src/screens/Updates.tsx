@@ -4,7 +4,7 @@ import { platform } from "nsh";
 import { t } from "nsh/i18n";
 import { Page } from "../components/Page";
 import { Button, Group, Row } from "../ui";
-import { canUpdate, checkForUpdates, restartIntoUpdate, runningVersion, updateState } from "../updates";
+import { canUpdate, checkForUpdates, restartIntoUpdate, runningVersion, updateState, waitsForInstall } from "../updates";
 
 export function UpdatesPage() {
 	const busy = () => updateState().step === "checking" || updateState().step === "downloading";
@@ -16,7 +16,7 @@ export function UpdatesPage() {
 			case "downloading":
 				return { title: t("updates.downloading", { version: s.version }), detail: s.progress === null ? undefined : `${Math.round(s.progress * 100)}%` };
 			case "ready":
-				return { title: t("updates.ready", { version: s.version }), detail: platform.desktop ? t("updates.readyMac") : t("updates.readyMobile") };
+				return { title: t("updates.ready", { version: s.version }), detail: t(waitsForInstall() ? "updates.readyInstall" : platform.desktop ? "updates.readyMac" : "updates.readyMobile") };
 			case "current":
 				return { title: t("updates.current") };
 			case "failed":
@@ -28,11 +28,7 @@ export function UpdatesPage() {
 	return (
 		<Page title={t("settings.category.updates")} grouped testID="updates">
 			<Group
-				note={
-					canUpdate()
-						? t(`updates.note.${platform.desktop ? "desktop" : "mobile"}`)
-						: t(platform.os === "android" ? "updates.note.android" : "updates.installedOnly")
-				}
+				note={t(canUpdate() ? `updates.note.${platform.desktop ? "desktop" : platform.os === "android" ? "android" : "mobile"}` : "updates.installedOnly")}
 			>
 				<Row first title={t("updates.version")} value={runningVersion() ?? t("updates.development")} icon="info" />
 				<If when={canUpdate()}>
@@ -43,7 +39,9 @@ export function UpdatesPage() {
 						iconTone={updateState().step === "failed" ? "destructive" : updateState().step === "ready" ? "success" : "muted"}
 						action={
 							updateState().step === "ready" ? (
-								platform.desktop ? <Button label={t("updates.restart")} variant="primary" size="sm" onPress={() => void restartIntoUpdate()} testID="update-restart" /> : undefined
+								waitsForInstall() ? (
+									<Button label={t("updates.install")} variant="primary" size="sm" onPress={() => void restartIntoUpdate()} testID="update-install" />
+								) : platform.desktop ? <Button label={t("updates.restart")} variant="primary" size="sm" onPress={() => void restartIntoUpdate()} testID="update-restart" /> : undefined
 							) : (
 								<Button label={t("updates.check")} size="sm" loading={busy()} onPress={() => void checkForUpdates(true)} testID="update-check" />
 							)

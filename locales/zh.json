@@ -547,7 +547,7 @@
     "note": {
       "desktop": "更新会自动下载，并在 Divergent 启动时生效。每个更新在运行前都会核对 Divergent 的签名。",
       "mobile": "更新会自动下载，并在 Divergent 启动时生效。每个更新在运行前都会核对 Divergent 的签名。较大的更新通过 TestFlight 或 App Store 提供。",
-      "android": "新版本以 APK 形式提供，覆盖安装即可。你的机器人、密钥和资料库都会保留。"
+      "android": "更新会自动下载。大多数更新在下次启动 Divergent 时生效；较大的更新由 Android 询问你是否安装。每个更新都会先核对 Divergent 的签名。你的机器人、密钥和资料库都会保留。"
     },
     "downloading": "正在下载 %{version}…",
     "ready": "%{version} 已就绪",
@@ -567,7 +567,13 @@
     "readyToastDetail": "下次打开 Divergent 时生效。",
     "restartTitle": "现在重新启动？",
     "restartDetail": "助手正在工作。重新启动后会从中断处继续。",
-    "startFailed": "更新未能启动"
+    "startFailed": "更新未能启动",
+    "readyInstall": "覆盖安装即可。你的机器人、密钥和资料库都会保留。",
+    "install": "安装",
+    "installTitle": "现在安装？",
+    "installDetail": "助手正在工作。安装时会关闭 Divergent，再次打开后会从中断处继续。",
+    "installFailed": "更新未安装",
+    "installRefused": "请在 Android 设置中允许 Divergent 安装应用，然后再次选择“安装”。"
   },
   "devices": {
     "platform": {

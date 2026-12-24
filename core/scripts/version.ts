@@ -22,6 +22,13 @@ export function macVersion(current: string, published: string | null): string {
 	return atLeast(published, current) !== published ? current : `${major}.${minor}.${patch + 1}`;
 }
 
+/** The build number after the highest used. TestFlight alone takes odd ones and everything else even ones, so the two
+ * workflows can run at once without giving two apps one number. */
+export function nextBuild(highest: number, testFlightOnly: boolean): number {
+	const next = highest + 1;
+	return (next % 2 === 1) === testFlightOnly ? next : next + 1;
+}
+
 /** nsh.json's text with `next` as the app's version, and nothing else changed. */
 export function withVersion(text: string, next: string): string {
 	const { version } = JSON.parse(text) as { version: string };

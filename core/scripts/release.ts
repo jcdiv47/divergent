@@ -1,19 +1,22 @@
-// Releases the app: the iPhone and iPad app to TestFlight, and the Mac app into /Applications on this Mac.
+// Releases the app: the iPhone and iPad app to TestFlight, the Mac app into /Applications on this Mac, and the Mac and
+// Android apps to where installed ones look for updates.
 //
-//   bun run release               both, from core/
-//   bun run release ios | mac     one of them
+//   bun run release               all, from core/
+//   bun run release ios | mac     one of them; the Android app goes with the Mac app, since one feed offers both
 //   bun run release ota           the UI's code alone, to installed apps, without a new app
+//   bun run release site          copies the newest published release to our own site, when that failed or is new
+//   bun run release changed       whether HEAD changed the app since the last one published, and how; needs no key
 //   bun run release --dry-run     says what it would do, and changes nothing
 //   bun run release ios --unless-released            nothing, when HEAD only records a release already on TestFlight
 //   bun run release mac --publish --if-changed       publishes the Mac app without installing it here, and only when
 //                                                    HEAD has changed the app since the last one published
 //
-// A push to main runs the first of these on GitHub (.github/workflows/testflight.yml), and a Mac runs the second every
-// day (daily.ts). Neither commits anything, so numbers follow from App Store Connect and the published releases too.
+// A push to main runs the first of these on GitHub (.github/workflows/testflight.yml). The second runs there every day,
+// once a person approves it (release.yml), or on a Mac (daily.ts). None of them commits anything, so numbers follow from App Store Connect and the published releases too.
 //
 // The version is nsh.json's. A Mac takes a new app only for a higher version, so a release of the Mac app raises the last
-// digit there, unless nsh.json already has a higher version than Macs were offered. The build number is one more than the
-// highest used by any version: an installed app runs an update only when its build is higher than the app's own, so the
+// digit there, unless nsh.json already has a higher version than Macs were offered. The build number is above the highest
+// used by any version, odd for TestFlight alone and even otherwise: an installed app runs an update only when its build is higher than the app's own, so the
 // number never starts over. A record says what the last release of an app was: its version, build and commit, and what its
 // native part was made from. release.json is that record, committed after a release by hand and attached to every
 // published one; the newer of the two counts. An iPhone app or a code update takes the recorded version when nsh.json's
@@ -25,7 +28,9 @@
 // never offered code that needs the newer, and no two native parts share a version, wherever they were built.
 //
 // `mac` and `ota` publish to the GitHub repository nsh.json's `updater` names, signed with the keys in
-// ~/.config/divergent/update-keys (or DIVERGENT_UPDATE_KEYS).
+// ~/.config/divergent/update-keys (or DIVERGENT_UPDATE_KEYS), and copy the release to our own site (site.ts). The Android
+// app is signed with android.jks there. Once the feed has offered an Android app, a release without one is refused:
+// apps read only the newest.
 //
 // The Mac app isn't on TestFlight, which takes only sandboxed apps: SSH, local MCP programs, the local shell and Keep
 // Running can't work in the sandbox.
@@ -35,10 +40,12 @@
 // profile is created.
 
 import { createHash, createPrivateKey, sign } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { atLeast, macVersion, withVersion } from "./version.ts";
+import { SITE } from "../../src/feeds.ts";
+import { type Bucket, bucketIn, copyToSite } from "./site.ts";
+import { atLeast, macVersion, nextBuild, withVersion } from "./version.ts";
 
 const root = join(import.meta.dir, "../..");
 const out = join(root, ".nsh/out");
@@ -51,10 +58,14 @@ const unlessReleased = args.includes("--unless-released");
 const publishOnly = args.includes("--publish");
 const ifChanged = args.includes("--if-changed");
 const targets = args.filter((a) => !["--dry-run", "--unless-released", "--publish", "--if-changed"].includes(a));
-const unknown = targets.find((t) => !["ios", "mac", "ota"].includes(t));
-if (unknown !== undefined) stop(`Unknown target "${unknown}": use ios, mac, ota, or none for both apps.`);
+const unknown = targets.find((t) => !["ios", "mac", "ota", "site", "changed"].includes(t));
+if (unknown !== undefined) stop(`Unknown target "${unknown}": use ios, mac, ota, site, or none for every app.`);
 const ota = targets.includes("ota");
 if (ota && targets.length > 1) stop("Release ota by itself: a new app already has the UI's code.");
+const site = targets.includes("site");
+if (site && targets.length > 1) stop("Copy to the site by itself.");
+const changed = targets.includes("changed");
+if (changed && targets.length > 1) stop("Ask what changed by itself.");
 const ios = targets.length === 0 || targets.includes("ios");
 const mac = targets.length === 0 || targets.includes("mac");
 
@@ -262,13 +273,16 @@ const committed = existsSync(RECORD) ? (JSON.parse(readFileSync(RECORD, "utf8"))
 
 /** The newest published release, or null when there is none: what installed apps are offered, and the record of the app
  * they run. */
-function published(): { version: string; build: number; record: Release | null } | null {
-	const name = read("gh", "release", "view", "--repo", app.updater.github, "--json", "tagName", "--jq", ".tagName");
+function published(): { version: string; build: number; android: boolean; record: Release | null } | null {
+	const newest = read("gh", "release", "view", "--repo", app.updater.github, "--json", "tagName,assets");
+	if (newest === "") return null;
+	const { tagName: name, assets } = JSON.parse(newest) as { tagName: string; assets: { name: string }[] };
 	const tag = /^v(.+)-(\d+)$/.exec(name);
 	if (tag === null) return null;
 	const record = read("gh", "release", "download", name, "--repo", app.updater.github, "--pattern", "release.json", "--output", "-");
-	return { version: tag[1]!, build: Number(tag[2]), record: record === "" ? null : (JSON.parse(record) as Release) };
+	return { version: tag[1]!, build: Number(tag[2]), android: assets.some((a) => ANDROID.test(a.name)), record: record === "" ? null : (JSON.parse(record) as Release) };
 }
+const ANDROID = /-android-[^-]+\.apk$/;
 const offered = published();
 const last = [committed, offered?.record ?? null].filter((r) => r !== null).sort((a, b) => b.build - a.build)[0] ?? null;
 
@@ -340,21 +354,53 @@ function feedProblem(): string | null {
 	return visibility === "" ? `the repository ${app.updater.github} doesn't exist (nsh.json's updater.github)` : `the repository ${app.updater.github} isn't public, so apps can't download from it`;
 }
 
-const archives = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.startsWith(`${app.name}-`) && f.includes("-macos-") && f.endsWith(".tar.gz")).map((f) => join(dir, f)) : []);
+const archives = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.startsWith(`${app.name}-`) && ((f.includes("-macos-") && f.endsWith(".tar.gz")) || ANDROID.test(f))).map((f) => join(dir, f)) : []);
 
-/** Publishes one release for installed apps: the Mac app's archive, a package of the UI's code, or both, with the record
- * of the app they are for. */
-function publish(build: number, record: Release, files: { archives: string[]; package?: string }) {
+/** Why the Android app can't be released from this Mac, or null when it can. */
+function androidProblem(): string | null {
+	if (SITE === null) return "src/feeds.ts has no SITE, and an app keeps the addresses it ships with";
+	const missing = ["android.jks", "android.password"].find((f) => !existsSync(join(keysDir, f)));
+	if (missing !== undefined) return `there is no ${missing} in ${keysDir}`;
+	const unset = ["ANDROID_HOME", "JAVA_HOME"].find((name) => !process.env[name]);
+	return unset === undefined ? null : `${unset} isn't set`;
+}
+
+/** The site's bucket, or null when there is no site yet. */
+function siteBucket(): Bucket | null {
+	if (SITE === null) return null;
+	return bucketIn(keysDir) ?? stop(`No r2.json in ${keysDir}, so ${SITE} can't be updated.`);
+}
+
+/** Copies the newest release to the site. The release is out by then, so a failure says how to try again. */
+async function updateSite() {
+	const bucket = siteBucket();
+	if (SITE === null || bucket === null) return;
+	console.log(`\nCopying the release to ${SITE}`);
+	try {
+		await copyToSite(app.updater.github, bucket, SITE);
+	} catch (error) {
+		stop(`The site wasn't updated: ${error instanceof Error ? error.message : String(error)} GitHub has the release. Try again with: bun run release site`);
+	}
+}
+
+/** Publishes one release for installed apps: the apps' archives, a package of the UI's code, or both, with the record of
+ * the app they are for. */
+async function publish(build: number, record: Release, files: { archives: string[]; package?: string }) {
 	const dist = join(out, "update");
 	const tag = `v${app.version}-${build}`;
-	run(["nsh", "update-manifest", ...files.archives, ...(files.package === undefined ? [] : ["--package", files.package]), "--key", key("update.secret"), "--base-url", `https://github.com/${app.updater.github}/releases/download/${tag}`, "-o", dist]);
+	const manifest = ["nsh", "update-manifest", ...files.archives, ...(files.package === undefined ? [] : ["--package", files.package]), "--key", key("update.secret")];
+	// The site's manifest names the files beside it; GitHub's names this release's, which a newer one doesn't move.
+	run([...manifest, "-o", dist]);
+	for (const end of ["", ".sig"]) renameSync(join(dist, `latest.json${end}`), join(dist, `site.json${end}`));
+	run([...manifest, "--base-url", `https://github.com/${app.updater.github}/releases/download/${tag}`, "-o", dist]);
 	writeFileSync(join(dist, "release.json"), text(record));
-	const assets = [...files.archives, ...(files.package === undefined ? [] : [files.package]), join(dist, "release.json"), join(dist, "latest.json"), join(dist, "latest.json.sig")];
+	const assets = [...files.archives, ...(files.package === undefined ? [] : [files.package]), ...["release.json", "site.json", "site.json.sig", "latest.json", "latest.json.sig"].map((f) => join(dist, f))];
 	// The tag goes on the commit it was built from, once GitHub has that commit.
 	const head = read("git", "-C", root, "rev-parse", "HEAD");
 	const target = read("git", "-C", root, "branch", "-r", "--contains", head) === "" ? [] : ["--target", head];
 	// gh uploads the files to a draft and publishes it last, so no app finds a manifest before its files.
 	run(["gh", "release", "create", tag, ...assets, ...target, "--repo", app.updater.github, "--title", `${app.name} ${app.version} (${build})`, "--notes", ""]);
+	await updateSite();
 }
 
 /** An empty folder for what `publish` uploads. */
@@ -369,7 +415,7 @@ const buildCore = () => run(["bun", "build.ts"], join(root, "core"));
 
 async function releaseOta(): Promise<never> {
 	if (last === null) stop("No release.json: release the apps first (bun run release). Apps from before updates can't take one.");
-	const build = Math.max(await uploaded(await appId()), last.build, offered?.build ?? 0) + 1;
+	const build = nextBuild(Math.max(await uploaded(await appId()), last.build, offered?.build ?? 0), false);
 	app.version = atLeast(app.version, last.version);
 	if (!dryRun) buildCore();
 	const problems = [
@@ -379,6 +425,7 @@ async function releaseOta(): Promise<never> {
 	];
 	console.log(`${app.name} ${app.version} (${build}), the UI's code → ${app.updater.github}`);
 	if (problems.length > 0) stop(`It can't be an update: ${problems.join("; ")}.`);
+	siteBucket();
 	if (dryRun) process.exit(0);
 	setVersion();
 	setNativeVersion(last.native.hash, build);
@@ -386,15 +433,30 @@ async function releaseOta(): Promise<never> {
 	const dist = freshDist();
 	const file = join(dist, `${app.id}-${build}.nshpkg`);
 	run(["nsh", "publish", "--key", key("release.secret"), "--cert", key("release.cert"), "--build", String(build), "-o", file]);
-	// Apps read only the newest release, so this one still offers the Mac app to Macs that don't have it yet.
-	read("gh", "release", "download", "--repo", app.updater.github, "--pattern", "*-macos-*.tar.gz", "--dir", dist);
-	publish(build, last, { archives: archives(dist), package: file });
+	// Apps read only the newest release, so this one still offers the apps to devices that don't have them yet.
+	if (offered !== null) run(["gh", "release", "download", `v${offered.version}-${offered.build}`, "--repo", app.updater.github, "--pattern", "*-macos-*.tar.gz", "--pattern", "*-android-*.apk", "--dir", dist]);
+	await publish(build, last, { archives: archives(dist), package: file });
 	console.log(`\nReleased ${app.name} ${app.version} (${build}). Apps download it within six hours and run it from their next start.`);
 	process.exit(0);
 }
 
 // ---- the release --------------------------------------------------------------------
 
+if (site) {
+	if (SITE === null) stop("src/feeds.ts has no SITE yet.");
+	if (!dryRun) await updateSite();
+	process.exit(0);
+}
+if (changed) {
+	const since = offered?.record?.commit;
+	const isNew = since === undefined || !sameApp(since);
+	const commits = isNew && since !== undefined ? read("git", "-C", root, "log", "--first-parent", "--format=- %s", `${since}..HEAD`) : "";
+	console.log(isNew ? `The app changed since ${offered?.version ?? "the start"}\n${commits}` : `Nothing to release: the app is the one published as ${offered?.version} (${offered?.build}).`);
+	// For release.yml: whether to go on, and what whoever approves it reads.
+	if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `changed=${isNew}\n`);
+	if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, isNew ? `### To release, since ${offered?.version ?? "the start"}\n\n${commits}\n` : "Nothing to release.\n");
+	process.exit(0);
+}
 if (ota) await releaseOta();
 
 const id = await appId();
@@ -403,16 +465,19 @@ if (unlessReleased && (await recordsRelease(id))) {
 	process.exit(0);
 }
 if (ifChanged && offered?.record?.commit !== undefined && sameApp(offered.record.commit)) {
+	// Said first: daily.ts looks for it. An earlier run may have reached GitHub and not the site.
 	console.log(`Nothing to release: the app is the one published as ${offered.version} (${offered.build}).`);
+	if (!dryRun) await updateSite();
 	process.exit(0);
 }
 const installed = mac ? Number.parseInt(plist("CFBundleVersion"), 10) || 0 : 0;
 // The record and the installed app count only once they have been released with this script: earlier builds were all 1.
-const build = Math.max(await uploaded(id), last === null ? 0 : Math.max(last.build, installed), offered?.build ?? 0) + 1;
+const build = nextBuild(Math.max(await uploaded(id), last === null ? 0 : Math.max(last.build, installed), offered?.build ?? 0), !mac);
 const store = ios ? await storeSigning() : null;
 const xcode = ios ? releasedXcode() : null;
 const identity = mac ? macIdentity() : null;
 const feed = mac ? feedProblem() : null;
+const noAndroid = mac ? (feed ?? androidProblem()) : null;
 
 // What Macs were offered decides, not the record: when an earlier try raised the version and stopped, it stays.
 const before = app.version;
@@ -423,6 +488,9 @@ if (app.version !== before) console.log(`  The version goes up from ${before}${m
 if (store !== null) console.log(`  iPhone and iPad → TestFlight, ${store.profile === null ? "with a new App Store profile" : `with the profile "${store.profile.attributes.name}"`}`);
 if (identity !== null) console.log(`  Mac → ${publishOnly ? "not installed" : INSTALLED}, signed by ${identity.slice(0, 8)}`);
 if (mac) console.log(feed === null ? `  Installed Macs → ${app.updater.github}` : `  Installed Macs get no update: ${feed}`);
+if (mac) console.log(noAndroid === null ? "  Android → the same, as an APK" : `  Android → not released: ${noAndroid}`);
+if (mac && feed === null && noAndroid !== null && offered?.android) stop("Installed Android apps would no longer be offered the last one. Fix that first.");
+if (mac && feed === null) siteBucket();
 if (publishOnly && feed !== null) stop(`Nothing to publish to: ${feed}.`);
 if (dryRun) process.exit(0);
 
@@ -448,6 +516,10 @@ if (identity !== null) {
 	for (const old of archives(out)) rmSync(old);
 	run(["nsh", "package", "--target", "macos", "--build", String(build), "--sign", identity]);
 }
+if (mac && noAndroid === null) {
+	const env = { ...process.env, NSH_KEYSTORE_PASSWORD: readFileSync(key("android.password"), "utf8").trim() };
+	run(["nsh", "package", "--target", "android", "--abi", "arm64-v8a", "--build", String(build), "--keystore", key("android.jks"), "--key-alias", "divergent"], root, env);
+}
 
 const made: Release = { version: app.version, build, commit: read("git", "-C", root, "rev-parse", "HEAD"), native: { version: nativeVersion(), hash } };
 const record = () => writeFileSync(RECORD, text(made));
@@ -461,7 +533,7 @@ if (mac) {
 	record();
 	if (feed === null) {
 		freshDist();
-		publish(build, made, { archives: archives(out) });
+		await publish(build, made, { archives: archives(out) });
 	}
 }
 console.log(`\nReleased ${app.name} ${app.version} (${build}). Commit release.json and what else it changed (git status).`);

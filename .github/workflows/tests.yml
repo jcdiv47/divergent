@@ -1,9 +1,11 @@
-# Runs what `nsh test` runs on every pull request, in two jobs (DEVELOPMENT.md "Build and run"). The UI's tests play the
+# Runs what `nsh test` runs on every pull request and before a release, in two jobs (DEVELOPMENT.md "Build and run"). The UI's tests play the
 # platform and the native module themselves, so they run on Linux, which GitHub has machines for at once. The native
 # module's need a Mac: elsewhere it has no tunnel, Keychain or time zones.
 name: Tests
 
 on:
+  # release.yml runs them before a release.
+  workflow_call:
   pull_request:
     # What the tests don't read. The relay is in them: the tunnel's tests run it.
     paths-ignore:

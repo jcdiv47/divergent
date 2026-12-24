@@ -24,6 +24,7 @@
   },
   "updater": {
     "github": "jcdiv47/divergent",
+    "source": "runtime",
     "publicKey": "17Bx1Fg/A+sbmQdPbBDC08vzMVGBEls6elwnk4Vo2VM=",
     "packages": {
       "roots": ["gCQErfMuocGK1fefsrmuKzYrwRkcQhzsil23RTRPg4Q="]
@@ -83,7 +84,8 @@
     }
   },
   "android": {
-    "allowBackup": false
+    "allowBackup": false,
+    "permissions": ["REQUEST_INSTALL_PACKAGES"]
   },
   "ios": {
     "infoPlist": {
