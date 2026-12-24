@@ -52,7 +52,7 @@ function Places() {
 	const routines = () => (s()?.routines ?? []).filter((r) => r.status === "enabled").length;
 	return (
 		<View class="flex-1">
-			<Scroll class="flex-1" contentClass="gap-5" contentStyle={{ paddingTop: safeArea().top + 8, paddingBottom: Math.max(safeArea().bottom, 20) }} testID="places">
+			<Scroll class="flex-1" contentClass="gap-5" contentStyle={{ paddingTop: safeArea().top + 8, paddingBottom: Math.max(safeArea().bottom, 20), paddingLeft: safeArea().left }} testID="places">
 				<View class="flex-row gap-3 px-4">
 					<Pressable label={t("place.search")} onPress={() => openPlace("search")} class="h-11 flex-1 flex-row items-center gap-2 rounded-full bg-fill px-4 dark:bg-raised" testID="places-search">
 						<Icon name="search" size={17} tone="muted" />

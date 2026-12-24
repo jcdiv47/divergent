@@ -93,6 +93,9 @@ export function PageSheet(props: {
       grabber
       testID={props.testID}
       class="flex-1 bg-background"
+      // Android has no page sheet: it covers the screen, its ground behind the status bar too.
+      android={{ statusBarTranslucent: true }}
+      style={platform.os === "android" ? { paddingTop: safeArea().top } : undefined}
     >
       {props.children}
       {/* An overlay draws over the root view it is in, so the app's own toasts sit under a sheet: the sheet shows them

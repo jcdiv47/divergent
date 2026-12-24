@@ -23,8 +23,9 @@ import { dimensions, pointer } from "./size";
 // Over Liquid Glass it keeps nearly all of a popover's fill and a hairline edge: the clear material alone lets the
 // text under a menu show through its items, and a dark popup over a dark card needs its edge drawn.
 export const popupSurface = `min-w-48 rounded-(--radius-inner) p-1.5 ${liquidGlass ? "border border-popover-border bg-popover/95 shadow-lg shadow-shadow/60" : "border border-popover-border bg-popover shadow-lg shadow-shadow"} ${popupMotion.base}`;
-/** The surface of a popup shown as a sheet on phones: glass rounded at its top, clear of the home indicator. */
-export const sheetSurface = `rounded-t-(--radius-panel) px-2 pt-3 pb-[env(safe-area-inset-bottom)] ${liquidGlass ? "" : "bg-popover"}`;
+/** The surface of a popup shown as a sheet on phones: glass rounded at its top, clear of the home indicator, and of the
+ * screen's edge where the system shows none. */
+export const sheetSurface = `rounded-t-(--radius-panel) px-2 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] ${liquidGlass ? "" : "bg-popover"}`;
 /** The material of popups and sheets: Liquid Glass where the system draws it, with continuous (squircle) corners. */
 export const popupMaterial = liquidGlass ? [{ borderCurve: "continuous" as const }, glass()] : { borderCurve: "continuous" as const };
 const popupProps = {
