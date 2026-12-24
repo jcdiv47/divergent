@@ -182,6 +182,8 @@ system's menu on phones, a popup anchored under the trigger on the desktops), `S
 `ContentSheet` (on phones, a
 few things about what was pressed, in a sheet as tall as they are), `Arrive`, `Appear` and `Reflow` (a card that
 comes, a button that takes its place, a view that changes height),
+`CodeScanner` (a square of the camera's picture that reads a pairing code, or why there is none, with **Open Settings**
+when the camera is off for the app),
 `SearchTrigger` (what looks like a field on glass and opens a search page, at the foot of the phone's list), `Filters` (a row of
 capsules, the chosen one in ink: which kind of thing a list shows), `Chip` (an artifact reference: icon
 and title in a pill), `Panel` (a hairline panel inside a card, with an optional icon, title and detail: an artifact's
@@ -560,6 +562,8 @@ moves between fields, arrows select policy, and Enter or Space activates buttons
 | Add, update or remove | Native confirmation for removal, updated row visible on return | System setting |
 | Rows and buttons | Shared hover wash, pressed wash and scale, fast | Wash only |
 | First key added | The welcome screen gives way to the Thread when the assistant's first view arrives | Instant |
+| Connect to a Mac: the camera starts | Its picture fades in over the `well` it fills, `base` | Instant |
+| The camera is off or missing | Words and **Open Settings** take the square's place at once | Same |
 | Open or close a key in Settings → Running and Keys | Its field opens under the row with the layout eased (`LayoutAnimation`) | Instant |
 
 ### Composing, approvals and routines

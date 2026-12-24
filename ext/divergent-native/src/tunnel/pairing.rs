@@ -69,6 +69,10 @@ pub struct Request {
     pub tunnel_key: String,
     pub approval_key: String,
     pub code: String,
+    /// The installation's ID, when its app sends one.
+    pub install: Option<String>,
+    /// The name of the paired device this one takes the place of: the same one, paired before.
+    pub replaces: Option<String>,
 }
 
 /// What the hub's sheet shows.
@@ -108,12 +112,14 @@ pub struct Pairing {
 
 impl Pairing {
     /// Starts a pairing server relaying through `region`, and returns it with its code. `admit` registers the pairing
-    /// server's and the one-time client's public keys with the relay before the server starts; `accept` adds the
+    /// server's and the one-time client's public keys with the relay before the server starts; `look` says
+    /// which paired device the request takes the place of, or refuses it before the owner is asked; `accept` adds the
     /// device and returns what it is sent.
     pub fn start(
         relay: &str,
         region: &Value,
         admit: impl FnOnce(&[String]) -> Result<(), String>,
+        look: impl FnOnce(&Request) -> Result<Option<String>, String> + Send + 'static,
         accept: impl FnOnce(&Request) -> Result<Welcome, String> + Send + 'static,
     ) -> Result<(Pairing, Code), String> {
         let server_keys = tailcat::generate_keys().map_err(|e| e.to_string())?;
@@ -169,6 +175,13 @@ impl Pairing {
                 let request = match read_message(&conn).and_then(|m| request_of(&m, &address)) {
                     Ok(request) => request,
                     Err(e) => return finish(State::Failed(e)),
+                };
+                let request = match look(&request) {
+                    Ok(replaces) => Request { replaces, ..request },
+                    Err(e) => {
+                        let _ = conn.write_all(format!("{}\n", json!({ "type": "pair-refused", "error": e })).as_bytes());
+                        return finish(State::Failed(e));
+                    }
                 };
                 // Wait for the owner, or the deadline.
                 let answer = {
@@ -286,7 +299,8 @@ fn request_of(message: &Value, secret: &str) -> Result<Request, String> {
     let platform = text("platform", 16).filter(|p| ["ios", "android"].contains(&p.as_str())).ok_or("Only an iPhone, iPad or Android device can pair.")?;
     let name = text("name", 256).unwrap_or_else(|| "A device".into()).chars().filter(|c| !c.is_control()).take(64).collect();
     let code = confirmation_code(secret, &tunnel_key, &approval_key);
-    Ok(Request { name, platform, tunnel_key, approval_key, code })
+    let install = message["install"].as_str().and_then(crate::devices::install_id);
+    Ok(Request { name, platform, tunnel_key, approval_key, code, install, replaces: None })
 }
 
 // ---- the device's side -------------------------------------------------------------------------------------------
@@ -301,14 +315,14 @@ pub struct Joined {
 
 /// The device's side: dials the pairing server with the code's one-time key and sends its keys. `on_code` gets the
 /// six-digit code to show while the hub's owner decides. Resolves once the hub answered.
-pub fn join(code: &Code, name: &str, platform: &str, tunnel_key: &str, approval_key: &str, on_code: impl FnOnce(&str)) -> Result<Joined, String> {
-    join_within(Duration::from_secs(45), code, name, platform, tunnel_key, approval_key, on_code)
+pub fn join(code: &Code, name: &str, platform: &str, tunnel_key: &str, approval_key: &str, install: &str, on_code: impl FnOnce(&str)) -> Result<Joined, String> {
+    join_within(Duration::from_secs(45), code, name, platform, tunnel_key, approval_key, install, on_code)
 }
 
-fn join_within(dial: Duration, code: &Code, name: &str, platform: &str, tunnel_key: &str, approval_key: &str, on_code: impl FnOnce(&str)) -> Result<Joined, String> {
+fn join_within(dial: Duration, code: &Code, name: &str, platform: &str, tunnel_key: &str, approval_key: &str, install: &str, on_code: impl FnOnce(&str)) -> Result<Joined, String> {
     let client = tailcat::Client::new(&code.address, &code.client_key).map_err(|_| "Can't reach the Mac. Check that it is on and has the relay, then scan a new code.".to_owned())?;
     let conn = client.dial_tcp(PAIR_PORT, dial).map_err(|_| "Can't reach the Mac. The code may have expired or been used: scan a new one.".to_owned())?;
-    let request = json!({ "type": "pair", "name": name, "platform": platform, "tunnelKey": tunnel_key, "approvalKey": approval_key });
+    let request = json!({ "type": "pair", "name": name, "platform": platform, "tunnelKey": tunnel_key, "approvalKey": approval_key, "install": install });
     conn.write_all(format!("{request}\n").as_bytes()).map_err(|e| e.to_string())?;
     on_code(&confirmation_code(&code.address, tunnel_key, approval_key));
     let answer = read_message(&conn)?;
@@ -329,6 +343,8 @@ mod tests {
     use super::super::tailcat::tests::{derper, in_child, region};
     use super::*;
     use crate::devices::{Hub, PROTOCOL_VERSION, Paired};
+
+    const INSTALL: &str = "installation-0001";
 
     fn approval_key(seed: u8) -> String {
         let key = p256::ecdsa::SigningKey::from_slice(&[seed; 32]).unwrap();
@@ -375,12 +391,12 @@ mod tests {
         let url = format!("--verify-client-url=http://127.0.0.1:{port}/derp/admit");
         let _derper = super::super::tailcat::tests::derper_with(&[&url, "--verify-client-url-fail-open=false"]);
         let registered = relay.clone();
-        let (pairing, code) = Pairing::start("relay.example.com", &region(), move |keys| registered.tunnel.register(keys).map_err(str::to_owned), |_| {
+        let (pairing, code) = Pairing::start("relay.example.com", &region(), move |keys| registered.tunnel.register(keys).map_err(str::to_owned), |_| Ok(None), |_| {
             Ok(Welcome { hub_id: "h".into(), hub_name: "Studio".into(), device_id: "d".into(), address: Zeroizing::new("tc1hub".into()) })
         })
         .unwrap();
         let phone = tailcat::generate_keys().unwrap();
-        let joining = std::thread::spawn(move || join(&code, "Ana's iPhone", "ios", &phone.public_key, &approval_key(1), |_| {}));
+        let joining = std::thread::spawn(move || join(&code, "Ana's iPhone", "ios", &phone.public_key, &approval_key(1), INSTALL, |_| {}));
         assert!(matches!(pairing.wait_change(Duration::from_secs(40)), State::Confirm(_)));
         pairing.accept();
         assert_eq!(joining.join().unwrap().unwrap().hub_name, "Studio");
@@ -401,8 +417,8 @@ mod tests {
         let tunnel = HubTunnel::start(hub, HubKeys::generate().unwrap(), region(), deliver).unwrap();
         let start = || {
             let tunnel = tunnel.clone();
-            Pairing::start("relay.example.com", &region(), |_| Ok(()), move |request| {
-                let device = hub.paired.lock().unwrap().add(&request.name, &request.platform, &request.tunnel_key, &request.approval_key, 0)?;
+            Pairing::start("relay.example.com", &region(), |_| Ok(()), |_| Ok(None), move |request| {
+                let device = hub.paired.lock().unwrap().add(&request.name, &request.platform, &request.tunnel_key, &request.approval_key, None, 0)?;
                 tunnel.allow(&request.tunnel_key)?;
                 Ok(Welcome { hub_id: hub.paired.lock().unwrap().hub_id().to_owned(), hub_name: "Studio".into(), device_id: device.id, address: tunnel.address().unwrap() })
             })
@@ -415,7 +431,7 @@ mod tests {
         let joining = {
             let link = code.link();
             let key = phone.public_key.clone();
-            std::thread::spawn(move || join(&Code::parse(&link).unwrap(), "Ana's iPhone", "ios", &key, &approval_key(1), |_| {}))
+            std::thread::spawn(move || join(&Code::parse(&link).unwrap(), "Ana's iPhone", "ios", &key, &approval_key(1), INSTALL, |_| {}))
         };
         assert!(matches!(pairing.wait_change(Duration::from_secs(40)), State::Confirm(_)));
         pairing.cancel();
@@ -423,7 +439,7 @@ mod tests {
         assert!(hub.paired.lock().unwrap().list().is_empty());
         // The code is spent: a second try with it can't reach the pairing server.
         std::thread::sleep(Duration::from_millis(1500));
-        assert!(join_within(Duration::from_secs(8), &code, "Ana's iPhone", "ios", &phone.public_key, &approval_key(1), |_| {}).is_err());
+        assert!(join_within(Duration::from_secs(8), &code, "Ana's iPhone", "ios", &phone.public_key, &approval_key(1), INSTALL, |_| {}).is_err());
 
         // A new code, accepted: both screens show the same six digits, and the device is paired.
         let (pairing, code) = start();
@@ -432,7 +448,7 @@ mod tests {
             let link = code.link();
             let key = phone.public_key.clone();
             let shown = shown.clone();
-            std::thread::spawn(move || join(&Code::parse(&link).unwrap(), "Ana's iPhone", "ios", &key, &approval_key(1), |c| *shown.lock().unwrap() = c.to_owned()))
+            std::thread::spawn(move || join(&Code::parse(&link).unwrap(), "Ana's iPhone", "ios", &key, &approval_key(1), INSTALL, |c| *shown.lock().unwrap() = c.to_owned()))
         };
         let State::Confirm(request) = pairing.wait_change(Duration::from_secs(40)) else { panic!("no request") };
         assert_eq!(request.name, "Ana's iPhone");

@@ -6,7 +6,7 @@
 import { AlertDialog } from "nsh/base";
 import { cleanup, Clipboard, effect, Image, resource, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
 import { t } from "nsh/i18n";
-import { canPair, currentDevice, DEVICE, type CreatedKit, devices, type DevicesStatus, deviceState, hubLink, type HubLinkStatus, keyStoreName, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, requestFor } from "../agent";
+import { canPair, currentDevice, DEVICE, type CreatedKit, devices, type DevicesStatus, deviceState, hubLink, type HubLinkStatus, keyStoreName, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, currentHubReach, requestFor } from "../agent";
 import { errorText, hostText } from "../errors";
 import { Page } from "../components/Page";
 import { ago } from "../format";
@@ -14,7 +14,7 @@ import { say } from "../said";
 import { formatLocale } from "../language";
 import type { TierName } from "./ModelTier";
 import type { Skill } from "./Skills";
-import { Badge, Button, Checkbox, Field, FormSheet, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, toast, toastError } from "../ui";
+import { Badge, Button, Checkbox, CodeScanner, Field, FormSheet, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, toast, toastError } from "../ui";
 
 const PROVIDERS: Record<string, string> = { openai: "OpenAI", openrouter: "OpenRouter", deepseek: "DeepSeek", brave: "Brave Search", amap: "Amap" };
 const until = (at: number) => new Date(at * 1000).toLocaleDateString(formatLocale(), { month: "short", day: "numeric" });
@@ -227,6 +227,7 @@ function PairSheet(props: { open: boolean; onClose: () => void }) {
 	};
 	const s = () => state();
 	const confirming = () => s().state === "confirm";
+	const replaced = () => (s() as { replaces?: string | null }).replaces;
 	const finished = () => ["cancelled", "expired", "failed"].includes(s().state) || (error() !== null && code() === null);
 	return (
 		<FormSheet
@@ -235,7 +236,9 @@ function PairSheet(props: { open: boolean; onClose: () => void }) {
 			title={confirming() ? t("devices.pair.confirmTitle") : t("devices.pair.title")}
 			description={
 				confirming()
-					? t("devices.pair.confirmDetail")
+					? replaced()
+						? `${t("devices.pair.confirmDetail")} ${t("devices.pair.replaces", { name: replaced()! })}`
+						: t("devices.pair.confirmDetail")
 					: t("devices.pair.detail")
 			}
 			commitLabel={confirming() ? t("devices.pair.commit", { name: (s() as { name: string }).name }) : finished() ? t("common.done") : t("common.cancel")}
@@ -274,7 +277,14 @@ function PairSheet(props: { open: boolean; onClose: () => void }) {
 /** On iPhone and iPad: the Mac this device is paired to, whether it can be reached, and Unpair; or Connect to a Mac. */
 function HubLinkGroup() {
 	const status = signal<HubLinkStatus>({ paired: false, joining: null });
-	const refresh = () => void hubLink.status().then((next) => status.set(next));
+	/** The Mac couldn't be reached since it last was: stays while the dials go on, so what it shows doesn't come and go. */
+	const lost = signal(false);
+	const refresh = () =>
+		void hubLink.status().then((next) => {
+			status.set(next);
+			if (next.reach === "unreachable") lost.set(true);
+			else if (next.reach === "connected" || !next.paired) lost.set(false);
+		});
 	refresh();
 	const id = setInterval(refresh, 2000);
 	cleanup(() => clearInterval(id));
@@ -293,7 +303,7 @@ function HubLinkGroup() {
 			const { told } = await hubLink.unpair();
 			refresh();
 			if (told) toast({ title: t("devices.link.unpaired", { mac: name }) });
-			else toast({ title: t("devices.link.unpaired", { mac: name }), description: t("devices.link.notTold", { mac: name }) });
+			else toast({ title: t("devices.link.unpaired", { mac: name }), description: t("devices.link.toldLater", { mac: name }) });
 		} catch (e) {
 			toastError(t("devices.link.unpairFailed"), errorText(e));
 		}
@@ -313,18 +323,23 @@ function HubLinkGroup() {
 				else={<Row first title={t("welcome.connectToMac")} detail={t("devices.link.connectDetail")} icon="monitor" chevron onPress={() => pairLink.set("")} testID="connect-mac" />}
 			>
 				<Row first title={status().hubName ?? "Mac"} detail={detail()} icon="monitor" iconTone={status().reach === "connected" ? "success" : status().reach === "connecting" ? "muted" : "destructive"} testID="hub-link" />
+				<If when={lost()}>
+					<Row title={t("devices.link.again")} detail={t("devices.link.connectDetail")} icon="link" chevron onPress={() => pairLink.set("")} testID="connect-again" />
+				</If>
 				<Row title={t("devices.link.unpairButton", { mac: status().hubName ?? t("settings.hub.theMac") })} destructive onPress={() => void unpair()} testID="hub-unpair" />
 			</If>
 		</Group>
 	);
 }
 
-/** Connect to a Mac: paste or open the Mac's pairing code, compare the six digits, and wait for Pair on the Mac. */
+/** Connect to a Mac: scan, paste or open the Mac's pairing code, compare the six digits, and wait for Pair on the Mac. */
 export function ConnectSheet() {
 	const code = signal("");
 	const status = signal<HubLinkStatus>({ paired: false, joining: null });
 	const busy = signal(false);
 	const error = signal<string | null>(null);
+	/** A code is on its way to the Mac: before the first status says so, too. */
+	const begun = signal(false);
 	let poll: ReturnType<typeof setInterval> | undefined;
 	const stop = () => {
 		if (poll) clearInterval(poll);
@@ -334,12 +349,15 @@ export function ConnectSheet() {
 	const close = () => {
 		stop();
 		hubLink.done();
+		begun.set(false);
 		code.set("");
 		status.set({ paired: false, joining: null });
 		error.set(null);
 		pairLink.set(null);
 	};
 	const start = async (text: string) => {
+		if (untracked(begun)) return;
+		begun.set(true);
 		busy.set(true);
 		error.set(null);
 		try {
@@ -356,6 +374,7 @@ export function ConnectSheet() {
 				} else if (next.joining?.state === "failed") stop();
 			}, 1000);
 		} catch (e) {
+			begun.set(false);
 			error.set(errorText(e));
 		} finally {
 			busy.set(false);
@@ -372,7 +391,9 @@ export function ConnectSheet() {
 		}
 	});
 	const joining = () => status().joining;
-	const started = () => joining() !== null;
+	const started = () => begun() || joining() !== null;
+	/** The Mac this device is paired with, whose pairing the new one takes the place of. */
+	const paired = () => currentHubReach()?.hubName;
 	const failed = () => (joining()?.state === "failed" ? hostText((joining() as { error: string }).error) : null);
 	return (
 		<FormSheet
@@ -384,7 +405,9 @@ export function ConnectSheet() {
 					? t("devices.join.confirm")
 					: started()
 						? t("devices.join.connecting")
-						: t("devices.join.detail")
+						: paired()
+							? `${t("devices.join.detail")} ${t("devices.join.replaces", { mac: paired()! })}`
+							: t("devices.join.detail")
 			}
 			commitLabel={failed() ? t("common.done") : started() ? t("common.cancel") : t("devices.join.connect")}
 			commitOnly={started()}
@@ -396,6 +419,7 @@ export function ConnectSheet() {
 		>
 			<View class="gap-4">
 				<If when={!started()}>
+					<CodeScanner label={t("scanner.label")} onCode={(text) => void start(text)} onOther={() => error.set(t("scanner.other"))} testID="connect-scanner" />
 					<Field label={t("devices.join.link")} value={code()} onChange={(v) => { code.set(v); error.set(null); }} placeholder="divergent://pair?…" autoCapitalize="none" autoComplete="off" testID="connect-code" />
 				</If>
 				<If when={joining()?.state === "confirm"}>

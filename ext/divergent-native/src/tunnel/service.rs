@@ -33,12 +33,19 @@ static SERVICE: OnceLock<Service> = OnceLock::new();
 
 /// Sets the service up once, with where client messages from paired devices go (the agent).
 pub fn init(hub: &'static Hub, deliver: Deliver) -> &'static Service {
-    // A device that unpairs itself is removed as Unpair… on the Mac removes one: server restarted, relay told.
+    // A device that unpairs itself is removed as Unpair… on the Mac removes one.
     hub.set_on_unpair(Arc::new(|id| {
         if let Some(service) = get()
             && let Err(error) = service.unpair(&id)
         {
             log::warn!("a device unpaired itself, but the hub couldn't finish: {error}");
+        }
+    }));
+    hub.set_on_heard(Arc::new(|| {
+        if let Some(service) = get()
+            && let Err(error) = service.register()
+        {
+            log::warn!("the relay keeps admitting a removed key until it can be reached: {error}");
         }
     }));
     SERVICE.get_or_init(|| Service {
@@ -113,7 +120,8 @@ impl Service {
         Ok(())
     }
 
-    /// Tells the relay exactly which keys to admit: the hub's server, its paired devices, and a live pairing's.
+    /// Tells the relay exactly which keys to admit: the hub's server, its paired devices, the removed ones that haven't heard
+    /// it, and a live pairing's.
     fn register(&self) -> Result<(), String> {
         let mut keys = vec![keys()?.public_key];
         keys.extend(self.hub.allowlist());
@@ -152,15 +160,18 @@ impl Service {
     /// Pair a Device (after the owner authenticated): a pairing server and its code, registered with the relay.
     pub fn pair_start(&'static self) -> Result<Value, String> {
         let region = self.region.lock().unwrap().clone().ok_or("Divergent can't reach your relay yet. Check Settings → Devices → Relay.")?;
-        if self.hub.paired.lock().unwrap().list().len() >= crate::devices::MAX_PAIRED {
-            return Err("This Mac has eight paired devices, the most it keeps. Unpair one first.".into());
-        }
         let relay_address = relay::address().ok_or("Add your relay first.")?;
         let admit_keys = |keys: &[String]| {
             *self.pairing_keys.lock().unwrap() = keys.to_vec();
             self.register()
         };
-        let started = Pairing::start(&relay_address, &region, admit_keys, move |request: &Request| self.admit(request));
+        // A ninth device is refused as it comes, unless it was paired before.
+        let look = move |request: &Request| {
+            let paired = self.hub.paired.lock().unwrap();
+            paired.room_for(request.install.as_deref())?;
+            Ok(paired.replaced_by(request.install.as_deref()).map(|d| d.name.clone()))
+        };
+        let started = Pairing::start(&relay_address, &region, admit_keys, look, move |request: &Request| self.admit(request));
         let (pairing, code) = match started {
             Ok(started) => started,
             Err(error) => {
@@ -178,8 +189,8 @@ impl Service {
     /// Pair "<name>" was accepted: the device joins the paired list, the server and the relay.
     fn admit(&self, request: &Request) -> Result<Welcome, String> {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let device = self.hub.paired.lock().unwrap().add(&request.name, &request.platform, &request.tunnel_key, &request.approval_key, now)?;
         let tunnel = self.tunnel.lock().unwrap().clone().ok_or("The tunnel stopped. Try again.")?;
+        let device = self.hub.pair(&request.name, &request.platform, &request.tunnel_key, &request.approval_key, request.install.as_deref(), now)?;
         tunnel.allow(&request.tunnel_key)?;
         self.register()?;
         let address = tunnel.address().ok_or("The tunnel stopped. Try again.")?;
@@ -187,13 +198,13 @@ impl Service {
         Ok(Welcome { hub_id, hub_name: mac_name(), device_id: device.id, address })
     }
 
-    /// What the pairing sheet shows: `{ state, name?, platform?, code?, error? }`.
+    /// What the pairing sheet shows: `{ state, name?, platform?, code?, replaces?, error? }`.
     pub fn pair_status(&self) -> Value {
         let pairing = self.pairing.lock().unwrap();
         let Some(pairing) = pairing.as_ref() else { return json!({ "state": "none" }) };
         match pairing.state() {
             State::Waiting => json!({ "state": "waiting", "expiresIn": pairing.expires_in().as_secs() }),
-            State::Confirm(r) => json!({ "state": "confirm", "name": r.name, "platform": r.platform, "code": r.code }),
+            State::Confirm(r) => json!({ "state": "confirm", "name": r.name, "platform": r.platform, "code": r.code, "replaces": r.replaces }),
             State::Paired(name) => json!({ "state": "paired", "name": name }),
             State::Cancelled => json!({ "state": "cancelled" }),
             State::Expired => json!({ "state": "expired" }),
@@ -241,14 +252,11 @@ impl Service {
 
     /// Unpair…, after the owner authenticated: the device's keys stop working at once.
     pub fn unpair(&self, device_id: &str) -> Result<bool, String> {
-        let tunnel = self.tunnel.lock().unwrap().clone();
-        let removed = match tunnel {
-            Some(tunnel) => tunnel.unpair(device_id)?,
-            None => self.hub.unpair(device_id)?,
-        };
-        // The hub's own server already refuses the device; the relay catches up when it can be reached.
+        let removed = self.hub.unpair(device_id)?;
+        // The hub serves the device nothing from here on; the relay admits its key until it heard. One pushed off the list
+        // of removed ones by this goes now.
         if removed && let Err(error) = self.register() {
-            log::warn!("the relay keeps admitting an unpaired key until it can be reached: {error}");
+            log::warn!("the relay keeps its earlier list until it can be reached: {error}");
         }
         Ok(removed)
     }

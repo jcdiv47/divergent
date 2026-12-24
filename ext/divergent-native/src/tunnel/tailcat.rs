@@ -290,6 +290,13 @@ impl Conn {
         Ok(())
     }
 
+    /// Closes the connection while others still hold it: what was written is delivered, and calls waiting on it end. The
+    /// library never gives a handle out twice, so the close as the last holder drops it finds nothing.
+    pub fn close(&self) {
+        // SAFETY: a handle this wrapper made; closing one already closed only reports so.
+        let _ = check(|e| unsafe { ffi::tc_close(self.handle.0, e) });
+    }
+
     /// The peer's address inside the tunnel, `[ip]:port`.
     pub fn remote_ip(&self) -> Option<std::net::Ipv6Addr> {
         let value = info(self.handle.0, Some(Duration::from_secs(5))).ok()?;

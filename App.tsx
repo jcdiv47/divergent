@@ -4,7 +4,7 @@
 import { lifecycle, effect, mount, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { agentFatal, agentReady, currentHubReach, deviceState, hasModelKey, openedAlert, setAttended, startAgent } from "./src/agent";
+import { agentFatal, agentReady, currentHubReach, deviceState, hasModelKey, openedAlert, removedByHub, setAttended, startAgent } from "./src/agent";
 import { onThread, place, push, showBot, wide } from "./src/nav";
 import { appearance } from "./src/screens/Settings";
 import { Welcome } from "./src/screens/Welcome";
@@ -13,7 +13,7 @@ import { DesktopShell, openSettings } from "./src/shell/Desktop";
 import { MobileShell } from "./src/shell/Mobile";
 import { installMenuBar } from "./src/shell/MenuBar";
 import { installQuickAsk } from "./src/screens/QuickAsk";
-import { Spinner, Toaster } from "./src/ui";
+import { Spinner, toast, Toaster } from "./src/ui";
 import { startUpdates } from "./src/updates";
 
 startAgent();
@@ -36,6 +36,16 @@ effect(() => {
 	untracked(() => {
 		openedAlert.set(null);
 		if (bots.some((bot) => bot.id === id)) showBot(id);
+	});
+});
+
+// The Mac unpaired this device: its bots are gone from the list, and this says why.
+effect(() => {
+	const mac = removedByHub();
+	if (mac === null) return;
+	untracked(() => {
+		removedByHub.set(null);
+		toast({ title: t("devices.link.removed", { mac }), description: t("devices.link.removedDetail") });
 	});
 });
 

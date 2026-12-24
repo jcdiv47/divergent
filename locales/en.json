@@ -575,8 +575,7 @@
     },
     "link": {
       "lastSeen": "%{message} Last seen %{ago}.",
-      "unpairDetail": "This device stops opening %{mac}'s bots, and %{mac} is told if it can be reached.",
-      "notTold": "%{mac} couldn't be told: unpair this device in its Settings → Devices too.",
+      "unpairDetail": "This device stops opening %{mac}'s bots, and %{mac} removes it from its paired devices.",
       "unpairButton": "Unpair from %{mac}…",
       "unpaired": "Unpaired from %{mac}",
       "unpairTitle": "Unpair from %{mac}?",
@@ -585,7 +584,11 @@
       "mismatch": "Update Divergent so both run the same version.",
       "unreachable": "Can't be reached.",
       "note": "A Mac you pair this device with keeps its bots and runs them; this device opens them through an encrypted tunnel and keeps nothing it shows.",
-      "connectDetail": "Scan the code from Settings → Devices → Pair a Device on the Mac."
+      "connectDetail": "Scan the code from Settings → Devices → Pair a Device on the Mac.",
+      "toldLater": "%{mac} can't be reached now. It removes this device once it can be.",
+      "removed": "%{mac} unpaired this device",
+      "removedDetail": "Pair it again to open the Mac's bots here.",
+      "again": "Pair Again…"
     },
     "pair": {
       "commit": "Pair \"%{name}\"",
@@ -598,16 +601,18 @@
       "copied": "Pairing link copied",
       "waiting": "Waiting for the device…",
       "expired": "The code expired. Start again to pair.",
-      "cancelled": "Pairing was cancelled."
+      "cancelled": "Pairing was cancelled.",
+      "replaces": "It takes the place of \"%{name}\", the same device paired before."
     },
     "join": {
       "done": "Paired with %{mac}",
       "doneDetail": "Its bots are in the list.",
       "confirm": "Check that the Mac shows the same six digits, then choose Pair on the Mac.",
       "connecting": "Connecting to the Mac…",
-      "detail": "On the Mac, open Settings → Devices → Pair a Device, then scan its code with the camera or paste its link here.",
+      "detail": "On the Mac, open Settings → Devices → Pair a Device, then scan its code or paste its link here.",
       "connect": "Connect",
-      "link": "Pairing link"
+      "link": "Pairing link",
+      "replaces": "This takes the place of pairing with %{mac}."
     },
     "unpairTitle": "Unpair \"%{name}\"?",
     "unpaired": "%{name} unpaired",
@@ -625,7 +630,7 @@
       "tokenToast": "Relay token saved",
       "saveToken": "Save Token"
     },
-    "unpairDetail": "It can't open this Mac's bots or answer its approvals any more. Pair it again to bring it back.",
+    "unpairDetail": "It can't open this Mac's bots or answer its approvals any more, and it forgets this Mac when it next connects. Pair it again to bring it back.",
     "unpair": "Unpair",
     "unpairFailed": "The device wasn't unpaired",
     "tunnel": {
@@ -1868,7 +1873,6 @@
       "mobileOnly": "Only an iPhone or iPad connects to a Mac.",
       "notPaired": "This device isn't paired with a Mac.",
       "none": "Not paired.",
-      "already": "This device is already paired with a Mac. Unpair it first.",
       "damaged": "This device's link to the Mac is damaged. Unpair and pair again.",
       "keyDamaged": "The approval key is damaged.",
       "refused": "The Mac refused this device.",
@@ -1942,5 +1946,12 @@
     "openFailed": "Couldn't open the link",
     "starFailed": "The star wasn't saved",
     "linksFailed": "Couldn't load the links"
+  },
+  "scanner": {
+    "label": "Camera, looking for the pairing code",
+    "denied": "Divergent can't use the camera. Turn it on in Settings, or paste the link below.",
+    "unavailable": "There's no camera to scan with here. Paste the link below.",
+    "openSettings": "Open Settings",
+    "other": "That code isn't a pairing code from a Mac."
   }
 }

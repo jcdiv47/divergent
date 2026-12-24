@@ -1,14 +1,15 @@
-//! The hub's tailcat server (docs/architecture/devices.md "The tunnel"): one server whose allowlist is exactly the
-//! paired devices' tunnel keys, and whose address names the household relay. It carries one service on
-//! [`CLIENT_PORT`]: the client protocol, one JSON message per line, each through the hub's gate
+//! The hub's tailcat server (docs/architecture/devices.md "The tunnel"): one server whose allowlist is the paired
+//! devices' tunnel keys and those of removed devices that haven't heard it, and whose address names the household
+//! relay. It carries one service on [`CLIENT_PORT`]: the client protocol, one JSON message per line, each through the hub's gate
 //! ([`crate::devices::Hub`]).
 //!
 //! - **Who connected.** A connection's remote address inside the tunnel is derived from the client's key
 //!   ([`tailcat::tunnel_ip`]), so it names one paired device; a connection that names none is dropped.
 //! - **Nothing paired, no server.** An empty allowlist would admit anyone holding the address, which an unpaired
 //!   device still knows, so the hub runs no server while nothing is paired.
-//! - **Unpairing restarts it.** Tailcat can't take a key off a running server, so the hub closes the server, which
-//!   ends every connection, and starts it again without the key. The address stays the same; the others reconnect.
+//! - **A removed device only hears that it was.** Its connection is answered with [`crate::devices::farewell`] and closed;
+//!   once it says it heard, its key is forgotten. Tailcat can't take a key off a running server, so until the server next
+//!   starts such a key still connects, and names no device: it is dropped unanswered.
 
 use std::io::Write;
 use std::sync::mpsc;
@@ -19,12 +20,16 @@ use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use super::tailcat;
-use crate::devices::{Hub, Transport};
+use crate::devices::{Hub, Transport, farewell};
 
 /// The one port the hub serves inside the tunnel: the client protocol.
 pub const CLIENT_PORT: u16 = 7331;
 /// The longest client message, in bytes.
 pub const MAX_LINE: usize = 1 << 20;
+/// How long a removed device has to say it heard.
+const FAREWELL: Duration = Duration::from_secs(3);
+/// What it says.
+pub const HEARD: &str = "unpaired-ok";
 
 /// The hub server's identity: kept in the Keychain so its address survives restarts.
 #[derive(Clone)]
@@ -72,12 +77,33 @@ pub struct HubTunnel {
 }
 
 /// Writes one client's messages on its own thread, so a slow tunnel never holds up the agent.
-struct LineWriter(Mutex<mpsc::Sender<String>>);
+struct LineWriter {
+    lines: Mutex<mpsc::Sender<String>>,
+    conn: std::sync::Weak<tailcat::Conn>,
+}
 
 impl Transport for LineWriter {
     fn send(&self, text: String) {
-        let _ = self.0.lock().unwrap().send(text);
+        let _ = self.lines.lock().unwrap().send(text);
     }
+
+    fn end(&self) {
+        close_soon(self.conn.clone());
+    }
+}
+
+/// Closes a connection after [`FAREWELL`], unless its device closed it first.
+fn close_soon(conn: std::sync::Weak<tailcat::Conn>) {
+    std::thread::spawn(move || {
+        std::thread::sleep(FAREWELL);
+        if let Some(conn) = conn.upgrade() {
+            conn.close();
+        }
+    });
+}
+
+fn is_heard(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).is_ok_and(|m| m["type"] == HEARD)
 }
 
 impl HubTunnel {
@@ -142,26 +168,66 @@ impl HubTunnel {
         }
     }
 
-    /// Unpairs a device: its keys leave the paired list, and the server restarts without its tunnel key.
-    pub fn unpair(self: &Arc<Self>, device_id: &str) -> Result<bool, String> {
-        let removed = self.hub.unpair(device_id)?;
-        if removed {
-            self.restart()?;
+    /// A removed device said it heard: its key is forgotten, and with nothing left to serve the server goes.
+    fn heard(self: &Arc<Self>, tunnel_key: &str) {
+        if !self.hub.paired.lock().unwrap().heard(tunnel_key) {
+            return;
         }
-        Ok(removed)
+        let tunnel = self.clone();
+        // The server waits for its connections as it closes, and this runs on one's thread.
+        std::thread::spawn(move || {
+            if tunnel.hub.allowlist().is_empty()
+                && let Err(error) = tunnel.restart()
+            {
+                log::warn!("the hub's server couldn't stop: {error}");
+            }
+            tunnel.hub.removed_heard();
+        });
+    }
+
+    /// Tells a removed device that it was, and waits a moment for it to say it heard.
+    fn say_farewell(self: &Arc<Self>, conn: tailcat::Conn, tunnel_key: &str) {
+        let conn = Arc::new(conn);
+        close_soon(Arc::downgrade(&conn));
+        for line in farewell() {
+            if conn.write_within(format!("{line}\n").as_bytes(), FAREWELL).is_err() {
+                return;
+            }
+        }
+        // Its hello comes first, unread by anything but this.
+        let mut pending = Vec::new();
+        let mut buffer = [0u8; 4096];
+        while pending.len() <= MAX_LINE {
+            match conn.read(&mut buffer) {
+                Ok(0) | Err(_) => return,
+                Ok(n) => pending.extend_from_slice(&buffer[..n]),
+            }
+            while let Some(end) = pending.iter().position(|&b| b == b'\n') {
+                let line: Vec<u8> = pending.drain(..=end).collect();
+                if is_heard(&String::from_utf8_lossy(&line)) {
+                    return self.heard(tunnel_key);
+                }
+            }
+        }
     }
 
     /// One connection: matched to its paired device, then read line by line through the gate.
-    fn serve(&self, conn: tailcat::Conn) {
+    fn serve(self: &Arc<Self>, conn: tailcat::Conn) {
         let Some(ip) = conn.remote_ip() else { return };
-        let device = {
+        let (device, removed) = {
             let paired = self.hub.paired.lock().unwrap();
-            paired.list().iter().find(|d| tailcat::tunnel_ip(&d.tunnel_key) == Some(ip)).cloned()
+            let device = paired.list().iter().find(|d| tailcat::tunnel_ip(&d.tunnel_key) == Some(ip)).cloned();
+            (device, paired.removed().find(|key| tailcat::tunnel_ip(key) == Some(ip)).map(str::to_owned))
         };
-        let Some(device) = device else { return };
+        let Some(device) = device else {
+            if let Some(key) = removed {
+                self.say_farewell(conn, &key);
+            }
+            return;
+        };
         let conn = Arc::new(conn);
         let (sender, receiver) = mpsc::channel::<String>();
-        let transport: Arc<dyn Transport> = Arc::new(LineWriter(Mutex::new(sender)));
+        let transport: Arc<dyn Transport> = Arc::new(LineWriter { lines: Mutex::new(sender), conn: Arc::downgrade(&conn) });
         let Ok(id) = self.hub.connect(&device.tunnel_key, transport.clone()) else { return };
         {
             let conn = conn.clone();
@@ -187,7 +253,9 @@ impl HubTunnel {
             while let Some(end) = pending.iter().position(|&b| b == b'\n') {
                 let line: Vec<u8> = pending.drain(..=end).collect();
                 let Ok(text) = std::str::from_utf8(&line[..line.len() - 1]) else { break 'read };
-                if !text.trim().is_empty() {
+                if is_heard(text) {
+                    self.heard(&device.tunnel_key);
+                } else if !text.trim().is_empty() {
                     let deliver = self.deliver.clone();
                     self.hub.receive(&id, text, |message| deliver(message));
                 }
@@ -270,7 +338,7 @@ mod tests {
         // Nothing paired: no server, so an address someone kept opens nothing.
         assert!(tunnel.address().is_none());
 
-        let phone_id = hub.paired.lock().unwrap().add("Ana's iPhone", "ios", &phone.public_key, &approval_key(1), 0).unwrap().id;
+        let phone_id = hub.paired.lock().unwrap().add("Ana's iPhone", "ios", &phone.public_key, &approval_key(1), None, 0).unwrap().id;
         tunnel.allow(&phone.public_key).unwrap();
         let address = tunnel.address().unwrap();
         let mut device = Device::dial(&address, &phone.private_key).unwrap();
@@ -286,18 +354,41 @@ mod tests {
         assert_eq!(device.next().unwrap()["requestId"], "r1");
 
         // A second device is paired while the first stays connected.
-        let tablet_id = hub.paired.lock().unwrap().add("iPad", "ios", &tablet.public_key, &approval_key(2), 0).unwrap().id;
+        let tablet_id = hub.paired.lock().unwrap().add("iPad", "ios", &tablet.public_key, &approval_key(2), None, 0).unwrap().id;
         tunnel.allow(&tablet.public_key).unwrap();
         let mut second = Device::dial(&address, &tablet.private_key).unwrap();
         second.send(json!({ "type": "hello", "protocol": PROTOCOL_VERSION, "device": tablet_id }));
         assert_eq!(second.next().unwrap()["type"], "hello-ok");
 
-        // Unpairing the phone restarts the server without it: its tunnel ends, and it can't come back.
-        assert!(tunnel.unpair(&phone_id).unwrap());
-        assert!(device.next().is_none());
+        // Unpairing the phone tells it and ends its tunnel; the tablet's stays open.
+        assert!(hub.unpair(&phone_id).unwrap());
+        assert_eq!(device.next().unwrap()["type"], "unpaired");
+        assert_eq!(device.next().unwrap()["type"], "refused");
+        let started = std::time::Instant::now();
+        assert!(device.next().is_none(), "the hub closes a tunnel whose device says nothing");
+        assert!(started.elapsed() < Duration::from_secs(6));
         let gone = || delivered.lock().unwrap().iter().any(|m| m["type"] == "bye" && m["client"] == format!("device:{phone_id}"));
         assert!((0..100).any(|_| gone() || { std::thread::sleep(Duration::from_millis(20)); false }), "the agent hears that the phone went");
+        second.send(json!({ "type": "ping" }));
+        assert_eq!(second.next().unwrap()["type"], "pong");
+
+        // It didn't say it heard, so it is told again when it comes back, also once the Mac's app started anew. What it
+        // sends reaches nobody.
+        tunnel.restart().unwrap();
         assert_eq!(tunnel.address().unwrap().as_str(), address.as_str(), "the address survives the restart");
+        let before = delivered.lock().unwrap().len();
+        let mut back = Device::dial(&address, &phone.private_key).unwrap();
+        back.send(json!({ "type": "hello", "protocol": PROTOCOL_VERSION, "device": phone_id }));
+        back.send(json!({ "type": "submit", "text": "Still here?", "source": "typed", "requestId": "r9" }));
+        assert_eq!(back.next().unwrap()["type"], "unpaired");
+        back.send(json!({ "type": HEARD }));
+        assert!((0..100).any(|_| hub.allowlist() == [tablet.public_key.clone()] || { std::thread::sleep(Duration::from_millis(20)); false }), "a key whose device heard is forgotten");
+        assert_eq!(delivered.lock().unwrap().len(), before);
+        drop(back);
+        // From then on the key opens nothing.
+        let mut again = Device::dial(&address, &phone.private_key).unwrap();
+        assert!(again.next().is_none());
+        tunnel.restart().unwrap();
         assert!(Device::dial(&address, &phone.private_key).is_err());
         // The tablet reconnects to the same address.
         let mut again = Device::dial(&address, &tablet.private_key).unwrap();

@@ -111,6 +111,7 @@ test("on the Mac, Settings → Devices lists paired devices, unpairs one, and pa
 	a.deviceArrives();
 	await app.waitFor("id:pair-code");
 	await app.waitFor("314159");
+	await app.waitFor('text:/It takes the place of "Old iPhone", the same device paired before/');
 	await app.press("id:pair-commit");
 	await app.waitFor("Ana's iPhone is paired");
 	expect(a.kitCalls.some((c) => c.name === "pairAccept")).toBe(true);
@@ -328,7 +329,7 @@ test("a bot of the Mac that waits on you is named on this device's Threads, thou
 	a.close();
 });
 
-test("unpairing on a paired device tells the Mac, and says so when the Mac couldn't be told", async () => {
+test("unpairing on a paired device takes effect at once, and says so when the Mac is told later", async () => {
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => ({}));
 	const native = a.modules["divergent-native"] as Record<string, unknown>;
 	const paired = { value: true, told: false };
@@ -345,7 +346,7 @@ test("unpairing on a paired device tells the Mac, and says so when the Mac could
 	await app.waitFor("id:hub-unpair");
 	app.onDialog((dialog) => (dialog.title === "Unpair from Studio?" ? "Unpair" : null));
 	await app.press("id:hub-unpair");
-	await app.waitFor("text:Studio couldn't be told: unpair this device in its Settings → Devices too.");
+	await app.waitFor("text:Studio can't be reached now. It removes this device once it can be.");
 	await app.waitFor("id:connect-mac");
 	a.close();
 });
@@ -366,5 +367,58 @@ test("a paired device without a model key of its own opens on the Mac's primary 
 	const app = await open("../App.tsx", { modules: a.modules });
 	await app.waitFor("Hello from the Mac.", { timeout: 10000 });
 	await app.waitFor("Set Up Jarvis", { state: "gone" });
+	a.close();
+});
+
+test("Connect to a Mac scans the Mac's code: another code says so, and a pairing code goes on to the six digits", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }], () => undefined);
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.press("id:welcome-connect");
+	await app.waitFor("id:connect-scanner");
+	expect(app.nativeProps("id:connect-scanner")).toMatchObject({ name: "divergent.code-scanner", props: { label: "Camera, looking for the pairing code" } });
+	await app.nativeEvent("id:connect-scanner", "state", { state: "scanning" });
+	await app.nativeEvent("id:connect-scanner", "other", null);
+	await app.waitFor("That code isn't a pairing code from a Mac.");
+	expect(a.kitCalls.some((c) => c.name === "connectStart")).toBe(false);
+	await app.nativeEvent("id:connect-scanner", "code", { text: "divergent://pair?relay=relay.example.com#c2VjcmV0" });
+	// The camera is off from the moment a code is on its way.
+	await app.waitFor("id:connect-scanner", { state: "gone" });
+	await app.waitFor("271828");
+	await app.waitFor("Paired with Studio");
+	expect(a.kitCalls.filter((c) => c.name === "connectStart").map((c) => c.args[0])).toEqual(["divergent://pair?relay=relay.example.com#c2VjcmV0"]);
+	a.close();
+});
+
+test("without the camera, Connect to a Mac says why and still takes a pasted link", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }], () => undefined);
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.press("id:welcome-connect");
+	await app.nativeEvent("id:connect-scanner", "state", { state: "denied" });
+	await app.waitFor("Divergent can't use the camera. Turn it on in Settings, or paste the link below.");
+	await app.waitFor("id:scanner-settings");
+	await app.type("id:connect-code", "divergent://pair?relay=relay.example.com#c2VjcmV0");
+	await app.press("id:connect-commit");
+	await app.waitFor("Paired with Studio");
+	a.close();
+});
+
+test("a Mac that unpairs this device takes its bots away and says so; one that can't be reached can be paired again", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => ({}));
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const paired = { value: true };
+	native["Agent.hubLinkStatus"] = () => (paired.value ? { paired: true, hubName: "Studio", hubId: "h1", reach: "unreachable", lastSeen: 1, joining: null } : { paired: false, joining: null });
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.back();
+	await app.press("id:open-settings");
+	await app.press("id:settings-devices");
+	await app.press("id:connect-again");
+	await app.waitFor("text:/This takes the place of pairing with Studio/");
+	await app.waitFor("id:connect-scanner");
+	await app.press("Cancel");
+	await app.waitFor("id:connect-scanner", { state: "gone" });
+	paired.value = false;
+	a.push({ type: "hub-unpaired", hubName: "Studio" });
+	await app.waitFor("Studio unpaired this device");
+	await app.waitFor("id:connect-mac");
 	a.close();
 });

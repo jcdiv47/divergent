@@ -11,6 +11,8 @@
 //!   anything else (Settings, keys, connectors, vault, voice, kits, and whatever is added later) is refused here.
 //! - **Signed Allow.** Allow on an approval counts only with an ECDSA P-256 signature from the device's approval key
 //!   over [`signed_bytes`]; the hub never accepts a claimed `authenticated`. A request ID is accepted once.
+//! - **A removed device only hears that it was.** Its tunnel key stays on a short list ([`Paired::removed`]) that opens
+//!   no session: the hub answers such a key with [`farewell`] and nothing else.
 //! - **Marked input.** Every message carries the session's client address, and `submit` the paired device's ID.
 
 use std::collections::{BTreeSet, HashMap};
@@ -25,6 +27,9 @@ use serde_json::{Value, json};
 pub const PROTOCOL_VERSION: u64 = 1;
 /// A hub accepts up to eight paired devices.
 pub const MAX_PAIRED: usize = 8;
+/// The most removed keys a hub keeps to tell their devices so, and for how long, in seconds (90 days).
+pub const MAX_REMOVED: usize = 8;
+pub const REMOVED_FOR: u64 = 90 * 24 * 60 * 60;
 /// What a signature covers starts with this, so it can't be taken for anything else the key signs.
 pub const SIGN_DOMAIN: &str = "divergent-sign/1";
 
@@ -73,11 +78,14 @@ pub struct PairedDevice {
     /// The approval key's public point, SEC1 bytes in base64.
     pub approval_key: String,
     pub paired_at: u64,
+    /// The installation's own ID, the same each time it pairs, so pairing again takes its old entry's place. None for a
+    /// device whose app hasn't said it yet.
+    pub install: Option<String>,
 }
 
 impl PairedDevice {
     fn to_json(&self) -> Value {
-        json!({ "id": self.id, "name": self.name, "platform": self.platform, "tunnelKey": self.tunnel_key, "approvalKey": self.approval_key, "pairedAt": self.paired_at })
+        json!({ "id": self.id, "name": self.name, "platform": self.platform, "tunnelKey": self.tunnel_key, "approvalKey": self.approval_key, "pairedAt": self.paired_at, "install": self.install })
     }
 
     fn from_json(value: &Value) -> Option<PairedDevice> {
@@ -88,6 +96,7 @@ impl PairedDevice {
             tunnel_key: value["tunnelKey"].as_str()?.to_owned(),
             approval_key: value["approvalKey"].as_str()?.to_owned(),
             paired_at: value["pairedAt"].as_u64().unwrap_or(0),
+            install: value["install"].as_str().and_then(install_id),
         })
     }
 
@@ -97,10 +106,26 @@ impl PairedDevice {
     }
 }
 
-fn random_id() -> String {
+pub(crate) fn random_id() -> String {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).expect("the system's random source");
     URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// An installation's ID as a device sends it, or None for anything else.
+pub fn install_id(text: &str) -> Option<String> {
+    let ok = (16..=64).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    ok.then(|| text.to_owned())
+}
+
+/// What a device that isn't paired any more is told: `unpaired`, on which it forgets the hub, and the same as a refusal
+/// for an app that doesn't know that message unasked.
+pub fn farewell() -> [String; 2] {
+    [json!({ "type": "unpaired" }).to_string(), json!({ "type": "refused", "error": Refused::Unpaired.message() }).to_string()]
+}
+
+pub(crate) fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 /// The hub's paired devices and its ID, kept in its tenant folder (public keys only; nothing here is secret).
@@ -108,11 +133,13 @@ pub struct Paired {
     dir: Option<PathBuf>,
     hub_id: String,
     devices: Vec<PairedDevice>,
+    /// The tunnel keys of devices removed here that haven't heard it yet, and when they were, oldest first.
+    removed: Vec<(String, u64)>,
 }
 
 impl Paired {
     pub fn in_memory() -> Paired {
-        Paired { dir: None, hub_id: random_id(), devices: Vec::new() }
+        Paired { dir: None, hub_id: random_id(), devices: Vec::new(), removed: Vec::new() }
     }
 
     pub fn open(dir: PathBuf) -> Paired {
@@ -123,13 +150,77 @@ impl Paired {
             id
         });
         let devices = read("paired.json").and_then(|v| v.as_array().map(|a| a.iter().filter_map(PairedDevice::from_json).collect())).unwrap_or_default();
-        Paired { dir: Some(dir), hub_id, devices }
+        let removed = read("unpaired.json")
+            .and_then(|v| v.as_array().map(|a| a.iter().filter_map(|r| Some((r["tunnelKey"].as_str()?.to_owned(), r["at"].as_u64()?))).collect()))
+            .unwrap_or_default();
+        let mut paired = Paired { dir: Some(dir), hub_id, devices, removed };
+        paired.prune(now());
+        paired
+    }
+
+    /// Drops the removed keys that are too old or too many.
+    fn prune(&mut self, now: u64) {
+        self.removed.retain(|(_, at)| now.saturating_sub(*at) < REMOVED_FOR);
+        let over = self.removed.len().saturating_sub(MAX_REMOVED);
+        self.removed.drain(..over);
     }
 
     fn save(&self) -> Result<(), String> {
         let Some(dir) = &self.dir else { return Ok(()) };
         let list = Value::Array(self.devices.iter().map(PairedDevice::to_json).collect());
         std::fs::write(dir.join("paired.json"), list.to_string()).map_err(|e| e.to_string())
+    }
+
+    /// Written after the paired list: a crash in between only leaves a device untold, never one paired that was removed.
+    fn save_removed(&self) {
+        let Some(dir) = &self.dir else { return };
+        let list = Value::Array(self.removed.iter().map(|(key, at)| json!({ "tunnelKey": key, "at": at })).collect());
+        if let Err(error) = std::fs::write(dir.join("unpaired.json"), list.to_string()) {
+            log::warn!("the list of removed devices couldn't be saved: {error}");
+        }
+    }
+
+    /// The tunnel keys of devices that were removed and haven't heard it.
+    pub fn removed(&self) -> impl Iterator<Item = &str> {
+        self.removed.iter().map(|(key, _)| key.as_str())
+    }
+
+    /// The removed device with this key heard that it was. Resolves whether it was waiting to.
+    pub fn heard(&mut self, tunnel_key: &str) -> bool {
+        let before = self.removed.len();
+        self.removed.retain(|(key, _)| key != tunnel_key);
+        let was = self.removed.len() != before;
+        if was {
+            self.save_removed();
+        }
+        was
+    }
+
+    /// The device that pairing `install` would take the place of.
+    pub fn replaced_by(&self, install: Option<&str>) -> Option<&PairedDevice> {
+        self.devices.iter().find(|d| install.is_some() && d.install.as_deref() == install)
+    }
+
+    /// Whether there is room to pair `install`: always, when it takes its old entry's place.
+    pub fn room_for(&self, install: Option<&str>) -> Result<(), String> {
+        if self.devices.len() >= MAX_PAIRED && self.replaced_by(install).is_none() {
+            return Err("This Mac has eight paired devices, the most it keeps. Unpair one first.".into());
+        }
+        Ok(())
+    }
+
+    /// Notes the installation of a device paired before its app said it.
+    fn note_install(&mut self, id: &str, install: String) {
+        // One entry per installation: a later one already has it.
+        if self.replaced_by(Some(&install)).is_some() {
+            return;
+        }
+        if let Some(device) = self.devices.iter_mut().find(|d| d.id == id && d.install.is_none()) {
+            device.install = Some(install);
+            if let Err(error) = self.save() {
+                log::warn!("a paired device's installation couldn't be saved: {error}");
+            }
+        }
     }
 
     /// The hub's ID, which a paired device's signatures name, so one hub's signature never counts on another.
@@ -149,11 +240,10 @@ impl Paired {
         self.devices.iter().find(|d| d.id == id)
     }
 
-    /// Adds a device once pairing finished on both screens with the hub's authentication.
-    pub fn add(&mut self, name: &str, platform: &str, tunnel_key: &str, approval_key: &str, now: u64) -> Result<PairedDevice, String> {
-        if self.devices.len() >= MAX_PAIRED {
-            return Err("This Mac has eight paired devices, the most it keeps. Unpair one first.".into());
-        }
+    /// Adds a device once pairing finished on both screens with the hub's authentication. One that paired before from the
+    /// same installation leaves the list, and its old key with it.
+    pub fn add(&mut self, name: &str, platform: &str, tunnel_key: &str, approval_key: &str, install: Option<&str>, at: u64) -> Result<PairedDevice, String> {
+        self.room_for(install)?;
         if self.by_tunnel_key(tunnel_key).is_some() {
             return Err("That device is already paired.".into());
         }
@@ -165,19 +255,40 @@ impl Paired {
             platform: platform.to_owned(),
             tunnel_key: tunnel_key.to_owned(),
             approval_key: approval_key.to_owned(),
-            paired_at: now,
+            paired_at: at,
+            install: install.and_then(install_id),
         };
+        let before = self.devices.clone();
+        let old = self.replaced_by(install).cloned();
+        self.devices.retain(|d| old.as_ref().is_none_or(|o| o.id != d.id));
         self.devices.push(device.clone());
-        self.save()?;
+        if let Err(error) = self.save() {
+            self.devices = before;
+            return Err(error);
+        }
+        if let Some(old) = old {
+            self.remember_removed(old.tunnel_key);
+        }
         Ok(device)
     }
 
-    /// Unpairs a device: its next tunnel is refused and its signatures no longer count.
+    fn remember_removed(&mut self, tunnel_key: String) {
+        let now = now();
+        self.removed.push((tunnel_key, now));
+        self.prune(now);
+        self.save_removed();
+    }
+
+    /// Unpairs a device: its key opens no session, its signatures no longer count, and it is told when it next comes.
     pub fn remove(&mut self, id: &str) -> Result<bool, String> {
-        let before = self.devices.len();
-        self.devices.retain(|d| d.id != id);
-        self.save()?;
-        Ok(self.devices.len() != before)
+        let Some(at) = self.devices.iter().position(|d| d.id == id) else { return Ok(false) };
+        let device = self.devices.remove(at);
+        if let Err(error) = self.save() {
+            self.devices.insert(at, device);
+            return Err(error);
+        }
+        self.remember_removed(device.tunnel_key);
+        Ok(true)
     }
 }
 
@@ -338,6 +449,8 @@ pub fn route(message: &str) -> Route {
 /// What carries messages to one paired device: the tailcat tunnel; a channel in tests.
 pub trait Transport: Send + Sync {
     fn send(&self, text: String);
+    /// Nothing more comes: closes once what was sent is delivered and the device had a moment to answer.
+    fn end(&self) {}
 }
 
 /// The hub's connected devices.
@@ -349,15 +462,28 @@ pub struct Hub {
     pub paired: Mutex<Paired>,
     sessions: Mutex<HashMap<String, (Session, Arc<dyn Transport>)>>,
     on_unpair: Mutex<Option<OnUnpair>>,
+    on_heard: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl Hub {
     pub fn new(paired: Paired) -> Hub {
-        Hub { paired: Mutex::new(paired), sessions: Mutex::new(HashMap::new()), on_unpair: Mutex::new(None) }
+        Hub { paired: Mutex::new(paired), sessions: Mutex::new(HashMap::new()), on_unpair: Mutex::new(None), on_heard: Mutex::new(None) }
     }
 
     pub fn set_on_unpair(&self, on_unpair: OnUnpair) {
         *self.on_unpair.lock().unwrap() = Some(on_unpair);
+    }
+
+    /// What to do once a removed device heard it was: the relay need not admit its key any more.
+    pub fn set_on_heard(&self, on_heard: Arc<dyn Fn() + Send + Sync>) {
+        *self.on_heard.lock().unwrap() = Some(on_heard);
+    }
+
+    pub(crate) fn removed_heard(&self) {
+        let hook = self.on_heard.lock().unwrap().clone();
+        if let Some(hook) = hook {
+            hook();
+        }
     }
 
     /// A tunnel opened from `tunnel_key`: refused unless the key is on the paired list.
@@ -372,7 +498,7 @@ impl Hub {
     /// A message from a connected device: the hello, or one for the agent (handed to `deliver`). A refused one is
     /// answered on the tunnel.
     pub fn receive(&self, device_id: &str, text: &str, deliver: impl FnOnce(String)) {
-        let paired = self.paired.lock().unwrap();
+        let mut paired = self.paired.lock().unwrap();
         let mut sessions = self.sessions.lock().unwrap();
         let Some((session, transport)) = sessions.get_mut(device_id) else { return };
         if paired.by_id(device_id).is_none() {
@@ -386,6 +512,11 @@ impl Hub {
             transport.send(notice.to_string());
             if session.greeted {
                 let mut hello = hello;
+                // For the hub alone: the agent has no use for it.
+                let install = hello.as_object_mut().and_then(|h| h.remove("install")).and_then(|i| i.as_str().and_then(install_id));
+                if let Some(install) = install {
+                    paired.note_install(device_id, install);
+                }
                 hello["client"] = Value::String(format!("device:{device_id}"));
                 deliver(hello.to_string());
             }
@@ -398,20 +529,15 @@ impl Hub {
             return;
         }
         // Unpair from <Mac name> on the device: it unpairs only itself, the device whose tunnel this is, whatever the
-        // message says. It authenticated on the device; the hub answers, then removes it as Unpair… on the hub does.
+        // message says. It authenticated on the device; the hub removes it as Unpair… on the hub does, which answers it.
         if session.greeted && kind.as_deref() == Some("unpair") {
-            transport.send(json!({ "type": "unpaired" }).to_string());
             drop(sessions);
             drop(paired);
             let hook = self.on_unpair.lock().unwrap().clone();
             let id = device_id.to_owned();
             match hook {
                 Some(hook) => {
-                    // Give the answer a moment to reach the device before its tunnel goes.
-                    std::thread::spawn(move || {
-                        std::thread::sleep(std::time::Duration::from_millis(500));
-                        hook(id);
-                    });
+                    std::thread::spawn(move || hook(id));
                 }
                 None => {
                     let _ = self.unpair(&id);
@@ -466,16 +592,39 @@ impl Hub {
         self.sessions.lock().unwrap().get(device_id).is_some_and(|(s, _)| s.greeted)
     }
 
-    /// The tunnel keys the hub's server allows: exactly the paired devices'.
+    /// The tunnel keys the hub's server allows: the paired devices', and the removed ones' until they heard it.
     pub fn allowlist(&self) -> Vec<String> {
-        self.paired.lock().unwrap().list().iter().map(|d| d.tunnel_key.clone()).collect()
+        let paired = self.paired.lock().unwrap();
+        paired.list().iter().map(|d| d.tunnel_key.clone()).chain(paired.removed().map(str::to_owned)).collect()
     }
 
-    /// Unpairs a device and ends its session at once.
+    /// Pairs a device its owner accepted. The same installation's old entry goes, and a session of it ends.
+    pub fn pair(&self, name: &str, platform: &str, tunnel_key: &str, approval_key: &str, install: Option<&str>, at: u64) -> Result<PairedDevice, String> {
+        let mut paired = self.paired.lock().unwrap();
+        let old = paired.replaced_by(install).map(|d| d.id.clone());
+        let device = paired.add(name, platform, tunnel_key, approval_key, install, at)?;
+        drop(paired);
+        if let Some(old) = old {
+            self.end(&old);
+        }
+        Ok(device)
+    }
+
+    /// Unpairs a device, tells it if it is connected, and ends its session at once.
     pub fn unpair(&self, device_id: &str) -> Result<bool, String> {
         let removed = self.paired.lock().unwrap().remove(device_id)?;
-        self.sessions.lock().unwrap().remove(device_id);
+        self.end(device_id);
         Ok(removed)
+    }
+
+    fn end(&self, device_id: &str) {
+        let session = self.sessions.lock().unwrap().remove(device_id);
+        if let Some((_, transport)) = session {
+            for line in farewell() {
+                transport.send(line);
+            }
+            transport.end();
+        }
     }
 }
 
@@ -517,7 +666,7 @@ mod tests {
     fn hub() -> (Hub, String, Arc<Wire>, SigningKey) {
         let phone = key(7);
         let mut paired = Paired::in_memory();
-        paired.add("Ana's iPhone", "ios", "tunnel-key-1", &public(&phone), 0).unwrap();
+        paired.add("Ana's iPhone", "ios", "tunnel-key-1", &public(&phone), None, 0).unwrap();
         let hub = Hub::new(paired);
         let wire = Arc::new(Wire::default());
         let id = hub.connect("tunnel-key-1", wire.clone()).unwrap();
@@ -557,7 +706,7 @@ mod tests {
     fn a_device_on_another_version_gets_only_the_notice() {
         let phone = key(7);
         let mut paired = Paired::in_memory();
-        paired.add("Old iPhone", "ios", "k", &public(&phone), 0).unwrap();
+        paired.add("Old iPhone", "ios", "k", &public(&phone), None, 0).unwrap();
         let hub = Hub::new(paired);
         let wire = Arc::new(Wire::default());
         let id = hub.connect("k", wire.clone()).unwrap();
@@ -577,8 +726,8 @@ mod tests {
     fn a_hello_must_name_the_device_whose_key_connected() {
         let phone = key(7);
         let mut paired = Paired::in_memory();
-        paired.add("Ana's iPhone", "ios", "k1", &public(&phone), 0).unwrap();
-        let other = paired.add("Ben's iPad", "ios", "k2", &public(&key(8)), 0).unwrap();
+        paired.add("Ana's iPhone", "ios", "k1", &public(&phone), None, 0).unwrap();
+        let other = paired.add("Ben's iPad", "ios", "k2", &public(&key(8)), None, 0).unwrap();
         let hub = Hub::new(paired);
         let wire = Arc::new(Wire::default());
         let id = hub.connect("k1", wire.clone()).unwrap();
@@ -593,8 +742,8 @@ mod tests {
     fn a_device_unpairs_only_itself() {
         let phone = key(7);
         let mut paired = Paired::in_memory();
-        let ana = paired.add("Ana's iPhone", "ios", "k1", &public(&phone), 0).unwrap();
-        let ben = paired.add("Ben's iPad", "ios", "k2", &public(&key(8)), 0).unwrap();
+        let ana = paired.add("Ana's iPhone", "ios", "k1", &public(&phone), None, 0).unwrap();
+        let ben = paired.add("Ben's iPad", "ios", "k2", &public(&key(8)), None, 0).unwrap();
         let hub = Hub::new(paired);
         let wire = Arc::new(Wire::default());
         let id = hub.connect("k1", wire.clone()).unwrap();
@@ -603,7 +752,7 @@ mod tests {
         // Naming another device changes nothing: the tunnel's own device is the one unpaired.
         hub.receive(&id, &json!({ "type": "unpair", "device": ben.id, "requestId": "u1" }).to_string(), |_| delivered = true);
         assert!(!delivered, "unpair never reaches the agent");
-        assert_eq!(wire.last()["type"], "unpaired");
+        assert!(wire.0.lock().unwrap().contains(&farewell()[0]));
         let left: Vec<String> = hub.paired.lock().unwrap().list().iter().map(|d| d.id.clone()).collect();
         assert_eq!(left, vec![ben.id]);
         assert_eq!(hub.connect("k1", Arc::new(Wire::default())).unwrap_err(), Refused::Unpaired);
@@ -760,12 +909,12 @@ mod tests {
     #[test]
     fn a_hub_keeps_at_most_eight_devices_with_valid_keys() {
         let mut paired = Paired::in_memory();
-        assert!(paired.add("x", "ios", "t0", "AAAA", 0).is_err());
+        assert!(paired.add("x", "ios", "t0", "AAAA", None, 0).is_err());
         for i in 0..MAX_PAIRED {
-            paired.add(&format!("d{i}"), "android", &format!("t{i}"), &public(&key(i as u8 + 1)), 0).unwrap();
+            paired.add(&format!("d{i}"), "android", &format!("t{i}"), &public(&key(i as u8 + 1)), None, 0).unwrap();
         }
-        assert!(paired.add("one more", "ios", "t99", &public(&key(50)), 0).unwrap_err().contains("eight"));
-        assert!(paired.add("dup", "ios", "t0", &public(&key(51)), 0).is_err());
+        assert!(paired.add("one more", "ios", "t99", &public(&key(50)), None, 0).unwrap_err().contains("eight"));
+        assert!(paired.add("dup", "ios", "t0", &public(&key(51)), None, 0).is_err());
     }
 
     #[test]
@@ -775,12 +924,70 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let (hub_id, device) = {
             let mut paired = Paired::open(dir.clone());
-            let device = paired.add("iPad", "ios", "t", &public(&key(3)), 5).unwrap();
+            let device = paired.add("iPad", "ios", "t", &public(&key(3)), None, 5).unwrap();
             (paired.hub_id().to_owned(), device)
         };
         let paired = Paired::open(dir.clone());
         assert_eq!(paired.hub_id(), hub_id);
         assert_eq!(paired.list(), &[device]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pairing_the_same_installation_again_takes_its_old_entrys_place() {
+        let phone = key(7);
+        const ID: &str = "installation-0001";
+        let mut paired = Paired::in_memory();
+        let old = paired.add("Ana's iPhone", "ios", "k1", &public(&phone), Some(ID), 0).unwrap();
+        for i in 1..MAX_PAIRED {
+            paired.add("iPad", "ios", &format!("other-{i}"), &public(&phone), None, 0).unwrap();
+        }
+        // The list is full: another device has no room, this one does.
+        assert!(paired.room_for(Some("installation-0002")).is_err() && paired.room_for(None).is_err());
+        assert_eq!(paired.replaced_by(Some(ID)).unwrap().id, old.id);
+        let hub = Hub::new(paired);
+        let wire = Arc::new(Wire::default());
+        hub.connect("k1", wire.clone()).unwrap();
+        let new = hub.pair("Ana's iPhone", "ios", "k2", &public(&phone), Some(ID), 0).unwrap();
+        let paired = hub.paired.lock().unwrap();
+        assert_eq!(paired.list().len(), MAX_PAIRED);
+        assert!(paired.by_id(&old.id).is_none() && paired.by_id(&new.id).is_some());
+        assert_eq!(paired.removed().collect::<Vec<_>>(), ["k1"]);
+        drop(paired);
+        assert_eq!(wire.0.lock().unwrap().iter().map(|l| serde_json::from_str::<Value>(l).unwrap()["type"].clone()).collect::<Vec<_>>(), ["unpaired", "refused"]);
+        assert!(hub.connect("k1", wire).is_err(), "a removed key opens no session");
+    }
+
+    #[test]
+    fn removed_keys_are_kept_until_heard_for_a_while_and_not_too_many() {
+        let dir = std::env::temp_dir().join(format!("divergent-removed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let phone = key(7);
+        let mut paired = Paired::open(dir.clone());
+        for i in 0..MAX_REMOVED + 2 {
+            let device = paired.add("Phone", "ios", &format!("k{i}"), &public(&phone), None, 0).unwrap();
+            assert!(paired.remove(&device.id).unwrap());
+        }
+        let mut again = Paired::open(dir.clone());
+        assert_eq!(again.removed().count(), MAX_REMOVED);
+        assert_eq!(again.removed().next(), Some("k2"), "the oldest go first");
+        assert!(again.heard("k2") && !again.heard("k2"));
+        assert_eq!(Paired::open(dir.clone()).removed().count(), MAX_REMOVED - 1);
+        again.prune(now() + REMOVED_FOR + 1);
+        assert_eq!(again.removed().count(), 0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_device_paired_before_says_its_installation_with_hello() {
+        let phone = key(7);
+        let mut paired = Paired::in_memory();
+        let id = paired.add("Ana's iPhone", "ios", "k", &public(&phone), None, 0).unwrap().id;
+        let hub = Hub::new(paired);
+        hub.connect("k", Arc::new(Wire::default())).unwrap();
+        let mut got = None;
+        hub.receive(&id, &json!({ "type": "hello", "protocol": PROTOCOL_VERSION, "device": id, "install": "installation-0001" }).to_string(), |m| got = Some(m));
+        assert!(!got.unwrap().contains("installation"), "the agent has no use for it");
+        assert_eq!(hub.paired.lock().unwrap().replaced_by(Some("installation-0001")).unwrap().id, id);
     }
 }
