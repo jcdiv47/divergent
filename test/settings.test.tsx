@@ -9,9 +9,8 @@ test("Settings → Vault lists each dataset, and says why one isn't being writte
 	];
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "vault" ? { location: "/tmp/vault", datasets: "/tmp/data", datasetList, files: 3, bytes: 2048 } : undefined));
 	const app = await open("../App.tsx", { modules: a.modules });
-	await app.press("id:open-places");
-	await app.press("id:places-settings");
-	await app.waitFor("id:places", { state: "gone" });
+	await app.back();
+	await app.press("id:open-settings");
 	await app.press("id:settings-vault");
 	await app.waitFor("Spending");
 	await app.waitFor("1,204 rows · 40.0 KB");

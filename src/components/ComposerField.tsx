@@ -1,7 +1,7 @@
 // The composer's text: plain words with citations sitting among them as chips. It is a rich editor with no formatting,
 // since a text input can't hold a chip: each citation is one character the caret steps over and Backspace deletes.
 
-import { effect, signal, untracked } from "nsh";
+import { effect, untracked } from "nsh";
 import { createRichEditor, defineExtension, Document, History, Paragraph, richExtension, RichEditor, RichEditorPlugin, type RichNodeJSON, type RichNodeViewProps } from "nsh/base";
 import { t } from "nsh/i18n";
 import type { Citation } from "../agent";
@@ -58,7 +58,11 @@ export type ComposerFieldRef = {
 	insertCitation: (citation: Citation) => void;
 };
 
-export function ComposerField(props: { ref: (field: ComposerFieldRef) => void; onChange: (hasContent: boolean) => void; onSubmit: () => void; placeholder: string; disabled?: boolean }) {
+/** What is written to each bot and not sent, kept in memory until the app quits: leaving a Thread keeps its draft. */
+const drafts = new Map<string, RichNodeJSON>();
+
+/** `thread`: whose Thread it writes in, whose draft it takes up. */
+export function ComposerField(props: { thread: string; ref: (field: ComposerFieldRef) => void; onChange: (hasContent: boolean) => void; onSubmit: () => void; placeholder: string; disabled?: boolean }) {
 	// With a keyboard Return sends and Shift-Return breaks the line; on phones Return breaks it. Above the default
 	// priority (100), so Return is taken before the editor's own keymap splits the paragraph.
 	const sendKeys = defineExtension({
@@ -78,12 +82,14 @@ export function ComposerField(props: { ref: (field: ComposerFieldRef) => void; o
 		},
 	});
 	const editor = createRichEditor({ extensions: [Document, Paragraph, richExtension("text"), History, CitationNode, ...(pointer ? [sendKeys] : [])] });
-	const empty = signal(true);
-	editor.on("revision", () => {
-		const { text } = messageOf(editor.getJSON());
-		empty.set(text === "");
-		props.onChange(text !== "");
-	});
+	const thread = untracked(() => props.thread);
+	const keep = (draft: RichNodeJSON) => {
+		const written = messageOf(draft).text !== "";
+		if (written) drafts.set(thread, draft);
+		else drafts.delete(thread);
+		return written;
+	};
+	editor.on("revision", () => props.onChange(keep(editor.getJSON())));
 	effect(() => {
 		const editable = !props.disabled;
 		untracked(() => editor.setEditable(editable));
@@ -103,7 +109,11 @@ export function ComposerField(props: { ref: (field: ComposerFieldRef) => void; o
 			editor.setContent("");
 			return draft;
 		},
-		restore: replace,
+		restore: (draft) => {
+			// The Thread may have been left meanwhile.
+			keep(draft);
+			replace(draft);
+		},
 		setText: (text) => {
 			replace(text);
 			editor.focus();
@@ -124,6 +134,8 @@ export function ComposerField(props: { ref: (field: ComposerFieldRef) => void; o
 			editor.focus();
 		},
 	});
+	const left = drafts.get(thread);
+	if (left) replace(left);
 	return (
 		<RichEditor
 			editor={editor}

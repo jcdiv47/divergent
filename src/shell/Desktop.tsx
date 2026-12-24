@@ -5,12 +5,13 @@ import { batch, computed, createMotion, effect, inputModality, keymap, reduceMot
 import { currentWindow, isAvailable as desktopAvailable, Menu as AppMenu, type MenuItem, Window } from "nsh/desktop";
 import { NavPage, NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
-import { appState, currentBot, currentBotRecord, currentBotTitle, currentHub, deviceState } from "../agent";
+import { appState, currentBot, currentBotFace, currentBotTitle, currentBotWhere, currentHub, deviceState } from "../agent";
 import { AddMenu, BotList } from "../components/BotList";
 import { artifactIcon, avatarOf } from "../components/look";
 import { PageHeader, TITLE_BAR, type Trail, TrailContext } from "../components/Page";
 import { back, DETAILS_WIDTH, detailsOpen, messageStep, onThread, openPlace, openRoom, paneWidth, type Place, place, placeNav, push, roomBeside, type Route, type SettingsPage, setSettingsOpener, settingsPage, showBot, showMainWindow } from "../nav";
 import { Board } from "../screens/Board";
+import { Library } from "../screens/Library";
 import { ArtifactPage, NotePage, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
 import { DeviceCard, searchSettings, SETTINGS_GROUPS, SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor, mcpEditing } from "../screens/McpServers";
@@ -21,7 +22,7 @@ import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
 import { checkForUpdates } from "../updates";
-import { distance, duration, ease, Icon, type IconName, IconTile, pointer, SearchField, TitleButton, Toaster, transition } from "../ui";
+import { BotAvatar, distance, duration, ease, Icon, type IconName, IconTile, pointer, SearchField, TitleButton, Toaster, transition } from "../ui";
 
 /** `symbol`: its SF Symbol in the Go menu. */
 const PLACES: { place: Exclude<Place, `artifact:${string}`>; icon: IconName; symbol: string; key?: string }[] = [
@@ -31,6 +32,7 @@ const PLACES: { place: Exclude<Place, `artifact:${string}`>; icon: IconName; sym
 	{ place: "tasks", icon: "send", symbol: "paperplane", key: "mod+3" },
 	{ place: "routines", icon: "alarm-clock", symbol: "alarm", key: "mod+4" },
 	{ place: "notes", icon: "notebook", symbol: "note.text", key: "mod+5" },
+	{ place: "library", icon: "library", symbol: "books.vertical", key: "mod+6" },
 ];
 
 function SidebarRow(props: { label: string; icon: IconName; selected: boolean; detail?: string; onPress: () => void; testID?: string }) {
@@ -83,9 +85,12 @@ function Sidebar() {
 			</View>
 			<Scroll class="flex-1" contentClass="gap-5 px-2.5 pb-3">
 				<BotList compact />
-				{/* The places of the bot shown; its Thread is its row above. */}
+				{/* The places of the bot shown, under its avatar and name; its Thread is its row above. */}
 				<View class="gap-0.5">
-					<Text role="header" class="px-2.5 pb-1 text-[11px] font-semibold text-muted-foreground">{currentBotTitle()}</Text>
+					<View class="flex-row items-center gap-1.5 px-2.5 pb-1">
+						<BotAvatar {...avatarOf(currentBotFace(), currentHub() !== null)} size="xs" />
+						<Text role="header" class="flex-1 truncate text-[11px] font-semibold text-muted-foreground">{currentBotTitle()}</Text>
+					</View>
 					<Each of={PLACES.filter((p) => p.place !== "thread")}>
 						{(p) => (
 							<SidebarRow
@@ -134,6 +139,8 @@ function PlacePage(props: { route: Route }) {
 			return <Routines />;
 		case "notes":
 			return <Notes />;
+		case "library":
+			return <Library />;
 		case "note":
 			return <NotePage id={r.id} />;
 		case "settings-page":
@@ -173,8 +180,9 @@ function ThreadPane() {
 					leading={
 						<TitleButton
 							ref={(button) => (title = button)}
-							title={name()}
-							avatar={avatarOf(currentBotRecord() ?? { id: currentBot(), name: name() })}
+							title={currentBotFace().name}
+							subtitle={currentBotWhere()}
+							avatar={avatarOf(currentBotFace(), currentHub() !== null)}
 							label={t("bots.about", { bot: name() })}
 							expanded={roomBeside() ? shown() : undefined}
 							onPress={() => (shown() ? close() : aboutBot(currentBot(), currentHub()))}

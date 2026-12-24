@@ -56,9 +56,9 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 	/** What tells about a bot: a page on the phone, a panel beside its Thread on the Mac. */
 	const aboutPage = kind === "mac" ? "id:bot-details" : "id:bot-page";
 	type App = Awaited<ReturnType<typeof open>>;
-	/** To the bots: always beside the Thread on the Mac, and in the drawer on the phone. */
+	/** To the bots: always beside the Thread on the Mac, and under it on the phone. */
 	const toBots = async (app: App) => {
-		if (kind === "phone") await app.press("id:open-places");
+		if (kind === "phone") await app.back();
 		await app.waitFor("id:bot-jarvis");
 	};
 	const openBots = async (a: ReturnType<typeof agent>) => {
@@ -66,6 +66,8 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		await toBots(app);
 		return app;
 	};
+	/** Opens the shown bot's page from its Thread's title. */
+	const about = (app: App) => app.press("id:about-bot");
 	/** A command for a bot in the list: from a right click's menu on the Mac. A phone's is the system's, which a headless
 	 * run can't open; there the same is on the bot's page. */
 	const choose = async (app: App, bot: string, command: "about" | "primary" | "edit") => {
@@ -74,7 +76,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 			return app.press(`id:menu-${command}`);
 		}
 		await app.press(`id:bot-${bot}`);
-		await app.press("id:about-bot");
+		await about(app);
 		await app.waitFor(aboutPage);
 		if (command !== "about") await app.press(`id:bot-${command}`);
 	};
@@ -167,13 +169,13 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		a.close();
 	});
 
-	test(`the agent is told which Thread is on screen on ${where}, and that the drawer or a page is not one`, async () => {
+	test(`the agent is told which Thread is on screen on ${where}, and that the list or a page is not one`, async () => {
 		const a = keeper([state.bots[0]!, homelab]);
 		const app = await openBots(a);
 		const attends = () => a.sent.map((m) => JSON.parse(m) as { type: string; on?: boolean; botId?: string }).filter((m) => m.type === "attend").at(-1);
 		await app.press("id:bot-homelab");
 		await app.waitUntil(() => attends()?.botId === "homelab" && attends()?.on === true);
-		await app.press("id:about-bot");
+		await about(app);
 		await app.waitFor(aboutPage);
 		if (kind === "phone") {
 			await app.waitUntil(() => attends()?.botId === undefined && attends()?.on === true);
@@ -208,14 +210,18 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		const app = await openBots(a);
 		await choose(app, "homelab", "about");
 		await app.waitFor(aboutPage);
+		// A phone's page has a row that leads to it; the panel on the Mac has the field itself.
+		if (kind === "phone") await app.press("id:bot-open-persona");
+		await app.waitFor("id:bot-persona");
 		await app.waitFor("id:bot-persona-save", { state: "gone" });
 		await app.type("id:bot-persona", "Be ");
 		// A new state from the agent leaves what was typed, and the field focused.
 		a.push({ ...state, bots: [state.bots[0]!, { ...homelab, busy: true }] });
-		await app.waitFor("Working…");
+		if (kind === "mac") await app.waitFor("Working…");
 		await app.type("id:bot-persona", "dry.");
 		await app.press("id:bot-persona-save");
 		await app.waitFor("id:bot-persona-save", { state: "gone" });
+		if (kind === "phone") await app.back();
 		await app.press("id:bot-primary");
 		await app.waitUntil(() => saves(a).length === 2);
 		expect(saves(a)).toMatchObject([{ op: "edit", botId: "homelab", persona: "Be dry." }, { op: "primary", botId: "homelab" }]);
@@ -237,7 +243,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		await app.waitFor(aboutPage);
 		// The Mac's Thread is there beside it.
 		if (kind === "phone") {
-			await app.press("id:bot-message");
+			await app.back();
 			await app.waitFor(aboutPage, { state: "gone" });
 		}
 		await app.type("id:composer-input", "For the lab");
@@ -252,7 +258,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		const a = keeper([state.bots[0]!, homelab]);
 		const app = await openBots(a);
 		await app.press("id:bot-jarvis");
-		await app.press("id:about-bot");
+		await about(app);
 		await app.waitFor("text:/It can't be removed, only replaced/");
 		await app.waitFor("id:remove-bot", { state: "gone" });
 		if (kind === "phone") {
@@ -260,7 +266,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 			await toBots(app);
 		}
 		await app.press("id:bot-homelab");
-		if (kind === "phone") await app.press("id:about-bot");
+		if (kind === "phone") await about(app);
 		app.onDialog((dialog) => {
 			expect(dialog.title).toBe("Remove Homelab?");
 			return "Remove Bot";
@@ -300,7 +306,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		// Things to try are for someone new to the app, with one bot.
 		await app.waitFor("What's the weather this weekend?", { state: "gone" });
 		// Its page has what is its own; tools and skills are the device's.
-		await app.press("id:about-bot");
+		await about(app);
 		await app.waitFor("id:bot-directions");
 		await app.waitFor(kind === "mac" ? "The same for every bot on this Mac" : "The same for every bot on this iPhone");
 		expect(app.count("id:bot-shared")).toBe(1);
@@ -331,67 +337,139 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 	});
 }
 
-test("the phone opens in the primary bot's Thread, and Places has the bots above the places of the one shown", async () => {
+test("the phone opens in the primary bot's Thread, and a bot's page holds that bot's own places", async () => {
 	const pinned = { id: "a1", botId: "homelab", title: "Backups", icon: "list", status: "active", rev: 1, updatedAt: 1, summary: "", model: {}, views: {}, pin: { order: 1, size: "small" } };
 	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...twoBots, primary: "homelab", artifacts: [pinned] }, { type: "thread", botId: "jarvis", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }, { type: "thread", botId: "homelab", items: [{ kind: "answer", id: "a2", steps: [], text: "Homelab here." }], hasEarlier: false }]);
 	const app = await open("../App.tsx", { height: 1200, modules: a.modules });
 	await app.waitFor("Homelab here.");
-	await app.drag("id:thread", { x: 260 });
-	await app.waitFor("id:bot-homelab");
-	const selected = (id: string) => app.accessibility(`id:${id}`)?.selected;
-	expect([selected("bot-homelab"), selected("bot-jarvis")]).toEqual([true, false]);
-	const top = (id: string) => app.layout(`id:${id}`)!.y;
-	expect(top("bot-homelab") < top("bot-jarvis") && top("bot-jarvis") < top("place-board")).toBe(true);
+	await app.press("id:about-bot");
 	await app.waitFor("1 pinned");
-	// Another bot shows its Thread as the drawer closes, and the places are its own.
-	await app.press("id:bot-jarvis");
-	await app.waitFor("id:places", { state: "gone" });
-	await app.waitFor("Jarvis here.");
-	await app.press("id:open-places");
-	await app.waitFor("0 pinned");
-	expect([selected("bot-homelab"), selected("bot-jarvis")]).toEqual([false, true]);
-	// From a place, a bot leads to its Thread too, the one shown as well.
 	await app.press("id:place-board");
-	await app.waitFor("id:places", { state: "gone" });
-	await app.press("id:open-places");
-	expect(selected("bot-jarvis")).toBe(false);
+	await app.waitFor("Backups");
+	expect(app.accessibility("id:place-title")?.label).toBe("Board, Homelab");
+	for (const page of ["board", "bot-page", "thread"]) {
+		await app.back();
+		await app.waitFor(`id:${page}`, { state: "gone" });
+	}
+	// The primary bot heads the list.
+	expect(app.layout("id:bot-homelab")!.y < app.layout("id:bot-jarvis")!.y).toBe(true);
 	await app.press("id:bot-jarvis");
-	await app.waitFor("id:board", { state: "gone" });
 	await app.waitFor("Jarvis here.");
+	await app.press("id:about-bot");
+	await app.waitFor("id:place-board");
+	expect(app.count("1 pinned")).toBe(0);
 });
 
-test("a room chosen in the drawer stands in the Thread's place, and one opened from the Thread goes back to it", async () => {
+test("a bot pinned from its page stands above the list, there after a restart too, and is unpinned the same way", async () => {
+	const messages = [{ type: "ready" }, twoBots, { type: "thread", botId: "homelab", items: [{ kind: "answer", id: "a2", steps: [], text: "Homelab here." }], hasEarlier: false }];
+	const app = await open("../App.tsx", { modules: agent({ deepseek: true }, messages).modules });
+	await app.back();
+	expect(app.count("id:pinned-bots")).toBe(0);
+	await app.press("id:bot-homelab");
+	await app.press("id:about-bot");
+	await app.press("id:bot-pin");
+	expect(app.accessibility("id:bot-pin")?.label).toBe("Unpin from Top");
+	await app.back();
+	await app.back();
+	await app.waitFor("id:pinned-bots");
+	const above = (one: typeof app) => one.layout("id:bot-homelab")!.y < one.layout("id:bot-jarvis")!.y && one.count("id:bot-homelab") === 1;
+	expect(above(app)).toBe(true);
+
+	const again = await open("../App.tsx", { modules: agent({ deepseek: true }, messages).modules, storage: { "pinned-bots": JSON.stringify([{ id: "homelab", hub: null }, { id: "gone", hub: null }]) } });
+	await again.back();
+	await again.waitFor("id:pinned-bots");
+	expect(above(again)).toBe(true);
+	await again.press("id:bot-homelab");
+	await again.waitFor("Homelab here.");
+	await again.press("id:about-bot");
+	await again.press("id:bot-pin");
+	await again.back();
+	await again.back();
+	await again.waitFor("id:bots-page");
+	expect(again.count("id:pinned-bots")).toBe(0);
+});
+
+/** Two bots with a note each: what Notes shows says whose they are. */
+const withNotes = (kind: string) => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, twoBots, { type: "thread", botId: "jarvis", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }, { type: "thread", botId: "homelab", items: [{ kind: "answer", id: "a2", steps: [], text: "Homelab here." }], hasEarlier: false }], (m) => {
+		if (m.type !== "notes") return undefined;
+		const asked = a.sent.map((text) => JSON.parse(text) as { type: string; botId?: string; command?: { type: string } }).findLast((x) => (x.command?.type ?? x.type) === "notes");
+		const lab = asked?.botId === "homelab";
+		return [{ id: "n1", title: lab ? "Disk layout" : "Packing list", tags: [], mtime: 1, excerpt: "", version: "1" }];
+	}, kind);
+	return a;
+};
+
+for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone", "ios", "phone"]] as const) {
+	test(`a place on ${where} says whose it is, and nothing begun in one bot's shows in another's`, async () => {
+		const a = withNotes(kind);
+		const app = await open("../App.tsx", { platform, modules: a.modules });
+		await app.waitFor("Jarvis here.");
+		if (kind === "phone") await app.press("id:about-bot");
+		await app.press(kind === "mac" ? "id:nav-notes" : "id:place-notes");
+		await app.waitFor("Packing list");
+		const title = () => app.accessibility(kind === "mac" ? "id:switch-bot" : "id:place-title")?.label;
+		expect(title()).toBe("Notes, Jarvis");
+		// A note begun for one bot is not the other's.
+		await app.press("id:new-note");
+		await app.type("label:Title", "For Jarvis");
+		if (kind === "mac") {
+			await app.press("label:Back");
+			// Its title turns to another bot's, in the same place.
+			await app.press("id:switch-bot");
+			await app.press("id:switch-homelab");
+		} else {
+			// By the way it came: the bot's page, its Thread, the list.
+			for (let i = 0; i < 4; i++) await app.back();
+			await app.press("id:bot-homelab");
+			await app.waitFor("Homelab here.");
+			await app.press("id:about-bot");
+			await app.press("id:place-notes");
+		}
+		await app.waitFor("Disk layout");
+		expect(app.count("Packing list")).toBe(0);
+		expect(title()).toBe("Notes, Homelab");
+		await app.press("id:new-note");
+		await app.waitFor("label:Title");
+		expect(app.value("label:Title")).toBe("");
+		// The sidebar marks the bot beside its place.
+		if (kind === "mac") expect(app.accessibility("id:bot-homelab")?.selected).toBe(true);
+		a.close();
+	});
+}
+
+test("with one bot there is nothing to tell apart: its places have plain titles, and its avatar no star", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }]);
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.press("id:about-bot");
+	await app.press("id:place-tasks");
+	await app.waitFor("id:tasks");
+	expect(app.count("id:place-title")).toBe(0);
+});
+
+test("a room opens above the list or the Thread it came up in, and Back leads there", async () => {
 	const room = (id: string, name: string) => ({ id, name, members: [{ id: "jarvis", name: "Jarvis" }, { id: "homelab", name: "Homelab" }], rev: 1, discussion: null });
-	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...twoBots, rooms: [room("r1", "House"), room("r2", "Garden")], handoffs: { h2: { ...twoBots.handoffs.h1, id: "h2", roomId: "r1" } } }, { type: "thread", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }], (m) => (m.type === "room" ? { messages: [], hasEarlier: false } : undefined));
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...twoBots, rooms: [room("r1", "House")] }, { type: "thread", items: [{ kind: "handoff", id: "h9", from: "room", fromName: "House", text: "Dinner?", roomId: "r1" }, { kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }], (m) => (m.type === "room" ? { messages: [], hasEarlier: false } : undefined));
 	const app = await open("../App.tsx", { height: 1200, modules: a.modules });
-	await app.press("id:open-places");
+	await app.waitFor("Jarvis here.");
+	await app.back();
 	await app.press("id:room-r1");
 	await app.waitFor("id:room");
-	await app.waitFor("id:places", { state: "gone" });
-	// Its swipe opens the drawer again, where it is marked; another room takes its place.
-	await app.drag("id:room", { x: 260 });
-	await app.waitFor("id:places");
-	expect([app.accessibility("id:room-r1")?.selected, app.accessibility("id:bot-jarvis")?.selected]).toEqual([true, false]);
-	await app.press("id:room-r2");
-	await app.waitFor("id:places", { state: "gone" });
-	await app.press("id:open-places");
-	expect([app.accessibility("id:room-r1")?.selected, app.accessibility("id:room-r2")?.selected]).toEqual([false, true]);
-	// And it leads back to the Thread in one tap.
-	await app.press("id:room-r2");
-	await app.waitFor("id:places", { state: "gone" });
-	await app.press("id:open-thread");
-	await app.waitFor("Jarvis here.");
+	await app.back();
+	await app.waitFor("id:room", { state: "gone" });
+	await app.waitFor("id:bots-page");
 	a.close();
 });
 
-test("the button for Places says how many bots have something new", async () => {
+test("the bots with something new stand out in the list, and what is on screen is not new", async () => {
 	const at = Date.now();
 	const news = (unread: boolean) => ({ ...twoBots, bots: [twoBots.bots[0], { ...twoBots.bots[1], at, last: { at, text: "The backup finished.", mine: false }, unread }] });
 	const a = agent({ deepseek: true }, [{ type: "ready" }, news(true), { type: "thread", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }], () => undefined);
-	const app = await open("../App.tsx", { modules: a.modules });
-	await app.waitFor("label:Bots and Places, 1 bot has something new");
+	const app = await open("../App.tsx", { modules: a.modules, storage: { "pinned-bots": JSON.stringify([{ id: "homelab", hub: null }]) } });
+	await app.back();
+	await app.waitFor("label:/^Homelab, new message, The backup finished\\./");
 	a.push(news(false));
-	await app.waitFor("label:Bots and Places");
+	await app.waitFor("label:/^Homelab, The backup finished\\./");
 	a.close();
 });
 
@@ -447,7 +525,7 @@ for (const [name, options] of [["the Mac", { platform: "macos", width: 1180, hei
 		if (options.platform === "macos") {
 			await app.press("id:bot-homelab");
 		} else {
-			// Without a trip to the drawer.
+			// Without a trip to the list.
 			await app.press("id:review-other-bot");
 		}
 		await app.wait(500);

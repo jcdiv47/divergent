@@ -5,11 +5,14 @@
 //! - **The approval key** lives in the Secure Enclave on an iPhone or iPad, and only Face ID, Touch ID or the
 //!   passcode releases a signature. The Simulator has no Secure Enclave: there, and in the Mac's tests, a software key
 //!   stands in and asks for device authentication before it signs.
+//! - **A lost tunnel is noticed.** A hub that quits, sleeps or loses its network says no goodbye, and the tunnel reports
+//!   nothing: a hub that has been quiet is asked whether it is there, and one that doesn't answer is gone.
 //! - **Nothing is kept.** Messages from the hub go to the UI as they come; the device stores only how to reach the hub.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -19,6 +22,12 @@ use zeroize::Zeroizing;
 use super::hub::CLIENT_PORT;
 use super::tailcat;
 use crate::devices::{PROTOCOL_VERSION, signed_bytes};
+
+/// How many ticks a hub may be quiet before it is asked whether it is there, and before it counts as gone. They are
+/// counted while the app runs: one that iOS suspended asks again before it gives up.
+const TICK: Duration = Duration::from_millis(if cfg!(test) { 300 } else { 1000 });
+const ASK_AFTER: u32 = 5;
+const GONE_AFTER: u32 = 12;
 
 /// What signs Allow on this device.
 pub trait Approver: Send + Sync {
@@ -153,12 +162,29 @@ pub enum Reach {
     Mismatch(String),
 }
 
+/// How the hub can be reached, and by which connection: one that ended says nothing about the one after it.
+struct Status {
+    reach: Reach,
+    connection: u64,
+}
+
+impl Status {
+    /// What connection `mine` found out, unless another took its place.
+    fn set(&mut self, mine: u64, reach: Reach) {
+        if self.connection == mine {
+            self.reach = reach;
+        }
+    }
+}
+
+type Open = Option<(Arc<tailcat::Conn>, Arc<tailcat::Client>)>;
+
 /// The tunnel to the hub: one connection at a time, its messages handed to `on_message`.
 pub struct DeviceClient {
     link: HubLink,
     approver: Arc<dyn Approver>,
-    conn: Mutex<Option<(Arc<tailcat::Conn>, Arc<tailcat::Client>)>>,
-    reach: Arc<Mutex<Reach>>,
+    conn: Arc<Mutex<Open>>,
+    status: Arc<Mutex<Status>>,
     last_seen: Arc<Mutex<Option<u64>>>,
     /// The hub answered this device's `unpair`.
     unpaired: Arc<std::sync::atomic::AtomicBool>,
@@ -173,8 +199,8 @@ impl DeviceClient {
         DeviceClient {
             link,
             approver,
-            conn: Mutex::new(None),
-            reach: Arc::new(Mutex::new(Reach::Connecting)),
+            conn: Arc::default(),
+            status: Arc::new(Mutex::new(Status { reach: Reach::Connecting, connection: 0 })),
             last_seen: Arc::new(Mutex::new(None)),
             unpaired: Arc::default(),
         }
@@ -185,23 +211,32 @@ impl DeviceClient {
     }
 
     pub fn reach(&self) -> Reach {
-        self.reach.lock().unwrap().clone()
+        self.status.lock().unwrap().reach.clone()
     }
 
-    /// Opens the tunnel, says hello, and reads the hub's messages on a thread until the tunnel ends. Blocks while
-    /// dialing.
-    pub fn connect(&self, secrets: &LinkSecrets, dial: Duration, on_message: Arc<dyn Fn(Value) + Send + Sync>) -> Result<(), String> {
-        *self.reach.lock().unwrap() = Reach::Connecting;
+    /// Opens the tunnel, says hello, and reads the hub's messages on a thread until the tunnel ends, which `on_gone`
+    /// hears after the last of them. Blocks while dialing.
+    pub fn connect(&self, secrets: &LinkSecrets, dial: Duration, on_message: Arc<dyn Fn(Value) + Send + Sync>, on_gone: Arc<dyn Fn() + Send + Sync>) -> Result<(), String> {
+        let mine = {
+            let mut status = self.status.lock().unwrap();
+            *status = Status { reach: Reach::Connecting, connection: status.connection + 1 };
+            status.connection
+        };
         let fail = |why: &str| {
-            *self.reach.lock().unwrap() = Reach::Unreachable(why.to_owned(), *self.last_seen.lock().unwrap());
+            let seen = *self.last_seen.lock().unwrap();
+            self.status.lock().unwrap().set(mine, Reach::Unreachable(why.to_owned(), seen));
             why.to_owned()
         };
         let client = Arc::new(tailcat::Client::new(&secrets.address, &secrets.tunnel_private_key).map_err(|_| fail("This device's link to the Mac is damaged. Unpair and pair again."))?);
         let conn = Arc::new(client.dial_tcp(CLIENT_PORT, dial).map_err(|_| fail(&format!("{} can't be reached.", self.link.hub_name)))?);
         let hello = json!({ "type": "hello", "protocol": PROTOCOL_VERSION, "device": self.link.device_id, "streamUpdates": true });
         conn.write_all(format!("{hello}\n").as_bytes()).map_err(|_| fail(&format!("{} can't be reached.", self.link.hub_name)))?;
-        *self.conn.lock().unwrap() = Some((conn.clone(), client));
-        let reach = self.reach.clone();
+        // The connection before it closes only once the lock is free: closing waits for its reader.
+        let before = self.conn.lock().unwrap().replace((conn.clone(), client));
+        drop(before);
+        let quiet = Arc::new(AtomicU32::new(0));
+        self.watch(&conn, quiet.clone())?;
+        let status = self.status.clone();
         let last_seen = self.last_seen.clone();
         let unpaired = self.unpaired.clone();
         let hub_name = self.link.hub_name.clone();
@@ -215,20 +250,22 @@ impl DeviceClient {
                         Ok(0) | Err(_) => break,
                         Ok(n) => n,
                     };
+                    quiet.store(0, Ordering::SeqCst);
                     *last_seen.lock().unwrap() = Some(now());
                     pending.extend_from_slice(&buffer[..n]);
                     while let Some(end) = pending.iter().position(|&b| b == b'\n') {
                         let line: Vec<u8> = pending.drain(..=end).collect();
                         let Ok(message) = serde_json::from_slice::<Value>(&line) else { continue };
                         match message["type"].as_str() {
-                            Some("hello-ok") => *reach.lock().unwrap() = Reach::Connected,
+                            Some("hello-ok") => status.lock().unwrap().set(mine, Reach::Connected),
+                            Some("pong") => {}
                             Some("version-mismatch") => {
                                 let update = message["update"].as_str().unwrap_or("Divergent").to_owned();
-                                *reach.lock().unwrap() = Reach::Mismatch(format!("Update Divergent on {update} so both run the same version."));
+                                status.lock().unwrap().set(mine, Reach::Mismatch(format!("Update Divergent on {update} so both run the same version.")));
                             }
-                            Some("unpaired") => unpaired.store(true, std::sync::atomic::Ordering::SeqCst),
+                            Some("unpaired") => unpaired.store(true, Ordering::SeqCst),
                             Some("refused") => {
-                                *reach.lock().unwrap() = Reach::Unreachable(message["error"].as_str().unwrap_or("The Mac refused this device.").to_owned(), Some(now()));
+                                status.lock().unwrap().set(mine, Reach::Unreachable(message["error"].as_str().unwrap_or("The Mac refused this device.").to_owned(), Some(now())));
                             }
                             _ => on_message(message),
                         }
@@ -237,13 +274,56 @@ impl DeviceClient {
                         break;
                     }
                 }
-                let mut reach = reach.lock().unwrap();
-                if matches!(*reach, Reach::Connected | Reach::Connecting) {
-                    *reach = Reach::Unreachable(format!("{hub_name} can't be reached."), *last_seen.lock().unwrap());
+                {
+                    let mut status = status.lock().unwrap();
+                    if status.connection != mine {
+                        return;
+                    }
+                    if matches!(status.reach, Reach::Connected | Reach::Connecting) {
+                        status.reach = Reach::Unreachable(format!("{hub_name} can't be reached."), *last_seen.lock().unwrap());
+                    }
                 }
+                on_gone();
             })
             .map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    /// Closes `conn` once the hub is gone: nothing came from it for a while, not even the answer to a `ping`. `quiet`
+    /// counts the ticks since something did.
+    fn watch(&self, conn: &Arc<tailcat::Conn>, quiet: Arc<AtomicU32>) -> Result<(), String> {
+        let watched = Arc::downgrade(conn);
+        let open = Arc::downgrade(&self.conn);
+        std::thread::Builder::new()
+            .name("divergent-hub-watch".into())
+            .spawn(move || {
+                let mut before = SystemTime::now();
+                loop {
+                    std::thread::sleep(TICK);
+                    let Some(conn) = watched.upgrade() else { return };
+                    let slept = before.elapsed().unwrap_or_default() > TICK * ASK_AFTER;
+                    before = SystemTime::now();
+                    // Back from being suspended: ask now, and give the network time to come back.
+                    if slept {
+                        quiet.store(ASK_AFTER, Ordering::SeqCst);
+                    }
+                    let ticks = if slept { ASK_AFTER } else { quiet.fetch_add(1, Ordering::SeqCst) + 1 };
+                    let gone = ticks >= GONE_AFTER || (ticks == ASK_AFTER && conn.write_within(b"{\"type\":\"ping\"}\n", Duration::from_secs(2)).is_err());
+                    if !gone {
+                        continue;
+                    }
+                    // Its reader hears the end as the client closes. A connection that took its place stays.
+                    let Some(open) = open.upgrade() else { return };
+                    let closing = {
+                        let mut open = open.lock().unwrap();
+                        if open.as_ref().is_some_and(|(c, _)| Arc::ptr_eq(c, &conn)) { open.take() } else { None }
+                    };
+                    drop(closing);
+                    return;
+                }
+            })
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
 
     fn write(&self, message: &Value) -> Result<(), String> {
@@ -281,13 +361,13 @@ impl DeviceClient {
     /// Unpair from <Mac name>: asks the hub to unpair this device and waits up to `wait` for its answer. Resolves
     /// whether the hub was told; the tunnel must be open.
     pub fn tell_hub_unpaired(&self, wait: Duration) -> bool {
-        self.unpaired.store(false, std::sync::atomic::Ordering::SeqCst);
+        self.unpaired.store(false, Ordering::SeqCst);
         if self.write(&json!({ "type": "unpair" })).is_err() {
             return false;
         }
         let until = std::time::Instant::now() + wait;
         while std::time::Instant::now() < until {
-            if self.unpaired.load(std::sync::atomic::Ordering::SeqCst) {
+            if self.unpaired.load(Ordering::SeqCst) {
                 return true;
             }
             std::thread::sleep(Duration::from_millis(50));
@@ -297,8 +377,9 @@ impl DeviceClient {
 
     /// Closes the tunnel: this device no longer reaches the hub.
     pub fn close(&self) {
-        *self.conn.lock().unwrap() = None;
-        *self.reach.lock().unwrap() = Reach::Unreachable("Not paired.".into(), None);
+        let open = self.conn.lock().unwrap().take();
+        drop(open);
+        self.status.lock().unwrap().reach = Reach::Unreachable("Not paired.".into(), None);
     }
 }
 
@@ -365,7 +446,7 @@ mod tests {
             let received = received.clone();
             Arc::new(move |m| received.lock().unwrap().push(m))
         };
-        client.connect(&secrets, Duration::from_secs(30), on_message).unwrap();
+        client.connect(&secrets, Duration::from_secs(30), on_message, Arc::new(|| {})).unwrap();
         let wait = |what: &dyn Fn() -> bool| {
             for _ in 0..200 {
                 if what() {
@@ -425,7 +506,7 @@ mod tests {
         let link = HubLink { hub_id: hub.paired.lock().unwrap().hub_id().to_owned(), hub_name: "Studio".into(), device_id: device.id.clone(), relay: "relay.example.com".into() };
         let secrets = LinkSecrets { tunnel_private_key: keys.private_key.clone(), address: tunnel.address().unwrap() };
         let client = DeviceClient::new(link, approver);
-        client.connect(&secrets, Duration::from_secs(30), Arc::new(|_| {})).unwrap();
+        client.connect(&secrets, Duration::from_secs(30), Arc::new(|_| {}), Arc::new(|| {})).unwrap();
         for _ in 0..200 {
             if client.reach() == Reach::Connected {
                 break;
@@ -444,5 +525,126 @@ mod tests {
         assert!(tunnel.address().is_none());
         let again = tailcat::Client::new(&secrets.address, &secrets.tunnel_private_key).unwrap();
         assert!(again.dial_tcp(CLIENT_PORT, Duration::from_secs(6)).is_err());
+    }
+
+    /// A Mac in a process of its own, so that it can go without a word, as when the app quits or the Mac sleeps.
+    struct Mac(std::process::Child);
+
+    impl Mac {
+        fn start(dir: &std::path::Path) -> Mac {
+            let _ = std::fs::remove_file(dir.join("address"));
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "tunnel::device::tests::mac_process", "--nocapture", "--test-threads=1", "--include-ignored"])
+                .env("DIVERGENT_TEST_MAC", dir)
+                .spawn()
+                .unwrap();
+            Mac(child)
+        }
+
+        fn address(dir: &std::path::Path) -> String {
+            for _ in 0..600 {
+                if let Ok(address) = std::fs::read_to_string(dir.join("address")) {
+                    return address;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            panic!("the Mac's process didn't start");
+        }
+    }
+
+    impl Drop for Mac {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    #[test]
+    #[ignore = "the Mac's process in a_mac_that_went_without_a_word_is_noticed"]
+    fn mac_process() {
+        let Some(dir) = std::env::var_os("DIVERGENT_TEST_MAC").map(PathBuf::from) else { return };
+        let hub: &'static Hub = Box::leak(Box::new(Hub::new(Paired::open(dir.clone()))));
+        let keys = HubKeys::from_json(&std::fs::read_to_string(dir.join("keys")).unwrap()).unwrap();
+        let deliver: Deliver = Arc::new(move |m: String| {
+            let m: Value = serde_json::from_str(&m).unwrap();
+            if m["type"] == "library" {
+                // From a thread of its own, as the agent answers: the hub hands a message over under its lock.
+                std::thread::spawn(move || hub.dispatch(&json!({ "type": "reply", "client": m["client"], "requestId": m["requestId"], "ok": true }).to_string()));
+            }
+        });
+        let tunnel = HubTunnel::start(hub, keys, region(), deliver).unwrap();
+        std::fs::write(dir.join("address.new"), tunnel.address().unwrap().as_str()).unwrap();
+        std::fs::rename(dir.join("address.new"), dir.join("address")).unwrap();
+        std::thread::sleep(Duration::from_secs(300));
+    }
+
+    #[test]
+    fn a_mac_that_went_without_a_word_is_noticed() {
+        in_child("tunnel::device::tests::silent_mac");
+    }
+
+    #[test]
+    #[ignore = "runs in a child process (a_mac_that_went_without_a_word_is_noticed)"]
+    fn silent_mac() {
+        let _derper = derper();
+        let dir = std::env::temp_dir().join(format!("divergent-silent-mac-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let approver: Arc<dyn Approver> = Arc::new(SoftwareApprover::new(&[7; 32], Box::new(|_| true)).unwrap());
+        let keys = tailcat::generate_keys().unwrap();
+        let mut paired = Paired::open(dir.clone());
+        let device = paired.add("Ana's iPhone", "ios", &keys.public_key, &approver.public_key(), 0).unwrap();
+        std::fs::write(dir.join("keys"), HubKeys::generate().unwrap().to_json().as_str()).unwrap();
+        let mac = Mac::start(&dir);
+        let link = HubLink { hub_id: paired.hub_id().to_owned(), hub_name: "Studio".into(), device_id: device.id, relay: "relay.example.com".into() };
+        let secrets = LinkSecrets { tunnel_private_key: keys.private_key, address: Zeroizing::new(Mac::address(&dir)) };
+        let client = DeviceClient::new(link, approver);
+        let received: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let on_message: Arc<dyn Fn(Value) + Send + Sync> = {
+            let received = received.clone();
+            Arc::new(move |m| received.lock().unwrap().push(m))
+        };
+        let answered = |id: &str| received.lock().unwrap().iter().any(|m| m["requestId"] == id);
+        let within = |seconds: u64, what: &dyn Fn() -> bool| {
+            let started = std::time::Instant::now();
+            while started.elapsed() < Duration::from_secs(seconds) {
+                if what() {
+                    return Some(started.elapsed());
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            None
+        };
+        let gone = Arc::new(AtomicU32::new(0));
+        let on_gone: Arc<dyn Fn() + Send + Sync> = {
+            let gone = gone.clone();
+            Arc::new(move || {
+                gone.fetch_add(1, Ordering::SeqCst);
+            })
+        };
+        client.connect(&secrets, Duration::from_secs(30), on_message.clone(), on_gone.clone()).unwrap();
+        assert!(within(10, &|| client.reach() == Reach::Connected).is_some());
+        client.send(json!({ "type": "library", "requestId": "r1" })).unwrap();
+        assert!(within(5, &|| answered("r1")).is_some());
+        // Nothing to say is not gone: the Mac answers when it is asked.
+        std::thread::sleep(TICK * (GONE_AFTER + 3));
+        assert_eq!((client.reach(), gone.load(Ordering::SeqCst)), (Reach::Connected, 0));
+
+        // The app on the Mac is killed and starts again, as an update does. The tunnel's other end is gone, unsaid.
+        drop(mac);
+        let _mac = Mac::start(&dir);
+        Mac::address(&dir);
+        let _ = client.send(json!({ "type": "library", "requestId": "r2" }));
+        let noticed = within(20, &|| gone.load(Ordering::SeqCst) == 1);
+        eprintln!("noticed after {noticed:?}");
+        assert!(noticed.is_some(), "the phone still waits for the Mac that went");
+        assert!(matches!(client.reach(), Reach::Unreachable(..)) && !answered("r2"));
+        assert!(client.send(json!({ "type": "library", "requestId": "r3" })).is_err(), "nothing is sent to nobody");
+        // The next connection works, and the one that ended has no say in it.
+        client.connect(&secrets, Duration::from_secs(30), on_message, on_gone).unwrap();
+        assert!(within(10, &|| client.reach() == Reach::Connected).is_some());
+        client.send(json!({ "type": "library", "requestId": "r4" })).unwrap();
+        assert!(within(5, &|| answered("r4")).is_some());
+        assert_eq!(gone.load(Ordering::SeqCst), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -152,7 +152,7 @@ function ActionItems(props: { actions: Action[] }) {
 					<If when={action().separated && i() > 0}>
 						<MenuSeparator />
 					</If>
-					<MenuItem label={action().label} icon={action().icon} checked={action().checked} destructive={action().destructive} disabled={action().disabled} onSelect={() => action().onSelect()} />
+					<MenuItem label={action().label} icon={action().icon} checked={action().checked} destructive={action().destructive} disabled={action().disabled} onSelect={() => action().onSelect()} testID={`menu-${action().id}`} />
 				</>
 			)}
 		</Each>

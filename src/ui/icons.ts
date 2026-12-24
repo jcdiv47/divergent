@@ -144,6 +144,8 @@ import squareIcon from "../../assets/icons/square.svg";
 import squareFilledIcon from "../../assets/icons/square-filled.svg";
 import squareCheckBigIcon from "../../assets/icons/square-check-big.svg";
 import squarePenIcon from "../../assets/icons/square-pen.svg";
+import starIcon from "../../assets/icons/star.svg";
+import starFilledIcon from "../../assets/icons/star-filled.svg";
 import stickyNoteIcon from "../../assets/icons/sticky-note.svg";
 import sunIcon from "../../assets/icons/sun.svg";
 import sunMediumIcon from "../../assets/icons/sun-medium.svg";
@@ -310,6 +312,8 @@ export const icons = {
   "square-filled": squareFilledIcon,
   "square-check-big": squareCheckBigIcon,
   "square-pen": squarePenIcon,
+  "star": starIcon,
+  "star-filled": starFilledIcon,
   "sticky-note": stickyNoteIcon,
   "sun": sunIcon,
   "sun-medium": sunMediumIcon,

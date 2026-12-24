@@ -61,6 +61,7 @@ import { ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pen
 import { serves } from "./connections.ts";
 import { addUsage, applyFlush, compacted, compactionHooks, FACTS_BUDGET, type Flush, MemoryDoc, type MemoryState, OPEN_LIMIT } from "./memory.ts";
 import { Recall, RECALL_LIMIT, type RecallEntry } from "./recall.ts";
+import { LibraryDoc, type LibraryLink, type LibraryState, linksSaid, STAR_LIMIT, starrable } from "./library.ts";
 import { StowTask } from "./stow.ts";
 import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId, Vault, VAULT_FOLDERS } from "./vault.ts";
 import { buildThread, failureText, type Item, lastSaid, type LastSaid } from "./view.ts";
@@ -407,6 +408,14 @@ export class App implements AppEnv {
 		return this.recall.search(conversationId, query, limit).map((h) => ({ id: h.id, date: localIso(h.at).slice(0, 10), who: h.who, text: h.text }));
 	}
 
+	/** The links said in a bot's Thread, from the same index, which holds every message of it. */
+	private async links(botId: string): Promise<LibraryLink[]> {
+		const conversationId = this.bot(botId)?.conversationId;
+		if (conversationId === undefined || this.recall === undefined) throw refuse("error.linksUnavailable");
+		await this.indexRecall(conversationId);
+		return linksSaid(this.recall.holding(conversationId, "://", 4000));
+	}
+
 	async recallZoom(botId: string, id: string): Promise<string | undefined> {
 		const conversationId = this.bot(botId)?.conversationId;
 		if (conversationId === undefined || this.recall === undefined) return undefined;
@@ -483,6 +492,7 @@ export class App implements AppEnv {
 			await tx.doc(ApprovalsDoc);
 			await tx.doc(MemoryDoc);
 			await tx.doc(SeenDoc);
+			await tx.doc(LibraryDoc);
 			await tx.doc(RoomsDoc, this.rootId as never);
 		}, context);
 		// Approvals still waiting when the app last stopped: their calls stay parked until answered.
@@ -1642,6 +1652,18 @@ export class App implements AppEnv {
 				}
 				return results;
 			}
+			case "library":
+				return { links: await this.links(botId), starred: ((await this.harness.snapshot(LibraryDoc, context)) as LibraryState | undefined)?.starred[botId] ?? [] };
+			case "library-star": {
+				const item = String(m.item ?? "");
+				if (!starrable(item)) throw new Error("Star what?");
+				await this.harness.commit(async (tx) => {
+					const library = await tx.doc(LibraryDoc);
+					const others = (library.starred[botId] ?? []).filter((other) => other !== item);
+					library.starred[botId] = m.on === true ? [item, ...others].slice(0, STAR_LIMIT) : others;
+				}, context);
+				return;
+			}
 			case "usage": {
 				const usage = await this.harness.usage(context);
 				return JSON.parse(JSON.stringify(usage));
@@ -1866,6 +1888,7 @@ export class App implements AppEnv {
 					if (connection.bots?.includes(botId)) connection.bots = connection.bots.filter((id) => id !== botId);
 				}
 				delete (await tx.doc(SeenDoc)).seen[botId];
+				delete (await tx.doc(LibraryDoc)).starred[botId];
 				prefs.grants = prefs.grants.filter((g) => g.botId !== botId);
 				delete prefs.lastUserMessageAt[botId];
 				const routines = await tx.doc(RoutinesDoc);

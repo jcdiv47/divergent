@@ -1,16 +1,15 @@
 // The app's styled components. Features import from here, never from `nsh/base`.
-export { BotAvatar, BOT_SYMBOLS, type BotSymbol, type Look, LookPicker } from "./BotAvatar";
+export { BotAvatar, BOT_SYMBOLS, type BotSymbol, type Face, type Look, LookPicker } from "./BotAvatar";
 export { Button, ButtonRow, IconButton, type ButtonVariant } from "./Button";
-export { ChatRow } from "./ChatRow";
+export { ChatHead, ChatRow } from "./ChatRow";
 export { Chart, type ChartKind, type ChartSeries, type ChartValue, Ring } from "./charts";
 export { Select, Switch, type SelectOption } from "./controls";
 export { confirm, ContentSheet, Dialog, FormSheet, PageSheet } from "./Dialog";
-export { Drawer } from "./Drawer";
 export { StandingContext } from "./standing";
 export { Appear, Arrive, Banner, Empty, Reflow, Skeleton, Spinner } from "./feedback";
-export { Field, KeyField, type KeyFieldControl, SearchField, TextArea } from "./Field";
+export { Field, KeyField, type KeyFieldControl, SearchField, SearchTrigger, TextArea } from "./Field";
 export { Icon, type IconName, type IconTone } from "./Icon";
-export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, Popover, popupSurface, SystemMenu, TitleButton } from "./Menu";
+export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, PlaceTitle, Popover, popupSurface, SystemMenu, TitleButton } from "./Menu";
 export {
   distance,
   duration,
@@ -29,7 +28,7 @@ export {
 export { haptics } from "./haptics";
 export { Segmented, type SegmentedOption } from "./Segmented";
 export { dimensions, largeText, pointer, type Size } from "./size";
-export { Avatar, Badge, type BadgeTone, Card, Chip, GlassBar, GlassPanel, ListRow, Pill, Pressable, ReactionChip, ReactionOption, ScopeButton, ScrollEdge, SectionHeader, Separator } from "./surfaces";
+export { Avatar, Badge, type BadgeTone, Card, Chip, Filters, GlassBar, GlassPanel, ListRow, Pill, Pressable, ReactionChip, ReactionOption, ScopeButton, ScrollEdge, SectionHeader, Separator } from "./surfaces";
 export { glass, glassDestructiveFill, glassFill, glassProminentFill, type GlassKind, type GlassTint, liquidGlass } from "./glass";
 export { type Action, ActionMenu, DateField, ObjectMenu, Slider, Stepper } from "./inputs";
 export { type Tick, TickRail, tickRailWidth } from "./TickRail";

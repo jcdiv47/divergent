@@ -5,8 +5,9 @@ import { cleanup, context, effect, type JSX, keyboardFrame, safeArea, Scroll, si
 import { currentWindow, isAvailable as desktopAvailable } from "nsh/desktop";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
-import { back, pageLaidOut, pagesAtOnce, pageStands, phoneNav, placeNav, wide } from "../nav";
-import { HomeButtons, homeItems } from "./PlacesButton";
+import { back, placeNav, wide } from "../nav";
+import { macUnknown, severalBots } from "../agent";
+import { MacAway } from "./MacAway";
 import { type Action, IconButton, liquidGlass, pointer, ScrollEdge, StandingContext } from "../ui";
 
 export const TITLE_BAR = 52;
@@ -57,10 +58,6 @@ export function headerMenu(label: string, actions: Action[]): import("nsh/types"
 export type Trail = { canBack: () => boolean; canForward: () => boolean; back: () => void; forward: () => void };
 export const TrailContext = context<Trail | null>(null);
 
-/** The page was chosen in the phone's Places and stands in the Thread's place: its header leads to Places and to the
- * Thread, where a page opened from another has Back. */
-export const ChosenContext = context(false);
-
 const groundOf = (grouped?: boolean) => (grouped && !pointer ? "bg-grouped" : "bg-background");
 
 /** A page's content in a column beside what it is about, with Back inside it and its own Close. `takeFocus`: it replaces
@@ -107,6 +104,8 @@ export function Page(props: {
 	wide?: boolean;
 	/** Scrolls as one column (default true). */
 	scroll?: boolean;
+	/** One of a bot's places: its title where there are several bots, saying whose it is (`BotTitle`). */
+	heading?: () => JSX.Element;
 	/** What it holds scrolls under the header (default: as `scroll`), for a page that lays out its own scrolling. */
 	underHeader?: boolean;
 	testID?: string;
@@ -118,41 +117,38 @@ export function Page(props: {
 		props.scroll === false ? (
 			<View class="flex-1">{props.children}</View>
 		) : (
-			<PageScroll wide={props.wide}>{props.children}</PageScroll>
+			<PageScroll wide={props.wide}>
+				{/* A place of the Mac's bot has nothing to show, not even that it is empty, until the Mac has sent it. */}
+				<If when={props.heading !== undefined && macUnknown()} else={props.children}>
+					<MacAway />
+				</If>
+			</PageScroll>
 		);
-	const chosen = ChosenContext();
-	// It stands once its transition ended, or, opened from the drawer, once the drawer closed over it.
-	const arrived = signal(untracked(pagesAtOnce));
+	// It stands once its transition ended.
+	const stands = signal(false);
 	// One that never says so doesn't keep its field from the keys.
-	const late = setTimeout(() => arrived.set(true), 1000);
+	const late = setTimeout(() => stands.set(true), 1000);
 	cleanup(() => clearTimeout(late));
-	const stands = () => arrived() && !pagesAtOnce();
+	const headed = () => props.heading !== undefined && (!wide() || placeNav.routes().length === 1) && severalBots();
 	// One branch only: each read of a JSX prop builds new views, so the header's commands and the content exist once.
 	return wide() ? (
 		<View class={`flex-1 ${ground()}`} testID={props.testID}>
-			<PageHeader title={props.title} trailing={props.trailing} canGoBack={props.onBack !== undefined || placeNav.routes().length > 1} onBack={props.onBack} />
+			<PageHeader title={headed() ? "" : props.title} leading={<If when={headed()}>{props.heading!()}</If>} trailing={props.trailing} canGoBack={props.onBack !== undefined || placeNav.routes().length > 1} onBack={props.onBack} />
 			{content()}
 		</View>
 	) : (
 		<NavPage
 			title={props.title}
+			headerTitle={headed() ? props.heading!() : undefined}
+			headerTitleAlign={headed() ? "center" : undefined}
 			headerClass={`${ground()} text-foreground tint-primary`}
 			headerShadowVisible={false}
-			ios={{ headerRightItems: props.iosItems, headerLeftItems: chosen ? homeItems() : undefined }}
-			headerLeft={chosen ? <HomeButtons /> : undefined}
+			ios={{ headerRightItems: props.iosItems }}
 			headerRight={props.trailing}
-			headerBackVisible={!chosen}
-			// To its left lies the drawer, whose drag this is; the Thread is under it, not beside it, so they fade.
-			popOnSwipe={!chosen}
-			animation={pagesAtOnce() ? "none" : chosen ? "fade" : "default"}
-			onTransitionEnd={({ closing }) => {
-				if (closing) return;
-				arrived.set(true);
-				pageStands();
-			}}
+			onTransitionEnd={({ closing }) => !closing && stands.set(true)}
 			testID={props.testID}
 		>
-			<View class={`flex-1 ${ground()}`} onLayout={chosen ? pageLaidOut : undefined}>
+			<View class={`flex-1 ${ground()}`}>
 				<StandingContext.Provider value={{ stands }}>{content()}</StandingContext.Provider>
 				{/* What scrolls under the bar dissolves into the page instead of being cut at a line. */}
 				<ScrollEdge height={0} fade={12} ground={props.grouped ? "grouped" : "background"} visible={props.underHeader ?? props.scroll !== false} />
@@ -160,5 +156,3 @@ export function Page(props: {
 		</NavPage>
 	);
 }
-
-export { phoneNav };

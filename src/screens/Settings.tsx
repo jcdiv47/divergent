@@ -683,6 +683,7 @@ const APP_SHORTCUTS = [
 	{ id: "tasks", keys: "⌘3" },
 	{ id: "routines", keys: "⌘4" },
 	{ id: "notes", keys: "⌘5" },
+	{ id: "library", keys: "⌘6" },
 	{ id: "search", keys: "⌘F" },
 	{ id: "steps", keys: "⌥⌘↑ ⌥⌘↓" },
 	{ id: "switchBots", keys: "⌃1–⌃9" },

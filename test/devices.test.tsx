@@ -63,9 +63,8 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 	};
 	const a = agent({ deepseek: true }, [{ type: "ready" }, withData, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "memory" ? { facts: [], directions: "# Directions\n\nCall me Sam.", revision: "x" } : m.type === "skills" ? [{ name: "ferry-check", description: "Ferry times", body: "Ask the harbor." }] : ({} as unknown)));
 	const app = await open("../App.tsx", { modules: a.modules });
-	await app.press("id:open-places");
-	await app.press("id:places-settings");
-	await app.waitFor("id:places", { state: "gone" });
+	await app.back();
+	await app.press("id:open-settings");
 	await app.press("id:settings-devices");
 	await app.type("id:relay-address", "relay.example.com");
 	await app.press("id:relay-save");
@@ -204,6 +203,131 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 	a.close();
 });
 
+test("two bots of the same name are told apart by where they run, in the list, on their Threads and on their places", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [{ kind: "answer", id: "a1", steps: [], text: "Hello from the iPhone." }], hasEarlier: false }], () => undefined);
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const fromHub = (message: unknown) => a.push({ type: "hub-message", hubId: "h1", message });
+	let connected = false;
+	native["Agent.hubLinkStatus"] = () => ({ paired: true, hubName: "Studio", hubId: "h1", reach: connected ? "connected" : "connecting", joining: null });
+	native["Agent.hubConnect"] = () => {
+		if (connected) return;
+		connected = true;
+		fromHub({ ...state, tasks: [{ id: "t1", botId: "jarvis", role: "coder", tier: "fast", title: "Build the app", brief: "", status: "running", reports: [], createdAt: 1, updatedAt: 2 }] });
+		fromHub({ type: "thread", botId: "jarvis", items: [{ kind: "answer", id: "h1", steps: [], text: "Hello from the Mac." }], hasEarlier: false });
+	};
+	native["Agent.hubSend"] = () => undefined;
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.waitFor("Hello from the iPhone.");
+	// Its title says where this one runs once there is another device to tell it from.
+	await app.waitFor("On This iPhone", { timeout: 10000 });
+	await app.press("id:about-bot");
+	await app.waitFor("id:place-tasks");
+	expect(app.count("1 running")).toBe(0);
+	await app.back();
+	await app.back();
+	await app.waitFor("On This iPhone");
+	await app.waitFor("On Studio");
+	await app.press("id:hub-bot-jarvis");
+	await app.waitFor("Hello from the Mac.");
+	expect(app.accessibility("id:about-bot")?.label).toBe("About Jarvis · On Studio");
+	await app.press("id:about-bot");
+	await app.waitFor("1 running");
+	await app.press("id:place-tasks");
+	await app.waitFor("Build the app");
+	expect(app.accessibility("id:place-title")?.label).toBe("Tasks, Jarvis");
+	a.close();
+});
+
+/** An iPhone whose window last showed the Mac's Jarvis, with a Jarvis of its own. */
+const leftOnMac = (reach: () => string, hubState: Record<string, unknown> = {}) => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [{ kind: "answer", id: "a1", steps: [], text: "Hello from the iPhone." }], hasEarlier: false }], () => undefined);
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const fromHub = (message: unknown) => a.push({ type: "hub-message", hubId: "h1", message });
+	let sentAll = false;
+	native["Agent.hubLinkStatus"] = () => ({ paired: true, hubName: "Studio", hubId: "h1", reach: reach(), lastSeen: Date.now() / 1000 - 7200, joining: null });
+	native["Agent.hubConnect"] = () => {
+		if (sentAll || reach() !== "connected") return;
+		sentAll = true;
+		fromHub({ ...state, ...hubState });
+		fromHub({ type: "thread", botId: "jarvis", items: [{ kind: "answer", id: "h1", steps: [], text: "Hello from the Mac." }], hasEarlier: false });
+	};
+	native["Agent.hubSend"] = () => undefined;
+	return { a, storage: { "last-bot": JSON.stringify({ id: "jarvis", name: "Jarvis", hub: "h1", mac: "Studio" }) } };
+};
+
+test("the app opens on the bot it was left on: this device's, or the Mac's by its name before the Mac answers", async () => {
+	const lab = { ...state.bots[0]!, id: "homelab", name: "Homelab", folder: "Homelab" };
+	const own = agent({ deepseek: true }, [{ type: "ready" }, { ...state, bots: [state.bots[0], lab] }, { type: "thread", botId: "homelab", items: [{ kind: "answer", id: "a1", steps: [], text: "Homelab here." }], hasEarlier: false }]);
+	const first = await open("../App.tsx", { modules: own.modules, storage: { "last-bot": JSON.stringify({ id: "homelab", name: "Homelab", hub: null }) } });
+	await first.waitFor("Homelab here.");
+	own.close();
+
+	const { a, storage } = leftOnMac(() => "connected");
+	const app = await open("../App.tsx", { modules: a.modules, storage });
+	await app.waitFor("Hello from the Mac.");
+	expect(app.count("Hello from the iPhone.")).toBe(0);
+	expect(app.accessibility("id:about-bot")?.label).toBe("About Jarvis · On Studio");
+	a.close();
+});
+
+test("a Mac that is away when the app opens says so in its bot's Thread and places, and this device's bot is one tap away", async () => {
+	const { a, storage } = leftOnMac(() => "unreachable");
+	const app = await open("../App.tsx", { modules: a.modules, storage });
+	await app.waitFor("id:mac-away");
+	await app.waitFor("Jarvis runs there, and answers again once the Mac is awake and online.");
+	await app.waitFor("Can't reach Studio");
+	// Its page says so too, and offers no places that would look empty.
+	await app.press("id:about-bot");
+	await app.waitFor("id:bot-page >> id:mac-away");
+	expect(app.count("id:bot-places")).toBe(0);
+	await app.back();
+	await app.back();
+	await app.waitFor("text:/On Studio · can't be reached, last seen/");
+	await app.press("id:hub-bot-jarvis");
+	await app.press("Go to Jarvis on This iPhone");
+	await app.waitFor("Hello from the iPhone.");
+	await app.waitFor("On This iPhone");
+	a.close();
+});
+
+test("a Mac that hasn't answered is in the list by its name, and Search says it was left out", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [{ kind: "answer", id: "a1", steps: [], text: "Hello from the iPhone." }], hasEarlier: false }], (m) => (m.type === "search" ? [{ entryId: 1, text: "Hello from the iPhone.", role: "assistant" }] : undefined));
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	native["Agent.hubLinkStatus"] = () => ({ paired: true, hubName: "Studio", hubId: "h1", reach: "unreachable", lastSeen: Date.now() / 1000 - 7200, joining: null });
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.waitFor("Hello from the iPhone.");
+	await app.back();
+	await app.waitFor("text:/On Studio · can't be reached, last seen/");
+	await app.press("id:search-all");
+	await app.type("label:Search all bots", "hello");
+	await app.waitFor("id:result-jarvis-1");
+	await app.waitFor("Not searched, because they couldn't be reached: Studio");
+	a.close();
+});
+
+test("a bot of the Mac that waits on you is named on this device's Threads, though both are called Jarvis", async () => {
+	const waiting = { approvals: [{ id: "p9", key: "k", botId: "jarvis", tool: "ssh_exec", title: "Restart the server", detail: "", admin: false, canAlways: false, origin: "user", until: Date.now() + 60_000, createdAt: Date.now() }] };
+	const { a } = leftOnMac(() => "connected", waiting);
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const status = native["Agent.hubLinkStatus"] as () => Record<string, unknown>;
+	let dialed = false;
+	native["Agent.hubLinkStatus"] = () => ({ ...status(), reach: dialed ? "connected" : "connecting" });
+	const connect = native["Agent.hubConnect"] as () => void;
+	native["Agent.hubConnect"] = () => {
+		dialed = true;
+		connect();
+	};
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.waitFor("Hello from the iPhone.");
+	await app.waitFor("Jarvis on Studio is waiting on you", { timeout: 10000 });
+	await app.press("id:review-other-bot");
+	await app.waitFor("Hello from the Mac.");
+	expect(app.accessibility("id:about-bot")?.label).toBe("About Jarvis · On Studio");
+	// On its own Thread the line is gone: the card is there.
+	await app.waitFor("id:other-bot-waiting", { state: "gone" });
+	a.close();
+});
+
 test("unpairing on a paired device tells the Mac, and says so when the Mac couldn't be told", async () => {
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => ({}));
 	const native = a.modules["divergent-native"] as Record<string, unknown>;
@@ -215,9 +339,8 @@ test("unpairing on a paired device tells the Mac, and says so when the Mac could
 		return { told: paired.told };
 	};
 	const app = await open("../App.tsx", { modules: a.modules });
-	await app.press("id:open-places");
-	await app.press("id:places-settings");
-	await app.waitFor("id:places", { state: "gone" });
+	await app.back();
+	await app.press("id:open-settings");
 	await app.press("id:settings-devices");
 	await app.waitFor("id:hub-unpair");
 	app.onDialog((dialog) => (dialog.title === "Unpair from Studio?" ? "Unpair" : null));

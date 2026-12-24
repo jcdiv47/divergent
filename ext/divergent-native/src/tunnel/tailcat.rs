@@ -269,11 +269,22 @@ impl Conn {
         }
     }
 
-    pub fn write_all(&self, mut bytes: &[u8]) -> Result<(), Error> {
+    pub fn write_all(&self, bytes: &[u8]) -> Result<(), Error> {
+        self.write(bytes, None)
+    }
+
+    /// As [`Conn::write_all`], given up after `timeout`: what is written may then end in the middle, so the connection
+    /// is of no more use.
+    pub fn write_within(&self, bytes: &[u8], timeout: Duration) -> Result<(), Error> {
+        self.write(bytes, Some(timeout))
+    }
+
+    fn write(&self, mut bytes: &[u8], timeout: Option<Duration>) -> Result<(), Error> {
+        let token = Token::new(timeout)?;
         while !bytes.is_empty() {
             let mut count = 0usize;
             // SAFETY: bytes is valid for its length; count is a valid pointer.
-            check(|e| unsafe { ffi::tc_conn_write(self.handle.0, 0, bytes.as_ptr(), bytes.len(), &mut count, e) })?;
+            check(|e| unsafe { ffi::tc_conn_write(self.handle.0, token.0, bytes.as_ptr(), bytes.len(), &mut count, e) })?;
             bytes = &bytes[count.min(bytes.len())..];
         }
         Ok(())

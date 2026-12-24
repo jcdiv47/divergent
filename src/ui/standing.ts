@@ -1,5 +1,5 @@
 // When a field takes the keys by itself. The keyboard is a motion of its own, as large as a page's: it rises once the
-// page it is for has stopped, and never beside it (docs/DESIGN.md "Places, sidebar and Settings").
+// page it is for has stopped, and never beside it (docs/DESIGN.md "The list, places and Settings").
 
 import { context, effect, untracked } from "nsh";
 

@@ -5,6 +5,7 @@ import { signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { appState, type Artifact, currentBotRecord, request, requestMove } from "../agent";
 import { ArtifactBody, saysSummary } from "../components/ArtifactView";
+import { BotTitle } from "../components/BotTitle";
 import { headerMenu, Page } from "../components/Page";
 import { errorText } from "../errors";
 import { composerSeed, openArtifact, openPlace } from "../nav";
@@ -316,7 +317,7 @@ export function Board() {
 			? [{ key: "done", systemItem: "done", label: t("common.done"), onPress: () => edit(false) }]
 			: [{ ...headerMenu(t("board.new"), kinds()), key: "new", symbol: "plus" } as import("nsh/types").HeaderItem, ...(arrangeable() ? [{ key: "edit", label: t("board.edit"), onPress: () => edit(true) }] : [])];
 	return (
-		<Page title={t("place.board")} grouped wide trailing={trailing()} iosItems={iosItems()} testID="board">
+		<Page title={t("place.board")} heading={() => <BotTitle place={t("place.board")} />} grouped wide trailing={trailing()} iosItems={iosItems()} testID="board">
 			<If when={appState()} else={<View class="items-center py-12"><Spinner size={20} /></View>}>
 				<If when={artifacts().length > 0} else={<FirstPage />}>
 					<If when={!editing()} else={<Arrive from={0}><Arrange pinned={pinned()} pages={pages()} /></Arrive>}>

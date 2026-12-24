@@ -1,7 +1,7 @@
 //! An iPhone or iPad's link to its hub in the running app (docs/architecture/devices.md "Pairing", "Using a hub's
 //! bots"): Connect to a Mac, the stored link, the tunnel, and Unpair. How to reach the hub is kept as names and IDs
 //! in the tenant folder, and its secrets (the tunnel key and the hub's address) in the Keychain. Messages from the
-//! hub go to the UI as `hub-message` and nothing is kept.
+//! hub go to the UI as `hub-message`, the end of its tunnel as `hub-gone`, and nothing is kept.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -120,8 +120,12 @@ impl Link {
         let hub_id = client.link().hub_id.clone();
         let dialing = self.dialing.clone();
         std::thread::spawn(move || {
+            let on_gone: Arc<dyn Fn() + Send + Sync> = {
+                let emit = emit.clone();
+                Arc::new(move || emit(json!({ "type": "hub-gone" }).to_string()))
+            };
             let on_message: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(move |message| emit(json!({ "type": "hub-message", "hubId": hub_id, "message": message }).to_string()));
-            let _ = client.connect(&secrets, Duration::from_secs(30), on_message);
+            let _ = client.connect(&secrets, Duration::from_secs(30), on_message, on_gone);
             dialing.store(false, std::sync::atomic::Ordering::SeqCst);
         });
     }
@@ -202,7 +206,7 @@ impl Link {
             if client.reach() != Reach::Connected
                 && let Some(secrets) = Self::secrets()
             {
-                let _ = client.connect(&secrets, Duration::from_secs(8), Arc::new(|_| {}));
+                let _ = client.connect(&secrets, Duration::from_secs(8), Arc::new(|_| {}), Arc::new(|| {}));
                 for _ in 0..60 {
                     if client.reach() != Reach::Connecting {
                         break;

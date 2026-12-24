@@ -12,7 +12,7 @@ import {
   MenuSeparator as BaseMenuSeparator,
   Popover as BasePopover,
 } from "nsh/base";
-import { BotAvatar, type Look } from "./BotAvatar";
+import { BotAvatar, type Face } from "./BotAvatar";
 import { Icon, type IconName } from "./Icon";
 import { glass, glassFill, liquidGlass } from "./glass";
 import { popupMotion, type PopupPlacement, popupStartingFor, transition } from "./motion";
@@ -142,7 +142,7 @@ export function MenuItem(props: {
    * as a `Select`'s does, so the labels stay in one column. */
   leading?: JSX.Element;
   /** A bot's avatar in the icon's slot; the check goes to the end, as with `leading`. */
-  avatar?: { name: string; look: Look };
+  avatar?: Face;
   /** `avatar`: the icon takes an avatar's width, so its label lines up with items that have one. */
   lane?: "avatar";
   onSelect: () => void;
@@ -159,10 +159,10 @@ export function MenuItem(props: {
       testID={props.testID}
       class={`group flex-row items-center gap-2 rounded-(--radius-tight) outline-none ${pointer ? "min-h-7 px-2" : "min-h-12 px-3"} hover:bg-hover focus-visible:bg-hover active:bg-pressed data-destructive:hover:bg-destructive-wash data-destructive:focus-visible:bg-destructive-wash disabled:opacity-50 transition-colors duration-120 motion-reduce:transition-none`}
     >
-      <View class={`items-center justify-center ${wide() && pointer ? "w-5" : pointer ? "w-4" : "w-6"}`}>
+      <View class={`items-center justify-center ${wide() ? (pointer ? "w-5" : "w-7") : pointer ? "w-4" : "w-6"}`}>
         <If
           when={props.checked !== undefined && !props.leading && !props.avatar}
-          else={props.avatar ? <BotAvatar name={props.avatar.name} look={props.avatar.look} size="xs" /> : props.leading ?? (props.icon ? <Icon name={props.icon} size={pointer ? 14 : 20} tone={props.destructive ? "destructive" : "muted"} /> : null)}
+          else={props.avatar ? <BotAvatar {...props.avatar} size={pointer ? "xs" : "title"} /> : props.leading ?? (props.icon ? <Icon name={props.icon} size={pointer ? 14 : 20} tone={props.destructive ? "destructive" : "muted"} /> : null)}
         >
           <If when={props.checked}>
             <Icon name="check" size={pointer ? 14 : 20} tone="primary" />
@@ -230,21 +230,71 @@ export function SystemMenu(props: {
   );
 }
 
-/** A page title that opens what it names (the Thread's, its bot's page): the avatar and the name, a full touch target.
+/** A phone's bar keeps its height at every text size, so its title grows no further than this, as the system's own don't. */
+const barText = pointer ? undefined : 1.15;
+
+/** Whose page it is: a bot's avatar beside the title, and a second line. */
+function TitleWords(props: { title: string; subtitle?: string; avatar: Face }) {
+  return (
+    <>
+      <BotAvatar {...props.avatar} size="title" />
+      <View class="shrink">
+        <Text maxFontSizeMultiplier={barText} class={`${pointer ? "text-[15px]" : "text-[17px]"} max-w-60 truncate font-semibold text-foreground ${props.subtitle ? "leading-tight" : ""}`}>{props.title}</Text>
+        <If when={props.subtitle}>
+          <Text maxFontSizeMultiplier={barText} class="max-w-60 truncate text-xs leading-tight text-muted-foreground">{props.subtitle}</Text>
+        </If>
+      </View>
+    </>
+  );
+}
+
+/** The title of a bot's place on a phone, where Back leads to the bot's page: its avatar, the place's name and the bot's. */
+export function PlaceTitle(props: { title: string; subtitle: string; avatar: Face; testID?: string }) {
+  return (
+    <View accessible role="header" accessibilityLabel={`${props.title}, ${props.subtitle}`} class="min-h-11 flex-row items-center gap-2" testID={props.testID}>
+      <TitleWords title={props.title} subtitle={props.subtitle} avatar={props.avatar} />
+    </View>
+  );
+}
+
+/** A page's title that is a button, with the avatar of the bot the page is about: it opens that bot's page (`leads`: as a
+ * page above this one, which its chevron says, as a name's in Messages), or with `hasPopup` the menu of bots to turn to. `subtitle`: whose page it is, or where the bot runs.
  * `glass`: on glass of its own, where the page scrolls under it. */
-export function TitleButton(props: { title: string; avatar: { name: string; look: Look }; label: string; glass?: boolean; /** Whether what it opens beside it is open. */ expanded?: boolean; onPress: () => void; ref?: (button: ViewRef) => void; testID?: string }) {
+export function TitleButton(props: {
+  title: string;
+  subtitle?: string;
+  avatar: Face;
+  label: string;
+  /** What a press does, for screen readers, where the label only names the page. */
+  hint?: string;
+  glass?: boolean;
+  /** Whether what it opens beside it is open. */
+  expanded?: boolean;
+  hasPopup?: boolean;
+  leads?: boolean;
+  onPress?: () => void;
+  ref?: (button: ViewRef) => void;
+  testID?: string;
+}) {
   return (
     <BaseButton
       ref={props.ref}
       onPress={props.onPress}
       expanded={props.expanded}
+      hasPopup={props.hasPopup}
       accessibilityLabel={props.label}
+      accessibilityHint={props.hint}
       testID={props.testID}
       style={props.glass ? glass("regular", undefined, true) : undefined}
-      class={`flex-row items-center rounded-full ${pointer ? "min-h-8 gap-2 ps-1 pe-3 hover:bg-hover active:bg-pressed" : `min-h-11 gap-2 ${props.glass ? `ps-2 pe-4 ${glassFill}` : "px-3"} ${props.glass && liquidGlass ? "" : "active:opacity-60"}`} focus-visible:outline-2 focus-visible:outline-ring ${transition.wash}`}
+      class={`flex-row items-center rounded-full ${pointer ? "min-h-9 gap-2 ps-1 pe-3 hover:bg-hover active:bg-pressed" : `min-h-11 gap-2 ${props.glass ? `ps-2 pe-4 ${glassFill}` : "px-3"} ${props.glass && liquidGlass ? "" : "active:opacity-60"}`} focus-visible:outline-2 focus-visible:outline-ring ${transition.wash}`}
     >
-      <BotAvatar name={props.avatar.name} look={props.avatar.look} size="title" />
-      <Text class={`${pointer ? "text-[15px]" : "text-[17px]"} max-w-60 truncate font-semibold text-foreground`}>{props.title}</Text>
+      <TitleWords title={props.title} subtitle={props.subtitle} avatar={props.avatar} />
+      <If when={props.hasPopup}>
+        <Icon name="chevron-down" size={pointer ? 12 : 14} tone="muted" />
+      </If>
+      <If when={props.leads}>
+        <Icon name="chevron-right" size={14} tone="muted" />
+      </If>
     </BaseButton>
   );
 }

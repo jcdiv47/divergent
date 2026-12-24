@@ -177,7 +177,8 @@
         "phone": "这台 iPhone 上的所有机器人都相同",
         "android": "这台 Android 设备上的所有机器人都相同"
       },
-      "withheld": "与其他机器人相同，但不能使用 %{names}（仅限其他机器人）"
+      "withheld": "与其他机器人相同，但不能使用 %{names}（仅限其他机器人）",
+      "configure": "配置机器人"
     },
     "vault": {
       "where": {
@@ -237,6 +238,7 @@
       "notes": "笔记",
       "search": "搜索",
       "steps": "上一条或下一条消息",
+      "library": "收藏库",
       "switchBots": "切换机器人",
       "settings": "设置",
       "title": "Divergent 中的快捷键"
@@ -718,6 +720,16 @@
       "working": "工作中…"
     },
     "onHub": "在 %{mac} 上",
+    "here": {
+      "mac": "在这台 Mac 上",
+      "tablet": "在这台 iPad 上",
+      "phone": "在这台 iPhone 上",
+      "android": "在这台 Android 设备上"
+    },
+    "cantReach": "无法连接 %{mac}",
+    "notLoaded": "尚未载入",
+    "connecting": "正在连接…",
+    "switch": "切换机器人",
     "title": "机器人",
     "add": "新建",
     "new": "新建机器人…",
@@ -731,7 +743,9 @@
     "awaySeen": "无法连接，上次连接：%{ago}",
     "primary": "主要机器人",
     "makePrimary": "设为主要机器人",
-    "replace": "更换…"
+    "replace": "更换…",
+    "pin": "置顶",
+    "unpin": "取消置顶"
   },
   "look": {
     "title": "头像",
@@ -896,7 +910,8 @@
     "board": "看板",
     "tasks": "任务",
     "routines": "自动化",
-    "notes": "笔记"
+    "notes": "笔记",
+    "library": "收藏库"
   },
   "room": {
     "status": {
@@ -950,6 +965,20 @@
     "needsKeyDetail": "打开“设置 → 运行与密钥”。",
     "unreachable": "无法连接 %{mac}",
     "otherWaiting": "%{bot} 在等你处理",
+    "macWaiting": "%{mac} 上的 %{bot} 在等你处理",
+    "hereWaiting": {
+      "mac": "这台 Mac上的 %{bot} 在等你处理",
+      "tablet": "这台 iPad上的 %{bot} 在等你处理",
+      "phone": "这台 iPhone上的 %{bot} 在等你处理",
+      "android": "这台 Android 设备上的 %{bot} 在等你处理"
+    },
+    "macAwayDetail": "%{bot} 在那台 Mac 上运行。Mac 唤醒并联网后，它会继续回答。",
+    "useHere": {
+      "mac": "转到这台 Mac上的 %{bot}",
+      "tablet": "转到这台 iPad上的 %{bot}",
+      "phone": "转到这台 iPhone上的 %{bot}",
+      "android": "转到这台 Android 设备上的 %{bot}"
+    },
     "placeholder": "给 %{bot} 发消息",
     "retryFailed": "未能重试",
     "emptyDetail": "尽管问。较大的工作会交给后台助手处理，完成后我会告诉你。",
@@ -1129,13 +1158,7 @@
     "pinned": "%{count} 个置顶",
     "running": "%{count} 个运行中",
     "routinesOn": "%{count} 个已开启",
-    "title": "菜单",
-    "noneRunning": "没有运行中的任务",
-    "notesDetail": "在你的资料库中",
-    "titleNew": {
-      "one": "菜单，%{count} 个机器人有新消息",
-      "other": "菜单，%{count} 个机器人有新消息"
-    }
+    "waiting": "%{count} 个等你处理"
   },
   "artifact": {
     "open": "打开“%{title}”",
@@ -1296,7 +1319,12 @@
     "emptyDetail": "搜索范围为此对话中的消息和回答。",
     "you": "你",
     "match": "匹配",
-    "start": "查找聊过的内容"
+    "start": "查找聊过的内容",
+    "all": "搜索所有机器人",
+    "allDetail": "搜索范围为机器人的名称和它们对话中的内容。",
+    "onMac": "%{mac} 上的 %{bot}",
+    "more": "还有 %{count} 条",
+    "missed": "以下未能连接，因此没有搜索：%{names}"
   },
   "interval": {
     "minutes": "%{count} 分钟",
@@ -1539,6 +1567,7 @@
       "noVersion": "该版本已不再保留",
       "noRoutine": "没有这个自动化",
       "noTask": "没有这个任务",
+      "linksUnavailable": "暂时无法读取此对话中的链接。",
       "noteGone": "该笔记已不存在",
       "noteChanged": "你打开此笔记后，它有了更改。请拷贝你的修改，然后重新打开。",
       "memoryChanged": "你打开后，记忆有了更改；你输入的文字已保留。请重新载入以查看更改。",
@@ -1880,5 +1909,38 @@
       "title": "%{bot} 正在工作",
       "detail": "完成后会通知你。"
     }
+  },
+  "library": {
+    "search": "搜索收藏库",
+    "show": "显示",
+    "kind": {
+      "all": "全部",
+      "page": "页面",
+      "note": "笔记",
+      "link": "链接",
+      "starred": "已加星标"
+    },
+    "of": {
+      "page": "页面",
+      "note": "笔记"
+    },
+    "week": "最近一周",
+    "month": "最近一个月",
+    "earlier": "更早",
+    "empty": "这里还没有内容",
+    "emptyDetail": "这个机器人的对话中出现的页面、笔记和链接会汇集在这里。",
+    "noStars": "还没有加星标的内容",
+    "noStarsDetail": "给页面、笔记或链接加星标，方便随时找到。",
+    "noMatch": "没有匹配结果",
+    "star": "为“%{title}”加星标",
+    "unstar": "移除“%{title}”的星标",
+    "addStar": "加星标",
+    "removeStar": "移除星标",
+    "inThread": "在对话中显示",
+    "copy": "拷贝链接",
+    "more": "显示更多",
+    "openFailed": "无法打开链接",
+    "starFailed": "未能保存星标",
+    "linksFailed": "无法载入链接"
   }
 }
