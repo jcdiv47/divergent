@@ -5,7 +5,7 @@ More than one bot, and bots asking each other. Each bot lives in the agent on it
 ## Equal bots
 
 The bots on a device have the same capabilities: the same built-in tools, connectors, device tools, skills, models and
-datasets. What each has of its own is its **Thread**, its **persona**, and its **memory** (Directions, Facts and notes), with
+datasets. What each has of its own is its **Thread**, its **persona**, and its **memory** (Facts and notes), with
 the tasks, routines and Board that come out of its Thread. So a bot is someone to talk to about something, not a set of
 permissions. The one exception is made on a connector, not on a bot: a server or a host can be limited to some bots
 ([Which bots may use a connection](capabilities.md#which-bots-may-use-a-connection)).
@@ -17,7 +17,7 @@ Every bot has the persona in `agent/persona.md` under its own name, which is abo
 - Voice answers are shorter still: one spoken sentence where possible.
 - Name the result, not the process ("Booked for 7 pm"), in line with the [narration rules](orchestration.md#narration-and-answers).
 
-What you write in its **Persona** is added to that, and its Directions can adjust it ("explain your reasoning for money
+What you write in its **Persona** is added to that: how it speaks, and standing rules, which can adjust it ("explain your reasoning for money
 questions").
 
 ## The primary bot
@@ -38,7 +38,7 @@ Being primary gives it no capability and no trust the others lack.
 A **Bot** is a persona with its own Thread, memory, routines, and model policy. All of the bots on a device live in its one Harness:
 
 - each Thread is an ownerless conversation (`createConversation`), and the bot a device starts with uses `root()`, which stays when it is removed;
-- each bot has its own folder in the device's [vault](vault.md#layout), found by the stable ID in its `Bot.md`, holding its Directions, Facts, notes and assets; it reads and writes only that folder. The vault's `skills/` and `data/` folders are shared by the device's bots, and every bot may query every file there by default;
+- each bot has its own folder in the device's [vault](vault.md#layout), found by the stable ID in its `Bot.md`, holding its Facts, notes and assets; it reads and writes only that folder. The vault's `skills/` and `data/` folders are shared by the device's bots, and every bot may query every file there by default;
 - each bot has a name, a one-line purpose that its other bots read, and a look (a color, and a symbol or its initial) that identifies it in the app. Its record holds only the look's names; the app draws them ([Bot avatars](../DESIGN.md#bot-avatars));
 - each bot has its own persona and role overrides, and its own runtime-store documents for routines, tool grants, tasks, approvals, and the Board; its SSH jobs run in their own namespace;
 - connectors and [skills](capabilities.md#skills) belong to the device and are every bot's. The trust gate enforces a connector's limit to some bots for the bot and its workers;
@@ -66,7 +66,7 @@ Start with one bot. Add a bot for what you'd want to talk to on its own, with it
 - Each bot's one-line purpose (**What it's for**) is what the others see of it, used to choose whom to ask.
 - **Busy bots refuse.** A bot whose Thread is busy declines a new handoff, so two bots can never wait on each other; the asker can try again later.
 - **Hop cap**: at most 8 handoffs without a user message, branches included.
-- `bot` origin is unattended: `write` calls always ask, even on an SSH host set to Allow, and `admin` (changing Directions, for one) is never allowed ([Trust](trust.md#policy-matrix)).
+- `bot` origin is unattended: `write` calls always ask, even on an SSH host set to Allow, and `admin` (changing the persona, for one) is never allowed ([Trust](trust.md#policy-matrix)).
 - In the app, the exchange shows on both sides as a collapsed "Asked Homelab / Reply from Homelab" item you can open read-only.
 
 ## Rooms for one person

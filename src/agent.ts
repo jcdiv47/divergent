@@ -22,19 +22,18 @@ export type Item =
 	| { kind: "card"; id: string; card: Card };
 
 export type Card =
-	| { type: "weather"; place: string; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[]; saved?: boolean }
+	| { type: "weather"; place: Said; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[] }
 	| { type: "task"; taskId: string }
 	| { type: "routine-created"; routineId: string; name: string; schedule: Said; draft: boolean }
 	| { type: "reminder"; routineId: string; text: string; at: number }
 	| { type: "routine-result"; routineId: string; name: string; text: string; at: number }
 	| { type: "decision"; decisionId: string }
 	| { type: "approval"; approvalId: string }
-	| { type: "direction-suggested"; proposalId: string; text: string }
-	| { type: "directions-review"; reviewId: string; removed: string[]; added: string[] }
+	| { type: "persona-suggested"; proposalId: string; text: string }
 	| { type: "vault-conflict"; path: string; copy: string }
 	| { type: "kit-applied"; name: Said; set: Said[]; waiting: Said[] }
 	| { type: "notice"; title: Said; text: Said; tone?: "warning" | "danger" | "neutral" }
-	| { type: "memory"; text: string; kind: "fact" | "direction" }
+	| { type: "memory"; text: string; kind: "fact" | "persona" }
 	| { type: "handoff"; handoffId: string; direction: "asked" | "reply" };
 
 export type Live = { startedAt: number; label: Said; steps: Step[]; thinking?: string; text?: string; preamble?: string; waiting?: string };
@@ -107,7 +106,6 @@ export type AppState = {
 	tiers: Record<"fast" | "smart" | "cheap" | "classifier", ModelRef | null>;
 	models: Record<"fast" | "smart" | "cheap" | "classifier", AvailableModel[]>;
 	primaryProvider: string | null;
-	homeArea: { name: string; latitude: number; longitude: number } | null;
 	/** Device tool groups turned on, their write policies, and the Tasks provider. */
 	toolGroups?: Record<string, boolean>;
 	toolPolicies?: Record<string, string>;
@@ -121,10 +119,8 @@ export type AppState = {
 	answeredApprovals: Record<string, { title: Said; detail: Said; allowed: boolean }>;
 	decisions: Decision[];
 	answeredDecisions: Record<string, { question: string; options: { id: string; label: string }[]; chosen?: string }>;
-	/** Directions stow suggested, by ID: still open, or how you answered. */
+	/** Rules stow suggested for the Persona, by ID: still open, or how you answered. */
 	proposals: Record<string, "open" | "added" | "dismissed">;
-	/** Changes made to Directions outside the app, by ID: waiting on you, or how they ended. */
-	directionsReviews?: Record<string, "open" | "accepted" | "kept" | "replaced" | "secret">;
 	reminders: { id: string; at: number; title: Said; body: string; botId: string }[];
 	vault: { location: string };
 	blueprints: { name: string; description: string; title: string; icon?: string }[];
@@ -399,7 +395,7 @@ function hubGone(mac: string) {
 	}
 }
 
-/** Sends a client message that needs device authentication first (Allow, a Directions change). Resolves whether it
+/** Sends a client message that needs device authentication first (Allow, a suggested rule). Resolves whether it
  * went: cancelling authentication leaves the request pending. */
 export async function confirmed(type: string, body: Record<string, unknown>, reason: string): Promise<boolean> {
 	const message = addressed(type, body, requestId(type), untracked(selectedBot));

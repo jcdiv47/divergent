@@ -308,7 +308,7 @@ fn name<'a>(object: &'a Map<String, Value>, key: &str, max: usize, at: &str) -> 
 }
 
 fn check_root(root: &Map<String, Value>) -> Result<(), KitError> {
-    only(root, &["format", "version", "name", "models", "keys", "jarvis", "bots", "skills", "routines", "tools", "tasks_provider", "home_area", "mcp_servers"], "")?;
+    only(root, &["format", "version", "name", "models", "keys", "jarvis", "bots", "skills", "routines", "tools", "tasks_provider", "mcp_servers"], "")?;
     if root.contains_key("name") {
         name(root, "name", 80, "")?;
     }
@@ -328,9 +328,8 @@ fn check_root(root: &Map<String, Value>) -> Result<(), KitError> {
     }
     if let Some(jarvis) = root.get("jarvis") {
         let jarvis = object(jarvis, "jarvis")?;
-        only(jarvis, &["persona", "directions"], "jarvis.")?;
-        text(jarvis, "persona", 4000, false, "jarvis.")?;
-        text(jarvis, "directions", 16000, false, "jarvis.")?;
+        only(jarvis, &["persona"], "jarvis.")?;
+        text(jarvis, "persona", 16000, false, "jarvis.")?;
     }
     let servers = match root.get("mcp_servers") {
         Some(list) => check_servers(array(list, "mcp_servers", MAX_MCP_SERVERS)?)?,
@@ -356,17 +355,6 @@ fn check_root(root: &Map<String, Value>) -> Result<(), KitError> {
             return fail("A setup kit can't carry a Tasks provider account.");
         }
         Some(_) => return fail("tasks_provider must be apple-reminders, google-tasks or caldav."),
-    }
-    if let Some(area) = root.get("home_area") {
-        let area = object(area, "home_area")?;
-        only(area, &["name", "latitude", "longitude"], "home_area.")?;
-        name(area, "name", 80, "home_area.")?;
-        let coordinate = |key: &str, limit: f64| match area.get(key).and_then(Value::as_f64) {
-            Some(v) if v.is_finite() && v.abs() <= limit => Ok(()),
-            _ => fail(format!("home_area.{key} must be a number from -{limit} to {limit}.")),
-        };
-        coordinate("latitude", 90.0)?;
-        coordinate("longitude", 180.0)?;
     }
     Ok(())
 }
@@ -432,12 +420,11 @@ fn check_bots(list: &[Value], servers: &BTreeSet<String>) -> Result<BTreeSet<Str
     for (i, bot) in list.iter().enumerate() {
         let at = format!("bots[{i}].");
         let bot = object(bot, &at[..at.len() - 1])?;
-        only(bot, &["name", "description", "persona", "directions", "tools"], &at)?;
+        only(bot, &["name", "description", "persona", "tools"], &at)?;
         let n = name(bot, "name", 32, &at)?;
         unique(&mut names, n, "bots")?;
         text(bot, "description", 140, false, &at)?;
-        text(bot, "persona", 4000, false, &at)?;
-        text(bot, "directions", 16000, false, &at)?;
+        text(bot, "persona", 16000, false, &at)?;
         if let Some(tools) = bot.get("tools") {
             let mut seen = BTreeSet::new();
             for group in array(tools, &format!("{at}tools"), 32)? {
@@ -631,13 +618,12 @@ mod tests {
             "name": "Family setup",
             "models": { "provider": "openrouter", "tiers": { "fast": { "provider": "openrouter", "model": "deepseek/deepseek-chat" } } },
             "keys": { "openrouter": "sk-or-v1-0123456789abcdef" },
-            "jarvis": { "persona": "Short answers.", "directions": "Call me Sam." },
+            "jarvis": { "persona": "Short answers. Call me Sam." },
             "bots": [{ "name": "Chef", "description": "Cooks", "persona": "Warm.", "tools": ["web", "mcp:Recipes"] }],
             "skills": [{ "bot": "Chef", "name": "weekly-menu", "description": "Plans meals", "steps": "1. Ask what's in the fridge." }],
             "routines": [{ "bot": "Jarvis", "name": "Morning brief", "schedule": { "kind": "cron", "time": "07:30", "days": [1, 2, 3, 4, 5] }, "time_zone": "Asia/Shanghai", "instruction": "Brief me.", "delivery": "assistant" }],
             "tools": { "groups": ["calendar", "location"], "write_policy": { "calendar": "ask" } },
             "tasks_provider": "apple-reminders",
-            "home_area": { "name": "Home", "latitude": 31.2, "longitude": 121.5 },
             "mcp_servers": [{ "name": "Recipes", "url": "https://recipes.example.com/mcp" }]
         })
     }
@@ -717,12 +703,12 @@ mod tests {
 
     #[test]
     fn refuses_oversize_text_and_nul() {
-        assert!(refused(json!({ "jarvis": { "persona": "a".repeat(4001) } })).contains("longer than 4000"));
-        assert!(parse(&kit(json!({ "jarvis": { "persona": "é".repeat(4000) } }))).is_ok(), "limits count characters, not bytes");
+        assert!(refused(json!({ "jarvis": { "persona": "a".repeat(16001) } })).contains("longer than 16000"));
+        assert!(parse(&kit(json!({ "jarvis": { "persona": "é".repeat(16000) } }))).is_ok(), "limits count characters, not bytes");
         assert!(refused(json!({ "bots": [{ "name": "b".repeat(33) }] })).contains("longer than 32"));
         assert!(refused(json!({ "name": "Kit\u{0}" })).contains("NUL"));
-        assert!(refused(json!({ "jarvis": { "directions": "x\u{0}y" } })).contains("NUL"));
-        let mut huge = kit(json!({ "jarvis": { "directions": "x" } }));
+        assert!(refused(json!({ "jarvis": { "persona": "x\u{0}y" } })).contains("NUL"));
+        let mut huge = kit(json!({ "jarvis": { "persona": "x" } }));
         huge.resize(MAX_BYTES + 1, b' ');
         assert!(parse(&huge).unwrap_err().0.contains("256 KiB"));
         assert!(parse(b"\xff\xfe").unwrap_err().0.contains("UTF-8"));

@@ -5,7 +5,7 @@ import { Clipboard, computed, createMotion, effect, cleanup, type JSX, openUrl, 
 import type { TextViewRef } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { appState, type Approval, type Card, confirmed, confirmedFor, currentBot, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task, threadItems } from "../agent";
+import { appState, type Approval, type Card, confirmed, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task, threadItems } from "../agent";
 import { errorText } from "../errors";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { cite, messageParts, openCitation, spotlight } from "../citations";
@@ -273,8 +273,8 @@ function WeatherCard(props: { card: Extract<Card, { type: "weather" }> }) {
 		<CardFrame testID="weather-card">
 			<View class="flex-row items-start gap-3">
 				<View class="flex-1 gap-0.5">
-					<Text class="text-[15px] font-semibold text-foreground">{props.card.place}</Text>
-					<Text class="text-xs text-muted-foreground">{[props.card.saved ? t("weather.savedHome") : null, props.card.localTime ? t("weather.localTime", { time: props.card.localTime.slice(11, 16) }) : null].filter(Boolean).join(" · ")}</Text>
+					<Text class="text-[15px] font-semibold text-foreground">{say(props.card.place)}</Text>
+					<Text class="text-xs text-muted-foreground">{props.card.localTime ? t("weather.localTime", { time: props.card.localTime.slice(11, 16) }) : ""}</Text>
 				</View>
 				<If when={props.card.current}>
 					<View class="flex-row items-center gap-2">
@@ -474,88 +474,35 @@ function DecisionCard(props: { decisionId: string }) {
 	);
 }
 
-/** A Direction the bot suggests (memory.md "Curation"): Add saves it after device authentication; Dismiss drops it. */
-function SuggestedDirectionCard(props: { card: Extract<Card, { type: "direction-suggested" }> }) {
+/** A rule the bot suggests for its Persona (memory.md "Curation"): Add saves it after device authentication; Dismiss drops it. */
+function SuggestedRuleCard(props: { card: Extract<Card, { type: "persona-suggested" }> }) {
 	const status = () => appState()?.proposals?.[props.card.proposalId];
 	const busy = signal<"add" | "dismiss" | null>(null);
 	const answer = async (accept: boolean) => {
 		busy.set(accept ? "add" : "dismiss");
 		try {
 			if (accept) {
-				const sent = await confirmed("proposal", { id: props.card.proposalId, accept: true }, t("direction.reason"));
+				const sent = await confirmed("proposal", { id: props.card.proposalId, accept: true }, t("suggestion.reason"));
 				if (!sent) busy.set(null);
 			} else await request("proposal", { id: props.card.proposalId, accept: false });
 		} catch (error) {
 			busy.set(null);
-			toastError(t("direction.answered"), errorText(error));
+			toastError(t("suggestion.answered"), errorText(error));
 		}
 	};
 	return (
-		<CardFrame testID="direction-suggested-card">
+		<CardFrame testID="persona-suggested-card">
 			<CardHeader
-				icon="shield-check"
-				title={t("direction.suggested")}
-				trailing={<If when={status() !== undefined && status() !== "open"}><Badge label={t("direction.answeredBadge")} /></If>}
+				icon="user-round"
+				title={t("suggestion.suggested")}
+				trailing={<If when={status() !== undefined && status() !== "open"}><Badge label={t("suggestion.answeredBadge")} /></If>}
 			/>
 			<Text class="select-text text-[15px] text-foreground">{props.card.text}</Text>
 			<If when={status() === "open"}>
 				<View class="flex-row gap-2">
-					<Button label={t("direction.dismiss")} variant="secondary" size="sm" loading={busy() === "dismiss"} disabled={busy() !== null && busy() !== "dismiss"} onPress={() => void answer(false)} />
-					<Button label={t("common.add")} variant="primary" size="sm" loading={busy() === "add"} disabled={busy() !== null && busy() !== "add"} onPress={() => void answer(true)} testID="direction-add" />
+					<Button label={t("suggestion.dismiss")} variant="secondary" size="sm" loading={busy() === "dismiss"} disabled={busy() !== null && busy() !== "dismiss"} onPress={() => void answer(false)} />
+					<Button label={t("common.add")} variant="primary" size="sm" loading={busy() === "add"} disabled={busy() !== null && busy() !== "add"} onPress={() => void answer(true)} testID="suggestion-add" />
 				</View>
-			</If>
-		</CardFrame>
-	);
-}
-
-/** How a Directions review ended, in words. */
-const reviewStatus = (status: string | undefined) => (status === "accepted" || status === "kept" || status === "replaced" ? t(`review.${status}`) : t("review.closed"));
-
-/** `Directions.md` changed outside the app (vault.md "Changes made outside the app"): what the change removes and adds.
- * Keep Current is the default; Accept needs device authentication, on the bot's own device. */
-function DirectionsReviewCard(props: { card: Extract<Card, { type: "directions-review" }> }) {
-	const status = () => appState()?.directionsReviews?.[props.card.reviewId];
-	const busy = signal<"accept" | "keep" | null>(null);
-	const answer = async (accept: boolean) => {
-		busy.set(accept ? "accept" : "keep");
-		try {
-			if (accept) await confirmedFor(currentBot(), "directions-review", { id: props.card.reviewId, accept: true }, t("review.reason"));
-			else await request("directions-review", { id: props.card.reviewId, accept: false });
-		} catch (error) {
-			toastError(t("review.failed"), errorText(error));
-		} finally {
-			busy.set(null);
-		}
-	};
-	const line = (sign: "−" | "+", text: string) => (
-		<View class="flex-row gap-2" accessibilityLabel={t(sign === "+" ? "review.addedLine" : "review.removedLine", { text })}>
-			<Text class={`w-3 font-mono text-[13px] ${sign === "+" ? "text-success-foreground" : "text-danger-foreground"}`}>{sign}</Text>
-			<Text class={`flex-1 select-text text-[13px] leading-snug ${sign === "+" ? "text-foreground" : "text-muted-foreground line-through"}`}>{text}</Text>
-		</View>
-	);
-	return (
-		<CardFrame tone={status() === "open" ? "warning" : "default"} testID="directions-review-card">
-			<CardHeader
-				icon="shield-check"
-				title={t("review.title")}
-				tone={status() === "open" ? "warning" : "muted"}
-				trailing={<If when={status() !== undefined && status() !== "open"}><Badge label={reviewStatus(status())} /></If>}
-			/>
-			<View class="gap-1">
-				<Each of={props.card.removed}>{(text) => line("−", text())}</Each>
-				<Each of={props.card.added}>{(text) => line("+", text())}</Each>
-				<If when={props.card.removed.length + props.card.added.length === 0}>
-					<Text class="text-[13px] text-muted-foreground">{t("review.spacing")}</Text>
-				</If>
-			</View>
-			<If when={status() === "open"}>
-				<Text class="text-xs text-muted-foreground">{t("review.note")}</Text>
-				<If when={currentHub() === null} else={<Text class="text-xs text-muted-foreground">{t("review.onMac")}</Text>}>
-					<View class="flex-row gap-2">
-						<Button label={t("review.keep")} variant="primary" size="sm" loading={busy() === "keep"} disabled={busy() !== null && busy() !== "keep"} onPress={() => void answer(false)} testID="directions-keep" />
-						<Button label={t("review.accept")} variant="secondary" size="sm" loading={busy() === "accept"} disabled={busy() !== null && busy() !== "accept"} onPress={() => void answer(true)} testID="directions-accept" />
-					</View>
-				</If>
 			</If>
 		</CardFrame>
 	);
@@ -641,10 +588,8 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }>; still?: 
 						return <DecisionCard decisionId={c.decisionId} />;
 					case "routine-created":
 						return <RoutineCreatedCard card={c} />;
-					case "direction-suggested":
-						return <SuggestedDirectionCard card={c} />;
-					case "directions-review":
-						return <DirectionsReviewCard card={c} />;
+					case "persona-suggested":
+						return <SuggestedRuleCard card={c} />;
 					case "reminder":
 						return (
 							<CardFrame testID="reminder-card">
@@ -662,7 +607,7 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }>; still?: 
 					case "memory":
 						return (
 							<View class="flex-row items-center gap-2 px-1">
-								<Icon name={c.kind === "direction" ? "shield-check" : "brain"} size={13} tone="muted" />
+								<Icon name={c.kind === "persona" ? "user-round" : "brain"} size={13} tone="muted" />
 								<Text class="flex-1 text-xs text-muted-foreground line-clamp-2">{t(`card.memory.${c.kind}`, { text: c.text })}</Text>
 							</View>
 						);
@@ -779,7 +724,7 @@ export function LiveProgress(props: { live: Live }) {
 }
 
 /** The Settings category that fixes a failure: a refused key in Running and Keys, a quota or a missing model in Models
- * and Home Area (app.md "When a run fails"). */
+ * (app.md "When a run fails"). */
 function setupFor(failure: { reason: string; detail?: string }): "running" | "models" | null {
 	const detail = failure.detail ?? "";
 	if (/\b(401|403)\b|api key|unauthori[sz]ed|authentication/i.test(detail)) return "running";

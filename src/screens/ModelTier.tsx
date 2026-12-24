@@ -1,4 +1,4 @@
-// Settings → Models and Home Area → a tier (runtime.md "The model catalog", DESIGN.md "Model tiers"): Default, then what
+// Settings → Models → a tier (runtime.md "The model catalog", DESIGN.md "Model tiers"): Default, then what
 // the catalog offers the tier from one keyed provider at a time, searchable within it, the tier's model checked. A choice saves at
 // once, as iOS Settings' list pickers do. The assistant owns the saved choice; the page only shows and sends it.
 

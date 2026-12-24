@@ -13,7 +13,7 @@ The model runs remotely either way, so the agent loop is cheap and can live anyw
 
 ## Constraints
 
-1. **Each device owns its bots and its vault.** The app runs one Pi Durable `Harness` over one SQLite file, the **runtime store**: the Threads, the orchestrator, workers, routines, artifacts, and parked approvals live there. Knowledge (Directions, Facts, notes, skills, assets, tabular data) lives as plain files in the device's **vault** folder ([Vault](architecture/vault.md)).
+1. **Each device owns its bots and its vault.** The app runs one Pi Durable `Harness` over one SQLite file, the **runtime store**: the Threads, the orchestrator, workers, routines, artifacts, parked approvals and each bot's persona live there. Knowledge (Facts, notes, skills, assets, tabular data) lives as plain files in the device's **vault** folder ([Vault](architecture/vault.md)).
 2. **No sync; paired devices are clients.** Nothing outside the app submits input or reads the runtime store, except a device paired to a Mac hub, which speaks the same client protocol over an encrypted tunnel and keeps nothing said there ([Devices](architecture/devices.md)). Other apps may open and edit the vault's files; the app adopts those edits by rules ([decision 16](#decisions)). Extensions (Share, Save Question) write drafts you review in the app; widgets are read-only.
 3. **One UI, one core, one host.** The UI is TSX on NSH on every device. The agent is one TypeScript core, run by `divergent-host` (Rust, QuickJS) inside the app. Device tools are platform code behind one neutral interface ([Platforms](architecture/platforms.md)).
 4. **One writer.** The runtime store has exactly one writer: the device's Harness. The app writes the vault only through the vault layer, from outbox entries committed with the runs that made them. Every request from the UI, including approval and decision answers, carries a request ID, so a retry never doubles.
@@ -118,7 +118,7 @@ erDiagram
 | **Card** | A typed item in the Thread: an approval, a decision, a task, a routine result, a reminder, and so on. The card types are listed once, in [App](architecture/app.md). | `app.card` entries |
 | **Artifact** | Durable state with a view that the bot makes and you touch: a tracker, a list, a dashboard. Referenced in chat as a link or a live embed; pinned on the Board. | `app.artifact` docs: schema, data, pure JS logic, declarative views |
 | **Approval** | A risky tool call parked until you decide, on the bot's device or a device paired to it. | `beforeTool` gate sleeping on a signal |
-| **Memory** | What the bot knows about you beyond the visible window. | Directions, Facts, notes as vault files ([Vault](architecture/vault.md)) + the transcript archive |
+| **Memory** | What the bot knows about you beyond the visible window. | Facts, notes as vault files ([Vault](architecture/vault.md)) + the transcript archive |
 
 ## How a request flows
 
@@ -151,7 +151,7 @@ erDiagram
 | [Routines](architecture/routines.md) | Schedules, events, watches, checks, screening, delivery, reminders |
 | [Artifacts](architecture/artifacts.md) | Trackers, lists, dashboards: schema + data + pure JS logic + declarative views; actions; views over connectors; references in chat; the Board; blueprints; HTML pages |
 | [Vault](architecture/vault.md) | Files over app: the vault folder, knowledge vs runtime state, layout, datasets and their private storage, the vault layer (outbox, materializer, conflicts, index), edits made outside the app, `vault_*` tools |
-| [Memory and context](architecture/memory.md) | Directions, Facts, notes, archive, recall, context assembly, compaction, prompt-cache discipline |
+| [Memory and context](architecture/memory.md) | Persona, Facts, notes, archive, recall, context assembly, compaction, prompt-cache discipline |
 | [Trust and safety](architecture/trust.md) | Run origins, capability classes, connector policy, the always-ask list, Settings changes, approvals on the device and from a paired one, untrusted content, secrets, away mode |
 | [Bots](architecture/bots.md) | Multiple bots, bot-to-bot messages, rooms |
 | [Devices](architecture/devices.md) | Home devices, the Mac hub, the relay, the tunnel, pairing, a hub's bots on a paired device, signed approvals, sealed push, unpairing |
@@ -168,7 +168,7 @@ The phases order the work; each builds on the ones before it.
 | **1 · Delegation** | It does work, not just chat | Roles, `delegate`/`await`/`report` with `result_schema`, task cards, tiers per role |
 | **2 · Reach** | It reaches you when you're not looking | Local notifications; approvals from notifications; reminder mirroring; background time on iOS; widgets and Live Activities; backups on the Mac |
 | **3 · Proactive** | It acts on its own | Routines with checks, screening, and delivery modes on the agent's timers; webhooks on the Mac; the Inactivity pause; away mode |
-| **4 · Memory** | It knows you | The vault and its layer, Directions, Facts with decay, notes, recall, compaction hooks, memory flush, `stow` routine |
+| **4 · Memory** | It knows you | The vault and its layer, standing rules in the persona, Facts with decay, notes, recall, compaction hooks, memory flush, `stow` routine |
 | **5 · Social** | Bots talk | The list of bots as the home screen, private bot Threads, handoffs, and rooms of one person's bots |
 | **D · Devices** | Your Mac's bots on every device, and a one-step start for others | After Phase 2: the relay, the tunnel, pairing, a hub's bots on a paired device, signed approvals, sealed push; then setup kits ([Devices](architecture/devices.md), [Setup kits](architecture/setup-kits.md)) |
 | **A · Artifacts** | It makes things you keep | v1 after Phase 1: artifact docs, logic sandbox, view vocabulary in NSH, actions, references in chat, the Board, blueprints. v2 (widgets, `refresh`) after Phase 3; v3 (HTML pages, MCP Apps, artifacts shared in rooms) with Phase 5 ([Artifacts](architecture/artifacts.md#build-order)) |
@@ -185,7 +185,7 @@ Each decision links to where the design carries it.
 | 2 | **`nsh package` builds the apps; Xcode and Gradle build only pieces.** | Every app embeds the agent's bytecode. Xcode: the `.appex` extensions (Share, Widgets with the Live Activity, Save Question), which run no agent and only write drafts or read the App Group. Android: a small jar of the classes only the system can start; **Later**, Gradle: one `.aar` with those that need resources too, such as widgets ([Platforms](architecture/platforms.md#packaging)). |
 | 3 | **The app runs the core on `divergent-host` (QuickJS), in process, on every device.** | macOS and iOS privacy grants attach to the one app, and secrets stay in Rust. A Node dev host runs the same core for development and tests only; the apps never connect to it ([Runtime](architecture/runtime.md#the-node-dev-host)). |
 | 4 | **The Tasks provider is chosen per device.** | Apple Reminders through EventKit, Google Tasks, or CalDAV, all behind `reminders_*` ([Routines](architecture/routines.md#reminders-and-todos)). |
-| 5 | **Each device starts empty, except for a setup kit: there is no data import.** | A new install begins with an empty Thread and vault; a Mac can restore a backup of a Mac's vault and runtime store ([Host](architecture/host.md#backups)). A [setup kit](architecture/setup-kits.md) can prefill settings, bots, Directions, skills and keys, never a Thread, Facts, notes or datasets. |
+| 5 | **Each device starts empty, except for a setup kit: there is no data import.** | A new install begins with an empty Thread and vault; a Mac can restore a backup of a Mac's vault and runtime store ([Host](architecture/host.md#backups)). A [setup kit](architecture/setup-kits.md) can prefill settings, bots with their personas, skills and keys, never a Thread, Facts, notes or datasets. |
 | 6 | **The Mac backs up its own vault and runtime store nightly, sealed.** | 7 daily + 4 weekly, to a folder you choose (another disk, a synced drive); restoring onto a new Mac moves everything. iPhone and iPad backups are **Later** ([Host](architecture/host.md#backups)). |
 | 7 | **The orchestrator gets read-only codemode with every read tool.** | ~4 KiB cap on printed output. Delegation is for cost and size. Safety is on actions: runs that read the web are **web-tainted**, and their writes go through `review`, else `ask` ([Trust](architecture/trust.md#web-taint)). |
 | 8 | **No supervision brain.** | A code report router; System One classifiers where a yes/no fits (`screen`, `review`). A classifier on the router is deferred until the Thread gets noisy ([Orchestration](architecture/orchestration.md#report-routing)). |
@@ -196,7 +196,7 @@ Each decision links to where the design carries it.
 | 13 | **The Board is a place, like Tasks and Routines.** | You open it from the bot's page on iPhone and compact iPad windows, and from the sidebar on the Mac and wide iPad windows; it is not pushed from the Thread header. Widgets give the glance outside the app ([Artifacts](architecture/artifacts.md#where-artifacts-appear)). |
 | 14 | **Chat references artifacts with markdown `artifact:` links and embeds, checked by code at commit.** | [Artifacts](architecture/artifacts.md#referencing-artifacts-in-chat) |
 | 15 | **A device tool runs on the device the agent runs on.** | A device offers only the tools it has and you enabled; a call without OS permission returns `unavailable`, and the run must cope ([Host](architecture/host.md#device-tools)). |
-| 16 | **Files over app.** | Knowledge (Directions, Facts, notes, skills, assets) lives as plain files in a per-device vault folder, and datasets (`data/*.sqlite`) as SQLite files in the app's private storage; SQLite in `.divergent/` is only a derived index. Runtime state stays in the runtime store. Writes go through an outbox committed with the run, then a materializer writes the files; conflicts never overwrite. Edits made outside the app are adopted, except Directions, which need a review card with authentication. The vault replaces any read-only Markdown export ([Vault](architecture/vault.md)). |
+| 16 | **Files over app.** | Knowledge (Facts, notes, skills, assets) lives as plain files in a per-device vault folder, and datasets (`data/*.sqlite`) as SQLite files in the app's private storage; SQLite in `.divergent/` is only a derived index. Runtime state stays in the runtime store. Writes go through an outbox committed with the run, then a materializer writes the files; conflicts never overwrite. Edits made outside the app are adopted. A persona, which holds your standing rules, is not a file: any process could write one. The vault replaces any read-only Markdown export ([Vault](architecture/vault.md)). |
 | 17 | **A relay you run connects devices, and holds only ciphertext.** | Tunnel rendezvous and fallback, sealed push to paired devices, and sealed setup kits until they are claimed. It never holds a key that opens them ([Devices](architecture/devices.md#the-relay)). |
 | 18 | **Setup kits travel as a sealed link, opened once.** | The secret rides in the link's fragment, a kit with a key also needs a PIN, the relay hands a kit out once, and applying one is an admin change with authentication ([Setup kits](architecture/setup-kits.md)). |
 | 19 | **The tunnel is tailcat, pinned per app version.** | Tailcat's wire format carries no stability promise, so each app version embeds one tailcat build, and a hub and its paired devices run the same app version anyway ([decision 9](#decisions)). The tunnel is user space inside `divergent-host`: no VPN profile and no system routes ([Devices](architecture/devices.md#the-tunnel)). |
@@ -294,7 +294,7 @@ One line each; the link goes to the defining section.
 ## Open questions
 
 1. How late do routines run on iOS? Background App Refresh is at the system's discretion; is that good enough for briefs and watches, or do iPhone routines need a different design?
-2. Beyond opening a hub's bots, should devices ever share anything (memory, Directions, the Board), and how, given that nothing syncs?
+2. Beyond opening a hub's bots, should devices ever share anything (memory, personas, the Board), and how, given that nothing syncs?
 3. Does the NSH transcript feel like a native UIKit one (only the live row updates while streaming; keyboard-following scroll) on iOS?
 4. iPhone and iPad backups: where do they go, and how are they restored?
 5. With both a Brave and a DeepSeek key set, which does web search use?

@@ -15,7 +15,7 @@ The orchestrator is the agent of a bot's **Thread**, the bot itself as you know 
 | `await` | Join one or more tasks; parks without holding a process |
 | `steer_task` / `stop_task` | Message a task or stop it. A running task gets the message after its current tool round; a task in `needs_decision` or `blocked` resumes with it (your answer, say). |
 | `ask` | Post a decision card (2–3 options, one default) and park until you answer (your answer carries a request ID, so a repeat is a no-op). The card expires like an approval (24 h in attended runs, 30 min in unattended ones); the run is then told the question expired and must not act on it. |
-| `remember` | Update Directions or Facts ([Memory](memory.md)) |
+| `remember` | Save a fact, or add a standing rule to the persona ([Memory](memory.md)) |
 | `vault_append` / `vault_define` / `vault_remove_rows` | Add rows to a dataset; create or extend a dataset's declaration, or declare an imported file; delete rows ([Datasets](vault.md#datasets)) |
 | `routine` | List, create, edit, pause, resume, enable, delete, or test a routine, each under its class ([Routines](routines.md#who-can-create-routines)) |
 | `message_bot` | Hand a request to another of your bots and wait for its reply ([Bots](bots.md)) |

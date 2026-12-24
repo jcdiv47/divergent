@@ -40,7 +40,7 @@ An `artifact` action belongs to a **managed routine**: the one an artifact's `re
 
 In the agent on the device, always; there is no runner to choose. On a Mac that stays awake (Keep Running) timers are on time, so "every 30m" and "9:00 sharp" need no special handling. On iOS the agent runs only while iOS lets the app run, so a routine due while the app is suspended runs late, on the next Background App Refresh or launch.
 
-- **Device data** (location, Health, music) comes from the same device's tools ([Device tools](host.md#device-tools)). A tool without OS permission returns `unavailable`, and the routine uses what it knows: your home area.
+- **Device data** (location, Health, music) comes from the same device's tools ([Device tools](host.md#device-tools)). A tool without OS permission returns `unavailable`, and the routine uses what it knows, such as the city you told the bot.
 - **Reminders** fire from the agent's timer; on iOS they are also mirrored as local notifications, so they fire on time while the app is suspended: the first 48 alerts due within seven days are scheduled ([Reminders](host.md#reminders)).
 - **Missed runs**: a routine due while the app wasn't running runs when it comes back. `coalesce` runs it once with its scheduled time and lateness, and `skip` drops it. Routines default to `coalesce`.
 
@@ -127,6 +127,6 @@ Either may end with `NO_REPLY`: nothing is posted and nothing is notified. The r
 
 ## Hygiene
 
-- **Inactivity pause**: if you haven't written to the bot for N days, its non-reminder routines pause. N defaults to 7 and is set in **Settings → Models and Home Area**. (Away mode is a different thing: the mandate you hand over, [Trust](trust.md#away-mode).)
+- **Inactivity pause**: if you haven't written to the bot for N days, its non-reminder routines pause. N defaults to 7 and is set in **Settings → Models**. (Away mode is a different thing: the mandate you hand over, [Trust](trust.md#away-mode).)
 - Each routine has a monthly cost cap; crossing it pauses the routine with a card. The device's daily cap skips new routine runs once it is reached ([Cost controls](runtime.md#cost-controls)).
 - The Routines screen shows each routine's next run, last outcome, and cost, with **Pause** and **Test Now**.

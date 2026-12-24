@@ -128,7 +128,7 @@ Tool names are neutral (`calendar_list`, `reminders_create`, `music_play`, …).
 | `calendar_*` | EventKit | EventKit | `CalendarContract` (the accounts on the phone) |
 | `reminders_*` | EventKit (Apple Reminders), or a Tasks provider (Google Tasks, CalDAV `VTODO`) | The same | A Tasks provider |
 | `weather` | Open-Meteo by default, native WeatherKit on provisioned builds | The same | Open-Meteo |
-| `location_current` | Core Location, else your home place | Core Location, else your home place | The system's `LocationManager`, else your home place |
+| `location_current` | Core Location | Core Location | The system's `LocationManager` |
 | `music_*` | Music app on the Mac (plays there) | MusicKit (Apple Music) | Media intents (`PLAY_FROM_SEARCH`) + `MediaController` |
 | `health_query` | — | HealthKit | Health Connect |
 | `photos_search` | — | MobileCLIP index | MediaStore + an on-device CLIP model (later) |

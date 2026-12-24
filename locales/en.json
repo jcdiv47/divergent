@@ -76,7 +76,6 @@
       },
       "backups": "Backups",
       "devices": "Devices",
-      "directions": "Directions",
       "mcp": "MCP Servers",
       "memory": "Memory",
       "usage": "Usage and Budgets",
@@ -88,7 +87,7 @@
       "quickAsk": "Quick Ask and Shortcuts",
       "updates": "Updates",
       "running": "Running and Keys",
-      "models": "Models and Home Area",
+      "models": "Models",
       "skills": "Skills"
     },
     "running": {
@@ -205,8 +204,8 @@
       "openFailed": "Couldn't open the vault folder",
       "location": "Location",
       "note": {
-        "files": "Your directions, facts, notes and skills are plain files here. Edit them in any app; Divergent notices. Each device has its own vault and never syncs it.",
-        "android": "Your directions, facts, notes and skills are plain files here, which other apps can't open. Deleting the app deletes them. Each device has its own vault and never syncs it."
+        "files": "Your facts, notes and skills are plain files here. Edit them in any app; Divergent notices. Each device has its own vault and never syncs it.",
+        "android": "Your facts, notes and skills are plain files here, which other apps can't open. Deleting the app deletes them. Each device has its own vault and never syncs it."
       },
       "show": "Show in Finder",
       "size": "Size"
@@ -216,7 +215,7 @@
       "builtIn": "Built In",
       "builtInNote": "Weather uses Open-Meteo and needs no key. Web search and page reading use your DeepSeek or Brave key.",
       "weather": "Weather",
-      "weatherDetail": "Forecasts for a named place or your home area",
+      "weatherDetail": "Forecasts for a named place, or where you are",
       "web": "Web",
       "brave": "Brave search",
       "deepseek": "DeepSeek search and Fetch",
@@ -225,10 +224,16 @@
       "board": "Board",
       "boardDetail": "Artifacts you keep",
       "device": "Device Tools",
-      "deviceNote": "Location, Calendar, Reminders and Health come later; a tool this device doesn't offer is never used.",
+      "deviceNote": "Calendar, Reminders and Health come later; a tool this device doesn't offer is never used.",
       "later": "Later",
       "calendar": "Calendar",
-      "reminders": "Reminders"
+      "reminders": "Reminders",
+      "locationOn": "Read only when a request needs it",
+      "locationAsks": "The first request about where you are asks you",
+      "locationOff": "Off for Divergent, so your assistant asks which city",
+      "locationOffMac": "Turn it on in System Settings → Privacy & Security → Location Services",
+      "allowed": "Allowed",
+      "unavailable": "Unavailable"
     },
     "shortcuts": {
       "thread": "Thread",
@@ -252,24 +257,15 @@
     },
     "hub": {
       "theMac": "the Mac",
-      "note": "%{bot} runs on %{mac}, which keeps its models, Directions, memory, usage and grants. Open Settings on %{mac} to see or change them.",
+      "note": "%{bot} runs on %{mac}, which keeps its models, persona, memory, usage and grants. Open Settings on %{mac} to see or change them.",
       "bot": "Bot",
       "runsOn": "Runs on"
     },
     "persona": {
       "title": "Persona",
-      "note": "Added to %{bot}'s own voice. Keep it short.",
-      "placeholder": "Call me JC. Be playful."
-    },
-    "home": {
-      "title": "Home Area",
-      "check": "Check the home area",
-      "checkDetail": "Enter a name and both coordinates, like 30.27 and 120.15.",
-      "note": "Weather uses it when no place is named. The assistant sees the name.",
-      "placeholder": "Home",
-      "latitude": "Latitude",
-      "longitude": "Longitude",
-      "save": "Save Home Area"
+      "note": "How %{bot} speaks, and standing rules in your own words. Added to its own voice. Saving asks you to authenticate.",
+      "placeholder": "Call me JC. Be playful.\n- Use metric units",
+      "reason": "Change %{bot}'s Persona"
     },
     "quickAsk": {
       "note": "Asks %{bot}, your primary bot. The answer and any approvals appear in its Thread.",
@@ -337,12 +333,6 @@
       "empty": "No usage yet",
       "total": "Total"
     },
-    "directions": {
-      "reason": "Change %{bot}'s Directions",
-      "saved": "Directions saved",
-      "note": "Standing rules in your own words, like “use metric units”. Saved as Directions.md in your vault. Saving asks you to authenticate.",
-      "placeholder": "- Use metric units\n- Call me JC"
-    },
     "title": "Settings",
     "status": {
       "starting": "Starting…",
@@ -388,13 +378,13 @@
       "mcp": "server connector tools home assistant",
       "ssh": "server host remote",
       "webhooks": "hook event http signing",
-      "tools": "weather web search shell calendar reminders location",
+      "tools": "weather web search shell calendar reminders location location weather gps permission",
       "always": "grants permission approval revoke allow",
       "appearance": "dark light theme mode language chinese english",
       "notifications": "alerts sound permission",
       "quickask": "keyboard shortcut hotkey global",
       "updates": "version upgrade release",
-      "models": "home area location weather model tier fast smart cheap classifier provider",
+      "models": "model tier fast smart cheap classifier provider",
       "skills": "procedure steps instructions"
     },
     "saveFailed": "Couldn't save"
@@ -1049,7 +1039,6 @@
     "fewer": "Show Fewer Steps"
   },
   "weather": {
-    "savedHome": "Saved home",
     "localTime": "Local time %{time}",
     "feelsLike": "Feels like %{temp}°",
     "wind": "Wind %{speed} km/h",
@@ -1087,25 +1076,9 @@
     "today": "Today",
     "linkFailed": "Couldn't open the link"
   },
-  "review": {
-    "accepted": "Accepted",
-    "kept": "Kept current",
-    "replaced": "Changed again",
-    "closed": "Closed",
-    "addedLine": "Added: %{text}",
-    "removedLine": "Removed: %{text}",
-    "reason": "Accept changed Directions",
-    "failed": "The change wasn't answered",
-    "title": "Directions changed outside Divergent",
-    "spacing": "Only spacing or the order of blank lines changed.",
-    "note": "Your bot follows the previous Directions until you accept this.",
-    "onMac": "Review it on the Mac.",
-    "keep": "Keep Current",
-    "accept": "Accept"
-  },
   "card": {
     "memory": {
-      "direction": "Direction saved: %{text}",
+      "persona": "Added to Persona: %{text}",
       "fact": "Remembered: %{text}"
     },
     "conflict": {
@@ -1232,10 +1205,10 @@
     "closed": "That question is closed",
     "expired": "This question expired."
   },
-  "direction": {
-    "reason": "Add a Direction",
+  "suggestion": {
+    "reason": "Add to the Persona",
     "answered": "That suggestion was already answered",
-    "suggested": "Suggested direction",
+    "suggested": "Suggested for Persona",
     "answeredBadge": "Answered",
     "dismiss": "Dismiss"
   },
@@ -1348,14 +1321,6 @@
   },
   "said": {
     "notice": {
-      "secret": {
-        "text": "%{path} holds something that looks like a password or key, so %{bot} isn't using what was written there outside Divergent. Take it out of the file.",
-        "title": "Remove a secret from Directions"
-      },
-      "directions": {
-        "text": "%{bot} keeps the previous ones until you review the change.",
-        "title": "Directions changed outside Divergent"
-      },
       "dataset": "A change to %{dataset} wasn't saved"
     },
     "ssh": {
@@ -1402,7 +1367,7 @@
       "import": "Importing a file",
       "define": "Setting up a dataset",
       "deleteRows": "Deleting rows",
-      "saveDirection": "Saving a direction",
+      "savePersona": "Updating the persona",
       "remember": "Remembering",
       "recall": "Looking back in the conversation",
       "openArtifact": "Opening an artifact",
@@ -1427,7 +1392,8 @@
       "aTask": "a task",
       "aFile": "a file",
       "aHost": "a host",
-      "aRepository": "a repository"
+      "aRepository": "a repository",
+      "location": "Finding where you are"
     },
     "dataset": {
       "replaces": "%{count} of them replace rows already there with the same id",
@@ -1523,7 +1489,6 @@
       "keyIncluded": "Key included",
       "keyExists": "This device already has a key for it",
       "persona": "Persona",
-      "directions": "Directions",
       "botExists": "A bot with this name is already here",
       "botLimit": "This device has as many bots as it keeps",
       "handoffsOff": "Handoffs off",
@@ -1536,14 +1501,12 @@
       "tools": "Tools",
       "tasksProvider": "Tasks Provider",
       "signIn": "Sign in on this device",
-      "home": "Home Area",
       "serverExists": "A server with this name is already here",
       "serverLimit": "This device has as many servers as it keeps",
       "reviewServers": "Review each MCP server in Settings before turning it on",
       "servers": "MCP Servers",
       "untitled": "Setup kit",
       "personaText": "Persona: %{text}",
-      "directionsText": "Directions: %{text}",
       "notOnMac": "Not on the Mac",
       "notOnMobile": "Not on iPhone or iPad",
       "notOnAndroid": "Not on Android",
@@ -1572,7 +1535,6 @@
       "needsKey": "Add a model key in Settings → Running and Keys to start.",
       "notWaiting": "That request is no longer waiting",
       "suggestionAnswered": "That suggestion was already answered",
-      "changedAgain": "The file changed again since this card was posted. Review the new change.",
       "questionClosed": "That question is no longer open",
       "noArtifact": "No such artifact",
       "noVersion": "That version is no longer kept",
@@ -1605,7 +1567,7 @@
       "shellRead": "Read a file as %{user}",
       "shellEdit": "Edit a file as %{user}",
       "sshRun": "Run on %{host}",
-      "direction": "Save a standing direction",
+      "persona": "Add to the Persona",
       "noValues": "(no values)",
       "confirm": "Confirm a change",
       "needed": "Approval needed",
@@ -1663,13 +1625,11 @@
       "working": "Working"
     },
     "vault": {
-      "secret": "That text looks like it contains a password or key; the vault never stores those"
-    },
-    "directions": {
-      "answered": "That change was already answered"
+      "secret": "That text looks like it contains a password or key; Divergent never stores those in plain text"
     },
     "card": {
-      "reminder": "Reminder"
+      "reminder": "Reminder",
+      "here": "Your location"
     },
     "outcome": {
       "reminded": "Reminded",

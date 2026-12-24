@@ -10,6 +10,7 @@ pub mod devices;
 pub mod host;
 mod keyfield;
 pub mod kit;
+mod location;
 mod login;
 mod reason;
 mod reminders;
@@ -396,13 +397,19 @@ impl Agent {
         let _ = bot_id;
     }
 
+    /// Whether the user lets the app read this device's location, without asking: `default` (not asked yet, or an Allow
+    /// Once is over), `granted`, `denied` or `unavailable`. A request about where the user is asks, never Settings.
+    pub async fn location_access() -> String {
+        location::access().await.to_owned()
+    }
+
     /// The language the app shows (`en`, `zh`), for what device authentication says it is for.
     pub fn set_language(language: String) {
         reason::set_language(&language);
     }
 
     /// Asks the device owner to authenticate, then sends `message` marked as
-    /// authenticated (Allow on an approval, a Directions change). Resolves
+    /// authenticated (Allow on an approval, a Persona change). Resolves
     /// whether it was sent; cancelling leaves the request pending.
     pub async fn confirm(message: String, reason: String) -> Result<bool, String> {
         let running = RUNNING.get().ok_or("The agent is not running")?;

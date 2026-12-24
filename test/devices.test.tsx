@@ -58,10 +58,10 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 		mcp: [],
 		ssh: [],
 		shell: null,
-		homeArea: { name: "Home", latitude: 51.5, longitude: -0.12 },
+		bots: [{ ...state.bots[0]!, persona: "Call me Sam." }],
 		routines: [{ id: "r1", botId: "jarvis", name: "Morning brief", schedule: "Daily at 7:30 AM", status: "enabled", action: { kind: "run", instruction: "Brief me." }, delivery: "assistant", runs: 3, trigger: { kind: "cron", time: "07:30" }, tz: "Europe/London" }],
 	};
-	const a = agent({ deepseek: true }, [{ type: "ready" }, withData, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "memory" ? { facts: [], directions: "# Directions\n\nCall me Sam.", revision: "x" } : m.type === "skills" ? [{ name: "ferry-check", description: "Ferry times", body: "Ask the harbor." }] : ({} as unknown)));
+	const a = agent({ deepseek: true }, [{ type: "ready" }, withData, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "skills" ? [{ name: "ferry-check", description: "Ferry times", body: "Ask the harbor." }] : ({} as unknown)));
 	const app = await open("../App.tsx", { modules: a.modules });
 	await app.back();
 	await app.press("id:open-settings");
@@ -75,10 +75,9 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 	await app.press("id:kit-make");
 	await app.waitFor("Call me Sam.");
 	await app.press("id:kit-pick-models");
-	await app.press("id:kit-pick-jarvis:directions");
+	await app.press("id:kit-pick-jarvis:persona");
 	await app.press("id:kit-pick-routine:r1");
 	await app.press("id:kit-pick-skill:ferry-check");
-	await app.press("id:kit-pick-home");
 	await app.press("id:kit-create");
 	await app.waitFor("id:kit-pin");
 	await app.waitFor("042917");
@@ -87,10 +86,9 @@ test("Settings → Devices saves the relay and makes a setup kit whose JSON carr
 	expect(days).toBe(3);
 	expect("keys" in kit).toBe(false);
 	expect(kit.models).toEqual({ provider: "deepseek" });
-	expect(kit.jarvis).toEqual({ directions: "Call me Sam." });
+	expect(kit.jarvis).toEqual({ persona: "Call me Sam." });
 	expect(kit.routines).toEqual([{ bot: "Jarvis", name: "Morning brief", schedule: { kind: "cron", time: "07:30" }, time_zone: "Europe/London", instruction: "Brief me.", delivery: "assistant" }]);
 	expect(kit.skills).toEqual([{ name: "ferry-check", description: "Ferry times", steps: "Ask the harbor." }]);
-	expect(kit.home_area).toEqual({ name: "Home", latitude: 51.5, longitude: -0.12 });
 	a.close();
 });
 
@@ -193,14 +191,14 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 	native["Agent.hubConnect"] = () => undefined;
 	reach.value = "unreachable";
 	await app.waitFor("text:/Studio can't be reached/", { timeout: 8000 });
-	// Its page is read-only: it is changed on the Mac, and neither the Mac nor this device is asked for its Directions.
+	// Its page is read-only: it is changed on the Mac, and neither the Mac nor this device is asked for its memory.
 	await app.press("id:about-bot");
 	await app.waitFor("id:hub-bot");
-	await app.waitFor("text:Homelab runs on Studio, which keeps its models, Directions, memory, usage and grants. Open Settings on Studio to see or change them.");
+	await app.waitFor("text:Homelab runs on Studio, which keeps its models, persona, memory, usage and grants. Open Settings on Studio to see or change them.");
 	await app.waitFor("id:bot-edit", { state: "gone" });
 	await app.waitFor("id:primary-row", { state: "gone" });
-	expect(hubSent.some((m) => ["memory", "directions"].includes(String(m.type === "bot-request" ? (m.command as { type: string }).type : m.type)))).toBe(false);
-	expect(a.sent.some((m) => m.includes('"directions"') || m.includes('"type":"memory"') || m.includes("homelab"))).toBe(false);
+	expect(hubSent.some((m) => ["memory"].includes(String(m.type === "bot-request" ? (m.command as { type: string }).type : m.type)))).toBe(false);
+	expect(a.sent.some((m) => m.includes('"type":"memory"') || m.includes("homelab"))).toBe(false);
 	a.close();
 });
 

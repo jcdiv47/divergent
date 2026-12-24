@@ -100,7 +100,7 @@ export function decide(name: string, args: Record<string, unknown>, role: RoleSt
 
 /** What the card says: the exact action, in readable words. */
 export function describe(name: string, args: Record<string, unknown>): { title: Said; detail: Said } {
-	if (name === "remember") return { title: said("approval.direction"), detail: String(args.text ?? "") };
+	if (name === "remember") return { title: said("approval.persona"), detail: String(args.text ?? "") };
 	if (name === "skill_propose") return { title: said("approval.skill", { name: String(args.name ?? "") }), detail: `${args.description ?? ""}\n\n${args.body ?? ""}`.trim() };
 	if (name === "routine") {
 		const op = String(args.op);

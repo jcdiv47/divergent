@@ -20,7 +20,7 @@ export type BotRecord = {
 	name: string;
 	/** A one-line "how other bots see me", used to choose whom to ask. */
 	description: string;
-	/** Extra persona text the user wrote in Profile and Models. */
+	/** What the user wrote on its page, **Persona**: how it speaks, and the standing rules it follows. */
 	persona: string;
 	/** Absent until one is chosen: the UI then draws one from its ID. */
 	look?: BotLook;
@@ -43,7 +43,6 @@ export type Prefs = {
 	primaryProvider?: string;
 	/** Saved tier choices; a saved choice always wins over the default. */
 	tiers: Partial<Record<Tier, ModelRef>>;
-	homeArea?: { name: string; latitude: number; longitude: number };
 	/** The Tasks provider chosen on this device; its account is signed in to here. */
 	tasksProvider?: "apple-reminders" | "google-tasks" | "caldav";
 	/** Non-reminder routines pause after this many days without a message. */

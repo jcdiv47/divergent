@@ -25,13 +25,12 @@ test("the Thread in Chinese has no English left: messages and cards", async () =
 		{ type: "approval", approvalId: "a3" },
 		{ type: "decision", decisionId: "d1" },
 		{ type: "decision", decisionId: "d2" },
-		{ type: "direction-suggested", proposalId: "p1", text: "用公制" },
-		{ type: "direction-suggested", proposalId: "p2", text: "用公制" },
-		...["v1", "v2", "v3", "v4", "v5"].map((reviewId) => ({ type: "directions-review", reviewId, removed: reviewId === "v1" ? [] : ["旧"], added: reviewId === "v1" ? [] : ["新"] })),
+		{ type: "persona-suggested", proposalId: "p1", text: "用公制" },
+		{ type: "persona-suggested", proposalId: "p2", text: "用公制" },
 		{ type: "vault-conflict", path: "旧文件", copy: "新文件" },
 		{ type: "kit-applied", name: "家人", set: ["模型"], waiting: ["密钥"] },
 		{ type: "memory", text: "花生", kind: "fact" },
-		{ type: "memory", text: "公制", kind: "direction" },
+		{ type: "memory", text: "公制", kind: "persona" },
 		...["h1", "h2", "none"].flatMap((handoffId) => ["asked", "reply"].map((direction) => ({ type: "handoff", handoffId, direction }))),
 	];
 	const handoff = { from: "jarvis", to: "home", fromName: "Jarvis", toName: "管家", request: "帮忙", answer: null, at };
@@ -42,7 +41,6 @@ test("the Thread in Chinese has no English left: messages and cards", async () =
 			decisions: [{ id: "d1", botId: "home", question: "哪天？", options: [{ id: "x", label: "周一" }], default: "x", until: at }],
 			answeredDecisions: { d1: { question: "哪天？", options: [{ id: "x", label: "周一" }] }, d2: { question: "哪天？", options: [{ id: "x", label: "周一" }] } },
 			proposals: { p1: "open", p2: "added" },
-			directionsReviews: { v1: "open", v2: "accepted", v3: "kept", v4: "replaced", v5: "secret" },
 			handoffs: { h1: { ...handoff, id: "h1", status: "answered" }, h2: { ...handoff, id: "h2", status: "unanswered" } },
 		},
 		items: [
@@ -57,7 +55,7 @@ test("the Thread in Chinese has no English left: messages and cards", async () =
 	const app = await open("../App.tsx", { ...inChinese, modules: a.modules });
 	await app.waitFor("你好");
 	// The first row, above, and the last ones: every card is on screen.
-	await app.waitFor("已保存指令：公制");
+	await app.waitFor("已加入个性：公制");
 	await app.waitFor("另一个机器人的回复");
 	await app.waitFor("管家 在等你处理");
 	await app.press("text:3 个步骤 · 1 个失败 · 1 个被拒绝");

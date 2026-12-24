@@ -1,5 +1,5 @@
 // stow on a real Harness with a faux cheap model: expired facts go in code, the model runs only when Facts changed,
-// its changes land through the outbox, and Directions are only ever suggested.
+// its changes land through the outbox, and rules for the Persona are only ever suggested.
 import { expect, test } from "bun:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -21,7 +21,7 @@ class MapVault extends Vault {
 	}
 }
 
-test("stow drops expired facts, curates on a change only, and suggests Directions as cards", async () => {
+test("stow drops expired facts, curates on a change only, and suggests rules for the Persona as cards", async () => {
 	const faux = fauxProvider({ provider: "faux", models: [{ id: "cheap", contextWindow: 100_000 }] });
 	const models = createModels();
 	models.setProvider(faux.provider);
@@ -40,17 +40,15 @@ test("stow drops expired facts, curates on a change only, and suggests Direction
 	}, context);
 	const vault = new MapVault(() => "Jarvis");
 	files.set("Jarvis/Facts.md", "# Facts\n\n- [aging] 2026-01-02 The user likes jazz ^a1\n- [aging] 2026-05-01 The user likes Coltrane ^b2\n- [perishable until 2026-12-01] 2026-11-01 The user is in Tokyo ^c3\n");
-	files.set("Jarvis/Directions.md", "# Directions\n\n- Always reply in English\n");
 	const cards: unknown[] = [];
 	setEnv({
 		harness,
 		models: { models, resolve: () => ({ provider: "faux", modelId: "cheap" }), thinking: () => "off" },
 		vault,
 		context,
-		prefs: () => ({ bots: [{ id: "jarvis" }] }),
+		prefs: () => ({ bots: [{ id: "jarvis", persona: "- Always reply in English" }] }),
 		threadOf: () => root.id as number,
 		postCard: async (_bot: string, card: unknown) => void cards.push(card),
-		directions: () => files.get("Jarvis/Directions.md")!,
 		log: (m: string) => console.log(m),
 	} as never);
 
@@ -62,7 +60,7 @@ test("stow drops expired facts, curates on a change only, and suggests Direction
 	expect(parseFacts(written[1]!)).toEqual([{ id: "a1", tag: "aging", until: undefined, date: "2026-05-01", text: "The user likes jazz, Coltrane above all" }]);
 	expect(prompts.length).toBe(1);
 	expect(prompts[0]).not.toContain("Tokyo");
-	expect(cards).toEqual([{ type: "direction-suggested", proposalId: "d1", text: "Use metric units." }]);
+	expect(cards).toEqual([{ type: "persona-suggested", proposalId: "d1", text: "Use metric units." }]);
 	const memory = (await harness.snapshot(MemoryDoc, context))!;
 	expect(memory.proposals.d1).toMatchObject({ botId: "jarvis", text: "Use metric units.", status: "open" });
 

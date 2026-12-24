@@ -119,7 +119,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 			{ ...state.bots[0], at, last: { at, text: "明天有雨。", mine: false }, unread: true },
 			{ ...state.bots[0], id: "home", name: "管家", folder: "home", at: at - 86_400_000, last: { at: at - 86_400_000, text: "谢谢", mine: true }, handoffs: true },
 		];
-		const memory = { facts: [{ id: "f1", tag: "perishable", until: "2026-01-09", date: "2026-01-05", text: "花生" }], directions: "", revision: "1" };
+		const memory = { facts: [{ id: "f1", tag: "perishable", until: "2026-01-09", date: "2026-01-05", text: "花生" }], revision: "1" };
 		const names = ["Facts.md"];
 		const a = chineseAgent({ state: { bots: listed, primary: "home" } }, kind, (m) => (m.type === "memory" ? memory : undefined));
 		const app = await open("../App.tsx", { ...inChinese, platform, modules: a.modules });

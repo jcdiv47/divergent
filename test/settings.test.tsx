@@ -136,7 +136,7 @@ test("a tier's model page lists what the tier offers from one provider at a time
 	const a = agent({ deepseek: true, openrouter: true }, [{ type: "ready" }, modelState, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "preferences" ? null : undefined));
 	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
 	await app.press("id:nav-settings");
-	await app.press("Models and Home Area");
+	await app.press("Models");
 	await app.waitFor("DeepSeek V4.1 Flash 1214");
 	await app.press("id:tier-smart");
 	await app.waitFor("Smart Model");
@@ -240,7 +240,7 @@ test("the Mac's Settings window goes back and forward through what it showed, an
 	await app.waitFor("Model Keys");
 	await app.press("Appearance");
 	await app.waitFor("Automatic");
-	await app.press("Models and Home Area");
+	await app.press("Models");
 	await app.press("id:tier-fast");
 	await app.waitFor("id:model-tier");
 	await app.press("Back");
@@ -274,4 +274,21 @@ test("Settings → Skills lists the device's skills and saves a new one for ever
 	// It is the device's, not sent for any one bot.
 	expect(a.sent.some((m) => m.includes('"skill-save"') && !m.includes("bot-request"))).toBe(true);
 	a.close();
+});
+
+test("Settings shows what the system lets the app know of the location, and has no home area to type", async () => {
+	for (const [access, value, detail] of [["default", "Ask", "The first request about where you are asks you"], ["granted", "Allowed", "Read only when a request needs it"], ["denied", "Off", "Off for Divergent, so your assistant asks which city"], ["unavailable", "Unavailable", null]] as const) {
+		const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
+		a.location.access = access;
+		const app = await open("../App.tsx", { modules: a.modules });
+		await app.back();
+		await app.press("id:open-settings");
+		await app.press("id:settings-tools");
+		await app.waitFor("id:location-row");
+		await app.waitFor(value);
+		if (detail) await app.waitFor(detail);
+		expect(app.count("id:location-settings")).toBe(access === "denied" ? 1 : 0);
+		expect(app.count("Home Area")).toBe(0);
+		a.close();
+	}
 });

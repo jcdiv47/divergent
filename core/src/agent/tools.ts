@@ -9,7 +9,7 @@ import { arr, bool, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema"
 const anyObject = (description?: string) => obj({}, { open: true, ...(description ? { description } : {}) });
 import { act, artifactView, derive, prepare, validate } from "./artifacts.ts";
 import { checkRows, dataset, type ConfirmedImport, type DefineArgs, declarationText, importFiles, PLAN_STAMP, planDefine, planRemove, previewImport, queryDataset, ROWS_LIMIT } from "./datasets.ts";
-import { withDirection, writeDirections } from "./directions.ts";
+import { addRule } from "./persona.ts";
 import { env, type Card } from "./env.ts";
 import { BLUEPRINTS } from "./prompts.ts";
 import { describeTrigger, nextDue, parseTrigger } from "./schedule.ts";
@@ -35,6 +35,7 @@ import { SHELL_TOOL_LIST, SHELL_TOOLS } from "./shell.ts";
 import { SSH_TOOL_LIST, SSH_TOOLS, sshHub } from "./ssh.ts";
 import { hash, OutboxDoc, type OutboxEntry, queueData, parseFacts, serializeFacts, shortId } from "./vault.ts";
 import { WorkerTask } from "./workers.ts";
+import { hostCall } from "../host/hostcall.ts";
 import { english, said, saidOf, type Said, type SaidKey, type SaidValue } from "./said.ts";
 
 export type ToolClass = "read" | "draft" | "write" | "admin";
@@ -42,6 +43,7 @@ export type ToolClass = "read" | "draft" | "write" | "admin";
 /** Every tool's capability class (capabilities.md "Capability classes"); `routine` and `remember` depend on args. */
 export const TOOL_CLASS: Record<string, ToolClass> = {
 	weather: "read",
+	location_current: "read",
 	web_search: "read",
 	web_fetch: "read",
 	vault_search: "read",
@@ -109,7 +111,7 @@ export function classOf(name: string, args: Record<string, unknown>): ToolClass 
 	const ssh = sshHub.classOf(name, args);
 	if (ssh !== undefined) return ssh;
 	if (SHELL_TOOLS.has(name)) return "write";
-	if (name === "remember" && args.kind === "direction") return "admin";
+	if (name === "remember" && args.kind !== "fact") return "admin";
 	if (name === "routine") {
 		const op = String(args.op ?? "list");
 		if (op === "list") return "read";
@@ -151,20 +153,40 @@ const WMO: Record<number, string> = {
 	95: "Thunderstorm", 96: "Thunderstorm with hail", 99: "Thunderstorm with hail",
 };
 
+/** Where this device is, or why that isn't known, in words for the model. Only a run the user is there for may bring up
+ * the system's question (capabilities.md "Location"). */
+async function here(role: RoleState, signal: AbortSignal | undefined): Promise<{ latitude: number; longitude: number; accuracy: number } | string> {
+	const found = await hostCall<{ status: string; latitude: number; longitude: number; accuracy: number }>("location.current", { ask: attended(role) }, signal).catch(() => ({ status: "unavailable" as const }));
+	if (found.status === "granted" && "latitude" in found) return found;
+	const why = found.status === "denied" ? "The user doesn't let the app read this device's location, and only the system's settings change that." : found.status === "default" ? "The user hasn't said yet whether the app may read this device's location." : "This device's location isn't available now.";
+	return `${why} Use a place they told you about, or ask them which city.`;
+}
+
+const locationCurrent = defineTool({
+	name: "location_current",
+	description: "Where this device is now, as coordinates, for what is near the user. The first time, the system asks the user to allow it. Use it only when the request is about where they are.",
+	parameters: obj({}),
+	replay: "safe",
+	async execute(_args, api, context) {
+		const found = await here(await roleOf(api), context.abortSignal);
+		if (typeof found === "string") return text(found, true);
+		return text(`latitude ${found.latitude.toFixed(4)}, longitude ${found.longitude.toFixed(4)}, within ${Math.round(found.accuracy)} m`);
+	},
+});
+
 const weather = defineTool({
 	name: "weather",
-	description: "Current conditions and a daily forecast for a named place, or the user's home area when no place is named.",
+	description: "Current conditions and a daily forecast for a named place, or for where this device is when no place is named.",
 	parameters: obj({
-		place: opt(str({ description: "A city or place name, e.g. 'Hangzhou' or 'Paris, France'. Omit to use the user's location or home area." })),
+		place: opt(str({ description: "A city or place name, e.g. 'Hangzhou' or 'Paris, France'. Name it when the user did, or when they told you where they live and mean that. Omit it for where they are now: the first time, the system asks them to allow it." })),
 		days: opt(num({ minimum: 1, maximum: 7, description: "Days of forecast, 1–7 (default 3)" })),
 	}),
 	replay: "safe",
 	async execute(args, api, context) {
-		const prefs = env().prefs();
+		const role = await roleOf(api);
 		let latitude: number;
 		let longitude: number;
-		let place: string;
-		let saved = false;
+		let place: Said;
 		if (args.place) {
 			const geo = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=${encodeURIComponent(args.place)}`, { signal: context.abortSignal });
 			const found = ((await geo.json()) as { results?: { name: string; latitude: number; longitude: number; country?: string; admin1?: string }[] }).results?.[0];
@@ -172,12 +194,13 @@ const weather = defineTool({
 			latitude = found.latitude;
 			longitude = found.longitude;
 			place = [found.name, found.admin1, found.country].filter(Boolean).join(", ");
-		} else if (prefs.homeArea) {
-			({ latitude, longitude } = prefs.homeArea);
-			place = prefs.homeArea.name;
-			saved = true;
 		} else {
-			return text("No place was named and no home area is saved, so there's no place to forecast. Ask the user where.", true);
+			const found = await here(role, context.abortSignal);
+			if (typeof found === "string") return text(found, true);
+			// About a kilometer: enough for a forecast, and all the service is told.
+			latitude = Number(found.latitude.toFixed(2));
+			longitude = Number(found.longitude.toFixed(2));
+			place = said("card.here");
 		}
 		const days = Math.round(args.days ?? 3);
 		const url =
@@ -211,15 +234,13 @@ const weather = defineTool({
 				label: WMO[body.daily.weather_code[i]!] ?? "",
 				rain: body.daily.precipitation_probability_max?.[i] ?? undefined,
 			})),
-			saved,
 		};
-		const role = await roleOf(api);
 		if (role.origin === "user" && role.role === "orchestrator") {
 			await env().postCard(role.botId, card, `weather:${api.taskId}`);
 		}
 		const lines = card.days.map((d) => `${d.date}: ${d.label}, ${d.min}–${d.max}°C${d.rain !== undefined ? `, rain ${d.rain}%` : ""}`);
 		const now = card.current ? `Now ${card.current.temp}°C (feels ${card.current.feels}°C), ${card.current.label}, wind ${card.current.wind} km/h.` : "";
-		return text(`${place}${saved ? " (saved home area)" : ""}, local time ${card.localTime}. ${now}\n${lines.join("\n")}\n(A forecast card is shown to the user.)`);
+		return text(`${args.place ? english(place) : `Where the user is (${latitude}, ${longitude})`}, local time ${card.localTime}. ${now}\n${lines.join("\n")}\n(A forecast card is shown to the user.)`);
 	},
 });
 
@@ -554,10 +575,10 @@ const recallZoom = defineTool({
 const remember = defineTool({
 	name: "remember",
 	description:
-		"Save a durable fact about the user (dated; perishable ones with an expiry), or a standing direction from the user's own words. Replace an outdated fact by its id.",
+		"Save a durable fact about the user (dated; perishable ones with an expiry), or add a standing rule or preference from the user's own words to your persona. Replace an outdated fact by its id.",
 	parameters: obj({
-		kind: oneOf(["fact", "direction"]),
-		text: str({ description: "The fact or direction, one line" }),
+		kind: oneOf(["fact", "persona"]),
+		text: str({ description: "The fact, or the rule to add to the persona, one line" }),
 		tag: opt(oneOf(["pinned", "aging", "perishable"], { description: "Facts only: pinned (always first), aging (default) or perishable" })),
 		until: opt(str({ description: "Perishable facts: the last date it applies, YYYY-MM-DD" })),
 		replaces: opt(str({ description: "The id of a fact this one replaces" })),
@@ -570,8 +591,8 @@ const remember = defineTool({
 		await api.commit(async (tx) => {
 			const outbox = await tx.doc(OutboxDoc);
 			const entries = outbox.entries as OutboxEntry[];
-			if (args.kind === "direction") {
-				await writeDirections(tx, vault, role.botId, withDirection(args.text));
+			if (args.kind !== "fact") {
+				await addRule(tx, role.botId, args.text);
 			} else {
 				const path = vault.factsPath(role.botId);
 				const facts = parseFacts(vault.read(path, entries) ?? "").filter((f) => f.id !== args.replaces);
@@ -581,7 +602,7 @@ const remember = defineTool({
 		}, context);
 		env().afterCommit();
 		if (role.origin === "user") await env().postCard(role.botId, { type: "memory", text: args.text, kind: args.kind }, `memory:${api.taskId}`);
-		return text(args.kind === "direction" ? "Direction saved." : "Fact saved.");
+		return text(args.kind === "fact" ? "Fact saved." : "Added to your persona.");
 	},
 });
 
@@ -924,14 +945,14 @@ export const ROLES: Record<string, { tier: Tier; maxTurns: number; tools: string
 	orchestrator: {
 		tier: "fast",
 		maxTurns: 30,
-		tools: ["codemode", "tool_search", "weather", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"],
+		tools: ["codemode", "tool_search", "weather", "location_current", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"],
 	},
-	worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
+	worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
 	researcher: { tier: "smart", maxTurns: 30, tools: ["codemode", "tool_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "report"] },
 	reader: { tier: "cheap", maxTurns: 10, tools: ["web_fetch", "report"] },
 	operator: { tier: "smart", maxTurns: 40, tools: ["codemode", "tool_search", "shell_bash", "shell_read", "shell_edit", "ssh_exec", "ssh_job", "ssh_bash", "ssh_read", "ssh_edit", "vault_search", "vault_read", "vault_query", "report"] },
 	coder: { tier: "smart", maxTurns: 40, tools: ["shell_worktree", "shell_read", "shell_edit", "shell_bash", "ssh_worktree", "ssh_read", "ssh_edit", "ssh_bash", "report"] },
-	routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_act"] },
+	routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "location_current", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_act"] },
 };
 
 /** What the orchestrator's model is offered (orchestration.md "The orchestrator seat"): codemode and typed actions.
@@ -1276,6 +1297,7 @@ const skillPropose = defineTool({
 
 export const ALL_TOOLS: ToolRegistration[] = [
 	weather,
+	locationCurrent,
 	webSearch,
 	webFetch,
 	vaultSearch,
@@ -1318,6 +1340,8 @@ export function stepLabel(name: string, args: Record<string, unknown>): { label:
 			return { label: said("step.codemode"), icon: "zap" };
 		case "weather":
 			return { label: args.place ? said("step.weatherIn", { place: String(args.place) }) : said("step.weather"), icon: "cloud-sun" };
+		case "location_current":
+			return { label: said("step.location"), icon: "map-pin" };
 		case "web_search":
 			return { label: said("step.search", { query: String(args.query ?? "").slice(0, 48) }), icon: "search" };
 		case "web_fetch": {
@@ -1342,7 +1366,7 @@ export function stepLabel(name: string, args: Record<string, unknown>): { label:
 		case "vault_remove_rows":
 			return { label: said("step.deleteRows"), icon: "database" };
 		case "remember":
-			return { label: args.kind === "direction" ? said("step.saveDirection") : said("step.remember"), icon: "brain" };
+			return { label: args.kind === "fact" ? said("step.remember") : said("step.savePersona"), icon: "brain" };
 		case "recall":
 		case "recall_zoom":
 			return { label: said("step.recall"), icon: "history" };

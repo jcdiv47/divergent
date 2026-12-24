@@ -105,8 +105,8 @@ test("stow drops expired facts in code, then applies merges, edits and drops", (
 	expect(applyStow(list, parseStow("NONE"), today).changed).toBe(false);
 });
 
-test("suggestions the Directions already hold are left out", () => {
-	expect(newSuggestions(["Use metric units.", "Never email my boss without asking"], "# Directions\n\n- use metric units\n")).toEqual(["Never email my boss without asking"]);
+test("suggestions the Persona already holds are left out", () => {
+	expect(newSuggestions(["Use metric units.", "Never email my boss without asking"], "Be dry.\n\n- use metric units")).toEqual(["Never email my boss without asking"]);
 });
 
 test("the transcript leaves out thinking and shortens tool results", () => {

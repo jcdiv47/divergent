@@ -4,6 +4,8 @@ import type { open } from "nsh/test";
 const device = { kind: "phone", platform: "ios", simulator: true, dataDir: "/Users/ana/Library/Application Support/dev.divergent.app/tenants/me", vaultDir: "/tmp/vault", defaultVault: "/tmp/vault" };
 
 export function agent(keys: Record<string, boolean>, messages: unknown[], replies?: (message: { type: string; [key: string]: unknown }) => unknown, kind = "phone") {
+	/** What the system says of reading the location. */
+	const location = { access: "default" };
 	/** The agent names the bot of every Thread; a test that names none means Jarvis. */
 	const line = (m: unknown) => JSON.stringify(["thread", "live"].includes((m as { type?: string }).type ?? "") ? { botId: "jarvis", ...(m as object) } : m);
 	/** It sends every bot's Thread, an empty one too: here, those of the other bots a test gave none. */
@@ -37,6 +39,7 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 	const pairing = { state: "none" };
 	const link = { paired: false, joining: "none", polls: 0, reachable: true };
 	return {
+		location,
 		sent,
 		languages,
 		kitCalls,
@@ -57,6 +60,7 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 			"divergent-native": {
 				"Agent.start": { ...device, kind, platform: kind === "mac" ? "macos" : kind === "android" ? "android" : "ios", ...(kind === "android" && { kind: "phone", pairs: false }) },
 				"Agent.keys": keys,
+				"Agent.locationAccess": async () => location.access,
 				"Agent.setLanguage": (language: string) => void languages.push(language),
 				"Agent.send": (message: string) => {
 					sent.push(message);
@@ -238,7 +242,6 @@ export const state = {
 	tiers: { fast: null, smart: null, cheap: null, classifier: null },
 	models: { fast: [], smart: [], cheap: [], classifier: [] },
 	primaryProvider: "deepseek",
-	homeArea: null,
 	inactivityDays: 7,
 	grants: [],
 	tasks: [],
