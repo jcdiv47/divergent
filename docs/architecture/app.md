@@ -165,7 +165,7 @@ On the Mac the app keeps running (Keep Running), so the agent does too. On iPhon
 
 | Need | iPhone, iPad | Android |
 | --- | --- | --- |
-| Finish a run you left | A background task while a run is busy (about 30 s) | A foreground service while a run or a task is busy (about three minutes) |
+| Finish a run you left | A background task while a run or a task is busy (about 30 s) | A foreground service while a run or a task is busy (about three minutes) |
 | Routines that came due | Background App Refresh (asked for no sooner than 30 minutes ahead), then the next launch | When the app opens |
 | Reminders on time | Mirrored as local notifications ([Reminders](host.md#reminders)) | Mirrored as exact alarms ([Reminders](host.md#reminders)) |
 | Keep Realtime Talk alive (iPhone) | Live Activity + audio background mode | — |
