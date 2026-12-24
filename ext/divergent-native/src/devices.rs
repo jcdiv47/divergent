@@ -55,6 +55,8 @@ pub const ALLOWED: &[&str] = &[
     // Notes are read from a paired device, and written and deleted on the hub.
     "notes",
     "note",
+    "library",
+    "library-star",
 ];
 
 /// Fields only the hub sets: a paired device's copy is dropped.
@@ -630,6 +632,15 @@ mod tests {
             let got = pass(&hub, &id, &wire, json!({ "type": "bot-request", "botId": "b1", "requestId": "r1", "command": command })).unwrap();
             assert_eq!(got["command"], command);
             assert_eq!(got["client"], format!("device:{id}"));
+        }
+    }
+
+    #[test]
+    fn a_paired_device_reads_and_stars_the_hubs_library() {
+        let (hub, id, wire, _) = hub();
+        for command in [json!({ "type": "library" }), json!({ "type": "library-star", "item": "page:a1", "on": true })] {
+            let got = pass(&hub, &id, &wire, json!({ "type": "bot-request", "botId": "b1", "requestId": "r1", "command": command })).unwrap();
+            assert_eq!(got["command"], command);
         }
     }
 

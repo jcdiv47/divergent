@@ -1539,6 +1539,7 @@
       "noVersion": "That version is no longer kept",
       "noRoutine": "No such routine",
       "noTask": "No such task",
+      "linksUnavailable": "The links in this Thread can't be read right now.",
       "noteGone": "That note is gone",
       "noteChanged": "This note changed since you opened it. Copy your edits, then reopen it.",
       "memoryChanged": "Memory changed since you opened it; your text is kept. Reload to see the change.",

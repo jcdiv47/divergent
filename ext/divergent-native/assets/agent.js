@@ -34520,10 +34520,10 @@ ${underline}`);
     const bodyText = pickBodyText(error);
     if (bodyText === void 0)
       return void 0;
-    const trimmed = bodyText.trim();
-    if (trimmed.length === 0)
+    const trimmed2 = bodyText.trim();
+    if (trimmed2.length === 0)
       return void 0;
-    return truncateErrorText(trimmed, MAX_PROVIDER_ERROR_BODY_CHARS);
+    return truncateErrorText(trimmed2, MAX_PROVIDER_ERROR_BODY_CHARS);
   }
   function pickBodyText(error) {
     if (typeof error.body === "string")
@@ -72760,9 +72760,9 @@ ${text4}
         }
       }
       const { wake: _wake, ...was } = current2.state;
-      const same = jsonEqual(was, next3);
-      const state2 = same ? current2.state : next3;
-      tx.setTask(withState(same ? current2 : progressed(current2), state2));
+      const same2 = jsonEqual(was, next3);
+      const state2 = same2 ? current2.state : next3;
+      tx.setTask(withState(same2 ? current2 : progressed(current2), state2));
     }
     /**
      * A wait names existing tasks, and `failFast` only tasks the waiter owns. It may not close a cycle in the wait-for
@@ -74896,8 +74896,8 @@ ${JSON.stringify(toolCall.arguments, null, 2)}`;
           const member = await tx.doc(NestedCallDoc, runtime.taskId, key, null);
           if (member.taskId !== void 0) {
             const existing = member.kind === "task" ? await tx.task(member.taskId) : void 0;
-            const same = existing?.kind === task.definition.name && jsonEqual2(existing.input, copyJson(taskInput, { omitUndefinedProperties: true }));
-            if (!same)
+            const same2 = existing?.kind === task.definition.name && jsonEqual2(existing.input, copyJson(taskInput, { omitUndefinedProperties: true }));
+            if (!same2)
               throw new Error(`Key ${key} of tool call ${call.id} was already used for another call or task`);
             id = member.taskId;
             return void 0;
@@ -75252,8 +75252,8 @@ ${JSON.stringify(toolCall.arguments, null, 2)}`;
       const existing = state2.taskId;
       if (existing !== void 0) {
         const input2 = state2.kind === "task" ? void 0 : (await tx.task(existing))?.input;
-        const same = input2?.kind === "nested" && input2.call.name === name && jsonEqual2(input2.call.arguments, call.arguments);
-        if (!same)
+        const same2 = input2?.kind === "nested" && input2.call.name === name && jsonEqual2(input2.call.arguments, call.arguments);
+        if (!same2)
           throw new Error(`Nested call ${call.id} was already made with another tool or other arguments`);
         id = existing;
         replayed = state2.result !== void 0;
@@ -79982,9 +79982,9 @@ ${text4}
   var MAX_NAME_MATCHES = 5;
   function findTools(catalog2, name) {
     const wanted = looseName(name);
-    const named = catalog2.tools.filter((tool) => looseName(tool.name) === wanted);
-    if (named.length > 0)
-      return named;
+    const named2 = catalog2.tools.filter((tool) => looseName(tool.name) === wanted);
+    if (named2.length > 0)
+      return named2;
     const prefixed2 = catalog2.tools.filter((tool) => tool.namespace !== void 0 && wanted === `${looseName(tool.namespace)}__${looseName(tool.name)}`);
     if (prefixed2.length > 0)
       return prefixed2;
@@ -80414,14 +80414,14 @@ SOURCE: /[\s\S]+/
     }
     const newline = input.indexOf("\n");
     const firstLine = lines2[0].replace(/\r$/, "");
-    const trimmed = firstLine.trimStart();
-    if (!trimmed.startsWith(CODEMODE_OPTIONS_PREFIX))
+    const trimmed2 = firstLine.trimStart();
+    if (!trimmed2.startsWith(CODEMODE_OPTIONS_PREFIX))
       return { code: input, options: {} };
     const code = newline === -1 ? "" : input.slice(newline);
     if (code.trim() === "") {
       throw new CodemodeSourceError("The @options line must be followed by JavaScript source on subsequent lines");
     }
-    return { code, options: parseOptions(trimmed.slice(CODEMODE_OPTIONS_PREFIX.length).trim()) };
+    return { code, options: parseOptions(trimmed2.slice(CODEMODE_OPTIONS_PREFIX.length).trim()) };
   }
   __name(parseCodemodeSource, "parseCodemodeSource");
 
@@ -83227,6 +83227,7 @@ ${loaded.map((name) => {
       noVersion: "That version is no longer kept",
       noRoutine: "No such routine",
       noTask: "No such task",
+      linksUnavailable: "The links in this Thread can't be read right now.",
       noteGone: "That note is gone",
       noteChanged: "This note changed since you opened it. Copy your edits, then reopen it.",
       memoryChanged: "Memory changed since you opened it; your text is kept. Reload to see the change.",
@@ -88144,9 +88145,9 @@ ${eof}_ARGS
   }
   __name(worktreeScript, "worktreeScript");
   function relative(path4) {
-    const trimmed = path4.trim();
-    if (!trimmed || trimmed.startsWith("/") || trimmed.split("/").includes("..")) return void 0;
-    return trimmed;
+    const trimmed2 = path4.trim();
+    if (!trimmed2 || trimmed2.startsWith("/") || trimmed2.split("/").includes("..")) return void 0;
+    return trimmed2;
   }
   __name(relative, "relative");
   var SshHub = class {
@@ -90122,10 +90123,10 @@ ${skill.body}`);
         const index = this.state.index[server.id];
         if (index !== void 0 && index.fingerprint !== fingerprint) stale.push(server.id);
         const connection = this.connections.get(server.id);
-        const same = connection !== void 0 && connection.fingerprint === fingerprint;
-        if (same && mode === "changed") continue;
-        if (same && mode === "stdio" && (server.kind !== "stdio" || connection.status === "online")) continue;
-        if (same && mode === "unavailable" && (connection.status === "online" || connection.status === "connecting" || connection.status === "off" || connection.status === "not-here")) continue;
+        const same2 = connection !== void 0 && connection.fingerprint === fingerprint;
+        if (same2 && mode === "changed") continue;
+        if (same2 && mode === "stdio" && (server.kind !== "stdio" || connection.status === "online")) continue;
+        if (same2 && mode === "unavailable" && (connection.status === "online" || connection.status === "connecting" || connection.status === "off" || connection.status === "not-here")) continue;
         void this.connect(server, fingerprint);
       }
       for (const id of Object.keys(this.state.index)) if (!ids.has(id)) stale.push(id);
@@ -90444,17 +90445,17 @@ ${lines2.join("\n")}`;
   }
   __name(origin, "origin");
   function checkAddress(text4) {
-    const trimmed = text4.trim();
+    const trimmed2 = text4.trim();
     let url;
     try {
-      url = new URL(trimmed);
+      url = new URL(trimmed2);
     } catch {
       throw refuse("mcp.fullAddress");
     }
     if (url.protocol !== "https:" && url.protocol !== "http:") throw refuse("mcp.scheme");
     if (url.username || url.password) throw refuse("mcp.addressCredential");
-    if (trimmed.includes("pi-host-key:")) throw refuse("mcp.addressReference");
-    return trimmed;
+    if (trimmed2.includes("pi-host-key:")) throw refuse("mcp.addressReference");
+    return trimmed2;
   }
   __name(checkAddress, "checkAddress");
   function checkProgram(input) {
@@ -91536,6 +91537,10 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
       );
       return rows.map((r2) => ({ id: `r${Number(r2.entry)}`, entry: Number(r2.entry), who: String(r2.who), at: Number(r2.at), text: excerpt(String(r2.text), terms, chars) }));
     }
+    /** The originals that hold a text (three characters or more), the latest first. */
+    holding(conversation, part, limit3) {
+      return this.db.all("SELECT text, entry, who, at FROM recall WHERE recall MATCH ? AND conversation = ? ORDER BY entry DESC LIMIT ?", [ftsQuery([part]), conversation, limit3]).map((r2) => ({ entry: Number(r2.entry), who: String(r2.who), at: Number(r2.at), text: String(r2.text) }));
+    }
     /** An archived original by its excerpt ID, with the message before and after it. */
     zoom(conversation, id) {
       const entry2 = Number(/^r?(\d+)$/.exec(id.trim())?.[1] ?? Number.NaN);
@@ -91551,6 +91556,65 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
       return { before, doc, after };
     }
   };
+
+  // src/agent/library.ts
+  var LibraryDoc = defineDoc({
+    kind: "app.library",
+    version: 1,
+    scope: "session",
+    initial: /* @__PURE__ */ __name(() => ({ starred: {} }), "initial"),
+    checkpointWhen: /* @__PURE__ */ __name(() => false, "checkpointWhen")
+  });
+  var ADDRESS_LIMIT = 4096;
+  var LINK_LIMIT = 500;
+  var STAR_LIMIT = 500;
+  var starrable = /* @__PURE__ */ __name((item) => item.length <= ADDRESS_LIMIT + 8 && /^(page|note|link):\S[^\n]*$/.test(item), "starrable");
+  var LINK = /\[((?:[^[\]]|\[[^[\]]*\])*)\]\(<?(https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)|https?:\/\/[^\s<>"'`|，。、；：！？（）《》〈〉「」『』【】]+/gi;
+  var CODE2 = /^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|(?![\s\S]))|(`+)[^`][\s\S]*?\2/gm;
+  var OPENING = { ")": "(", "]": "[", "}": "{" };
+  function trimmed(url) {
+    const count = {};
+    for (const c2 of url) count[c2] = (count[c2] ?? 0) + 1;
+    let end = url.length;
+    for (; end > 0; end--) {
+      const last = url[end - 1];
+      const opening = OPENING[last];
+      if (opening ? count[last] <= (count[opening] ?? 0) : !/[.,;:!?*_~]/.test(last)) break;
+      count[last]--;
+    }
+    return url.slice(0, end);
+  }
+  __name(trimmed, "trimmed");
+  function named(words) {
+    const title = (words ?? "").replace(/[*_`~]|!?\[|\]/g, "").replace(/\s+/g, " ").trim();
+    return /\p{L}{2}/u.test(title) && !/^(https?:\/\/|www\.)/i.test(title) ? title.slice(0, 200) : void 0;
+  }
+  __name(named, "named");
+  function linksIn(text4) {
+    const found = [];
+    for (const m2 of text4.replace(CODE2, " ").matchAll(LINK)) {
+      const url = m2[2] ?? trimmed(m2[0]);
+      if (!/^https?:\/\/[^/?#@]+(?:[/?#]|$)/i.test(url) || url.length > ADDRESS_LIMIT || looksSecret(url)) continue;
+      const title = named(m2[1]);
+      found.push(title ? { url, title } : { url });
+    }
+    return found;
+  }
+  __name(linksIn, "linksIn");
+  var same = /* @__PURE__ */ __name((url) => url.replace(/^https?:\/\/[^/?#]+/i, (host2) => host2.toLowerCase()).replace(/\/$/, ""), "same");
+  function linksSaid(docs, limit3 = LINK_LIMIT) {
+    const links = /* @__PURE__ */ new Map();
+    for (const doc of docs) {
+      for (const { url, title } of linksIn(doc.text)) {
+        const key = same(url);
+        const known = links.get(key);
+        if (known) known.title ??= title;
+        else if (links.size < limit3) links.set(key, { url, ...title && { title }, at: doc.at, entry: doc.entry, mine: doc.who === "you" });
+      }
+    }
+    return [...links.values()];
+  }
+  __name(linksSaid, "linksSaid");
 
   // src/agent/stow.ts
   var STOW_TIME = "04:00";
@@ -92319,6 +92383,13 @@ ${recent.join("\n")}`
       await this.indexRecall(conversationId);
       return this.recall.search(conversationId, query, limit3).map((h2) => ({ id: h2.id, date: localIso(h2.at).slice(0, 10), who: h2.who, text: h2.text }));
     }
+    /** The links said in a bot's Thread, from the same index, which holds every message of it. */
+    async links(botId) {
+      const conversationId = this.bot(botId)?.conversationId;
+      if (conversationId === void 0 || this.recall === void 0) throw refuse("error.linksUnavailable");
+      await this.indexRecall(conversationId);
+      return linksSaid(this.recall.holding(conversationId, "://", 4e3));
+    }
     async recallZoom(botId, id) {
       const conversationId = this.bot(botId)?.conversationId;
       if (conversationId === void 0 || this.recall === void 0) return void 0;
@@ -92391,6 +92462,7 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
         await tx.doc(ApprovalsDoc);
         await tx.doc(MemoryDoc);
         await tx.doc(SeenDoc);
+        await tx.doc(LibraryDoc);
         await tx.doc(RoomsDoc, this.rootId);
       }, context);
       const saved = await this.harness.snapshot(ApprovalsDoc, context);
@@ -93499,6 +93571,18 @@ ${String(m2.text ?? "").trim()}
           }
           return results;
         }
+        case "library":
+          return { links: await this.links(botId), starred: (await this.harness.snapshot(LibraryDoc, context))?.starred[botId] ?? [] };
+        case "library-star": {
+          const item = String(m2.item ?? "");
+          if (!starrable(item)) throw new Error("Star what?");
+          await this.harness.commit(async (tx) => {
+            const library = await tx.doc(LibraryDoc);
+            const others = (library.starred[botId] ?? []).filter((other) => other !== item);
+            library.starred[botId] = m2.on === true ? [item, ...others].slice(0, STAR_LIMIT) : others;
+          }, context);
+          return;
+        }
         case "usage": {
           const usage = await this.harness.usage(context);
           return JSON.parse(JSON.stringify(usage));
@@ -93715,6 +93799,7 @@ ${body.trim()}
             if (connection.bots?.includes(botId)) connection.bots = connection.bots.filter((id) => id !== botId);
           }
           delete (await tx.doc(SeenDoc)).seen[botId];
+          delete (await tx.doc(LibraryDoc)).starred[botId];
           prefs.grants = prefs.grants.filter((g4) => g4.botId !== botId);
           delete prefs.lastUserMessageAt[botId];
           const routines = await tx.doc(RoutinesDoc);

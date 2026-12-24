@@ -234,6 +234,26 @@ arrange them. Each has its place, and nothing shows twice.
 - Tiles whose `List` has `columns` keep that many side by side while each has room (84pt for numbers, 144pt for the
   rest).
 
+### The Library
+
+Everything that came out of a bot's Thread and can be opened again, in one list: its **pages** (the active ones), its
+**notes** and the **links** said there, by you or by the bot. The Board is for the pages you arrange and Notes for writing;
+the Library is for finding what you half remember.
+
+- **One list, the latest first**, under **This Week**, **This Month** and **Earlier**. A link is there once, dated by when it was last
+  said. Sixty rows show at a time, then **Show More**.
+- **A row** is the thing's icon, its title, what it is and when. A link shows the words it was linked with, or its address
+  without `https://`; its second line is the website, and its icon the website's first letter on a quiet tile. The app
+  never asks a website for its icon: opening the Library would tell every site in it.
+- **A press** opens a page or a note here and a link in the browser. **A long press**, or a right click, on a link offers **Show
+  in Thread**, which opens the message it was said in, and **Copy Link**.
+- **The star** at a row's end keeps it at hand under **Starred**. Stars are the bot's, so a paired device shows and sets the
+  Mac's.
+- **All, Pages, Notes, Links, Starred** (`Filters`) choose what shows, and the search field above them narrows it by title,
+  words, tags and address.
+- What didn't load (the notes, or the links) says so above the rest, with **Try Again**.
+- **Later**: photos and files you attach.
+
 ## Navigation and Settings
 
 - **The Thread is home.** A phone (and a compact iPad window) opens in the Thread of the

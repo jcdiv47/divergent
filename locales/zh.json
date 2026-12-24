@@ -1539,6 +1539,7 @@
       "noVersion": "该版本已不再保留",
       "noRoutine": "没有这个自动化",
       "noTask": "没有这个任务",
+      "linksUnavailable": "暂时无法读取此对话中的链接。",
       "noteGone": "该笔记已不存在",
       "noteChanged": "你打开此笔记后，它有了更改。请拷贝你的修改，然后重新打开。",
       "memoryChanged": "你打开后，记忆有了更改；你输入的文字已保留。请重新载入以查看更改。",

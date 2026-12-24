@@ -86,6 +86,7 @@ Grouped:
 | `memory-edit { revision, … }` | Adds, edits or forgets a fact from Settings, checked against the revision seen when editing began ([Memory](memory.md#layers)) |
 | `thread-history` | Searches visible text in the selected bot's Thread. Each find scans up to 192 records for up to 20 excerpts. A context read returns the selected message and its neighbors. |
 | `earlier`, `transcript`, `memory`, `artifact-history`, `artifact-revision`, `notes`, `note` | Reads for the screens |
+| `library`, `library-star { item, on }` | The links said in the bot's Thread and what is starred; stars `page:<id>`, `note:<id>` or `link:<address>`, or removes the star ([Library](app.md#library)) |
 | `note-save`, `note-delete` | Saves a note, checked against the version that was read, or deletes it |
 | `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room` | Settings, bots, and rooms |
 | `vault`, `vault-review` | **Settings → Vault** (location, size, unreadable files, unlinked assets, **Rebuild Index**, **Move Vault…** on the Mac), and the answer to a Directions review card (**Accept** after device authentication, or **Keep Current**) ([Vault](vault.md)) |

@@ -94,6 +94,14 @@ The one list of card types. Each has one component, the same on every device; ot
 | **Setup kit** | A [setup kit](setup-kits.md#applying-a-kit) was applied: what it set up, and what is waiting (paused routines to resume, MCP servers to review, Tasks provider accounts to sign in to). |
 | **Vault secret** | A file adopted from outside the app matches a credential pattern: it is indexed by name only and withheld from the model until you remove the secret ([Trust](trust.md#secrets)). |
 
+## Library
+
+The Library keeps nothing of its own but the stars: its pages are the bot's active [artifacts](artifacts.md), its notes the [notes](memory.md#notes) in the vault, and its links are read from the Thread each time ([DESIGN](../DESIGN.md#the-library)).
+
+- **Links** are the `http` and `https` addresses in your messages and the bot's answers, written alone or as Markdown links, found in the full-text index of the Thread's originals ([Memory](memory.md#context-assembly)), so ones from before a compaction are there too. Each address is there once, by its last mention, with the latest words it was linked with that say more than the address or a footnote's number. What another bot asked is left out, and so are addresses in code, ones that carry a password, and ones that hold something that looks like a key. The latest 500 show.
+- **Stars** are kept in the runtime store, per bot, by what they are on: a page's or a note's ID, or a link's address. Removing the bot removes them.
+- Reading the Library calls no model and loads nothing from the web.
+
 ## Tasks screen
 
 Tasks are grouped by who can move them forward:

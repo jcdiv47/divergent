@@ -131,6 +131,13 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
 		return rows.map((r) => ({ id: `r${Number(r.entry)}`, entry: Number(r.entry), who: String(r.who), at: Number(r.at), text: excerpt(String(r.text), terms, chars) }));
 	}
 
+	/** The originals that hold a text (three characters or more), the latest first. */
+	holding(conversation: number, part: string, limit: number): RecallDoc[] {
+		return this.db
+			.all("SELECT text, entry, who, at FROM recall WHERE recall MATCH ? AND conversation = ? ORDER BY entry DESC LIMIT ?", [ftsQuery([part]), conversation, limit])
+			.map((r) => ({ entry: Number(r.entry), who: String(r.who) as RecallDoc["who"], at: Number(r.at), text: String(r.text) }));
+	}
+
 	/** An archived original by its excerpt ID, with the message before and after it. */
 	zoom(conversation: number, id: string): { before?: RecallDoc; doc: RecallDoc; after?: RecallDoc } | undefined {
 		const entry = Number(/^r?(\d+)$/.exec(id.trim())?.[1] ?? Number.NaN);
