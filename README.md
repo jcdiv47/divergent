@@ -16,15 +16,17 @@ Someone may have sent you a setup link or QR code instead: choose **Use a Setup 
 
 ### Find your way around
 
-The Thread is home, and what you do every day is a tap or two from it. On iPhone the app opens in your primary bot's Thread. Swipe right on it (or tap the button at the top left) and it moves aside to show **Places**: Search and Settings at the top, then your bots, each with the last thing said, when, and a dot when something new came, then your rooms, then the **Board**, **Tasks**, **Routines** and **Notes** of the bot you are talking to. Tap a bot to open its Thread. A number on the button says how many bots have something new. Swipe left, or tap what is left of the page, to close Places again.
+On iPhone the app opens in the Thread of the bot you used last (your primary bot, the first time). Go back, or swipe right, for the list of your **bots**: each with the last thing said, when, and a dot when something new came, then your rooms. Tap one to open its Thread. A number beside Back says how many bots have something new. **Settings** is at the top left of the list, **+** makes a bot or a room, and **Search** at the bottom looks through every bot's Thread at once.
 
-Swiping right always takes you back to where you came from: from something you chose in Places, to Places again; from a page you opened on another page, to that page. The speech bubble at the top of a place goes straight to the Thread. The search button (top right) searches the Thread.
+Tap the name at the top of a Thread for the bot's page. It holds everything of that bot's: its [**Library**](#library), **Board**, **Tasks** and **Notes**, then its **Routines**, persona, Directions and memory. Swiping right always takes you back to where you came from. The search button (top right) searches the Thread you are in.
 
-On the Mac, the sidebar has the same beside the Thread; the menu bar's **Go** menu reaches the places with ⌘1–⌘5 and ⌘F, and the **Bot** menu switches bots with ⌃1–⌃9. **Settings…** is ⌘,.
+To keep a bot at the top of the list, press and hold it and choose **Pin to Top**, or tap the pin on its page.
+
+On the Mac, the sidebar has your bots beside the Thread, and under them the places of the one shown; the menu bar's **Go** menu reaches the places with ⌘1–⌘6 and ⌘F, and the **Bot** menu switches bots with ⌃1–⌃9. **Settings…** is ⌘,.
 
 In a long Thread on the Mac, the ticks to the left of the conversation are your messages. Point at one to see what you asked and how the answer starts, click it to go there, or drag along them. ⌥⌘↑ and ⌥⌘↓ go to your previous and next message. The ticks need some margin, so widen the window if you don't see them.
 
-On an iPad in a wide window, the sidebar has your bots, then Search, Board, Tasks, Routines, Notes and up to eight pinned pages of the one shown, and Settings. Tap a title to open the page, then the bot to go back to its Thread. In a narrow window it works as on iPhone.
+On an iPad in a wide window, the sidebar has your bots, then Search, Board, Tasks, Routines, Notes, Library and up to eight pinned pages of the one shown, and Settings. Tap a title to open the page, then the bot to go back to its Thread. In a narrow window it works as on iPhone.
 
 Settings holds what all the bots on a device share; what belongs to one bot is on its page ([Your bots](#your-bots)). The card at the top says how many bots run on this device and opens **Running and Keys**, which holds **Model Keys** (OpenAI, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for maps). Below it, Settings is grouped by what it is about:
 
@@ -75,11 +77,11 @@ Bash starts in the workspace with a clean environment. The account’s operating
 
 ### Find a message
 
-On iPhone or in a narrow iPad window, choose the magnifying glass at the top right of the Thread. On the Mac or in a wide iPad window, choose **Search** in the sidebar. Type a word or phrase to search this bot’s messages, file names and card text. The newest matches appear first. Choose **Search Older Messages** to keep looking further back.
+On iPhone or in a narrow iPad window, choose the magnifying glass at the top right of the Thread. To search all your bots at once, choose **Search** at the bottom of the list of bots. On the Mac or in a wide iPad window, choose **Search** in the sidebar. Type a word or phrase to search this bot’s messages, file names and card text. The newest matches appear first. Choose **Search Older Messages** to keep looking further back.
 
 Open a match to read it in context. **Earlier Messages** and **Later Messages** extend the conversation in either direction. Use the magnifying glass again to return to the match. Back returns to your search, and **Back to Thread** returns to the live conversation with your draft intact.
 
-Search is read-only. It does not call a model or open attachments. It works offline. Unsent messages, other bots, private tool arguments and worker logs stay out of results.
+Search is read-only. It does not call a model or open attachments. It works offline. Unsent messages, private tool arguments and worker logs stay out of results.
 
 ### Reusable instructions and Board templates
 
@@ -103,9 +105,15 @@ Each device has its own vault, and Divergent never syncs it. Keep the vault out 
 
 Tables of your data are **datasets**: SQLite files, each described by a Markdown file. They are kept in the app's private storage rather than your vault folder, so other apps can't read them. To open one in another tool, choose **Settings → Vault → Datasets → Export Copy…**; **Replace from File…** brings an edited copy back. Ask the assistant to log something ("log ¥80 for lunch") and it adds a row. To bring in a spreadsheet, drop a CSV, JSON or SQLite file into the vault's `Import` folder or share it to Divergent, then confirm the columns the assistant proposes. Under **Settings → Vault → Datasets** you can turn on collectors that copy your Health, Calendar or assistant activity into datasets every day. They start off. On iPhone and iPad, deleting the app deletes your datasets, so export any you want to keep first.
 
+### Library
+
+A bot's **Library** gathers what came out of its conversation: the pages it made, its notes, and every link either of you mentioned, the latest first. Open it from the bot's page on iPhone, or from the sidebar on the Mac and iPad (⌘6). Show only **Pages**, **Notes** or **Links**, or search them all. Tap the star beside something to find it again under **Starred**.
+
+A link opens in your browser. Press and hold it (or right-click) and choose **Show in Thread** to see where it came up, or **Copy Link**. Links show the first letter of their website rather than its icon, so opening the Library contacts none of those sites.
+
 ### Notes and connections
 
-Open **Notes** from Places (or the sidebar on the Mac and iPad, ⌘5) and search titles, text or tags. A note opens with its Markdown formatted: headings, lists, tables, links and code. Choose **Edit Note** to change it, **Read Note** to see your edit formatted, and **Save Note** to keep it, or start one with **New Note**. The notes of a paired Mac's bots open on your other devices too; edit them on the Mac. Back keeps unsaved edits in memory until you switch assistants or quit. If the assistant changes your note meanwhile, copy your edits before reopening it.
+Open **Notes** from the bot's page (or the sidebar on the Mac and iPad, ⌘5) and search titles, text or tags. A note opens with its Markdown formatted: headings, lists, tables, links and code. Choose **Edit Note** to change it, **Read Note** to see your edit formatted, and **Save Note** to keep it, or start one with **New Note**. The notes of a paired Mac's bots open on your other devices too; edit them on the Mac. Back keeps unsaved edits in memory, each with its bot, until you quit. If the assistant changes your note meanwhile, copy your edits before reopening it.
 
 On iPhone, **Review Draft → Copy to a New Note** brings shared text or a Shortcuts question into the editor. This keeps the original in the inbox. You can also start from a blank note. Choose **Suggest Title and Tag** to see a proposed title and category. Review the source and choose **Use Suggestion** or **Dismiss**. Only **Save Note** writes the note to your assistant.
 
@@ -245,11 +253,11 @@ On iPhone, **Settings → Widgets → Live Activities** can also show work, voic
 
 A device starts with one bot, Jarvis, and keeps up to nine. They can all do the same things: every tool, skill, MCP server and SSH host you set up on the device is there for each of them, and they share its provider keys and budget. What each has of its own is its conversation, its persona and its memory, and the Board, notes, tasks, routines and approvals that go with them.
 
-To make a bot, choose **+** (beside **Bots** in Places on iPhone, at the top of the sidebar on the Mac), then **New Bot…**. Give it a name, pick a color and a symbol so you recognize it, and say what it's for. Its Thread opens next, ready for your first message.
+To make a bot, choose **+** (at the top of the list on iPhone and of the sidebar on the Mac), then **New Bot…**. Give it a name, pick a color and a symbol so you recognize it, and say what it's for. Its Thread opens next, ready for your first message.
 
-To switch, choose a bot from the list: in Places on iPhone and in a narrow iPad window, in the sidebar on the Mac and in a wide iPad window. On the Mac, ⌃1–⌃9 also switch, in the order you made the bots. When another bot is waiting for your approval, the list says so and a line above the composer names it: tap **Review** to go to it, then Allow or Deny there.
+To switch, choose a bot from the list: one step back from any Thread on iPhone and in a narrow iPad window, in the sidebar on the Mac and in a wide iPad window. What you wrote and didn't send waits in each bot's Thread until you quit. In the sidebar layout you can also stay where you are: click the title of a page and choose another bot, and from Jarvis's Notes you are in Homelab's. On the Mac, ⌃1–⌃9 also switch, in the order you made the bots. When another bot is waiting for your approval, the list says so and a line above the composer names it: tap **Review** to go to it, then Allow or Deny there.
 
-One bot is your **primary bot**: Jarvis, until you choose another. It is at the top of the list, with the others after it by their latest message, and it handles what starts outside the window: Quick Ask, Talk, widgets, Spotlight and the menu bar. To replace it, press and hold another bot (or right-click it) and choose **Make Primary**, or choose **Replace…** on the primary bot's page.
+One bot is your **primary bot**: Jarvis, until you choose another. It has a star on its picture and is first in the list, with the others after it by their latest message, and it handles what starts outside the window: Quick Ask, Talk, widgets, Spotlight and the menu bar. To replace it, press and hold another bot (or right-click it) and choose **Make Primary**, or choose **Replace…** on the primary bot's page.
 
 To change a bot, tap its name at the top of its Thread, or choose **About** from the same press-and-hold menu. On the Mac, and on an iPad with room for it, its details open beside the chat, so you can change something and try it right away. **Edit…** changes its name, avatar and what it's for; its persona, **Directions**, **Memory** and handoffs are on the page.
 
@@ -269,7 +277,7 @@ You need a relay, a small server you run that connects your devices without bein
 2. On the phone, choose **Connect to a Mac** (on the welcome screen, or in **Settings → Devices**) and scan the code.
 3. Check that both screens show the same six digits, then choose **Pair** on the Mac and confirm again.
 
-The list on the phone now has the phone's own bots, then **On** your Mac's name with the Mac's bots. Choose one to talk to it: it runs on the Mac with the Mac's keys and tools, and the phone keeps nothing of it after you leave. You can Allow or Deny its approvals on the phone with Face ID or your passcode, and its notifications reach the phone when you're not looking. It is changed on the Mac. When the Mac is asleep or offline, its bots say so and wait; the phone's own bots keep working.
+The list on the phone now has the phone's own bots under **On This iPhone**, then **On** your Mac's name with the Mac's bots. Those carry a small display on their picture everywhere, so you can tell the Mac's Jarvis from the phone's. Choose one to talk to it: it runs on the Mac with the Mac's keys and tools, and the phone keeps nothing said there after you leave. You can Allow or Deny its approvals on the phone with Face ID or your passcode, and its notifications reach the phone when you're not looking. Its Library, Board, Tasks, Notes and Routines are on its page as for any bot; its name, persona and memory are changed on the Mac. The top of each Thread says where its bot runs, and the app opens again on the one you used last, the Mac's too. If a bot on the Mac waits for your approval while you talk to one on the phone, a line above the composer says so. When the Mac is asleep or offline, its bots say so and wait; the phone's own bots keep working.
 
 To unpair, choose the device in **Settings → Devices** on the Mac and **Unpair…**, or **Unpair from** the Mac on the phone. Unpair a lost phone from the Mac: it stops working at once and held none of the Mac's data.
 

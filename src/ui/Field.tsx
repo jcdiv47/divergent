@@ -3,6 +3,7 @@ import type { PasteEvent } from "nsh/types";
 import { createMotion, effect, keyboardFrame, nativeComponent, signal, Text, token, View, windowSize } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import { t } from "nsh/i18n";
+import { glass, glassFill, liquidGlass } from "./glass";
 import { Icon } from "./Icon";
 import { hostText } from "../errors";
 import { duration, ease, transition } from "./motion";
@@ -289,6 +290,22 @@ export function SearchField(props: {
         <ClearButton onPress={() => props.onChange("")} />
       </If>
     </View>
+  );
+}
+
+/** What looks like a search field and opens the search page, on glass at the foot of a phone's list, where a thumb is. */
+export function SearchTrigger(props: { label: string; onPress: () => void; testID?: string }) {
+  return (
+    <BaseButton
+      onPress={props.onPress}
+      accessibilityLabel={props.label}
+      testID={props.testID}
+      style={glass("regular", undefined, true)}
+      class={`min-h-12 flex-row items-center gap-2.5 rounded-full px-4 ${glassFill} ${liquidGlass ? "" : "active:opacity-60"} focus-visible:outline-2 focus-visible:outline-ring`}
+    >
+      <Icon name="search" size={18} tone="default" />
+      <Text class="flex-1 text-[17px] text-muted-foreground">{props.label}</Text>
+    </BaseButton>
   );
 }
 

@@ -3,7 +3,7 @@
 
 import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, type Bot, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, hasModelKey, type Item, liveState, loadEarlier, request, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
+import { appState, type Bot, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, deviceWording, hasModelKey, hubState, type Item, liveState, loadEarlier, macAway, macName, request, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
 import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
@@ -13,6 +13,7 @@ import { plainStart } from "../format";
 import { composerSeed, goToSettings, messageStep, openPlace, showBot } from "../nav";
 import { say } from "../said";
 import { avatarOf } from "../components/look";
+import { MacAway } from "../components/MacAway";
 import { Appear, Arrive, BotAvatar, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, Spinner, TickRail, tickRailWidth, toast, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
@@ -90,16 +91,17 @@ const SUGGESTIONS: { key: "weather" | "packing" | "reminder" | "water"; icon: Ic
 ];
 
 /** A Thread the agent has yet to send: its ground alone, and a spinner once that takes long. A Mac that can't be reached
- * sends nothing, and the composer says so. */
+ * sends nothing, and the page says so. */
 function OpeningThread() {
 	const late = signal(false);
 	const timer = setTimeout(() => late.set(true), LATE);
 	cleanup(() => clearTimeout(timer));
-	const coming = () => currentHub() === null || currentHubReach()?.reach === "connected";
 	return (
 		<View class="flex-1 items-center justify-center" testID="thread-opening">
-			<If when={late() && coming()}>
-				<Spinner size={22} label={t("agent.starting")} />
+			<If when={currentHub() === null} else={<MacAway />}>
+				<If when={late()}>
+					<Spinner size={22} label={t("agent.starting")} />
+				</If>
 			</If>
 		</View>
 	);
@@ -125,7 +127,7 @@ function EmptyThread(props: { bot: Bot }) {
 	const only = () => !currentHub() && deviceState()?.bots.length === 1;
 	return (
 		<View class="flex-1 items-center justify-center gap-5 px-6 py-16" testID="empty-thread">
-			<BotAvatar {...avatarOf(props.bot)} size="xl" />
+			<BotAvatar {...avatarOf(props.bot, currentHub() !== null)} size="xl" />
 			<View class="items-center gap-1.5">
 				<Text class={`${pointer ? "text-xl" : "text-2xl"} text-center font-semibold text-foreground`}>{props.bot.name}</Text>
 				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{only() ? t("thread.emptyDetail") : props.bot.description || t("thread.emptyBot", { bot: props.bot.name })}</Text>
@@ -150,24 +152,29 @@ function EmptyThread(props: { bot: Bot }) {
 	);
 }
 
-/** Another bot waits on your approval or answer: one line above the composer names it with Review, which switches to
- * that bot's Thread and never answers anything itself (DESIGN.md "Switching bots and reading handoffs"). */
+/** Another bot waits on your approval or answer, on this device or on the paired Mac: one line above the composer names it
+ * with Review, which switches to that bot's Thread and never answers anything itself (DESIGN.md "The list of bots"). */
 function OtherBotWaiting() {
 	const waiting = () => {
-		const s = deviceState();
-		const id = currentBot();
-		return s?.bots.find((b) => b.id !== id && (s.approvals.some((a) => a.botId === b.id) || s.decisions.some((d) => d.botId === b.id)));
+		for (const [s, hub] of [[deviceState(), null], [macAway() ? null : hubState(), currentHubReach()?.hubId ?? null]] as const) {
+			// Each device numbers its own: Jarvis here and Jarvis on the Mac have one ID.
+			const bot = s?.bots.find((b) => !(b.id === currentBot() && hub === currentHub()) && (s.approvals.some((a) => a.botId === b.id) || s.decisions.some((d) => d.botId === b.id)));
+			if (bot) return { bot, hub };
+		}
+		return undefined;
 	};
+	const words = (bot: Bot, hub: string | null) =>
+		hub ? t("thread.macWaiting", { bot: bot.name, mac: macName() }) : currentHub() ? t(`thread.hereWaiting.${deviceWording()}`, { bot: bot.name }) : t("thread.otherWaiting", { bot: bot.name });
 	return (
 		<If when={waiting()}>
-			{(bot) => (
+			{(other) => (
 				<View class="px-3 pb-2">
 					<View class={COLUMN}>
 						<Arrive>
 							<View class={`flex-row items-center gap-2 rounded-(--radius-card) bg-muted ${pointer ? "px-3 py-1.5" : "px-4 py-2"}`} style={{ borderCurve: "continuous" }} testID="other-bot-waiting">
-								<Icon name="bot" size={14} tone="muted" />
-								<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-sm"} text-foreground`}>{t("thread.otherWaiting", { bot: bot().name })}</Text>
-								<Button label={t("thread.review")} size="sm" variant="tinted" onPress={() => showBot(bot().id)} testID="review-other-bot" />
+								<BotAvatar {...avatarOf(other().bot, other().hub !== null)} size="xs" />
+								<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-sm"} text-foreground`}>{words(other().bot, other().hub)}</Text>
+								<Button label={t("thread.review")} size="sm" variant="tinted" onPress={() => showBot(other().bot.id, other().hub)} testID="review-other-bot" />
 							</View>
 						</Arrive>
 					</View>
@@ -251,10 +258,11 @@ export function Composer(props: { onSent?: () => void }) {
 			testID="composer"
 		>
 			{/* Switching bots, this device's or a hub's, replaces the history, the draft and the Board together: each bot
-			    gets a field of its own, so undo never brings back another's draft. */}
+			    has a field of its own, with what was left in it, so undo never brings back another's draft. */}
 			<Each of={[`${currentHub() ?? ""}:${currentBot()}`]} key={(bot) => bot}>
-				{() => (
+				{(thread) => (
 					<ComposerField
+						thread={thread()}
 						ref={(f) => {
 							field = f;
 							untracked(() => hasDraft.set(false));

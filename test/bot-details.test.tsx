@@ -95,9 +95,9 @@ test("the details are the shown bot's: they follow it, wait while a place shows,
 test("closing the details from the keyboard puts the focus back on the title that opened them", async () => {
 	const { a, app } = await besideThread();
 	await app.press("id:about-bot");
-	// From the field back over Replace and Edit to Close.
+	// From the field back over Edit to Close.
 	await app.type("id:bot-persona", "B");
-	for (const key of ["shift+tab", "shift+tab", "shift+tab", "enter"]) await app.keyboard.press(key);
+	for (const key of ["shift+tab", "shift+tab", "enter"]) await app.keyboard.press(key);
 	await app.waitFor("id:bot-details", { state: "gone" });
 	await app.keyboard.press("enter");
 	await app.waitFor("id:bot-details");

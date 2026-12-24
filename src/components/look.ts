@@ -3,8 +3,9 @@
 // each artifact.
 
 import { t } from "nsh/i18n";
-import { type AppState, type Bot, deviceState } from "../agent";
-import { BOT_SYMBOLS, type IconName, type Look, TILE_COLORS } from "../ui";
+import { type AppState, type Bot, currentHubReach, deviceState, macAway, macName } from "../agent";
+import { ago } from "../format";
+import { BOT_SYMBOLS, type Face, type IconName, type Look, TILE_COLORS } from "../ui";
 import { icons } from "../ui/icons";
 
 /** The bot a device starts with is blue, as the app's icon is. */
@@ -27,8 +28,17 @@ export function lookOf(bot: Pick<Bot, "id" | "look"> | undefined): Look {
 	return symbol ? { color, symbol } : { color };
 }
 
-/** What `BotAvatar` and the rows and menu items that show one take. */
-export const avatarOf = (bot: Pick<Bot, "id" | "name" | "look">) => ({ name: bot.name, look: lookOf(bot) });
+/** What `BotAvatar` and the rows and menu items that show one take. `onMac`: a bot of the paired Mac, and
+ * `primary`: this device's primary bot, which the avatar says. */
+export const avatarOf = (bot: Pick<Bot, "id" | "name" | "look">, onMac = false, primary = false): Face => ({ name: bot.name, look: lookOf(bot), onMac, primary });
+
+/** The title over the paired Mac's bots, in words when it can't be reached. */
+export function macTitle(): string {
+	const on = t("bots.onHub", { mac: macName() });
+	if (!macAway()) return on;
+	const seen = currentHubReach()?.lastSeen;
+	return `${on} · ${seen ? t("bots.awaySeen", { ago: ago(seen * 1000).toLowerCase() }) : t("bots.away")}`;
+}
 
 /** A new bot starts with a color no other bot has, while there is one. */
 export function freeColor(bots: Bot[]): Look["color"] {

@@ -2,15 +2,17 @@
 // pushed from them and from the Board (Board.tsx).
 
 import { AlertDialog } from "nsh/base";
-import { batch, effect, type InputRef, keyboardFrame, keymap, platform, resource, safeArea, signal, Text, View } from "nsh";
+import { batch, effect, type InputRef, keyboardFrame, keymap, platform, resource, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, type Artifact, currentBotRecord, currentHub, currentHubReach, request, requestMove, type Routine, type Task } from "../agent";
+import { appState, type Artifact, type Bot, currentBot, currentBotRecord, currentHub, currentHubReach, deviceState, hubState, inOrder, macAway, macBots, macName, request, requestMove, requestOf, selectBot, type Routine, type Task } from "../agent";
 import { errorText } from "../errors";
 import { ArtifactBody } from "../components/ArtifactView";
 import { AnswerText, TASK_TONE } from "../components/thread";
+import { BotTitle } from "../components/BotTitle";
 import { headerMenu, Page, PageScroll } from "../components/Page";
 import { ago, dayAndTime, elapsed, plainExcerpt, plainStart, sentence } from "../format";
-import { back, composerSeed, openArtifact, openPlace, push } from "../nav";
+import { avatarOf } from "../components/look";
+import { back, composerSeed, openArtifact, openPlace, push, showBot } from "../nav";
 import { type Said, say } from "../said";
 import { type Action, ActionMenu, Badge, Button, Empty, Field, gliding, Group, Icon, type IconName, IconButton, KeyValue, Markdown, pointer, Pressable, Row, SearchField, Segmented, Separator, Spinner, Switch, TextArea, toast, toastError } from "../ui";
 import { TIERS } from "./ModelTier";
@@ -124,7 +126,7 @@ export function Tasks() {
 		{ title: t("tasks.done"), mixed: true, list: tasks().filter((t) => ["done", "failed", "stopped"].includes(t.status)) },
 	];
 	return (
-		<Page title={t("place.tasks")} grouped testID="tasks">
+		<Page title={t("place.tasks")} heading={() => <BotTitle place={t("place.tasks")} />} grouped testID="tasks">
 			<If when={tasks().length > 0} else={<Empty icon="send" title={t("tasks.empty")} description={t("tasks.emptyDetail", { bot: currentBotRecord()?.name ?? "Jarvis" })} />}>
 				<Each of={groups().filter((g) => g.list.length > 0)} key={(g) => g.title}>
 					{(group) => (
@@ -315,7 +317,7 @@ function RoutineRow(props: { routine: Routine; first: boolean }) {
 export function Routines() {
 	const routines = () => (appState()?.routines ?? []).filter((r) => r.status !== "done");
 	return (
-		<Page title={t("place.routines")} grouped testID="routines">
+		<Page title={t("place.routines")} heading={() => <BotTitle place={t("place.routines")} />} grouped testID="routines">
 			<If when={routines().length > 0} else={<Empty icon="alarm-clock" title={t("routine.empty")} description={t("routine.emptyDetail")} />}>
 				<Group note={t("routine.note")}>
 					<Each of={routines()} key={(r) => r.id}>
@@ -329,7 +331,7 @@ export function Routines() {
 
 // ---- Notes ----------------------------------------------------------------
 
-type NoteSummary = { id: string; title: string; tags: string[]; mtime: number; excerpt: string; version: string };
+export type NoteSummary = { id: string; title: string; tags: string[]; mtime: number; excerpt: string; version: string };
 
 export const notesVersion = signal(0);
 
@@ -355,7 +357,7 @@ export function Notes() {
 	};
 	const create = () => push({ name: "note" });
 	return (
-		<Page title={t("place.notes")} grouped trailing={<If when={!readOnly()}><IconButton icon="square-pen" label={t("notes.new")} onPress={create} testID="new-note" /></If>} iosItems={readOnly() ? [] : [{ key: "new-note", symbol: "square.and.pencil", label: t("notes.new"), onPress: create }]} testID="notes">
+		<Page title={t("place.notes")} heading={() => <BotTitle place={t("place.notes")} />} grouped trailing={<If when={!readOnly()}><IconButton icon="square-pen" label={t("notes.new")} onPress={create} testID="new-note" /></If>} iosItems={readOnly() ? [] : [{ key: "new-note", symbol: "square.and.pencil", label: t("notes.new"), onPress: create }]} testID="notes">
 			<If when={notes().length > 0}>
 				<SearchField value={query()} onChange={query.set} placeholder={t("notes.search")} label={t("notes.search")} />
 			</If>
@@ -374,7 +376,7 @@ export function Notes() {
 	);
 }
 
-/** Unsaved note edits, kept in memory until the app quits. */
+/** Unsaved note edits, each under its bot, kept in memory until the app quits. */
 const drafts = new Map<string, { title: string; body: string; tags: string }>();
 
 /** A note's text without a first heading that only says its title again, which the page shows by itself. */
@@ -387,7 +389,7 @@ const splitTags = (tags: string) => tags.split(",").map((tag) => tag.trim()).fil
 
 /** A note, read as Markdown or edited as its source. A new one, and one with unsaved edits, opens in the editor. */
 export function NotePage(props: { id?: string }) {
-	const key = props.id ?? "new";
+	const key = untracked(() => `${currentHub() ?? ""}/${currentBot()}/${props.id ?? "new"}`);
 	const draftId = `n${Date.now().toString(36)}`;
 	const title = signal(drafts.get(key)?.title ?? "");
 	const body = signal(drafts.get(key)?.body ?? "");
@@ -541,7 +543,7 @@ export function SearchPage() {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const results = resource(debounced, (q) => (q.trim() ? request<{ entryId: number; text: string; role: string }[]>("search", { query: q }) : Promise.resolve([])));
 	return (
-		<Page title={t("place.search")} grouped testID="search">
+		<Page title={t("place.search")} heading={() => <BotTitle place={t("place.search")} />} grouped testID="search">
 			<SearchField
 				value={query()}
 				onChange={(v) => {
@@ -578,6 +580,107 @@ export function SearchPage() {
 								</Each>
 							</Group>
 						</If>
+					)}
+				</If>
+			</If>
+		</Page>
+	);
+}
+
+type Found = { entryId: number; text: string; role: string };
+type Searched = { bot: Bot; hub: string | null; found: Found[] };
+/** A bot's Thread shows this many matches until all are asked for. */
+const SHOWN = 3;
+
+/** Search over every bot at once, from the phone's list: the bots by name, then what was said in each one's Thread. */
+export function SearchAllPage() {
+	const query = signal("");
+	const debounced = signal("");
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const hub = () => currentHubReach()?.hubId ?? null;
+	/** A paired Mac answers: it can be reached and has sent its bots. */
+	const macThere = () => hub() !== null && !macAway() && hubState() !== null;
+	const everyone = (): { bot: Bot; hub: string | null }[] => [...inOrder(deviceState()).map((bot) => ({ bot, hub: null })), ...(macThere() ? macBots().map((bot) => ({ bot, hub: hub() })) : [])];
+	const named = () => {
+		const q = debounced().trim().toLowerCase();
+		return q ? everyone().filter(({ bot }) => bot.name.toLowerCase().includes(q)) : [];
+	};
+	const results = resource(debounced, async (q) => {
+		if (!q.trim()) return { q, threads: [] as Searched[], missed: [] as string[] };
+		const missed: string[] = untracked(() => hub() !== null && !macThere()) ? [macName()] : [];
+		const threads = await Promise.all(
+			untracked(everyone).map(async ({ bot, hub }): Promise<Searched> => {
+				const found = await requestOf<Found[]>(bot.id, hub, "search", { query: q }).catch(() => (missed.push(bot.name), []));
+				return { bot, hub, found };
+			}),
+		);
+		return { q, threads: threads.filter((s) => s.found.length > 0), missed };
+	});
+	/** The results of the words typed: those of earlier ones never stand under them. */
+	const current = () => (results()?.q === debounced() ? results() : undefined);
+	const open = (s: Searched, r: Found) => {
+		selectBot(s.bot.id, s.hub);
+		push({ name: "message", citation: { entry: r.entryId, text: foundIn(r.text, debounced()) }, match: true });
+	};
+	return (
+		<Page title={t("place.search")} grouped testID="search-all-page">
+			<SearchField
+				value={query()}
+				onChange={(v) => {
+					query.set(v);
+					clearTimeout(timer);
+					timer = setTimeout(() => debounced.set(v), 300);
+				}}
+				placeholder={t("search.all")}
+				label={t("search.all")}
+				size="lg"
+				autoFocus
+			/>
+			<If when={debounced().trim()} else={<Empty still icon="search" title={t("search.start")} description={t("search.allDetail")} />}>
+				<If when={named().length > 0}>
+					<Group title={t("bots.title")}>
+						<Each of={named()} key={(b) => `${b.hub ?? ""}/${b.bot.id}`}>
+							{(b, i) => <Row first={i() === 0} title={b().bot.name} detail={b().bot.description || undefined} detailLines={1} avatar={avatarOf(b().bot, b().hub !== null)} chevron onPress={() => showBot(b().bot.id, b().hub)} testID={`found-bot-${b().bot.id}`} />}
+						</Each>
+					</Group>
+				</If>
+				<If when={current()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
+					{(all) => (
+						<>
+							<Each of={all().threads} key={(s) => `${s.hub ?? ""}/${s.bot.id}`}>
+								{(s) => {
+									const every = signal(false);
+									return (
+										<Group title={s().hub ? t("search.onMac", { bot: s().bot.name, mac: macName() }) : s().bot.name}>
+											<Each of={every() ? s().found : s().found.slice(0, SHOWN)} key={(r) => String(r.entryId)}>
+												{(r, i) => (
+													<Row
+														first={i() === 0}
+														title={r().role === "user" ? r().text : plainExcerpt(r().text)}
+														titleLines={2}
+														highlight={debounced()}
+														detail={r().role === "user" ? t("search.you") : s().bot.name}
+														avatar={avatarOf(s().bot, s().hub !== null)}
+														chevron
+														onPress={() => open(s(), r())}
+														testID={`result-${s().bot.id}-${r().entryId}`}
+													/>
+												)}
+											</Each>
+											<If when={!every() && s().found.length > SHOWN}>
+												<Row title={t("search.more", { count: s().found.length - SHOWN })} icon="chevron-down" lane="avatar" onPress={() => every.set(true)} testID={`more-${s().bot.id}`} />
+											</If>
+										</Group>
+									);
+								}}
+							</Each>
+							<If when={all().threads.length === 0 && named().length === 0}>
+								<Empty icon="search" title={t("search.empty")} description={t("search.allDetail")} />
+							</If>
+							<If when={all().missed.length > 0}>
+								<Text class="px-4 text-[13px] text-muted-foreground" testID="search-missed">{t("search.missed", { names: all().missed.join(t("list.separator")) })}</Text>
+							</If>
+						</>
 					)}
 				</If>
 			</If>

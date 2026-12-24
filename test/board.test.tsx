@@ -41,7 +41,7 @@ async function openBoard(pages: unknown[], platform: "ios" | "macos" = "macos") 
 	const app = await open("../App.tsx", platform === "macos" ? { platform, width: 1180, height: 1200, modules: a.modules } : { modules: a.modules });
 	if (platform === "macos") await app.press("id:nav-board");
 	else {
-		await app.press("id:open-places");
+		await app.press("id:about-bot");
 		await app.press("id:place-board");
 	}
 	await app.waitFor("id:board");

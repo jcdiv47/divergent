@@ -31,8 +31,8 @@ export const ease = {
   move: [0.4, 0, 0.2, 1],
 } as const satisfies Record<string, [number, number, number, number]>;
 
-/** Distances, points. `drawer`: how far a drawer lags behind the page that uncovers it. */
-export const distance = { label: 4, popup: 6, row: 8, item: 16, drawer: 48 } as const;
+/** Distances, points. */
+export const distance = { label: 4, popup: 6, row: 8, item: 16 } as const;
 
 /** Scales. */
 export const scale = { press: 0.97, iconPress: 0.95, cardPress: 0.98, enter: 0.97, /** What a glyph grows from as it takes another's place. */ glyph: 0.6 } as const;
@@ -42,8 +42,6 @@ export const scale = { press: 0.97, iconPress: 0.95, cardPress: 0.98, enter: 0.9
 export const spring = {
   /** Critically damped (ζ ≈ 1.0): selections sliding, thumbs, anything that must land without overshoot. */
   snappy: { stiffness: 440, damping: 42, mass: 1 },
-  /** Softer and critically damped (ζ ≈ 1.0): larger surfaces moving into place. */
-  gentle: { stiffness: 320, damping: 36, mass: 1 },
   /** A small, purposeful bounce (ζ ≈ 0.57): a pin or a check arriving, nothing else. */
   pop: { stiffness: 520, damping: 26, mass: 1 },
 } as const satisfies Record<string, MotionSpring>;

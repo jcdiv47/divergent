@@ -20,24 +20,24 @@ test("Android gets each reminder to come with its bot, under the name its settin
 test("a pressed notification opens the Thread of its bot from any page, and what that bot showed is taken away", async () => {
 	const { a, app: opening } = start(twoBots);
 	const app = await opening;
-	await app.press("id:open-places");
-	await app.press("id:places-settings");
+	await app.back();
+	await app.press("id:open-settings");
 	await app.waitFor("id:settings");
 	a.push({ type: "open-thread", botId: "homelab" });
-	await app.waitFor("label:About Homelab");
+	await app.waitUntil(() => app.accessibility("id:about-bot")?.label === "About Homelab");
 	await app.waitUntil(() => a.system.some((call) => call.name === "clearAlerts" && call.args[0] === "homelab"));
 	// One from a bot that is gone opens nothing.
 	a.push({ type: "open-thread", botId: "gone" });
 	a.push({ ...twoBots, reminders: [] });
-	await app.waitFor("label:About Homelab");
+	await app.waitUntil(() => app.accessibility("id:about-bot")?.label === "About Homelab");
 	a.close();
 });
 
 test("Settings says what is so on Android: a new version is an APK, and no other app opens the vault", async () => {
 	const { a, app: opening } = start(state);
 	const app = await opening;
-	await app.press("id:open-places");
-	await app.press("id:places-settings");
+	await app.back();
+	await app.press("id:open-settings");
 	await app.press("id:settings-updates");
 	await app.waitFor("text:/^A new version comes as an APK/");
 	expect(app.layout("id:update-check")).toBe(null);

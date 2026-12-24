@@ -1,6 +1,6 @@
 // Surfaces and small parts: `Card`, `ListRow`, `SectionHeader`, `Chip`, `Badge`, `Avatar`, `Separator`.
 
-import { type JSX, Text, View } from "nsh";
+import { type JSX, Scroll, Text, View } from "nsh";
 import type { IOSProps } from "nsh/types";
 import { Avatar as BaseAvatar, Button as BaseButton } from "nsh/base";
 import { IconButtonShapeContext } from "./Button";
@@ -218,6 +218,32 @@ export function Chip(props: {
   );
 }
 
+/** What a list shows of all it holds, one kind at a time: a row of capsules, the chosen one in ink, which scrolls sideways
+ * to the page's edges when a language or a text size needs more than its width. */
+export function Filters<T extends string>(props: { label: string; options: { value: T; label: string }[]; value: T; onChange: (value: T) => void; testID?: string }) {
+  return (
+    <Scroll horizontal scrollbar={false} accessibilityLabel={props.label} class={pointer ? "" : "-mx-4"} contentClass={`flex-row gap-2 ${pointer ? "" : "px-4"}`} testID={props.testID}>
+      <Each of={props.options} key={(o) => o.value}>
+        {(option) => {
+          const chosen = () => props.value === option().value;
+          return (
+            <BaseButton
+              onPress={() => props.onChange(option().value)}
+              selected={chosen()}
+              accessibilityLabel={option().label}
+              testID={props.testID && `${props.testID}-${option().value}`}
+              hitSlop={pointer ? undefined : 5}
+              class={`items-center justify-center rounded-full ${pointer ? "min-h-7 px-3" : "min-h-9 px-3.5"} ${chosen() ? "bg-foreground" : "bg-fill hover:bg-hover"} ${transition.press} active:scale-97 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}
+            >
+              <Text class={`font-medium ${pointer ? "text-[13px]" : "text-[15px]"} ${chosen() ? "text-background" : "text-foreground"}`}>{option().label}</Text>
+            </BaseButton>
+          );
+        }}
+      </Each>
+    </Scroll>
+  );
+}
+
 /** One of a few scopes, side by side (the phone's Spaces over the timeline, Search's quick filters): a capsule a
  * finger finds. On iOS 26+ Liquid Glass, non-tag pills use interactive Liquid Glass (tinted in primary when chosen);
  * elsewhere a flat fill stands in. Choosing changes fill and color, never size, so the row never reflows. */
@@ -408,7 +434,7 @@ export function ScrollEdge(props: {
   /** `bottom`: under what floats at the foot of the page (a composer), the fade rising above it. */
   edge?: "top" | "bottom";
   /** The page's own ground, which the fade is made of. */
-  ground?: "background" | "grouped" | "drawer";
+  ground?: "background" | "grouped";
   visible: boolean;
   class?: string;
 }) {
@@ -419,7 +445,7 @@ export function ScrollEdge(props: {
   return (
     <View
       accessibilityElementsHidden
-      class={`absolute ${props.edge === "bottom" ? "bottom-0" : "top-0"} right-0 left-0 ${props.ground === "drawer" ? "bg-grouped dark:bg-card" : props.ground === "grouped" ? "bg-grouped" : "bg-background"} transition-opacity duration-180 ease-settle motion-reduce:transition-none ${
+      class={`absolute ${props.edge === "bottom" ? "bottom-0" : "top-0"} right-0 left-0 ${props.ground === "grouped" ? "bg-grouped" : "bg-background"} transition-opacity duration-180 ease-settle motion-reduce:transition-none ${
         props.visible ? "opacity-100" : "opacity-0"
       } ${props.class ?? ""}`}
       style={{ height: props.height + fade(), pointerEvents: "none", maskImage: mask() }}

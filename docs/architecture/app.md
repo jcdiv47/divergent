@@ -10,7 +10,9 @@ The same screens on every device, written once in TSX:
 | --- | --- |
 | **Thread** | The single long conversation with the selected bot: your messages, answers (a short preamble, collapsible steps, then the answer text), [cards](#cards), voice lines, and artifact link chips and live embeds inside answers ([Artifacts](artifacts.md#referencing-artifacts-in-chat)). **Load Earlier** pages back. Live progress sits at the bottom while a run is going ([Live progress](#live-progress)). |
 | **Step results** | The Thread counts declined requests separately from failed calls. Expand the steps to see which request you declined. |
-| **Board** | A place, like Tasks, Routines and Notes (the Places drawer on phones, the sidebar on the Mac and a wide iPad): pinned artifacts as a grid of live tiles, then the pages that aren't pinned ([The Board](../DESIGN.md#the-board)). Each opens its page: the full view and its More menu ([Artifacts](artifacts.md#where-artifacts-appear)). |
+| **Bots** | The [list of bots](../DESIGN.md#the-list-of-bots) and rooms, with what each last said: the first page on phones, the sidebar on the Mac and a wide iPad |
+| **Library** | A place, like Board, Tasks, Routines and Notes (on [the bot's page](../DESIGN.md#managing-bots) on phones, in the sidebar on the Mac and a wide iPad): the bot's pages, its notes and the links said in its Thread, in one list with stars ([Library](#library)) |
+| **Board** | A place, like Library: pinned artifacts as a grid of live tiles, then the pages that aren't pinned ([The Board](../DESIGN.md#the-board)). Each opens its page: the full view and its More menu ([Artifacts](artifacts.md#where-artifacts-appear)). |
 | **Tasks** | In-flight and recent tasks in four groups ([Tasks screen](#tasks-screen)). Opens a worker transcript read-only. |
 | **Routines** | Next run, last outcome, cost, a switch that pauses and resumes, and **Test Now** / **Edit** / **Delete…** in each one's menu |
 | **Notes** | A place, like Board, Tasks and Routines: the bot's [notes](memory.md#notes), searchable by title, text or tag, with **New Note**. A note opens as it reads, its Markdown drawn as an answer's is; **Edit Note** shows its source, and **Read Note** draws the edit before it is saved. A new note, and one with unsaved edits, opens in the editor. A paired Mac's notes are [only read](devices.md#using-a-hubs-bots). |
@@ -213,7 +215,7 @@ On iPhone and iPad, for the primary bot. Widgets are read-only: a tap opens the 
 
 The Mac app runs its own agent like every device, and adds:
 
-- **A window** with a sidebar (the [list of bots](../DESIGN.md#the-list-of-bots), then the shown bot's Search, Board, Tasks, Routines, Notes and up to eight pinned pages, and Settings) and a separate Settings window. Approvals there need Touch ID or the account password. Closing the window leaves the app running, so routines and tasks keep working; **Open Divergent** or the Dock brings it back. All windows share one client connection to the agent and one attendance flag, and each keeps its own view state.
+- **A window** with a sidebar (the [list of bots](../DESIGN.md#the-list-of-bots), then the shown bot's Search, Board, Tasks, Routines, Notes, Library and up to eight pinned pages, and Settings) and a separate Settings window. Approvals there need Touch ID or the account password. Closing the window leaves the app running, so routines and tasks keep working; **Open Divergent** or the Dock brings it back. All windows share one client connection to the agent and one attendance flag, and each keeps its own view state.
 - **The message rail**: ticks beside the Thread, one per message of yours, that preview it and jump to it, with ⌥⌘↑ and ⌥⌘↓ for the keyboard ([DESIGN](../DESIGN.md#message-rail)).
 - **The menu bar item**: a sparkle with the number of running tasks beside it. Its menu shows the agent's state, running tasks, pending approvals and today's cost, and opens the [primary bot's](bots.md#the-primary-bot) Board, Tasks and Routines, Settings and Quick Ask. The Dock icon's menu has Quick Ask, the Board, Tasks and Routines, and any approvals waiting on you.
 - **Quick Ask**: its own window, which asks the [primary bot](bots.md#the-primary-bot) whichever bot the main window shows, with a draft of its own. Its global shortcut, ⌥⌘J, is optional and registers only when you turn it on.
@@ -222,7 +224,7 @@ The Mac app runs its own agent like every device, and adds:
 
 ## iPad
 
-The iPad runs its own agent, as the iPhone does, and serves the same device tools (Health, photos and alarms included). A compact window uses the iPhone layout: the bots and the places open in the Places drawer. A window of at least 760 × 540 points in the regular horizontal size class uses the sidebar, with the places and pinned Board pages. The device is called This iPad whatever the window size. The navigation stack keeps the conversation and draft mounted as the window changes size. The keyboard reduces the available height so the top of a short Thread remains visible. Settings and connection editors keep the controls in a centered column.
+The iPad runs its own agent, as the iPhone does, and serves the same device tools (Health, photos and alarms included). A compact window uses the iPhone layout. A window of at least 760 × 540 points in the regular horizontal size class uses the sidebar, with the places and pinned Board pages. The device is called This iPad whatever the window size. The navigation stack keeps the conversation and draft mounted as the window changes size. The keyboard reduces the available height so the top of a short Thread remains visible. Settings and connection editors keep the controls in a centered column.
 
 ## Later
 

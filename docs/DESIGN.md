@@ -15,14 +15,14 @@ and routines. A phone or tablet paired to a Mac also opens the Mac's bots ([Devi
 - **Minimum OS: iOS 26, iPadOS 26, macOS 26.** Liquid Glass is on every target, so nothing needs a fallback material.
 - **Mobile first: iOS**. System headers and back, 44pt touch targets, body text 16pt, safe areas,
   the keyboard following the composer.
-- **iPad**: a compact window uses the iPhone layout (the bots and the places open in the Places drawer).
+- **iPad**: a compact window uses the iPhone layout.
   A window of at least 760 × 540pt in the regular horizontal size class uses the sidebar layout of the Mac. The
   device is named This iPad whatever the window size.
 - **macOS**: a sidebar workspace: the title bar is hidden, a glass
   sidebar (the traffic lights at its top) holds the [list of bots](#the-list-of-bots), then the places of the one shown
-  (Search, Board, Tasks, Routines, Notes) under its name with its pinned pages, and Settings; the stack shows beside it. The Thread reads in a centred column of at most 768pt, and
+  (Search, Board, Tasks, Routines, Notes, Library) under its avatar and name with its pinned pages, and Settings; the stack shows beside it. The Thread reads in a centred column of at most 768pt, and
   the [details of its bot](#managing-bots) open beside it.
-  The menu bar has Settings… (⌘,), a Go menu (⌘1–⌘5, ⌘F, and ⌥⌘↑ ⌥⌘↓ through your messages) and a Bot menu (the bots in the order they were made, ⌃1–⌃9, so a
+  The menu bar has Settings… (⌘,), a Go menu (⌘1–⌘6, ⌘F, and ⌥⌘↑ ⌥⌘↓ through your messages) and a Bot menu (the bots in the order they were made, ⌃1–⌃9, so a
   shortcut stays with its bot while the list moves; the rooms; New Bot… and New Room…).
   Menu items that open a place or a window carry its SF Symbol. A mouse's back button leaves a page, as Back does.
   Keep the current Thread selection local to each window.
@@ -35,17 +35,18 @@ How deep an action sits follows how often it is done. From the Thread:
 
 - **One tap** (one click or one key on the Mac): send, stop, dictate, Talk, attach, Allow or Deny the approval in this
   Thread, answer a decision, Copy or Read Aloud an answer, open a citation, Try Again, Jump to Latest, Search. On the Mac
-  and a wide iPad, every place in the sidebar too, and on the Mac a shortcut for each place (⌘1–⌘5, ⌘F, ⌘,) and each bot
+  and a wide iPad, every place in the sidebar too, and on the Mac a shortcut for each place (⌘1–⌘6, ⌘F, ⌘,) and each bot
   (⌃1–⌃9), and any of your loaded messages through the [message rail](#message-rail) or ⌥⌘↑ and ⌥⌘↓.
-- **Two taps**: another bot, a room, every place (Board, Tasks, Routines, Notes) and Settings through the Places drawer,
-  from the Thread or from another place (the way back to the Thread is one tap; on the Mac and a wide iPad the sidebar
-  has them all, one away); the approval another bot waits on (**Review** above the composer, then Allow or Deny); a
-  photo or a document from the attach menu.
-- **Three taps**: a control on a pinned page (check an item), on its tile on the Board.
+- **Two taps**: on a phone another bot or a room (Back to [the list](#the-list-of-bots), then its row), a place of the bot
+  (the Thread's title, then the place on [the bot's page](#managing-bots)), Settings (Back, then the gear) and Search over
+  all bots; on the Mac and a wide iPad the same place of another bot, through [the title](#whose-page-it-is); the approval
+  another bot waits on (**Review** above the composer, then Allow or Deny); a photo or a document from the attach menu.
+- **Three taps**: a control on a pinned page (check an item), on its tile on the Board; opening a page, a note or a link from
+  the [Library](#the-library).
 - Deeper: setting things up and changing them (Settings categories and their pages), history, archives.
 
-A frequent action never hides behind a page whose only job is choosing (a list pushed to pick one name is a menu): the
-drawer's list of bots also says what each has said and what waits. A
+A frequent action never hides behind a page whose only job is choosing (a list pushed to pick one name is a menu): the list
+of bots also says what each has said and what waits, and a bot's page what its places hold. A
 rare action never takes a frequent one's place. Any change to where something lives keeps this table true.
 
 ## Visual language
@@ -65,7 +66,7 @@ rare action never takes a frequent one's place. Any change to where something li
   fixed per category so it can be found by color. These colors identify; they never signal state, and they appear
   nowhere else.
 - Liquid Glass only for what floats over content: the Thread's header buttons (the system's glass bar items) and its
-  title, the composer, the approval waiting on you, and the Mac sidebar. `Glass` and `IconButton variant="glass"` draw Apple's
+  title, the composer, Search at the foot of the phone's list, the approval waiting on you, and the Mac sidebar. `Glass` and `IconButton variant="glass"` draw Apple's
   Liquid Glass material. Never glass on lists, settings rows or cards in the flow.
 - Surfaces: `background` for the Thread and plain pages, `grouped` behind settings and lists on phones, `card` for the
   cards on it. With a pointer every page is plain, as macOS System Settings is (the grouped ground is `background`
@@ -148,7 +149,7 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
   | Artifact | 页面 | Worker | 后台助手 |
   | Citation, Cite | 引用 | Passage | 引文 |
   | Pin, Unpin | 置顶、取消置顶 | Archive | 归档 |
-  | Places (the phone's drawer) | 菜单 | Suggested direction | 建议的指令 |
+  | Library | 收藏库 | Suggested direction | 建议的指令 |
   | Primary bot | 主要机器人 | Available To | 可以使用的机器人 |
 
 - **Permission prompts** follow the device's language, which the system chooses, not the one chosen in the app.
@@ -178,14 +179,17 @@ options, over `ToggleGroup`; `sm` is the Mac's compact control beside a card's t
 label, over `Checkbox`), `Switch` (its label and an optional detail leading, the switch trailing, as Apple's), `Slider`, `Picker` (over `Select`), `Stepper`, `InlineField` (one line with a
 submit button), `Progress`, `MenuButton` (the system's menu from an icon button), `ActionMenu` (a menu its content opens: the
 system's menu on phones, a popup anchored under the trigger on the desktops), `ScrollEdge` (the fade under what floats),
-`Drawer` (a page that moves aside to show what its left edge holds: the phone's Places), `ContentSheet` (on phones, a
+`ContentSheet` (on phones, a
 few things about what was pressed, in a sheet as tall as they are), `Arrive`, `Appear` and `Reflow` (a card that
 comes, a button that takes its place, a view that changes height),
-`PlaceTile` and `SearchTrigger` (a place's tile with its live state, and the field that opens a search page, in Places), `Chip` (an artifact reference: icon
+`SearchTrigger` (what looks like a field on glass and opens a search page, at the foot of the phone's list), `Filters` (a row of
+capsules, the chosen one in ink: which kind of thing a list shows), `Chip` (an artifact reference: icon
 and title in a pill), `Panel` (a hairline panel inside a card, with an optional icon, title and detail: an artifact's
 `Card`), `TabBar` (tabs over NSH's `Tabs` and `Tab`, with a `primary` underline that springs to the chosen tab)
 `ChatRow` (a row of the list of bots: avatar, name, the last thing said, time and unread dot; `compact` in the sidebar),
-`TitleButton` (a page's title that opens what it names, with its avatar)
+`ChatHead` (a bot pinned to the top of the phone's list: its avatar over its name),
+`TitleButton` (a page's title that is a button, with the bot's avatar and a second line for whose page it is; its chevron
+points down when it opens a menu and to the side when it leads to a page) and `PlaceTitle` (the same words, not a button)
 and `Disclosure` (a titled trigger over `Collapsible`, whose reveal springs the height; the chevron turns), `Lane` and
 `LaneCard` (a kanban's lane on the translucent `fill`, which shows on any card in light and dark, and a card on `card`
 with a hairline and its trailing handle and menu), `DataGrid` (text rows over `DataTable`: hairline rows, muted titles that
@@ -256,29 +260,23 @@ the Library is for finding what you half remember.
 
 ## Navigation and Settings
 
-- **The Thread is home.** A phone (and a compact iPad window) opens in the Thread of the
-  [primary bot](architecture/bots.md#the-primary-bot), whose header has the bot's avatar and name in the middle, between two
-  glass buttons: Places and Search.
-- **Places is a drawer at the left**, and holds what the Mac's sidebar does: Search and Settings on its top row, the
-  [bots](#the-list-of-bots) and the rooms, then under the shown bot's name its four places, Board, Tasks, Routines and
-  Notes, as tiles with their live state. What shows beside it is selected. A swipe to the right anywhere on the Thread
-  moves the Thread aside and shows it, as the button does, and a swipe to the left or a tap on the strip of the page still
-  in view closes it. What scrolls or drags sideways under the finger (a wide table, a slider) keeps its drags. The page's
-  edge stays a straight line. A badge on the button counts the bots with something you haven't seen; the running tasks are
-  on the Tasks tile. Pinned pages are the Board's.
-- **The Mac and a wide iPad** have the same in the sidebar, with up to eight pinned pages by name; a place replaces the one
-  that shows. The Board is a place like Tasks and Routines, never pushed from the Thread header.
-- **A swipe to the right goes back to where the page was opened from.** That is one rule for every page on a phone, and
-  the leading end of the header always says the same as the swipe:
-  - A page chosen in the drawer (a place, a room, Search or Settings) stands in the Thread's place, so the swipe opens the
-    drawer again. Its header has Places and, beside it, the Thread, one tap away. The Thread stays under it as you left it.
-  - A page opened from another one (a bot's page, a task, a note, a page of Settings, Search from the Thread's header) has
-    Back, and the swipe goes back to that page, as everywhere on iOS.
-- **Rooms** belong to no one bot. They follow the bots in the drawer and the sidebar, and a room also opens from the handoff items in the
+- **The app opens in a Thread**: on a phone (and in a compact iPad window) that of the bot it last showed, this
+  device's or a paired Mac's, and the first time that of the
+  [primary bot](architecture/bots.md#the-primary-bot). An app the system closed in the background never comes back as
+  another bot.
+- **A phone has one line of pages, each about more of one thing.** [The list](#the-list-of-bots) of bots and rooms is the
+  first. A bot's Thread stands above it, its page above the Thread, and each of its places (Library, Board, Tasks, Notes,
+  Routines) above its page. So a place is always reached through its bot, and whose it is never has to be read elsewhere.
+- **The Thread's header** has Back, with the number of bots that have something new, the bot's avatar and name in the middle,
+  which lead to [its page](#managing-bots), and Search, over this Thread.
+- **Back, and a swipe to the right, go to where the page was opened from.** That is one rule for every page, the system's.
+- **The Mac and a wide iPad** have the bots, the rooms and the places of the bot shown in the sidebar, with up to eight pinned
+  pages by name; a place replaces the one that shows. The Board is a place like Tasks and Routines, never pushed from the Thread header.
+- **Rooms** belong to no one bot. They follow the bots in the list, and a room also opens from the handoff items in the
   Thread that came from it.
-- **Returning to the Thread** from a place keeps the Thread where you left it: at the latest message if you were there,
-  at your reading position if you had scrolled up. Choosing another bot opens its Thread at the latest message. A tap on
-  the status bar never scrolls the Thread to its top.
+- **Returning to the Thread** from a page above it keeps the Thread where you left it: at the latest message if you were there,
+  at your reading position if you had scrolled up. Choosing a bot in the list opens its Thread at the latest message. What you
+  wrote and didn't send waits in its bot's composer until the app quits. A tap on the status bar never scrolls the Thread to its top.
 - **Settings** holds what belongs to the device and all its bots; what belongs to one bot is on its page
   ([Managing bots](#managing-bots)). It is one catalog in four groups under the device's card (This Mac, This iPhone, This
   iPad or This Android Device, with how many bots run on it, or what keeps them from running). The card opens
@@ -337,7 +335,7 @@ the Library is for finding what you half remember.
   forward walk everything it showed.
 - **Quick Ask and Shortcuts (Mac)**: **Quick Ask** (Open…, and the **Global Shortcut** switch for ⌥⌘J, off at first;
   when another app holds the keystroke, the row says so and the menu bar still opens Quick Ask), then **Shortcuts in
-  Divergent**, the app's own keystrokes (⌘1–⌘5, ⌘F, ⌥⌘↑ ⌥⌘↓, ⌃1–⌃9, ⌘,) for reference.
+  Divergent**, the app's own keystrokes (⌘1–⌘6, ⌘F, ⌥⌘↑ ⌥⌘↓, ⌃1–⌃9, ⌘,) for reference.
 - **The welcome screen (every device)**: before the device has a model key, the Thread shows **Set Up Jarvis**: the
   mark, one line saying it runs on this device, the model provider (OpenAI, OpenRouter or DeepSeek, in a
   segmented control), the key field, where the key stays, on the Mac the vault folder (by default Divergent's own,
@@ -346,6 +344,36 @@ the Library is for finding what you half remember.
   [Setup kits](architecture/setup-kits.md#applying-a-kit)) and **Connect to a Mac** (scan the hub's pairing code,
   [Pairing](architecture/devices.md#pairing)). A scanned or opened link skips the welcome screen and goes straight to
   its sheet.
+
+### Whose page it is
+
+Every bot has a Thread, a Library, a Board, Tasks, Routines and Notes of its own, so a page that is one bot's says which, in
+its title.
+
+- **The Thread** is named after its bot: its avatar and name. **Library, Board, Tasks, Routines, Notes and Search** have the
+  bot's avatar, the place's name and the bot's name under it. A page opened from one of them (a note, a task) keeps its own
+  title, with Back to the place that says it.
+- **On a phone** the Thread's title leads to [the bot's page](#managing-bots), as a chevron says. A place's title is no button:
+  Back leads to that page.
+- **On a paired device** the Thread's title says under the bot's name where it runs, for this device's bots as for the
+  Mac's: **On This iPhone**, **On Studio**, or **Can't reach Studio**. A Mac's bot has a small display at the corner
+  of its [avatar](#bot-avatars) wherever it shows, which a phone's place title relies on, for the bar's buttons take the
+  room of the Mac's name.
+- **On the Mac and a wide iPad** a place's title opens a menu (a chevron says so): the bots as [the list](#the-list-of-bots)
+  has them, this device's and the Mac's under their titles (the Mac's says when it can't be reached), the one shown checked,
+  then **About <name>**. **Choosing a bot stays in the place**: from Notes its Notes. The place starts anew, so nothing typed
+  or opened in one bot's shows in another's. A press on a bot in the list goes to its Thread instead. The Thread's title opens
+  and closes the bot's [details](#managing-bots), for the sidebar has every bot one click away.
+- **With one bot** nothing needs telling apart: places have plain titles.
+- **While the Mac can't be reached**, a page of its bot that the Mac has sent since the app opened stays readable. One it
+  hasn't sent, a place or the bot's own page too, says that the Mac can't be reached instead of looking empty, with **Go to <name> on This
+  iPhone**, this device's primary bot, when that one has a model key. The app never turns to another bot by itself.
+- The title keeps to the bar's height: its text grows no further than the system's own bar titles do.
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| The title pressed | phones: the glass answers the finger, or it dims where there is none; a wash with a pointer. A phone's leads to the bot's page, the system's push; with a pointer the menu is a popup growing from the title | wash or dim only |
+| Another bot chosen in a place (the Mac, a wide iPad) | the place becomes the other bot's at once | same |
 
 ### Message rail
 
@@ -439,14 +467,12 @@ itself. An icon of a message with text says it has a comment. The chip's sheet s
 the words around it in `muted-foreground`, behind an accent bar. Selecting text never shows buttons of the app's own:
 **Cite** and **Copy as Markdown** are items of the system's selection menu, after the system's.
 
-### Places, sidebar and Settings
+### The list, places and Settings
 
 | Change | Motion | Reduced motion |
 |---|---|---|
-| Places opens / closes | the page moves aside with the finger, dimming, over the drawer, which comes 48pt with it; let go, it springs on (`gentle`, no overshoot) with the finger's speed: a flick opens or closes it, a drag let go at rest goes to the nearer end. The header's button and a tap on the page's strip send it the same way | the drag follows the finger; it opens and closes at once |
-| Place chosen in the drawer, or any page opened over it | the page takes the place of the one that shows under the drawer at once, then the drawer closes over it: one move. The place that shows already: the drawer only closes | the page is there at once |
-| The Thread chosen in a place's header | the place fades into the Thread, the system's fade: they stand in the same place, so nothing slides | the system's |
-| A page opens with a field that takes the keys by itself (Search, New Note, a new MCP server) | on phones the page comes in first, complete and still but for its own transition; once it stands (a chosen one, once the drawer closed over it) the field takes the focus and the keyboard rises. The two never move together | the same order |
+| A bot, its page or a place chosen on a phone | the system's push; Back and the swipe follow the finger | the system's |
+| A page opens with a field that takes the keys by itself (Search, New Note, a new MCP server) | on phones the page comes in first, complete and still but for its own transition; once it stands the field takes the focus and the keyboard rises. The two never move together | the same order |
 | Sidebar place chosen | selection fill moves and the page swaps at once, no slide; hover wash `instant` | same |
 | Mac Settings window opens / closes (⌘,, the sidebar's Settings, ⌘W) | the system's window animation | the system's |
 | Edit Note / Read Note | the note's source and the note as it reads swap at once, no slide; the button becomes the other's. The title and tags stay above the source, whose text scrolls under them by itself, so a long note is drawn wherever it is scrolled to | same |
@@ -458,7 +484,9 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | A dialog opens / closes with a pointer (Done, Escape, a press beside it) | it fades in with its layer while the card rises 8pt and grows from 0.97, `slow`; it only fades as it leaves | appears / disappears |
 | A message (toast) appears / leaves | rises 12pt and grows from 0.97, `base`; leaves the way a swipe takes it, `fast`, ease-in; the others close ranks over `base` | appears / disappears |
 | Composer grows with a long draft | the glass capsule grows; the list's bottom inset follows it | same |
-| Back to the Thread from a place | the Thread shows where you left it, with no scroll of its own | same |
+| A thing starred in the Library, or its star removed | the star fills or empties at once, growing in from 0.6 over `base`; a refusal puts it back, with a toast | instant |
+| A kind chosen in the Library | the list is replaced at once; the capsules change color, `fast` | instant |
+| Back to the Thread from a page above it | the Thread shows where you left it, with no scroll of its own | same |
 
 ### Tasks, task detail, routines, settings
 
@@ -592,36 +620,50 @@ action, Allow re-authenticates and Deny needs no authentication.
 
 ### The list of bots
 
-In the Places drawer on phones, at the top of the sidebar on the Mac and a wide iPad. Each bot has one row: its
+The phone's first page, and the top of the sidebar on the Mac and a wide iPad. Each bot has one row: its
 [avatar](#bot-avatars) and name, the last thing said in its Thread on one line (**You:** before yours), when (phones
 only), and an accent dot while something came that you haven't seen. A bot waiting on you or working says so in the line's
 place, in the accent; one with no messages yet shows what it's for. What passes between bots is neither the last thing
 said nor unread.
 
-- **Order.** The [primary bot](architecture/bots.md#the-primary-bot) first, with a pin beside its name, then the others by
+- **On a phone** the page has Settings and **+** in its header and Search at its foot, on glass where a thumb is.
+- **Pinned bots** stand above the rest, large, each its avatar over its name, with only what it is doing under it; the row they had is
+  gone from the list. **Pin to Top** is in a bot's menu and in its page's header, for a paired Mac's bots too. Pins are the
+  phone's own, in the order they were made. The sidebar, which has every bot in view, shows none.
+- **Order.** The [primary bot](architecture/bots.md#the-primary-bot) first, with a star on its avatar once there is another, then the others by
   when their Threads last moved.
-- **A press** opens the bot's Thread, and closes the drawer over it. **A long press**, or a right click, offers **About <name>**, **Make Primary** (on any
+- **The bot shown** is marked in the sidebar on its Thread and on its places alike: its row is selected above, the place's
+  below, under the bot's avatar and name. The places keep one spot under the list, so they never move as you switch. A phone's
+  list stands alone and marks none.
+- **A press** opens the bot's Thread. **A long press**, or a right click, offers **About <name>**, **Pin to Top** (phones), **Make Primary** (on any
   bot but the primary one, whose place it takes at once) and **Edit…**.
-- **Seen.** Opening a Thread clears its dot, and what arrives while it is on screen never has one. A Thread moved aside by
-  the drawer isn't on screen. Seen on a paired device
+- **Seen.** Opening a Thread clears its dot, and what arrives while it is on screen never has one. A Thread under
+  another page isn't on screen. Seen on a paired device
   is seen on the Mac.
-- **+**, in the sidebar's title bar and beside **Bots** in the drawer, offers **New Bot…** and **New Room…**. The rooms follow the bots under **Rooms**, each with its members, or
+- **+**, in the sidebar's title bar and the phone list's header, offers **New Bot…** and **New Room…**. The rooms follow the bots under **Rooms**, each with its members, or
   **Discussing…**.
-- **On a paired device** the hub's bots follow this device's under **On <Mac name>**, in the hub's order, its primary bot first;
-  an unreachable hub's title says so in words with when it was last seen. A hub bot's menu offers only its page.
-- The row of the Thread or room shown is selected. The places of the bot shown follow the list under its name.
+- **On a paired device** this device's bots are under **On This iPhone** (or iPad, or Android Device),
+  and the hub's follow under **On <Mac name>**, beside the display their avatars carry, in the hub's order, its primary bot first but with no star, which is for the one that
+  answers this device's Talk and widgets;
+  an unreachable hub's title says so in words with when it was last seen, and its rows are dimmed. A hub bot's menu offers only its page and the pin.
+- **Search**, from the phone's list, looks at every bot at once: first the bots whose names match, then under each bot's name, the Mac's
+  too, what was said in its Thread, three matches at first. A match opens in its own Thread's context. What couldn't be
+  searched (a Mac that is away) is named under the results.
+- In the sidebar a room shown is selected in the bot's stead, for it is no one bot's; the places in view stay the shown bot's.
 
-The Thread's title is the bot's avatar and name, with no running or working state: what the bot is doing shows in the
-Thread itself (live progress, the composer, and the line below). It opens the bot's page. A hub bot's title and composer
-carry the Mac's name ("Jarvis · On Studio") so two Jarvises never look alike.
-When another bot waits on your approval, one line above the composer names it with **Review**,
-which opens that bot's Thread and never answers anything itself. Voice mode, widgets and Spotlight are the primary bot's
+The Thread's title has no running or working state: what the bot is doing shows in the
+Thread itself (live progress, the composer, and the line below). A hub bot's composer carries the Mac's name too
+("Jarvis · On Studio"), so two Jarvises never look alike.
+When another bot waits on your approval, on this device or on a paired Mac, one line above the composer shows its avatar and names it with **Review**,
+which opens that bot's Thread and never answers anything itself. Between the two devices it also says where ("Jarvis on Studio is waiting on you"). Voice mode, widgets and Spotlight are the primary bot's
 ([Bots](architecture/bots.md#the-primary-bot)). A handoff expands to plain text, with no links or action buttons.
 
 | Change | Motion | Reduced motion |
 |---|---|---|
-| Open a bot or a room | Phones: as a place chosen in the [drawer](#places-sidebar-and-settings), the drawer closes over the Thread or the room; the sidebar's selection fill moves and the Thread swaps at once | The page is there at once |
+| Open a bot or a room | Phones: the system's push; the sidebar's selection fill moves and the Thread swaps at once | The page is there at once |
 | A bot moves in the list (a message, made primary) | The rows take their new places at once | Same |
+| The Mac is reached, or no longer | The titles' words, the rows' dimming and what stands in a page's place change at once | Same |
+| A bot pinned or unpinned | It is in its new place when the list shows again; from its own menu it moves at once | Same |
 | Something new arrives, or is seen | The dot appears or goes at once, with the line's text | Same |
 | A long press on a bot (phones) | The system lifts the row and shows its menu; a right click opens the app's menu | The system's |
 | Another bot waits on you | The Review line rises 4pt and fades in above the composer, `slow`; leaves at once once it no longer waits | Appears / disappears |
@@ -633,8 +675,9 @@ which opens that bot's Thread and never answers anything itself. Voice mode, wid
 
 A bot is recognized by its avatar before its name is read: a disc in one of the eight tile colors with the first letter of
 its name, or one of fifteen symbols from the app's icons in the letter's place, in white. It stands beside the bot's name in
-the list of bots, the Thread's title, the bot's page, Always Allowed and a room's messages. The colors identify and never signal a
-state. Until a look is chosen, the bot a device starts with is blue and another's color follows from its ID, so it stays the
+the list of bots, [the title of its pages](#whose-page-it-is) and their menu, the bot's page, Always Allowed and a room's messages. The colors identify and never signal a
+state. A bot of a paired Mac carries a small display at the disc's corner, `background` on `foreground`: Jarvis on the phone and
+Jarvis on the Mac may share a color and a letter. The primary bot carries a star there instead, in the list and on its page. Until a look is chosen, the bot a device starts with is blue and another's color follows from its ID, so it stays the
 same.
 Screen readers skip the avatar; the name beside it says who it is.
 
@@ -643,8 +686,11 @@ carries a check, and the chosen symbol stands on the chosen color. Choosing one 
 
 ### Managing bots
 
-**A bot's page** opens from its Thread's title and from **About <name>** in the list. On a phone it is pushed like any page,
-and doesn't turn to the bot by itself.
+**A bot's page** opens from its Thread's title and from **About <name>** in the list. **On a phone it is the way to everything of the
+bot's**: under its avatar, name and purpose the first card has its places, **Library**, **Board**, **Tasks** and **Notes**, with
+their live state (**2 pinned**, **1 running**, **1 waiting on you**), and **Configure Bot** has **Routines** (**3 on**), **Persona**,
+**Directions**, **Memory**, and **Tools and Skills**. Opened from the list it doesn't turn to the bot by itself; choosing a place
+does. Its header has the pin.
 
 **In the sidebar layout the page is a panel beside the Thread**, 320pt wide at the trailing edge, so a bot can be changed
 while you talk to it:
@@ -657,14 +703,18 @@ while you talk to it:
 - **The Thread keeps at least 400pt.** With less room than both need, the details are a page above the Thread instead, with
   Back, and a panel that is open gives way until the window is wide enough again.
 
-It opens with the bot's avatar, name and purpose, then **Message** (primary; not in the panel, where the Thread is already
-beside it), which shows its Thread, and **Edit…**. Below: **Primary Bot**, with what being primary means and **Make Primary**, or on the primary bot itself **Replace…**, a menu of the
-others;
-**Persona**, whose **Save** and **Cancel** show once the text differs; **Directions** and
-**Memory**, each with what is there (**None**, **3 facts**); **Other Bots** (**Ask and Answer Other Bots**); and apart at the
-end **Remove Bot…** (`danger`), which the primary bot doesn't have. **Tools and Skills** is one line, for they are
-the device's and set in Settings: the same for every bot, or that but for the servers and hosts limited to others, by name. The name stands under the avatar alone, not in the bar too. A
-paired Mac's bot has the same page read-only, with **Message** and where it runs. A Persona or Directions typed and not saved
+Page and panel open with the bot's avatar, name and purpose, then **Message** (primary; not where the Thread is beside it or
+one step back), which shows its Thread, and **Edit…**. The name stands under the avatar alone, not in the bar too. What can be changed follows:
+
+- **Persona**, whose **Save** and **Cancel** show once the text differs: a page of its own on a phone, a field in the panel.
+- **Directions** and **Memory**, each with what is there (**None**, **3 facts**).
+- **Tools and Skills**, one line, for they are the device's and set in Settings: the same for every bot, or that but for the
+  servers and hosts limited to others, by name.
+- **Other Bots**: **Ask and Answer Other Bots**.
+- **Primary Bot**, with what being primary means and **Make Primary**, or on the primary bot itself **Replace…**, a menu of the others.
+- Apart at the end **Remove Bot…** (`danger`), which the primary bot doesn't have.
+
+A paired Mac's bot has the same page with its places and where it runs, and nothing to change. A Persona or Directions typed and not saved
 is kept, for that bot, until it is saved, canceled or the app quits. What a bot remembers while you talk shows on its page once
 it has answered.
 
@@ -687,7 +737,7 @@ chosen. **Create Room** opens it.
 | A symbol is chosen, or the name's first letter changes | No motion: the glyph is replaced at once, as the letter is on every key typed | Same |
 | A color or symbol pressed | Its disc scales to 0.95, `fast`; a wash under the pointer | Wash only |
 | The bot or room is created | The sheet closes, then its Thread or the room opens | Same |
-| About, Directions or Memory opens as a page | As every page: the system push on phones, an in-place swap in the sidebar layout | The system's / same |
+| About, Persona, Directions or Memory opens as a page | As every page: the system push on phones, an in-place swap in the sidebar layout | The system's / same |
 | The details open beside the Thread | The Thread takes its new width at once; the panel slides 16pt in from the trailing edge and fades in, `base` | Appears |
 | The details close, or give way to a narrow window | Gone at once, with the Thread at its full width | Same |
 | Directions, Memory or Back in the panel; another bot's details | The panel's content is replaced at once, as the Thread is | Same |

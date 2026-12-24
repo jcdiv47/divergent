@@ -177,7 +177,8 @@
         "phone": "The same for every bot on this iPhone",
         "android": "The same for every bot on this Android device"
       },
-      "withheld": "The same for every bot, except for %{names} (limited to other bots)"
+      "withheld": "The same for every bot, except for %{names} (limited to other bots)",
+      "configure": "Configure Bot"
     },
     "vault": {
       "where": {
@@ -238,6 +239,7 @@
       "search": "Search",
       "steps": "Previous or Next Message",
       "switchBots": "Switch Bots",
+      "library": "Library",
       "settings": "Settings",
       "title": "Shortcuts in Divergent"
     },
@@ -718,6 +720,16 @@
       "working": "Working…"
     },
     "onHub": "On %{mac}",
+    "here": {
+      "mac": "On This Mac",
+      "tablet": "On This iPad",
+      "phone": "On This iPhone",
+      "android": "On This Android Device"
+    },
+    "cantReach": "Can't reach %{mac}",
+    "notLoaded": "Nothing loaded yet",
+    "connecting": "Connecting…",
+    "switch": "Switch Bot",
     "title": "Bots",
     "add": "New",
     "new": "New Bot…",
@@ -731,7 +743,9 @@
     "awaySeen": "can't be reached, last seen %{ago}",
     "primary": "primary",
     "makePrimary": "Make Primary",
-    "replace": "Replace…"
+    "replace": "Replace…",
+    "pin": "Pin to Top",
+    "unpin": "Unpin from Top"
   },
   "look": {
     "title": "Avatar",
@@ -896,7 +910,8 @@
     "board": "Board",
     "tasks": "Tasks",
     "routines": "Routines",
-    "notes": "Notes"
+    "notes": "Notes",
+    "library": "Library"
   },
   "room": {
     "status": {
@@ -950,6 +965,20 @@
     "needsKeyDetail": "Open Settings → Running and Keys.",
     "unreachable": "%{mac} can't be reached",
     "otherWaiting": "%{bot} is waiting on you",
+    "macWaiting": "%{bot} on %{mac} is waiting on you",
+    "hereWaiting": {
+      "mac": "%{bot} on this Mac is waiting on you",
+      "tablet": "%{bot} on this iPad is waiting on you",
+      "phone": "%{bot} on this iPhone is waiting on you",
+      "android": "%{bot} on this Android device is waiting on you"
+    },
+    "macAwayDetail": "%{bot} runs there, and answers again once the Mac is awake and online.",
+    "useHere": {
+      "mac": "Go to %{bot} on This Mac",
+      "tablet": "Go to %{bot} on This iPad",
+      "phone": "Go to %{bot} on This iPhone",
+      "android": "Go to %{bot} on This Android Device"
+    },
     "placeholder": "Message %{bot}",
     "retryFailed": "Couldn't try again",
     "emptyDetail": "Ask anything. Bigger jobs go to workers, and I'll check in when they're done.",
@@ -1129,13 +1158,7 @@
     "pinned": "%{count} pinned",
     "running": "%{count} running",
     "routinesOn": "%{count} on",
-    "title": "Bots and Places",
-    "noneRunning": "None running",
-    "notesDetail": "In your vault",
-    "titleNew": {
-      "one": "Bots and Places, %{count} bot has something new",
-      "other": "Bots and Places, %{count} bots have something new"
-    }
+    "waiting": "%{count} waiting on you"
   },
   "artifact": {
     "open": "Open %{title}",
@@ -1296,7 +1319,12 @@
     "emptyDetail": "Search looks at messages and answers in this Thread.",
     "you": "You",
     "match": "Match",
-    "start": "Find something you talked about"
+    "start": "Find something you talked about",
+    "all": "Search all bots",
+    "allDetail": "Search looks at bots' names and at what was said in their Threads.",
+    "onMac": "%{bot} on %{mac}",
+    "more": "%{count} More",
+    "missed": "Not searched, because they couldn't be reached: %{names}"
   },
   "interval": {
     "minutes": "%{count}m",
@@ -1881,5 +1909,38 @@
       "title": "%{bot} is working",
       "detail": "You'll be notified when it's done."
     }
+  },
+  "library": {
+    "search": "Search the Library",
+    "show": "Show",
+    "kind": {
+      "all": "All",
+      "page": "Pages",
+      "note": "Notes",
+      "link": "Links",
+      "starred": "Starred"
+    },
+    "of": {
+      "page": "Page",
+      "note": "Note"
+    },
+    "week": "This Week",
+    "month": "This Month",
+    "earlier": "Earlier",
+    "empty": "Nothing here yet",
+    "emptyDetail": "Pages, notes and links from this bot's Thread gather here.",
+    "noStars": "Nothing starred",
+    "noStarsDetail": "Star a page, a note or a link to keep it at hand.",
+    "noMatch": "No matches",
+    "star": "Star %{title}",
+    "unstar": "Remove the star from %{title}",
+    "addStar": "Add Star",
+    "removeStar": "Remove Star",
+    "inThread": "Show in Thread",
+    "copy": "Copy Link",
+    "more": "Show More",
+    "openFailed": "Couldn't open the link",
+    "starFailed": "The star wasn't saved",
+    "linksFailed": "Couldn't load the links"
   }
 }

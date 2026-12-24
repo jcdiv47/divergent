@@ -25,7 +25,7 @@ questions").
 A device always has exactly one primary bot. A new device starts with one bot, **Jarvis**, which is primary until you make
 another one primary in its place. The primary bot:
 
-- is at the top of [the list](../DESIGN.md#the-list-of-bots), and the one a window opens on;
+- is at the top of [the list](../DESIGN.md#the-list-of-bots), and the one a window opens on the first time (after that, on the bot it last showed);
 - answers what comes from outside the window: Quick Ask, Talk (voice mode), the widgets and Spotlight, and the menu bar's
   and the Dock's Board, Tasks and Routines are its own;
 - gets the card that says what a [setup kit](setup-kits.md) did;

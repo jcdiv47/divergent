@@ -7,7 +7,7 @@ import { haptics } from "./haptics";
 import { Spinner } from "./feedback";
 import { accentCaret } from "./Field";
 import { Icon, type IconName } from "./Icon";
-import { BotAvatar, type Look } from "./BotAvatar";
+import { BotAvatar, type Face } from "./BotAvatar";
 import { spring, transition } from "./motion";
 import { pointer } from "./size";
 import { tileBg, type TileColor } from "./tile";
@@ -72,7 +72,9 @@ export function Row(props: {
 	icon?: IconName;
 	tile?: TileColor;
 	/** A bot's avatar in the icon's place. */
-	avatar?: { name: string; look: Look };
+	avatar?: Face;
+	/** A letter on a quiet tile in the icon's place: a website's, by its name. */
+	letter?: string;
 	/** `avatar`: the icon takes an avatar's width, so its title lines up with rows that have one. */
 	lane?: "avatar";
 	value?: string;
@@ -96,7 +98,12 @@ export function Row(props: {
 				<IconTile icon={props.icon!} color={props.tile!} />
 			</If>
 			<If when={props.avatar}>
-				<BotAvatar name={props.avatar!.name} look={props.avatar!.look} size="sm" />
+				<BotAvatar {...props.avatar!} size="sm" />
+			</If>
+			<If when={props.letter}>
+				<View accessibilityElementsHidden class={`items-center justify-center bg-fill ${pointer ? "size-5 rounded-(--radius-xs)" : "size-7 rounded-(--radius-sm)"}`} style={continuous}>
+					<Text maxFontSizeMultiplier={1} class={`font-semibold text-muted-foreground ${pointer ? "text-[11px]" : "text-[15px]"}`}>{props.letter}</Text>
+				</View>
 			</If>
 			<If when={!props.tile && props.icon}>
 				<View class={`items-center justify-center ${props.lane === "avatar" ? (pointer ? "w-6" : "w-8") : pointer ? "w-5" : "w-7"}`}>

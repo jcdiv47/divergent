@@ -21,7 +21,7 @@ mount(() => (
 					<Button label="Cite Old" onPress={() => cite(3, "Lisbon is warm in March")} />
 				</View>
 				<NavStack state={phoneNav} class="flex-1">
-					{(route) => (route.name === "message" ? <MessagePage citation={route.citation} /> : <View class="flex-1"><ThreadView /></View>)}
+					{(route) => (route.name === "message" ? <MessagePage citation={route.citation} /> : <View class="flex-1">{route.name === "thread" ? <ThreadView /> : null}</View>)}
 				</NavStack>
 				<Toaster />
 			</View>
