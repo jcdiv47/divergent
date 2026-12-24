@@ -1,4 +1,4 @@
-// The Mac's menu bar item (docs/architecture/app.md "On the Mac"): a sparkle with the number of running tasks beside
+// The Mac's menu bar item (docs/architecture/app.md "On the Mac"): the app's mark with the number of running tasks beside
 // it; its menu shows the agent's state, running tasks, pending approvals, and opens the places and Settings. Closing
 // the window never quits: the agent keeps working, and the Dock or this menu brings the window back. The Dock icon's
 // menu has the same shortcuts.
@@ -6,7 +6,7 @@
 import { effect } from "nsh";
 import { Application, isAvailable, Menu as AppMenu, type MenuItem, Tray } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import sparkles from "../../assets/icons/sparkles.svg";
+import mark from "../../assets/icons/orbits.svg";
 import { deviceState } from "../agent";
 import { plural } from "../language";
 import { openPlace, showBot, showMainWindow, showPrimary } from "../nav";
@@ -30,7 +30,7 @@ export function installMenuBar() {
 		];
 		AppMenu.setDockMenu([waiting, quickAsk, { type: "separator" }, ...places]);
 		Tray.set({
-			icon: sparkles,
+			icon: mark,
 			tooltip: "Divergent",
 			title: running > 0 ? [{ text: String(running) }] : [],
 			menu: [

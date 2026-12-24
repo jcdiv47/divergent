@@ -41,7 +41,7 @@ Connectors are added here, never by the assistant. Adding or changing a connecto
 
 ### Ask from the Mac menu bar
 
-Open the sparkle menu and choose **Quick Ask**. You can also open it from **Settings → Quick Ask and Shortcuts** and enable **⌥⌘J** (Option-Command-J) to ask from any app. The shortcut starts off. If another app has claimed it, the menu and Settings still work.
+Open Divergent’s menu in the menu bar (two rings around a dot) and choose **Quick Ask**. You can also open it from **Settings → Quick Ask and Shortcuts** and enable **⌥⌘J** (Option-Command-J) to ask from any app. The shortcut starts off. If another app has claimed it, the menu and Settings still work.
 
 The window names the selected bot. Return sends, Shift-Return adds a line, and Escape keeps the unsent question in memory for that bot. Switching assistants or quitting clears these drafts. Replies and approvals appear in the Thread. A separate message or edit in the main window stays intact.
 

@@ -8,8 +8,8 @@
     "macos": "assets/app-icon/macos.svg",
     "android": {
       "foreground": "assets/app-icon/android/mark.png",
-      "background": "#0088ff",
-      "monochrome": "assets/app-icon/android/mark.png"
+      "background": "#17171a",
+      "monochrome": "assets/app-icon/android/monochrome.png"
     }
   },
   "store": {
