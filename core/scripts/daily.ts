@@ -1,5 +1,5 @@
-// Releases the Mac app once a day from this Mac, when main changed it. Installed apps download the release and run it from
-// their next start (docs/architecture/platforms.md "Updates"), so nothing here closes the one in use.
+// Releases the Mac and Android apps once a day from this Mac, when main changed them. Installed apps download the release
+// by themselves (docs/architecture/platforms.md "Updates"), and nothing here closes the one in use.
 //
 //   bun run daily on       every day at 05:00, or when this Mac next wakes
 //   bun run daily off      no more; the copy of the repository stays
@@ -53,7 +53,10 @@ function run() {
 	const core = join(COPY, "core");
 	const release = ["bun", "run", "release", "mac", "--publish", "--if-changed"];
 	step(["bun", "install", "--frozen-lockfile"], core);
-	if (!step([...release, "--dry-run"], core).includes("Nothing to release")) {
+	if (step([...release, "--dry-run"], core).includes("Nothing to release")) {
+		// Brings the site up to date when the last run couldn't.
+		step(release, core);
+	} else {
 		step(["bun", "run", "check"], core);
 		step(["bun", "test"], core);
 		step(["nsh", "test"], COPY, 40);
@@ -66,6 +69,8 @@ function on() {
 	const tools = ["bun", "nsh", "cargo", "go", "gh", "git"].map((tool) => dirname(Bun.which(tool) ?? stop(`${tool} isn't installed.`)));
 	const env: Record<string, string> = { PATH: [...new Set([...tools, "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(":") };
 	for (const name of ["NSH_APP_STORE_KEY_ID", "NSH_APP_STORE_ISSUER_ID"]) env[name] = process.env[name] ?? stop(`Set ${name}.`);
+	// The Android app's; release.ts says when one is missing.
+	for (const name of ["ANDROID_HOME", "JAVA_HOME"]) if (process.env[name]) env[name] = process.env[name];
 	if (read("gh", "auth", "status") === null) stop("Sign in to GitHub first: gh auth login");
 	if (!existsSync(COPY)) {
 		const origin = read("git", "-C", import.meta.dir, "remote", "get-url", "origin") ?? stop("This repository has no origin.");

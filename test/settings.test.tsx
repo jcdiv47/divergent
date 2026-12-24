@@ -1,4 +1,5 @@
 // Settings: the vault, appearance, keys, models and updates.
+import { FEEDS } from "../src/feeds";
 import { expect, open, test } from "nsh/test";
 import { agent, state, twoBots } from "./agent";
 
@@ -192,6 +193,33 @@ test("Settings → Updates: a code update downloads by itself, waits, and restar
 	app.onDialog((dialog) => (dialog.title === "Restart now?" ? "Restart" : null));
 	await app.press("id:update-restart");
 	await app.waitUntil(() => restarts === 1);
+	a.close();
+});
+
+test("a check goes on to the next feed when one can't be reached, and stops at the first that answers", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }], () => undefined, "mac");
+	const asked: string[] = [];
+	let reachable = false;
+	const updater = {
+		shellInfo: { version: "0.0.1", build: 1, nshVersion: "0.11.0", packages: true },
+		runningPackage: null,
+		checkForPackage: async ({ url }: { url: string }) => {
+			asked.push(url);
+			if (!reachable) throw new Error("unreachable");
+			return null;
+		},
+		checkForUpdate: async () => null,
+	};
+	const app = await open("../App.tsx", { platform: "macos", modules: { ...a.modules, "nsh/updater": updater } });
+	await app.press("id:nav-settings");
+	await app.press("Updates");
+	await app.press("id:update-check");
+	await app.waitFor("The check didn't finish");
+	expect(asked).toEqual([...FEEDS]);
+	reachable = true;
+	await app.press("id:update-check");
+	await app.waitFor("Divergent is up to date");
+	expect(asked).toEqual([...FEEDS, FEEDS[0]!]);
 	a.close();
 });
 

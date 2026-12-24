@@ -4,7 +4,7 @@ name: Retry
 
 on:
   workflow_run:
-    workflows: [TestFlight, Tests]
+    workflows: [TestFlight, Tests, Release]
     types: [completed]
 
 permissions:

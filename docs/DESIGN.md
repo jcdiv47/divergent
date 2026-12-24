@@ -819,15 +819,16 @@ Keep drafts visible on validation errors, an agent restart or a conflicting edit
 ### Updates
 
 **Settings → Updates** (every device; on the Mac also **Check for Updates…** in the app menu) shows the version that runs,
-then one row for where an update stands, with **Check for Updates**, or **Restart** on the Mac once one is ready. iPhone
-and iPad can't restart an app, so the row says it starts the next time Divergent opens. On the Mac a toast says once that
+then one row for where an update stands, with **Check for Updates**, or **Restart** on the Mac once one is ready. A phone
+or tablet can't restart an app, so the row says it starts the next time Divergent opens. On the Mac a toast says once that
 an update is ready, with **Restart**. Restarting asks first only while the assistant works. A check nobody asked for fails
-silently. On Android the page has only the version and says that a new one is an APK.
+silently. A new Android app has **Install** in the row and in a toast, which opens the system's installer and asks first in
+the same way; when Android isn't allowed to install it, a toast says where to allow it.
 
 | Interaction | Motion | Reduce Motion |
 | --- | --- | --- |
 | Check, download, ready or failed | The row's words and icon change in place; the button shows its spinner while busy | Same, static spinner icon |
-| An update is ready (Mac) | The standard toast | Appears / disappears |
+| An update is ready (Mac), or a new app is (Android) | The standard toast | Appears / disappears |
 
 ### Vault
 

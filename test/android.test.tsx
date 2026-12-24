@@ -1,5 +1,6 @@
 // What only Android does: reminders by the system's alarms, and notifications the native side shows.
 import { expect, open, test } from "nsh/test";
+import { installRefused } from "../src/updates";
 import { agent, state, twoBots } from "./agent";
 
 const idle = { type: "live", live: null, busy: false, failure: null };
@@ -33,14 +34,55 @@ test("a pressed notification opens the Thread of its bot from any page, and what
 	a.close();
 });
 
-test("Settings says what is so on Android: a new version is an APK, and no other app opens the vault", async () => {
-	const { a, app: opening } = start(state);
-	const app = await opening;
+const installed = { shellInfo: { version: "0.0.1", build: 1, nshVersion: "0.11.0", packages: true }, runningPackage: null, checkForPackage: async () => null, downloadPackage: async () => undefined };
+
+test("a new Android app downloads by itself and is installed when asked, which Android may refuse", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, tasks: [{ id: "t1", botId: "jarvis", role: "researcher", tier: "fast", title: "Find ferries", brief: "", status: "running", reports: [], createdAt: 1, updatedAt: 2 }] }, empty, idle], () => undefined, "android");
+	let installs = 0;
+	const updater = {
+		...installed,
+		checkForUpdate: async () => ({ version: "0.0.2", url: "", canInstall: true, shell: false }),
+		downloadUpdate: async () => undefined,
+		installOnQuit: async () => {
+			throw new Error("only the desktop installs on quit");
+		},
+		installAndRestart: async () => {
+			installs += 1;
+			if (installs === 1) throw new Error("not granted");
+		},
+	};
+	const app = await open("../App.tsx", { platform: "android", modules: { ...a.modules, "nsh/updater": updater } });
 	await app.back();
 	await app.press("id:open-settings");
 	await app.press("id:settings-updates");
-	await app.waitFor("text:/^A new version comes as an APK/");
-	expect(app.layout("id:update-check")).toBe(null);
+	await app.press("id:update-check");
+	await app.waitFor("0.0.2 is ready");
+	// A running task: it asks first.
+	app.onDialog((dialog) => (dialog.title === "Install now?" ? "Cancel" : null));
+	await app.press("id:update-install");
+	expect(installs).toBe(0);
+	app.onDialog((dialog) => (dialog.title === "Install now?" ? "Install" : null));
+	await app.press("id:update-install");
+	await app.waitFor("The update wasn't installed");
+	await app.press("id:update-install");
+	await app.waitUntil(() => installs === 2);
+	a.close();
+});
+
+test("Android refusing to let Divergent install apps is told from other failures", () => {
+	// A faked module's errors reach the app without their code, so this is apart from the test above.
+	expect(installRefused(Object.assign(new Error("no"), { code: "ERR_NSH_UPDATE_PERMISSION_REQUIRED" }))).toBe(true);
+	expect(installRefused(new Error("no"))).toBe(false);
+	expect(installRefused(null)).toBe(false);
+});
+
+test("Settings says what is so on Android: the system installs larger updates, and no other app opens the vault", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, empty, idle], () => undefined, "android");
+	const app = await open("../App.tsx", { platform: "android", modules: { ...a.modules, "nsh/updater": { ...installed, checkForUpdate: async () => null } } });
+	await app.back();
+	await app.press("id:open-settings");
+	await app.press("id:settings-updates");
+	await app.waitFor("text:/Android asks you to install it/");
 	expect(app.texts().some((text) => /TestFlight|App Store/.test(text))).toBe(false);
 	await app.back();
 	await app.press("id:settings-vault");

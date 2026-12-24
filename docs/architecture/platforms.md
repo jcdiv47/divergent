@@ -85,20 +85,22 @@ The native boundary is a small set of bindings: log, timers, clock, random, UTF-
 ### Updates
 
 An installed app looks for updates when it starts and every six hours while it is open, downloads one by itself, and
-runs it from its next start, or at once when you choose **Restart** on the Mac. Nothing changes under someone who is
-working.
+runs it from its next start, or at once when you choose **Restart** on the Mac. A new Android app waits until you choose
+**Install**, which opens the system's installer. Nothing changes under someone who is working.
 
 | Update | Carries | Reaches |
 | --- | --- | --- |
-| **Code** | The UI: TSX, its text in each language, icons, the theme | Mac, iPhone and iPad, without a new app |
-| **App** | Everything: the agent core, the Rust module, NSH, what the system reads from the app | The Mac through the same feed; iPhone and iPad through TestFlight or the App Store; Android through a new APK you install |
+| **Code** | The UI: TSX, its text in each language, icons, the theme | Every device, without a new app |
+| **App** | Everything: the agent core, the Rust module, NSH, what the system reads from the app | The Mac and Android through the same feed; iPhone and iPad through TestFlight or the App Store |
 
 - **Two signatures.** The feed's manifest is signed with the update key, and a code update with a release key that a root key certifies for this app. The app carries the two public keys and refuses anything else, so whoever holds the host can withhold updates but not make one. The private keys never enter the repository; the root's stays offline.
 - **The UI and the agent still match.** The client protocol has one version ([decision 9](../ARCHITECTURE.md#decisions)), so a code update is made only while nothing native changed since the last app. An app that changes the native part raises the Rust module's version, and a code update names the version it needs: an app with an older module isn't offered it.
 - **A bad update undoes itself.** NSH runs a code update on trial. One that fails to load, or whose first run ends abruptly, is deleted and the app goes back to what ran before. With Keep Running on, a copy that hands itself to launchd gives the trial back first, so the copy launchd starts is the one that tries it.
 - **Build numbers never start over**, whatever the version: an app runs a code update only with a higher build than its own.
-- **Every new Mac app has a higher version**, since a Mac is offered a new app only for one. A code update keeps the version of the app it runs in.
-- **The feed is public** (the releases of this repository), since apps read it without signing in. A check sends nothing about you, but GitHub sees the device's address.
+- **Every new Mac or Android app has a higher version**, since a device is offered a new app only for one. Both are released together, with one version and build. A code update keeps the version of the app it runs in.
+- **Android installs only what one key signed.** Every APK is signed with the same key, or the system refuses it over the installed app, and only removing the app, with its bots, keys and vault, would let another in. The first time, Android asks you to let Divergent install apps.
+- **Two places have the feed**: a site of our own, for where GitHub is hard to reach, and the releases of this repository. An app asks the site first, and GitHub when the site can't be reached or its download fails. Each has its own signed manifest, whose files are in the same place. GitHub gets a release first and the site is a copy of it, so the site can be behind but never ahead. The site also has the newest APK at one address that stays, for installing the app the first time.
+- **The feed is public**, since apps read it without signing in. A check sends nothing about you, but the site's host (Cloudflare) or GitHub sees the device's address.
 
 ### Bundle identifiers and entitlements
 
