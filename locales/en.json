@@ -547,7 +547,7 @@
     "note": {
       "desktop": "Updates download by themselves and start when Divergent does. Each is checked against Divergent's signature before it runs.",
       "mobile": "Updates download by themselves and start when Divergent does. Each is checked against Divergent's signature before it runs. Larger ones come through TestFlight or the App Store.",
-      "android": "A new version comes as an APK that you install over this one. Your bots, keys and vault stay."
+      "android": "Updates download by themselves. Most start the next time Divergent does; for a larger one, Android asks you to install it. Each is checked against Divergent's signature first. Your bots, keys and vault stay."
     },
     "downloading": "Downloading %{version}…",
     "ready": "%{version} is ready",
@@ -567,7 +567,13 @@
     "readyToastDetail": "It starts the next time Divergent opens.",
     "restartTitle": "Restart now?",
     "restartDetail": "Your assistant is working. It picks up where it left off after the restart.",
-    "startFailed": "The update didn't start"
+    "startFailed": "The update didn't start",
+    "readyInstall": "Install it over this version. Your bots, keys and vault stay.",
+    "install": "Install",
+    "installTitle": "Install now?",
+    "installDetail": "Your assistant is working. Installing closes Divergent, and it picks up where it left off when you open it again.",
+    "installFailed": "The update wasn't installed",
+    "installRefused": "Allow Divergent to install apps in Android's settings, then choose Install again."
   },
   "devices": {
     "platform": {

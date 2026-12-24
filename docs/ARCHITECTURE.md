@@ -200,7 +200,7 @@ Each decision links to where the design carries it.
 | 17 | **A relay you run connects devices, and holds only ciphertext.** | Tunnel rendezvous and fallback, sealed push to paired devices, and sealed setup kits until they are claimed. It never holds a key that opens them ([Devices](architecture/devices.md#the-relay)). |
 | 18 | **Setup kits travel as a sealed link, opened once.** | The secret rides in the link's fragment, a kit with a key also needs a PIN, the relay hands a kit out once, and applying one is an admin change with authentication ([Setup kits](architecture/setup-kits.md)). |
 | 19 | **The tunnel is tailcat, pinned per app version.** | Tailcat's wire format carries no stability promise, so each app version embeds one tailcat build, and a hub and its paired devices run the same app version anyway ([decision 9](#decisions)). The tunnel is user space inside `divergent-host`: no VPN profile and no system routes ([Devices](architecture/devices.md#the-tunnel)). |
-| 20 | **The app updates itself from a public, signed feed.** | UI code reaches installed apps without a new app; anything native needs one, from the feed on the Mac and from TestFlight or the App Store on iPhone and iPad ([Platforms](architecture/platforms.md#updates)). |
+| 20 | **The app updates itself from a public, signed feed.** | UI code reaches installed apps without a new app; anything native needs one, from the feed on the Mac and Android and from TestFlight or the App Store on iPhone and iPad ([Platforms](architecture/platforms.md#updates)). |
 
 ## Dependencies
 
