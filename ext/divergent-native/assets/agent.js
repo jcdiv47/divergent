@@ -91702,6 +91702,7 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
         continue;
       }
       if (entry2.kind === "app.card") {
+        if (group?.entry !== void 0) flush();
         items.push({ kind: "card", id: `c${entry2.id}`, card: entry2.data });
         continue;
       }

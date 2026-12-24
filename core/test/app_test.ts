@@ -453,6 +453,17 @@ test("what passed between two bots is neither the last thing said nor unread", (
 	expect(lastSaid(buildThread(card, undefined, false, undefined).items, card, (c) => (c as { text: string }).text)).toEqual({ last: { at: 4000, text: "Disk nearly full", mine: false }, arrived: 5 });
 });
 
+test("a card posted once a run has answered comes after the answer, and one posted before it comes before", () => {
+	const user = (id: number, text: string) => ({ id, kind: "app.input", data: { origin: "user", text }, model: [{ role: "user", content: text }] });
+	const answer = (id: number, text: string) => ({ id, kind: "pi.assistant", model: [{ role: "assistant", content: [{ type: "text", text }] }] });
+	const card = (id: number, type: string) => ({ id, kind: "app.card", data: { type } });
+	const rows = (entries: Parameters<typeof buildThread>[0]) => buildThread(entries, undefined, false, undefined).items.map((item) => (item.kind === "card" ? (item.card as { type: string }).type : item.kind === "answer" ? item.text : item.kind));
+	// The reminder came due minutes after the answer that set it, with nothing said since.
+	const entries = [user(1, "Remind me to stretch"), card(2, "routine-created"), answer(3, "Done."), card(4, "reminder")];
+	expect(rows(entries)).toEqual(["user", "routine-created", "Done.", "reminder"]);
+	expect(rows([...entries, user(5, "Thanks"), answer(6, "Any time.")])).toEqual(["user", "routine-created", "Done.", "reminder", "user", "Any time."]);
+});
+
 test("a task runs from its start to its report, and a page is made and changed, when what may be left out is", async () => {
 	clean();
 	keyed.add("deepseek");
