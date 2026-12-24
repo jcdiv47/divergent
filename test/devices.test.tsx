@@ -109,6 +109,7 @@ test("on the Mac, Settings → Devices lists paired devices, unpairs one, and pa
 	expect(a.kitCalls.find((c) => c.name === "devicesUnpair")?.args[0]).toBe("d1");
 	await app.press("id:pair-device");
 	await app.waitFor("Waiting for the device…");
+	a.deviceArrives();
 	await app.waitFor("id:pair-code");
 	await app.waitFor("314159");
 	await app.press("id:pair-commit");

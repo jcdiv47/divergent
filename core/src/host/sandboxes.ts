@@ -17,7 +17,7 @@ function fnv1a(text: string): string {
 	return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-const FINGERPRINT = `divergent-host native quickjs 0.15.1, prelude ${fnv1a(PRELUDE_SOURCE)}, deterministic 1`;
+const FINGERPRINT = `divergent-host native quickjs 0.15.3, prelude ${fnv1a(PRELUDE_SOURCE)}, deterministic 1`;
 
 /** Called by the host with each message a sandbox's script sends. */
 export function sandboxEvent(id: number, json: string): void {

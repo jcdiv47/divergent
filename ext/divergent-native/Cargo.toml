@@ -12,9 +12,9 @@ default = ["tunnel"]
 tunnel = []
 
 [dependencies]
-nsh-core = "0.10.1"
-nsh-base = { version = "0.10.1", default-features = false }
-rquickjs = { package = "quickjs-jit", version = "=0.15.1", default-features = false, features = ["std"] }
+nsh-core = "0.11.0"
+nsh-base = { version = "0.11.0", default-features = false }
+rquickjs = { package = "quickjs-jit", version = "=0.15.3", default-features = false, features = ["std"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "process", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "http2"] }
 futures-util = "0.3"
@@ -33,9 +33,6 @@ qrcode = { version = "0.15.0", default-features = false }
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
-# Only for its feature: NSH's platform crates leave it off, and an app without it refuses every update of its code that
-# uses this module (longbridge/nsh#6737).
-nsh-engine = { version = "0.10.1", default-features = false, features = ["updater"] }
 libc = "0.2"
 security-framework = "3"
 objc2 = "0.6"
@@ -44,19 +41,19 @@ objc2-foundation = { version = "0.3", features = ["NSString", "NSDictionary", "N
 objc2-local-authentication = { version = "0.3", features = ["LAContext", "LAError", "block2"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "0.10.1", default-features = false }
+nsh-platform-macos = { version = "0.11.0", default-features = false }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSControl", "NSTextField", "NSSecureTextField", "NSText", "NSTextView", "NSColor", "NSFont", "NSGraphics"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
-nsh-platform-ios = { version = "0.10.1", default-features = false }
+nsh-platform-ios = { version = "0.11.0", default-features = false }
 # The handler of the notifications NSH didn't show, which nsh-platform-ios keeps to itself.
-nsh-platform-apple = { version = "0.10.1", default-features = false }
+nsh-platform-apple = { version = "0.11.0", default-features = false }
 dispatch2 = "0.3"
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "UIApplication", "UIResponder", "UIView", "UIControl", "UITextField", "UITextInputTraits", "UITextInput", "UIColor", "UIInterface", "UIFont"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationRequest", "UNNotificationContent", "UNNotificationTrigger", "UNNotificationSound"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-nsh-platform-android = { version = "0.10.1", default-features = false }
+nsh-platform-android = { version = "0.11.0", default-features = false }
 ndk-context = "0.1.1"
 
 # What only the system starts (android/src, built by android/build.sh): the receiver of reminders' alarms, and the service
