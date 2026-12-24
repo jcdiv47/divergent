@@ -88,3 +88,6 @@ export function plainStart(markdown: string, length = 240): string {
 		.trim()
 		.slice(0, length);
 }
+
+/** A piece cut out of a Markdown text (what a search found) as plain words: its ends may cut emphasis or code in two. */
+export const plainExcerpt = (markdown: string) => plainStart(markdown).replace(/\*{2,3}|_{2,3}|`/g, "").replace(/\s+/g, " ").trim();

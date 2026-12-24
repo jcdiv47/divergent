@@ -9,7 +9,7 @@ import { errorText } from "../errors";
 import { ArtifactBody } from "../components/ArtifactView";
 import { AnswerText, TASK_TONE } from "../components/thread";
 import { headerMenu, Page } from "../components/Page";
-import { ago, dayAndTime, elapsed, sentence } from "../format";
+import { ago, dayAndTime, elapsed, plainExcerpt, sentence } from "../format";
 import { back, composerSeed, openArtifact, openPlace, push } from "../nav";
 import { type Said, say } from "../said";
 import { type Action, ActionMenu, Badge, Button, Empty, Field, gliding, Group, Icon, type IconName, IconButton, KeyValue, Markdown, pointer, Pressable, Row, SearchField, Segmented, Separator, Spinner, Switch, TextArea, toast, toastError } from "../ui";
@@ -494,7 +494,8 @@ export function SearchPage() {
 									{(r, i) => (
 										<Row
 											first={i() === 0}
-											title={r().text}
+											// What you wrote is shown as you wrote it.
+											title={r().role === "user" ? r().text : plainExcerpt(r().text)}
 											titleLines={3}
 											highlight={debounced()}
 											detail={r().role === "user" ? t("search.you") : (currentBotRecord()?.name ?? "Jarvis")}

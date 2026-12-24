@@ -1,6 +1,6 @@
 // The Thread: its messages, cards and composer.
 import { expect, open, test } from "nsh/test";
-import { plainStart } from "../src/format";
+import { plainExcerpt, plainStart } from "../src/format";
 import { agent, state } from "./agent";
 
 test("without a model key, the Thread offers Set Up Jarvis", async () => {
@@ -168,6 +168,11 @@ test("a preview's plain words keep code, arithmetic and links as they read", () 
 		["```sh\ncat a | grep b\n```", "cat a | grep b"],
 	];
 	for (const [markdown, plain] of cases) expect(plainStart(markdown)).toBe(plain);
+});
+
+test("a found piece of an answer reads as plain words where it cuts the markup in two", () => {
+	expect(plainExcerpt("…** — roasted within six weeks.\n- **Filtered water** — coffee is 98% water, **so i")).toBe("… — roasted within six weeks. Filtered water — coffee is 98% water, so i");
+	expect(plainExcerpt("…use `2*x + 3*y` for the ra")).toBe("…use 2*x + 3*y for the ra");
 });
 
 test("a reminder for one time says Done once it came, and Removed once it was undone", async () => {
