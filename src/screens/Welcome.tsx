@@ -2,8 +2,9 @@
 // provider, the key field, where the key stays, on the Mac the vault folder, then Start Jarvis and Open Settings, and
 // below them Use a Setup Link.
 
-import { keyboardFrame, openUrl, Scroll, signal, Text, View } from "nsh";
+import { Image, keyboardFrame, openUrl, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import mark from "../../assets/icons/orbits-color.svg";
 import { canPair, currentDevice, deviceWording, keyStoreName, kitLink, pairLink, refreshKeys, request } from "../agent";
 import { errorText } from "../errors";
 import { Button, Icon, KeyField, type KeyFieldControl, pointer, Pressable, Segmented, toast } from "../ui";
@@ -50,8 +51,8 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 		<Scroll class="flex-1 bg-background" contentClass="min-h-full items-center justify-center px-6 py-12" contentStyle={{ paddingBottom: keyboardFrame().height + 48 }} keyboardShouldPersistTaps="handled">
 			<View class={`w-full gap-6 ${pointer ? "max-w-[420px]" : "max-w-[460px]"}`} testID="welcome">
 				<View class="items-center gap-3">
-					<View class="size-20 items-center justify-center rounded-[24px] bg-primary" style={{ borderCurve: "continuous" }}>
-						<Icon name="sparkles" size={40} tone="onSolid" />
+					<View class="size-20 items-center justify-center rounded-[24px]" style={{ borderCurve: "continuous", backgroundColor: "#17171A" }}>
+						<Image src={mark} accessibilityElementsHidden style={{ width: 58, height: 58 }} />
 					</View>
 					<Text role="header" class={`${pointer ? "text-2xl" : "text-3xl"} font-semibold tracking-tight text-foreground`}>{t("welcome.title")}</Text>
 					<Text class="text-center text-[15px] leading-snug text-muted-foreground">{t(`welcome.intro.${deviceWording()}`)}</Text>
