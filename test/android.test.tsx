@@ -90,3 +90,28 @@ test("Settings says what is so on Android: the system installs larger updates, a
 	expect(app.texts().some((text) => /Edit them in any app|Import folder/.test(text))).toBe(false);
 	a.close();
 });
+
+test("a new Android app is offered once Jarvis is set up, so nothing covers the welcome screen", async () => {
+	const updater = { ...installed, checkForUpdate: async () => ({ version: "0.0.2", url: "", canInstall: true, shell: false }), downloadUpdate: async () => undefined };
+	const offered = async (deepseek: boolean) => {
+		const a = agent({ deepseek }, [{ type: "ready" }, state, empty, idle], () => undefined, "android");
+		const app = await open("../App.tsx", { platform: "android", clock: {}, modules: { ...a.modules, "nsh/updater": updater } });
+		await app.waitFor(deepseek ? "id:composer" : "id:welcome");
+		await app.clock!.runFor(16_000);
+		const count = app.count("text:An update is ready");
+		a.close();
+		return count;
+	};
+	expect(await offered(false)).toBe(0);
+	expect(await offered(true)).toBe(1);
+});
+
+test("Open Settings on the welcome screen opens Running and Keys, and Back returns", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }, state, empty, idle], () => undefined, "android");
+	const app = await open("../App.tsx", { platform: "android", modules: a.modules });
+	await app.press("Open Settings");
+	await app.waitFor("Model Keys");
+	await app.back();
+	await app.waitFor("id:start-jarvis");
+	a.close();
+});

@@ -6,7 +6,7 @@
 import { effect, lifecycle, platform, signal, untracked } from "nsh";
 import { checkForPackage, checkForUpdate, downloadPackage, downloadUpdate, installAndRestart, installOnQuit, restartToPackage, runningPackage, shellInfo } from "nsh/updater";
 import { t } from "nsh/i18n";
-import { deviceState } from "./agent";
+import { currentHubReach, deviceState, hasModelKey } from "./agent";
 import { errorText } from "./errors";
 import { FEEDS } from "./feeds";
 import { confirm, toast, toastError } from "./ui";
@@ -86,6 +86,10 @@ const progressOf = (version: string) => (p: { received: number; total?: number |
 
 function ready(version: string, kind: "code" | "app") {
 	state.set({ step: "ready", version, kind });
+}
+
+/** Says once that an update is ready. */
+function tell() {
 	if (untracked(waitsForInstall)) toast({ title: t("updates.readyToast"), description: t("updates.readyInstall"), action: { label: t("updates.install"), onPress: () => void restartIntoUpdate() }, duration: 10_000 });
 	// A phone can't restart an app: the new code runs the next time it starts.
 	if (platform.desktop) toast({ title: t("updates.readyToast"), description: t("updates.readyToastDetail"), action: { label: t("updates.restart"), onPress: () => void restartIntoUpdate() }, duration: 10_000 });
@@ -118,6 +122,13 @@ export function startUpdates() {
 	const due = () => {
 		if (Date.now() - checkedAt >= EVERY) void checkForUpdates();
 	};
+	// The welcome screen is for the key: a message there would cover Start Jarvis over the keyboard.
+	let told = false;
+	effect(() => {
+		if (told || updateState().step !== "ready" || !(hasModelKey() || currentHubReach() !== null)) return;
+		told = true;
+		untracked(tell);
+	});
 	setTimeout(due, 15_000);
 	setInterval(due, HOURS);
 	effect(() => {
