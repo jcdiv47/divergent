@@ -83678,13 +83678,13 @@ ${lines2.join("\n")}
         const sidecar = paths.has(`${e2.path}.md`) ? native2.vaultRead("vault", `${e2.path}.md`) : null;
         const { meta, body } = parseFrontmatter(sidecar ?? "");
         const file = e2.path.split("/").pop();
-        const picture = /\.(jpe?g|png)$/i.exec(file)?.[1]?.toLowerCase();
+        const type = meta.type ?? (/\.png$/i.test(file) ? "image/png" : /\.jpe?g$/i.test(file) ? "image/jpeg" : "application/octet-stream");
         return {
           id: meta.id ?? `p:${e2.path}`,
           path: e2.path,
           name: meta.name || file,
-          type: picture ? picture === "png" ? "image/png" : "image/jpeg" : meta.type ?? "application/octet-stream",
-          kind: picture ? "photo" : "document",
+          type,
+          kind: type.startsWith("image/") ? "photo" : "document",
           size: e2.size,
           at: Date.parse(meta.added ?? "") || e2.mtime,
           text: body.trim()

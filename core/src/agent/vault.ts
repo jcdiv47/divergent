@@ -311,13 +311,14 @@ export class Vault {
 				const sidecar = paths.has(`${e.path}.md`) ? native.vaultRead("vault", `${e.path}.md`) : null;
 				const { meta, body } = parseFrontmatter(sidecar ?? "");
 				const file = e.path.split("/").pop()!;
-				const picture = /\.(jpe?g|png)$/i.exec(file)?.[1]?.toLowerCase();
+				// What the sidecar says it is counts: a text may be named like a picture.
+				const type = meta.type ?? (/\.png$/i.test(file) ? "image/png" : /\.jpe?g$/i.test(file) ? "image/jpeg" : "application/octet-stream");
 				return {
 					id: meta.id ?? `p:${e.path}`,
 					path: e.path,
 					name: meta.name || file,
-					type: picture ? (picture === "png" ? "image/png" : "image/jpeg") : (meta.type ?? "application/octet-stream"),
-					kind: picture ? "photo" : "document",
+					type,
+					kind: type.startsWith("image/") ? "photo" : "document",
 					size: e.size,
 					at: Date.parse(meta.added ?? "") || e.mtime,
 					text: body.trim(),

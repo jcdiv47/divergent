@@ -31,6 +31,12 @@ test("a file is taken whole, saved with its sidecar, and a name that is taken ge
 	expect(plan.path).toMatch(/^Jarvis\/assets\/\d{4}\/\d{2}\/Trip \.\. plan\.md$/);
 	expect(file("vault", plan.path)).toBe("# Plan\r\nFerry");
 	expect(vault.assetData(assets.find((a) => a.name === "Shot.png")!)).toBe(PNG);
+	// A text named like a picture stays a text.
+	send(uploads, "t", "not a photo.jpg", base64("words"));
+	uploads.take("jarvis", ["t"], vault, true);
+	const named = vault.assets("jarvis").find((a) => a.name === "not a photo.jpg")!;
+	expect([named.kind, named.type]).toEqual(["document", "text/plain"]);
+	vault.removeAsset(named);
 	// Sent again with the message, it is the same file.
 	send(uploads, "a", "plan.md", base64("other"));
 	expect(uploads.take("jarvis", ["a"], vault, true).ready[0]!.attached.id).toBe(plan.id);
