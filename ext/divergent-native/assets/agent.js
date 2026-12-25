@@ -87235,7 +87235,7 @@ ${moduleBody(logic)}
   function htmlError(html) {
     const bytes2 = new TextEncoder().encode(html).length;
     if (bytes2 > HTML_LIMIT) return `html is ${bytes2} bytes, over ${HTML_LIMIT}`;
-    const loads = /<(?:script|img|iframe|video|audio|source|embed)\b[^>]*\ssrc\s*=\s*["']?\s*(?!data:|blob:|[${+#])([^\s"'>]+)/i.exec(html) ?? /<link\b[^>]*\shref\s*=\s*["']?\s*(?!data:|[${+#])([^\s"'>]+)/i.exec(html) ?? /@import\s+(?:url\()?\s*["']?([^\s"');]+)/i.exec(html);
+    const loads = /<(?:script|img|iframe|video|audio|source|embed)\b[^<>]*\ssrc\s*=\s*["']?\s*(?!data:|blob:|[${+#])([^\s"'>]+)/i.exec(html) ?? /<link\b[^<>]*\shref\s*=\s*["']?\s*(?!data:|[${+#])([^\s"'>]+)/i.exec(html) ?? /@import\s+(?:url\()?\s*["']?([^\s"');]+)/i.exec(html);
     if (loads !== null) return `html loads ${loads[1].slice(0, 120)}, but a page has no network and no files beside it: inline scripts and styles, and use SVG or data: images`;
     return void 0;
   }

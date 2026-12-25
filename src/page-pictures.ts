@@ -2,7 +2,7 @@
 // module, one at a time, and kept only in memory, so nothing of a paired Mac's pages stays on this device.
 
 import { colorScheme, platform, signal, untracked } from "nsh";
-import { type Artifact, currentHub, drawPage, request } from "./agent";
+import { type Artifact, currentHub, drawPage, requestOf } from "./agent";
 import { pageDocument } from "./page-document";
 import { pageTheme } from "./page-theme";
 import { pointer } from "./ui/size";
@@ -36,12 +36,14 @@ export function wantPicture(artifact: Artifact): void {
 	if (!drawsPictures || asked.get(key) === of) return;
 	asked.set(key, of);
 	const theme = pageTheme();
+	// Its own bot and device, whichever is on screen by its turn: another device has an artifact of the same ID.
+	const hub = currentHub();
 	last = last.then(async () => {
 		// Changed again while it waited: only the latest is drawn.
 		if (asked.get(key) !== of) return;
 		let uri: string | null = null;
 		try {
-			const { html } = await request<{ html: string }>("artifact-page", { id: artifact.id });
+			const { html } = await requestOf<{ html: string }>(artifact.botId, hub, "artifact-page", { id: artifact.id });
 			uri = await drawPage(pageDocument(artifact.title, html, { model: artifact.model, theme, readOnly: true }), PICTURE.width, PICTURE.height);
 		} catch (error) {
 			console.error("page picture", error);

@@ -169,7 +169,7 @@ const HTML_LIMIT = 128_000;
 export function htmlError(html: string): string | undefined {
 	const bytes = new TextEncoder().encode(html).length;
 	if (bytes > HTML_LIMIT) return `html is ${bytes} bytes, over ${HTML_LIMIT}`;
-	const loads = /<(?:script|img|iframe|video|audio|source|embed)\b[^>]*\ssrc\s*=\s*["']?\s*(?!data:|blob:|[${+#])([^\s"'>]+)/i.exec(html) ?? /<link\b[^>]*\shref\s*=\s*["']?\s*(?!data:|[${+#])([^\s"'>]+)/i.exec(html) ?? /@import\s+(?:url\()?\s*["']?([^\s"');]+)/i.exec(html);
+	const loads = /<(?:script|img|iframe|video|audio|source|embed)\b[^<>]*\ssrc\s*=\s*["']?\s*(?!data:|blob:|[${+#])([^\s"'>]+)/i.exec(html) ?? /<link\b[^<>]*\shref\s*=\s*["']?\s*(?!data:|[${+#])([^\s"'>]+)/i.exec(html) ?? /@import\s+(?:url\()?\s*["']?([^\s"');]+)/i.exec(html);
 	if (loads !== null) return `html loads ${loads[1]!.slice(0, 120)}, but a page has no network and no files beside it: inline scripts and styles, and use SVG or data: images`;
 	return undefined;
 }

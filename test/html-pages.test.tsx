@@ -48,6 +48,21 @@ test("a page saves at once, without asking", async () => {
 	a.close();
 });
 
+test("a save that waits its turn goes to its own bot, whichever is on screen by then", async () => {
+	const bots = [...state.bots, { ...state.bots[0]!, id: "homelab", name: "Homelab" }];
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, bots, artifacts: [base] }], undefined, "mac");
+	const app = await open("./html-page.tsx", { platform: "macos", modules: a.modules });
+	const acts = () => a.sent.map((m) => JSON.parse(m) as { requestId: string; botId: string; command?: { type: string } }).filter((m) => m.command?.type === "act");
+	await app.press("Send Coffee");
+	await app.press("Send Coffee");
+	await app.waitUntil(() => acts().length === 1);
+	await app.press("Other Bot");
+	a.push({ type: "reply", requestId: acts()[0]!.requestId, ok: true, result: null });
+	await app.waitUntil(() => acts().length === 2);
+	expect(acts().map((m) => m.botId)).toEqual(["jarvis", "jarvis"]);
+	a.close();
+});
+
 test("an action the artifact doesn't have, and anything from an archived page, saves nothing", async () => {
 	const one = await openSaves();
 	await one.app.press("Send Wipe");

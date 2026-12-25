@@ -3,7 +3,7 @@
 
 import { computed, effect, signal, untracked, View, WebView, type WebViewRef } from "nsh";
 import { t } from "nsh/i18n";
-import { type Artifact, request } from "../agent";
+import { type Artifact, currentHub, request, requestOf } from "../agent";
 import { errorText } from "../errors";
 import { pageDocument, type PageState, readProposal } from "../page-document";
 import { pageTheme } from "../page-theme";
@@ -26,14 +26,16 @@ export function pageSaves(artifact: () => Artifact, actions: () => string[]) {
 	};
 	const heard = (data: string) => {
 		const asked = readProposal(data);
-		const { id, status } = artifact();
+		const { id, botId, status } = artifact();
 		if (asked === null || status !== "active") return;
 		if (!actions().includes(asked.action)) return warn(t("artifact.noAction", { action: asked.action.slice(0, 60) }));
 		const now = Date.now();
 		recent = recent.filter((at) => now - at < 60_000);
 		if (recent.length >= SAVES) return warn(t("artifact.tooOften"));
 		recent.push(now);
-		last = last.then(() => request("act", { artifactId: id, action: asked.action, args: asked.args })).then(
+		// Where the page is, whichever bot is on screen by its turn: another device has an artifact of the same ID.
+		const hub = untracked(currentHub);
+		last = last.then(() => requestOf(botId, hub, "act", { artifactId: id, action: asked.action, args: asked.args })).then(
 			() => undefined,
 			(error) => toastError(t("artifact.actionFailed"), errorText(error)),
 		);
@@ -87,7 +89,7 @@ export function HtmlPage(props: { artifact: Artifact }) {
 				when={failed() === null && props.artifact.error === undefined}
 				else={
 					<View class="flex-1 items-center justify-center">
-						<Empty icon="circle-alert" title={t("artifact.pageFailed")} description={failed() ?? t("artifact.broken", { error: props.artifact.error ?? "" })} action={<Button label={t("thread.tryAgain")} size={pointer ? "sm" : "md"} onPress={() => void read()} />} />
+						<Empty icon="circle-alert" title={t("artifact.pageFailed")} description={failed() ?? t("artifact.broken", { error: props.artifact.error ?? "" })} action={failed() === null ? undefined : <Button label={t("thread.tryAgain")} size={pointer ? "sm" : "md"} onPress={() => void read()} />} />
 					</View>
 				}
 			>
