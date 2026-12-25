@@ -1,11 +1,11 @@
 // The Thread's rows (docs/architecture/app.md "Cards", orchestration.md "Narration and answers"): your messages, one
 // answer per run with its folded steps, the cards, and the live progress of a run that is going.
 
-import { Clipboard, computed, createMotion, effect, cleanup, fontScale, type JSX, openUrl, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
+import { Clipboard, computed, createMotion, effect, cleanup, fontScale, type JSX, linkedSignal, openUrl, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import type { TextViewRef } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { appState, type Approval, type Card, confirmed, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task, threadItems } from "../agent";
+import { appState, type Approval, type Card, confirmed, currentBot, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task, threadItems } from "../agent";
 import { errorText } from "../errors";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { cite, messageParts, openCitation, spotlight } from "../citations";
@@ -186,7 +186,16 @@ function stepSummary(steps: Step[]): string {
 /** Answer steps open one at a time. */
 const openSteps = signal<string | null>(null);
 
-export function Answer(props: { item: Extract<Item, { kind: "answer" }> }) {
+/** The height the latest run's trace had (its header, steps and thinking box). The answer that takes its place is at
+ * least as tall, while it streams and once it has landed, so its first short line doesn't let the Thread fall back. Another Thread starts without one. */
+export const heldHeight = linkedSignal<number | undefined>(() => {
+	currentHub();
+	currentBot();
+	return undefined;
+});
+
+/** `hold`: the least height of its steps and text together. */
+export function Answer(props: { item: Extract<Item, { kind: "answer" }>; hold?: number }) {
 	const copied = signal(false);
 	const copy = async () => {
 		await Clipboard.writeText(props.item.text);
@@ -198,19 +207,23 @@ export function Answer(props: { item: Extract<Item, { kind: "answer" }> }) {
 			<If when={props.item.preamble}>
 				<AnswerText text={props.item.preamble!} entry={props.item.preambleEntry} />
 			</If>
-			<If when={props.item.steps.length > 0}>
-				<Disclosure title={stepSummary(props.item.steps)} icon="list-checks" open={openSteps() === props.item.id} onOpenChange={(open) => openSteps.set(open ? props.item.id : null)}>
-					<View class="ml-1 border-l border-hairline pl-3">
-						<Each of={props.item.steps} key={(s) => s.id}>
-							{(step) => <StepRow step={step()} />}
-						</Each>
-					</View>
-				</Disclosure>
-			</If>
-			<If when={props.item.text}>
-				<AnswerText text={props.item.text} entry={props.item.entry} />
-				<View class="-ml-1.5 flex-row items-center gap-0.5">
-					<IconButton icon={copied() ? "check" : "copy"} label={copied() ? t("thread.copied") : t("thread.copy")} size="sm" tone="muted" onPress={() => void copy()} />
+			<If when={props.item.steps.length > 0 || props.item.text}>
+				<View class="gap-2" style={{ minHeight: props.hold }}>
+					<If when={props.item.steps.length > 0}>
+						<Disclosure title={stepSummary(props.item.steps)} icon="list-checks" open={openSteps() === props.item.id} onOpenChange={(open) => openSteps.set(open ? props.item.id : null)}>
+							<View class="ml-1 border-l border-hairline pl-3">
+								<Each of={props.item.steps} key={(s) => s.id}>
+									{(step) => <StepRow step={step()} />}
+								</Each>
+							</View>
+						</Disclosure>
+					</If>
+					<If when={props.item.text}>
+						<AnswerText text={props.item.text} entry={props.item.entry} />
+						<View class="-ml-1.5 flex-row items-center gap-0.5">
+							<IconButton icon={copied() ? "check" : "copy"} label={copied() ? t("thread.copied") : t("thread.copy")} size="sm" tone="muted" onPress={() => void copy()} />
+						</View>
+					</If>
 				</View>
 			</If>
 		</View>
@@ -684,6 +697,10 @@ export function LiveProgress(props: { live: Live }) {
 	const id = setInterval(() => now.set(Date.now()), 1000);
 	cleanup(() => clearInterval(id));
 	const showAll = signal(false);
+	/** Opened, the trace can be taller than the screen: that much room under a short answer would be a hole. */
+	const measure = (height: number) => {
+		if (!untracked(showAll)) heldHeight.set(height);
+	};
 	const steps = () => props.live.steps;
 	const visibleSteps = () => (showAll() ? steps() : steps().slice(-3));
 	return (
@@ -692,35 +709,39 @@ export function LiveProgress(props: { live: Live }) {
 				<AnswerText text={props.live.preamble!} />
 			</If>
 			<If when={!props.live.text}>
-				<View class="flex-row items-center gap-2">
-					<BreathingDot />
-					<Text role="status" class="text-[13px] font-medium text-foreground">{say(props.live.label)}</Text>
-					<Text class="text-[13px] tabular-nums text-muted-foreground">{elapsed(now() - props.live.startedAt)}</Text>
+				<View class="gap-2" onLayout={({ bounds }) => measure(bounds.size.height)}>
+					<View class="flex-row items-center gap-2">
+						<BreathingDot />
+						<Text role="status" class="text-[13px] font-medium text-foreground">{say(props.live.label)}</Text>
+						<Text class="text-[13px] tabular-nums text-muted-foreground">{elapsed(now() - props.live.startedAt)}</Text>
+					</View>
+					<If when={props.live.waiting}>
+						<Text class="text-xs text-muted-foreground">{t("thread.modelUnavailable")}</Text>
+					</If>
+					<If when={steps().length > 3}>
+						<Button label={showAll() ? t("steps.fewer") : t(`steps.more.${plural(steps().length - 3)}`, { count: steps().length - 3 })} icon={showAll() ? "chevron-up" : "chevron-down"} variant="ghost" size="sm" onPress={() => showAll.update((v) => !v)} class={pointer ? "-ml-2 self-start" : "-ml-3 self-start"} />
+					</If>
+					<View class="ml-1 border-l border-hairline pl-3">
+						<Each of={visibleSteps()} key={(s) => s.id}>
+							{(step) => (
+								<Arrive from={distance.label}>
+									<StepRow step={step()} brief={!showAll()} />
+								</Arrive>
+							)}
+						</Each>
+					</View>
+					<If when={props.live.thinking}>
+						<Thinking text={props.live.thinking!} />
+					</If>
 				</View>
-				<If when={props.live.waiting}>
-					<Text class="text-xs text-muted-foreground">{t("thread.modelUnavailable")}</Text>
-				</If>
-				<If when={steps().length > 3}>
-					<Button label={showAll() ? t("steps.fewer") : t(`steps.more.${plural(steps().length - 3)}`, { count: steps().length - 3 })} icon={showAll() ? "chevron-up" : "chevron-down"} variant="ghost" size="sm" onPress={() => showAll.update((v) => !v)} class={pointer ? "-ml-2 self-start" : "-ml-3 self-start"} />
-				</If>
-				<View class="ml-1 border-l border-hairline pl-3">
-					<Each of={visibleSteps()} key={(s) => s.id}>
-						{(step) => (
-							<Arrive from={distance.label}>
-								<StepRow step={step()} brief={!showAll()} />
-							</Arrive>
-						)}
-					</Each>
-				</View>
-				<If when={props.live.thinking}>
-					<Thinking text={props.live.thinking!} />
-				</If>
 			</If>
 			<If when={props.live.text}>
-				<If when={steps().length > 0}>
-					<Text class="text-xs font-medium text-muted-foreground">{stepSummary(steps())}</Text>
-				</If>
-				<AnswerText text={props.live.text!} streaming />
+				<View class="gap-2" style={{ minHeight: heldHeight() }}>
+					<If when={steps().length > 0}>
+						<Text class="text-xs font-medium text-muted-foreground">{stepSummary(steps())}</Text>
+					</If>
+					<AnswerText text={props.live.text!} streaming />
+				</View>
 			</If>
 		</View>
 	);

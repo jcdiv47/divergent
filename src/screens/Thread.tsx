@@ -8,7 +8,7 @@ import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
 import { errorText } from "../errors";
-import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
+import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, heldHeight, LiveProgress, UserMessage } from "../components/thread";
 import { plainStart } from "../format";
 import { composerSeed, goToSettings, messageStep, openPlace, showBot } from "../nav";
 import { say } from "../said";
@@ -45,7 +45,8 @@ function ThreadRow(props: { row: RowData; /** Whether a row came while the Threa
 						case "user":
 							return <UserMessage item={row} />;
 						case "answer":
-							return <Answer item={row} />;
+							// The room its trace had stays under the answer until something comes after it or a new run starts.
+							return <Answer item={row} hold={!liveState().live && threadItems().at(-1)?.id === row.id ? heldHeight() : undefined} />;
 						case "card": {
 							const still = !props.arrives(row.id);
 							return <CardRow item={row} still={still} />;
