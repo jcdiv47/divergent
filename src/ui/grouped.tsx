@@ -9,7 +9,7 @@ import { accentCaret } from "./Field";
 import { Icon, type IconName } from "./Icon";
 import { BotAvatar, type Face } from "./BotAvatar";
 import { spring, transition } from "./motion";
-import { pointer } from "./size";
+import { largeText, pointer } from "./size";
 import { tileBg, type TileColor } from "./tile";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -79,6 +79,7 @@ export function Row(props: {
 	picture?: string | null;
 	/** `avatar`: the icon takes an avatar's width, so its title lines up with rows that have one. */
 	lane?: "avatar";
+	/** At the trailing edge; under the words when a phone's text is very large, so they keep their width. */
 	value?: string;
 	chevron?: boolean;
 	selected?: boolean;
@@ -126,8 +127,11 @@ export function Row(props: {
 				<If when={props.detail}>
 					<Text class={`${pointer ? "text-xs" : "text-[13px]"} leading-snug text-muted-foreground ${props.detailLines === 1 ? "line-clamp-1" : props.detailLines === 2 ? "line-clamp-2" : ""}`}>{props.detail}</Text>
 				</If>
+				<If when={props.value && largeText()}>
+					<Text class="text-base text-muted-foreground">{props.value}</Text>
+				</If>
 			</View>
-			<If when={props.value}>
+			<If when={props.value && !largeText()}>
 				<Text class={`shrink-0 ${pointer ? "text-[13px]" : "text-base"} text-muted-foreground`}>{props.value}</Text>
 			</If>
 			{props.action}

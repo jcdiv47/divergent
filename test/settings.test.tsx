@@ -292,3 +292,30 @@ test("Settings shows what the system lets the app know of the location, and has 
 		a.close();
 	}
 });
+
+test("on a phone, the Settings page changes its rows with the language, not only its groups", async () => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }]);
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.back();
+	await app.press("id:open-settings");
+	await app.press("id:settings-appearance");
+	await app.press("简体中文");
+	await app.back();
+	await app.waitFor("通用");
+	await app.waitFor("模型");
+	expect(app.count("text:Models")).toBe(0);
+	a.close();
+});
+
+test("with very large text, a row's value goes under its words instead of squeezing them", async () => {
+	const a = agent({ openrouter: true, deepseek: true }, [{ type: "ready" }, modelState, { type: "thread", items: [], hasEarlier: false }]);
+	const app = await open("../App.tsx", { fontScale: 2, modules: a.modules });
+	await app.back();
+	await app.press("id:open-settings");
+	await app.press("id:settings-models");
+	await app.waitFor("id:tier-fast");
+	const row = app.layout("id:tier-fast")!;
+	expect(app.layout("id:tier-fast >> text:Qwen4 35B A3B")!.y).toBeGreaterThan(app.layout("id:tier-fast >> text:Fast")!.y);
+	expect(app.layout("id:tier-fast >> text:Your bots' answers, quick lookups, routines")!.width).toBeGreaterThan(row.width / 2);
+	a.close();
+});

@@ -101,7 +101,9 @@ rare action never takes a frequent one's place. Any change to where something li
 - At the largest accessibility text size every screen still works: the welcome screen scrolls to the key field,
   **Start Jarvis** and **Open Settings**; labels and icons fit their controls; the Running and Keys status card wraps;
   with the software keyboard up, Send stays above the input; expanded answer steps fit above the composer; during a
-  live answer Stop and Send stay separate, and stopping leaves the draft editable.
+  live answer Stop and Send stay separate, and stopping leaves the draft editable. On phones, from one and a half times the usual text size, a row's
+  `value` goes under its words, which keep the row's width.
+- Where the system draws no glass, the Thread's title keeps its edge without a shadow: a system header cuts off what falls outside it.
 - Toasts show in the window they were asked from: Settings and Quick Ask on the Mac draw their own.
 - The mark is **Orbits**: two loops of growing size that leave from one point at the lower left and come back to it, around
   a core, as work goes out from one conversation and returns to it. The loops are white and the core is `systemBlue`'s dark
