@@ -93240,7 +93240,7 @@ ${error.stack}` : String(error)}`);
         const ended = !busy && state2.busy;
         if (busy !== state2.busy) this.stateDirty = true;
         state2.busy = busy;
-        if (ended) void this.onRunEnded(botId, thread.items).catch((error) => native.log("warn", `run end: ${String(error)}`));
+        if (ended) void this.onRunEnded(botId, thread.items, thread.failure?.reason).catch((error) => native.log("warn", `run end: ${String(error)}`));
         const itemsJson = JSON.stringify(thread.items);
         if (itemsJson !== state2.lastItemsJson) {
           state2.lastItemsJson = itemsJson;
@@ -93284,15 +93284,17 @@ ${error.stack}` : String(error)}`);
       if (c2.type === "decision") return (pendingDecisions.get(String(c2.decisionId)) ?? answeredDecisions.get(String(c2.decisionId)))?.question;
       return c2.text || c2.title || c2.name || c2.place;
     }
-    async onRunEnded(botId, items) {
+    /** Tells someone who left what they didn't wait for: the answer, or why there is none (`failed`; a run they stopped has
+     * no failure). What another bot asked for is told to that bot. */
+    async onRunEnded(botId, items, failed) {
+      const away = !this.attending.get("app")?.on;
+      const tell = /* @__PURE__ */ __name((body) => this.notify(botId, this.bot(botId)?.name ?? "Divergent", body, "answer"), "tell");
       const last = items[items.length - 1];
-      if (last?.kind === "answer" && last.text && !last.forBot && !this.attending.get("app")?.on) {
-        const body = last.text.length > 180 ? `${last.text.slice(0, 177)}\u2026` : last.text;
-        emit({ type: "notify", botId, title: this.bot(botId)?.name ?? "Divergent", body, kind: "answer" });
-      }
+      if (away && failed === void 0 && last?.kind === "answer" && last.text && !last.forBot) tell(last.text.length > 180 ? `${last.text.slice(0, 177)}\u2026` : last.text);
       const conversationId = this.bot(botId)?.conversationId;
       if (conversationId === void 0) return;
       const role = await this.role(conversationId);
+      if (away && failed !== void 0 && role.origin !== "bot") tell(failureText(failed));
       if (role.origin === "bot" && !this.isBusy(botId)) {
         await this.harness.commit(async (tx) => {
           Object.assign(await tx.doc(RoleDoc, conversationId), { origin: "user" });

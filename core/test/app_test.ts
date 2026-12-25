@@ -296,6 +296,7 @@ async function agent(name: string) {
 	type Seen = { id: string; name: string; unread: boolean; at: number; last: { text: string; mine: boolean } | null };
 	return {
 		app,
+		faux,
 		ask,
 		state,
 		bot: (id: string) => (state().bots as Seen[]).find((b) => b.id === id),
@@ -472,6 +473,48 @@ test("a bot's row says what was said last, and is unread until its Thread is on 
 	await until("still unread", () => again.bot(id)?.unread);
 	expect(again.bot("jarvis")!.unread).toBe(false);
 	await again.app.close();
+});
+
+test("an answer that fails after you left says so, and one you stopped or watched fail doesn't", async () => {
+	clean();
+	const a = await agent("f");
+	const told = () => emitted.filter((m) => m.type === "notify");
+	// A provider takes a moment to refuse; the Thread is looked at every 60 ms.
+	const refused = async () => {
+		await new Promise((r) => setTimeout(r, 150));
+		return fauxAssistantMessage("", { stopReason: "error", errorMessage: "401: invalid key" });
+	};
+	const fails = async (text: string) => {
+		const from = emitted.length;
+		a.faux.setResponses([refused]);
+		await a.ask({ type: "submit", text });
+		// The last run's failure shows until this one starts.
+		const lives = () => emitted.slice(from).filter((m) => m.type === "live");
+		await until("the run", () => lives().some((m) => m.busy));
+		await until("the failure", () => lives().at(-1)?.failure);
+		await new Promise((r) => setTimeout(r, 50));
+	};
+	await a.say("jarvis", "Hi", "Hello.");
+	await until("the run to end", () => !a.app.isBusy("jarvis"));
+	emitted.splice(0);
+
+	await a.ask({ type: "attend", on: true });
+	await fails("Watched");
+	expect(told()).toEqual([]);
+
+	await a.ask({ type: "attend", on: false });
+	await fails("Left");
+	expect(told()).toMatchObject([{ botId: "jarvis", title: "Jarvis", body: { key: "failure.model_error" }, kind: "answer" }]);
+
+	emitted.splice(0);
+	a.faux.setResponses([() => new Promise(() => {}) as never]);
+	await a.ask({ type: "submit", text: "Stopped" });
+	await until("the run", () => a.app.isBusy("jarvis"));
+	await a.ask({ type: "stop" });
+	await until("the run to end", () => !a.app.isBusy("jarvis"));
+	await new Promise((r) => setTimeout(r, 100));
+	expect(told()).toEqual([]);
+	await a.app.close();
 });
 
 test("what passed between two bots is neither the last thing said nor unread", () => {
