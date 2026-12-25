@@ -22,6 +22,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Whether a pull request changed what the native tests are built from or run, so that others don't wait for a Mac. When
+  # it can't tell, and before a release, they run.
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      native: ${{ steps.native.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The merge and the commit it is compared with.
+          fetch-depth: 2
+          persist-credentials: false
+      # The module reads the texts it says itself from locales/, and the tunnel's tests run the relay.
+      - id: native
+        if: github.event_name == 'pull_request'
+        run: |
+          code=0
+          git diff --quiet HEAD^1 HEAD -- ext relay locales .github/workflows/tests.yml || code=$?
+          if [ "$code" = 0 ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing the native tests run changed, so they are skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   ui:
     name: UI tests
     runs-on: ubuntu-24.04
@@ -45,6 +70,8 @@ jobs:
 
   native:
     name: Native tests
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.native != 'false' }}
     # Not testflight.yml's machines: there are few of those, and these tests don't need the iOS SDK. When there is none
     # free, retry.yml asks again.
     runs-on: macos-26
