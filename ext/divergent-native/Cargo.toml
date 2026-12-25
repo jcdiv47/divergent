@@ -39,7 +39,7 @@ libc = "0.2"
 security-framework = "3"
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString", "NSDictionary", "NSError", "NSTimeZone", "NSDate", "NSNotification", "NSGeometry", "NSFileManager", "NSURL"] }
+objc2-foundation = { version = "0.3", features = ["NSString", "NSDictionary", "NSError", "NSTimeZone", "NSDate", "NSNotification", "NSGeometry", "NSFileManager", "NSURL", "NSUserDefaults"] }
 objc2-local-authentication = { version = "0.3", features = ["LAContext", "LAError", "block2"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -54,11 +54,17 @@ dispatch2 = "0.3"
 # The camera that scans a pairing code.
 objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "objc2-core-foundation", "objc2-quartz-core", "AVAnimation", "AVCaptureDevice", "AVCaptureInput", "AVCaptureMetadataOutput", "AVCaptureOutputBase", "AVCaptureSession", "AVCaptureVideoPreviewLayer", "AVMediaFormat", "AVMetadataObject"] }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "UIApplication", "UIResponder", "UIView", "UIControl", "UITextField", "UITextInputTraits", "UITextInput", "UIColor", "UIInterface", "UIFont"] }
+objc2-background-tasks = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "BGTask", "BGTaskRequest", "BGTaskScheduler"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationRequest", "UNNotificationContent", "UNNotificationTrigger", "UNNotificationSound"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 nsh-platform-android = { version = "0.11.0", default-features = false }
 ndk-context = "0.1.1"
+
+# What iOS allows only an app that says so: a refresh in the background (src/refresh.rs).
+[package.metadata.nsh.ios.infoPlist]
+UIBackgroundModes = ["fetch"]
+BGTaskSchedulerPermittedIdentifiers = ["dev.divergent.refresh"]
 
 # What only the system starts (android/src, built by android/build.sh): the receiver of reminders' alarms, and the service
 # that keeps a run going after you leave the app. An alarm at the exact time needs

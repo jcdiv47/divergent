@@ -23,3 +23,18 @@ for (const [where, platform, kind] of [["an iPhone", "ios", "phone"], ["an Andro
 		a.close();
 	});
 }
+
+test("an iPhone asks to be woken for the next routine, and no longer once there is none", async () => {
+	const at = Date.now() + 8 * 3600_000;
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, refreshAt: at }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined);
+	const app = await open("../App.tsx", { platform: "ios", modules: a.modules });
+	await app.waitFor("id:composer");
+	const asked = () => a.system.filter((call) => call.name === "refreshAt").map((call) => call.args[0]);
+	await app.waitUntil(() => asked().length > 0);
+	// The agent says all it knows with each change: iOS hears of a new time only.
+	a.push({ ...state, refreshAt: at });
+	a.push({ ...state, refreshAt: null });
+	await app.waitUntil(() => asked().at(-1) === null);
+	expect(asked()).toEqual([at, null]);
+	a.close();
+});

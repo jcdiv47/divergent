@@ -138,6 +138,8 @@ export class App implements AppEnv {
 	private emitTimer: ReturnType<typeof setTimeout> | undefined;
 	private stateDirty = true;
 	private wakeTimer: ReturnType<typeof setTimeout> | undefined;
+	/** How often a long wait looks at the clock (ms). */
+	clockStep = 30_000;
 	private status: "starting" | "running" | "needs-key" | "failed" = "starting";
 	private failure: string | undefined;
 	private hello = false;
@@ -399,9 +401,45 @@ export class App implements AppEnv {
 	}
 
 	private onWake(wake: Wake): void {
-		clearTimeout(this.wakeTimer);
-		if (wake.at !== undefined) this.wakeTimer = setTimeout(() => this.harness.resume(), Math.max(0, wake.at - Date.now()) + 50);
+		this.wakeAt(wake.at);
 		emit({ type: "wake", at: wake.at ?? null, active: wake.active });
+	}
+
+	/** Goes on with what sleeps until `at`. A timer stands still while the device sleeps, so one set for the morning would
+	 * come as much later as the device slept: a long wait looks at the clock in between. */
+	private wakeAt(at: number | undefined): void {
+		clearTimeout(this.wakeTimer);
+		if (at === undefined) return;
+		const left = Math.max(0, at - Date.now()) + 50;
+		this.wakeTimer = setTimeout(() => (at <= Date.now() ? this.harness.resume() : this.wakeAt(at)), Math.min(left, this.clockStep));
+	}
+
+	/** Whether a bot answers, or a task or a routine runs or is due. A bot that waits for you isn't working. */
+	private working(): boolean {
+		const asking = new Set([...pendingApprovals.values(), ...pendingDecisions.values()].map((p) => p.botId));
+		const now = Date.now();
+		const works = (botId: string) =>
+			this.isBusy(botId) ||
+			Object.values(this.tasks.tasks).some((t) => t.botId === botId && (t.status === "running" || t.status === "queued")) ||
+			Object.values(this.routines.routines).some((r) => r.botId === botId && r.status === "enabled" && r.trigger.kind !== "event" && r.nextAt !== undefined && r.nextAt <= now);
+		return this.prefsCache.bots.some((b) => !asking.has(b.id) && works(b.id));
+	}
+
+	/** When the next routine is due that needs the agent. The system shows reminders by itself (host.md "Reminders"). */
+	private nextRun(): number | null {
+		const due = Object.values(this.routines.routines).flatMap((r) => (r.status === "enabled" && r.action.kind !== "notify" && r.trigger.kind !== "event" && r.nextAt !== undefined ? [r.nextAt] : []));
+		return due.length > 0 ? Math.min(...due) : null;
+	}
+
+	/** A background refresh (host.md "In the background"): runs what came due, and answers once nothing works any more. A
+	 * bot takes up what a task or routine hands it a moment later, so nothing has to work for a second. */
+	private async catchUp(): Promise<{ next: number | null }> {
+		this.harness.resume();
+		for (let quiet = 0; quiet < 5; ) {
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			quiet = this.working() ? 0 : quiet + 1;
+		}
+		return { next: this.nextRun() };
 	}
 
 	private async ensureFirstBot(): Promise<void> {
@@ -1148,6 +1186,7 @@ export class App implements AppEnv {
 			answeredDecisions: Object.fromEntries(answeredDecisions),
 			proposals: Object.fromEntries(Object.entries(this.memory.proposals).map(([id, p]) => [id, p.status])),
 			reminders,
+			refreshAt: this.nextRun(),
 			vault: { location: this.vault.location() },
 			blueprints: BLUEPRINTS.map((b) => ({ name: b.name, description: b.description, title: b.definition.title, icon: b.definition.icon })),
 		};
@@ -1217,6 +1256,8 @@ export class App implements AppEnv {
 				this.schedule();
 				return { device: JSON.parse(globalThis.__hostBoot).device };
 			}
+			case "catch-up":
+				return this.catchUp();
 			case "attend": {
 				const client = String(m.client ?? "app");
 				const botId = typeof m.botId === "string" && this.bot(m.botId) ? m.botId : undefined;

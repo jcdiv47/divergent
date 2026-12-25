@@ -24,10 +24,8 @@ const BOT: &str = "dev.divergent.bot";
 
 #[cfg(target_os = "ios")]
 pub fn mirror(alerts: Vec<Alert>, _channel: &str) -> usize {
-    use objc2_foundation::{NSDictionary, NSString};
-    use objc2_user_notifications::{
-        UNMutableNotificationContent, UNNotificationRequest, UNNotificationSound, UNTimeIntervalNotificationTrigger, UNUserNotificationCenter,
-    };
+    use objc2_foundation::NSString;
+    use objc2_user_notifications::{UNNotificationRequest, UNTimeIntervalNotificationTrigger, UNUserNotificationCenter};
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0);
     let center = UNUserNotificationCenter::currentNotificationCenter();
     center.removeAllPendingNotificationRequests();
@@ -37,13 +35,7 @@ pub fn mirror(alerts: Vec<Alert>, _channel: &str) -> usize {
         if seconds < 1.0 {
             continue;
         }
-        let content = UNMutableNotificationContent::new();
-        content.setTitle(&NSString::from_str(&alert.title));
-        content.setBody(&NSString::from_str(&alert.body));
-        content.setSound(Some(&UNNotificationSound::defaultSound()));
-        let from = NSDictionary::from_slices(&[&*NSString::from_str(BOT)], &[&*NSString::from_str(&alert.bot)]);
-        // SAFETY: strings only, which a property list may hold.
-        unsafe { content.setUserInfo(from.cast_unchecked()) };
+        let content = content(&alert, false);
         let trigger = UNTimeIntervalNotificationTrigger::triggerWithTimeInterval_repeats(seconds, false);
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
             &NSString::from_str(&format!("divergent-reminder:{}", alert.id)),
@@ -56,8 +48,34 @@ pub fn mirror(alerts: Vec<Alert>, _channel: &str) -> usize {
     scheduled
 }
 
-/// Calls `opened` with the bot a pressed reminder is from, the one that started the app included: iOS tells NSH's own
-/// `press` listeners only of what NSH showed. On the main thread.
+/// What a notification says, and the bot whose Thread pressing it opens.
+#[cfg(target_os = "ios")]
+fn content(alert: &Alert, quiet: bool) -> objc2::rc::Retained<objc2_user_notifications::UNMutableNotificationContent> {
+    use objc2_foundation::{NSDictionary, NSString};
+    use objc2_user_notifications::{UNMutableNotificationContent, UNNotificationSound};
+    let content = UNMutableNotificationContent::new();
+    content.setTitle(&NSString::from_str(&alert.title));
+    content.setBody(&NSString::from_str(&alert.body));
+    if !quiet {
+        content.setSound(Some(&UNNotificationSound::defaultSound()));
+    }
+    let from = NSDictionary::from_slices(&[&*NSString::from_str(BOT)], &[&*NSString::from_str(&alert.bot)]);
+    // SAFETY: strings only, which a property list may hold.
+    unsafe { content.setUserInfo(from.cast_unchecked()) };
+    content
+}
+
+/// Shows a notification now, where no UI runs to do it. iOS shows none while notifications are off.
+#[cfg(target_os = "ios")]
+pub fn show(alert: &Alert, quiet: bool) {
+    use objc2_foundation::NSString;
+    use objc2_user_notifications::{UNNotificationRequest, UNUserNotificationCenter};
+    let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(&alert.id), &content(alert, quiet), None);
+    UNUserNotificationCenter::currentNotificationCenter().addNotificationRequest_withCompletionHandler(&request, None);
+}
+
+/// Calls `opened` with the bot a pressed notification of the native module's is from, the one that started the app
+/// included: iOS tells NSH's own `press` listeners only of what NSH showed. On the main thread.
 #[cfg(target_os = "ios")]
 pub fn on_open(opened: impl Fn(&str) + 'static) {
     use nsh_platform_apple::notifications::{ForeignNotification, ForeignNotificationHandler, set_foreign_handler};

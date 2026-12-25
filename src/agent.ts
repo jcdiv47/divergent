@@ -122,6 +122,8 @@ export type AppState = {
 	/** Rules stow suggested for the Persona, by ID: still open, or how you answered. */
 	proposals: Record<string, "open" | "added" | "dismissed">;
 	reminders: { id: string; at: number; title: Said; body: string; botId: string }[];
+	/** When the next routine is due that needs the agent, not only the system. */
+	refreshAt?: number | null;
 	vault: { location: string };
 	blueprints: { name: string; description: string; title: string; icon?: string }[];
 };
@@ -662,6 +664,14 @@ export function startAgent() {
 		const s = state();
 		return s?.bots.find((b) => b.busy || s.tasks.some((task) => task.botId === b.id && (task.status === "running" || task.status === "queued")));
 	});
+	// iOS wakes the app for what comes due while it is away.
+	if (platform.os === "ios") {
+		const next = computed(() => (state() === null ? undefined : (state()?.refreshAt ?? null)));
+		effect(() => {
+			const at = next();
+			if (at !== undefined) Agent.refreshAt(at);
+		});
+	}
 	watchNotificationAccess();
 	// Reminders scheduled while notifications were off never show: schedule them again once they are on.
 	effect(() => {
