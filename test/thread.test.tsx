@@ -226,6 +226,7 @@ test("a search result opens its message on a page of its own, marked", async () 
 	await app.press("id:nav-search");
 	await app.type("label:Search this Thread", "lisbon");
 	for (const [entry, words] of [[8, "Lisbon is warm in March."], [7, "When is Lisbon warm?"]] as const) {
+		await app.waitFor(`id:result-${entry}`);
 		await app.press(`id:result-${entry}`);
 		await app.waitFor("id:search-match >> text:Match");
 		expect(app.count(`id:search-match >> ${words}`)).toBe(1);

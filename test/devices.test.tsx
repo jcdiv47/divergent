@@ -133,7 +133,8 @@ test("an iPhone connects to a Mac from the welcome screen, compares the six digi
 test("a paired device opens the Mac's bots: its Thread, a message and a signed Allow go to the hub, and an unreachable Mac turns the composer off", async () => {
 	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined);
 	const native = a.modules["divergent-native"] as Record<string, unknown>;
-	const reach = { value: "connecting" as string };
+	/** The link, and what the app was last told of it: it asks every 3 s. */
+	const reach = { value: "connecting" as string, told: "" };
 	const hubSent: Record<string, unknown>[] = [];
 	const hubSigned: { message: Record<string, unknown>; reason: string }[] = [];
 	const hubView = {
@@ -142,7 +143,7 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 		approvals: [{ id: "p9", key: "k-digest", botId: "homelab", tool: "ssh_exec", title: "Restart the server", detail: "ssh studio reboot", admin: false, canAlways: false, origin: "user", until: Date.now() + 60000, createdAt: Date.now() }],
 	};
 	const fromHub = (message: unknown) => a.push({ type: "hub-message", hubId: "h1", message });
-	native["Agent.hubLinkStatus"] = () => ({ paired: true, hubName: "Studio", hubId: "h1", reach: reach.value, lastSeen: 1, joining: null });
+	native["Agent.hubLinkStatus"] = () => ({ paired: true, hubName: "Studio", hubId: "h1", reach: (reach.told = reach.value), lastSeen: 1, joining: null });
 	native["Agent.hubConnect"] = () => {
 		if (reach.value === "connected") return;
 		reach.value = "connected";
@@ -164,6 +165,8 @@ test("a paired device opens the Mac's bots: its Thread, a message and a signed A
 	await app.waitFor("On Studio");
 	await app.press("id:hub-bot-homelab");
 	await app.waitFor("The server is up.");
+	// The composer is off until the app knows the Mac is connected.
+	await app.waitUntil(() => reach.told === "connected", { timeout: 8000 });
 	await app.type("id:composer-input", "Check the disk");
 	await app.press("id:send");
 	await app.waitUntil(() => hubSent.some((m) => m.type === "bot-request" || m.type === "submit"));

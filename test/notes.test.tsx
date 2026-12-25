@@ -73,10 +73,11 @@ test("the text being edited scrolls by itself, no taller than the window", async
 async function onTheMac(answer: (m: Message) => { result?: unknown; error?: string } | undefined) {
 	const a = agent({ deepseek: true }, opening, () => undefined);
 	const native = a.modules["divergent-native"] as Record<string, unknown>;
-	const reach = { value: "connecting" };
+	/** The link, and what the app was last told of it: it asks every 3 s. */
+	const reach = { value: "connecting", told: "" };
 	const asked: Message[] = [];
 	const fromHub = (message: unknown) => a.push({ type: "hub-message", hubId: "h1", message });
-	native["Agent.hubLinkStatus"] = () => ({ paired: true, hubName: "Studio", hubId: "h1", reach: reach.value, lastSeen: 1, joining: null });
+	native["Agent.hubLinkStatus"] = () => ({ paired: true, hubName: "Studio", hubId: "h1", reach: (reach.told = reach.value), lastSeen: 1, joining: null });
 	native["Agent.hubConnect"] = () => {
 		if (reach.value !== "connecting") return;
 		reach.value = "connected";
@@ -123,6 +124,7 @@ test("a note asked for as the Mac goes away says so", async () => {
 	const { a, app, reach } = await onTheMac((m) => (m.type === "notes" ? { result: [SUMMARY] } : undefined));
 	await app.press("Ferry plan");
 	await app.waitFor("id:note-page");
+	await app.waitUntil(() => reach.told === "connected", { timeout: 8000 });
 	reach.value = "unreachable";
 	await app.waitFor("Couldn't open the note", { timeout: 8000 });
 	await app.waitFor("text:Studio can't be reached.");
