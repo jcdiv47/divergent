@@ -83,6 +83,8 @@ function firstThatFit(pages: PdfPage[]): number[] {
 }
 
 async function addPdf(thread: string, name: string, data: string) {
+	// One is reviewed at a time: another that comes meanwhile takes its place.
+	untracked(reviewing)?.answer(null);
 	let pages: PdfPage[] = [];
 	const chosen = await new Promise<number[] | null>((resolve, reject) => {
 		const done = (answer: number[] | null) => {

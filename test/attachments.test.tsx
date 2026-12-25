@@ -124,6 +124,19 @@ test("a PDF left at its review isn't attached", async () => {
 	a.close();
 });
 
+test("a PDF dropped while another is reviewed takes its place, and the files after the first still come", async () => {
+	const { a, app } = await start(false, "mac");
+	await app.dropFiles("id:thread-view", ["file:///tmp/First.pdf", "file:///tmp/notes.txt"]);
+	await app.waitFor("First.pdf");
+	await app.dropFiles("id:thread-view", ["file:///tmp/Second.pdf"]);
+	await app.waitFor("Second.pdf");
+	await app.waitFor("id:draft-file-notes.txt");
+	await app.press("id:pdf-attach");
+	await app.waitFor("id:draft-file-Second.pdf");
+	expect(app.count("id:draft-file-First.pdf")).toBe(0);
+	a.close();
+});
+
 test("a sent message shows its files by name, and each opens", async () => {
 	const { a, app } = await start();
 	await app.press("Old.txt");
