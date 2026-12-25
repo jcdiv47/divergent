@@ -91712,6 +91712,20 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
     return data;
   }
   __name(currentCard, "currentCard");
+  var THINKING_KEPT = 600;
+  var THINKING_MOST = 4e3;
+  function thinkingTail(thinking) {
+    const text4 = thinking.trim();
+    if (text4.length <= THINKING_KEPT) return text4;
+    let start = text4.lastIndexOf("\n", text4.length - THINKING_KEPT - 1) + 1;
+    if (text4.length - start > THINKING_MOST) {
+      const step = THINKING_MOST / 2;
+      start = (Math.floor(text4.length / step) - 1) * step;
+      if (/[\uDC00-\uDFFF]/.test(text4[start])) start++;
+    }
+    return text4.slice(start);
+  }
+  __name(thinkingTail, "thinkingTail");
   function buildThread(entries2, live, hasEarlier, runStartedAt, botName = () => said2("bot.another")) {
     const items = [];
     let group;
@@ -91814,11 +91828,12 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
         else if (!streamingCalls) text4 = streamText;
       }
       const retry = live.generation?.retry;
+      const shownThinking = thinkingTail(thinking) || thinkingTail(g4.steps.findLast((s2) => s2.kind === "thinking")?.detail ?? "");
       liveView = {
         startedAt: runStartedAt ?? Date.now(),
         label: retry ? said2("live.waiting") : runningStep ? runningStep.label : thinking && !text4 ? said2("live.thinking") : text4 ? said2("live.answering") : said2("live.working"),
         steps: mergeSteps(g4.steps),
-        thinking: thinking ? thinking.slice(-280) : void 0,
+        thinking: shownThinking || void 0,
         text: text4 === "NO_REPLY" ? void 0 : text4,
         preamble,
         waiting: retry ? retry.error : void 0

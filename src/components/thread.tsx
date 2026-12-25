@@ -1,11 +1,11 @@
 // The Thread's rows (docs/architecture/app.md "Cards", orchestration.md "Narration and answers"): your messages, one
 // answer per run with its folded steps, the cards, and the live progress of a run that is going.
 
-import { Clipboard, computed, createMotion, effect, cleanup, type JSX, openUrl, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
+import { Clipboard, computed, createMotion, effect, cleanup, fontScale, type JSX, linkedSignal, openUrl, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import type { TextViewRef } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { appState, type Approval, type Card, confirmed, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task, threadItems } from "../agent";
+import { appState, type Approval, type Card, confirmed, currentBot, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task, threadItems } from "../agent";
 import { errorText } from "../errors";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { cite, messageParts, openCitation, spotlight } from "../citations";
@@ -145,7 +145,8 @@ export function UserMessage(props: { item: Extract<Item, { kind: "user" }> }) {
 	);
 }
 
-function StepRow(props: { step: Step }) {
+/** `brief` leaves out what the model thought: in the live trace the thinking box shows it. */
+function StepRow(props: { step: Step; brief?: boolean }) {
 	const tone = () => (props.step.status === "error" ? "destructive" : props.step.status === "declined" ? "muted" : "muted");
 	return (
 		<View class="flex-row items-start gap-2 py-1">
@@ -160,7 +161,7 @@ function StepRow(props: { step: Step }) {
 					{props.step.count && props.step.count > 1 ? ` ×${props.step.count}` : ""}
 					{props.step.status === "declined" ? ` · ${t("steps.stepDeclined")}` : props.step.status === "error" ? ` · ${t("steps.stepFailed")}` : ""}
 				</Text>
-				<If when={props.step.detail && props.step.kind === "thinking"}>
+				<If when={!props.brief && props.step.detail && props.step.kind === "thinking"}>
 					<Text class="text-xs leading-snug text-muted-foreground line-clamp-8">{props.step.detail}</Text>
 				</If>
 				<If when={props.step.detail && props.step.kind === "tool"}>
@@ -185,7 +186,16 @@ function stepSummary(steps: Step[]): string {
 /** Answer steps open one at a time. */
 const openSteps = signal<string | null>(null);
 
-export function Answer(props: { item: Extract<Item, { kind: "answer" }> }) {
+/** The height the latest run's trace had (its header, steps and thinking box). The answer that takes its place is at
+ * least as tall, while it streams and once it has landed, so its first short line doesn't let the Thread fall back. Another Thread starts without one. */
+export const heldHeight = linkedSignal<number | undefined>(() => {
+	currentHub();
+	currentBot();
+	return undefined;
+});
+
+/** `hold`: the least height of its steps and text together. */
+export function Answer(props: { item: Extract<Item, { kind: "answer" }>; hold?: number }) {
 	const copied = signal(false);
 	const copy = async () => {
 		await Clipboard.writeText(props.item.text);
@@ -197,19 +207,23 @@ export function Answer(props: { item: Extract<Item, { kind: "answer" }> }) {
 			<If when={props.item.preamble}>
 				<AnswerText text={props.item.preamble!} entry={props.item.preambleEntry} />
 			</If>
-			<If when={props.item.steps.length > 0}>
-				<Disclosure title={stepSummary(props.item.steps)} icon="list-checks" open={openSteps() === props.item.id} onOpenChange={(open) => openSteps.set(open ? props.item.id : null)}>
-					<View class="ml-1 border-l border-hairline pl-3">
-						<Each of={props.item.steps} key={(s) => s.id}>
-							{(step) => <StepRow step={step()} />}
-						</Each>
-					</View>
-				</Disclosure>
-			</If>
-			<If when={props.item.text}>
-				<AnswerText text={props.item.text} entry={props.item.entry} />
-				<View class="-ml-1.5 flex-row items-center gap-0.5">
-					<IconButton icon={copied() ? "check" : "copy"} label={copied() ? t("thread.copied") : t("thread.copy")} size="sm" tone="muted" onPress={() => void copy()} />
+			<If when={props.item.steps.length > 0 || props.item.text}>
+				<View class="gap-2" style={{ minHeight: props.hold }}>
+					<If when={props.item.steps.length > 0}>
+						<Disclosure title={stepSummary(props.item.steps)} icon="list-checks" open={openSteps() === props.item.id} onOpenChange={(open) => openSteps.set(open ? props.item.id : null)}>
+							<View class="ml-1 border-l border-hairline pl-3">
+								<Each of={props.item.steps} key={(s) => s.id}>
+									{(step) => <StepRow step={step()} />}
+								</Each>
+							</View>
+						</Disclosure>
+					</If>
+					<If when={props.item.text}>
+						<AnswerText text={props.item.text} entry={props.item.entry} />
+						<View class="-ml-1.5 flex-row items-center gap-0.5">
+							<IconButton icon={copied() ? "check" : "copy"} label={copied() ? t("thread.copied") : t("thread.copy")} size="sm" tone="muted" onPress={() => void copy()} />
+						</View>
+					</If>
 				</View>
 			</If>
 		</View>
@@ -658,16 +672,18 @@ function BreathingDot() {
 	return <View style={motion.style} class="size-2 rounded-full bg-primary" />;
 }
 
-/** The tallest the thinking box's text gets, in points. */
-const THINKING_HEIGHT = 96;
+/** The thinking box's height: three lines of its text (12pt at 1.375) at the user's text size, and its padding. It never
+ * depends on the text, so the Thread stays still while the model thinks. */
+const thinkingHeight = () => Math.ceil(3 * 12 * 1.375 * fontScale()) + 16;
 
-/** What the model is thinking now: its newest lines, the older ones fading out at the top once it overflows. */
+/** What the model is thinking now, in a box of one height: its newest lines at the bottom, the older ones moving up and
+ * fading out at the top. */
 function Thinking(props: { text: string }) {
 	const height = signal(0);
-	const overflows = () => height() > THINKING_HEIGHT;
+	const overflows = () => height() > thinkingHeight();
 	return (
 		<View class="overflow-hidden rounded-(--radius) bg-muted px-3" style={continuous} testID="live-thinking">
-			<View class="justify-end overflow-hidden" style={{ maxHeight: THINKING_HEIGHT, maskImage: overflows() ? "linear-gradient(to bottom, rgb(0 0 0 / 0) 0px, rgb(0 0 0 / 1) 32px)" : undefined }}>
+			<View class="justify-end overflow-hidden" style={{ height: thinkingHeight(), maskImage: overflows() ? "linear-gradient(to bottom, rgb(0 0 0 / 0) 0px, rgb(0 0 0 / 1) 24px)" : undefined }}>
 				<View class="shrink-0 py-2" onLayout={({ bounds }) => height.set(bounds.size.height)}>
 					<Text class="text-xs leading-snug text-muted-foreground">{props.text}</Text>
 				</View>
@@ -681,6 +697,10 @@ export function LiveProgress(props: { live: Live }) {
 	const id = setInterval(() => now.set(Date.now()), 1000);
 	cleanup(() => clearInterval(id));
 	const showAll = signal(false);
+	/** Opened, the trace can be taller than the screen: that much room under a short answer would be a hole. */
+	const measure = (height: number) => {
+		if (!untracked(showAll)) heldHeight.set(height);
+	};
 	const steps = () => props.live.steps;
 	const visibleSteps = () => (showAll() ? steps() : steps().slice(-3));
 	return (
@@ -689,35 +709,39 @@ export function LiveProgress(props: { live: Live }) {
 				<AnswerText text={props.live.preamble!} />
 			</If>
 			<If when={!props.live.text}>
-				<View class="flex-row items-center gap-2">
-					<BreathingDot />
-					<Text role="status" class="text-[13px] font-medium text-foreground">{say(props.live.label)}</Text>
-					<Text class="text-[13px] tabular-nums text-muted-foreground">{elapsed(now() - props.live.startedAt)}</Text>
+				<View class="gap-2" onLayout={({ bounds }) => measure(bounds.size.height)}>
+					<View class="flex-row items-center gap-2">
+						<BreathingDot />
+						<Text role="status" class="text-[13px] font-medium text-foreground">{say(props.live.label)}</Text>
+						<Text class="text-[13px] tabular-nums text-muted-foreground">{elapsed(now() - props.live.startedAt)}</Text>
+					</View>
+					<If when={props.live.waiting}>
+						<Text class="text-xs text-muted-foreground">{t("thread.modelUnavailable")}</Text>
+					</If>
+					<If when={steps().length > 3}>
+						<Button label={showAll() ? t("steps.fewer") : t(`steps.more.${plural(steps().length - 3)}`, { count: steps().length - 3 })} icon={showAll() ? "chevron-up" : "chevron-down"} variant="ghost" size="sm" onPress={() => showAll.update((v) => !v)} class={pointer ? "-ml-2 self-start" : "-ml-3 self-start"} />
+					</If>
+					<View class="ml-1 border-l border-hairline pl-3">
+						<Each of={visibleSteps()} key={(s) => s.id}>
+							{(step) => (
+								<Arrive from={distance.label}>
+									<StepRow step={step()} brief={!showAll()} />
+								</Arrive>
+							)}
+						</Each>
+					</View>
+					<If when={props.live.thinking}>
+						<Thinking text={props.live.thinking!} />
+					</If>
 				</View>
-				<If when={props.live.waiting}>
-					<Text class="text-xs text-muted-foreground">{t("thread.modelUnavailable")}</Text>
-				</If>
-				<If when={steps().length > 3}>
-					<Button label={showAll() ? t("steps.fewer") : t(`steps.more.${plural(steps().length - 3)}`, { count: steps().length - 3 })} icon={showAll() ? "chevron-up" : "chevron-down"} variant="ghost" size="sm" onPress={() => showAll.update((v) => !v)} class={pointer ? "-ml-2 self-start" : "-ml-3 self-start"} />
-				</If>
-				<View class="ml-1 border-l border-hairline pl-3">
-					<Each of={visibleSteps()} key={(s) => s.id}>
-						{(step) => (
-							<Arrive from={distance.label}>
-								<StepRow step={step()} />
-							</Arrive>
-						)}
-					</Each>
-				</View>
-				<If when={props.live.thinking}>
-					<Thinking text={props.live.thinking!} />
-				</If>
 			</If>
 			<If when={props.live.text}>
-				<If when={steps().length > 0}>
-					<Text class="text-xs font-medium text-muted-foreground">{stepSummary(steps())}</Text>
-				</If>
-				<AnswerText text={props.live.text!} streaming />
+				<View class="gap-2" style={{ minHeight: heldHeight() }}>
+					<If when={steps().length > 0}>
+						<Text class="text-xs font-medium text-muted-foreground">{stepSummary(steps())}</Text>
+					</If>
+					<AnswerText text={props.live.text!} streaming />
+				</View>
 			</If>
 		</View>
 	);

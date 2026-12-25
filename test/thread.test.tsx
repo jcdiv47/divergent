@@ -120,17 +120,54 @@ test("the Thread follows its end while you are there, and stays put once you scr
 	a.close();
 });
 
-test("live progress shows the newest thinking", async () => {
+test("the thinking box has one height, however much the model thinks", async () => {
+	const thinking = (text: string, steps: object[] = []) => ({ type: "live", live: { id: "r1", label: "Thinking", startedAt: Date.now(), steps, thinking: text }, busy: true, failure: null });
 	const a = agent({ deepseek: true }, [
 		{ type: "ready" },
 		state,
 		{ type: "thread", items: [{ kind: "user", id: "u1", text: "Plan a trip", source: "typed" }], hasEarlier: false },
-		{ type: "live", live: { id: "r1", label: "Thinking", startedAt: Date.now(), steps: [], thinking: "Comparing ferries. ".repeat(30) }, busy: true, failure: null },
-	]);
+		thinking("Good"),
+	], () => undefined);
 	const app = await open("../App.tsx", { modules: a.modules });
 	await app.waitFor("id:live-thinking");
 	const box = app.layout("id:live-thinking")!;
-	expect(box.height > 0 && box.height <= 96).toBe(true);
+	const words = app.layout("text:Good")!;
+	// The first word is on the bottom line.
+	expect(words.y - box.y > box.height / 2).toBe(true);
+	const long = "Comparing ferries. ".repeat(60).trim();
+	a.push(thinking(long));
+	await app.waitFor(long);
+	expect(app.layout("id:live-thinking")).toEqual(box);
+	// A finished thought is a row of its name only: the box has its words.
+	a.push(thinking("Good again", [{ id: "s1", kind: "thinking", label: "Thought process", icon: "sparkles", status: "done", detail: "Ferries leave at noon." }]));
+	await app.waitFor("Good again");
+	await app.waitFor("Thought process");
+	expect(app.texts().includes("Ferries leave at noon.")).toBe(false);
+	expect(app.layout("id:live-thinking")!.height).toBe(box.height);
+	a.close();
+});
+
+test("your message stays where it is when a short answer starts, and when it lands", async () => {
+	const user = { kind: "user", id: "u99", text: "Is it far?", source: "typed" };
+	const live = (more: object) => ({ type: "live", live: { id: "r1", label: "Thinking", startedAt: Date.now(), steps: [], ...more }, busy: true, failure: null });
+	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [...longThread(40), user], hasEarlier: false }, live({ thinking: "Good" })], () => undefined);
+	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
+	await app.waitUntil(() => app.layout("id:live-thinking")?.clipped === false);
+	const at = () => app.layout("text:Is it far?")!.y;
+	// Past the Thread's opening, when its end is followed at once.
+	await new Promise((r) => setTimeout(r, 1200));
+	const before = at();
+	a.push(live({ text: "No." }));
+	await app.waitFor("No.");
+	await new Promise((r) => setTimeout(r, 600));
+	expect(at()).toBe(before);
+	const answer = { kind: "answer", id: "a99", steps: [{ id: "s1", kind: "thinking", label: "Thought process", icon: "sparkles", status: "done", detail: "Good" }], text: "No." };
+	a.push({ type: "thread", items: [...longThread(40), user, answer], hasEarlier: false });
+	a.push({ type: "live", live: null, busy: false, failure: null });
+	await app.waitFor("id:live-progress", { state: "gone" });
+	await new Promise((r) => setTimeout(r, 600));
+	expect(at()).toBe(before);
+	a.close();
 });
 
 test("a preview's plain words keep code, arithmetic and links as they read", () => {
