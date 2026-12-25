@@ -593,6 +593,8 @@ async function pump() {
 		let batchOf: string[];
 		try {
 			batchOf = await Agent.next();
+			// The native side answers once it has something, so only a test's stand-in gives nothing (test/agent.ts).
+			if (batchOf.length === 0) await new Promise((r) => setTimeout(r, 50));
 		} catch (error) {
 			if (String(error).includes("JS stopped")) return;
 			console.error("agent channel", error);

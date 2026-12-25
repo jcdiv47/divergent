@@ -71,12 +71,9 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 					}
 					return undefined;
 				},
-				"Agent.next": () => {
-					if (queue.length > 0) return queue.splice(0);
-					if (replies === undefined || closed) return new Promise(() => {});
-					// Replies may still come: look again shortly (empty batches are fine).
-					return new Promise<string[]>((resolve) => setTimeout(() => resolve(queue.splice(0)), 40));
-				},
+				// At once, even with nothing: the app asks again in 50 ms. A step of a test ends when the app is idle, and while a
+				// call waits for its answer it never is, so holding this one would make every step take nsh's limit of 2 s.
+				"Agent.next": () => (closed ? new Promise(() => {}) : queue.splice(0)),
 				// Authentication passes; the message goes as `send` would, marked authenticated.
 				"Agent.confirm": async (message: string) => {
 					const m = JSON.parse(message) as { type: string; requestId?: string; [key: string]: unknown };
