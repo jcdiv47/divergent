@@ -6,6 +6,13 @@ name: Tests
 on:
   # release.yml runs them before a release.
   workflow_call:
+  # Saves what later runs start from: a pull request reads the caches of main, and never writes them.
+  push:
+    branches: [main]
+    paths:
+      - "ext/divergent-native/Cargo.lock"
+      - "ext/divergent-native/tailcat/go.sum"
+      - ".github/workflows/tests.yml"
   pull_request:
     # What the tests don't read. The relay is in them: the tunnel's tests run it.
     paths-ignore:
@@ -16,9 +23,10 @@ on:
 permissions:
   contents: read
 
-# A push to a pull request replaces the run of the one before.
+# A push to a pull request replaces the run of the one before. The workflow is in the name so that a push to main doesn't
+# cancel the tests of a release.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -60,8 +68,31 @@ jobs:
           version=$(sed -n 's/^nsh-core = "\(.*\)"$/\1/p' ext/divergent-native/Cargo.toml)
           curl -fsSL https://nsh.dev/install.sh | NSH_VERSION="v$version" sh
           echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+      # The crates the tests' runner is made of, built: the same until Cargo.lock or the compiler changes. The app's own
+      # crate is built every time.
+      - id: rust
+        run: echo "version=$(rustc -V | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      - name: Restore the build
+        id: build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ui-tests-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('ext/divergent-native/Cargo.lock') }}
+          restore-keys: ui-tests-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.rust.outputs.version }}-
       # File by file: given the folder, nsh test runs the native module's tests too. The first one builds what they share.
       - run: nsh test test/locales.test.ts
+      - name: Save the build
+        if: github.ref == 'refs/heads/main' && steps.build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.build.outputs.cache-primary-key }}
       # The others side by side: their time goes on waiting, not on the processor. A file that fails fails the step,
       # after the others ran.
       - run: |
