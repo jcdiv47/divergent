@@ -219,7 +219,7 @@ What the design builds on, and what each provides:
 | **tailcat** | Tailscale's WireGuard data plane without its control plane, linked into `divergent-host` through its C API: an encrypted point-to-point tunnel from a hub to each paired device, with NAT traversal and DERP relaying, in user space ([Devices](architecture/devices.md#the-tunnel)) |
 | **`derper`** | Tailscale's DERP relay server, which the household relay runs beside `divergent-relay` for tunnel rendezvous and fallback ([Devices](architecture/devices.md#the-relay)) |
 | **APNs** | Push to paired iPhones and iPads, carrying only sealed notifications ([Devices](architecture/devices.md#notifications)) |
-| **OpenAI Realtime** | Streaming speech for Talk's opt-in **Use OpenAI Realtime** mode on the iPhone, through a short-lived session secret ([Runtime](architecture/runtime.md#models-and-tiers)) |
+| **OpenAI Realtime** | Streaming speech for Talk's opt-in **Live Conversation** mode on the iPhone, through a short-lived session secret ([Runtime](architecture/runtime.md#models-and-tiers)) |
 
 ## Glossary
 
@@ -307,3 +307,4 @@ One line each; the link goes to the defining section.
 12. How does a hub's sealed notification reach an Android device without Google services? The app could hold its own connection to the relay, which needs a foreground service and its standing notification, or take it from a push app the user chooses (UnifiedPush).
 13. Should devices fetch a newer [model catalog](architecture/runtime.md#the-model-catalog) between releases? It would keep prices and new models current without an update, but it needs somewhere to serve the file, which goes against having no server to keep up. A file that changes what every device does must only be able to change data fields (never how a model is called), and a wrong price would move the daily cap.
 14. Who sends push for a relay you run? APNs accepts a notification for the app only with credentials its publisher holds, which a household's relay doesn't have: the relay could forward the sealed bytes to a push gateway the publisher runs, or this could fold into Open question 11.
+15. Which model provider does **Settings → AI Service** recommend to someone new?

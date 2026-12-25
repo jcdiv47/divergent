@@ -166,7 +166,7 @@ The agent runs in the app, so it runs only while the platform lets the app run:
 | Timers, routines, long jobs | Keep Running: a LaunchAgent keeps the app up | A background task while a run is busy (about 30 s); Background App Refresh to catch up | A short foreground service while a run is busy (about three minutes); routines while the app runs, catching up when it opens ([In the background](app.md#in-the-background)) |
 | Reminders on time | The agent's timer | Mirrored as local notifications ([Reminders](host.md#reminders)) | Mirrored as exact alarms ([Reminders](host.md#reminders)) |
 | Answers, approvals, routine results | Local notifications | Local notifications | Local notifications |
-| Keep Talk alive | — | Live Activity + audio background mode (iPhone) | — |
+| Keep a Live Conversation going | — | Live Activity + audio background mode (iPhone) | — |
 
 On iOS, routines fire late when the app is suspended: they catch up on the next refresh or launch. On Android they catch up when the app next runs; an alarm that starts the app for one is **Later**. A Mac that stays awake runs them on time.
 
@@ -186,7 +186,7 @@ The app reads and writes vault files only under coordination, so another app nev
 
 ## Secrets
 
-Each device's **Keychain**, or on Android the **Keystore**. Keys are typed into a native secure field on the welcome screen or in **Settings → Running and Keys** on that device, which writes them straight there; they never leave it and backups hold none. On an iPhone or iPad a key can be read once the device was unlocked after a restart, also while it is locked, since routines call models on their own. The Keystore holds one encryption key, in the device's secure hardware where it has some, and never gives it out; each credential is a file in the app's private storage encrypted with it (AES-256-GCM) and bound to its service's name. It needs no unlock to use, since routines call models on their own. The Android field asks autofill services and the keyboard to keep nothing typed in it. Talk's **Use OpenAI Realtime** mode gets only a short-lived Realtime session secret the agent mints. JS only ever sees placeholders, and the host's Rust fetch substitutes them for the service's allow-listed hosts ([Trust](trust.md#secrets)).
+Each device's **Keychain**, or on Android the **Keystore**. Keys are typed into a native secure field on the welcome screen or in **Settings → AI Service** or **Settings → Advanced → Keys** on that device, which writes them straight there; they never leave it and backups hold none. On an iPhone or iPad a key can be read once the device was unlocked after a restart, also while it is locked, since routines call models on their own. The Keystore holds one encryption key, in the device's secure hardware where it has some, and never gives it out; each credential is a file in the app's private storage encrypted with it (AES-256-GCM) and bound to its service's name. It needs no unlock to use, since routines call models on their own. The Android field asks autofill services and the keyboard to keep nothing typed in it. Talk's **Live Conversation** mode gets only a short-lived Realtime session secret the agent mints. JS only ever sees placeholders, and the host's Rust fetch substitutes them for the service's allow-listed hosts ([Trust](trust.md#secrets)).
 
 ## The `local` model tier
 
