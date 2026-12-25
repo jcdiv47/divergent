@@ -12,6 +12,7 @@ mod keyfield;
 pub mod kit;
 mod location;
 mod login;
+pub mod photo;
 mod reason;
 #[cfg(any(target_os = "ios", test))]
 mod refresh;
@@ -323,6 +324,32 @@ fn in_vault(vault: &std::path::Path, path: &str) -> Result<PathBuf, String> {
     let vault = vault.canonicalize().map_err(|_| "The vault folder can't be found.")?;
     let item = vault.join(path).canonicalize().map_err(|_| "The file is no longer in the vault.")?;
     if item.starts_with(&vault) { Ok(item) } else { Err("That isn't in the vault.".into()) }
+}
+
+/// The name and bytes, in base64, of a dropped file a message can take.
+fn dropped(uri: &str) -> Result<(String, String), String> {
+    use base64::Engine;
+    use std::io::Read;
+    const GONE: &str = "That file can't be opened.";
+    const LARGE: &str = "That file is too large to attach.";
+    let path = reqwest::Url::parse(uri).ok().filter(|u| u.scheme() == "file").and_then(|u| u.to_file_path().ok()).ok_or(GONE)?;
+    let name = path.file_name().and_then(|n| n.to_str()).ok_or(GONE)?.to_owned();
+    let most: u64 = match path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" | "png" | "gif" | "webp" => 40 << 20,
+        "txt" | "md" | "markdown" | "csv" | "tsv" | "json" | "xml" | "yaml" | "yml" | "log" => 32 << 10,
+        _ => return Err("Only photos (JPEG, PNG, GIF, WebP) and text documents can be attached.".into()),
+    };
+    let found = std::fs::symlink_metadata(&path).map_err(|_| GONE)?;
+    if !found.is_file() {
+        return Err(GONE.into());
+    }
+    let mut bytes = Vec::new();
+    // Read to one byte past the most, whatever its size was said to be.
+    std::fs::File::open(&path).map_err(|_| GONE)?.take(most + 1).read_to_end(&mut bytes).map_err(|_| GONE)?;
+    if bytes.len() as u64 > most {
+        return Err(LARGE.into());
+    }
+    Ok((name, base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
 /// The agent that runs in this app, on this device.
@@ -988,6 +1015,28 @@ impl Agent {
         kit::qr::data_uri(&text)
     }
 
+    /// A photo as a message carries it: `data` is any picture's bytes in base64. Resolves `{ data, type }`, at most 1,536
+    /// pixels on its longest side and 1 MiB, the way up it shows and without what the camera wrote into it.
+    pub async fn fit_photo(data: String) -> Result<JsonValue, String> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn_blocking(move || {
+            let _ = sender.send(photo::fit_base64(&data));
+        });
+        let (data, kind) = receiver.await.map_err(|e| e.to_string())??;
+        Ok(serde_json::json!({ "data": data, "type": kind }).into())
+    }
+
+    /// A file dropped on the Thread, by its `file:` URL. Resolves `{ name, data }`, its bytes in base64. Only a regular file
+    /// that isn't a link opens, and only a picture or a text document of a size a message can take.
+    pub async fn read_dropped(uri: String) -> Result<JsonValue, String> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn_blocking(move || {
+            let _ = sender.send(dropped(&uri));
+        });
+        let (name, data) = receiver.await.map_err(|e| e.to_string())??;
+        Ok(serde_json::json!({ "name": name, "data": data }).into())
+    }
+
     /// Drops the claimed kit (the preview closed without applying).
     pub fn kit_discard() {
         kit::custody().discard();
@@ -1025,7 +1074,26 @@ impl Agent {
 
 #[cfg(test)]
 mod tests {
-    use super::{in_vault, mac_vault};
+    use super::{dropped, in_vault, mac_vault};
+
+    #[test]
+    fn only_a_regular_photo_or_text_document_is_read_when_dropped() {
+        let dir = std::env::temp_dir().join(format!("divergent-drop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let at = |name: &str| reqwest::Url::from_file_path(dir.join(name)).unwrap().to_string();
+        std::fs::write(dir.join("a list.md"), "hi").unwrap();
+        std::fs::write(dir.join("big.txt"), vec![b'a'; (32 << 10) + 1]).unwrap();
+        std::fs::write(dir.join("id_rsa"), "secret").unwrap();
+        std::os::unix::fs::symlink(dir.join("id_rsa"), dir.join("link.txt")).unwrap();
+        std::fs::create_dir_all(dir.join("folder.txt")).unwrap();
+        assert_eq!(dropped(&at("a list.md")).unwrap(), ("a list.md".to_owned(), "aGk=".to_owned()));
+        for refused in ["big.txt", "id_rsa", "link.txt", "folder.txt", "gone.txt"] {
+            assert!(dropped(&at(refused)).is_err(), "{refused}");
+        }
+        assert!(dropped("https://example.com/a.txt").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
 
     #[test]
     fn a_vault_in_documents_stays_until_its_folder_moves() {

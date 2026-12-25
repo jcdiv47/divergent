@@ -107,7 +107,7 @@ Tables of your data are **datasets**: SQLite files, each described by a Markdown
 
 ### Library
 
-A bot's **Library** gathers what came out of its conversation: the pages it made, its notes, and every link either of you mentioned, the latest first. Open it from the bot's page on iPhone, or from the sidebar on the Mac and iPad (⌘6). Show only **Pages**, **Notes** or **Links**, or search them all. Tap the star beside something to find it again under **Starred**.
+A bot's **Library** gathers what was shared in its conversation: the photos and documents you attached, and every link either of you mentioned, the latest first. Open it from the bot's page on iPhone, or from the sidebar on the Mac and iPad (⌘6). Show only **Media**, **Links** or **Files**, or search them all. Tap the star beside something to find it again under **Starred**.
 
 A link opens in your browser. Press and hold it (or right-click) and choose **Show in Thread** to see where it came up, or **Copy Link**. Links show the first letter of their website rather than its icon, so opening the Library contacts none of those sites.
 
@@ -149,7 +149,7 @@ Backups are on the Mac only.
 
 ### Attach a document or photo
 
-Tap **+** beside the composer and choose **Photo** or **Document** (with a model that can't see images, + opens documents at once), or drag a file onto the Mac composer. Tap the attachment to preview it. You can remove it before sending or while editing a waiting message. Your assistant and its model provider can see the attached content when you send.
+Tap **+** beside the composer and choose **Photo** or **Document** (with a model that can't see images, + opens documents at once), or drag a file onto the Mac composer. A message holds up to four, and needs no words of its own. Tap the attachment to preview it. You can remove it before sending or while editing a waiting message. Your assistant and its model provider can see the attached content when you send.
 
 - **PDF** — Choose a PDF up to 8 MiB, 100 pages and 512 KiB of extracted text. Select the pages to include and choose **Attach Text**. Each selection can contain up to 32 KiB, including the page numbers. The original PDF, cover preview and omitted pages stay on the device. Review the extracted text for hidden content and recognition mistakes. For documents without selectable text, the app tries on-device recognition on up to ten textless pages. It skips unreadable pages and shows which ones were skipped. Password-protected and copy-restricted PDFs are unavailable.
 - **Word, Excel and PowerPoint** — Choose a DOCX, XLSX or PPTX file up to 8 MiB. Select Word sections, Excel sheets or slides and tap **Attach Text**. Long sections are split into smaller parts. Expand long previews to check the full text before sending. Only the file name, selected labels and text are shared, up to 32 KiB in total for the labels and text. Review for private or off-page content. Excel shows saved values, so dates can appear as numbers and formula results may be stale. The reader accepts up to 100 parts and 512 KiB of text. For encrypted, macro-enabled, older or very complex documents, export a smaller plain copy or PDF.

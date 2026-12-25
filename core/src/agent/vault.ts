@@ -73,6 +73,8 @@ export function looksSecret(text: string): boolean {
 
 export type Fact = { id: string; tag: "pinned" | "aging" | "perishable"; until?: string; date: string; text: string };
 export type Note = { id: string; path: string; title: string; tags: string[]; created: string; source?: string; body: string; mtime: number };
+/** A file in a bot's `assets/`, with what its sidecar says of it. */
+export type Asset = { id: string; path: string; name: string; type: string; kind: "photo" | "document"; size: number; at: number; text: string };
 export type Skill = { id: string; name: string; description: string; body: string; path: string };
 
 /** `lists`: the keys whose value is a YAML list, `[a, b]` or an item a line. */
@@ -296,6 +298,79 @@ export class Vault {
 			const there = this.read(path, pending);
 			if (there === null || parseFrontmatter(there).meta.id === id) return path;
 		}
+	}
+
+	/** The bot's files, the latest first. One without a sidecar, put there by hand, goes by its path. */
+	assets(botId: string): Asset[] {
+		const listing = JSON.parse(native.vaultList("vault", `${this.folderOf(botId)}/assets`, true) || "[]") as { path: string; dir: boolean; size: number; mtime: number; link: boolean }[];
+		const files = listing.filter((e) => !e.dir && !e.link && !e.path.split("/").pop()!.startsWith("."));
+		const paths = new Set(files.map((e) => e.path));
+		return files
+			.filter((e) => !(e.path.endsWith(".md") && paths.has(e.path.slice(0, -3))))
+			.map((e): Asset => {
+				const sidecar = paths.has(`${e.path}.md`) ? native.vaultRead("vault", `${e.path}.md`) : null;
+				const { meta, body } = parseFrontmatter(sidecar ?? "");
+				const file = e.path.split("/").pop()!;
+				const picture = /\.(jpe?g|png)$/i.exec(file)?.[1]?.toLowerCase();
+				return {
+					id: meta.id ?? `p:${e.path}`,
+					path: e.path,
+					name: meta.name || file,
+					type: picture ? (picture === "png" ? "image/png" : "image/jpeg") : (meta.type ?? "application/octet-stream"),
+					kind: picture ? "photo" : "document",
+					size: e.size,
+					at: Date.parse(meta.added ?? "") || e.mtime,
+					text: body.trim(),
+				};
+			})
+			.sort((a, b) => b.at - a.at);
+	}
+
+	/** Saves a file you sent as it is, with its sidecar beside it. A name that is taken gets a number. */
+	saveAsset(botId: string, file: { name: string; type: string; data: string; text?: string }): Asset {
+		const said = file.name.replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "");
+		const [, stem = "", ending = ""] = /^(.*?)(\.[A-Za-z0-9]{1,8})?$/s.exec(said)!;
+		// The picture's own format names it: a HEIC that came as a JPEG is one.
+		const extension = file.type === "image/png" ? ".png" : file.type === "image/jpeg" ? (/^\.jpe?g$/i.test(ending) ? ending : ".jpg") : ending || ".txt";
+		// Short enough for a file system with its number, its sidecar's ending and an atomic write's.
+		const clean = [...stem].slice(0, 48).join("").trim() || "Untitled";
+		const at = Date.now();
+		const folder = `${this.folderOf(botId)}/assets/${today().slice(0, 7).replace("-", "/")}`;
+		for (let n = 1; ; n++) {
+			const name = `${clean}${n > 1 ? ` ${n}` : ""}${extension}`;
+			const path = `${folder}/${name}`;
+			if (native.vaultStat("vault", path) !== "" || native.vaultStat("vault", `${path}.md`) !== "") continue;
+			const id = `f${shortId()}`;
+			const asset: Asset = { id, path, name, type: file.type, kind: file.type.startsWith("image/") ? "photo" : "document", size: 0, at, text: file.text ?? "" };
+			try {
+				native.vaultWriteBase64(path, file.data);
+				native.vaultWrite("vault", `${path}.md`, frontmatter({ id, name, type: file.type, source: "attachment", added: new Date(at).toISOString() }, asset.text));
+			} catch (error) {
+				this.removeAsset(asset);
+				throw error;
+			}
+			return asset;
+		}
+	}
+
+	/** Takes back a file whose message wasn't stored. */
+	removeAsset(asset: Asset): void {
+		native.vaultRemove("vault", `${asset.path}.md`);
+		native.vaultRemove("vault", asset.path);
+	}
+
+	/** A file as base64, or its small picture. */
+	assetData(asset: Asset): string | null {
+		return native.vaultReadBase64(asset.path) ?? null;
+	}
+	assetThumb(asset: Asset, side: number): string | null {
+		return native.vaultThumb(asset.path, side) ?? null;
+	}
+
+	/** The files whose name or text has any of the words. */
+	searchAssets(botId: string, query: string, limit = 20): Asset[] {
+		const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+		return this.assets(botId).filter((a) => words.length === 0 || words.some((w) => `${a.name}\n${a.text}`.toLowerCase().includes(w))).slice(0, limit);
 	}
 
 	noteText(note: { id: string; title: string; tags: string[]; created?: string; source?: string; body: string }): string {

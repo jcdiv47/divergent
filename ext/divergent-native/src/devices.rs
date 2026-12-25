@@ -62,6 +62,9 @@ pub const ALLOWED: &[&str] = &[
     "note",
     "library",
     "library-star",
+    // What a message carries, sent in parts before it, and the files of earlier ones.
+    "attach",
+    "asset",
 ];
 
 /// Fields only the hub sets: a paired device's copy is dropped.
@@ -802,7 +805,7 @@ mod tests {
     #[test]
     fn a_paired_device_reads_and_stars_the_hubs_library() {
         let (hub, id, wire, _) = hub();
-        for command in [json!({ "type": "library" }), json!({ "type": "library-star", "item": "page:a1", "on": true })] {
+        for command in [json!({ "type": "library" }), json!({ "type": "library-star", "item": "file:f1", "on": true }), json!({ "type": "asset", "id": "f1", "part": 0 }), json!({ "type": "attach", "id": "u1", "part": 0, "parts": 1, "data": "aGk=" })] {
             let got = pass(&hub, &id, &wire, json!({ "type": "bot-request", "botId": "b1", "requestId": "r1", "command": command })).unwrap();
             assert_eq!(got["command"], command);
         }

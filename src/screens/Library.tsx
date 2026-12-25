@@ -1,24 +1,25 @@
-// A bot's Library (docs/DESIGN.md "The Library"): what came out of its Thread in one list, the latest first. Its pages, its
-// notes and the links said there, each openable, with a star for what you want at hand.
+// A bot's Library (docs/DESIGN.md "The Library"): what was shared in its Thread in one list, the latest first: photos,
+// links and files, each openable, with a star for what you want at hand.
 
 import { Clipboard, computed, openUrl, resource, signal, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, currentBotRecord, currentHub, hubReached, request } from "../agent";
+import { type Attached, currentBotRecord, currentHub, hubReached, request } from "../agent";
 import { BotTitle } from "../components/BotTitle";
-import { artifactIcon } from "../components/look";
+import { fileIcon } from "../components/Attachments";
 import { Page } from "../components/Page";
+import { showFile, thumbOf } from "../attachments";
 import { errorText } from "../errors";
 import { ago } from "../format";
-import { openArtifact, push } from "../nav";
+import { push } from "../nav";
 import { type Action, Button, Empty, Filters, Group, type IconName, IconButton, ObjectMenu, pointer, Row, SearchField, Spinner, toast, toastError } from "../ui";
-import { type NoteSummary, notesVersion } from "./places";
 
 type Link = { url: string; title?: string; at: number; entry: number; mine: boolean };
-type Kind = "page" | "note" | "link";
+type Kept = Attached & { size: number; at: number };
+type Kind = "media" | "link" | "file";
 /** `id` is what a star names (host.md "Client protocol"). */
-type Item = { id: string; kind: Kind; title: string; detail: string; words: string; at: number; icon?: IconName; letter?: string; open: () => void; link?: Link };
+type Item = { id: string; kind: Kind; title: string; detail: string; words: string; at: number; icon?: IconName; letter?: string; open: () => void; link?: Link; /** A photo, whose small picture stands for it. */ photo?: string };
 
-const KINDS = ["all", "page", "note", "link", "starred"] as const;
+const KINDS = ["all", "media", "link", "file", "starred"] as const;
 type Shown = (typeof KINDS)[number];
 
 /** As many rows at a time: a long Thread has hundreds of links. */
@@ -34,7 +35,7 @@ async function visit(url: string) {
 	if (!opened) toastError(t("library.openFailed"), url);
 }
 
-/** What a request gave, or why it gave nothing: notes that don't load leave the pages and the links in the list. */
+/** What a request gave, or why it gave nothing. */
 const settled = <T,>(asked: Promise<T>) => asked.then((value) => ({ value, failed: null }), (error) => ({ value: null, failed: errorText(error) }));
 
 export function Library() {
@@ -43,13 +44,13 @@ export function Library() {
 	const limit = signal(PAGE);
 	const attempt = signal(0);
 	const loaded = resource(
-		// Again after a change to a note, when a Mac is back, and whenever the Thread moved: something may have been said or
-		// made in it.
-		() => `${notesVersion()}/${attempt()}/${currentHub() ? hubReached() : 0}/${currentBotRecord()?.at ?? 0}`,
+		// Again when a Mac is back, and whenever the Thread moved: something may have been said or sent in it.
+		() => `${attempt()}/${currentHub() ? hubReached() : 0}/${currentBotRecord()?.at ?? 0}`,
 		async () => {
-			const [notes, said] = await Promise.all([settled(request<NoteSummary[]>("notes")), settled(request<{ links: Link[]; starred: string[] }>("library"))]);
+			// A Mac's agent from before attachments sends no files.
+			const said = await settled(request<{ links: Link[]; files?: Kept[]; starred: string[] }>("library"));
 			if (said.value) starred.set(said.value.starred);
-			return { notes, said };
+			return said;
 		},
 	);
 	const starred = signal<string[]>([]);
@@ -66,13 +67,22 @@ export function Library() {
 		}
 	};
 	const items = computed((): Item[] => {
-		const pages = (appState()?.artifacts ?? []).filter((a) => a.status === "active").map((a): Item => ({ id: `page:${a.id}`, kind: "page", title: a.title, detail: t("library.of.page"), words: a.summary, at: a.updatedAt, icon: artifactIcon(a.icon), open: () => openArtifact(a.id) }));
-		const notes = (loaded()?.notes.value ?? []).map((n): Item => ({ id: `note:${n.id}`, kind: "note", title: n.title, detail: t("library.of.note"), words: `${n.excerpt} ${n.tags.join(" ")}`, at: n.mtime, icon: "file-text", open: () => push({ name: "note", id: n.id }) }));
-		const links = (loaded()?.said.value?.links ?? []).map((link): Item => {
+		const files = (loaded()?.value?.files ?? []).map((f): Item => ({
+			id: `file:${f.id}`,
+			kind: f.kind === "photo" ? "media" : "file",
+			title: f.name,
+			detail: t(f.kind === "photo" ? "library.of.photo" : "library.of.document"),
+			words: "",
+			at: f.at,
+			icon: fileIcon(f.kind),
+			open: () => showFile(f),
+			...(f.kind === "photo" && { photo: f.id }),
+		}));
+		const links = (loaded()?.value?.links ?? []).map((link): Item => {
 			const host = hostOf(link.url);
 			return { id: `link:${link.url}`, kind: "link", title: link.title ?? bare(link.url), detail: host, words: link.url, at: link.at, letter: host.slice(0, 1).toUpperCase(), open: () => void visit(link.url), link };
 		});
-		return [...pages, ...notes, ...links].sort((a, b) => b.at - a.at);
+		return [...files, ...links].sort((a, b) => b.at - a.at);
 	});
 	const found = computed(() => {
 		const kind = shown();
@@ -88,11 +98,8 @@ export function Library() {
 			{ title: t("library.earlier"), list: listed.filter((i) => now - i.at >= 30 * DAY) },
 		].filter((g) => g.list.length > 0);
 	};
-	/** What of this kind didn't load. */
-	const missing = () => {
-		const { notes, said } = loaded() ?? {};
-		return [...(notes?.failed && ["all", "note", "starred"].includes(shown()) ? [{ title: t("notes.loadFailed"), why: notes.failed }] : []), ...(said?.failed && ["all", "link", "starred"].includes(shown()) ? [{ title: t("library.linksFailed"), why: said.failed }] : [])];
-	};
+	/** Why it didn't load. */
+	const missing = () => loaded()?.failed;
 	const choose = (kind: Shown) => {
 		shown.set(kind);
 		limit.set(PAGE);
@@ -104,13 +111,13 @@ export function Library() {
 				<SearchField value={query()} onChange={query.set} placeholder={t("library.search")} label={t("library.search")} testID="library-search" />
 				<Filters label={t("library.show")} options={KINDS.map((kind) => ({ value: kind, label: t(`library.kind.${kind}`) }))} value={shown()} onChange={choose} testID="library-kind" />
 			</View>
-			<If when={loaded() && appState()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
-				<If when={missing().length > 0}>
+			<If when={loaded()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
+				<If when={missing()}>
 					<Group testID="library-missing">
-						<Each of={missing()}>{(m, i) => <Row first={i() === 0} icon="circle-alert" title={m().title} detail={m().why} action={i() === 0 ? <Button label={t("thread.tryAgain")} size="sm" onPress={() => attempt.update((n) => n + 1)} testID="library-retry" /> : undefined} />}</Each>
+						<Row first icon="circle-alert" title={t("library.loadFailed")} detail={missing()!} action={<Button label={t("thread.tryAgain")} size="sm" onPress={() => attempt.update((n) => n + 1)} testID="library-retry" />} />
 					</Group>
 				</If>
-				<If when={found().length > 0} else={<If when={missing().length === 0}><Empty still icon={nothing() === "noStars" ? "star" : nothing() === "noMatch" ? "search" : "library"} title={t(`library.${nothing()}`)} description={nothing() === "noMatch" ? undefined : t(`library.${nothing()}Detail` as "library.emptyDetail")} /></If>}>
+				<If when={found().length > 0} else={<If when={!missing()}><Empty still icon={nothing() === "noStars" ? "star" : nothing() === "noMatch" ? "search" : "library"} title={t(`library.${nothing()}`)} description={nothing() === "noMatch" ? undefined : t(`library.${nothing()}Detail` as "library.emptyDetail")} /></If>}>
 					<Each of={groups()} key={(g) => g.title}>
 						{(group) => (
 							<Group title={group().title}>
@@ -130,6 +137,10 @@ export function Library() {
 /** One thing: it opens, and its star is a button beside it, not in it, so each is a stop of its own. */
 function ItemRow(props: { item: Item; first: boolean; starred: boolean; onStar: () => void }) {
 	const item = () => props.item;
+	const picture = resource(
+		() => item().photo,
+		(id) => (id ? thumbOf(id).catch(() => null) : Promise.resolve(null)),
+	);
 	const starLabel = () => t(props.starred ? "library.unstar" : "library.star", { title: item().title });
 	const actions = (): Action[] => {
 		const link = item().link;
@@ -147,7 +158,7 @@ function ItemRow(props: { item: Item; first: boolean; starred: boolean; onStar: 
 		<ObjectMenu actions={actions()}>
 			<View class={`flex-row items-center ${pointer ? "" : "bg-card"} ${props.first ? "" : "border-t border-hairline"}`}>
 				<View class="min-w-0 flex-1">
-					<Row first icon={item().icon} letter={item().letter} title={item().title} titleLines={1} detail={`${item().detail} · ${ago(item().at)}`} detailLines={1} onPress={item().open} testID={`library-${item().id}`} />
+					<Row first icon={item().icon} picture={picture()} letter={item().letter} title={item().title} titleLines={1} detail={`${item().detail} · ${ago(item().at)}`} detailLines={1} onPress={item().open} testID={`library-${item().id}`} />
 				</View>
 				<IconButton icon={props.starred ? "star-filled" : "star"} label={starLabel()} tone={props.starred ? "primary" : "muted"} size={pointer ? "sm" : "md"} class={pointer ? "mr-2" : "mr-1.5"} onPress={props.onStar} testID={`star-${item().id}`} />
 			</View>

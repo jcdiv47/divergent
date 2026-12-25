@@ -35,6 +35,11 @@ export interface NativeBindings {
 	vaultRead(root: "vault" | "data", path: string): string | null;
 	/** Writes atomically; returns the new stat as JSON. */
 	vaultWrite(root: "vault" | "data", path: string, text: string): string;
+	/** A vault file that isn't text, as base64. */
+	vaultReadBase64(path: string): string | null;
+	vaultWriteBase64(path: string, data: string): void;
+	/** A picture in the vault as a small JPEG in base64, its longest side `side` pixels; nothing when it can't be read. */
+	vaultThumb(path: string, side: number): string | null;
 	/** The stat as JSON, or "" when missing. */
 	vaultStat(root: "vault" | "data", path: string): string;
 	/** Entries as JSON: `{ path, dir, size, mtime, link }[]`. */

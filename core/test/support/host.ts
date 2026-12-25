@@ -73,6 +73,19 @@ globalThis.__native = {
 		outside(root, path, text);
 		return stat(root, path);
 	},
+	vaultReadBase64: (path: string) => (existsSync(at("vault", path)) ? readFileSync(at("vault", path)).toString("base64") : null),
+	vaultWriteBase64: (path: string, data: string) => {
+		mkdirSync(dirname(at("vault", path)), { recursive: true });
+		writeFileSync(at("vault", path), Buffer.from(data, "base64"));
+	},
+	vaultThumb: (path: string) => (existsSync(at("vault", path)) ? "dGh1bWI=" : null),
+	utf8Decode: (bytes: Uint8Array, fatal = false) => {
+		try {
+			return new TextDecoder("utf-8", { fatal, ignoreBOM: true }).decode(bytes);
+		} catch {
+			return null;
+		}
+	},
 	vaultStat: stat,
 	vaultList: (root: Root, path: string, recursive: boolean) => JSON.stringify(list(root, path, recursive)),
 	vaultRemove: (root: Root, path: string) => rmSync(at(root, path), { force: true }),

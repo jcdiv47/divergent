@@ -1,23 +1,25 @@
-// A bot's Library: its pages, its notes and the links said in its Thread, and their stars.
+// A bot's Library: the photos, links and files of its Thread, and their stars.
 import { expect, open, test } from "nsh/test";
 import { agent, state, twoBots } from "./agent";
 
 const DAY = 86_400_000;
-const page = (id: string, botId: string, title: string, more: Record<string, unknown> = {}) => ({ id, botId, title, icon: "list", status: "active", rev: 1, updatedAt: Date.now() - DAY, summary: "", model: {}, views: {}, history: [], ...more });
-const NOTE = { id: "n1", title: "Ferry plan", tags: ["travel"], mtime: Date.now() - 10 * DAY, excerpt: "Friday, two of us.", version: "1" };
+const PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const FILES = [
+	{ id: "f1", name: "Harbor.jpg", kind: "photo", size: 90, at: Date.now() - DAY },
+	{ id: "f2", name: "Ferry plan.md", kind: "document", size: 20, at: Date.now() - 10 * DAY },
+];
 const LINKS = [
 	{ url: "https://www.ferries.example/times?day=friday", title: "Ferry times", at: Date.now() - 2 * DAY, entry: 7, mine: false },
 	{ url: "https://harbor.example/map", at: Date.now() - 60 * DAY, entry: 3, mine: true },
 ];
 
-/** An agent whose Jarvis has two pages, a note and two links; Homelab has none of them. */
+/** An agent whose Jarvis has a photo, a document and two links; Homelab has none of them. */
 const library = (kind = "phone", answers: { links?: unknown[]; starred?: string[] } = {}) => {
-	const shown = { ...twoBots, artifacts: [page("a1", "jarvis", "Packing list"), page("a2", "jarvis", "Old list", { status: "archived" })] };
-	const a = agent({ deepseek: true }, [{ type: "ready" }, shown, { type: "thread", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }], (m) => {
+	const a = agent({ deepseek: true }, [{ type: "ready" }, twoBots, { type: "thread", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }], (m) => {
 		const asked = a.sent.map((text) => JSON.parse(text) as { botId?: string; command?: { type: string } }).findLast((x) => x.command?.type === m.type);
 		const own = asked?.botId === "jarvis";
-		if (m.type === "notes") return own ? [NOTE] : [];
-		if (m.type === "library") return own ? { links: answers.links ?? LINKS, starred: answers.starred ?? [] } : { links: [], starred: [] };
+		if (m.type === "library") return own ? { links: answers.links ?? LINKS, files: FILES, starred: answers.starred ?? [] } : { links: [], files: [], starred: [] };
+		if (m.type === "asset") return m.thumb ? { data: PICTURE } : m.id === "f1" ? { name: "Harbor.jpg", kind: "photo", type: "image/png", parts: 2, data: PICTURE.slice(m.part ? 40 : 0, m.part ? undefined : 40) } : { name: "Ferry plan.md", kind: "document", type: "text/plain", parts: 1, text: "Friday, two of us." };
 		if (m.type === "library-star") return null;
 		if (m.type === "thread-history") return [{ kind: "answer", id: "a7", entry: 7, steps: [], text: "See [Ferry times](https://www.ferries.example/times?day=friday)." }];
 		return undefined;
@@ -32,29 +34,34 @@ const toLibrary = async (a: ReturnType<typeof agent>) => {
 	return app;
 };
 
-test("the Library has a bot's pages, notes and links by when, and shows one kind at a time", async () => {
+test("the Library has a bot's photos, links and files by when, and shows one kind at a time", async () => {
 	const a = library();
 	const app = await toLibrary(a);
 	await app.waitFor("Ferry times");
 	const top = (text: string) => app.layout(text)!.y;
-	// This week, this month, earlier. An archived page stays on the Board.
-	expect(top("This Week") < top("Packing list") && top("Packing list") < top("Ferry times") && top("Ferry times") < top("This Month")).toBe(true);
-	expect(top("This Month") < top("Ferry plan") && top("Ferry plan") < top("Earlier") && top("Earlier") < top("harbor.example/map")).toBe(true);
-	expect(app.count("Old list")).toBe(0);
+	// This week, this month, earlier.
+	expect(top("This Week") < top("Harbor.jpg") && top("Harbor.jpg") < top("Ferry times") && top("Ferry times") < top("This Month")).toBe(true);
+	expect(top("This Month") < top("Ferry plan.md") && top("Ferry plan.md") < top("Earlier") && top("Earlier") < top("harbor.example/map")).toBe(true);
 	await app.press("id:library-kind-link");
-	await app.waitFor("Packing list", { state: "gone" });
-	expect(app.count("Ferry plan")).toBe(0);
+	await app.waitFor("Harbor.jpg", { state: "gone" });
+	expect(app.count("Ferry plan.md")).toBe(0);
 	await app.waitFor("text:/^ferries\\.example · /");
+	await app.press("id:library-kind-media");
+	await app.waitFor("Harbor.jpg");
+	expect([app.count("Ferry times"), app.count("Ferry plan.md")]).toEqual([0, 0]);
+	await app.press("id:library-kind-file");
+	await app.waitFor("Ferry plan.md");
+	expect([app.count("Ferry times"), app.count("Harbor.jpg")]).toEqual([0, 0]);
 	await app.press("id:library-kind-all");
 	await app.type("id:library-search", "friday");
-	// A note by its words, a link by its address.
-	await app.waitFor("Packing list", { state: "gone" });
-	expect([app.count("Ferry plan"), app.count("Ferry times")]).toEqual([1, 1]);
+	// A link by its address.
+	await app.waitFor("Harbor.jpg", { state: "gone" });
+	expect([app.count("Ferry plan.md"), app.count("Ferry times")]).toEqual([0, 1]);
 	a.close();
 });
 
 test("a star is kept by the agent, lists what has one, and goes back when it isn't saved", async () => {
-	const a = library("phone", { starred: ["note:n1"] });
+	const a = library("phone", { starred: ["file:f2"] });
 	const native = a.modules["divergent-native"] as Record<string, unknown>;
 	const send = native["Agent.send"] as (message: string) => void;
 	let refuses = false;
@@ -64,15 +71,15 @@ test("a star is kept by the agent, lists what has one, and goes back when it isn
 		return send(message);
 	};
 	const app = await toLibrary(a);
-	await app.waitFor("label:Remove the star from Ferry plan");
+	await app.waitFor("label:Remove the star from Ferry plan.md");
 	await app.press("label:Star Ferry times");
 	await app.waitFor("label:Remove the star from Ferry times");
 	await app.waitUntil(() => a.sent.some((m) => m.includes('"library-star"') && m.includes('"botId":"jarvis"') && m.includes('"item":"link:https://www.ferries.example/times?day=friday","on":true')));
 	await app.press("id:library-kind-starred");
-	await app.waitFor("Packing list", { state: "gone" });
-	expect([app.count("Ferry plan"), app.count("Ferry times")]).toEqual([1, 1]);
-	await app.press("label:Remove the star from Ferry plan");
-	await app.waitFor("Ferry plan", { state: "gone" });
+	await app.waitFor("Harbor.jpg", { state: "gone" });
+	expect([app.count("Ferry plan.md"), app.count("Ferry times")]).toEqual([1, 1]);
+	await app.press("label:Remove the star from Ferry plan.md");
+	await app.waitFor("Ferry plan.md", { state: "gone" });
 	// Refused, as by a Mac that doesn't know stars yet: the mark goes back.
 	refuses = true;
 	await app.press("label:Remove the star from Ferry times");
@@ -81,17 +88,18 @@ test("a star is kept by the agent, lists what has one, and goes back when it isn
 	a.close();
 });
 
-test("a link opens outside the app, and a page and a note open here", async () => {
+test("a link opens outside the app, and a photo and a document open here", async () => {
 	const a = library();
 	const app = await toLibrary(a);
 	await app.press("Ferry times");
 	await app.waitUntil(() => app.openedUrls().length === 1);
 	expect(app.openedUrls()).toEqual(["https://www.ferries.example/times?day=friday"]);
-	await app.press("Packing list");
-	await app.waitFor("id:artifact-page");
-	await app.back();
-	await app.press("Ferry plan");
-	await app.waitFor("id:note-page");
+	await app.press("Harbor.jpg");
+	await app.waitFor("id:file-photo");
+	await app.press("id:file-close");
+	await app.waitFor("id:file-photo", { state: "gone" });
+	await app.press("Ferry plan.md");
+	await app.waitFor("Friday, two of us.");
 	a.close();
 });
 
@@ -111,7 +119,7 @@ test("on the Mac the Library is in the sidebar, turns to another bot's, and lead
 	a.close();
 });
 
-test("links that can't be loaded leave the pages and notes in the list, and can be tried again", async () => {
+test("a Library that can't be loaded says why, and can be tried again", async () => {
 	const a = library();
 	const native = a.modules["divergent-native"] as Record<string, unknown>;
 	const send = native["Agent.send"] as (message: string) => void;
@@ -122,13 +130,12 @@ test("links that can't be loaded leave the pages and notes in the list, and can 
 		return send(message);
 	};
 	const app = await toLibrary(a);
-	await app.waitFor("Couldn't load the links");
-	await app.waitFor("The links in this Thread can't be read right now.");
-	expect([app.count("Packing list"), app.count("Ferry plan")]).toEqual([1, 1]);
+	await app.waitFor("Couldn't load the Library");
+	await app.waitFor("This Library can't be read right now.");
 	down = false;
 	await app.press("id:library-retry");
 	await app.waitFor("Ferry times");
-	expect(app.count("Couldn't load the links")).toBe(0);
+	expect(app.count("Couldn't load the Library")).toBe(0);
 	a.close();
 });
 

@@ -1,7 +1,7 @@
 // Inset grouped lists (iOS Settings, macOS System Settings), and the small controls and data views artifacts and
 // cards are drawn with. Features compose these; they never style controls themselves.
 
-import { type JSX, signal, Text, View } from "nsh";
+import { Image, type JSX, signal, Text, View } from "nsh";
 import { Button as BaseButton, Checkbox as BaseCheckbox, Collapsible, Input, type MarkdownExtension, TextView, type TextViewRef } from "nsh/base";
 import { haptics } from "./haptics";
 import { Spinner } from "./feedback";
@@ -75,6 +75,8 @@ export function Row(props: {
 	avatar?: Face;
 	/** A letter on a quiet tile in the icon's place: a website's, by its name. */
 	letter?: string;
+	/** A small picture in the icon's place, once it is there: a photo's. */
+	picture?: string | null;
 	/** `avatar`: the icon takes an avatar's width, so its title lines up with rows that have one. */
 	lane?: "avatar";
 	value?: string;
@@ -105,7 +107,10 @@ export function Row(props: {
 					<Text maxFontSizeMultiplier={1} class={`font-semibold text-muted-foreground ${pointer ? "text-[11px]" : "text-[15px]"}`}>{props.letter}</Text>
 				</View>
 			</If>
-			<If when={!props.tile && props.icon}>
+			<If when={props.picture}>
+				{(src) => <Image src={src()} accessibilityElementsHidden class={`object-cover ${pointer ? "size-5 rounded-(--radius-xs)" : "size-7 rounded-(--radius-sm)"}`} />}
+			</If>
+			<If when={!props.tile && !props.picture && props.icon}>
 				<View class={`items-center justify-center ${props.lane === "avatar" ? (pointer ? "w-6" : "w-8") : pointer ? "w-5" : "w-7"}`}>
 					<If when={props.busy} else={<Icon name={props.icon!} size={pointer ? 16 : 20} tone={props.iconTone ?? "muted"} />}>
 						<Spinner size={pointer ? 15 : 18} tone={props.iconTone ?? "muted"} />

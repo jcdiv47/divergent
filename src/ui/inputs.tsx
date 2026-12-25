@@ -171,11 +171,12 @@ export function ObjectMenu(props: { actions: Action[]; children: JSX.Element; cl
 
 /** The commands of an object behind one button: the system's own menu on phones, a popup under the button with a
  * pointer. `trigger` replaces the "…" button (desktops only). */
-export function ActionMenu(props: { label: string; actions: Action[]; icon?: IconName; trigger?: JSX.Element; size?: "sm" | "md"; testID?: string; class?: string }) {
+export function ActionMenu(props: { label: string; actions: Action[]; icon?: IconName; trigger?: JSX.Element; size?: "sm" | "md"; /** Over the system's menu on phones. */ title?: string; testID?: string; class?: string }) {
 	if (!pointer) {
 		return (
 			<SystemMenu
 				label={props.label}
+				title={props.title}
 				icon={props.icon ?? "ellipsis"}
 				items={sections(props.actions)}
 				onSelect={(id) => props.actions.find((a) => a.id === id)?.onSelect()}

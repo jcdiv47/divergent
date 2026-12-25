@@ -247,24 +247,31 @@ arrange them. Each has its place, and nothing shows twice.
 
 ### The Library
 
-Everything that came out of a bot's Thread and can be opened again, in one list: its **pages** (the active ones), its
-**notes** and the **links** said there, by you or by the bot. The Board is for the pages you arrange and Notes for writing;
-the Library is for finding what you half remember.
+What was shared in a bot's Thread and can be opened again, in one list: the **photos** and **files** you attached, and the
+**links** said there, by you or by the bot. The pages the bot made are on its Board and its notes in Notes; the Library is for
+finding what you half remember.
 
 - **One list, the latest first**, under **This Week**, **This Month** and **Earlier**. A link is there once, dated by when it was last
-  said. Sixty rows show at a time, then **Show More**.
+  said; a photo or a file by when it was sent. Sixty rows show at a time, then **Show More**.
 - **A row** is the thing's icon, its title, what it is and when. A link shows the words it was linked with, or its address
   without `https://`; its second line is the website, and its icon the website's first letter on a quiet tile. The app
-  never asks a website for its icon: opening the Library would tell every site in it.
-- **A press** opens a page or a note here and a link in the browser. **A long press**, or a right click, on a link offers **Show
+  never asks a website for its icon: opening the Library would tell every site in it. A small picture stands for a photo.
+- **A press** opens a photo or a file in [its sheet](#attachments) and a link in the browser. **A long press**, or a right click, on a link offers **Show
   in Thread**, which opens the message it was said in, and **Copy Link**.
 - **The star** at a row's end keeps it at hand under **Starred**. Stars are the bot's, so a paired device shows and sets the
   Mac's.
-- **All, Pages, Notes, Links, Starred** (`Filters`) choose what shows, and the search field above them narrows it by title,
-  words, tags and address.
-- What didn't load (the notes, or the links) says so above the rest, with **Try Again**; a paired Mac's loads by itself once the
-  Mac is back.
-- **Later**: photos and files you attach.
+- **All, Media, Links, Files, Starred** (`Filters`) choose what shows, Media being the photos and Files the documents, and the
+  search field above them narrows it by name, words and address.
+- A Library that didn't load says why, with **Try Again**; a paired Mac's loads by itself once the Mac is back.
+
+### Attachments
+
+- **In the composer** each file waiting to be sent is a chip above the text: a photo's small picture or the document icon, its
+  name, and ✕ to take it out. A message can be files alone. They stay with their bot's draft, and are back when sending fails.
+- **In a sent message** the files are chips above the bubble, by name.
+- **A press** on either opens its sheet (a dialog with a pointer): the photo, or the document's text. A draft's also offers
+  **Remove from Message**.
+- What can't be attached says why in a message, and the other files chosen with it stay.
 
 ## Navigation and Settings
 
@@ -576,7 +583,8 @@ moves between fields, arrows select policy, and Enter or Space activates buttons
 | Change | Motion | Reduced motion |
 |---|---|---|
 | Open the attach menu (+) | With a model that takes images, the system's menu on phones (its title says what sending shares), a popup on the Mac: Photo or Document. Without, the document picker opens at once | The system's |
-| Attach or remove a text file | The filename row grows or shrinks above the input | Instant |
+| Attach or remove a file | Its chip appears above the input and the capsule grows; a chip taken out fades and the rest close ranks, `base` | Instant |
+| Open an attached photo or document | The system's sheet on phones, a dialog on the Mac; a spinner until the file is read | The system's; appears |
 | Start or stop dictating | The microphone crossfades to a stop control | Instant |
 | Start or end Talk (iPhone) | The listening controls take the place of the composer | Instant |
 | Confirm an approval | Keep the card visible and both buttons disabled until system authentication ends; once answered, the card says Allowed or Denied · sending… until the assistant takes it away | System setting |

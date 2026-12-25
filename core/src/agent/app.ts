@@ -23,7 +23,7 @@ import { codemodeSandbox, sandboxEvent } from "../host/sandboxes.ts";
 import { native } from "../host/native.ts";
 import { decodeRows, encodeParams, openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
-import { citedInput, readCitations } from "./citations.ts";
+import { readCitations } from "./citations.ts";
 import { artifactView, logicContext } from "./artifacts.ts";
 import { applyWrite, datasetIndex, type DatasetWrite, listDatasets, transient } from "./datasets.ts";
 import { type AppEnv, type Card, setEnv } from "./env.ts";
@@ -61,7 +61,8 @@ import { ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pen
 import { serves } from "./connections.ts";
 import { addUsage, applyFlush, compacted, compactionHooks, FACTS_BUDGET, type Flush, MemoryDoc, type MemoryState, OPEN_LIMIT } from "./memory.ts";
 import { Recall, RECALL_LIMIT, type RecallEntry } from "./recall.ts";
-import { LibraryDoc, type LibraryLink, type LibraryState, linksSaid, STAR_LIMIT, starrable } from "./library.ts";
+import { type Attached, attachedInput, PART_CHARS, Uploads } from "./attachments.ts";
+import { FILE_LIMIT, LibraryDoc, type LibraryLink, type LibraryState, linksSaid, STAR_LIMIT, starrable } from "./library.ts";
 import { StowTask } from "./stow.ts";
 import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId, Vault, VAULT_FOLDERS } from "./vault.ts";
 import { buildThread, failureText, type Item, lastSaid, type LastSaid } from "./view.ts";
@@ -381,6 +382,34 @@ export class App implements AppEnv {
 		await this.indexRecall(conversationId);
 		return linksSaid(this.recall.holding(conversationId, "://", 4000));
 	}
+
+	/** Whether the model that answers in a Thread takes photos. */
+	private seesImages(): boolean {
+		return this.models.acceptsImages(this.models.resolve(this.prefsCache, "fast"));
+	}
+
+	/** A photo or a document for the screen, in parts a line of the tunnel holds; or a photo's small picture. */
+	private assetPart(botId: string, id: string, part: number, thumb: boolean) {
+		let read = this.lastRead;
+		if (thumb || part === 0 || read?.key !== `${botId}/${id}`) {
+			const asset = this.vault.assets(botId).find((a) => a.id === id);
+			if (asset === undefined) throw refuse("error.fileGone");
+			if (thumb) return { data: asset.kind === "photo" ? this.vault.assetThumb(asset, 120) : null };
+			if (asset.kind === "document") return { name: asset.name, kind: asset.kind, type: asset.type, parts: 1, text: asset.text.slice(0, PART_CHARS) };
+			// One put in the folder by hand may be any size.
+			const data = asset.size <= 8 * 1024 * 1024 ? this.vault.assetData(asset) : null;
+			if (data === null) throw refuse("error.fileGone");
+			read = this.lastRead = { key: `${botId}/${id}`, name: asset.name, type: asset.type, data };
+		}
+		const parts = Math.ceil(read.data.length / PART_CHARS);
+		if (!Number.isInteger(part) || part < 0 || part >= parts) throw refuse("error.fileGone");
+		const data = read.data.slice(part * PART_CHARS, (part + 1) * PART_CHARS);
+		if (part === parts - 1) this.lastRead = undefined;
+		return { name: read.name, kind: "photo", type: read.type, parts, data };
+	}
+	private readonly uploads = new Uploads();
+	/** The photo being sent to a screen in parts. */
+	private lastRead: { key: string; name: string; type: string; data: string } | undefined;
 
 	async recallZoom(botId: string, id: string): Promise<string | undefined> {
 		const conversationId = this.bot(botId)?.conversationId;
@@ -1166,6 +1195,7 @@ export class App implements AppEnv {
 			keyed: this.models.keyed(),
 			tiers,
 			models: this.models.available(),
+			seesImages: this.seesImages(),
 			primaryProvider: prefs.primaryProvider ?? null,
 			toolGroups: prefs.toolGroups,
 			toolPolicies: prefs.toolPolicies,
@@ -1301,7 +1331,7 @@ export class App implements AppEnv {
 			}
 			case "submit": {
 				const text = String(m.text ?? "").trim();
-				if (!text) throw refuse("error.nothingToSend");
+				if (!text && !(Array.isArray(m.attachments) && m.attachments.length > 0)) throw refuse("error.nothingToSend");
 				const citations = readCitations(m.citations);
 				for (const c of citations) {
 					const [cited] = (await root.entries({ minEntryId: c.entry as never, maxEntryId: c.entry as never }, 1, undefined, context)).items;
@@ -1313,17 +1343,29 @@ export class App implements AppEnv {
 				// never enters a shared reply (orchestration.md "Steer-only input").
 				const role = await this.role(root.id as number);
 				const fromBot = this.isBusy(botId) && role.origin === "bot";
+				const files = this.uploads.take(botId, m.attachments, this.vault, this.seesImages());
+				const attachments: Attached[] = files.ready.map((f) => f.attached);
+				// Someone else may have written a file: the run is tainted before it can read one (trust.md "Web taint").
+				if (attachments.length > 0 && !role.tainted) {
+					await this.harness.commit(async (tx) => void Object.assign(await tx.doc(RoleDoc, root.id), { tainted: true }), context).catch((error: unknown) => {
+						files.undo();
+						throw error;
+					});
+				}
 				await root.submit(
 					{
 						type: "input",
-						content: citedInput(text, citations),
+						content: attachedInput(text, citations, files.ready),
 						requestId: m.requestId,
 						whenBusy: fromBot ? "followUp" : "steer",
 						// Input from a paired device is yours, marked with the device it came from (trust.md "Run origin").
-						entry: { kind: "app.input", data: { origin: "user", source: String(m.source ?? "typed"), text, ...(citations.length ? { citations } : {}), ...(typeof m.pairedDevice === "string" ? { pairedDevice: m.pairedDevice } : {}) } },
+						entry: { kind: "app.input", data: { origin: "user", source: String(m.source ?? "typed"), text, ...(citations.length ? { citations } : {}), ...(attachments.length ? { attachments } : {}), ...(typeof m.pairedDevice === "string" ? { pairedDevice: m.pairedDevice } : {}) } },
 					},
 					context,
-				);
+				).catch((error: unknown) => {
+					files.undo();
+					throw error;
+				});
 				await this.harness.commit(async (tx) => {
 					(await tx.doc(PrefsDoc)).lastUserMessageAt[botId] = Date.now();
 					(await tx.doc(HandoffsDoc)).hops = 0;
@@ -1618,8 +1660,13 @@ export class App implements AppEnv {
 				}
 				return results;
 			}
+			case "attach":
+				this.uploads.add(botId, m);
+				return;
+			case "asset":
+				return this.assetPart(botId, String(m.id ?? ""), Number(m.part ?? 0), m.thumb === true);
 			case "library":
-				return { links: await this.links(botId), starred: ((await this.harness.snapshot(LibraryDoc, context)) as LibraryState | undefined)?.starred[botId] ?? [] };
+				return { links: await this.links(botId), files: this.vault.assets(botId).slice(0, FILE_LIMIT).map(({ id, name, kind, size, at }) => ({ id, name, kind, size, at })), starred: ((await this.harness.snapshot(LibraryDoc, context)) as LibraryState | undefined)?.starred[botId] ?? [] };
 			case "library-star": {
 				const item = String(m.item ?? "");
 				if (!starrable(item)) throw new Error("Star what?");

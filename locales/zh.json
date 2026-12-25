@@ -1540,7 +1540,7 @@
       "noVersion": "该版本已不再保留",
       "noRoutine": "没有这个自动化",
       "noTask": "没有这个任务",
-      "linksUnavailable": "暂时无法读取此对话中的链接。",
+      "linksUnavailable": "目前无法读取这个收藏库。",
       "noteGone": "该笔记已不存在",
       "noteChanged": "你打开此笔记后，它有了更改。请拷贝你的修改，然后重新打开。",
       "memoryChanged": "你打开后，记忆有了更改；你输入的文字已保留。请重新载入以查看更改。",
@@ -1553,7 +1553,14 @@
       "roomClosed": "该讨论组已关闭",
       "nothingToPost": "没有可发布的内容",
       "handoffsOff": "请先为 %{bots} 开启“与其他机器人互相提问”",
-      "primaryStays": "%{name} 是主要机器人。请先将另一个机器人设为主要机器人。"
+      "primaryStays": "%{name} 是主要机器人。请先将另一个机器人设为主要机器人。",
+      "attachment": "文件没有完整送达，请重新发送。",
+      "attachmentSize": "照片最大为 1 MB",
+      "attachmentLimit": "一条消息最多可附 %{count} 个照片和文稿",
+      "documentSize": "文稿最多可含 %{count} KB 文本",
+      "notText": "“%{name}”不是文本文稿",
+      "noPhotos": "当前模型无法查看照片。请在设置中选择其他模型。",
+      "fileGone": "该文件已不在资料库中"
     },
     "approval": {
       "sshBash": "在 %{host} 的 ~/Divergent 中运行",
@@ -1849,6 +1856,14 @@
       "notPairedBy": "这台 Mac 没有与本设备配对。",
       "unreachable": "无法连接 %{mac}。",
       "requestId": "签名的消息需要请求 ID。"
+    },
+    "photo": {
+      "unreadable": "无法读取这张照片。请尝试 JPEG 或 PNG 格式。"
+    },
+    "drop": {
+      "kind": "只能附加照片（JPEG、PNG、GIF、WebP）和文本文稿。",
+      "gone": "无法打开该文件。",
+      "large": "该文件太大，无法附加。"
     }
   },
   "allowed": {
@@ -1885,22 +1900,22 @@
     "show": "显示",
     "kind": {
       "all": "全部",
-      "page": "页面",
-      "note": "笔记",
+      "media": "媒体",
       "link": "链接",
+      "file": "文件",
       "starred": "已加星标"
     },
     "of": {
-      "page": "页面",
-      "note": "笔记"
+      "photo": "照片",
+      "document": "文稿"
     },
     "week": "最近一周",
     "month": "最近一个月",
     "earlier": "更早",
     "empty": "这里还没有内容",
-    "emptyDetail": "这个机器人的对话中出现的页面、笔记和链接会汇集在这里。",
+    "emptyDetail": "这个机器人的对话中出现的照片、链接和文件会汇集在这里。",
     "noStars": "还没有加星标的内容",
-    "noStarsDetail": "给页面、笔记或链接加星标，方便随时找到。",
+    "noStarsDetail": "给照片、链接或文件加星标，方便随时找到。",
     "noMatch": "没有匹配结果",
     "star": "为“%{title}”加星标",
     "unstar": "移除“%{title}”的星标",
@@ -1911,7 +1926,7 @@
     "more": "显示更多",
     "openFailed": "无法打开链接",
     "starFailed": "未能保存星标",
-    "linksFailed": "无法载入链接"
+    "loadFailed": "无法载入收藏库"
   },
   "scanner": {
     "label": "相机，正在寻找配对二维码",
@@ -1919,5 +1934,22 @@
     "unavailable": "此处没有可用于扫描的相机。请在下方粘贴链接。",
     "openSettings": "打开设置",
     "other": "这不是来自 Mac 的配对二维码。"
+  },
+  "attachment": {
+    "add": "附加",
+    "photo": "照片",
+    "document": "附加文稿",
+    "documentAsk": "文稿",
+    "documents": "文本文稿",
+    "shared": "你的助手及其模型提供商会看到你附加的内容",
+    "open": "打开“%{name}”",
+    "remove": "移除“%{name}”",
+    "removeFile": "从消息中移除",
+    "failed": "未能附加",
+    "limit": "一条消息最多可附 %{count} 个照片和文稿。",
+    "tooLarge": "“%{name}”太大。",
+    "documentSize": "文稿最多可含 %{count} KB 文本。",
+    "notText": "“%{name}”不是文本文稿。",
+    "noPhotos": "当前模型无法查看照片。请在设置中选择其他模型。"
   }
 }

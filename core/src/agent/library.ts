@@ -1,5 +1,5 @@
-// The Library's own part (docs/architecture/app.md "Library"): the links said in a Thread, and what you starred. Its pages
-// and notes are the Board's and the vault's.
+// The Library's own part (docs/architecture/app.md "Library"): the links said in a Thread, and what you starred. Its photos
+// and files are the vault's.
 
 import { defineDoc } from "@earendil-works/pi-durable";
 import type { RecallDoc } from "./recall.ts";
@@ -8,7 +8,7 @@ import { looksSecret } from "./vault.ts";
 /** An address said in the Thread: when it last was, in which entry, and by whom. */
 export type LibraryLink = { url: string; title?: string; at: number; entry: number; mine: boolean };
 
-/** What you starred, by bot, the latest first: `page:<id>`, `note:<id>` or `link:<address>`. */
+/** What you starred, by bot, the latest first: `file:<id>` or `link:<address>`. */
 export type LibraryState = { starred: Record<string, string[]>; [key: string]: any };
 
 export const LibraryDoc = defineDoc<LibraryState>({
@@ -24,8 +24,10 @@ const ADDRESS_LIMIT = 4096;
 /** The most links the Library shows, and the most stars a bot's keeps. */
 export const LINK_LIMIT = 500;
 export const STAR_LIMIT = 500;
-/** What a star may be on, and how long its name may be: an address is the longest. A note without an ID goes by its path. */
-export const starrable = (item: string) => item.length <= ADDRESS_LIMIT + 8 && /^(page|note|link):\S[^\n]*$/.test(item);
+/** The most photos and files it shows. */
+export const FILE_LIMIT = 500;
+/** What a star may be on, and how long its name may be: an address is the longest. A file without an ID goes by its path. */
+export const starrable = (item: string) => item.length <= ADDRESS_LIMIT + 8 && /^(file|link):\S[^\n]*$/.test(item);
 
 /** `[title](address)`, with balanced brackets in the address; or an address by itself, up to a space, a quote or CJK
  * punctuation. */

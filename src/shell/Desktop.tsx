@@ -17,6 +17,7 @@ import { DeviceCard, searchSettings, SETTINGS_GROUPS, SettingsContent, SettingsI
 import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
 import { ModelTierPage, tierEditing } from "../screens/ModelTier";
+import { FileSheet } from "../components/Attachments";
 import { aboutBot, BotDetails, BotPage, BotSheet, newBot, newRoom, RoomSheet } from "../screens/Bots";
 import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
@@ -281,6 +282,7 @@ export function DesktopShell() {
 					{(route, index) => <NavPage headerVisible={false} animation={desktopAvailable || index() === 0 ? "none" : "default"}><View class="flex-1"><PlacePage route={route} /></View></NavPage>}
 				</NavStack>
 			</View>
+			<FileSheet />
 			<BotSheet />
 			<RoomSheet />
 		</View>
