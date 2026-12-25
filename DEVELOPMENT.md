@@ -123,11 +123,11 @@ script. Pushes that arrive while one is being released share the next build. Git
 within 15 minutes; `retry.yml` starts it again, here and in the Tests and Release workflows, up to 24 attempts.
 
 The **Release** workflow (`.github/workflows/release.yml`) publishes the Mac and Android apps from GitHub, every day at
-05:07 in Beijing or when someone chooses **Run workflow**. When `main` changed the app, it runs every test, then waits for a
-person to approve it: the run's page lists what would be released. A newer run withdraws one nobody approved. When it
-published to GitHub and not to our own site, run its failed job again.
+05:07 in Beijing or when someone chooses **Run workflow**. When `main` changed the app, it runs every test and, when they
+pass, publishes without asking anyone: the run's page lists what is released. When it published to GitHub and not to our
+own site, run its failed job again.
 
-A Mac can do the same without asking anyone. Use one or the other, since this one doesn't wait for approval:
+A Mac can do the same. Use one or the other:
 
 ```sh
 bun run daily on              # every day at 05:00, or when this Mac next wakes; off stops it
@@ -174,7 +174,7 @@ GitHub keeps what the workflow signs and uploads with in its `testflight` enviro
 certificate with its private key, in Base64) with `DISTRIBUTION_P12_PASSWORD`. Replace them when the key or the
 certificate is renewed.
 
-Its `release` environment, which only `main` can use and only after a person approves, holds what the Release workflow
+Its `release` environment, which only `main` can use, holds what the Release workflow
 needs: the same three `APP_STORE_` secrets; `DEVELOPMENT_P12` with `DEVELOPMENT_P12_PASSWORD`, the Apple Development
 certificate the Mac app is signed with, which has to stay the same for keys and permissions to carry over; and the files of
 the update keys' folder: `UPDATE_SECRET`, `RELEASE_SECRET`, `RELEASE_CERT`, `ANDROID_JKS` (in Base64), `ANDROID_PASSWORD` and

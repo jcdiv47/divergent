@@ -1,6 +1,6 @@
 # Publishes the Mac and Android apps to installed ones, once a day when main changed them, or when started by hand. It
-# finds out what changed and runs every test, then waits: the job with the keys starts only when a person approves it
-# (Settings → Environments → release). It commits nothing. DEVELOPMENT.md "Release" says what the keys are.
+# finds out what changed and runs every test, and publishes when they pass, without asking anyone. It commits nothing.
+# DEVELOPMENT.md "Release" says what the keys are.
 name: Release
 
 on:
@@ -18,9 +18,6 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: write
     outputs:
       changed: ${{ steps.changed.outputs.changed }}
     defaults:
@@ -42,14 +39,6 @@ jobs:
         run: bun run release changed
       - if: steps.changed.outputs.changed == 'true'
         run: bun run check && bun test
-      # This one carries the same changes and more. One that was approved is no longer waiting, and finishes.
-      - name: Withdraw older releases nobody approved
-        if: steps.changed.outputs.changed == 'true'
-        run: |
-          gh run list --workflow release.yml --status waiting --json databaseId --jq '.[].databaseId' |
-            while read -r run; do
-              if [ "$run" != "$GITHUB_RUN_ID" ]; then gh run cancel "$run"; fi
-            done
 
   tests:
     name: Tests
@@ -61,9 +50,9 @@ jobs:
     name: Release
     needs: [look, tests]
     runs-on: macos-26
-    # Holds the secrets, lets only main use them, and asks a person first.
+    # Holds the secrets, and lets only main use them.
     environment: release
-    # One at a time, and never cut off while it publishes.
+    # One at a time, and never cut off while it publishes. Of the ones that wait, GitHub runs the newest.
     concurrency:
       group: release
     timeout-minutes: 120
