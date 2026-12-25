@@ -1861,9 +1861,19 @@
       "unreadable": "无法读取这张照片。请尝试 JPEG 或 PNG 格式。"
     },
     "drop": {
-      "kind": "只能附加照片（JPEG、PNG、GIF、WebP）和文本文稿。",
+      "kind": "只能附加照片（JPEG、PNG、GIF、WebP）、PDF 和文本文稿。",
       "gone": "无法打开该文件。",
       "large": "该文件太大，无法附加。"
+    },
+    "pdf": {
+      "size": "PDF 最大为 8 MB。",
+      "text": "这个 PDF 的文本太多。请只附加其中一部分。",
+      "none": "在这个 PDF 中没有找到文本。",
+      "unreadable": "无法读取这个 PDF。",
+      "locked": "这个 PDF 需要密码。",
+      "copying": "这个 PDF 不允许拷贝文本。",
+      "pages": "PDF 最多可有 100 页。",
+      "device": "无法在这台设备上读取 PDF。"
     }
   },
   "allowed": {
@@ -1940,7 +1950,7 @@
     "photo": "照片",
     "document": "附加文稿",
     "documentAsk": "文稿",
-    "documents": "文本文稿",
+    "documents": "文稿",
     "shared": "你的助手及其模型提供商会看到你附加的内容",
     "open": "打开“%{name}”",
     "remove": "移除“%{name}”",
@@ -1950,6 +1960,16 @@
     "tooLarge": "“%{name}”太大。",
     "documentSize": "文稿最多可含 %{count} KB 文本。",
     "notText": "“%{name}”不是文本文稿。",
-    "noPhotos": "当前模型无法查看照片。请在设置中选择其他模型。"
+    "noPhotos": "当前模型无法查看照片。请在设置中选择其他模型。",
+    "page": "第 %{number} 页",
+    "pageText": "第 %{number} 页的文本",
+    "recognised": "识别所得",
+    "size": "%{size} / %{most} KB",
+    "all": "全选",
+    "none": "取消全选",
+    "skipped": "以下页面没有文本：%{pages}",
+    "reviewDetail": "只有你所选页面的文本会与助手及其模型提供商共享。附加前请先检查。",
+    "attachText": "附加文本",
+    "reading": "正在读取 PDF…"
   }
 }

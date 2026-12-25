@@ -139,9 +139,10 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 				"Agent.refreshAt": asked("refreshAt", undefined),
 				// As the native side would: small enough already, and as JPEG.
 				"Agent.fitPhoto": async (data: string) => ({ data, type: "image/jpeg" }),
+				"Agent.readPdf": async () => ({ pages: [{ number: 1, text: "Ferry times" }, { number: 2, text: "a".repeat(20_000) }, { number: 4, text: "b".repeat(20_000), recognised: true }], skipped: [3] }),
 				"Agent.readDropped": async (uri: string) => {
 					const name = decodeURIComponent(uri.split("/").pop()!);
-					if (!/\.(txt|png)$/.test(name)) throw new Error("Only photos (JPEG, PNG, GIF, WebP) and text documents can be attached.");
+					if (!/\.(txt|png|pdf)$/.test(name)) throw new Error("Only photos (JPEG, PNG, GIF, WebP), PDFs and text documents can be attached.");
 					return { name, data: "aGk=" };
 				},
 				"Agent.bringToFront": () => undefined,

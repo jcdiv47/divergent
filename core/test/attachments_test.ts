@@ -66,6 +66,33 @@ test("what can't be attached is refused, and nothing of its message is saved", (
 	expect(uploads.take("jarvis", ["ok"], vault, true).ready.length).toBe(1);
 });
 
+test("a PDF is kept beside the text of its chosen pages, and that text alone is a text file", () => {
+	clean();
+	const uploads = new Uploads();
+	const original = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(700_000, 1)]).toString("base64");
+	const parts = Math.ceil(original.length / PART_CHARS);
+	const pdf = (id: string, data: string) => {
+		for (let part = 0; part < parts; part++) uploads.add("jarvis", { id, name: "Report.pdf", original: true, part, parts, data: data.slice(part * PART_CHARS, (part + 1) * PART_CHARS) });
+	};
+	pdf("a", original);
+	send(uploads, "a", "Report.pdf", base64("[Page 2]\nTotal: 9"));
+	send(uploads, "b", "Report.pdf", base64("[Page 1]\nHello"));
+	const { ready, undo } = uploads.take("jarvis", ["a", "b"], vault, false);
+	expect(ready.map((r) => [r.attached.name, r.text])).toEqual([["Report.pdf", "[Page 2]\nTotal: 9"], ["Report.txt", "[Page 1]\nHello"]]);
+	const kept = vault.assets("jarvis").find((a) => a.name === "Report.pdf")!;
+	expect([kept.type, kept.kind, kept.text, vault.assetData(kept)]).toEqual(["application/pdf", "document", "[Page 2]\nTotal: 9", original]);
+	// Its message wasn't stored: sent again, both come again.
+	undo();
+	expect(vault.assets("jarvis")).toEqual([]);
+	pdf("a", original);
+	send(uploads, "a", "Report.pdf", base64("[Page 2]\nTotal: 9"));
+	expect(uploads.take("jarvis", ["a"], vault, false).ready[0]!.attached.name).toBe("Report.pdf");
+	// What isn't a PDF isn't kept as one.
+	pdf("c", PNG.padEnd(original.length, "A"));
+	send(uploads, "c", "x.pdf", base64("words"));
+	expect(() => uploads.take("jarvis", ["c"], vault, false)).toThrow(/whole/);
+});
+
 test("a file put in the folder by hand is listed without a sidecar", () => {
 	clean();
 	outside("vault", "Jarvis/assets/2026/12/IMG 1.JPG", "x");

@@ -271,6 +271,9 @@ finding what you half remember.
 - **In a sent message** the files are chips above the bubble, by name.
 - **A press** on either opens its sheet (a dialog with a pointer): the photo, or the document's text. A draft's also offers
   **Remove from Message**.
+- **A PDF** opens a sheet before it is attached: its pages, each with a check, its number and the start of its text (a press
+  shows all of it), **Recognized** on those read from a picture, and which pages have none. It counts the chosen text against
+  the most a message takes, and **Attach Text** waits until it fits. A spinner shows while the PDF is read.
 - What can't be attached says why in a message, and the other files chosen with it stay.
 
 ## Navigation and Settings

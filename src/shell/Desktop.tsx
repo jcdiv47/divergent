@@ -18,6 +18,7 @@ import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
 import { ModelTierPage, tierEditing } from "../screens/ModelTier";
 import { FileSheet } from "../components/Attachments";
+import { PdfReview } from "../components/PdfReview";
 import { aboutBot, BotDetails, BotPage, BotSheet, newBot, newRoom, RoomSheet } from "../screens/Bots";
 import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
@@ -283,6 +284,7 @@ export function DesktopShell() {
 				</NavStack>
 			</View>
 			<FileSheet />
+			<PdfReview />
 			<BotSheet />
 			<RoomSheet />
 		</View>

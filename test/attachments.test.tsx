@@ -88,6 +88,55 @@ test("on the Mac a file dropped on the Thread is attached, and one of another ki
 	a.close();
 });
 
+for (const kind of ["phone", "mac"])
+	test(`a PDF's pages are chosen before its text is attached (${kind})`, async () => {
+		const { a, app, commands } = await start(false, kind);
+		app.onPick(() => [{ name: "Report.pdf", type: "application/pdf", data: new TextEncoder().encode("%PDF-1.7") }]);
+		await app.press("id:attach");
+		// The first pages that fit are chosen: 1 and 2, not 4.
+		await app.waitFor("20 of 32 KB");
+		await app.waitFor("No text on pages: 3");
+		await app.press("id:pdf-page-4");
+		await app.waitFor("40 of 32 KB");
+		await app.press("id:pdf-attach").catch(() => {});
+		expect(app.count("id:pdf-review")).toBe(1);
+		await app.press("id:pdf-page-2");
+		await app.press("id:pdf-page-4");
+		await app.waitFor("1 of 32 KB");
+		await app.press("id:pdf-attach");
+		await app.waitFor("id:draft-file-Report.pdf");
+		await app.press("id:send");
+		await app.waitUntil(() => commands("submit").length === 1);
+		const [original, text] = commands("attach");
+		expect(original!.command).toMatchObject({ name: "Report.pdf", original: true, data: "JVBERi0xLjc=" });
+		expect(text!.command).toMatchObject({ id: original!.command!.id, name: "Report.pdf", data: "W1BhZ2UgMV0KRmVycnkgdGltZXM=" });
+		a.close();
+	});
+
+test("a PDF left at its review isn't attached", async () => {
+	const { a, app } = await start(false);
+	app.onPick(() => [{ name: "Report.pdf", type: "application/pdf", data: new TextEncoder().encode("%PDF-1.7") }]);
+	await app.press("id:attach");
+	await app.waitFor("Page 1");
+	await app.press("id:pdf-cancel");
+	await app.waitFor("Page 1", { state: "gone" });
+	expect(app.count("id:draft-files")).toBe(0);
+	a.close();
+});
+
+test("a PDF dropped while another is reviewed takes its place, and the files after the first still come", async () => {
+	const { a, app } = await start(false, "mac");
+	await app.dropFiles("id:thread-view", ["file:///tmp/First.pdf", "file:///tmp/notes.txt"]);
+	await app.waitFor("First.pdf");
+	await app.dropFiles("id:thread-view", ["file:///tmp/Second.pdf"]);
+	await app.waitFor("Second.pdf");
+	await app.waitFor("id:draft-file-notes.txt");
+	await app.press("id:pdf-attach");
+	await app.waitFor("id:draft-file-Second.pdf");
+	expect(app.count("id:draft-file-First.pdf")).toBe(0);
+	a.close();
+});
+
 test("a sent message shows its files by name, and each opens", async () => {
 	const { a, app } = await start();
 	await app.press("Old.txt");

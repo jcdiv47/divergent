@@ -12,6 +12,7 @@ mod keyfield;
 pub mod kit;
 mod location;
 mod login;
+pub mod pdf;
 pub mod photo;
 mod reason;
 #[cfg(any(target_os = "ios", test))]
@@ -337,7 +338,8 @@ fn dropped(uri: &str) -> Result<(String, String), String> {
     let most: u64 = match path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase().as_str() {
         "jpg" | "jpeg" | "png" | "gif" | "webp" => 40 << 20,
         "txt" | "md" | "markdown" | "csv" | "tsv" | "json" | "xml" | "yaml" | "yml" | "log" => 32 << 10,
-        _ => return Err("Only photos (JPEG, PNG, GIF, WebP) and text documents can be attached.".into()),
+        "pdf" => pdf::BYTES as u64,
+        _ => return Err("Only photos (JPEG, PNG, GIF, WebP), PDFs and text documents can be attached.".into()),
     };
     let found = std::fs::symlink_metadata(&path).map_err(|_| GONE)?;
     if !found.is_file() {
@@ -1026,8 +1028,20 @@ impl Agent {
         Ok(serde_json::json!({ "data": data, "type": kind }).into())
     }
 
+    /// The text of a PDF, `data` its bytes in base64: `{ pages: [{ number, text, recognised? }], skipped: [numbers] }`. Read on
+    /// the device; the pages without text are recognised, the first ten of them.
+    pub async fn read_pdf(data: String) -> Result<JsonValue, String> {
+        use base64::Engine;
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        host::runtime().spawn_blocking(move || {
+            let bytes = base64::engine::general_purpose::STANDARD.decode(&data).unwrap_or_default();
+            let _ = sender.send(pdf::read(&bytes));
+        });
+        Ok(receiver.await.map_err(|e| e.to_string())??.into())
+    }
+
     /// A file dropped on the Thread, by its `file:` URL. Resolves `{ name, data }`, its bytes in base64. Only a regular file
-    /// that isn't a link opens, and only a picture or a text document of a size a message can take.
+    /// that isn't a link opens, and only a picture, a PDF or a text document of a size a message can take.
     pub async fn read_dropped(uri: String) -> Result<JsonValue, String> {
         let (sender, receiver) = tokio::sync::oneshot::channel();
         host::runtime().spawn_blocking(move || {
