@@ -219,12 +219,15 @@ export type ArtifactRecord = {
 	data: any;
 	logic?: string;
 	views: { card: any; page?: any; widget?: any; components?: Record<string, any> };
+	/** An HTML page, shown in place of `views.page` (artifacts.md "HTML pages"). */
+	html?: string;
 	tainted?: boolean;
 	rev: number;
+	/** The revision that last changed the definition, so the UI knows when to read the page again. */
+	definedAt?: number;
 	createdAt: number;
 	updatedAt: number;
 	createdBy: Origin;
-	history: { rev: number; at: number; by: Said; what: Said; data: any }[];
 };
 
 export type ArtifactsState = { next: number; artifacts: Record<string, ArtifactRecord>; [key: string]: any };

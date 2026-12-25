@@ -60,7 +60,7 @@ export function logicContext(now = Date.now()): Ctx {
 	return { now, today, tz, locale: "en-US" };
 }
 
-function runLogic(logic: string, call: { kind: "derive" | "action" | "migrate"; name?: string; data: unknown; args?: unknown }, ctx: Ctx): unknown {
+function runLogic(logic: string, call: { kind: "derive" | "action" | "actions" | "migrate"; name?: string; data: unknown; args?: unknown }, ctx: Ctx): unknown {
 	const seed = ctx.now % 2147483647;
 	const program = `
 const __ctx = ${JSON.stringify(ctx)};
@@ -71,6 +71,7 @@ ${moduleBody(logic)}
   const call = ${JSON.stringify(call)};
   let value;
   if (call.kind === "derive") value = typeof derive === "function" ? derive(call.data, __ctx) : call.data;
+  else if (call.kind === "actions") value = typeof actions === "object" && actions !== null ? Object.keys(actions) : [];
   else if (call.kind === "migrate") value = typeof migrate === "function" ? migrate(call.data, call.args) : call.data;
   else {
     const table = typeof actions === "object" && actions !== null ? actions : {};
@@ -93,6 +94,12 @@ export function derive(artifact: Pick<ArtifactRecord, "logic" | "data">, ctx = l
 	}
 	const value = runLogic(artifact.logic, { kind: "derive", data: artifact.data }, ctx) as ViewModel;
 	return { ...value, summary: typeof value?.summary === "string" ? value.summary : "" };
+}
+
+/** The names of the actions the logic declares. */
+export function actionNames(artifact: Pick<ArtifactRecord, "logic">): string[] {
+	if (artifact.logic === undefined || artifact.logic.trim() === "") return [];
+	return runLogic(artifact.logic, { kind: "actions", data: null }, logicContext()) as string[];
 }
 
 export function act(artifact: ArtifactRecord, action: string, args: unknown, ctx = logicContext()): unknown {
@@ -155,7 +162,42 @@ export function viewError(node: unknown, path: string): string | undefined {
 	return undefined;
 }
 
-export type ArtifactDefinition = Pick<ArtifactRecord, "title" | "icon" | "schema" | "data" | "logic" | "views"> & { blueprint?: string };
+/** The most an HTML page takes, in UTF-8 bytes. */
+const HTML_LIMIT = 128_000;
+
+/** Why a page can't be kept: its size, or something it would load, which its sandbox blocks (artifacts.md "HTML pages"). */
+export function htmlError(html: string): string | undefined {
+	const bytes = new TextEncoder().encode(html).length;
+	if (bytes > HTML_LIMIT) return `html is ${bytes} bytes, over ${HTML_LIMIT}`;
+	const loads = /<(?:script|img|iframe|video|audio|source|embed)\b[^>]*\ssrc\s*=\s*["']?\s*(?!data:|blob:|[${+#])([^\s"'>]+)/i.exec(html) ?? /<link\b[^>]*\shref\s*=\s*["']?\s*(?!data:|[${+#])([^\s"'>]+)/i.exec(html) ?? /@import\s+(?:url\()?\s*["']?([^\s"');]+)/i.exec(html);
+	if (loads !== null) return `html loads ${loads[1]!.slice(0, 120)}, but a page has no network and no files beside it: inline scripts and styles, and use SVG or data: images`;
+	return undefined;
+}
+
+/** Changes a page in place. Each `find` must be in it exactly once, so an edit never lands somewhere else. */
+export function editHtml(html: string, edits: { find: string; replace: string }[]): string {
+	return edits.reduce((page, { find, replace }, index) => {
+		const count = find === "" ? 0 : page.split(find).length - 1;
+		if (count !== 1) throw new Error(`edits[${index}].find is in the page ${count} times; it must be there exactly once (read the page with artifacts_get and html: true)`);
+		return page.replace(find, () => replace);
+	}, html);
+}
+
+/** Marks the artifact changed; `defined` when its definition was. Only what it is now is kept. */
+export function changed(artifact: ArtifactRecord, defined = false): void {
+	artifact.rev += 1;
+	artifact.updatedAt = Date.now();
+	if (defined) artifact.definedAt = artifact.rev;
+}
+
+/** Whether a view starts with a node: `{ "type": "text" }`, another vocabulary's way, would draw nothing. */
+function nodeError(view: unknown, path: string): string | undefined {
+	const nodes = Array.isArray(view) ? view : [view];
+	const isNode = (node: unknown) => typeof node === "string" || (node !== null && typeof node === "object" && Object.keys(node).some((key) => NODES.has(key)));
+	return nodes.length > 0 && nodes.every(isNode) ? undefined : `${path}: a view is a node named by its key, like { "Text": "$.summary" } or { "Stack": [{ "Text": "$.summary" }] }; the nodes are ${[...NODES].join(", ")}`;
+}
+
+export type ArtifactDefinition = Pick<ArtifactRecord, "title" | "icon" | "schema" | "data" | "logic" | "views" | "html"> & { blueprint?: string };
 
 /** Builds a definition from a blueprint plus the caller's overrides, validated with a dry run of `derive`. */
 export function prepare(input: {
@@ -165,6 +207,7 @@ export function prepare(input: {
 	data?: unknown;
 	logic?: string;
 	views?: ArtifactRecord["views"];
+	html?: string;
 	icon?: string;
 }): ArtifactDefinition {
 	const base = input.blueprint === undefined ? undefined : BLUEPRINTS.find((b) => b.name === input.blueprint);
@@ -178,6 +221,7 @@ export function prepare(input: {
 		data: input.data ?? structuredClone(base?.definition.data ?? {}),
 		logic: input.logic ?? base?.definition.logic,
 		views: input.views ?? (base?.definition.views as ArtifactRecord["views"]),
+		html: input.html || undefined,
 		blueprint: base?.name,
 	};
 	validate(definition);
@@ -191,11 +235,14 @@ export function validate(definition: ArtifactDefinition): void {
 	for (const name of ["card", "page", "widget"] as const) {
 		const view = definition.views[name];
 		if (view === undefined) continue;
-		const error = viewError(expand(view, definition.views.components), `views.${name}`);
+		const tree = expand(view, definition.views.components);
+		const error = nodeError(tree, `views.${name}`) ?? viewError(tree, `views.${name}`);
 		if (error !== undefined) throw new Error(error);
 	}
 	if (JSON.stringify(definition.data).length > 1024 * 1024) throw new Error("data is over 1 MiB");
 	if ((definition.logic?.length ?? 0) > 64 * 1024) throw new Error("logic is over 64 KiB");
+	const pageError = definition.html === undefined ? undefined : htmlError(definition.html);
+	if (pageError !== undefined) throw new Error(pageError);
 	try {
 		derive(definition);
 	} catch (error) {
@@ -225,6 +272,8 @@ export function artifactView(artifact: ArtifactRecord, ctx = logicContext()) {
 		tainted: artifact.tainted === true,
 		updatedAt: artifact.updatedAt,
 		blueprint: artifact.blueprint,
+		// Not the page itself, which every state would carry: the UI reads it with `artifact-page` when it opens.
+		htmlRev: artifact.html === undefined ? undefined : (artifact.definedAt ?? 1),
 		summary: model.summary,
 		model,
 		error,
@@ -232,6 +281,5 @@ export function artifactView(artifact: ArtifactRecord, ctx = logicContext()) {
 			card: expand(artifact.views.card, components),
 			page: artifact.views.page === undefined ? undefined : expand(artifact.views.page, components),
 		},
-		history: artifact.history.slice(-30).map((h) => ({ rev: h.rev, at: h.at, by: h.by, what: h.what })),
 	};
 }

@@ -42,7 +42,7 @@ type Artifact = {
 };
 ```
 
-Each artifact is a Durable document (`app.artifact:<id>`) in the device's runtime store, not a [vault](vault.md#knowledge-and-runtime-state) file, so every change is one atomic commit with the run or tap that made it, and backups include it. A revision log records each change: who (origin, run, or "you, tapping"), what (action and args, or which part of the definition changed), and the prior data and definition, for the last 100 revisions plus one per day for 90 days. A past revision is rebuilt from the log, definition and data as they were; where the thinned log can't rebuild a revision, that version is unavailable. The page's History undoes any of them.
+Each artifact is a Durable document (`app.artifact:<id>`) in the device's runtime store, not a [vault](vault.md#knowledge-and-runtime-state) file, so every change is one atomic commit with the run or tap that made it, and backups include it. Only the artifact as it is now is kept: there are no earlier versions and no undo ([decision 5](#decisions)). `rev` counts its changes, so the app knows when to draw it again.
 
 Limits: data 1 MiB, logic 64 KiB, each view 32 KiB, `html` 128,000 UTF-8 bytes.
 
@@ -189,7 +189,7 @@ type Refresh = {
 };
 ```
 
-Saving or removing a refresh definition is an `admin` call (a confirm card in an attended run, blocked otherwise). Only the host runs the saved read-only script. When you open the current page in the app, it can check once per minute, including after a restart. Opening a deep link or a past version never triggers a read. Reopening after a failed check during that minute still shows the saved-data warning.
+Saving or removing a refresh definition is an `admin` call (a confirm card in an attended run, blocked otherwise). Only the host runs the saved read-only script. When you open the current page in the app, it can check once per minute, including after a restart. Opening a deep link never triggers a read. Reopening after a failed check during that minute still shows the saved-data warning.
 
 The script returns arguments for the logic’s `refresh` action. If there is no such action, it returns the entire new data object. A null result leaves the page unchanged. Successful updates must match the schema and starting revision. Their contents are treated as untrusted. An unavailable device or a failed check leaves the previous data intact.
 
@@ -202,8 +202,7 @@ The bot can point at any artifact in any answer, at any time, and you can point 
 | Written | Shows | Use |
 | --- | --- | --- |
 | `[Habits](artifact:a_7)` | A **link chip**: icon, title, and the live summary. Tap opens the artifact's page. | Mentioning it: "Logged. [Habits](artifact:a_7)" |
-| `![Habits](artifact:a_7)` on its own line | The live, interactive **`card` view**, embedded in the answer | Showing it: "Here's your week:" + the tracker |
-| `artifact:a_7@41` | Revision 41, read-only, labelled with its date | "This is what it looked like on Monday" |
+| `![Habits](artifact:a_7)` on its own line | The live, interactive **`card` view**, embedded in the answer; for an [HTML page](#html-pages), its picture | Showing it: "Here's your week:" + the tracker |
 
 How code backs this up:
 
@@ -229,32 +228,32 @@ The Board is a place beside the Thread, not a peer of it: home-screen widgets gi
 
 ### The More menu
 
-This is the one list of what an artifact page's **More** menu offers; other docs refer here.
+This is the one list of what an artifact page's **More** menu offers; other docs refer here. **Pin** / **Unpin**, which puts it on the Board or takes it off, is a button of its own beside it; an archived page has none.
 
 | Item | Does |
 | --- | --- |
 | **Ask About This** | Opens the Thread with the artifact's chip in the composer |
-| **Pin** / **Unpin** | Puts it on the Board or takes it off |
-| **History** | Every retained revision with its origin; **Undo** for any of them, and a read-only view of a past version |
+| **Show Card** / **Show Page** | Switches between an [HTML page](#html-pages) and the artifact's native card (shown only on an artifact with one) |
 | **Trust Content** | Clears the [taint](#trust) mark (shown only on a tainted artifact) |
 | **Save as Template** | Saves a native page as a skill template ([Blueprints](#blueprints)) |
 | **Share with Bots…** | Publishes a read-only projection to a room of your bots ([Shared Board](#shared-board)) |
-| **Share HTML Copy…** (iPhone, iPad) / **Save HTML Copy…** (Mac) | A static HTML copy of the current page (a past version's title bar has the same button). It draws the bound fields of the native view with size limits and escapes all text; scripts, remote content, hidden fields, action arguments and raw state are left out, and an `html` page is copied as its native card. iOS hands a protected temporary file to the share sheet and deletes it when the sheet closes; the Mac uses a Save panel. |
+| **Share HTML Copy…** (iPhone, iPad) / **Save HTML Copy…** (Mac) | A static HTML copy of the current page. It draws the bound fields of the native view with size limits and escapes all text; scripts, remote content, hidden fields, action arguments and raw state are left out, and an `html` page is copied as its native card. iOS hands a protected temporary file to the share sheet and deletes it when the sheet closes; the Mac uses a Save panel. |
 | **Add to Spotlight** / **Remove from Spotlight** (iPhone, iPad) | Offers only the title and an opaque link to system Search |
 | **Archive** / **Restore** | Archiving is reversible; it also pauses a managed refresh routine |
-| **Delete…** | After you confirm, deletes the artifact and its history for good. Only you can delete. |
+| **Delete…** | After you confirm, deletes the artifact for good. Only you can delete. |
 
 ## Tools
 
 | Tool | Class | Offered to | Does |
 | --- | --- | --- | --- |
 | `artifact_create({ title, blueprint?, schema?, data?, logic?, views, html?, refresh?, pin? })` | `draft`, or `admin` / `write` (see below) | Orchestrator, workers | Validates, dry-runs `derive`, commits, and returns `{ id }` |
-| `artifact_update({ id, title?, schema?, data?, logic?, views?, html?, refresh? })` | `draft`, or `admin` / `write` (see below) | Orchestrator, workers | Changes the definition, or replaces the data of a logic-less artifact; runs `migrate` on a schema change |
+| `artifact_update({ id, title?, schema?, data?, logic?, views?, html?, edits?, refresh? })` | `draft`, or `admin` / `write` (see below) | Orchestrator, workers | Changes the definition, or replaces the data of a logic-less artifact; runs `migrate` on a schema change. `edits` changes parts of an HTML page in place ([HTML pages](#html-pages)) |
+| `artifacts_get({ id, html? })` | `read` | Workers; the orchestrator in codemode | Data, summary and action names, or with `html` the source of the HTML page. A tainted artifact arrives fenced and taints the run. |
 | `artifact_act({ id, action, args })` | `draft` | Orchestrator, workers | Runs a named action, exactly as a tap does |
 | `artifact_pin` / `artifact_archive` | `draft` | Orchestrator | Board placement; archiving is reversible. Only you delete for good, from the page. |
 | `artifacts.list()`, `.get(id)`, `.find(text)` | `read` | Codemode on every role | Data, view model, and summary. Printed output caps apply. |
 
-Artifact tools are `draft` class: their effects are local, revisioned, and undoable, so they are allowed from every origin ([Trust](trust.md#policy-matrix)). Two exceptions: a call that sets or removes `refresh` is `admin` (a confirm card in attended runs, blocked otherwise), and a call whose views add `write`-class `tool` actions is `write` and [always asks](trust.md#always-ask). Every revision records its origin, so you can see and undo what an event-origin run changed.
+Artifact tools are `draft` class: their effects stay inside the artifact, so they are allowed from every origin ([Trust](trust.md#policy-matrix)). Two exceptions: a call that sets or removes `refresh` is `admin` (a confirm card in attended runs, blocked otherwise), and a call whose views add `write`-class `tool` actions is `write` and [always asks](trust.md#always-ask).
 
 **Who builds them.** The orchestrator creates artifacts from a blueprint and runs actions itself: both are cheap and local. A bespoke artifact (new logic, a tricky view, or HTML) is delegated to a `worker`, so the validate-and-fix loop stays out of the Thread. Workers get the view vocabulary in their `ARTIFACTS` prompt section. Artifacts live in the runtime store with the Thread. Routines change artifacts only through actions, never definitions.
 
@@ -271,7 +270,7 @@ The six built-in blueprints and a bot’s saved templates are available to `arti
 | `dashboard` | Metric tiles over connectors with `refresh`: homelab, finances, home |
 | `timeline` | Itineraries, plans, schedules |
 
-Choose **More → Save as Template** on a native Board page, or ask the bot to propose a [skill](capabilities.md#skills) and review the proposal. Saving checks the page ID, title, revision and active status again. The snapshot includes the definition and current data, up to 256 KiB, and is saved in the vault beside its skill as `<name>.template.json` ([Skills](capabilities.md#skills)). It excludes history and automatic refresh. HTML pages, embedded MCP apps, pages marked as untrusted and snapshots with detected secrets are refused.
+Choose **More → Save as Template** on a native Board page, or ask the bot to propose a [skill](capabilities.md#skills) and review the proposal. Saving checks the page ID, title, revision and active status again. The snapshot includes the definition and current data, up to 256 KiB, and is saved in the vault beside its skill as `<name>.template.json` ([Skills](capabilities.md#skills)). It excludes automatic refresh. HTML pages, embedded MCP apps, pages marked as untrusted and snapshots with detected secrets are refused.
 
 **Create Board Page** makes an independent copy. The commit checks the skill version and deduplicates retries. Editing or deleting the skill has no effect on copies already created.
 
@@ -279,28 +278,32 @@ Notes are not artifacts. A note is text the bot remembers and recalls ([Memory](
 
 ## Trust
 
-- **Logic is pure.** It runs with no tools and no network under time and memory budgets. The worst a buggy or injected module can do is corrupt that artifact's data, and the schema and History bound that.
+- **Logic is pure.** It runs with no tools and no network under time and memory budgets. The worst a buggy or injected module can do is corrupt that artifact's data, and the schema bounds that.
 - **`tool` actions.** Saving a view that adds or changes a `tool` action whose tool is `write` class is itself a `write` call that [always asks](trust.md#always-ask), once, showing the tool and its argument template ("Complete will mark the reminder done"). After that, a tap is an attended `user` call under the connector's normal policy, so `ask` connectors still ask.
 - **External actions on the Board.** Buttons and timeline rows can target the supported device operations (opening Maps, Music playback and controls, creating or completing a reminder, creating a calendar event, setting or cancelling an alarm), opt-in Mac Messages and Shortcuts, and discovered MCP tools. A tap runs as an attended tool task through the ordinary approval gate, with no model turn. A `Check` can complete a reminder only when the bound value is false. The host derives the tool and all inputs from the visible control at the exact revision. The app correlates the approval using the tap request ID. MCP controls always require explicit review, including tools with a read hint ([always ask](trust.md#always-ask)). The live session must match at execution. A successful tap reports completion without importing the server response into the Thread. Use a read-only refresh to retrieve current data.
 - **`ask` actions** are tagged `source: artifact`. The label you saw is the message, and values taken from data arrive fenced, so text written into an artifact can't pass as your own instruction.
-- **Taint flows through artifacts** as through tool results. A revision written by a web-tainted run marks the artifact `tainted`, and a run that reads a tainted artifact becomes web-tainted. The mark clears when an untainted writer replaces the data, or when you tap **Trust Content** on the page.
+- **Taint flows through artifacts** as through tool results. A revision written by a web-tainted run marks the artifact `tainted`, and a run that reads a tainted artifact, its data as much as its page, becomes web-tainted. The turn note, which isn't fenced, names a tainted artifact without its summary. The mark clears when an untainted writer replaces the data, or when you tap **Trust Content** on the page.
 - **HTML pages** get no network and no secrets ([below](#html-pages)).
 
 ## HTML pages
 
-For the rare bespoke page: an interactive explainer, an unusual visualization, a small game.
+For the rare bespoke page, or when you ask for a canvas: an interactive explainer, an unusual visualization, a small game. You open it from its card in the Thread or on the Board; it fills the window under the header, and the bot changes it in place as you talk about it.
 
-- `html` (up to 128,000 UTF-8 bytes) replaces the `page` view only. The `card` view stays required, declarative and native, so the Thread and the Board never host web views. An empty `html` on `artifact_update` removes the page. A web view loads only when you open the page.
-- **The sandbox.** The page runs in an incognito NSH `WebView` with no `webview` hosts granted. An outer document loads the HTML in a sandboxed frame with an opaque origin, and its content security policy blocks every external resource and form submission, so the page has no network.
-- **Model in, actions out.** `window.nsh.model` holds the JSON view model. The page proposes a change with `window.nsh.postMessage({ action: "add", args: { value: "Tea" } })`; the app checks the action against the artifact's declared actions, shows a native review, and sends it with the revision on screen, and the host commits against that revision only. State still lives in `data`.
-- **One library.** `<script src="divergent-lib://charts.js"></script>` inlines the app's chart helper. No other library or URL scheme request is available.
+- `html` (up to 128,000 UTF-8 bytes) replaces the `page` view only. The `card` view stays required, declarative and native, so the Board never shows a page and the Thread never hosts a web view. An empty `html` on `artifact_update` removes the page. A web view on screen loads only when you open the page. The page's source is read when it is opened or pictured: the artifact view sent to the UI only names the revision that last changed it.
+- **The picture.** An embed of an artifact with an HTML page shows a picture of the page's top over its title, and a press anywhere opens the page. The device showing the embed draws the page once, off screen, in the same document and sandbox, in a web view that keeps nothing and doesn't pass on what the page asks for. It draws one page at a time, again after each revision and when the app turns light or dark, and keeps the last 24 pictures in memory only. Without a picture (on Android, or when drawing fails) the embed shows the native `card`.
+- **Edits.** `edits` is a list of `{ find, replace }`, applied in order. Each `find` must be in the page exactly once, or the whole update is refused with the count, so a small change neither resends the page nor lands in the wrong place.
+- **What is refused.** Saving a page that loads a script, style, image or frame from a URL is refused with that URL, since the sandbox would block it.
+- **The sandbox.** The page runs in an incognito NSH `WebView` with no `webview` hosts granted. An outer document loads the HTML in a sandboxed frame with an opaque origin, and its content security policy blocks every external resource and form submission, so the page has no network. It has no storage either, and opens no windows or links.
+- **The look.** The page gets the app's font and its theme tokens as CSS variables (`--background`, `--foreground`, `--muted`, `--primary`, `--chart-1` …), and they follow light and dark while it is open.
+- **Model in, actions out.** `window.nsh.model` holds the JSON view model, and `window.nsh.subscribe(render)` calls `render` with it at once and after every change, so new data reaches an open page without reloading it. A page that doesn't subscribe is loaded again instead. A new definition always loads the page again. The page saves with `window.nsh.postMessage({ action: "add", args: { value: "Tea" } })`; the app checks the action against the artifact's declared actions and runs it at once, without asking, as it does a tap on a native view ([decision 6](#decisions)). Saves run one after another, at most 60 a minute, and an archived page can't save. That is all a page can do: it can't call a tool, message the Thread or reach another artifact, and anything of that kind added later asks. State still lives in `data`.
+- **One library** (**Later**). `<script src="divergent-lib://charts.js"></script>` inlines the app's chart helper. No other library or URL scheme request is available.
 
 ### MCP Apps
 
 An [MCP App](https://github.com/modelcontextprotocol/ext-apps) page is an HTML page a tool's server supplies, kept as an artifact.
 
 - **Saving.** For a tool call you started whose tool has a UI resource, the host reads the matching `ui://` resource over the configured MCP client: a self-contained `text/html;profile=mcp-app` page, as text or as base64 of UTF-8 HTML, at most 128,000 bytes of HTML either way. Before saving or sharing, it checks the decoded page for configured HTTP credentials, leaves out private metadata, redacts common credential fields, and caps the serialized snapshot data at 256 KiB. The saved artifact is tainted. App-only tools stay out of model discovery. If the UI resource fails, the ordinary tool result still stands.
-- **Showing.** The frame receives the tool input and result after the initialization handshake. History, edited pages, copies without a verified origin, reopened pages and offline use show the saved result.
+- **Showing.** The frame receives the tool input and result after the initialization handshake. Edited pages, copies without a verified origin, reopened pages and offline use show the saved result.
 - **Live tool calls.** Only on the original, active page at revision one does the host advertise `serverTools` and answer `tools/list` and `tools/call` for that server; saving the connection again ends the binding. It accepts up to 256 app-visible tools and checks arguments (at most 4 KiB) against the input schema, with no coercion or defaults. A page may have eight requests outstanding across tools and messages. Native reviews come one at a time in arrival order, each authenticated on its own, and each unanswered review expires after two minutes on its own; an answered request can finish while you review the next. Duplicate outstanding IDs are ignored, and string and numeric IDs stay distinct. The page receives each reply under its original request ID as filtered text and structured content, at most 256,000 bytes; denials and errors carry no raw server details. A live reply updates only the open page.
 - **Messages to the Thread.** After the host advertises `message.text`, a page can propose a text-only `ui/message`, even with no tools: the user role and one text block or up to 32, joined by blank lines, at most 4 KiB together within an 8,192-character envelope. The app shows the complete text and its source and authenticates **Send to Thread**; the host uses the review ticket once and checks the session again, and the page receives only an acknowledgement. The Thread labels the message, treats artifact links in it as plain text, and keeps it out of your own words and the transcript search index ([Trust](trust.md#on-the-device)).
 - **Not supported:** external subresources, arbitrary binary attachments, live server notifications, and non-text messages to the Thread.
@@ -317,7 +320,7 @@ A room keeps its copies in the room log. Only the user can publish. Members rece
 
 | Step | Contents |
 | --- | --- |
-| **v1** | `app.artifact` docs and revisions; logic in the codemode sandbox with `std`; the vocabulary in NSH; `run` and `ask` actions; the tools; references (chips, embeds, the commit check, the index and turn note, `@` in the composer); the Board and pages; four blueprints (`checklist`, `tracker`, `log`, `timeline`) |
+| **v1** | `app.artifact` docs; logic in the codemode sandbox with `std`; the vocabulary in NSH; `run` and `ask` actions; the tools; references (chips, embeds, the commit check, the index and turn note, `@` in the composer); the Board and pages; four blueprints (`checklist`, `tracker`, `log`, `timeline`) |
 | **v2** | `widget` views and timelines (uses the App Group in [Platforms](platforms.md#generated-ui)); `refresh` with routines; `tool` actions; `dashboard` and `board` blueprints; deep links |
 | **v3** | HTML pages and MCP Apps; Share as static HTML; artifacts shared in a room of your bots ([Bots](bots.md)) |
 
@@ -329,3 +332,5 @@ A room keeps its copies in the room log. Only the user can publish. Members rece
 | 2 | **Logic is pure JS with an injected `std`, run only in `divergent-host`.** One module exports `derive`, `actions`, and `migrate`. | An expression language (JSONata, CEL): awkward for dates and streaks, and every renderer (TS, Swift, Kotlin) would need its own evaluator. JS `derive` with built-in patch ops: two ways to change state. |
 | 3 | **The Board is a place, like Tasks and Routines** (on the bot's page on phones, in the sidebar on the Mac and a wide iPad). | A page pushed from the Thread header, a pinned strip on the Thread (costly on the keyboard-following screen), Thread and Board as peers (restructures the root for little gain while widgets give the glance), Thread only (cards scroll away) |
 | 4 | **References are markdown `artifact:` links and embeds, checked by code at commit.** | An `artifact_show` tool posting cards: a tool round per mention, and it can't place the artifact inside a sentence |
+| 5 | **Only the current version of an artifact is kept.** You ask the bot to change it back, or restore a Mac backup. | A revision log with History and Undo: storage and screens for something rarely used |
+| 6 | **An HTML page saves without asking.** The sandbox and the artifact's own actions and schema bound what a save can do: change that artifact's data. | A native review of each save: an interruption for every small change, which people accept unread |

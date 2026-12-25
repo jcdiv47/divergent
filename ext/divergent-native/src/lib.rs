@@ -12,6 +12,7 @@ mod keyfield;
 pub mod kit;
 mod location;
 mod login;
+mod page_picture;
 pub mod pdf;
 pub mod photo;
 mod reason;
@@ -1049,6 +1050,12 @@ impl Agent {
         });
         let (name, data) = receiver.await.map_err(|e| e.to_string())??;
         Ok(serde_json::json!({ "name": name, "data": data }).into())
+    }
+
+    /// Draws an HTML page's document (`src/page-document.ts`) off screen, in a viewport of `width` by `height` points.
+    /// Resolves its picture as a PNG `data:` URI for an `Image`; only on the Mac, iPhone and iPad.
+    pub async fn draw_page(html: String, width: f64, height: f64) -> Result<String, String> {
+        page_picture::take(html, width, height).await
     }
 
     /// Drops the claimed kit (the preview closed without applying).

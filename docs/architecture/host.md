@@ -83,11 +83,11 @@ Grouped:
 | `voice-ask { text, requestId }` | A spoken Talk request from the Realtime model's `ask_pi` (Talk's **Use OpenAI Realtime** mode). Admits it as `origin: user`, `source: voice`; the answer goes back to the voice session. |
 | `attend { on, botId? }` | Whether a Thread or the list of bots is on screen now, and the bot whose Thread it is. The agent notifies only while `on` is false |
 | `stop`, `retry`, `approval`, `decision`, `proposal` | Stop the run (the app's Stop button); try the last run again after it ended without an answer; answer an approval, a decision card, or a rule suggested for the persona. From a paired device, an Allow or a confirmation carries its approval-key signature ([Devices](devices.md#approvals-from-a-paired-device)) |
-| `act`, `artifact-ask`, `artifact`, `artifact-reorder`, `artifact-undo`, … | Artifact taps and Board operations, with request IDs ([Artifacts](artifacts.md)) |
+| `act`, `artifact-ask`, `artifact`, `artifact-reorder`, … | Artifact taps and Board operations, with request IDs ([Artifacts](artifacts.md)) |
 | `routine`, `routine-edit`, `forget`, `away`, `away-end` | Routine, memory, and away-mode controls |
 | `memory-edit { revision, … }` | Adds, edits or forgets a fact from Settings, checked against the revision seen when editing began ([Memory](memory.md#layers)) |
 | `thread-history` | Searches visible text in the selected bot's Thread. Each find scans up to 192 records for up to 20 excerpts. A context read returns the selected message and its neighbors. |
-| `earlier`, `transcript`, `memory`, `artifact-history`, `artifact-revision`, `notes`, `note` | Reads for the screens |
+| `earlier`, `transcript`, `memory`, `artifact-page`, `notes`, `note` | Reads for the screens |
 | `library`, `library-star { item, on }` | The links said in the bot's Thread, the photos and files in its vault folder, and what is starred; stars `file:<id>` or `link:<address>`, or removes the star ([Library](app.md#library)) |
 | `note-save`, `note-delete` | Saves a note, checked against the version that was read, or deletes it |
 | `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room` | Settings, bots, and rooms |

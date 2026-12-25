@@ -18,11 +18,11 @@ The vault holds what you would want to keep if the app disappeared. Machinery st
 | --- | --- |
 | Facts, notes, skills | The Thread transcript and its archive |
 | Assets: attachments you send, files the assistant saves | Tasks, routines, approvals, grants, away mode |
-| Tabular personal data: datasets, in the vault's private `data/` | Artifacts and their revisions ([Artifacts](artifacts.md)) |
+| Tabular personal data: datasets, in the vault's private `data/` | Artifacts ([Artifacts](artifacts.md)) |
 | | Usage, budgets, connector settings |
 | | Each bot's record, with its persona ([Memory](memory.md#layers)) |
 
-Artifacts stay in the runtime store because each one is revisioned, undoable app state with its own schema and logic. A vault-backed artifact is **Later**. A daily Markdown journal of each Thread, written into the vault as a read-only mirror, is also **Later**.
+Artifacts stay in the runtime store because each one is app state with its own schema and logic. A vault-backed artifact is **Later**. A daily Markdown journal of each Thread, written into the vault as a read-only mirror, is also **Later**.
 
 ## Layout
 
