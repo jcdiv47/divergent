@@ -26,6 +26,7 @@ export type Live = {
 	startedAt: number;
 	label: Said;
 	steps: Step[];
+	/** The end of what the model is thinking, or of what it last thought. */
 	thinking?: string;
 	text?: string;
 	preamble?: string;
@@ -86,6 +87,27 @@ function currentCard(data: unknown): unknown {
 	if (card?.type === "memory" && card.kind === "direction") return { ...card, kind: "persona" };
 	if (card?.type === "directions-review" || (card?.type === "notice" && card.title?.key === "notice.secret.title")) return undefined;
 	return data;
+}
+
+/** At least this much of the end of the thinking is sent: more than the box shows on the widest screen. */
+const THINKING_KEPT = 600;
+/** A line of thinking longer than this is cut inside itself. */
+const THINKING_MOST = 4000;
+
+/** The end of the model's thinking. It starts at a line's start, so as more streams in, what is shown keeps its line
+ * breaks and only moves up. */
+export function thinkingTail(thinking: string): string {
+	const text = thinking.trim();
+	if (text.length <= THINKING_KEPT) return text;
+	let start = text.lastIndexOf("\n", text.length - THINKING_KEPT - 1) + 1;
+	if (text.length - start > THINKING_MOST) {
+		// One very long line: the cut moves in large steps, not with every word.
+		const step = THINKING_MOST / 2;
+		start = (Math.floor(text.length / step) - 1) * step;
+		// Never between the halves of a surrogate pair.
+		if (/[\uDC00-\uDFFF]/.test(text[start]!)) start++;
+	}
+	return text.slice(start);
 }
 
 export function buildThread(
@@ -202,11 +224,13 @@ export function buildThread(
 			else if (!streamingCalls) text = streamText;
 		}
 		const retry = live.generation?.retry;
+		// Between two stretches of thinking the last one stays, so the box neither goes nor comes back.
+		const shownThinking = thinkingTail(thinking) || thinkingTail(g.steps.findLast((s) => s.kind === "thinking")?.detail ?? "");
 		liveView = {
 			startedAt: runStartedAt ?? Date.now(),
 			label: retry ? said("live.waiting") : runningStep ? runningStep.label : thinking && !text ? said("live.thinking") : text ? said("live.answering") : said("live.working"),
 			steps: mergeSteps(g.steps),
-			thinking: thinking ? thinking.slice(-280) : undefined,
+			thinking: shownThinking || undefined,
 			text: text === "NO_REPLY" ? undefined : text,
 			preamble,
 			waiting: retry ? retry.error : undefined,
