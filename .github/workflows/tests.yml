@@ -119,4 +119,31 @@ jobs:
         with:
           go-version-file: ext/divergent-native/tailcat/go.mod
           cache: false
+      # The crates and the Go packages the tests are made of, built: the same until a lock file or the compiler changes. The
+      # app's own crate is built every time.
+      - id: rust
+        run: echo "version=$(rustc -V | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      - name: Restore the build
+        id: build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/go/pkg/mod
+            ~/Library/Caches/go-build
+            ext/divergent-native/target
+          key: native-tests-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('ext/divergent-native/Cargo.lock', 'ext/divergent-native/tailcat/go.sum') }}
+          restore-keys: native-tests-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.rust.outputs.version }}-
       - run: cargo test --locked
+      - name: Save the build
+        if: github.ref == 'refs/heads/main' && steps.build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/go/pkg/mod
+            ~/Library/Caches/go-build
+            ext/divergent-native/target
+          key: ${{ steps.build.outputs.cache-primary-key }}
