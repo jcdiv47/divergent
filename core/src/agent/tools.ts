@@ -355,11 +355,15 @@ const vaultSearch = defineTool({
 		const results = env().vault.search(role.botId, args.query, 20, await pending(api as never, context));
 		const words = args.query.toLowerCase().split(/\s+/).filter(Boolean);
 		const files = importFiles().filter((f) => words.length === 0 || words.some((w) => f.toLowerCase().includes(w)));
-		if (results.length + files.length === 0) return text("No matching notes.");
+		const assets = env().vault.searchAssets(role.botId, args.query);
+		if (results.length + files.length + assets.length === 0) return text("No matching notes.");
+		// A file's name is whoever wrote the file's: fenced, like what is in it.
+		if (assets.length > 0) await markTainted(api as never, context);
 		return text(
 			[
 				...results.map((r) => `- ${r.title} (id ${r.id})${r.tags.length ? ` [${r.tags.join(", ")}]` : ""}\n  ${r.snippet}`),
 				...files.map((f) => `- ${f} (a file to import; vault_read shows its columns)`),
+				...(assets.length > 0 ? [`Files the user attached (vault_read opens one by its id):\n${fence("file names", assets.map((a) => `- ${a.id}: ${a.name} (${a.kind})`).join("\n"))}`] : []),
 			].join("\n"),
 		);
 	},
@@ -367,7 +371,7 @@ const vaultSearch = defineTool({
 
 const vaultRead = defineTool({
 	name: "vault_read",
-	description: "Open one note from the vault by its id (from vault_search). Returns its text and version. For a file in Import, returns its columns and first rows.",
+	description: "Open one note, or a photo or document the user attached, from the vault by its id (from vault_search). Returns its text and version, or the picture (in a script, pass the result's image block to image() to look at it). For a file in Import, returns its columns and first rows.",
 	parameters: obj({ id: str({ description: "The note's id, or Import/<file> (Import/<file>#<table> for one table of a SQLite file)" }) }),
 	replay: "safe",
 	async execute(args, api, context) {
@@ -384,7 +388,15 @@ const vaultRead = defineTool({
 		}
 		const entries = await pending(api as never, context);
 		const note = env().vault.notes(role.botId, entries).find((n) => n.id === args.id || n.path === args.id || n.title === args.id);
-		if (note === undefined) return text(`No note ${args.id}.`, true);
+		if (note === undefined) {
+			const asset = env().vault.assets(role.botId).find((a) => a.id === args.id);
+			if (asset === undefined) return text(`No note ${args.id}.`, true);
+			await markTainted(api as never, context);
+			const told = fence(asset.kind, asset.text ? `${asset.name}\n\n${asset.text}` : asset.name);
+			const data = asset.kind === "photo" && asset.size <= 2 * 1024 * 1024 ? env().vault.assetData(asset) : null;
+			if (data === null) return text(asset.text ? told : `${told}\nIts content can't be read here.`);
+			return { output: [{ type: "text" as const, text: told }, { type: "image" as const, data, mimeType: asset.type }], isError: false };
+		}
 		const version = hash(env().vault.read(note.path, entries)) ?? "";
 		const body = note.source === "outside" ? fence(note.path, note.body) : note.body;
 		return text(`# ${note.title}\nid: ${note.id} · version: ${version}${note.tags.length ? ` · tags: ${note.tags.join(", ")}` : ""}\n\n${body}`);

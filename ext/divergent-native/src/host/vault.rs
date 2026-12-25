@@ -8,6 +8,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use rquickjs::{Ctx, Function, Object};
 
 use super::sqlite::resolve;
@@ -119,6 +121,43 @@ pub fn install<'js>(ctx: &Ctx<'js>, native: &Object<'js>, vault: PathBuf, data: 
                 let path = checked(root, &relative).map_err(|e| throw(&ctx, e))?;
                 write_atomic(&path, text.as_bytes()).map_err(|e| throw(&ctx, e))?;
                 Ok(stat_json(&path, &relative).map(|s| s.to_string()).unwrap_or_default())
+            })?,
+        )?;
+    }
+    // Files that aren't text (a photo you attached), in the vault folder only, as base64: the agent passes them on and never
+    // looks inside.
+    {
+        let roots = roots.clone();
+        native.set(
+            "vaultReadBase64",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, relative: String| -> rquickjs::Result<Option<String>> {
+                let path = checked(&roots.0, &relative).map_err(|e| throw(&ctx, e))?;
+                match std::fs::read(&path) {
+                    Ok(bytes) => Ok(Some(STANDARD.encode(bytes))),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                    Err(error) => Err(throw(&ctx, error)),
+                }
+            })?,
+        )?;
+    }
+    {
+        let roots = roots.clone();
+        native.set(
+            "vaultWriteBase64",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, relative: String, data: String| -> rquickjs::Result<()> {
+                let path = checked(&roots.0, &relative).map_err(|e| throw(&ctx, e))?;
+                let bytes = STANDARD.decode(data).map_err(|e| throw(&ctx, e))?;
+                write_atomic(&path, &bytes).map_err(|e| throw(&ctx, e))
+            })?,
+        )?;
+    }
+    {
+        let roots = roots.clone();
+        native.set(
+            "vaultThumb",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, relative: String, side: u32| -> rquickjs::Result<Option<String>> {
+                let path = checked(&roots.0, &relative).map_err(|e| throw(&ctx, e))?;
+                Ok(std::fs::read(&path).ok().and_then(|bytes| crate::photo::thumb(&bytes, side)))
             })?,
         )?;
     }

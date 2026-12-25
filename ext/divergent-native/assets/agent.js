@@ -83240,7 +83240,7 @@ ${loaded.map((name) => {
       noVersion: "That version is no longer kept",
       noRoutine: "No such routine",
       noTask: "No such task",
-      linksUnavailable: "The links in this Thread can't be read right now.",
+      linksUnavailable: "This Library can't be read right now.",
       noteGone: "That note is gone",
       noteChanged: "This note changed since you opened it. Copy your edits, then reopen it.",
       memoryChanged: "Memory changed since you opened it; your text is kept. Reload to see the change.",
@@ -83253,7 +83253,14 @@ ${loaded.map((name) => {
       roomClosed: "That room is closed",
       nothingToPost: "Nothing to post",
       handoffsOff: "Turn on Ask and Answer Other Bots for %{bots} first",
-      primaryStays: "%{name} is the primary bot. Make another bot primary first."
+      primaryStays: "%{name} is the primary bot. Make another bot primary first.",
+      attachment: "The file didn't arrive whole. Send it again.",
+      attachmentSize: "A photo holds up to 1 MB",
+      attachmentLimit: "A message holds up to %{count} photos and documents",
+      documentSize: "A document holds up to %{count} KB of text",
+      notText: "%{name} isn't a text document",
+      noPhotos: "The model in use can't see photos. Choose another in Settings.",
+      fileGone: "That file is no longer in the vault"
     },
     approval: {
       sshBash: "Run in ~/Divergent on %{host}",
@@ -83661,6 +83668,70 @@ ${lines2.join("\n")}
         const there = this.read(path4, pending3);
         if (there === null || parseFrontmatter(there).meta.id === id) return path4;
       }
+    }
+    /** The bot's files, the latest first. One without a sidecar, put there by hand, goes by its path. */
+    assets(botId) {
+      const listing = JSON.parse(native2.vaultList("vault", `${this.folderOf(botId)}/assets`, true) || "[]");
+      const files = listing.filter((e2) => !e2.dir && !e2.link && !e2.path.split("/").pop().startsWith("."));
+      const paths = new Set(files.map((e2) => e2.path));
+      return files.filter((e2) => !(e2.path.endsWith(".md") && paths.has(e2.path.slice(0, -3)))).map((e2) => {
+        const sidecar = paths.has(`${e2.path}.md`) ? native2.vaultRead("vault", `${e2.path}.md`) : null;
+        const { meta, body } = parseFrontmatter(sidecar ?? "");
+        const file = e2.path.split("/").pop();
+        const type = meta.type ?? (/\.png$/i.test(file) ? "image/png" : /\.jpe?g$/i.test(file) ? "image/jpeg" : "application/octet-stream");
+        return {
+          id: meta.id ?? `p:${e2.path}`,
+          path: e2.path,
+          name: meta.name || file,
+          type,
+          kind: type.startsWith("image/") ? "photo" : "document",
+          size: e2.size,
+          at: Date.parse(meta.added ?? "") || e2.mtime,
+          text: body.trim()
+        };
+      }).sort((a2, b2) => b2.at - a2.at);
+    }
+    /** Saves a file you sent as it is, with its sidecar beside it. A name that is taken gets a number. */
+    saveAsset(botId, file) {
+      const said3 = file.name.replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "");
+      const [, stem2 = "", ending = ""] = /^(.*?)(\.[A-Za-z0-9]{1,8})?$/s.exec(said3);
+      const extension = file.type === "image/png" ? ".png" : file.type === "image/jpeg" ? /^\.jpe?g$/i.test(ending) ? ending : ".jpg" : ending || ".txt";
+      const clean2 = [...stem2].slice(0, 48).join("").trim() || "Untitled";
+      const at2 = Date.now();
+      const folder = `${this.folderOf(botId)}/assets/${today().slice(0, 7).replace("-", "/")}`;
+      for (let n2 = 1; ; n2++) {
+        const name = `${clean2}${n2 > 1 ? ` ${n2}` : ""}${extension}`;
+        const path4 = `${folder}/${name}`;
+        if (native2.vaultStat("vault", path4) !== "" || native2.vaultStat("vault", `${path4}.md`) !== "") continue;
+        const id = `f${shortId()}`;
+        const asset = { id, path: path4, name, type: file.type, kind: file.type.startsWith("image/") ? "photo" : "document", size: 0, at: at2, text: file.text ?? "" };
+        try {
+          native2.vaultWriteBase64(path4, file.data);
+          native2.vaultWrite("vault", `${path4}.md`, frontmatter({ id, name, type: file.type, source: "attachment", added: new Date(at2).toISOString() }, asset.text));
+        } catch (error) {
+          this.removeAsset(asset);
+          throw error;
+        }
+        return asset;
+      }
+    }
+    /** Takes back a file whose message wasn't stored. */
+    removeAsset(asset) {
+      native2.vaultRemove("vault", `${asset.path}.md`);
+      native2.vaultRemove("vault", asset.path);
+    }
+    /** A file as base64, or its small picture. */
+    assetData(asset) {
+      return native2.vaultReadBase64(asset.path) ?? null;
+    }
+    assetThumb(asset, side) {
+      return native2.vaultThumb(asset.path, side) ?? null;
+    }
+    /** The files whose name or text has any of the words. */
+    searchAssets(botId, query, limit3 = 20) {
+      const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      return this.assets(botId).filter((a2) => words.length === 0 || words.some((w2) => `${a2.name}
+${a2.text}`.toLowerCase().includes(w2))).slice(0, limit3);
     }
     noteText(note2) {
       return frontmatter({ id: note2.id, title: note2.title, tags: note2.tags, created: note2.created || today(), source: note2.source }, note2.body);
@@ -88944,19 +89015,23 @@ ${lines2.join("\n")}
       const results = env().vault.search(role.botId, args.query, 20, await pending2(api, context2));
       const words = args.query.toLowerCase().split(/\s+/).filter(Boolean);
       const files = importFiles().filter((f2) => words.length === 0 || words.some((w2) => f2.toLowerCase().includes(w2)));
-      if (results.length + files.length === 0) return text3("No matching notes.");
+      const assets = env().vault.searchAssets(role.botId, args.query);
+      if (results.length + files.length + assets.length === 0) return text3("No matching notes.");
+      if (assets.length > 0) await markTainted(api, context2);
       return text3(
         [
           ...results.map((r2) => `- ${r2.title} (id ${r2.id})${r2.tags.length ? ` [${r2.tags.join(", ")}]` : ""}
   ${r2.snippet}`),
-          ...files.map((f2) => `- ${f2} (a file to import; vault_read shows its columns)`)
+          ...files.map((f2) => `- ${f2} (a file to import; vault_read shows its columns)`),
+          ...assets.length > 0 ? [`Files the user attached (vault_read opens one by its id):
+${fence("file names", assets.map((a2) => `- ${a2.id}: ${a2.name} (${a2.kind})`).join("\n"))}`] : []
         ].join("\n")
       );
     }
   });
   var vaultRead = defineTool({
     name: "vault_read",
-    description: "Open one note from the vault by its id (from vault_search). Returns its text and version. For a file in Import, returns its columns and first rows.",
+    description: "Open one note, or a photo or document the user attached, from the vault by its id (from vault_search). Returns its text and version, or the picture (in a script, pass the result's image block to image() to look at it). For a file in Import, returns its columns and first rows.",
     parameters: obj({ id: str({ description: "The note's id, or Import/<file> (Import/<file>#<table> for one table of a SQLite file)" }) }),
     replay: "safe",
     async execute(args, api, context2) {
@@ -88972,7 +89047,18 @@ ${lines2.join("\n")}
       }
       const entries2 = await pending2(api, context2);
       const note2 = env().vault.notes(role.botId, entries2).find((n2) => n2.id === args.id || n2.path === args.id || n2.title === args.id);
-      if (note2 === void 0) return text3(`No note ${args.id}.`, true);
+      if (note2 === void 0) {
+        const asset = env().vault.assets(role.botId).find((a2) => a2.id === args.id);
+        if (asset === void 0) return text3(`No note ${args.id}.`, true);
+        await markTainted(api, context2);
+        const told = fence(asset.kind, asset.text ? `${asset.name}
+
+${asset.text}` : asset.name);
+        const data = asset.kind === "photo" && asset.size <= 2 * 1024 * 1024 ? env().vault.assetData(asset) : null;
+        if (data === null) return text3(asset.text ? told : `${told}
+Its content can't be read here.`);
+        return { output: [{ type: "text", text: told }, { type: "image", data, mimeType: asset.type }], isError: false };
+      }
       const version = hash(env().vault.read(note2.path, entries2)) ?? "";
       const body = note2.source === "outside" ? fence(note2.path, note2.body) : note2.body;
       return text3(`# ${note2.title}
@@ -91509,6 +91595,111 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
     }
   };
 
+  // src/agent/attachments.ts
+  init_native();
+  var ATTACHMENT_LIMIT = 4;
+  var PHOTO_BYTES = 1 << 20;
+  var TEXT_BYTES = 32 * 1024;
+  var PART_CHARS = 256 * 1024;
+  var WAITING = 8;
+  var bytesOf = /* @__PURE__ */ __name((data) => Math.floor(data.length * 3 / 4) - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0), "bytesOf");
+  function textIn(data) {
+    const binary = atob(data);
+    const text4 = native.utf8Decode(Uint8Array.from(binary, (c2) => c2.charCodeAt(0)), true);
+    return text4 === null || text4 === void 0 || text4.includes("\0") ? void 0 : text4.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  }
+  __name(textIn, "textIn");
+  var Uploads2 = class {
+    static {
+      __name(this, "Uploads");
+    }
+    waiting = /* @__PURE__ */ new Map();
+    /** Takes one part of a file. The same file sent again starts over, unless a message already carried it. */
+    add(botId, m2) {
+      const id = String(m2.id ?? "");
+      const [part, parts2] = [Number(m2.part), Number(m2.parts)];
+      const data = String(m2.data ?? "");
+      const most = Math.ceil(PHOTO_BYTES * 4 / 3 / PART_CHARS) + 1;
+      if (!/^[\w-]{1,64}$/.test(id) || !Number.isInteger(part) || !Number.isInteger(parts2) || parts2 < 1 || part < 0 || part >= parts2) throw refuse("error.attachment");
+      if (parts2 > most || data.length > PART_CHARS) throw refuse("error.attachmentSize");
+      const key = `${botId}/${id}`;
+      let upload = this.waiting.get(key);
+      if (upload?.saved) return;
+      if (part === 0) {
+        this.waiting.delete(key);
+        this.waiting.set(key, upload = { name: String(m2.name ?? ""), parts: [], received: 0 });
+        for (const old of this.waiting.keys()) {
+          if (this.waiting.size <= WAITING) break;
+          this.waiting.delete(old);
+        }
+      }
+      if (upload === void 0 || upload.parts.length !== part) throw refuse("error.attachment");
+      upload.parts.push(data);
+      upload.received = upload.parts.length === parts2 ? parts2 : 0;
+    }
+    /** Checks the files a message names and saves those that aren't yet, so a message that is stored always has them. */
+    take(botId, named2, vault, images) {
+      if (named2 === void 0 || named2 === null) return { ready: [], undo: /* @__PURE__ */ __name(() => {
+      }, "undo") };
+      if (!Array.isArray(named2)) throw refuse("error.attachment");
+      const ids = [...new Set(named2.map(String))];
+      if (ids.length > ATTACHMENT_LIMIT) throw refuse("error.attachmentLimit", { count: ATTACHMENT_LIMIT });
+      const checked = ids.map((id) => {
+        const upload = this.waiting.get(`${botId}/${id}`);
+        if (upload === void 0 || upload.received === 0) throw refuse("error.attachment");
+        const data = upload.parts.join("");
+        const type = data.startsWith("/9j/") ? "image/jpeg" : data.startsWith("iVBORw0KGgo") ? "image/png" : "text/plain";
+        if (type !== "text/plain") {
+          if (!images) throw refuse("error.noPhotos");
+          if (bytesOf(data) > PHOTO_BYTES) throw refuse("error.attachmentSize");
+          return { upload, kind: "photo", type, data, text: void 0 };
+        }
+        if (bytesOf(data) > TEXT_BYTES) throw refuse("error.documentSize", { count: TEXT_BYTES / 1024 });
+        const text4 = textIn(data);
+        if (text4 === void 0) throw refuse("error.notText", { name: upload.name });
+        if (looksSecret(text4) || looksSecret(upload.name)) throw refuse("vault.secret");
+        return { upload, kind: "document", type, data, text: text4 };
+      });
+      const written = [];
+      const undo = /* @__PURE__ */ __name(() => {
+        for (const { upload, asset } of written) {
+          vault.removeAsset(asset);
+          upload.saved = void 0;
+        }
+      }, "undo");
+      try {
+        const ready2 = checked.map(({ upload, kind, type, data, text: text4 }) => {
+          if (upload.saved === void 0) {
+            const asset = vault.saveAsset(botId, { name: upload.name, type, data, text: text4 });
+            written.push({ upload, asset });
+            upload.saved = { id: asset.id, name: asset.name, kind };
+          }
+          return { attached: upload.saved, type, data, text: text4 };
+        });
+        return { ready: ready2, undo };
+      } catch (error) {
+        undo();
+        throw error;
+      }
+    }
+  };
+  function attachedInput(text4, citations, files) {
+    const words = citedInput(text4, citations);
+    if (files.length === 0) return words;
+    const told = files.map(
+      ({ attached, text: body }) => body === void 0 ? `The user attached a photo, kept in the vault as ${attached.id}:
+${fence("photo", attached.name)}` : `The user attached a document, kept in the vault as ${attached.id}:
+${fence("document", `${attached.name}
+
+${body}`)}`
+    );
+    return [
+      { type: "text", text: [words, ...told].filter(Boolean).join("\n\n") },
+      ...files.filter((f2) => f2.text === void 0).map((f2) => ({ type: "image", data: f2.data, mimeType: f2.type }))
+    ];
+  }
+  __name(attachedInput, "attachedInput");
+
   // src/agent/library.ts
   var LibraryDoc = defineDoc({
     kind: "app.library",
@@ -91520,7 +91711,8 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
   var ADDRESS_LIMIT = 4096;
   var LINK_LIMIT = 500;
   var STAR_LIMIT = 500;
-  var starrable = /* @__PURE__ */ __name((item) => item.length <= ADDRESS_LIMIT + 8 && /^(page|note|link):\S[^\n]*$/.test(item), "starrable");
+  var FILE_LIMIT2 = 500;
+  var starrable = /* @__PURE__ */ __name((item) => item.length <= ADDRESS_LIMIT + 8 && /^(file|link):\S[^\n]*$/.test(item), "starrable");
   var LINK = /\[((?:[^[\]]|\[[^[\]]*\])*)\]\(<?(https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)|https?:\/\/[^\s<>"'`|，。、；：！？（）《》〈〉「」『』【】]+/gi;
   var CODE2 = /^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|(?![\s\S]))|(`+)[^`][\s\S]*?\2/gm;
   var OPENING = { ")": "(", "]": "[", "}": "{" };
@@ -91753,7 +91945,7 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
         start(entry2, origin2 === "bot");
         if (origin2 === "user") {
           const text4 = data.text ?? textOf3(message2?.content);
-          items.push({ kind: "user", id: `u${entry2.id}`, text: text4, source: data.source ?? "typed", ...data.citations?.length ? { citations: data.citations } : {} });
+          items.push({ kind: "user", id: `u${entry2.id}`, text: text4, source: data.source ?? "typed", ...data.citations?.length ? { citations: data.citations } : {}, ...data.attachments?.length ? { attachments: data.attachments } : {} });
         } else if (origin2 === "bot" && data.roomId !== void 0) {
           items.push({ kind: "handoff", id: `h${entry2.id}`, from: "room", fromName: data.roomName ?? said2("room.aRoom"), text: data.text ?? "", roomId: data.roomId });
         } else if (origin2 === "bot" && data.from !== void 0) {
@@ -91861,7 +92053,7 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
     }, "said");
     for (const item of items) {
       const id = Number(item.id.slice(1));
-      if (item.kind === "user") said3(id, item.text, true);
+      if (item.kind === "user") said3(id, item.text || item.attachments?.map((a2) => a2.name).join(", "), true);
       else if (item.kind === "answer" && item.text && !item.forBot) said3(item.entry ?? id, item.text, false);
       else if (item.kind === "card" && item.card.type !== "handoff") said3(id, cardText(item.card), false, item.card.at);
     }
@@ -92334,6 +92526,31 @@ ${recent.join("\n")}`
       await this.indexRecall(conversationId);
       return linksSaid(this.recall.holding(conversationId, "://", 4e3));
     }
+    /** Whether the model that answers in a Thread takes photos. */
+    seesImages() {
+      return this.models.acceptsImages(this.models.resolve(this.prefsCache, "fast"));
+    }
+    /** A photo or a document for the screen, in parts a line of the tunnel holds; or a photo's small picture. */
+    assetPart(botId, id, part, thumb) {
+      let read2 = this.lastRead;
+      if (thumb || part === 0 || read2?.key !== `${botId}/${id}`) {
+        const asset = this.vault.assets(botId).find((a2) => a2.id === id);
+        if (asset === void 0) throw refuse("error.fileGone");
+        if (thumb) return { data: asset.kind === "photo" ? this.vault.assetThumb(asset, 120) : null };
+        if (asset.kind === "document") return { name: asset.name, kind: asset.kind, type: asset.type, parts: 1, text: asset.text.slice(0, PART_CHARS) };
+        const data2 = asset.size <= 8 * 1024 * 1024 ? this.vault.assetData(asset) : null;
+        if (data2 === null) throw refuse("error.fileGone");
+        read2 = this.lastRead = { key: `${botId}/${id}`, name: asset.name, type: asset.type, data: data2 };
+      }
+      const parts2 = Math.ceil(read2.data.length / PART_CHARS);
+      if (!Number.isInteger(part) || part < 0 || part >= parts2) throw refuse("error.fileGone");
+      const data = read2.data.slice(part * PART_CHARS, (part + 1) * PART_CHARS);
+      if (part === parts2 - 1) this.lastRead = void 0;
+      return { name: read2.name, kind: "photo", type: read2.type, parts: parts2, data };
+    }
+    uploads = new Uploads2();
+    /** The photo being sent to a screen in parts. */
+    lastRead;
     async recallZoom(botId, id) {
       const conversationId = this.bot(botId)?.conversationId;
       if (conversationId === void 0 || this.recall === void 0) return void 0;
@@ -93076,6 +93293,7 @@ ${error.stack}` : String(error)}`);
         keyed: this.models.keyed(),
         tiers,
         models: this.models.available(),
+        seesImages: this.seesImages(),
         primaryProvider: prefs.primaryProvider ?? null,
         toolGroups: prefs.toolGroups,
         toolPolicies: prefs.toolPolicies,
@@ -93198,7 +93416,7 @@ ${error.stack}` : ""}`);
         }
         case "submit": {
           const text4 = String(m2.text ?? "").trim();
-          if (!text4) throw refuse("error.nothingToSend");
+          if (!text4 && !(Array.isArray(m2.attachments) && m2.attachments.length > 0)) throw refuse("error.nothingToSend");
           const citations = readCitations(m2.citations);
           for (const c2 of citations) {
             const [cited] = (await root.entries({ minEntryId: c2.entry, maxEntryId: c2.entry }, 1, void 0, context)).items;
@@ -93208,17 +93426,28 @@ ${error.stack}` : ""}`);
           await this.configureBots();
           const role = await this.role(root.id);
           const fromBot = this.isBusy(botId) && role.origin === "bot";
+          const files = this.uploads.take(botId, m2.attachments, this.vault, this.seesImages());
+          const attachments = files.ready.map((f2) => f2.attached);
+          if (attachments.length > 0 && !role.tainted) {
+            await this.harness.commit(async (tx) => void Object.assign(await tx.doc(RoleDoc, root.id), { tainted: true }), context).catch((error) => {
+              files.undo();
+              throw error;
+            });
+          }
           await root.submit(
             {
               type: "input",
-              content: citedInput(text4, citations),
+              content: attachedInput(text4, citations, files.ready),
               requestId: m2.requestId,
               whenBusy: fromBot ? "followUp" : "steer",
               // Input from a paired device is yours, marked with the device it came from (trust.md "Run origin").
-              entry: { kind: "app.input", data: { origin: "user", source: String(m2.source ?? "typed"), text: text4, ...citations.length ? { citations } : {}, ...typeof m2.pairedDevice === "string" ? { pairedDevice: m2.pairedDevice } : {} } }
+              entry: { kind: "app.input", data: { origin: "user", source: String(m2.source ?? "typed"), text: text4, ...citations.length ? { citations } : {}, ...attachments.length ? { attachments } : {}, ...typeof m2.pairedDevice === "string" ? { pairedDevice: m2.pairedDevice } : {} } }
             },
             context
-          );
+          ).catch((error) => {
+            files.undo();
+            throw error;
+          });
           await this.harness.commit(async (tx) => {
             (await tx.doc(PrefsDoc)).lastUserMessageAt[botId] = Date.now();
             (await tx.doc(HandoffsDoc)).hops = 0;
@@ -93506,8 +93735,13 @@ ${error.stack}` : ""}`);
           }
           return results;
         }
+        case "attach":
+          this.uploads.add(botId, m2);
+          return;
+        case "asset":
+          return this.assetPart(botId, String(m2.id ?? ""), Number(m2.part ?? 0), m2.thumb === true);
         case "library":
-          return { links: await this.links(botId), starred: (await this.harness.snapshot(LibraryDoc, context))?.starred[botId] ?? [] };
+          return { links: await this.links(botId), files: this.vault.assets(botId).slice(0, FILE_LIMIT2).map(({ id, name, kind, size, at: at2 }) => ({ id, name, kind, size, at: at2 })), starred: (await this.harness.snapshot(LibraryDoc, context))?.starred[botId] ?? [] };
         case "library-star": {
           const item = String(m2.item ?? "");
           if (!starrable(item)) throw new Error("Star what?");

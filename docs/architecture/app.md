@@ -11,7 +11,7 @@ The same screens on every device, written once in TSX:
 | **Thread** | The single long conversation with the selected bot: your messages, answers (a short preamble, collapsible steps, then the answer text), [cards](#cards), voice lines, and artifact link chips and live embeds inside answers ([Artifacts](artifacts.md#referencing-artifacts-in-chat)). **Load Earlier** pages back. Live progress sits at the bottom while a run is going ([Live progress](#live-progress)). |
 | **Step results** | The Thread counts declined requests separately from failed calls. Expand the steps to see which request you declined. |
 | **Bots** | The [list of bots](../DESIGN.md#the-list-of-bots) and rooms, with what each last said: the first page on phones, the sidebar on the Mac and a wide iPad |
-| **Library** | A place, like Board, Tasks, Routines and Notes (on [the bot's page](../DESIGN.md#managing-bots) on phones, in the sidebar on the Mac and a wide iPad): the bot's pages, its notes and the links said in its Thread, in one list with stars ([Library](#library)) |
+| **Library** | A place, like Board, Tasks, Routines and Notes (on [the bot's page](../DESIGN.md#managing-bots) on phones, in the sidebar on the Mac and a wide iPad): the photos and files you attached and the links said in the bot's Thread, in one list with stars ([Library](#library)) |
 | **Board** | A place, like Library: pinned artifacts as a grid of live tiles, then the pages that aren't pinned ([The Board](../DESIGN.md#the-board)). Each opens its page: the full view and its More menu ([Artifacts](artifacts.md#where-artifacts-appear)). |
 | **Tasks** | In-flight and recent tasks in four groups ([Tasks screen](#tasks-screen)). Opens a worker transcript read-only. |
 | **Routines** | Next run, last outcome, cost, a switch that pauses and resumes, and **Test Now** / **Edit** / **Delete…** in each one's menu |
@@ -97,10 +97,11 @@ The one list of card types. Each has one component, the same on every device; ot
 
 ## Library
 
-The Library keeps nothing of its own but the stars: its pages are the bot's active [artifacts](artifacts.md), its notes the [notes](memory.md#notes) in the vault, and its links are read from the Thread each time ([DESIGN](../DESIGN.md#the-library)).
+The Library keeps nothing of its own but the stars: its photos and files are the bot's [assets](vault.md#layout) in the vault, and its links are read from the Thread each time ([DESIGN](../DESIGN.md#the-library)).
 
 - **Links** are the `http` and `https` addresses in your messages and the bot's answers, written alone or as Markdown links, found in the full-text index of the Thread's originals ([Memory](memory.md#context-assembly)), so ones from before a compaction are there too. Each address is there once, by its last mention, with the latest words it was linked with that say more than the address or a footnote's number. What another bot asked is left out, and so are addresses in code, ones that carry a password, and ones that hold something that looks like a key. The latest 500 show.
-- **Stars** are kept in the runtime store, per bot, by what they are on: a page's or a note's ID, or a link's address. Removing the bot removes them.
+- **Media** are the photos in the bot's `assets/` folder and **Files** everything else there, by the name and date in each one's sidecar, else the file's own. The latest 500 show. A photo's small picture is made from the file when its row is drawn.
+- **Stars** are kept in the runtime store, per bot, by what they are on: a photo's or a file's ID, or a link's address. Removing the bot removes them.
 - Reading the Library calls no model and loads nothing from the web.
 
 ## Tasks screen
@@ -143,15 +144,17 @@ The extensions never run the agent and hold no keys: they write a local draft, a
 
 ### Attachments
 
+A message carries up to four photos and documents, with or without words of its own. They travel to the agent ahead of it, in parts ([Client protocol](host.md#client-protocol)), so a paired device can send a photo through the tunnel.
+
 Every attachment is reviewed per message, the same on iPhone, iPad and Mac, and its contents are untrusted: the agent fences text and filenames and the run counts as using untrusted data ([Trust](trust.md#untrusted-content)). Only the filename shows in the Thread; the contents are model input.
 
 - **Text**: one UTF-8 text file up to 32 KiB.
-- **Images**: when the conversation model takes image input, JPEG and PNG photos (picked or pasted) up to 1 MiB after resizing, the longest side at most 1,536 pixels. The composer previews the photo, and the agent sends it as a separate vision block.
+- **Images**: when the conversation model takes image input, JPEG and PNG photos (picked, pasted or dropped; other formats become JPEG) up to 1 MiB after resizing, the longest side at most 1,536 pixels. Resizing drops the photo's metadata, such as where it was taken. The composer previews the photo, and the agent sends it as a separate vision block.
 - **PDF**: read on the device, up to 8 MiB, 100 pages and 512 KiB of extracted text; on-device text recognition tries the first ten pages that have no text layer. You can deselect pages and preview the exact attachment before sending. The agent receives the filename and the chosen pages' text, never a file path.
 - **Office documents** (DOCX, XLSX, PPTX), in the composer and the Share extension: DOCX body text, XLSX cell addresses and stored values, PPTX slide text, read in memory on the device. Embedded files, external relationships, comments, speaker notes and explicitly hidden sheets, rows, columns and slides are skipped; formulas are never evaluated and number formats never applied, so a stored result can be stale or missing. Limits: 8 MiB per file, 2,048 ZIP entries, 4 MiB per XML part, 12 MiB of XML read, 512 KiB of extracted text. The review offers up to 100 parts; sections over 24 KiB split at a line or UTF-8 boundary.
 - Every attachment ends at the 32 KiB untrusted-text limit, counted after labels and separators. Original binaries, form fields and page layout are never sent; legacy DOC, XLS and PPT, encrypted and macro-enabled files are refused.
 - **On the Mac**, a file dropped on the window is checked for type and size; symbolic links are refused and only regular files open. Clipboard and deep-link URLs cannot trigger it.
-- **Saved as assets.** When the message is sent, each attachment is saved in the bot's vault folder under `assets/<year>/<month>/` in its original format, with a sidecar beside it (`<file>.md`: its ID, caption, source, capture metadata and extracted text), so search reads the sidecar and never the media ([Vault](vault.md#layout)). Its content stays untrusted: a later `vault_read` fences it again.
+- **Saved as assets.** When the message is sent, each attachment is saved in the bot's vault folder under `assets/<year>/<month>/` in its original format, with a sidecar beside it (`<file>.md`: its ID, caption, source, capture metadata and extracted text), so search reads the sidecar and never the media ([Vault](vault.md#layout)). A photo is saved as it was sent, after resizing. A document that holds something that looks like a key is refused. Its content stays untrusted: a later `vault_read` fences it again.
 
 ## Voice
 

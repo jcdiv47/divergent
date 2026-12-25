@@ -545,9 +545,9 @@ test("the Library has each bot's own links and stars, which last until the bot i
 	const a = await agent("l");
 	const { id } = (await a.ask({ type: "bot-save", op: "create", name: "Homelab" })).result as { id: string };
 	await until("the bot", () => a.bot(id));
-	const of = async (from: typeof a, botId: string) => (await from.ask({ type: "bot-request", botId, command: { type: "library" } })).result as { links: { url: string; title?: string; mine: boolean }[]; starred: string[] };
+	const of = async (from: typeof a, botId: string) => (await from.ask({ type: "bot-request", botId, command: { type: "library" } })).result as { links: { url: string; title?: string; mine: boolean }[]; files: unknown[]; starred: string[] };
 	const star = (botId: string, item: string, on: boolean) => a.ask({ type: "bot-request", botId, command: { type: "library-star", item, on } });
-	expect(await of(a, id)).toEqual({ links: [], starred: [] });
+	expect(await of(a, id)).toEqual({ links: [], files: [], starred: [] });
 	await a.say(id, "Is https://status.example up?", "Yes, says [the status page](https://status.example/) and its [history](https://status.example/history).");
 	await until("the answer", () => a.bot(id)!.last?.mine === false);
 	await until("the run to end", () => !a.app.isBusy(id));
@@ -555,20 +555,20 @@ test("the Library has each bot's own links and stars, which last until the bot i
 		{ url: "https://status.example/", title: "the status page", mine: false },
 		{ url: "https://status.example/history", title: "history", mine: false },
 	]);
-	expect(await of(a, "jarvis")).toEqual({ links: [], starred: [] });
+	expect(await of(a, "jarvis")).toEqual({ links: [], files: [], starred: [] });
 
-	for (const item of ["page:a_1", "link:https://status.example/", "page:a_1"]) expect((await star(id, item, true)).ok).toBe(true);
+	for (const item of ["file:f_1", "link:https://status.example/", "file:f_1"]) expect((await star(id, item, true)).ok).toBe(true);
 	expect((await star(id, "bot:jarvis", true)).ok).toBe(false);
-	expect((await of(a, id)).starred).toEqual(["page:a_1", "link:https://status.example/"]);
-	await star(id, "page:a_1", false);
-	await star("jarvis", "note:n1", true);
+	expect((await of(a, id)).starred).toEqual(["file:f_1", "link:https://status.example/"]);
+	await star(id, "file:f_1", false);
+	await star("jarvis", "file:f_2", true);
 	await a.app.close();
 	const again = await agent("m");
 	await until("the bots", () => again.ids().length === 2);
 	expect((await of(again, id)).starred).toEqual(["link:https://status.example/"]);
-	expect((await of(again, "jarvis")).starred).toEqual(["note:n1"]);
+	expect((await of(again, "jarvis")).starred).toEqual(["file:f_2"]);
 	expect((await again.ask({ type: "bot-save", op: "remove", botId: id, authenticated: true })).ok).toBe(true);
-	expect((await again.app.harness.snapshot(LibraryDoc, context))!.starred).toEqual({ jarvis: ["note:n1"] });
+	expect((await again.app.harness.snapshot(LibraryDoc, context))!.starred).toEqual({ jarvis: ["file:f_2"] });
 	await again.app.close();
 });
 

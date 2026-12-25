@@ -59,7 +59,7 @@ test("each link is there once, where it was last said, with the title it was eve
 	expect(linksSaid(said, 1).length).toBe(1);
 });
 
-test("a star is on a page, a note or a link", () => {
-	expect(["page:a1", "note:p:Jarvis/notes/2026-12 Trip.md", "link:https://example.com"].every(starrable)).toBe(true);
-	expect(["", "page:", "bot:jarvis", `link:https://${"a".repeat(5000)}`].some(starrable)).toBe(false);
+test("a star is on a file or a link", () => {
+	expect(["file:f1", "file:p:Jarvis/assets/2026/12/Trip.jpg", "link:https://example.com"].every(starrable)).toBe(true);
+	expect(["", "file:", "page:a1", "bot:jarvis", `link:https://${"a".repeat(5000)}`].some(starrable)).toBe(false);
 });

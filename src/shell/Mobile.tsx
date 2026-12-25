@@ -6,6 +6,7 @@ import { safeArea, Scroll, View } from "nsh";
 import { NavPage, NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
 import { currentBotTitle } from "../agent";
+import { FileSheet } from "../components/Attachments";
 import { AddMenu, addActions, BotList, unseenBots } from "../components/BotList";
 import { ThreadTitle } from "../components/BotTitle";
 import { headerMenu, topClearance } from "../components/Page";
@@ -131,6 +132,7 @@ export function MobileShell() {
 			<NavStack state={phoneNav} class="flex-1">
 				{(route) => page(route)}
 			</NavStack>
+			<FileSheet />
 			<BotSheet />
 			<RoomSheet />
 		</View>

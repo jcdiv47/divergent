@@ -3,6 +3,7 @@
 // tool calls fold into the steps; text after the last tool call is the answer. Cards are their own rows.
 
 import type { LiveState } from "@earendil-works/pi-durable";
+import type { Attached } from "./attachments.ts";
 import type { Citation } from "./citations.ts";
 import { stepLabel } from "./tools.ts";
 import { english, said, type Said } from "./said.ts";
@@ -14,7 +15,7 @@ export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: Said
 
 export type Item =
 	/** `[^1]` in the text marks where the first of the citations sits. */
-	| { kind: "user"; id: string; text: string; source: string; citations?: Citation[] }
+	| { kind: "user"; id: string; text: string; source: string; citations?: Citation[]; attachments?: Attached[] }
 	/** A request another of the user's bots handed to this one: read-only, collapsed. */
 	| { kind: "handoff"; id: string; from: string; fromName: Said; text: string; roomId?: string }
 	/** `entry` and `preambleEntry` are the entries that hold its text and its preamble, which a citation names. */
@@ -140,12 +141,12 @@ export function buildThread(
 	for (const entry of entries) {
 		const message = entry.model?.[0];
 		if (entry.kind === "app.input" || entry.kind === "pi.user") {
-			const data = (entry.data ?? {}) as { origin?: string; source?: string; text?: string; from?: string; roomId?: string; roomName?: string; citations?: Citation[] };
+			const data = (entry.data ?? {}) as { origin?: string; source?: string; text?: string; from?: string; roomId?: string; roomName?: string; citations?: Citation[]; attachments?: Attached[] };
 			const origin = data.origin ?? "user";
 			start(entry, origin === "bot");
 			if (origin === "user") {
 				const text = data.text ?? textOf(message?.content);
-				items.push({ kind: "user", id: `u${entry.id}`, text, source: data.source ?? "typed", ...(data.citations?.length ? { citations: data.citations } : {}) });
+				items.push({ kind: "user", id: `u${entry.id}`, text, source: data.source ?? "typed", ...(data.citations?.length ? { citations: data.citations } : {}), ...(data.attachments?.length ? { attachments: data.attachments } : {}) });
 			} else if (origin === "bot" && data.roomId !== undefined) {
 				items.push({ kind: "handoff", id: `h${entry.id}`, from: "room", fromName: data.roomName ?? said("room.aRoom"), text: data.text ?? "", roomId: data.roomId });
 			} else if (origin === "bot" && data.from !== undefined) {
@@ -265,7 +266,7 @@ export function lastSaid(items: readonly Item[], entries: readonly Entry[], card
 	};
 	for (const item of items) {
 		const id = Number(item.id.slice(1));
-		if (item.kind === "user") said(id, item.text, true);
+		if (item.kind === "user") said(id, item.text || item.attachments?.map((a) => a.name).join(", "), true);
 		else if (item.kind === "answer" && item.text && !item.forBot) said(item.entry ?? id, item.text, false);
 		else if (item.kind === "card" && (item.card as { type?: string }).type !== "handoff") said(id, cardText(item.card), false, (item.card as { at?: number }).at);
 	}

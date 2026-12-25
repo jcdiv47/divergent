@@ -62,7 +62,7 @@ export type ComposerFieldRef = {
 const drafts = new Map<string, RichNodeJSON>();
 
 /** `thread`: whose Thread it writes in, whose draft it takes up. */
-export function ComposerField(props: { thread: string; ref: (field: ComposerFieldRef) => void; onChange: (hasContent: boolean) => void; onSubmit: () => void; placeholder: string; disabled?: boolean }) {
+export function ComposerField(props: { thread: string; ref: (field: ComposerFieldRef) => void; onChange: (hasContent: boolean) => void; onSubmit: () => void; /** Pictures pasted into it. */ onFiles: (files: File[]) => void; placeholder: string; disabled?: boolean }) {
 	// With a keyboard Return sends and Shift-Return breaks the line; on phones Return breaks it. Above the default
 	// priority (100), so Return is taken before the editor's own keymap splits the paragraph.
 	const sendKeys = defineExtension({
@@ -142,6 +142,7 @@ export function ComposerField(props: { thread: string; ref: (field: ComposerFiel
 			placeholder={props.placeholder}
 			showOnlyWhenEditable={false}
 			showOnlyCurrent={false}
+			onPasteFiles={({ paste }) => props.onFiles(paste.files as unknown as File[])}
 			autoCorrect
 			autoCapitalize="sentences"
 			accessibilityLabel={t("thread.message")}

@@ -1540,7 +1540,7 @@
       "noVersion": "That version is no longer kept",
       "noRoutine": "No such routine",
       "noTask": "No such task",
-      "linksUnavailable": "The links in this Thread can't be read right now.",
+      "linksUnavailable": "This Library can't be read right now.",
       "noteGone": "That note is gone",
       "noteChanged": "This note changed since you opened it. Copy your edits, then reopen it.",
       "memoryChanged": "Memory changed since you opened it; your text is kept. Reload to see the change.",
@@ -1553,7 +1553,14 @@
       "roomClosed": "That room is closed",
       "nothingToPost": "Nothing to post",
       "handoffsOff": "Turn on Ask and Answer Other Bots for %{bots} first",
-      "primaryStays": "%{name} is the primary bot. Make another bot primary first."
+      "primaryStays": "%{name} is the primary bot. Make another bot primary first.",
+      "attachment": "The file didn't arrive whole. Send it again.",
+      "attachmentSize": "A photo holds up to 1 MB",
+      "attachmentLimit": "A message holds up to %{count} photos and documents",
+      "documentSize": "A document holds up to %{count} KB of text",
+      "notText": "%{name} isn't a text document",
+      "noPhotos": "The model in use can't see photos. Choose another in Settings.",
+      "fileGone": "That file is no longer in the vault"
     },
     "approval": {
       "sshBash": "Run in ~/Divergent on %{host}",
@@ -1849,6 +1856,14 @@
       "notPairedBy": "The Mac didn't pair this device.",
       "unreachable": "%{mac} can't be reached.",
       "requestId": "A signed message needs a request ID."
+    },
+    "photo": {
+      "unreadable": "This photo can't be read. Try a JPEG or PNG."
+    },
+    "drop": {
+      "kind": "Only photos (JPEG, PNG, GIF, WebP) and text documents can be attached.",
+      "gone": "That file can't be opened.",
+      "large": "That file is too large to attach."
     }
   },
   "allowed": {
@@ -1885,22 +1900,22 @@
     "show": "Show",
     "kind": {
       "all": "All",
-      "page": "Pages",
-      "note": "Notes",
+      "media": "Media",
       "link": "Links",
+      "file": "Files",
       "starred": "Starred"
     },
     "of": {
-      "page": "Page",
-      "note": "Note"
+      "photo": "Photo",
+      "document": "Document"
     },
     "week": "This Week",
     "month": "This Month",
     "earlier": "Earlier",
     "empty": "Nothing here yet",
-    "emptyDetail": "Pages, notes and links from this bot's Thread gather here.",
+    "emptyDetail": "Photos, links and files from this bot's Thread gather here.",
     "noStars": "Nothing starred",
-    "noStarsDetail": "Star a page, a note or a link to keep it at hand.",
+    "noStarsDetail": "Star a photo, a link or a file to keep it at hand.",
     "noMatch": "No matches",
     "star": "Star %{title}",
     "unstar": "Remove the star from %{title}",
@@ -1911,7 +1926,7 @@
     "more": "Show More",
     "openFailed": "Couldn't open the link",
     "starFailed": "The star wasn't saved",
-    "linksFailed": "Couldn't load the links"
+    "loadFailed": "Couldn't load the Library"
   },
   "scanner": {
     "label": "Camera, looking for the pairing code",
@@ -1919,5 +1934,22 @@
     "unavailable": "There's no camera to scan with here. Paste the link below.",
     "openSettings": "Open Settings",
     "other": "That code isn't a pairing code from a Mac."
+  },
+  "attachment": {
+    "add": "Attach",
+    "photo": "Photo",
+    "document": "Attach a Document",
+    "documentAsk": "Document",
+    "documents": "Text Documents",
+    "shared": "Your assistant and its model provider see what you attach",
+    "open": "Open %{name}",
+    "remove": "Remove %{name}",
+    "removeFile": "Remove from Message",
+    "failed": "Couldn't attach it",
+    "limit": "A message holds up to %{count} photos and documents.",
+    "tooLarge": "%{name} is too large.",
+    "documentSize": "A document holds up to %{count} KB of text.",
+    "notText": "%{name} isn't a text document.",
+    "noPhotos": "The model in use can't see photos. Choose another in Settings."
   }
 }

@@ -137,6 +137,13 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 				"Agent.clearAlerts": asked("clearAlerts", undefined),
 				"Agent.keepWorking": asked("keepWorking", true),
 				"Agent.refreshAt": asked("refreshAt", undefined),
+				// As the native side would: small enough already, and as JPEG.
+				"Agent.fitPhoto": async (data: string) => ({ data, type: "image/jpeg" }),
+				"Agent.readDropped": async (uri: string) => {
+					const name = decodeURIComponent(uri.split("/").pop()!);
+					if (!/\.(txt|png)$/.test(name)) throw new Error("Only photos (JPEG, PNG, GIF, WebP) and text documents can be attached.");
+					return { name, data: "aGk=" };
+				},
 				"Agent.bringToFront": () => undefined,
 				"Agent.showInFinder": async (path: string) => {
 					sent.push(JSON.stringify({ type: "show-in-finder", path }));

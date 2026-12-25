@@ -5,6 +5,8 @@ import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type List
 import { t } from "nsh/i18n";
 import { appState, type Bot, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, deviceWording, hasModelKey, hubState, type Item, liveState, loadEarlier, macAway, macName, request, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
 import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
+import { draftsOf, dropFiles, pasteFiles, setDrafts, upload } from "../attachments";
+import { AttachButton, DraftFiles } from "../components/Attachments";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
 import { errorText } from "../errors";
@@ -204,8 +206,14 @@ function PendingApproval() {
 /** The buttons beside a one-line field sit on its middle; beside a taller one they stay at its foot. */
 const composerButton = pointer ? "mb-0.5" : "";
 
+/** Whose composer it is: a bot of this device's, or of a hub's. */
+const threadKeyOf = () => `${currentHub() ?? ""}:${currentBot()}`;
+
 export function Composer(props: { onSent?: () => void }) {
-	const hasDraft = signal(false);
+	const thread = threadKeyOf;
+	const hasWords = signal(false);
+	const files = () => draftsOf(thread());
+	const hasDraft = () => hasWords() || files().length > 0;
 	const sending = signal(false);
 	let field: ComposerFieldRef | undefined;
 	effect(() => {
@@ -229,7 +237,8 @@ export function Composer(props: { onSent?: () => void }) {
 	const away = () => currentHub() !== null && currentHubReach()?.reach !== "connected";
 	const send = async () => {
 		const message = field?.message();
-		if (!field || !message?.text || sending() || away()) return;
+		const attached = untracked(files);
+		if (!field || !message || (!message.text && attached.length === 0) || sending() || away()) return;
 		if (!currentHub() && !hasModelKey()) {
 			toast({ title: t("thread.needsKey"), tone: "error", action: { label: t("welcome.openSettings"), onPress: () => goToSettings("running") } });
 			return;
@@ -238,8 +247,13 @@ export function Composer(props: { onSent?: () => void }) {
 		sending.set(true);
 		const from = field;
 		const previous = from.take();
+		// Its files go ahead of it, and the user may turn to another bot meanwhile.
+		const to = untracked(() => ({ botId: currentBot(), hubId: currentHub() }));
+		const sender = untracked(thread);
 		try {
-			await submit(message.text, "typed", message.citations);
+			await upload(to, attached);
+			await submit(message.text, "typed", message.citations, attached.map((f) => f.id), to);
+			setDrafts(sender, untracked(() => draftsOf(sender)).filter((f) => !attached.includes(f)));
 			props.onSent?.();
 		} catch (error) {
 			from.restore(previous);
@@ -254,49 +268,54 @@ export function Composer(props: { onSent?: () => void }) {
 	setTimeout(() => (opened = true), 0);
 	return (
 		<View
-			class={`flex-row items-end gap-1.5 rounded-(--radius-lg) p-1 ${glassFill}`}
+			class={`rounded-(--radius-lg) p-1 ${glassFill}`}
 			style={[{ borderCurve: "continuous" }, glass("regular")]}
 			testID="composer"
 		>
-			{/* Switching bots, this device's or a hub's, replaces the history, the draft and the Board together: each bot
-			    has a field of its own, with what was left in it, so undo never brings back another's draft. */}
-			<Each of={[`${currentHub() ?? ""}:${currentBot()}`]} key={(bot) => bot}>
-				{(thread) => (
-					<ComposerField
-						thread={thread()}
-						ref={(f) => {
-							field = f;
-							untracked(() => hasDraft.set(false));
-							// With a keyboard, a Thread that opens is ready to be written to.
-							if (platform.desktop) setTimeout(() => field === f && !untracked(away) && f.focus(), 0);
-						}}
-						onChange={(has) => hasDraft.set(has)}
-						onSubmit={() => void send()}
-						placeholder={away() ? t("thread.unreachable", { mac: currentHubReach()?.hubName ?? t("thread.theMac") }) : busy() ? t("thread.redirect") : t("thread.placeholder", { bot: currentBotTitle() })}
-						disabled={away()}
-					/>
-				)}
-			</Each>
-			{/* Send and Stop take each other's place: the one that comes grows in. */}
-			<If when={busy()}>
-				<Appear still={!opened} class={composerButton}>
-					<IconButton icon="square-filled" label={t("thread.stop")} variant="secondary" shape="round" tone="default" onPress={stop} testID="stop" />
-				</Appear>
-			</If>
-			<If when={!busy() || hasDraft()}>
-				<Appear still={!opened} class={composerButton}>
-					<IconButton
-						icon="arrow-up"
-						label={t("common.send")}
-						variant="primary"
-						shape="round"
-						disabled={!hasDraft() || away()}
-						loading={sending()}
-						onPress={() => void send()}
-						testID="send"
-					/>
-				</Appear>
-			</If>
+			<DraftFiles thread={thread()} disabled={sending()} />
+			<View class="flex-row items-end gap-1.5">
+				<AttachButton thread={thread()} disabled={away() || sending()} class={composerButton} />
+				{/* Switching bots, this device's or a hub's, replaces the history, the draft and the Board together: each bot
+				    has a field of its own, with what was left in it, so undo never brings back another's draft. */}
+				<Each of={[thread()]} key={(bot) => bot}>
+					{(own) => (
+						<ComposerField
+							thread={own()}
+							onFiles={(pasted) => void pasteFiles(untracked(thread), pasted)}
+							ref={(f) => {
+								field = f;
+								untracked(() => hasWords.set(false));
+								// With a keyboard, a Thread that opens is ready to be written to.
+								if (platform.desktop) setTimeout(() => field === f && !untracked(away) && f.focus(), 0);
+							}}
+							onChange={(has) => hasWords.set(has)}
+							onSubmit={() => void send()}
+							placeholder={away() ? t("thread.unreachable", { mac: currentHubReach()?.hubName ?? t("thread.theMac") }) : busy() ? t("thread.redirect") : t("thread.placeholder", { bot: currentBotTitle() })}
+							disabled={away()}
+						/>
+					)}
+				</Each>
+				{/* Send and Stop take each other's place: the one that comes grows in. */}
+				<If when={busy()}>
+					<Appear still={!opened} class={composerButton}>
+						<IconButton icon="square-filled" label={t("thread.stop")} variant="secondary" shape="round" tone="default" onPress={stop} testID="stop" />
+					</Appear>
+				</If>
+				<If when={!busy() || hasDraft()}>
+					<Appear still={!opened} class={composerButton}>
+						<IconButton
+							icon="arrow-up"
+							label={t("common.send")}
+							variant="primary"
+							shape="round"
+							disabled={!hasDraft() || away()}
+							loading={sending()}
+							onPress={() => void send()}
+							testID="send"
+						/>
+					</Appear>
+				</If>
+			</View>
 		</View>
 	);
 }
@@ -348,7 +367,7 @@ export function ThreadView(props: { topInset?: number }) {
 		// Load Earlier is a row of its own above them.
 		const above = threadHasEarlier() ? 1 : 0;
 		threadItems().forEach((item, i) => {
-			if (item.kind === "user") out.push({ key: item.id, label: plainMessage(item.text, item.citations).slice(0, 200).replace(/\s+/g, " ").trim(), row: i + above });
+			if (item.kind === "user") out.push({ key: item.id, label: (plainMessage(item.text, item.citations) || (item.attachments ?? []).map((a) => a.name).join(", ")).slice(0, 200).replace(/\s+/g, " ").trim(), row: i + above });
 		});
 		return out;
 	});
@@ -460,7 +479,7 @@ export function ThreadView(props: { topInset?: number }) {
 	const jumpRow = () => (!atEnd() && shown() ? (pointer ? 40 : 52) : 0);
 	const bottomInset = () => (pointer ? 14 : Math.max(safeArea().bottom, keyboardFrame().height + 8));
 	return (
-		<View class="flex-1" onLayout={({ bounds }) => width.set(bounds.size.width)}>
+		<View class="flex-1" onLayout={({ bounds }) => width.set(bounds.size.width)} onFileDrop={platform.desktop ? ({ uris }) => void dropFiles(untracked(threadKeyOf), uris) : undefined} testID="thread-view">
 			<If
 				when={shown()}
 				else={

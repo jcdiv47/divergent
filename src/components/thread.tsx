@@ -18,6 +18,7 @@ import { Arrive, Badge, type BadgeTone, Button, Disclosure, distance, haptics, I
 import { icons } from "../ui/icons";
 import { ArtifactBody } from "./ArtifactView";
 import { artifactIcon } from "./look";
+import { SentFiles } from "./Attachments";
 import { CitationChip } from "./Citation";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -130,17 +131,20 @@ function ArtifactEmbed(props: { id: string }) {
 
 export function UserMessage(props: { item: Extract<Item, { kind: "user" }> }) {
 	return (
-		<View class={`flex-row justify-end ${pointer ? "pl-[22%]" : "pl-12"}`}>
-			<View class="max-w-full rounded-(--radius-lg) bg-bubble px-3.5 py-2" style={continuous}>
-				<Text class={`${pointer ? "text-[14px] leading-[1.45]" : "text-base leading-[1.4]"} text-bubble-foreground`}>
-					{/* A sent message never changes, so its parts are drawn once. */}
-					{messageParts(props.item.text, props.item.citations?.length ?? 0).map((part) => {
-						if (typeof part === "string") return part;
-						const citation = props.item.citations![part]!;
-						return <CitationChip citation={citation} tone="bubble" onPress={() => openCitation.set({ citation })} testID="sent-citation" />;
-					})}
-				</Text>
-			</View>
+		<View class={`items-end gap-1.5 ${pointer ? "pl-[22%]" : "pl-12"}`}>
+			<If when={props.item.attachments}>{(files) => <SentFiles files={files()} />}</If>
+			<If when={props.item.text}>
+				<View class="max-w-full rounded-(--radius-lg) bg-bubble px-3.5 py-2" style={continuous}>
+					<Text class={`${pointer ? "text-[14px] leading-[1.45]" : "text-base leading-[1.4]"} text-bubble-foreground`}>
+						{/* A sent message never changes, so its parts are drawn once. */}
+						{messageParts(props.item.text, props.item.citations?.length ?? 0).map((part) => {
+							if (typeof part === "string") return part;
+							const citation = props.item.citations![part]!;
+							return <CitationChip citation={citation} tone="bubble" onPress={() => openCitation.set({ citation })} testID="sent-citation" />;
+						})}
+					</Text>
+				</View>
+			</If>
 		</View>
 	);
 }

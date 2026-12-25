@@ -23,6 +23,7 @@ futures-util = "0.3"
 rusqlite = { version = "0.37", features = ["bundled", "hooks", "limits"] }
 serde_json = "1"
 base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 log = "0.4"
 getrandom = "0.3"
 sha2 = "0.10"
@@ -78,6 +79,12 @@ application = ["""<receiver android:name="dev.divergent.Alerts" android:exported
 [profile.dev.package.argon2]
 opt-level = 3
 [profile.dev.package.blake2]
+opt-level = 3
+
+# Photos are decoded and scaled at release speed in tests and debug runs too.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
 opt-level = 3
 
 [dev-dependencies]

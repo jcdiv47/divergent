@@ -15,8 +15,11 @@ export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: Said
 /** A passage of an earlier answer a message points at; `[^1]` in the message marks where the first one sits. */
 export type Citation = { entry: number; text: string; comment?: string };
 
+/** A photo or a document a message carried, by its ID in the vault. */
+export type Attached = { id: string; name: string; kind: "photo" | "document" };
+
 export type Item =
-	| { kind: "user"; id: string; text: string; source: string; citations?: Citation[] }
+	| { kind: "user"; id: string; text: string; source: string; citations?: Citation[]; attachments?: Attached[] }
 	| { kind: "handoff"; id: string; from: string; fromName: Said; text: string; roomId?: string }
 	| { kind: "answer"; id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number }
 	| { kind: "card"; id: string; card: Card };
@@ -105,6 +108,8 @@ export type AppState = {
 	keyed: string[];
 	tiers: Record<"fast" | "smart" | "cheap" | "classifier", ModelRef | null>;
 	models: Record<"fast" | "smart" | "cheap" | "classifier", AvailableModel[]>;
+	/** Whether the model that answers in a Thread takes photos; a Mac's agent from before attachments doesn't say. */
+	seesImages?: boolean;
 	primaryProvider: string | null;
 	/** Device tool groups turned on, their write policies, and the Tasks provider. */
 	toolGroups?: Record<string, boolean>;
@@ -923,6 +928,7 @@ export function authenticate(reason: string) {
 }
 
 /** A typed message to the Thread, with the passages its markers cite. */
-export function submit(text: string, source = "typed", citations: Citation[] = []) {
-	return request("submit", { text, source, ...(citations.length > 0 ? { citations } : {}) });
+export function submit(text: string, source = "typed", citations: Citation[] = [], attachments: string[] = [], to?: { botId: string; hubId: string | null }) {
+	const body = { text, source, ...(citations.length > 0 ? { citations } : {}), ...(attachments.length > 0 ? { attachments } : {}) };
+	return to ? requestOf(to.botId, to.hubId, "submit", body) : request("submit", body);
 }
