@@ -54,6 +54,22 @@ jobs:
           curl -fsSL https://nsh.dev/install.sh | NSH_VERSION="v$version" sh
           echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
           rustup target add aarch64-apple-ios
+      # The crates the app is made of, built: the same until Cargo.lock or the compiler changes. Only runs on main can write
+      # what this reads. No key is on the machine yet, and none is in these folders when they are saved.
+      - id: rust
+        run: echo "version=$(rustc -V | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      - name: Restore the build
+        id: build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/go/pkg/mod
+            ~/Library/Caches/go-build
+            target
+          key: testflight-thin-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('ext/divergent-native/Cargo.lock', 'ext/divergent-native/tailcat/go.sum') }}
+          restore-keys: testflight-thin-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.rust.outputs.version }}-
       - name: Signing certificate and App Store Connect key
         env:
           APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
@@ -81,4 +97,19 @@ jobs:
           NSH_APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
           NSH_APP_STORE_ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}
           GH_TOKEN: ${{ github.token }}
+          # NSH links the app over all its crates at once on one core, which was most of this job. Across the cores the link
+          # takes a third of the time, and the app is about 10 MB larger.
+          CARGO_PROFILE_RUNNER_LTO: thin
+          CARGO_PROFILE_RUNNER_CODEGEN_UNITS: 16
         run: bun run release ios --unless-released
+      - name: Save the build
+        if: github.ref == 'refs/heads/main' && steps.build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/go/pkg/mod
+            ~/Library/Caches/go-build
+            target
+          key: ${{ steps.build.outputs.cache-primary-key }}
