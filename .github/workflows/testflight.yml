@@ -81,4 +81,8 @@ jobs:
           NSH_APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
           NSH_APP_STORE_ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}
           GH_TOKEN: ${{ github.token }}
+          # NSH links the app over all its crates at once on one core, which was most of this job. Across the cores the link
+          # takes a third of the time, and the app is about 10 MB larger.
+          CARGO_PROFILE_RUNNER_LTO: thin
+          CARGO_PROFILE_RUNNER_CODEGEN_UNITS: 16
         run: bun run release ios --unless-released
