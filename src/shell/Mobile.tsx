@@ -7,6 +7,7 @@ import { NavPage, NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
 import { currentBotTitle } from "../agent";
 import { FileSheet } from "../components/Attachments";
+import { PdfReview } from "../components/PdfReview";
 import { AddMenu, addActions, BotList, unseenBots } from "../components/BotList";
 import { ThreadTitle } from "../components/BotTitle";
 import { headerMenu, topClearance } from "../components/Page";
@@ -133,6 +134,7 @@ export function MobileShell() {
 				{(route) => page(route)}
 			</NavStack>
 			<FileSheet />
+			<PdfReview />
 			<BotSheet />
 			<RoomSheet />
 		</View>

@@ -83695,7 +83695,7 @@ ${lines2.join("\n")}
     saveAsset(botId, file) {
       const said3 = file.name.replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "");
       const [, stem2 = "", ending = ""] = /^(.*?)(\.[A-Za-z0-9]{1,8})?$/s.exec(said3);
-      const extension = file.type === "image/png" ? ".png" : file.type === "image/jpeg" ? /^\.jpe?g$/i.test(ending) ? ending : ".jpg" : ending || ".txt";
+      const extension = file.type === "application/pdf" ? ".pdf" : /^\.pdf$/i.test(ending) ? ".txt" : file.type === "image/png" ? ".png" : file.type === "image/jpeg" ? /^\.jpe?g$/i.test(ending) ? ending : ".jpg" : ending || ".txt";
       const clean2 = [...stem2].slice(0, 48).join("").trim() || "Untitled";
       const at2 = Date.now();
       const folder = `${this.folderOf(botId)}/assets/${today().slice(0, 7).replace("-", "/")}`;
@@ -91600,6 +91600,7 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
   var ATTACHMENT_LIMIT = 4;
   var PHOTO_BYTES = 1 << 20;
   var TEXT_BYTES = 32 * 1024;
+  var PDF_BYTES = 8 << 20;
   var PART_CHARS = 256 * 1024;
   var WAITING = 8;
   var bytesOf = /* @__PURE__ */ __name((data) => Math.floor(data.length * 3 / 4) - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0), "bytesOf");
@@ -91619,12 +91620,13 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
       const id = String(m2.id ?? "");
       const [part, parts2] = [Number(m2.part), Number(m2.parts)];
       const data = String(m2.data ?? "");
-      const most = Math.ceil(PHOTO_BYTES * 4 / 3 / PART_CHARS) + 1;
+      const original = m2.original === true;
+      const most = Math.ceil((original ? PDF_BYTES : PHOTO_BYTES) * 4 / 3 / PART_CHARS) + 1;
       if (!/^[\w-]{1,64}$/.test(id) || !Number.isInteger(part) || !Number.isInteger(parts2) || parts2 < 1 || part < 0 || part >= parts2) throw refuse("error.attachment");
       if (parts2 > most || data.length > PART_CHARS) throw refuse("error.attachmentSize");
-      const key = `${botId}/${id}`;
+      if (this.waiting.get(`${botId}/${id}`)?.saved) return;
+      const key = `${botId}/${id}${original ? "/original" : ""}`;
       let upload = this.waiting.get(key);
-      if (upload?.saved) return;
       if (part === 0) {
         this.waiting.delete(key);
         this.waiting.set(key, upload = { name: String(m2.name ?? ""), parts: [], received: 0 });
@@ -91658,7 +91660,11 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
         const text4 = textIn(data);
         if (text4 === void 0) throw refuse("error.notText", { name: upload.name });
         if (looksSecret(text4) || looksSecret(upload.name)) throw refuse("vault.secret");
-        return { upload, kind: "document", type, data, text: text4 };
+        const original = this.waiting.get(`${botId}/${id}/original`);
+        if (original === void 0) return { upload, kind: "document", type, data, text: text4 };
+        const pdf = original.parts.join("");
+        if (original.received === 0 || !pdf.startsWith("JVBERi") || bytesOf(pdf) > PDF_BYTES) throw refuse("error.attachment");
+        return { upload, kind: "document", type: "application/pdf", data: pdf, text: text4 };
       });
       const written = [];
       const undo = /* @__PURE__ */ __name(() => {
@@ -91676,6 +91682,7 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
           }
           return { attached: upload.saved, type, data, text: text4 };
         });
+        for (const id of ids) this.waiting.delete(`${botId}/${id}/original`);
         return { ready: ready2, undo };
       } catch (error) {
         undo();

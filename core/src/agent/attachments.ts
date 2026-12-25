@@ -1,4 +1,4 @@
-// What a message of yours carries (docs/architecture/app.md "Attachments"): photos and text documents. They come in parts
+// What a message of yours carries (docs/architecture/app.md "Attachments"): photos, text documents and the text of PDFs. They come in parts
 // before the message that names them, are saved in the vault when it is sent, and reach the model as untrusted content.
 
 import { native } from "../host/native.ts";
@@ -17,6 +17,8 @@ export const ATTACHMENT_LIMIT = 4;
 /** The largest photo, after the app resized it, and the largest text. */
 export const PHOTO_BYTES = 1 << 20;
 export const TEXT_BYTES = 32 * 1024;
+/** The largest PDF kept beside its text. */
+export const PDF_BYTES = 8 << 20;
 /** One part of a file on its way, in base64: a line of the tunnel holds it whole (devices.md "The tunnel"). */
 export const PART_CHARS = 256 * 1024;
 /** Files that came and wait for their message, the latest kept. */
@@ -42,12 +44,14 @@ export class Uploads {
 		const id = String(m.id ?? "");
 		const [part, parts] = [Number(m.part), Number(m.parts)];
 		const data = String(m.data ?? "");
-		const most = Math.ceil((PHOTO_BYTES * 4) / 3 / PART_CHARS) + 1;
+		// A PDF comes beside the text of its chosen pages, which is all the model gets of it.
+		const original = m.original === true;
+		const most = Math.ceil(((original ? PDF_BYTES : PHOTO_BYTES) * 4) / 3 / PART_CHARS) + 1;
 		if (!/^[\w-]{1,64}$/.test(id) || !Number.isInteger(part) || !Number.isInteger(parts) || parts < 1 || part < 0 || part >= parts) throw refuse("error.attachment");
 		if (parts > most || data.length > PART_CHARS) throw refuse("error.attachmentSize");
-		const key = `${botId}/${id}`;
+		if (this.waiting.get(`${botId}/${id}`)?.saved) return;
+		const key = `${botId}/${id}${original ? "/original" : ""}`;
 		let upload = this.waiting.get(key);
-		if (upload?.saved) return;
 		if (part === 0) {
 			this.waiting.delete(key);
 			this.waiting.set(key, (upload = { name: String(m.name ?? ""), parts: [], received: 0 }));
@@ -82,7 +86,11 @@ export class Uploads {
 			const text = textIn(data);
 			if (text === undefined) throw refuse("error.notText", { name: upload.name });
 			if (looksSecret(text) || looksSecret(upload.name)) throw refuse("vault.secret");
-			return { upload, kind: "document" as const, type, data, text };
+			const original = this.waiting.get(`${botId}/${id}/original`);
+			if (original === undefined) return { upload, kind: "document" as const, type, data, text };
+			const pdf = original.parts.join("");
+			if (original.received === 0 || !pdf.startsWith("JVBERi") || bytesOf(pdf) > PDF_BYTES) throw refuse("error.attachment");
+			return { upload, kind: "document" as const, type: "application/pdf", data: pdf, text };
 		});
 		const written: { upload: Upload; asset: Asset }[] = [];
 		const undo = () => {
@@ -100,6 +108,8 @@ export class Uploads {
 				}
 				return { attached: upload.saved, type, data, text };
 			});
+			// Saved, a PDF needn't be held: a message sent again brings it again.
+			for (const id of ids) this.waiting.delete(`${botId}/${id}/original`);
 			return { ready, undo };
 		} catch (error) {
 			undo();

@@ -1861,9 +1861,19 @@
       "unreadable": "This photo can't be read. Try a JPEG or PNG."
     },
     "drop": {
-      "kind": "Only photos (JPEG, PNG, GIF, WebP) and text documents can be attached.",
+      "kind": "Only photos (JPEG, PNG, GIF, WebP), PDFs and text documents can be attached.",
       "gone": "That file can't be opened.",
       "large": "That file is too large to attach."
+    },
+    "pdf": {
+      "size": "A PDF holds up to 8 MB.",
+      "text": "This PDF has too much text. Attach a part of it.",
+      "none": "No text was found in this PDF.",
+      "unreadable": "This PDF can't be read.",
+      "locked": "This PDF needs a password.",
+      "copying": "This PDF doesn't allow copying its text.",
+      "pages": "A PDF holds up to 100 pages.",
+      "device": "PDFs can't be read on this device."
     }
   },
   "allowed": {
@@ -1940,7 +1950,7 @@
     "photo": "Photo",
     "document": "Attach a Document",
     "documentAsk": "Document",
-    "documents": "Text Documents",
+    "documents": "Documents",
     "shared": "Your assistant and its model provider see what you attach",
     "open": "Open %{name}",
     "remove": "Remove %{name}",
@@ -1950,6 +1960,16 @@
     "tooLarge": "%{name} is too large.",
     "documentSize": "A document holds up to %{count} KB of text.",
     "notText": "%{name} isn't a text document.",
-    "noPhotos": "The model in use can't see photos. Choose another in Settings."
+    "noPhotos": "The model in use can't see photos. Choose another in Settings.",
+    "page": "Page %{number}",
+    "pageText": "Text of page %{number}",
+    "recognised": "Recognized",
+    "size": "%{size} of %{most} KB",
+    "all": "Select All",
+    "none": "Deselect All",
+    "skipped": "No text on pages: %{pages}",
+    "reviewDetail": "Only the text of the pages you choose is shared with your assistant and its model provider. Check it before you attach it.",
+    "attachText": "Attach Text",
+    "reading": "Reading the PDF…"
   }
 }

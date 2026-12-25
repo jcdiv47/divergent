@@ -332,7 +332,8 @@ export class Vault {
 		const said = file.name.replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "");
 		const [, stem = "", ending = ""] = /^(.*?)(\.[A-Za-z0-9]{1,8})?$/s.exec(said)!;
 		// The picture's own format names it: a HEIC that came as a JPEG is one.
-		const extension = file.type === "image/png" ? ".png" : file.type === "image/jpeg" ? (/^\.jpe?g$/i.test(ending) ? ending : ".jpg") : ending || ".txt";
+		// A PDF's text without the PDF (from a paired device) is a text.
+		const extension = file.type === "application/pdf" ? ".pdf" : /^\.pdf$/i.test(ending) ? ".txt" : file.type === "image/png" ? ".png" : file.type === "image/jpeg" ? (/^\.jpe?g$/i.test(ending) ? ending : ".jpg") : ending || ".txt";
 		// Short enough for a file system with its number, its sidecar's ending and an atomic write's.
 		const clean = [...stem].slice(0, 48).join("").trim() || "Untitled";
 		const at = Date.now();
