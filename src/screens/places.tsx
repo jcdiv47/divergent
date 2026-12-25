@@ -7,6 +7,7 @@ import { t } from "nsh/i18n";
 import { appState, type Artifact, type Bot, currentBot, currentBotRecord, currentHub, currentHubReach, deviceState, hubReached, hubState, inOrder, macAway, macBots, macName, request, requestMove, requestOf, selectBot, type Routine, type Task } from "../agent";
 import { errorText } from "../errors";
 import { ArtifactBody } from "../components/ArtifactView";
+import { HtmlPage } from "../components/HtmlPage";
 import { AnswerText, TASK_TONE } from "../components/thread";
 import { BotTitle } from "../components/BotTitle";
 import { headerMenu, Page, PageScroll } from "../components/Page";
@@ -23,7 +24,9 @@ const continuous = { borderCurve: "continuous" } as const;
 
 export function ArtifactPage(props: { id: string }) {
 	const artifact = () => appState()?.artifacts.find((a) => a.id === props.id);
-	const showHistory = signal(false);
+	const showCard = signal(false);
+	/** The HTML page fills the window under the header; the card is native, in a column as any page's. */
+	const web = () => artifact()?.htmlRev !== undefined && !showCard();
 	const remove = async () => {
 		const a = artifact();
 		if (!a) return;
@@ -48,47 +51,54 @@ export function ArtifactPage(props: { id: string }) {
 	const change = (op: string) => () => void request("artifact", { id: props.id, op }).catch((e) => toastError(t("artifact.actionFailed"), errorText(e)));
 	const actions = (): Action[] => [
 		{ id: "ask", label: t("artifact.ask"), icon: "message-circle", symbol: "bubble.left", onSelect: askAbout },
-		artifact()?.pin
-			? { id: "pin", label: t("artifact.unpin"), icon: "pin-off", symbol: "pin.slash", onSelect: change("unpin") }
-			: { id: "pin", label: t("artifact.pin"), icon: "pin", symbol: "pin", onSelect: change("pin") },
-		{ id: "history", label: showHistory() ? t("artifact.hideHistory") : t("artifact.history"), icon: "history", symbol: "clock.arrow.circlepath", onSelect: () => gliding(() => showHistory.update((v) => !v)) },
+		...(artifact()?.htmlRev !== undefined
+			? [{ id: "card", label: showCard() ? t("artifact.showPage") : t("artifact.showCard"), icon: showCard() ? "globe" : "layout-grid", symbol: showCard() ? "safari" : "rectangle.on.rectangle", onSelect: () => showCard.update((v) => !v) } as const]
+			: []),
 		...(artifact()?.tainted ? [{ id: "trust", label: t("artifact.trust"), icon: "shield-check", symbol: "checkmark.shield", onSelect: change("trust") } as const] : []),
 		artifact()?.status === "archived"
 			? { id: "archive", label: t("artifact.restore"), icon: "archive-restore", symbol: "arrow.uturn.backward", onSelect: change("restore") }
 			: { id: "archive", label: t("artifact.archive"), icon: "archive", symbol: "archivebox", onSelect: change("archive") },
 		{ id: "delete", label: t("common.deleteAsk"), icon: "trash-2", symbol: "trash", destructive: true, separated: true, onSelect: () => void remove() },
 	];
-	const more = () => <ActionMenu label={t("artifact.more")} actions={actions()} size="md" testID="artifact-more" />;
+	/** In the header beside More, one press away. An archived page isn't on the Board. */
+	const pin = (): Action | null => {
+		const a = artifact();
+		if (!a || a.status === "archived") return null;
+		return a.pin
+			? { id: "pin", label: t("artifact.unpin"), icon: "pin-off", symbol: "pin.slash", onSelect: change("unpin") }
+			: { id: "pin", label: t("artifact.pin"), icon: "pin", symbol: "pin", onSelect: change("pin") };
+	};
+	const trailing = () => (
+		<View class="flex-row items-center gap-1">
+			<If when={pin()}>{(p) => <IconButton icon={p().icon!} label={p().label} onPress={() => p().onSelect()} testID="artifact-pin" />}</If>
+			<ActionMenu label={t("artifact.more")} actions={actions()} size="md" testID="artifact-more" />
+		</View>
+	);
+	const iosItems = (): import("nsh/types").HeaderItem[] | undefined => {
+		const p = pin();
+		if (!artifact()) return undefined;
+		return [headerMenu(t("artifact.more"), actions()), ...(p ? [{ key: "pin", symbol: p.symbol!, label: p.label, onPress: () => p.onSelect() }] : [])];
+	};
 	return (
-		<Page title={artifact()?.title ?? t("artifact.fallback")} trailing={more()} iosItems={artifact() ? [headerMenu(t("artifact.more"), actions())] : undefined} testID="artifact-page">
-			<If when={artifact()} else={<Empty icon="layout-grid" title={t("artifact.gone")} />}>
-				{(a) => (
-					<>
-						<View class="gap-1">
-							<Text class="text-sm text-muted-foreground">{a().summary}</Text>
-							<If when={a().status === "archived"}>
-								<Badge label={t("artifact.archived")} />
-							</If>
-						</View>
-						<View class={`gap-3 rounded-(--radius-lg) p-4 ${pointer ? "bg-muted" : "bg-card"}`} style={continuous}>
-							<ArtifactBody artifact={a()} view="page" />
-						</View>
-						<If when={showHistory()}>
-							<Group title={t("artifact.history")}>
-								<Each of={[...a().history].reverse()} key={(h) => String(h.rev)}>
-									{(h, i) => (
-										<Row
-											first={i() === 0}
-											title={say(h().what)}
-											detail={`${say(h().by)} · ${dayAndTime(h().at)}`}
-											action={h().rev !== a().rev ? <Button label={t("common.undo")} size="sm" onPress={() => void requestMove("artifact", { id: props.id, op: "undo", rev: h().rev })} /> : undefined}
-										/>
-									)}
-								</Each>
-							</Group>
-						</If>
-					</>
-				)}
+		<Page title={artifact()?.title ?? t("artifact.fallback")} trailing={trailing()} iosItems={iosItems()} scroll={false} underHeader={!web()} testID="artifact-page">
+			<If when={!web()} else={<If when={artifact()}>{(a) => <HtmlPage artifact={a()} />}</If>}>
+				<PageScroll>
+					<If when={artifact()} else={<Empty icon="layout-grid" title={t("artifact.gone")} />}>
+						{(a) => (
+							<>
+								<View class="gap-1">
+									<Text class="text-sm text-muted-foreground">{a().summary}</Text>
+									<If when={a().status === "archived"}>
+										<Badge label={t("artifact.archived")} />
+									</If>
+								</View>
+								<View class={`gap-3 rounded-(--radius-lg) p-4 ${pointer ? "bg-muted" : "bg-card"}`} style={continuous}>
+									<ArtifactBody artifact={a()} view={a().htmlRev === undefined ? "page" : "card"} />
+								</View>
+							</>
+						)}
+					</If>
+				</PageScroll>
 			</If>
 		</Page>
 	);

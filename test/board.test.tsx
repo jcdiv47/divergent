@@ -10,7 +10,7 @@ test("an artifact's screen controls work in any language: a search narrows as yo
 		{ Timeline: { each: "$.steps", title: "$.title", done: "$.done", action: { run: "toggle", args: { id: "$.id" } } } },
 	] };
 	const model = { items: [{ id: "1", title: "护照" }, { id: "2", title: "相机" }], fares: [{ id: "a", name: "甲", cost: "€1,410" }, { id: "b", name: "乙", cost: "€335" }], steps: [{ id: "s1", title: "登机", done: false }] };
-	const artifact = { id: "p1", botId: "jarvis", title: "旅行", icon: "list", status: "active", rev: 1, tainted: false, updatedAt: 1, summary: "", model, pin: { order: 1, size: "small" }, views: { card: { Text: "" }, page }, history: [] };
+	const artifact = { id: "p1", botId: "jarvis", title: "旅行", icon: "list", status: "active", rev: 1, tainted: false, updatedAt: 1, summary: "", model, pin: { order: 1, size: "small" }, views: { card: { Text: "" }, page } };
 	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, artifacts: [artifact] }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "act" ? null : undefined), "mac");
 	const app = await open("../App.tsx", { platform: "macos", locale: "zh-Hans-CN", width: 1180, height: 1200, modules: a.modules });
 	await app.press("id:sidebar >> 旅行");
@@ -29,7 +29,7 @@ test("an artifact's screen controls work in any language: a search narrows as yo
 
 /** Pinned pages in order, then one that isn't pinned and one that is archived; `more` adds others. */
 function boardPages(more: unknown[] = []) {
-	const base = { botId: "jarvis", icon: "list", status: "active", rev: 1, tainted: false, updatedAt: 1, history: [] };
+	const base = { botId: "jarvis", icon: "list", status: "active", rev: 1, tainted: false, updatedAt: 1 };
 	const list = { ...base, id: "list", title: "Groceries", summary: "2 left", pin: { order: 0, size: "small" }, model: { items: [{ id: "i1", text: "Oat milk", done: false }] }, views: { card: { List: { each: "$.items", row: { Check: { value: "$.done", label: "$.text", action: { run: "toggle", args: { id: "$.id" } } } } } } } };
 	const water = { ...base, id: "water", title: "Water", summary: "Water: 0 ml today", pin: { order: 1, size: "medium" }, model: { latest: "0 ml", chart: [0, 200, 0] }, views: { card: { Stack: [{ Metric: { value: "$.latest" } }, { Chart: { kind: "line", values: "$.chart" } }] } } };
 	const trip = { ...base, id: "trip", title: "Lisbon", summary: "In 9 days", pin: { order: 2, size: "medium" }, model: {}, views: { card: { Text: "Flights booked" } } };

@@ -1,0 +1,12 @@
+## HTML pages
+
+Pass `html` to `artifact_create` when the user asks for a canvas or an HTML page, or needs something the views can't draw: an interactive explainer, an unusual visualization, a simulation, a small game. For a list, tracker, log, plan or table use a blueprint or `views`.
+
+- `views.card` is still required: a few native nodes that say what the page is, shown on the Board and where there is no picture of the page. A node is named by its key: `{ "Stack": [{ "Text": "$.summary" }, { "Metric": { "label": "Saved", "value": "$.count" } }] }`.
+- One self-contained document, up to 128,000 bytes. It has no network and no storage: inline all CSS and JavaScript, draw with SVG or canvas, use `data:` images. No CDN, web fonts, `fetch`, `localStorage`, `eval`, `alert` or links to other sites.
+- Design for a phone first: it works at 320 px wide with a finger, and in a wide window too. Nothing may need hovering: what a pointer shows on hover, a tap shows as well, and the page says "tap", never "hover". Give anything to tap at least 44 px, and give controls labels.
+- Its card shows a picture of the page's top, taken half a second after it loads. Start with a title and the main thing, already drawn, not an empty state or an animation in.
+- Match the app in light and dark with its CSS variables: `--background`, `--foreground`, `--card`, `--card-foreground`, `--muted`, `--muted-foreground`, `--primary`, `--primary-foreground`, `--border`, `--success`, `--warning`, `--destructive`, `--chart-1` to `--chart-5`, `--radius`. The body already has the app's font, text color and background.
+- Keep what should last in `data`, never only in the page. `window.nsh.subscribe((model) => …)` calls you now and after each change with the view model (`derive`'s result, or `data` without logic): render from it. Put your script at the end of the body.
+- To change data, declare the action in `logic` and send `window.nsh.postMessage({ action: "add", args: { value: "Tea" } })`. It is saved at once, without asking, and there is no earlier version to go back to. Send one when the user finishes something, not while they drag or type (60 a minute at most), and when a tap removes something, offer Undo in the page, by an action that puts it back. A filter, a slider or a game's moves stay in the page.
+- To change a page, first read it with `artifacts_get({ id, html: true })` and send small `edits` to `artifact_update`, each `find` copied exactly and long enough to be there once. Replace the whole `html` only for a new design.

@@ -1,11 +1,11 @@
 // The Thread's rows (docs/architecture/app.md "Cards", orchestration.md "Narration and answers"): your messages, one
 // answer per run with its folded steps, the cards, and the live progress of a run that is going.
 
-import { Clipboard, computed, createMotion, effect, cleanup, fontScale, type JSX, linkedSignal, openUrl, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
+import { Clipboard, computed, createMotion, effect, cleanup, fontScale, Image, type JSX, linkedSignal, openUrl, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import type { TextViewRef } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { appState, type Approval, type Card, confirmed, currentBot, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task, threadItems } from "../agent";
+import { appState, type Approval, type Artifact, type Card, confirmed, currentBot, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task, threadItems } from "../agent";
 import { errorText } from "../errors";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { cite, messageParts, openCitation, spotlight } from "../citations";
@@ -18,6 +18,7 @@ import { Arrive, Badge, type BadgeTone, Button, Disclosure, distance, haptics, I
 import { icons } from "../ui/icons";
 import { ArtifactBody } from "./ArtifactView";
 import { artifactIcon } from "./look";
+import { PICTURE, pictureOf, wantPicture } from "../page-pictures";
 import { SentFiles } from "./Attachments";
 import { CitationChip } from "./Citation";
 
@@ -115,17 +116,52 @@ function ArtifactEmbed(props: { id: string }) {
 	return (
 		<If when={artifact()} else={<Text class="text-sm text-muted-foreground">{t("artifact.missing")}</Text>}>
 			{(a) => (
-				<View class={`gap-2.5 rounded-(--radius-lg) p-3.5 bg-muted`} style={continuous}>
-					<Pressable label={t("artifact.open", { title: a().title })} onPress={() => openArtifact(a().id)} class="flex-row items-center gap-2">
-						<Icon name={artifactIcon(a().icon)} size={16} tone="primary" />
-						<Text class="shrink-0 text-sm font-semibold text-foreground">{a().title}</Text>
-						<Text class="flex-1 truncate text-right text-xs text-muted-foreground">{a().summary}</Text>
-						<Icon name="chevron-right" size={13} tone="faint" />
-					</Pressable>
-					<ArtifactBody artifact={a()} view="card" compact />
-				</View>
+				<If when={a().htmlRev !== undefined && !a().error && pictureOf(a()) !== null} else={<CardEmbed artifact={a()} />}>
+					<PageEmbed artifact={a()} />
+				</If>
 			)}
 		</If>
+	);
+}
+
+/** An HTML page's card: a picture of its top over its title. A press anywhere opens the page. */
+function PageEmbed(props: { artifact: Artifact }) {
+	const a = () => props.artifact;
+	effect(() => {
+		const artifact = a();
+		// Each new revision, and light or dark, is another picture.
+		void wantPicture(artifact);
+	});
+	return (
+		<Pressable label={t("artifact.open", { title: a().title })} hint={a().summary} onPress={() => openArtifact(a().id)} class="overflow-hidden rounded-(--radius-lg) border border-card-border bg-muted" testID={`page-embed-${a().id}`}>
+			{/* Its place is there from the start, so the Thread doesn't move when the picture comes. */}
+			<View class="w-full overflow-hidden bg-background" style={{ aspectRatio: PICTURE.width / PICTURE.height }}>
+				<If when={pictureOf(a())}>{(uri) => <Arrive from={0} class="size-full"><Image src={uri()} accessibilityElementsHidden class="size-full" style={{ objectFit: "cover" }} testID="page-picture" /></Arrive>}</If>
+			</View>
+			<View class="flex-row items-center gap-3 border-t border-hairline px-3.5 py-3">
+				<Icon name={artifactIcon(a().icon)} size={20} tone="primary" />
+				<View class="min-w-0 flex-1">
+					<Text class="truncate text-sm font-semibold text-foreground">{a().title}</Text>
+					<Text class="truncate text-xs text-muted-foreground">{a().summary || t("artifact.page")}</Text>
+				</View>
+				<Icon name="chevron-right" size={13} tone="faint" />
+			</View>
+		</Pressable>
+	);
+}
+
+function CardEmbed(props: { artifact: Artifact }) {
+	const a = () => props.artifact;
+	return (
+		<View class={`gap-2.5 rounded-(--radius-lg) p-3.5 bg-muted`} style={continuous}>
+			<Pressable label={t("artifact.open", { title: a().title })} onPress={() => openArtifact(a().id)} class="flex-row items-center gap-2">
+				<Icon name={artifactIcon(a().icon)} size={16} tone="primary" />
+				<Text class="shrink-0 text-sm font-semibold text-foreground">{a().title}</Text>
+				<Text class="flex-1 truncate text-right text-xs text-muted-foreground">{a().summary}</Text>
+				<Icon name="chevron-right" size={13} tone="faint" />
+			</Pressable>
+			<ArtifactBody artifact={a()} view="card" compact />
+		</View>
 	);
 }
 

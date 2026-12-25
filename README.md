@@ -89,7 +89,7 @@ In **Settings → Skills**, find **New Skill**. Give it a short name such as `fe
 
 You can also ask in the Thread to save a procedure. Read the proposed instructions before approving. **Deny** leaves the library unchanged. Saving a skill grants no permissions.
 
-To reuse a Board page, open **More → Save as Template** on a trusted native page. Check the contents first. The template includes current data, even checked items, and page actions. History and automatic refresh schedules stay with the original. Open the template in **Settings → Skills**, give the copy a title and choose **Create Board Page**. Deleting the skill leaves existing pages intact. **Copy SKILL.md** copies only the procedure and its description.
+To reuse a Board page, open **More → Save as Template** on a trusted native page. Check the contents first. The template includes current data, even checked items, and page actions. Automatic refresh schedules stay with the original. Open the template in **Settings → Skills**, give the copy a title and choose **Create Board Page**. Deleting the skill leaves existing pages intact. **Copy SKILL.md** copies only the procedure and its description.
 
 Back keeps unfinished edits in memory for this session. If the saved skill changes elsewhere, use **Copy Draft** before choosing **Discard Edits** and reopening it.
 
@@ -205,13 +205,13 @@ Ask your assistant to add a control, for example “Show my open Garden reminder
 
 On a Board page, you can approve or deny the tapped action without leaving the page. A button for an MCP tool asks every time and shows the server, tool and values to send. If the connection changes while you review it, open the current page and try again. The button reports completion. To display data from a service, ask for a read-only refresh.
 
-Open an artifact from the Board or Thread to use its interactive page. **Show Card** returns to the native view. If a page requests a change, choose **Review Change** to inspect the action and arguments before applying them. Dismiss skips the change. Archived, historical and offline pages are read-only.
+Ask for a canvas or an interactive page ("make me an interactive page that shows how compound interest works") when a list or chart isn't enough, and ask for changes the same way. Open an artifact from the Board or Thread to use its interactive page. **Show Card** returns to the native view. What you save in a page is kept at once, in that page only: a page can't act anywhere else. Archived and offline pages are read-only. Only the current version of a page is kept, so ask your assistant if you want something changed back.
 
 Some MCP tools include an app with their result. Open it from the Thread or Board. If the original server is connected, the app can ask to run another tool on that server. When several requests arrive together, the panel shows how many are waiting. Review them one at a time. Check the server, tool and arguments in each request. Choose **Deny** or **Allow Once** and confirm an approval on your device. The app receives the result. The saved copy stays unchanged.
 
 An MCP app can also suggest a message for your assistant. Review the server name and the full text. Choose **Deny** to discard it, or **Send to Thread** and confirm on your device. **View in Thread** opens the conversation with the source shown under the message. If you leave a review open for two minutes, it expires. The app learns whether you sent the message. Your conversation and the assistant’s reply stay private. Sending the message gives the app no permission to perform other actions.
 
-You can still read the original result offline. Apps cannot load external resources or open links. Use **Show Card** if a page requires a live website. Use **More → Delete…** to remove the saved app and its history.
+You can still read the original result offline. Apps cannot load external resources or open links. Use **Show Card** if a page requires a live website. Use **More → Delete…** to remove the saved app.
 
 ### Share a Board page
 
@@ -221,7 +221,7 @@ Open **Shared Board** from a room, or use the people icon on your Board. The bot
 
 Changes to your original stay private. Open your shared copy to **Update from Board…** or **Remove Shared Copy…**. Archiving or deleting the original does not remove a published copy. Removal cannot recall earlier discussions, saved copies or backups.
 
-On iPhone, open an artifact and choose **More → Share HTML Copy…**. On Mac, choose **More → Save HTML Copy…**. On a version in History, use the share button in the title bar. The file is a read-only snapshot. For an interactive page, it contains the native card and omits the page code. It can include visible text and embedded images, so choose the recipient carefully. Remote images stay offline and buttons cannot run actions. Large copies may be shortened and marked as such.
+On iPhone, open an artifact and choose **More → Share HTML Copy…**. On Mac, choose **More → Save HTML Copy…**. The file is a read-only snapshot. For an interactive page, it contains the native card and omits the page code. It can include visible text and embedded images, so choose the recipient carefully. Remote images stay offline and buttons cannot run actions. Large copies may be shortened and marked as such.
 
 ### Share to the iPhone
 

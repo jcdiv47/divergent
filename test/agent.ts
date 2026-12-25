@@ -34,6 +34,8 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 		system.push({ name, args });
 		return answer;
 	};
+	/** The documents of the pages whose picture was drawn. */
+	const drawn: { html: string; width: number; height: number }[] = [];
 	const relay = { address: null as string | null, token: false };
 	const hubState = { role: "hub", name: "Studio", tunnel: "running", error: null, paired: [{ id: "d1", name: "Old iPad", platform: "ios", pairedAt: 1, connected: true }] as { id: string; name: string; platform: string; pairedAt: number; connected: boolean }[] };
 	const pairing = { state: "none" };
@@ -44,6 +46,7 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 		languages,
 		kitCalls,
 		system,
+		drawn,
 		/** Delivers a message as if the native side sent it. */
 		push(message: unknown) {
 			queue.push(...lines(message));
@@ -230,6 +233,10 @@ export function agent(keys: Record<string, boolean>, messages: unknown[], replie
 					link.paired = false;
 					return { told: link.reachable };
 				},
+				"Agent.drawPage": async (html: string, width: number, height: number) => {
+					drawn.push({ html, width, height });
+					return "data:image/png;base64,iVBORw0KGgo=";
+				},
 				"Agent.authenticate": async () => true,
 				"Agent.removeKey": async () => undefined,
 			},
@@ -284,7 +291,7 @@ export function chineseAgent(extra: { state?: Record<string, unknown>; items?: u
 	const bots = [state.bots[0], { ...state.bots[0], id: "home", name: "管家", folder: "home" }];
 	const task = (id: string, status: string, role: string, reports: unknown[] = []) => ({ id, botId: "jarvis", role, tier: "fast", title: `查渡轮${id}`, brief: "查一下渡轮", status, reports, createdAt: at, updatedAt: at + 65_000 });
 	const routine = (id: string, status: string, kind: string) => ({ id, botId: "jarvis", name: `简报${id}`, schedule: "每天", status, action: kind === "notify" ? { kind, text: "喝水" } : { kind, instruction: "写简报" }, delivery: "always", nextAt: at, lastOutcome: "正常", runs: 1, trigger: { kind: "cron" } });
-	const artifact = (id: string, more: Record<string, unknown> = {}) => ({ id, botId: "jarvis", title: `行李${id}`, icon: "list", status: "active", rev: 2, tainted: true, updatedAt: at, summary: "三件", model: { items: [] }, views: { card: { List: { each: "$.items" } } }, history: [{ rev: 1, at, by: "你", what: "新建" }, { rev: 2, at, by: "你", what: "更改" }], ...more });
+	const artifact = (id: string, more: Record<string, unknown> = {}) => ({ id, botId: "jarvis", title: `行李${id}`, icon: "list", status: "active", rev: 2, tainted: true, updatedAt: at, summary: "三件", model: { items: [] }, views: { card: { List: { each: "$.items" } } }, ...more });
 	const full = {
 		...state,
 		bots,

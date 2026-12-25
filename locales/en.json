@@ -1150,11 +1150,10 @@
     "options": "%{title} options",
     "unpin": "Unpin",
     "archive": "Archive",
-    "deleteDetail": "This deletes it and its history for good.",
+    "deleteDetail": "This deletes it for good.",
     "more": "More",
     "ask": "Ask About This",
     "pin": "Pin",
-    "history": "History",
     "trust": "Trust Content",
     "restore": "Restore",
     "fallback": "Artifact",
@@ -1169,7 +1168,13 @@
     "emptyLane": "Empty",
     "sortBy": "Sort by %{column}",
     "moveTo": "Move to %{lane}",
-    "hideHistory": "Hide History"
+    "page": "Page",
+    "showCard": "Show Card",
+    "showPage": "Show Page",
+    "loadingPage": "Opening the page",
+    "pageFailed": "The page couldn't be opened",
+    "noAction": "The page asked for “%{action}”, which it doesn't have. Ask your assistant to fix it.",
+    "tooOften": "This page saves too often, so some changes weren't kept"
   },
   "quickAsk": {
     "question": "Question for %{bot}",
@@ -1537,7 +1542,6 @@
       "suggestionAnswered": "That suggestion was already answered",
       "questionClosed": "That question is no longer open",
       "noArtifact": "No such artifact",
-      "noVersion": "That version is no longer kept",
       "noRoutine": "No such routine",
       "noTask": "No such task",
       "linksUnavailable": "This Library can't be read right now.",
@@ -1588,25 +1592,13 @@
         "update": "Update routine %{id}"
       }
     },
-    "history": {
-      "back": "Went back to version %{rev}",
-      "created": "Created",
-      "definition": "Changed the definition"
-    },
     "artifact": {
       "none": "No artifact %{id}",
       "archived": "This artifact is archived",
       "noActions": "This artifact has no actions"
     },
     "by": {
-      "assistant": "the assistant",
-      "you": "you",
-      "tapping": "you, tapping",
-      "youName": "You",
-      "worker": "a worker run",
-      "routine": "a routine run",
-      "event": "an event run",
-      "bot": "a bot run"
+      "youName": "You"
     },
     "bot": {
       "another": "another bot",

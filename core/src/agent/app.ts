@@ -24,12 +24,12 @@ import { native } from "../host/native.ts";
 import { decodeRows, encodeParams, openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
 import { readCitations } from "./citations.ts";
-import { artifactView, logicContext } from "./artifacts.ts";
+import { actionNames, artifactView, logicContext } from "./artifacts.ts";
 import { applyWrite, datasetIndex, type DatasetWrite, listDatasets, transient } from "./datasets.ts";
 import { type AppEnv, type Card, setEnv } from "./env.ts";
 import { addRule, checkedPersona, foldDirections } from "./persona.ts";
 import { MODEL_PROVIDERS, ModelSetup, SERVICE_KEYS } from "./models.ts";
-import { BLUEPRINTS, personaText, ROLE_PROMPTS, workerPersona } from "./prompts.ts";
+import { BLUEPRINTS, HTML_PAGES, personaText, ROLE_PROMPTS, workerPersona } from "./prompts.ts";
 import { describeTrigger, matchesEvent, nextDue, parseTrigger } from "./schedule.ts";
 import {
 	ArtifactsDoc,
@@ -513,7 +513,8 @@ export class App implements AppEnv {
 		await this.harness.commit(async (tx) => {
 			await tx.doc(TasksDoc);
 			await tx.doc(RoutinesDoc);
-			await tx.doc(ArtifactsDoc);
+			// Earlier versions of the app kept each artifact's old ones.
+			for (const artifact of Object.values((await tx.doc(ArtifactsDoc)).artifacts)) delete (artifact as { history?: unknown }).history;
 			await tx.doc(OutboxDoc);
 			await tx.doc(ReceiptsDoc);
 			await tx.doc(HandoffsDoc);
@@ -758,7 +759,9 @@ export class App implements AppEnv {
 					const list = Object.values(this.artifacts.artifacts).filter((a) => a.botId === role.botId && a.status === "active");
 					const index = list.length ? list.map((a) => `${a.id} · ${a.title} · ${a.blueprint ?? "custom"}`).join("\n") : "(none yet)";
 					const blueprints = BLUEPRINTS.map((b) => `## ${b.name}: ${b.description}\n${b.skill}`).join("\n\n");
-					return `Existing artifacts:\n${index}\n\nBlueprints for artifact_create:\n\n${blueprints}`;
+					// Bespoke pages are a worker's to build (artifacts.md "Who builds them").
+					const pages = role.role === "worker" ? `\n\n${HTML_PAGES}` : "";
+					return `Existing artifacts:\n${index}\n\nBlueprints for artifact_create:\n\n${blueprints}${pages}`;
 				}),
 			],
 			hooks: [
@@ -856,7 +859,8 @@ export class App implements AppEnv {
 			const pinned = Object.values(this.artifacts.artifacts).filter((a) => a.botId === role.botId && a.pin && a.status === "active");
 			for (const artifact of pinned.slice(0, 8)) {
 				try {
-					lines.push(`${artifact.id} ${artifact.title}: ${artifactView(artifact).summary}`);
+					// What someone else may have written stays out of the note, which isn't fenced: reading it marks the run.
+					lines.push(`${artifact.id} ${artifact.title}: ${artifact.tainted ? "(from the web; read it with artifacts_get)" : artifactView(artifact).summary}`);
 				} catch {}
 			}
 		}
@@ -1437,10 +1441,15 @@ export class App implements AppEnv {
 			}
 			case "act": {
 				if (!(await this.receipt(m.requestId))) return { duplicate: true };
-				const result = await this.harness.commit((tx) => runAction(tx, String(m.artifactId), String(m.action), m.args ?? {}, said("by.tapping")), context);
+				const result = await this.harness.commit((tx) => runAction(tx, String(m.artifactId), String(m.action), m.args ?? {}), context);
 				if (!result.ok) throw new Refusal(result.error);
 				this.changed();
 				return { summary: result.summary };
+			}
+			case "artifact-page": {
+				const artifact = this.artifacts.artifacts[String(m.id)];
+				if (artifact?.html === undefined) throw refuse("error.noArtifact");
+				return { rev: artifact.definedAt ?? 1, html: artifact.html, actions: actionNames(artifact) };
 			}
 			case "artifact": {
 				const id = String(m.id);
@@ -1458,15 +1467,7 @@ export class App implements AppEnv {
 					} else if (op === "restore") artifact.status = "active";
 					else if (op === "delete") delete state.artifacts[id];
 					else if (op === "trust") artifact.tainted = false;
-					else if (op === "undo") {
-						const rev = Number(m.rev);
-						const entry = artifact.history.find((h) => h.rev === rev);
-						if (entry === undefined) throw refuse("error.noVersion");
-						artifact.data = JSON.parse(JSON.stringify(entry.data));
-						artifact.rev += 1;
-						artifact.updatedAt = Date.now();
-						artifact.history.push({ rev: artifact.rev, at: artifact.updatedAt, by: said("by.you"), what: said("history.back", { rev }), data: JSON.parse(JSON.stringify(entry.data)) });
-					} else if (op === "move") {
+					else if (op === "move") {
 						const pinned = Object.values(state.artifacts).filter((a) => a.pin).sort((a, b) => a.pin!.order - b.pin!.order);
 						const from = pinned.findIndex((a) => a.id === id);
 						const to = Math.max(0, Math.min(pinned.length - 1, from + Number(m.delta ?? 0)));

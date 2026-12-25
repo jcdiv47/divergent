@@ -512,7 +512,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 |---|---|---|
 | Rows pressed | wash + scale 0.97, `fast`; rows in a `Group` wash only (they are flush with the card) | wash only |
 | Page push / pop | phones and iPad: the system's navigation transition (the swipe back follows it); Mac: the page swaps in place, no slide | the system's / same |
-| A form that opens in place (a key, a bot, a room, a skill, a routine's words, an artifact's history) | it fades in, `fast`, as what follows glides down on a spring without overshoot, `base`; it fades out, `instant`, as the rest closes up | jumps |
+| A form that opens in place (a key, a bot, a room, a skill, a routine's words) | it fades in, `fast`, as what follows glides down on a spring without overshoot, `base`; it fades out, `instant`, as the rest closes up | jumps |
 | Routine paused / resumed | its switch's thumb springs over; its icon and words change in place, `fast` | instant |
 | Routine deleted | `AlertDialog` (system), then the row leaves with `LayoutAnimation` `base` | jumps |
 | Settings saved | button label swap "Save" → "Saved", rising 4pt, `fast` | instant |
@@ -538,11 +538,13 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Archived opened / closed | as every `Disclosure` | instant |
 | Search on the Board typed | the matches replace the grid at once | same |
 | Board: pinned, unpinned, resized, moved | the tiles that stay glide to their places, `base`; the one that goes is gone at once | jumps |
-| Interactive page | Only on the full page. Keep Back, More, Show Card and change review in native controls outside the page. | same |
+| Interactive page | Only on the full page. Keep Back, Pin, More and Show Card in native controls outside the page. | same |
+| Picture of an interactive page on its card | its place is there from the start, so nothing moves; the picture fades in over `slow`, and a newer one takes its place at once | appears |
+| Interactive page loading | a spinner in the page's place until its source is read; a failure says why, with Try Again | same |
+| Show Card ↔ Show Page | the one takes the other's place at once | same |
 | Artifact page push / pop | as every page: the system push on phones, an in-place swap on the Mac | the system's / same |
 | More menu (its items are listed once in [Artifacts](architecture/artifacts.md#the-more-menu)) and a tile's menu (size, move, unpin, archive) | the system's menu (`MenuButton`) | the system's |
 | Delete | `AlertDialog` (system), then the page pops | same |
-| History: Undo | the row's "Undo" gives way to the new top row with `LayoutAnimation` `base` | jumps |
 | Reference chip pressed | wash + scale 0.97, `fast` | wash only |
 | `@` typed in the composer | the suggestions panel rises 4pt and fades in above the composer, `fast`; leaves `instant` | appears / disappears |
 | Reference added / removed in the composer | the chip row grows or shrinks with `LayoutAnimation` `base` | jumps |

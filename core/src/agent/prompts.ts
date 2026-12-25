@@ -8,6 +8,7 @@ import reader from "../../../agent/roles/reader.md";
 import researcher from "../../../agent/roles/researcher.md";
 import routine from "../../../agent/roles/routine.md";
 import worker from "../../../agent/roles/worker.md";
+import htmlPages from "../../../agent/skills/artifacts/html-pages.md";
 import boardJson from "../../../agent/skills/artifacts/board/artifact.json";
 import boardSkill from "../../../agent/skills/artifacts/board/SKILL.md";
 import checklistJson from "../../../agent/skills/artifacts/checklist/artifact.json";
@@ -54,6 +55,9 @@ export const BLUEPRINTS: Blueprint[] = [
 	blueprint(boardSkill, boardJson),
 	blueprint(dashboardSkill, dashboardJson),
 ];
+
+/** How to build an HTML page, for the role that builds them. */
+export const HTML_PAGES = htmlPages.trim();
 
 /** A bot's persona under its name, with what the user added to it. */
 export function personaText(name: string, extra: string): string {

@@ -7,7 +7,7 @@ import { arr, bool, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema"
 
 /** A JSON object of any shape: typed, so every provider's strict tool calling accepts it. */
 const anyObject = (description?: string) => obj({}, { open: true, ...(description ? { description } : {}) });
-import { act, artifactView, derive, prepare, validate } from "./artifacts.ts";
+import { act, actionNames, artifactView, derive, changed, editHtml, prepare, validate } from "./artifacts.ts";
 import { checkRows, dataset, type ConfirmedImport, type DefineArgs, declarationText, importFiles, PLAN_STAMP, planDefine, planRemove, previewImport, queryDataset, ROWS_LIMIT } from "./datasets.ts";
 import { addRule } from "./persona.ts";
 import { env, type Card } from "./env.ts";
@@ -620,22 +620,30 @@ const remember = defineTool({
 
 // ---- artifacts --------------------------------------------------------------
 
-function changedBy(role: RoleState): Said {
-	return role.origin === "user" ? said("by.assistant") : said(`by.${role.origin}`);
-}
-
 const artifactsGet = defineTool({
 	name: "artifacts_get",
-	description: "Read an artifact's data and summary by id (see the ARTIFACTS index).",
-	parameters: obj({ id: str() }),
+	description: "Read an artifact's data and summary by id (see the ARTIFACTS index), or the source of its HTML page.",
+	parameters: obj({ id: str(), html: opt(bool({ description: "Return the source of its HTML page instead, to edit it" })) }),
 	replay: "safe",
 	async execute(args, api, context) {
 		const state = await api.snapshot(ArtifactsDoc, context);
 		const artifact = state?.artifacts[args.id];
 		if (artifact === undefined) return text(`No artifact ${args.id}.`, true);
+		if (args.html) {
+			if (artifact.html === undefined) return text(`${args.id} has no HTML page.`, true);
+			if (!artifact.tainted) return text(artifact.html);
+			await markTainted(api, context);
+			return text(fence(`artifact ${args.id}`, artifact.html));
+		}
 		const view = artifactView(artifact);
-		const actions = artifact.logic ? [...artifact.logic.matchAll(/^\s{2}(\w+):\s*\(/gm)].map((m) => m[1]) : [];
-		return text(`${artifact.title} (${artifact.id}, ${artifact.status}${artifact.blueprint ? `, ${artifact.blueprint}` : ""}): ${view.summary}\nactions: ${actions.join(", ") || "none"}\ndata: ${JSON.stringify(artifact.data).slice(0, 6000)}`);
+		let actions: string[] = [];
+		try {
+			actions = actionNames(artifact);
+		} catch {}
+		const found = `${artifact.title} (${artifact.id}, ${artifact.status}${artifact.blueprint ? `, ${artifact.blueprint}` : ""}): ${view.summary}${artifact.html === undefined ? "" : "\nhas an HTML page"}\nactions: ${actions.join(", ") || "none"}\ndata: ${JSON.stringify(artifact.data).slice(0, 6000)}`;
+		if (!artifact.tainted) return text(found);
+		await markTainted(api, context);
+		return text(fence(`artifact ${args.id}`, found));
 	},
 });
 
@@ -649,6 +657,7 @@ const artifactCreate = defineTool({
 		schema: opt(anyObject()),
 		logic: opt(str()),
 		views: opt(anyObject()),
+		html: opt(str({ description: "A self-contained HTML page, up to 128,000 bytes, shown full screen in place of views.page. views.card stays required." })),
 		icon: opt(str()),
 		pin: opt(bool({ description: "Put it on the Board (default true)" })),
 	}),
@@ -676,10 +685,10 @@ const artifactCreate = defineTool({
 				pin: args.pin === false ? undefined : { order: pinned.length, size: "medium" },
 				tainted: role.tainted === true,
 				rev: 1,
+				definedAt: 1,
 				createdAt: now,
 				updatedAt: now,
 				createdBy: role.origin,
-				history: [{ rev: 1, at: now, by: changedBy(role), what: said("history.created"), data: definition.data }],
 			};
 			state.artifacts[id] = stored(record) as never;
 			return id;
@@ -692,8 +701,18 @@ const artifactCreate = defineTool({
 
 const artifactUpdate = defineTool({
 	name: "artifact_update",
-	description: "Rename an artifact or change its definition; for an artifact without logic, `data` replaces its data.",
-	parameters: obj({ id: str(), title: opt(str()), data: opt(anyObject()), schema: opt(anyObject()), logic: opt(str()), views: opt(anyObject()), icon: opt(str()) }),
+	description: "Rename an artifact or change its definition; for an artifact without logic, `data` replaces its data. For an HTML page, `edits` changes parts of it and `html` replaces it.",
+	parameters: obj({
+		id: str(),
+		title: opt(str()),
+		data: opt(anyObject()),
+		schema: opt(anyObject()),
+		logic: opt(str()),
+		views: opt(anyObject()),
+		html: opt(str({ description: "The whole new HTML page; an empty string removes it" })),
+		edits: opt(arr(obj({ find: str(), replace: str() }), { description: "Changes to the HTML page, in order: each `find` is text that is in it exactly once" })),
+		icon: opt(str()),
+	}),
 	replay: "safe",
 	async execute(args, api, context) {
 		const role = await roleOf(api);
@@ -701,6 +720,15 @@ const artifactUpdate = defineTool({
 			const state = await tx.doc(ArtifactsDoc);
 			const artifact = state.artifacts[args.id];
 			if (artifact === undefined) return `No artifact ${args.id}`;
+			let html = args.html === undefined ? artifact.html : args.html || undefined;
+			if (args.edits !== undefined) {
+				if (html === undefined) return `${args.id} has no HTML page to edit`;
+				try {
+					html = editHtml(html, args.edits);
+				} catch (e) {
+					return e instanceof Error ? e.message : String(e);
+				}
+			}
 			const next = {
 				title: args.title ?? artifact.title,
 				icon: args.icon ?? artifact.icon,
@@ -708,6 +736,7 @@ const artifactUpdate = defineTool({
 				data: args.data ?? artifact.data,
 				logic: args.logic ?? artifact.logic,
 				views: (args.views as ArtifactRecord["views"] | undefined) ?? artifact.views,
+				html,
 			};
 			try {
 				validate(JSON.parse(JSON.stringify(next)));
@@ -715,10 +744,8 @@ const artifactUpdate = defineTool({
 				return e instanceof Error ? e.message : String(e);
 			}
 			Object.assign(artifact, next);
-			artifact.rev += 1;
-			artifact.updatedAt = Date.now();
-			artifact.history.push({ rev: artifact.rev, at: artifact.updatedAt, by: changedBy(role), what: said("history.definition"), data: JSON.parse(JSON.stringify(next.data)) });
-			if (artifact.history.length > 100) artifact.history.splice(0, artifact.history.length - 100);
+			if (role.tainted) artifact.tainted = true;
+			changed(artifact, true);
 			return undefined;
 		}, context);
 		env().changed();
@@ -726,8 +753,9 @@ const artifactUpdate = defineTool({
 	},
 });
 
-/** Runs an artifact action in a commit; shared by the tool and the user's taps. */
-export async function runAction(tx: import("@earendil-works/pi-durable").Tx, id: string, action: string, args: unknown, by: Said): Promise<{ ok: true; summary: string } | { ok: false; error: Said }> {
+/** Runs an artifact action in a commit; shared by the tool, the user's taps and what an HTML page saves. `tainted`: by a
+ * run that has read what someone else could write, which the artifact then holds. */
+export async function runAction(tx: import("@earendil-works/pi-durable").Tx, id: string, action: string, args: unknown, tainted = false): Promise<{ ok: true; summary: string } | { ok: false; error: Said }> {
 	const state = await tx.doc(ArtifactsDoc);
 	const artifact = state.artifacts[id];
 	if (artifact === undefined) return { ok: false, error: said("artifact.none", { id }) };
@@ -739,10 +767,8 @@ export async function runAction(tx: import("@earendil-works/pi-durable").Tx, id:
 		return { ok: false, error: saidOf(error) };
 	}
 	artifact.data = next as never;
-	artifact.rev += 1;
-	artifact.updatedAt = Date.now();
-	artifact.history.push({ rev: artifact.rev, at: artifact.updatedAt, by, what: `${action}${args && Object.keys(args as object).length ? ` ${JSON.stringify(args).slice(0, 120)}` : ""}`, data: JSON.parse(JSON.stringify(next)) });
-	if (artifact.history.length > 100) artifact.history.splice(0, artifact.history.length - 100);
+	if (tainted) artifact.tainted = true;
+	changed(artifact);
 	let summary = "";
 	try {
 		summary = derive({ logic: artifact.logic, data: next }).summary;
@@ -759,7 +785,7 @@ const artifactAct = defineTool({
 		const role = await roleOf(api);
 		const done = await api.memo<string>("act.done", context);
 		if (done !== undefined) return text(done);
-		const result = await api.commit((tx) => runAction(tx, args.id, args.action, args.args ?? {}, changedBy(role)), context);
+		const result = await api.commit((tx) => runAction(tx, args.id, args.action, args.args ?? {}, role.tainted === true), context);
 		env().changed();
 		if (!result.ok) return text(`Refused: ${english(result.error)}`, true);
 		const message = `Done. ${result.summary}`;
@@ -871,7 +897,7 @@ const routine = defineTool({
 			const state = await api.snapshot(RoutinesDoc, context);
 			const record = state!.routines[id]!;
 			await env().postCard(role.botId, { type: "routine-created", routineId: id, name: record.name, schedule: describeTrigger(record.trigger), draft: record.status === "draft" }, `routine-created:${id}`);
-			return text(`${record.status === "draft" ? "Drafted" : said("history.created")} ${id}: ${record.name}, ${english(describeTrigger(record.trigger))}${record.nextAt ? `, first at ${new Date(record.nextAt).toISOString()}` : ""}.`);
+			return text(`${record.status === "draft" ? "Drafted" : "Created"} ${id}: ${record.name}, ${english(describeTrigger(record.trigger))}${record.nextAt ? `, first at ${new Date(record.nextAt).toISOString()}` : ""}.`);
 		}
 		if (!args.id) return text("Refused: give the routine's id.", true);
 		const state = await api.snapshot(RoutinesDoc, context);

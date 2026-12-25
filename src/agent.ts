@@ -82,10 +82,11 @@ export type Artifact = {
 	updatedAt: number;
 	blueprint?: string;
 	summary: string;
+	/** It has an HTML page, last changed at this revision. The page itself is read when it opens. */
+	htmlRev?: number;
 	model: Record<string, unknown>;
 	error?: string;
 	views: { card: ViewNode; page?: ViewNode };
-	history: { rev: number; at: number; by: Said; what: Said }[];
 };
 export type Approval = { id: string; key?: string; botId: string; tool: string; title: Said; detail: Said; admin: boolean; canAlways: boolean; origin: string; until: number; createdAt: number };
 export type Decision = { id: string; botId: string; question: string; options: { id: string; label: string }[]; default: string; until: number };
@@ -910,6 +911,9 @@ export const login = {
 		return false;
 	},
 };
+
+/** An HTML page's picture, drawn off screen: a PNG `data:` URI. */
+export const drawPage = (html: string, width: number, height: number) => Agent.drawPage(html, width, height) as Promise<string>;
 
 /** Shows a file of this Mac's vault in the Finder, or the vault folder itself. */
 export async function showInFinder(path = "") {

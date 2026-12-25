@@ -1150,11 +1150,10 @@
     "options": "“%{title}”的选项",
     "unpin": "取消置顶",
     "archive": "归档",
-    "deleteDetail": "将永久删除它及其历史记录。",
+    "deleteDetail": "将永久删除它。",
     "more": "更多",
     "ask": "就此页面提问",
     "pin": "置顶",
-    "history": "历史记录",
     "trust": "信任内容",
     "restore": "恢复",
     "fallback": "页面",
@@ -1169,7 +1168,13 @@
     "emptyLane": "空",
     "sortBy": "按%{column}排序",
     "moveTo": "移到%{lane}",
-    "hideHistory": "隐藏历史记录"
+    "page": "网页",
+    "showCard": "显示卡片",
+    "showPage": "显示网页",
+    "loadingPage": "正在打开页面",
+    "pageFailed": "无法打开页面",
+    "noAction": "页面请求了“%{action}”，但它没有这项操作。请让助手修复。",
+    "tooOften": "此页面保存过于频繁，部分更改未保存"
   },
   "quickAsk": {
     "question": "向 %{bot} 提的问题",
@@ -1537,7 +1542,6 @@
       "suggestionAnswered": "该建议已处理过",
       "questionClosed": "该问题已关闭",
       "noArtifact": "没有这个页面",
-      "noVersion": "该版本已不再保留",
       "noRoutine": "没有这个自动化",
       "noTask": "没有这个任务",
       "linksUnavailable": "目前无法读取这个收藏库。",
@@ -1588,25 +1592,13 @@
         "update": "更新自动化 %{id}"
       }
     },
-    "history": {
-      "back": "恢复到版本 %{rev}",
-      "created": "已创建",
-      "definition": "更改了定义"
-    },
     "artifact": {
       "none": "没有页面 %{id}",
       "archived": "此页面已归档",
       "noActions": "此页面没有可用操作"
     },
     "by": {
-      "assistant": "助手",
-      "you": "你",
-      "tapping": "你（轻点）",
-      "youName": "你",
-      "worker": "后台助手",
-      "routine": "自动化",
-      "event": "事件",
-      "bot": "另一个机器人"
+      "youName": "你"
     },
     "bot": {
       "another": "另一个机器人",
