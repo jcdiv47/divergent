@@ -130,3 +130,12 @@ test("a note asked for as the Mac goes away says so", async () => {
 	await app.waitFor("text:Studio can't be reached.");
 	a.close();
 });
+
+test("a bot with no notes yet is named as itself", async () => {
+	const garden = { ...state.bots[0]!, id: "garden", name: "Garden" };
+	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, bots: [garden] }, { type: "thread", items: [], hasEarlier: false }], (m) => (m.type === "notes" ? [] : undefined), "mac");
+	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
+	await app.press("id:nav-notes");
+	await app.waitFor("Notes are Markdown files in your vault. Garden saves research here too.");
+	a.close();
+});

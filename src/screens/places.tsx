@@ -373,7 +373,7 @@ export function Notes() {
 			</If>
 			<If when={loaded()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
 				<If when={loaded()?.failed == null} else={<LoadFailed title={t("notes.loadFailed")} why={loaded()?.failed ?? ""} onRetry={() => attempt.update((n) => n + 1)} />}>
-					<If when={filtered().length > 0} else={<Empty icon="notebook" title={query() ? t("notes.noMatch") : t("notes.empty")} description={query() ? undefined : t("notes.emptyDetail")} action={readOnly() ? undefined : <Button label={t("notes.new")} variant="primary" icon="square-pen" onPress={create} />} />}>
+					<If when={filtered().length > 0} else={<Empty icon="notebook" title={query() ? t("notes.noMatch") : t("notes.empty")} description={query() ? undefined : t("notes.emptyDetail", { bot: currentBotRecord()?.name ?? "Jarvis" })} action={readOnly() ? undefined : <Button label={t("notes.new")} variant="primary" icon="square-pen" onPress={create} />} />}>
 						<Group note={readOnly() ? t("notes.onHub", { mac: currentHubReach()?.hubName ?? "Mac" }) : undefined}>
 							<Each of={filtered()} key={(n) => n.id}>
 								{(n, i) => <Row first={i() === 0} title={n().title} titleLines={1} detail={[ago(n().mtime), plainStart(withoutTitle(n().excerpt, n().title), 160)].filter(Boolean).join(" · ")} detailLines={pointer ? 1 : 2} action={n().tags[0] ? <Badge label={`#${n().tags[0]}`} /> : undefined} icon="file-text" chevron onPress={() => push({ name: "note", id: n().id })} />}
