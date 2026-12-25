@@ -12,7 +12,7 @@
 //                                                    HEAD has changed the app since the last one published
 //
 // A push to main runs the first of these on GitHub (.github/workflows/testflight.yml). The second runs there every day,
-// once a person approves it (release.yml), or on a Mac (daily.ts). None of them commits anything, so numbers follow from App Store Connect and the published releases too.
+// from release.yml, or on a Mac (daily.ts). None of them commits anything, so numbers follow from App Store Connect and the published releases too.
 //
 // The version is nsh.json's. A Mac takes a new app only for a higher version, so a release of the Mac app raises the last
 // digit there, unless nsh.json already has a higher version than Macs were offered. The build number is above the highest
@@ -452,7 +452,7 @@ if (changed) {
 	const isNew = since === undefined || !sameApp(since);
 	const commits = isNew && since !== undefined ? read("git", "-C", root, "log", "--first-parent", "--format=- %s", `${since}..HEAD`) : "";
 	console.log(isNew ? `The app changed since ${offered?.version ?? "the start"}\n${commits}` : `Nothing to release: the app is the one published as ${offered?.version} (${offered?.build}).`);
-	// For release.yml: whether to go on, and what whoever approves it reads.
+	// For release.yml: whether to go on, and what the run's page lists.
 	if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `changed=${isNew}\n`);
 	if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, isNew ? `### To release, since ${offered?.version ?? "the start"}\n\n${commits}\n` : "Nothing to release.\n");
 	process.exit(0);
