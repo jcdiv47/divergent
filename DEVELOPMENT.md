@@ -148,6 +148,16 @@ sudo systemctl daemon-reload && sudo systemctl enable --now divergent-manager
 sudo /usr/lib/divergent/divergent-server setup --relay https://relay.example.com --name Home
 ```
 
+Backups go to a folder that is new or empty, every night after 03:00. The first time, this shows the server recovery code:
+
+```sh
+sudo /usr/lib/divergent/divergent-server backup --folder /mnt/disk/divergent                        # without --folder: one more now
+sudo /usr/lib/divergent/divergent-server restore --folder /mnt/disk/divergent                       # on a new machine, in place of "setup"
+sudo /usr/lib/divergent/divergent-server reset <the space's ID>                                     # for somebody who lost every device
+```
+
+`backup --folder` gives the manager's unit that one folder, with a file in `/etc/systemd/system/divergent-manager.service.d`, and restarts the manager; the spaces go on. The folder then belongs to the manager's account.
+
 ### The host's example
 
 The host's example runs the agent as the Mac app does, with the Mac's own tools (keys come from the environment into that process only):

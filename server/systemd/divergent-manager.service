@@ -8,7 +8,8 @@ After=network-online.target
 
 [Service]
 Type=exec
-ExecStart=/usr/lib/divergent/divergent-server manage --data %S/divergent-manager --key %d/divergent.secrets --launcher systemd
+ExecStart=/usr/lib/divergent/divergent-server manage --data %S/divergent-manager --key %d/divergent.secrets --launcher systemd --backups /run/divergent/backups
+# Where the backup folder is for this unit, once one was chosen: "divergent-server backup --folder" adds that to it.
 # What the server's secrets are encrypted under, from /etc/credstore.encrypted, where systemd-creds encrypted it for this
 # machine. Only this unit gets it, in memory that is never swapped. Without it the manager doesn't start.
 ImportCredential=divergent.secrets

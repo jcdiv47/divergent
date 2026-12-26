@@ -21,7 +21,9 @@ pub struct Store {
     /// Held while the manager runs: there is one.
     _lock: File,
     key: Option<Zeroizing<[u8; 32]>>,
-    /// `{ layout, name, relay: { url, region }, people: [{ id, name, administrator }] }`
+    /// `{ layout, id, generation, name, relay: { url, region }, backup: { folder, code, night, at, error }, people: [{ id,
+    /// name, administrator, keys, backup: { night, at, error }, restore }] }`. `backup.code` is the public half of the
+    /// server recovery code, and `restore` is there until the space got its backup.
     pub server: Value,
     /// `{ relayToken, tunnels: { <space>: … } }`
     pub secrets: Value,
@@ -84,6 +86,10 @@ impl Store {
         };
         replace(&self.data.join("secrets"), &bytes)?;
         replace(&self.data.join("server.json"), self.server.to_string().as_bytes())
+    }
+
+    pub fn person(&mut self, id: &str) -> Option<&mut Value> {
+        self.server["people"].as_array_mut()?.iter_mut().find(|person| person["id"] == id)
     }
 
     /// The IDs of the spaces.

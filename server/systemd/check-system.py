@@ -2,7 +2,7 @@
 """sudo check-system.py <folder with divergent-server, divergent-keeper and examples/device> <divergent-relay> <derper>:
 installs the server as DEVELOPMENT.md says ("Run a server"), and checks what only the system's systemd can do, which
 check.py leaves out: the accounts, their folders, the manager's key as a credential, its permission to start the spaces'
-units, that it tells spaces apart by their accounts, and that a space sees nothing of the others.
+units, the one folder it gets for backups, that it tells spaces apart by their accounts, and that a space sees nothing of the others.
 
 It needs a machine without a server: it refuses to start when anything it would make is there already, and removes
 everything it made at the end, also when it fails or is interrupted. If it is killed or the machine goes down, `sudo
@@ -20,7 +20,7 @@ kept, spaces = path("/var/lib/private/divergent-manager"), path("/var/lib/privat
 probe = path("/run/divergent-check")
 # Says that what is installed is this check's, for --clean.
 mark = installed / "check"
-folders = [installed, kept, spaces, path("/var/lib/divergent"), path("/run/divergent"), probe, passing / f"{space_unit}.d"]
+folders = [installed, kept, spaces, path("/var/lib/divergent"), path("/run/divergent"), probe, passing / f"{space_unit}.d", units / f"{manager_unit}.d"]
 files = [units / manager_unit, units / space_unit, rule, secret, secret.with_suffix(".away"), path("/var/lib/divergent-manager"), passing / "divergent-check-look.service", passing / "divergent-check-other.service"]
 failed = []
 
@@ -71,6 +71,9 @@ def clean():
         file.unlink(missing_ok=True)
     systemctl("daemon-reload", check=False)
     systemctl("reset-failed", "divergent-*", check=False)
+    # It names the backups' folder, which is in the caller's home.
+    if mark.is_file() and (home := mark.read_text()):
+        shutil.rmtree(home, ignore_errors=True)
     # The mark goes last.
     for folder in reversed(folders):
         if folder.is_dir():
@@ -283,11 +286,42 @@ print(json.dumps({{
     check("started again it brings the space, locked", not phone(Phone.is_open))
     check("and nothing was lost", phone(lambda dialed: dialed.ask("unlock")["ok"] and dialed.has_note()))
 
+    # ---- backups, in a home folder the manager's unit doesn't see otherwise ----
+    home = path(run("mktemp", "-d", path(person.pw_dir) / ".cache/divergent check-XXXXXX", **own).stdout.strip())
+    mark.write_text(str(home))
+    keeper = int(show(space, "MainPID"))
+    asked = subprocess.Popen([installed / "divergent-server", "backup", "--folder", home / "backups"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    code = next((line.strip() for line in asked.stdout if line.startswith("    ")), "")
+    said = asked.communicate(code[-4:] + "\n", timeout=60)
+    copies = lambda: sorted(file.name for file in (home / "backups").rglob("*.divergent*"))
+    check("backups are made in a folder of somebody's home", asked.returncode == 0 and len(copies()) == 2, said[1].strip().splitlines()[-1] if asked.returncode else "")
+    check("the space went on meanwhile", phone(Phone.has_note) and int(show(space, "MainPID")) == keeper)
+    unseen = as_manager("-p", "ProtectHome=yes", "-p", f'BindPaths="{home}/backups":/run/divergent/backups', "sh", "-c", f'ls /run/divergent/backups/server && ! ls "{home}"')
+    check("and with the unit's settings the manager's account sees that folder, and nothing else there", unseen.returncode == 0 and ".divergentserver" in unseen.stdout, unseen.stderr.strip().splitlines()[-1] if unseen.returncode else "")
+    systemctl("stop", manager_unit, space)
+    # As after a restart in which the account became another number.
+    run("chown", "-R", "12345", home / "backups"); systemctl("start", manager_unit)
+    wait("the space", lambda: "locked, 1 devices" in server("status").stdout)
+    again = server("backup")
+    check("also when the manager's account is another number, and the space locked", again.returncode == 0, again.stderr.strip())
+
+    # ---- all is lost but the backups ----
+    systemctl("stop", manager_unit, space)
+    for folder in (kept, spaces / name):
+        shutil.rmtree(folder)
+    subprocess.run(["systemd-creds", "encrypt", "--name=divergent.secrets", "-", str(secret)], input=os.urandom(32), check=True, capture_output=True)
+    systemctl("start", manager_unit)
+    wait("the manager", lambda: server("status").returncode == 0)
+    back = server("restore", "--folder", home / "backups", input=code + "\n")
+    check("a new server becomes the old one with the backups and the code", back.returncode == 0, back.stderr.strip().splitlines()[-1] if back.returncode else "")
+    wait("the space", lambda: "locked, 1 devices" in server("status").stdout)
+    check("and the phone finds its space there, with its note", phone(lambda dialed: not dialed.is_open() and dialed.ask("unlock")["ok"] and dialed.has_note()))
+
     # ---- what is on the disk ----
     systemctl("stop", manager_unit, space)
     key = run("cat", work / "phone/space-key", **own).stdout.strip()
-    telling = [word.encode() for word in (token, key, "ryokan", "Kyoto", "privkey:")]
-    stored = [file for folder in (kept, spaces) for file in folder.rglob("*") if file.is_file()]
+    telling = [word.encode() for word in (token, key, code, "ryokan", "Kyoto", "privkey:")]
+    stored = [file for folder in (kept, spaces, home) for file in folder.rglob("*") if file.is_file()]
     open_ones = [str(file) for file in stored if any(word in file.read_bytes() for word in telling)]
     check("neither keys nor what is in the space is readable on the disk", len(stored) > 3 and not open_ones, f"{len(stored)} files{' ' + ' '.join(open_ones) if open_ones else ''}")
     logged = journal()

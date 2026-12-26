@@ -21,6 +21,12 @@ impl<R: Read> Lines<R> {
         Self { input, buffer: Zeroizing::new(vec![0; LONGEST + 1]), filled: 0, dropping: false }
     }
 
+    /// What was read after the last line, for an input that goes on with something else than lines.
+    #[cfg(feature = "tunnel")]
+    pub fn rest(self) -> Vec<u8> {
+        self.buffer[..self.filled].to_vec()
+    }
+
     /// The next line that isn't empty; `None` at the end.
     pub fn next(&mut self) -> Option<Zeroizing<Vec<u8>>> {
         let mut looked = 0;

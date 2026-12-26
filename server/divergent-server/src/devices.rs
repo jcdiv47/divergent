@@ -10,7 +10,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
@@ -18,7 +18,7 @@ use divergent_roster::Roster;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// What a device may send, besides `unlock`, `lock`, `ping`, and what changes the roster (`devices`, `device-change`, `pair`, `pair-answer`), which never reach the agent.
+/// What a device may send, besides `unlock`, `lock`, `ping`, and what changes the roster (`devices`, `device-change`, `roster`, `pair`, `pair-answer`), which never reach the agent.
 const ALLOWED: &[&str] = &[
     "hello",
     "bye",
@@ -138,7 +138,7 @@ pub enum From {
 }
 
 #[derive(Default)]
-pub struct Clients(Mutex<HashMap<String, Arc<Session>>>);
+pub struct Clients(Mutex<HashMap<String, Arc<Session>>>, AtomicU64);
 
 impl Clients {
     /// A device has one connection: a new one ends the one before, which the device may not know is lost.
@@ -197,6 +197,18 @@ impl Clients {
         }
     }
 
+    /// Which restore of the server this is (docs/architecture/server.md "Moving the server").
+    #[cfg_attr(not(feature = "tunnel"), allow(dead_code))]
+    pub fn set_generation(&self, generation: u64) {
+        self.1.store(generation, Ordering::Relaxed);
+    }
+
+    /// The whole list: a device checks for itself that it follows from the one it knows, and that the server isn't an
+    /// older copy of its own.
+    pub fn roster_message(&self, roster: &Roster) -> Value {
+        json!({ "type": "roster", "generation": self.1.load(Ordering::Relaxed), "entries": roster.entries() })
+    }
+
     pub fn count(&self) -> usize {
         self.0.lock().unwrap().len()
     }
@@ -221,7 +233,7 @@ impl Clients {
 
     /// Tells every device what the roster is now, and ends the connections of those it doesn't have.
     pub fn say_roster(&self, roster: &Roster) {
-        let line = roster_message(roster).to_string();
+        let line = self.roster_message(roster).to_string();
         let mut sessions = self.0.lock().unwrap();
         sessions.retain(|device, session| {
             let stays = roster.device(device).is_some();
@@ -240,11 +252,6 @@ fn wait_for(sessions: &[Arc<Session>], within: Duration) {
     while Instant::now() < until && sessions.iter().any(|session| session.waiting.load(Ordering::Relaxed) > 0) {
         std::thread::sleep(Duration::from_millis(5));
     }
-}
-
-/// The whole list: a device checks for itself that it follows from the one it knows.
-pub fn roster_message(roster: &Roster) -> Value {
-    json!({ "type": "roster", "entries": roster.entries() })
 }
 
 /// Whether this process says on its output what its clients see. Not under a manager: nobody there may read it.

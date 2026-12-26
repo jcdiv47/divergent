@@ -244,7 +244,12 @@ fn now_ms() -> u64 {
 
 /// Local wall time as (date "YYYY-MM-DD", hour, ISO week key "YYYY-Www").
 fn local_now() -> (String, u32, String) {
-    let ms = now_ms() as f64;
+    local_at(now_ms())
+}
+
+/// The same for another moment, in ms since the epoch.
+pub fn local_at(ms: u64) -> (String, u32, String) {
+    let ms = ms as f64;
     let offset = super::services::zone_offset_minutes(String::new(), ms);
     let local_secs = (ms / 1000.0 + offset * 60.0) as i64;
     let days = local_secs.div_euclid(86_400);
@@ -280,7 +285,28 @@ fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// Keeps the newest backup of each of the 7 newest days and of the 4 newest weeks before those.
+/// Which of these dates, the newest first, keep their backup: the newest of each of the 7 newest days and of the 4 newest
+/// weeks before those.
+pub fn kept(dates: &[&str]) -> Vec<bool> {
+    let (mut days, mut weeks) = (Vec::new(), Vec::new());
+    let mut keep = |date: &str| {
+        if days.iter().any(|day| day == date) {
+            return false;
+        }
+        if days.len() < 7 {
+            days.push(date.to_owned());
+            return true;
+        }
+        let week = week_of(date);
+        let new = weeks.len() < 4 && !weeks.contains(&week);
+        if new {
+            weeks.push(week);
+        }
+        new
+    };
+    dates.iter().map(|date| keep(date)).collect()
+}
+
 fn prune(folder: &Path) {
     let Ok(entries) = std::fs::read_dir(folder) else { return };
     let mut names: Vec<String> = entries
@@ -289,26 +315,10 @@ fn prune(folder: &Path) {
         .filter(|n| n.starts_with("Divergent ") && n.ends_with(&format!(".{EXTENSION}")))
         .collect();
     names.sort_by(|a, b| b.cmp(a));
-    let mut days: Vec<String> = Vec::new();
-    let mut weeks: Vec<String> = Vec::new();
-    for name in names {
-        let date = name.get(10..20).unwrap_or_default().to_owned();
-        let keep = if days.len() < 7 && !days.contains(&date) {
-            days.push(date);
-            true
-        } else if days.len() >= 7 && !days.contains(&date) {
-            let week = date.get(0..8).map(|_| week_of(&date)).unwrap_or_default();
-            if weeks.len() < 4 && !weeks.contains(&week) {
-                weeks.push(week);
-                true
-            } else {
-                false
-            }
-        } else {
-            false
-        };
+    let dates: Vec<&str> = names.iter().map(|name| name.get(10..20).unwrap_or_default()).collect();
+    for (name, keep) in names.iter().zip(kept(&dates)) {
         if !keep {
-            let _ = std::fs::remove_file(folder.join(&name));
+            let _ = std::fs::remove_file(folder.join(name));
         }
     }
 }
@@ -562,6 +572,22 @@ mod tests {
         mode(0o755);
         assert!(refused.unwrap_err().contains("can't be read"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn seven_days_and_four_weeks_are_kept() {
+        // Every night from 1 November to 20 December, and twice on the last.
+        let first = days_from_civil(2026, 11, 1);
+        let mut dates: Vec<String> = (0..50).map(|n| civil(first + n)).map(|(y, m, d)| format!("{y:04}-{m:02}-{d:02}")).collect();
+        dates.push(dates[49].clone());
+        dates.reverse();
+        let dates: Vec<&str> = dates.iter().map(String::as_str).collect();
+        let left: Vec<&str> = dates.iter().zip(kept(&dates)).filter(|(_, keep)| *keep).map(|(date, _)| *date).collect();
+        assert_eq!(left, ["2026-12-20", "2026-12-19", "2026-12-18", "2026-12-17", "2026-12-16", "2026-12-15", "2026-12-14", "2026-12-13", "2026-12-06", "2026-11-29", "2026-11-22"]);
+        // Once more the next night, with what is left.
+        let next: Vec<&str> = std::iter::once("2026-12-21").chain(left).collect();
+        assert_eq!(kept(&next).iter().filter(|keep| **keep).count(), 11);
+        assert!(kept(&[]).is_empty());
     }
 
     #[test]

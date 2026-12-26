@@ -3,8 +3,9 @@
 //! `link.rs` lists, and it refuses the rest.
 //!
 //! It has one local socket. A space connects to it and is told apart by its system account; `divergent-server setup`,
-//! `status`, `pair` and `reset` do, as the system's administrator or the manager's own account.
+//! `status`, `pair`, `reset`, `backup` and `restore` do, as the system's administrator or the manager's own account.
 
+pub mod backup;
 mod launcher;
 mod relay;
 mod store;
@@ -17,8 +18,10 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use backup::{Transfer, Transfers};
+use divergent_roster::recovery::{RecoveryCode, Whose};
 use qrcode::render::unicode::Dense1x2;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
@@ -32,6 +35,12 @@ use store::Store;
 pub const SOCKET: &str = "/run/divergent/manager.sock";
 /// More than a space's devices, the last ones it removed, its own and a code's.
 const MOST_KEYS: usize = 32;
+/// How often it is looked whether a backup is due.
+const LOOK: Duration = Duration::from_secs(10);
+/// What gives the manager's unit the backup folder, which it wouldn't see otherwise.
+const DROP_IN: &str = "/etc/systemd/system/divergent-manager.service.d/backups.conf";
+/// Where it is then. The unit names the same.
+const BOUND: &str = "/run/divergent/backups";
 
 pub enum Event {
     Space(String, Arc<Connection>),
@@ -42,6 +51,9 @@ pub enum Event {
     SetUp(Arc<Connection>, SetUp),
     /// The keys of this version were registered, or not.
     Relay(u64, Result<(), String>),
+    /// A space was copied, or without one the server's part.
+    BackedUp(Option<String>, Result<(), String>),
+    BackupDone,
 }
 
 pub struct SetUp {
@@ -64,6 +76,13 @@ impl Connection {
 
     fn end(&self) {
         let _ = self.0.lock().unwrap().shutdown(std::net::Shutdown::Both);
+    }
+
+    /// Whether the other end is still there.
+    fn is_open(&self) -> bool {
+        let mut look = libc::pollfd { fd: self.0.lock().unwrap().as_raw_fd(), events: 0, revents: 0 };
+        // SAFETY: one valid entry, and it doesn't wait.
+        unsafe { libc::poll(&mut look, 1, 0) >= 0 && look.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) == 0 }
     }
 }
 
@@ -113,6 +132,17 @@ struct Manager {
     /// The version the relay has.
     admitted: u64,
     pairing: Option<Waiting>,
+    /// Where backups are written, when that isn't the folder's own path.
+    backups: Option<PathBuf>,
+    transfers: Transfers,
+    /// Backups are being made, and for whom.
+    backing_up: Option<Vec<Arc<Connection>>>,
+    /// When a backup was last begun by itself.
+    tried: Option<Instant>,
+    /// What went wrong with the spaces that are to get their backup.
+    not_restored: HashMap<String, String>,
+    /// Whether systemd runs it as a service of the system.
+    service: bool,
     events: Sender<Event>,
 }
 
@@ -122,6 +152,8 @@ pub struct Options<'a> {
     pub socket: &'a Path,
     pub launcher: &'a str,
     pub unit: &'a str,
+    /// Where the backup folder is for this process, which may not see it at its own path.
+    pub backups: Option<&'a Path>,
 }
 
 pub fn run(options: &Options) -> Result<(), String> {
@@ -135,14 +167,36 @@ pub fn run(options: &Options) -> Result<(), String> {
     let others = matches!(launcher, Launcher::Systemd { user: false, .. });
     let launcher = Arc::new(Mutex::new(launcher));
     let (events, next) = channel();
-    listen(options.socket, others, launcher.clone(), events.clone())?;
-    let mut manager = Manager { store, launcher, spaces: HashMap::new(), relay: Relay::default(), relayed: None, admitted: 0, pairing: None, events };
+    let transfers = Transfers::default();
+    listen(options.socket, others, launcher.clone(), transfers.clone(), events.clone())?;
+    let mut manager = Manager {
+        store,
+        launcher,
+        spaces: HashMap::new(),
+        relay: Relay::default(),
+        relayed: None,
+        admitted: 0,
+        pairing: None,
+        backups: options.backups.map(Path::to_owned),
+        transfers,
+        backing_up: None,
+        tried: None,
+        not_restored: HashMap::new(),
+        service: others,
+        events,
+    };
     manager.use_relay();
     for id in manager.store.spaces() {
         manager.start(&id);
     }
     log::info!("the manager runs {} spaces", manager.spaces.len());
+    let mut looked = Instant::now();
     loop {
+        // Not at once: the spaces have just been started.
+        if looked.elapsed() > LOOK {
+            looked = Instant::now();
+            manager.back_up_if_due();
+        }
         match next.recv_timeout(Duration::from_secs(1)) {
             Ok(event) => manager.on(event),
             Err(RecvTimeoutError::Timeout) => manager.launcher.lock().unwrap().tend(),
@@ -151,7 +205,7 @@ pub fn run(options: &Options) -> Result<(), String> {
     }
 }
 
-fn listen(socket: &Path, others: bool, launcher: Arc<Mutex<Launcher>>, events: Sender<Event>) -> Result<(), String> {
+fn listen(socket: &Path, others: bool, launcher: Arc<Mutex<Launcher>>, transfers: Transfers, events: Sender<Event>) -> Result<(), String> {
     let failed = |e: std::io::Error| format!("{} can't be listened on: {e}", socket.display());
     // The store's lock says that no other manager uses it.
     match std::fs::remove_file(socket) {
@@ -163,14 +217,14 @@ fn listen(socket: &Path, others: bool, launcher: Arc<Mutex<Launcher>>, events: S
     std::fs::set_permissions(socket, PermissionsExt::from_mode(if others { 0o666 } else { 0o600 })).map_err(failed)?;
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            let (launcher, events) = (launcher.clone(), events.clone());
-            std::thread::spawn(move || serve(stream, &launcher, &events));
+            let (launcher, transfers, events) = (launcher.clone(), transfers.clone(), events.clone());
+            std::thread::spawn(move || serve(stream, &launcher, &transfers, &events));
         }
     });
     Ok(())
 }
 
-fn serve(stream: UnixStream, launcher: &Mutex<Launcher>, events: &Sender<Event>) {
+fn serve(stream: UnixStream, launcher: &Mutex<Launcher>, transfers: &Transfers, events: &Sender<Event>) {
     let (Some(uid), Ok(input)) = (peer(&stream), stream.try_clone()) else { return };
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     // Whoever says nothing doesn't stay.
@@ -179,11 +233,17 @@ fn serve(stream: UnixStream, launcher: &Mutex<Launcher>, events: &Sender<Event>)
     let mut lines = Lines::new(input);
     let Some(first) = lines.next().and_then(|line| serde_json::from_slice::<Value>(&line).ok()) else { return };
     let _ = connection.0.lock().unwrap().set_read_timeout(None);
-    if first["type"] == "space" {
+    if let Some(what @ ("space" | "archive" | "fetch-archive")) = first["type"].as_str() {
         let id = first["id"].as_str().unwrap_or_default().to_owned();
         if !launcher.lock().unwrap().expects(uid, &id) {
             log::warn!("account {uid} isn't the one of space {id}");
             return;
+        }
+        if what != "space" {
+            let stream = connection.0.lock().unwrap().try_clone();
+            let Ok(stream) = stream else { return };
+            backup::transfer(transfers, &id, what == "archive", lines.rest(), stream);
+            return connection.end();
         }
         let _ = events.send(Event::Space(id.clone(), connection.clone()));
         while let Some(line) = lines.next() {
@@ -249,9 +309,26 @@ impl Manager {
                     Some(id) => self.pair(connection, id.into(), true),
                     None => connection.fail("There is no such space. divergent-server status lists them."),
                 },
+                Some("backup") => {
+                    if let Err(error) = self.choose_backups(&message).and_then(|()| self.back_up_for(&connection)) {
+                        connection.fail(&error);
+                    }
+                }
+                Some("restore") => match self.restore(message) {
+                    Ok(()) => connection.say(&json!({ "type": "set-up" })),
+                    Err(error) => connection.fail(&error),
+                },
                 _ => connection.fail("The manager doesn't know that."),
             },
             Event::Relay(version, result) => self.relayed(version, result),
+            Event::BackedUp(space, result) => self.backed_up(space.as_deref(), result),
+            Event::BackupDone => {
+                let _ = self.store.save().inspect_err(|error| log::error!("{error}"));
+                let status = self.status();
+                for asked in self.backing_up.take().into_iter().flatten() {
+                    asked.say(&json!({ "type": "backed-up", "backup": status["backup"], "spaces": status["spaces"] }));
+                }
+            }
         }
     }
 
@@ -279,6 +356,10 @@ impl Manager {
         let before = (self.store.server.clone(), self.store.secrets.clone());
         self.store.secrets["tunnels"][&id] = Config::new(new.region.clone())?.into_value();
         self.store.secrets["relayToken"] = json!(new.token.as_str());
+        let mut server_id = [0; 16];
+        getrandom::fill(&mut server_id).map_err(|e| e.to_string())?;
+        self.store.server["id"] = json!(server_id.iter().map(|byte| format!("{byte:02x}")).collect::<String>());
+        self.store.server["generation"] = json!(0);
         self.store.server["name"] = json!(new.name);
         self.store.server["relay"] = json!({ "url": new.url, "region": new.region });
         self.store.server["people"] = json!([{ "id": id, "name": "Administrator", "administrator": true }]);
@@ -297,7 +378,19 @@ impl Manager {
             log::warn!("nobody has the space {id}");
             return connection.end();
         }
-        connection.say(&json!({ "type": "tunnel", "config": tunnel }));
+        let restore = self.store.server["people"].as_array().into_iter().flatten().find(|person| person["id"] == *id).map_or(Value::Null, |person| person["restore"].clone());
+        if restore.is_null() {
+            connection.say(&json!({ "type": "tunnel", "config": tunnel, "generation": self.store.server["generation"] }));
+        } else {
+            // First what was in it. Its devices come when that is there.
+            match self.backup_folder().and_then(|folder| backup::newest_of_space(&folder, &id, restore["until"].as_str())) {
+                Some(file) => {
+                    self.transfers.lock().unwrap().insert(id.clone(), Transfer::Fetch(file));
+                    connection.say(&json!({ "type": "restore" }));
+                }
+                None => drop(self.not_restored.insert(id.clone(), "there is no backup of it in the folder".into())),
+            }
+        }
         self.spaces.entry(id.clone()).or_default().connection = Some(connection);
         if self.pairing.as_ref().is_some_and(|waiting| waiting.space == id) {
             self.ask_for_code();
@@ -356,6 +449,17 @@ impl Manager {
                 let why = message["error"].as_str().unwrap_or("The code is no longer good. Ask for a new one.");
                 self.end_pairing(&json!({ "type": "failed", "error": why }));
             }
+            Some("restored") => {
+                self.not_restored.remove(id);
+                if let Some(person) = self.store.person(id).and_then(Value::as_object_mut) {
+                    person.remove("restore");
+                }
+                let _ = self.store.save().inspect_err(|error| log::error!("{error}"));
+                log::info!("space {id} has its backup");
+                // Whether it had it before, or starts over now and asks again.
+                self.tell(id, &json!({ "type": "tunnel", "config": self.store.secrets["tunnels"][id], "generation": self.store.server["generation"] }));
+            }
+            Some("restore-failed") => drop(self.not_restored.insert(id.into(), "its backup is damaged".into())),
             // For somebody who left meanwhile.
             Some("pair-code" | "pair-joined" | "pair-ended") => {}
             other => log::warn!("space {id} said something that isn't for the manager: {}", other.map_or(0, str::len)),
@@ -411,12 +515,142 @@ impl Manager {
         }
     }
 
+    // ---- backups ----------------------------------------------------------------------------------------------------
+
+    /// Where the backups are for this process.
+    fn backup_folder(&self) -> Option<PathBuf> {
+        let folder = self.store.server["backup"]["folder"].as_str()?;
+        Some(self.backups.clone().unwrap_or_else(|| folder.into()))
+    }
+
+    /// The folder for backups, and the public half of the server recovery code, if the administrator named one now.
+    fn choose_backups(&mut self, message: &Value) -> Result<(), String> {
+        if self.store.administrator().is_none() {
+            return Err("Set the server up first: divergent-server setup.".into());
+        }
+        let mut chosen = self.store.server["backup"].clone();
+        if let Some(code) = message["code"].as_str() {
+            backup::seal_server(&Value::Null, &Value::Null, code)?;
+            chosen["code"] = json!(code);
+        }
+        if let Some(folder) = message["folder"].as_str() {
+            if !Path::new(folder).is_absolute() {
+                return Err("Name the backup folder by its full path.".into());
+            }
+            backup::claim(self.backups.as_deref().unwrap_or(Path::new(folder)), self.store.server["id"].as_str().unwrap_or_default())?;
+            chosen["folder"] = json!(folder);
+        }
+        if chosen["folder"].is_null() {
+            return Err("Choose a folder first: divergent-server backup --folder <folder>.".into());
+        }
+        if chosen["code"].is_null() {
+            return Err("The server has no recovery code yet.".into());
+        }
+        if chosen != self.store.server["backup"] {
+            let before = std::mem::replace(&mut self.store.server["backup"], chosen);
+            if let Err(error) = self.store.save() {
+                self.store.server["backup"] = before;
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
+
+    fn back_up_for(&mut self, asked: &Arc<Connection>) -> Result<(), String> {
+        if self.backing_up.is_none() {
+            self.back_up(|_| true)?;
+        }
+        // Those that began a moment ago do for somebody who asks now.
+        self.backing_up.get_or_insert_default().push(asked.clone());
+        Ok(())
+    }
+
+    fn back_up_if_due(&mut self) {
+        let chosen = &self.store.server["backup"];
+        if self.backing_up.is_some() || chosen["folder"].is_null() || chosen["code"].is_null() || self.tried.is_some_and(|tried| tried.elapsed() < backup::AGAIN) {
+            return;
+        }
+        let night = backup::night(crate::now());
+        // After a clock that was wrong, too.
+        let due = |last: &Value| last["night"] != night;
+        let people = self.store.server["people"].as_array().into_iter().flatten();
+        if due(chosen) || people.filter(|person| person["restore"].is_null()).any(|person| due(&person["backup"])) {
+            self.tried = Some(Instant::now());
+            let _ = self.back_up(due).inspect_err(|error| log::error!("nothing is backed up: {error}"));
+        }
+    }
+
+    fn back_up(&mut self, due: impl Fn(&Value) -> bool) -> Result<(), String> {
+        let folder = self.backup_folder().ok_or("No folder is chosen.")?;
+        let chosen = &self.store.server["backup"];
+        let server = due(chosen).then(|| backup::seal_server(&self.store.server, &self.store.secrets, chosen["code"].as_str().unwrap_or_default()));
+        let server = server.transpose()?;
+        // One that waits for its own backup has nothing to copy, and would replace what it waits for.
+        let people = self.store.server["people"].as_array().into_iter().flatten().filter(|person| person["restore"].is_null() && due(&person["backup"]));
+        let spaces = people.filter_map(|person| person["id"].as_str()).map(|id| (id.to_owned(), self.spaces.get(id).and_then(|space| space.connection.clone()))).collect();
+        self.backing_up = Some(Vec::new());
+        let server_id = self.store.server["id"].as_str().unwrap_or_default().to_owned();
+        backup::Job { folder, server_id, server, spaces, transfers: self.transfers.clone() }.start(crate::now(), self.events.clone());
+        Ok(())
+    }
+
+    fn backed_up(&mut self, space: Option<&str>, result: Result<(), String>) {
+        let what = space.map_or("the server's part".to_owned(), |id| format!("space {id}"));
+        let at = match space {
+            Some(id) => self.store.person(id).map(|person| &mut person["backup"]),
+            None => Some(&mut self.store.server["backup"]),
+        };
+        let Some(at) = at else { return };
+        match result {
+            Ok(()) => {
+                log::info!("{what} is backed up");
+                at["night"] = json!(backup::night(crate::now()));
+                at["at"] = json!(crate::now());
+                at["error"] = Value::Null;
+            }
+            Err(error) => {
+                log::warn!("{what} isn't backed up: {error}");
+                at["error"] = json!(error);
+            }
+        }
+    }
+
+    /// Becomes the server of a backup, whose own part the administrator opened. The spaces get theirs as they come.
+    fn restore(&mut self, mut message: Value) -> Result<(), String> {
+        if self.store.administrator().is_some() {
+            return Err("This server is set up already. A backup is restored on a new one.".into());
+        }
+        let (mut server, secrets) = (message["opened"]["server"].take(), message["opened"]["secrets"].take());
+        let id = server["id"].as_str().filter(|_| server["layout"] == self.store.server["layout"] && secrets["tunnels"].is_object()).ok_or("This backup is from another version of divergent-server.")?;
+        let folder = message["folder"].as_str().ok_or("Name the folder with the backups.")?;
+        backup::claim(self.backups.as_deref().unwrap_or(Path::new(folder)), id)?;
+        // Always more than any before, also when the same backup is restored twice.
+        server["generation"] = json!((crate::now() / 1000).max(server["generation"].as_u64().unwrap_or(0) + 1));
+        server["backup"] = json!({ "folder": folder, "code": server["backup"]["code"] });
+        for person in server["people"].as_array_mut().into_iter().flatten() {
+            person["restore"] = json!({ "until": message["until"] });
+            person["backup"] = Value::Null;
+        }
+        let before = (std::mem::replace(&mut self.store.server, server), std::mem::replace(&mut self.store.secrets, secrets));
+        if let Err(error) = self.store.save() {
+            (self.store.server, self.store.secrets) = before;
+            return Err(error);
+        }
+        self.use_relay();
+        // The relay may be new too.
+        self.admit();
+        for id in self.store.spaces() {
+            self.start(&id);
+        }
+        Ok(())
+    }
+
     fn status(&self) -> Value {
         let people = self.store.server["people"].as_array().into_iter().flatten();
         let spaces: Vec<Value> = people
             .map(|person| {
                 let space = person["id"].as_str().and_then(|id| self.spaces.get(id));
-                json!({ "name": person["name"], "id": person["id"], "running": space.is_some_and(|space| space.connection.is_some()), "health": space.map(|space| &space.health) })
+                json!({ "name": person["name"], "id": person["id"], "running": space.is_some_and(|space| space.connection.is_some()), "health": space.map(|space| &space.health), "backup": person["backup"], "restoring": !person["restore"].is_null(), "notRestored": person["id"].as_str().and_then(|id| self.not_restored.get(id)) })
             })
             .collect();
         let relay = match &self.relayed {
@@ -424,13 +658,13 @@ impl Manager {
             Some(Ok(())) => json!("ok"),
             Some(Err(error)) => json!(error),
         };
-        json!({ "type": "status", "version": env!("CARGO_PKG_VERSION"), "name": self.store.server["name"], "relay": { "url": self.store.server["relay"]["url"], "state": relay }, "spaces": spaces })
+        json!({ "type": "status", "version": env!("CARGO_PKG_VERSION"), "name": self.store.server["name"], "relay": { "url": self.store.server["relay"]["url"], "state": relay }, "service": self.service, "backup": self.store.server["backup"], "spaces": spaces })
     }
 }
 
 // ---- the command ----------------------------------------------------------------------------------------------------
 
-/// `setup`, `status`, `pair` and `reset`: asks the running manager.
+/// `setup`, `status`, `pair`, `reset`, `backup` and `restore`: asks the running manager.
 pub fn command(what: &[&str]) -> Result<(), String> {
     let (what, socket) = match what {
         [rest @ .., "--socket", socket] => (rest, PathBuf::from(socket)),
@@ -472,7 +706,141 @@ pub fn command(what: &[&str]) -> Result<(), String> {
             }
             pair(&mut ask(json!({ "type": "reset", "id": id }))?, next)
         }
+        ["backup", rest @ ..] => {
+            let (folder, new_code) = match rest {
+                [] => (None, false),
+                ["--folder", folder] => (Some(*folder), false),
+                ["--new-code"] => (None, true),
+                _ => return Err(crate::USAGE.into()),
+            };
+            let status = next(&mut ask(json!({ "type": "status" }))?)?;
+            if status["name"].is_null() {
+                return Err("Set the server up first: divergent-server setup.".into());
+            }
+            let folder = folder.map(|folder| use_folder(folder, true)).transpose()?;
+            let code = if new_code || folder.is_some() && status["backup"]["code"].is_null() { Some(show_new_code()?) } else { None };
+            if let (Some(folder), true) = (&folder, status["service"] == true) {
+                give_to_service(folder, &|| ask(json!({ "type": "status" })).is_ok())?;
+            }
+            println!("Backing up…");
+            let done = next(&mut ask(json!({ "type": "backup", "folder": folder, "code": code }))?)?;
+            print_backups(&done);
+            let failed = |of: &Value| !of["error"].is_null();
+            if failed(&done["backup"]) || done["spaces"].as_array().into_iter().flatten().any(|space| failed(&space["backup"])) { Err("Not everything is backed up. It is tried again within the hour.".into()) } else { Ok(()) }
+        }
+        ["restore", "--folder", folder, rest @ ..] => {
+            let until = match rest {
+                [] => None,
+                ["--until", date] => Some(*date),
+                _ => return Err(crate::USAGE.into()),
+            };
+            let status = next(&mut ask(json!({ "type": "status" }))?)?;
+            if !status["name"].is_null() {
+                return Err("This server is set up already. A backup is restored on a new one.".into());
+            }
+            let folder = use_folder(folder, false)?;
+            eprintln!("The old server must never run again: turn it off for good first.\nThe server recovery code:");
+            let mut typed = Zeroizing::new(String::new());
+            std::io::stdin().read_line(&mut typed).map_err(|e| e.to_string())?;
+            let opened = backup::open_server(Path::new(&folder), &RecoveryCode::parse(&typed, Whose::Server)?, until)?;
+            if status["service"] == true {
+                give_to_service(&folder, &|| ask(json!({ "type": "status" })).is_ok())?;
+            }
+            next(&mut ask(json!({ "type": "restore", "opened": opened, "folder": folder, "until": until }))?)?;
+            println!("The server is back. Restoring its spaces…");
+            let mut there = Instant::now();
+            loop {
+                let status = next(&mut ask(json!({ "type": "status" }))?)?;
+                let spaces = || status["spaces"].as_array().into_iter().flatten();
+                if spaces().all(|space| space["restoring"] == false || !space["notRestored"].is_null()) {
+                    print_status(&status);
+                    let missing = spaces().filter(|space| !space["notRestored"].is_null()).count();
+                    return if missing == 0 { Ok(()) } else { Err(format!("{missing} of the spaces aren't restored.")) };
+                }
+                // A large one takes its time. One that isn't even running won't come.
+                if spaces().all(|space| space["restoring"] == false || space["running"] == true) {
+                    there = Instant::now();
+                } else if there.elapsed() > Duration::from_secs(60) {
+                    print_status(&status);
+                    return Err("Some spaces don't start. They get their backup once they do.".into());
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        }
         _ => Err(crate::USAGE.into()),
+    }
+}
+
+/// The backup folder by its full path. A new one is made; one with anything else in it is refused.
+fn use_folder(folder: &str, make: bool) -> Result<String, String> {
+    let folder = Path::new(folder);
+    let failed = |e: std::io::Error| format!("{} can't be used: {e}", folder.display());
+    if make && !folder.exists() {
+        // Only the last part: a missing disk shouldn't become a folder.
+        std::fs::create_dir(folder).map_err(failed)?;
+    }
+    let folder = folder.canonicalize().map_err(failed)?;
+    backup::owner(&folder)?;
+    folder.into_os_string().into_string().map_err(|_| "That folder's name can't be used.".into())
+}
+
+/// Shows a new server recovery code and makes sure that it was written down. Resolves its public half: nobody but the
+/// administrator has the code.
+fn show_new_code() -> Result<String, String> {
+    let code = RecoveryCode::new(Whose::Server).ok_or("A code can't be made.")?;
+    let text = code.text();
+    println!("The server recovery code:\n\n    {}\n\nWrite it down and keep it away from this machine. With it and a backup, the server can be restored elsewhere. It isn't kept anywhere and never shown again. Backups made under an earlier code open with that one.", text.as_str());
+    let last = text.rsplit('-').next().unwrap_or_default();
+    eprintln!("Type its last four characters to go on:");
+    let mut typed = String::new();
+    std::io::stdin().read_line(&mut typed).map_err(|e| e.to_string())?;
+    if typed.trim().eq_ignore_ascii_case(last) { Ok(code.sealed_to()) } else { Err("That isn't its end. Nothing was changed, and this code is worth nothing: begin again.".into()) }
+}
+
+/// The unit's settings for the folder.
+fn drop_in(folder: &str) -> Result<String, String> {
+    // What is left out means something in a unit's file.
+    if folder == "/" || !folder.chars().all(|c| c.is_alphanumeric() || " /._-".contains(c)) {
+        return Err("The backup folder's path can only have letters, digits, spaces, dots, dashes and underscores.".into());
+    }
+    Ok(format!(
+        "# Written by \"divergent-server backup --folder\".\n[Unit]\nWantsMountsFor=\"{folder}\"\n\n[Service]\n# The manager's account can be another number after a restart.\nExecStartPre=-+/usr/bin/chown -R -h -P divergent-manager \"{folder}\"\nBindPaths=-\"{folder}\":{BOUND}\n"
+    ))
+}
+
+/// Lets the manager's unit into the folder, and into no other, and starts it again. The spaces go on.
+fn give_to_service(folder: &str, answers: &dyn Fn() -> bool) -> Result<(), String> {
+    let text = drop_in(folder)?;
+    let file = Path::new(DROP_IN);
+    std::fs::create_dir_all(file.parent().expect("a folder")).and_then(|()| std::fs::write(file, text)).map_err(|e| format!("{DROP_IN} can't be written: {e}. Use sudo."))?;
+    for arguments in [["daemon-reload"].as_slice(), &["restart", "divergent-manager"]] {
+        let done = std::process::Command::new("systemctl").args(arguments).output().map_err(|e| format!("systemctl didn't run: {e}"))?;
+        if !done.status.success() {
+            return Err(String::from_utf8_lossy(&done.stderr).trim().to_owned());
+        }
+    }
+    for _ in 0..100 {
+        if answers() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err("The manager didn't start again. See journalctl -u divergent-manager.".into())
+}
+
+fn print_backups(status: &Value) {
+    let line = |what: &str, of: &Value| {
+        let last = of["at"].as_u64().map_or("never".to_owned(), |at| {
+            let (date, hour, _) = divergent_host::backup::local_at(at);
+            format!("{date} at {hour:02}:{:02}", at / 60_000 % 60)
+        });
+        println!("  {what}: {last}{}", of["error"].as_str().map_or(String::new(), |error| format!(". The latest failed: {error}")));
+    };
+    let Some(folder) = status["backup"]["folder"].as_str() else { return println!("Backups: off. Choose a folder: divergent-server backup --folder <folder>") };
+    println!("Backups in {folder}, every night after 03:00:");
+    line("Server", &status["backup"]);
+    for space in status["spaces"].as_array().into_iter().flatten() {
+        line(space["name"].as_str().unwrap_or("–"), &space["backup"]);
     }
 }
 
@@ -509,5 +877,21 @@ fn print_status(status: &Value) {
             _ => "locked",
         };
         println!("{} ({}): {state}, {} devices, {} connected", text(&space["name"]), text(&space["id"]), health["devices"].as_u64().unwrap_or(0), health["connected"].as_u64().unwrap_or(0));
+        if space["restoring"] == true {
+            println!("  {}", space["notRestored"].as_str().map_or("Its backup is being restored.".to_owned(), |why| format!("It isn't restored: {why}.")));
+        }
+    }
+    print_backups(status);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_folders_name_adds_nothing_to_the_unit() {
+        let text = super::drop_in("/mnt/Große Platte/divergent-1").unwrap();
+        assert!(text.contains("BindPaths=-\"/mnt/Große Platte/divergent-1\":/run/divergent/backups\n"));
+        for bad in ["/", "/a\nExecStartPre=+/bin/sh", "/a:b", "/a\"b", "/a%h", "/a$b", "/a\\b", "/a;b"] {
+            assert!(super::drop_in(bad).is_err(), "{bad}");
+        }
     }
 }

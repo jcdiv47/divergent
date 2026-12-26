@@ -238,6 +238,17 @@ fn a_server_is_set_up_and_its_first_device_and_the_next_come_through_the_relay()
     std::fs::remove_dir_all(beside).unwrap();
 }
 
+/// Turns backups on. Resolves the server recovery code.
+fn back_up(server: &Installed, folder: &std::path::Path) -> String {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_divergent-server")).args(["backup", "--folder"]).arg(folder).arg("--socket").arg(server.socket()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap()).lines().map_while(Result::ok);
+    let code = out.find(|line| line.starts_with("    ")).unwrap().trim().to_owned();
+    writeln!(child.stdin.as_mut().unwrap(), "{}", &code[code.len() - 4..].to_lowercase()).unwrap();
+    let rest: Vec<String> = out.collect();
+    assert!(child.wait().unwrap().success() && rest.iter().any(|line| line.contains("Backups in")), "{rest:?}");
+    code
+}
+
 /// Types a line into a device, which answers with a message of this kind.
 fn types(device: &mut Server, line: &str, kind: &str) -> Value {
     writeln!(device.child.stdin.as_mut().unwrap(), "{line}").unwrap();
@@ -338,4 +349,117 @@ fn a_recovery_code_brings_somebody_back_who_lost_every_device() {
     drop(server);
     std::fs::remove_dir_all(data).unwrap();
     std::fs::remove_dir_all(beside).unwrap();
+}
+
+#[test]
+fn a_server_is_backed_up_every_night_and_comes_back_on_another_machine() {
+    let _one = ONE.lock().unwrap_or_else(|failed| failed.into_inner());
+    let (relay, url, _runtime, _derper) = relay();
+    let mut server = Installed::set_up("backed-up", &url);
+    let id = server.space();
+    let mut phone = server.dial("phone");
+    assert_eq!(phone.line("unlock")["ok"], true);
+    assert!(phone.is_open());
+    phone.save_note();
+    let folder = server.beside.join("backups");
+
+    // Never among somebody's files, and a code that wasn't written down doesn't count.
+    let ask = |server: &Installed, what: &[&str], typed: &str| server.refused(what, typed);
+    assert!(ask(&server, &["backup"], "").contains("Choose a folder"));
+    assert!(ask(&server, &["backup", "--folder", server.beside.to_str().unwrap()], "").contains("something else"));
+    assert!(ask(&server, &["backup", "--folder", folder.to_str().unwrap()], "no").contains("begin again"));
+    assert!(server.status().contains("Backups: off"));
+    let code = back_up(&server, &folder);
+    let copies = |what: &str| std::fs::read_dir(folder.join(what)).into_iter().flatten().flatten().map(|entry| entry.path()).collect::<Vec<_>>();
+    assert_eq!((copies("server").len(), copies(&id).len()), (1, 1));
+    assert!(phone.has_note());
+
+    // A tablet joins and leaves again, so the key in that backup is one the phone had before.
+    let link = types(&mut phone, "pair", "link")["link"].as_str().unwrap().to_owned();
+    let tablet = server.join("tablet", &link);
+    phone.next(|message| message["type"] == "digits");
+    assert_eq!(phone.line("yes")["ok"], true);
+    tablet.next(|message| message["type"] == "joined");
+    let tablet_id = serde_json::from_str::<Value>(&server.read("tablet", "public")).unwrap()["id"].as_str().unwrap().to_owned();
+    let before = server.read("phone", "space-key");
+    assert_eq!(phone.line(&format!("remove {tablet_id}"))["ok"], true);
+    wait_for(|| (server.read("phone", "space-key") != before).then_some(()));
+
+    // The next night comes, with the space locked. What was there is replaced only by a whole copy.
+    let old = std::fs::read(&copies(&id)[0]).unwrap();
+    drop(phone);
+    server.kill();
+    let list = server.data.join("server.json");
+    let mut kept: Value = serde_json::from_slice(&std::fs::read(&list).unwrap()).unwrap();
+    kept["people"][0]["backup"]["night"] = json!("2026-01-01");
+    kept["backup"]["night"] = json!("2026-01-01");
+    std::fs::write(&list, kept.to_string()).unwrap();
+    server.start();
+    wait_for(|| (std::fs::read(&copies(&id)[0]).unwrap() != old).then_some(()));
+    // By hand too; and without the folder it says so and makes no other.
+    assert!(server.ask(&["backup"], "").1.wait().unwrap().success());
+    let away = server.beside.join("away");
+    std::fs::rename(&folder, &away).unwrap();
+    std::fs::create_dir(&folder).unwrap();
+    assert!(server.refused(&["backup"], "").contains("Not everything"));
+    assert!(server.status().contains("The latest failed: The backup folder isn't there"));
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+    std::fs::remove_dir(&folder).unwrap();
+    std::fs::rename(&away, &folder).unwrap();
+    // The one from before the tablet left is what the other machine gets.
+    std::fs::write(&copies(&id)[0], &old).unwrap();
+
+    // Nothing in the folder can be read, by whoever has it.
+    let secrets = [TOKEN.to_owned(), code.clone(), before.clone(), server.read("phone", "space-key"), server.read("phone", "recovery"), "ryokan".into(), "privkey:".into()];
+    for file in files(&folder) {
+        let bytes = std::fs::read(&file).unwrap();
+        for secret in &secrets {
+            assert!(!bytes.windows(secret.len()).any(|part| part == secret.as_bytes()), "{secret} in {}", file.display());
+        }
+    }
+
+    // The machine is lost. Another one becomes the server, with the relay's help and the code.
+    server.kill();
+    relay.tunnel.register(&[]).unwrap();
+    let mut other = Installed::new("came-back");
+    let restore = ["restore", "--folder", folder.to_str().unwrap()];
+    assert!(other.refused(&restore, &server.read("phone", "recovery")).contains("a person's recovery code"));
+    let wrong = divergent_roster::recovery::RecoveryCode::new(divergent_roster::recovery::Whose::Server).unwrap().text();
+    assert!(other.refused(&restore, &wrong).contains("doesn't open"));
+    let (_lines, mut done) = other.ask(&restore, &code);
+    assert!(done.wait().unwrap().success());
+    assert!(other.refused(&restore, &code).contains("set up already"));
+    wait_for(|| other.status().contains(": locked").then_some(()));
+
+    let latest = server.read("phone", "space-key");
+    // The phone finds it where it was, tells it that the tablet left, and opens it with the key it had then.
+    let mut phone = server.dial("phone");
+    assert!(!phone.is_open());
+    phone.next(|message| message["requestId"] == "catch-up" && message["ok"] == true);
+    assert_eq!(phone.line("unlock")["ok"], false);
+    assert_eq!(phone.line("before")["ok"], true);
+    assert!(phone.is_open() && phone.has_note());
+    // That key is one the tablet knows, so the space got another.
+    wait_for(|| {
+        let now = server.read("phone", "space-key");
+        (now != before && now != latest).then_some(())
+    });
+    server.dial("tablet").next(|message| message["type"] == "removed");
+    assert!(!files(&other.data).iter().any(|file| file.ends_with("restored")));
+
+    // The old machine comes back to life. The phone doesn't speak to it.
+    drop(phone);
+    other.kill();
+    server.start();
+    wait_for(|| server.status().contains(": locked").then_some(()));
+    let mut phone = server.dial("phone");
+    phone.send(json!({ "type": "hello" }));
+    assert_eq!(wait_for(|| phone.child.try_wait().unwrap()).code(), Some(4));
+
+    drop(phone);
+    for mut gone in [server, other] {
+        gone.kill();
+        std::fs::remove_dir_all(&gone.data).unwrap();
+        std::fs::remove_dir_all(&gone.beside).unwrap();
+    }
 }

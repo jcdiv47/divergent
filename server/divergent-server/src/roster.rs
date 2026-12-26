@@ -46,9 +46,24 @@ impl Members {
 
     /// Adds an entry, on disk before it counts.
     pub fn append(&self, entry: Value, space: Option<&Space>) -> Result<Roster, String> {
-        let mut roster = self.roster.lock().unwrap();
-        let mut next = roster.clone();
+        let mut next = self.now();
         next.append(entry).map_err(|e| e.to_string())?;
+        self.set(next, space)
+    }
+
+    /// Goes on to a longer list that a device has. `None` when the space knows as much.
+    pub fn follow(&self, entries: &[Value], space: Option<&Space>) -> Result<Option<Roster>, String> {
+        let now = self.now();
+        let next = now.follow(entries).map_err(|e| e.to_string())?;
+        // The one entry nobody signs: a device could have made it up.
+        if entries[now.entries().len()..].iter().any(|entry| entry["op"] == "reset") {
+            return Err("Only the administrator can reset your devices.".into());
+        }
+        if next.entries().len() == now.entries().len() { Ok(None) } else { self.set(next, space).map(Some) }
+    }
+
+    fn set(&self, next: Roster, space: Option<&Space>) -> Result<Roster, String> {
+        let mut roster = self.roster.lock().unwrap();
         replace(&self.file, text(&next).as_bytes())?;
         *roster = next.clone();
         if let Some(space) = space {

@@ -2,7 +2,8 @@
 //! it, one JSON object per line, and none carries what the person or their bots say.
 //!
 //! From the space: `space` (which it is), `health`, `relay-keys`, and how the first device's pairing goes (`pair-code`,
-//! `pair-joined`, `pair-ended`). From the manager: `tunnel`, `pair-first`, `reset`, `pair-cancel`. The manager may be away: the
+//! `pair-joined`, `pair-ended`), and `restored` or `restore-failed`. From the manager: `tunnel`, `pair-first`, `reset`,
+//! `pair-cancel`, `back-up` and `restore`. An archive goes over a connection of its own, encrypted as it is. The manager may be away: the
 //! space goes on without it, and says again where things are when it is back.
 
 use std::io::Write;
@@ -22,11 +23,15 @@ pub enum FromManager {
     Said(Value),
 }
 
-pub struct Link(Mutex<Option<UnixStream>>);
+pub struct Link {
+    stream: Mutex<Option<UnixStream>>,
+    pub socket: PathBuf,
+    pub id: String,
+}
 
 impl Link {
     pub fn start(socket: PathBuf, id: String, events: SyncSender<Event>) -> Arc<Link> {
-        let link = Arc::new(Link(Mutex::new(None)));
+        let link = Arc::new(Link { stream: Mutex::new(None), socket: socket.clone(), id: id.clone() });
         let kept = link.clone();
         std::thread::spawn(move || {
             loop {
@@ -36,7 +41,7 @@ impl Link {
                     // Before anybody else can say something here: the manager takes whoever begins otherwise for a stranger.
                     && stream.write_all(format!("{}\n", json!({ "type": "space", "id": id })).as_bytes()).is_ok()
                 {
-                    *kept.0.lock().unwrap() = Some(stream);
+                    *kept.stream.lock().unwrap() = Some(stream);
                     if events.send(Event::Manager(FromManager::Connected)).is_err() {
                         return;
                     }
@@ -48,7 +53,7 @@ impl Link {
                             return;
                         }
                     }
-                    *kept.0.lock().unwrap() = None;
+                    *kept.stream.lock().unwrap() = None;
                 }
                 std::thread::sleep(Duration::from_secs(1));
             }
@@ -58,7 +63,7 @@ impl Link {
 
     /// Lost when the manager isn't there: it asks for nothing twice, and hears where things are when it comes.
     pub fn say(&self, message: &Value) {
-        let mut stream = self.0.lock().unwrap();
+        let mut stream = self.stream.lock().unwrap();
         if let Some(to) = stream.as_mut()
             && to.write_all(format!("{message}\n").as_bytes()).is_err()
         {

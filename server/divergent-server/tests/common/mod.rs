@@ -117,7 +117,7 @@ impl Drop for Server {
 #[cfg(feature = "tunnel")]
 /// The example answers a new space key by itself.
 pub fn is_for_next_key(message: &Value) -> bool {
-    message["requestId"].as_str().is_some_and(|id| id.starts_with("next-key-"))
+    message["requestId"].as_str().is_some_and(|id| id.starts_with("next-key-") || id == "catch-up")
 }
 
 pub fn wait_for<T>(mut look: impl FnMut() -> Option<T>) -> T {

@@ -378,6 +378,27 @@ fn an_archive_is_a_locked_copy_of_the_space() {
         check_filled(&restored);
         assert!(restore_archive(&archive, &to).is_err());
     }
+    // What is beside the space comes along, from both kinds, and an interrupted copy leaves nothing.
+    std::fs::write(dir.join("roster.json"), "[1]").unwrap();
+    std::fs::write(dir.join("other.json"), "{}").unwrap();
+    let open_again = open(&dir);
+    for (n, make) in [&(|to: &Path| open_again.archive(to)) as &dyn Fn(&Path) -> Result<u64, String>, &|to: &Path| archive_locked(&at, to)].into_iter().enumerate() {
+        let (file, to) = (dir.join(format!("beside{n}.divergentspace")), dir.join(format!("elsewhere{n}")));
+        make(&file).unwrap();
+        std::fs::create_dir(&to).unwrap();
+        restore_archive(&file, &to.join("space")).unwrap();
+        assert_eq!(names(&to).unwrap(), ["roster.json", "space"]);
+        assert!(!to.join("space/roster.json").exists());
+    }
+    assert!(open_again.archive_to(&mut Vec::new(), &AtomicBool::new(true)).is_err() && !at.with_extension("copying").exists());
+    // Sent from one process to another: cut off, it isn't kept.
+    let mut sent = Vec::new();
+    open_again.archive_to(&mut sent, &AtomicBool::new(false)).unwrap();
+    let kept = dir.join("sent.divergentspace");
+    assert!(keep_archive(&mut &sent[..sent.len() - 1], &kept).is_err() && !kept.exists() && !kept.with_extension("partial").exists());
+    assert_eq!(keep_archive(&mut sent.as_slice(), &kept).unwrap(), sent.len() as u64);
+    drop(open_again);
+
     let archive = dir.join("locked.divergentspace");
     let whole = std::fs::read(&archive).unwrap();
     for at in [3, 20, whole.len() / 2, whole.len() - 1] {

@@ -317,8 +317,19 @@ fn dial(folder: &Path, address: &Path) {
             let line: Vec<u8> = pending.drain(..=end).collect();
             let message: Value = serde_json::from_slice(&line).unwrap_or_default();
             if let (Some("roster"), Some(entries)) = (message["type"].as_str(), message["entries"].as_array()) {
+                // An older copy of the server that came back to life: nothing more is said to it, least of all the key.
+                let generation = std::fs::read_to_string(folder.join("generation")).ok().and_then(|text| text.parse().ok()).unwrap_or(0);
+                if message["generation"].as_u64().is_some_and(|theirs| theirs < generation) {
+                    eprintln!("This server was replaced by another");
+                    std::process::exit(4);
+                }
+                std::fs::write(folder.join("generation"), message["generation"].as_u64().unwrap_or(generation).to_string()).unwrap();
                 let mut roster = roster.lock().unwrap();
                 match roster.follow(entries) {
+                    // The space was restored from before the latest changes, which this device still has.
+                    Err(_) if Roster::from_entries(entries).is_ok_and(|theirs| !theirs.entries().is_empty() && roster.begins_with(&theirs)) => {
+                        let _ = conn.write_all(format!("{}\n", json!({ "type": "roster", "requestId": "catch-up", "entries": roster.entries() })).as_bytes());
+                    }
                     Ok(next) => {
                         std::fs::write(&kept, message["entries"].to_string()).unwrap();
                         *roster = next;

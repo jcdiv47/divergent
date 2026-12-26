@@ -14,7 +14,7 @@ One always-on machine runs everyone's bots: the **server**. It is a Linux PC or 
 - **A person's space is one process, one database and one writer.** A crash, a runaway script or a bug in one space leaves the others running, and one space can move to another server by itself.
 - **Accounts of their own.** The manager has its own system account, and so has each space. None is a login account, none is an administrator, and other programs running as the desktop's user can't read their files.
 - **Limits per space** on memory, processor time, storage and simultaneous tasks, set by the administrator ([Resources](administration.md#resources)), so the machine stays usable as a desktop. Models run at their providers, so a space is light: it mostly waits for the network.
-- **The manager and a space** talk over a local socket with a fixed set of messages: limits, budget reservations ([Budgets](administration.md#budgets)), shared keys, the tunnel keys the relay has to admit, health, the pairing code of a first device or after a reset, and orders to stop, back up or update. None carries content, and a space refuses any other. The manager gives a space its tunnel's key when it connects, and tells spaces apart by their system accounts. Without the manager a space goes on, open to its devices; it can't start another call on a shared key until the manager is back.
+- **The manager and a space** talk over a local socket with a fixed set of messages: limits, budget reservations ([Budgets](administration.md#budgets)), shared keys, the tunnel keys the relay has to admit, health, the pairing code of a first device or after a reset, and orders to stop, back up, restore or update. None carries content, except that an archive goes over as it is, encrypted, and a space refuses any other. The manager gives a space its tunnel's key when it connects, and tells spaces apart by their system accounts. Without the manager a space goes on, open to its devices; it can't start another call on a shared key until the manager is back.
 
 ## What it holds
 
@@ -125,7 +125,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `note-save`, `note-delete`, `library-star` | Changes a note, checked against the version that was read; stars a link or a file |
 | `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room`, `vault` | Settings, bots, rooms and the vault |
 | `pair`, `pair-answer { entry?, sealed? }` | Opens the one-time tunnel of a [pairing code](devices.md#adding-a-device); answers for the device that came with the signed entry and the sealed space key, or with neither to refuse it or close the code |
-| `devices`, `device-change { entry }` | Asks for the [roster](devices.md#the-roster); adds one signed entry to it. Both work while the space is locked |
+| `devices`, `device-change { entry }`, `roster { entries }` | Asks for the [roster](devices.md#the-roster); adds one signed entry to it; gives a space that was restored the entries it lacks. All work while the space is locked |
 | `secret { service, value }` | A key or token typed in the native secure field, from Rust to Rust: JavaScript never has it on either side ([Secrets](trust.md#secrets)) |
 | `mirror { … }` | File changes from a Mac that [mirrors the vault](vault.md#the-mac-mirror) |
 | `tool-result { callId, … }`, `tool-data { … }` | The answer to a device tool; data a device shares ahead of time ([Device tools](#device-tools)) |
@@ -139,7 +139,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `welcome`, `locked`, `suspended`, `removed` | How `hello` was answered |
 | `pair-ready { address, clientKey, seconds }`, `pair-request { device, proof }`, `pair-ended` | What the pairing code is made of; the device that came with it; the code is no longer good |
 | `space-key { sealed }` | The [new space key](devices.md#removing-a-device), for this device only |
-| `roster { entries }` | The whole roster, after `hello` and each time it changes, for the device to check |
+| `roster { generation, entries }` | The server's [generation](#moving-the-server) and the whole roster, after `hello` and each time it changes, for the device to check |
 | `snapshot`, `change` | What the screens show: bots with the last thing said and what is unread, Threads, artifacts, tasks, routines, reminders to come, limits and usage |
 | `stream { text, botId }` | The live answer |
 | `tool-call { callId, tool, args, approval? }`, `tool-cancel` | Asks this device to run one of its tools |
@@ -183,18 +183,18 @@ A press opens the Thread. An approval notification opens the review; it never al
 
 ## Backups
 
-The server backs up nightly, after 03:00 its time, to a folder the administrator chooses (**Settings → Administration → Backups**): another disk, a share, a synced folder. A missed night runs at the next check.
+The server backs up nightly, after 03:00 its time, to a folder the administrator chooses (**Settings → Administration → Backups**, or `divergent-server backup --folder`): another disk, a share, a synced folder. A missed night runs at the next check, and one that failed is tried again every hour. The folder is new or empty when it is chosen and holds one server's backups. The server marks it, and writes nothing where the mark is missing: when its disk isn't connected, that is a failed night and not a new folder.
 
-- **A space's archive** is a consistent copy of its encrypted files. It stays encrypted under the space key, so a locked space is backed up as it is, and nobody can open the copy without one of the person's devices or their recovery code. It holds everything in the space, the person's own keys included, sealed like the rest.
-- **The server's archive** holds people, limits, the roster and tunnel keys, and the usage ledger, sealed with AES-256-GCM under the **server recovery code**. Shared keys are not in it.
+- **A space's archive** is a consistent copy of its encrypted files. It stays encrypted under the space key, so a locked space is backed up as it is, and nobody can open the copy without one of the person's devices or their recovery code. It holds everything in the space, the person's own keys included, sealed like the rest, and what is beside it: the roster, and the space key as it is sealed to the recovery code. The space makes it and sends it to the manager over a connection of its own, so it has no access to the folder, and the manager none to the space.
+- **The server's archive** holds people, limits, tunnel keys, the relay's address and token, and the usage ledger. It is sealed (HPKE, as in [Removing a device](devices.md#removing-a-device)) to a public key that follows from the **server recovery code**, which is made like a person's. The server keeps only that public half, so it can seal every night and open nothing. The code is shown once, when the folder is first chosen; a new one opens the backups made from then on. Shared keys are not in it.
 - **Kept**: 7 daily and 4 weekly, checked for integrity after writing. The administrator sees when each space was last backed up, and is told when a night fails.
-- **Restoring one space** puts it back as it was that night, after the person confirms on a device. **Restoring a server** needs the server recovery code; shared keys are entered again.
-- **What a restore resets**, since it shouldn't carry over unreviewed: tool grants and away mode are cleared, SSH hosts go back to `ask` (a `read` host too), MCP servers are disabled, the saved MCP tool index is cleared, and webhooks are off with their keys deleted. A device removed since the backup stays removed when the server still knows it, and the person reviews their device list after any restore.
+- **Restoring one space** puts it back as it was that night, after the person confirms on a device. **Restoring a server** (`divergent-server restore`) needs the server recovery code and a server that isn't set up yet; shared keys are entered again. Each space then gets the newest archive from its folder, or the newest up to a chosen date, before any device reaches it.
+- **What a restore resets**, since it shouldn't carry over unreviewed: tool grants and away mode are cleared, SSH hosts go back to `ask` (a `read` host too), MCP servers are disabled, the saved MCP tool index is cleared, and webhooks are off with their keys deleted. The person reviews their device list after any restore. A device removed since the backup stays removed when the server still knows it, or as soon as one of the others connects: a device that knows a longer [roster](devices.md#the-roster) than the space sends it with `roster`, and the space takes the signed changes it lacks and replaces its key.
 - **Export My Data…** (**Settings → Vault**) gives a person their own copy at any time, unencrypted and in open formats: the vault as files, datasets, and each Thread as Markdown. The administrator can't make one of someone else's space.
 
 ### Moving the server
 
-**Move Server…** stops every space, makes a last backup and retires the old installation, which then refuses to start. The new machine restores it, and devices find it at the same tunnel address without pairing again. Each restore raises the server's **generation**, which devices remember: they refuse a server of a lower one, so an old copy that comes back to life can't split anyone's bots in two. When the old machine is lost, the restore starts from the last backup.
+**Move Server…** stops every space, makes a last backup and retires the old installation, which then refuses to start. The new machine restores it, and devices find it at the same tunnel address without pairing again. Each restore raises the server's **generation** to the time it was made or more. A space names it with the roster, before it says whether it is locked, and devices remember it: they refuse a server of a lower one and send it nothing more, the space key least of all, so an old copy that comes back to life can't split anyone's bots in two. When the old machine is lost, the restore starts from the last backup.
 
 ### Bringing in earlier bots
 

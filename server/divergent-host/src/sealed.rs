@@ -20,6 +20,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -47,6 +48,9 @@ const DELETED: &str = "vault/.deleted";
 /// The record of a folder on its way to [`DELETED`], so that a crash doesn't leave half of it behind.
 const MOVING: &str = "host/moving.json";
 const ARCHIVE: &[u8; 8] = b"DIVSPC01";
+/// What is beside a space's folder and goes into its archive: its devices, and its key as it is sealed to them and to
+/// the recovery code. Without them nobody could open a restored space that has no device left.
+const BESIDE: [&str; 2] = ["roster.json", "space-keys.json"];
 
 type Io<T> = Result<T, Error>;
 /// A key of one file or database, wiped when it is dropped.
@@ -574,16 +578,22 @@ impl Space {
 
     // ---- copies -----------------------------------------------------------------------------------------------------
 
-    /// Writes the space's archive to `to` while it is open (server.md "Backups"): databases as one consistent copy each,
-    /// under their own keys, and the sealed files as they are. The space goes on meanwhile. Resolves the archive's size.
+    /// Writes the space's archive to a file while it is open. Resolves its size.
     pub fn archive(&self, to: &Path) -> Result<u64, String> {
+        write_file(to, |out| self.archive_to(out, &AtomicBool::new(false)))
+    }
+
+    /// Writes the space's archive to `out` while it is open (server.md "Backups"): databases as one consistent copy each,
+    /// under their own keys, and the sealed files as they are. The space goes on meanwhile, except that its key can't be
+    /// replaced: set `stop` first, which ends this with an error.
+    pub fn archive_to(&self, out: &mut dyn Write, stop: &AtomicBool) -> Result<u64, String> {
         let _copying = self.copying.lock().unwrap();
         let stage = self.dir.with_extension("copying");
         let _ = std::fs::remove_dir_all(&stage);
         std::fs::DirBuilder::new().mode(0o700).create(&stage).map_err(|e| e.to_string())?;
         let result = self.stage(&stage).and_then(|()| {
             let files = names(&stage).map_err(|e| e.to_string())?.into_iter().map(|name| (stage.join(&name), name)).collect();
-            write_archive(files, to)
+            write_archive(files, out, stop).map_err(not_written)
         });
         let _ = std::fs::remove_dir_all(&stage);
         result
@@ -634,6 +644,9 @@ impl Space {
         }
         for name in names(&self.dir).map_err(|e| e.to_string())?.iter().filter(|name| *name == MARK || is_sealed_name(name)) {
             std::fs::hard_link(self.dir.join(name), stage.join(name)).map_err(|e| format!("Couldn't copy a sealed file: {e}"))?;
+        }
+        for (path, name) in beside(&self.dir) {
+            std::fs::copy(path, stage.join(name)).map_err(|e| format!("Couldn't copy {name}: {e}"))?;
         }
         Ok(())
     }
@@ -840,11 +853,57 @@ pub fn reset_after_restore(space: &Space) -> Result<(), String> {
 
 /// Writes the archive of a space that nothing has open, as it is on disk: this needs no key. Resolves its size.
 pub fn archive_locked(dir: &Path, to: &Path) -> Result<u64, String> {
+    write_file(to, |out| archive_locked_to(dir, out, &AtomicBool::new(false)))
+}
+
+/// The same to `out`. Before the space is opened, set `stop` and wait until this ended.
+pub fn archive_locked_to(dir: &Path, out: &mut dyn Write, stop: &AtomicBool) -> Result<u64, String> {
     if !exists(dir) {
         return Err("There is no space here.".into());
     }
-    let files = names(dir).map_err(|e| e.to_string())?.into_iter().filter(|name| belongs(name)).map(|name| (dir.join(&name), name)).collect();
-    write_archive(files, to)
+    let mut files: Vec<_> = names(dir).map_err(|e| e.to_string())?.into_iter().filter(|name| belongs(name)).map(|name| (dir.join(&name), name)).collect();
+    files.extend(beside(dir).map(|(path, name)| (path, name.to_owned())));
+    write_archive(files, out, stop).map_err(not_written)
+}
+
+fn beside(dir: &Path) -> impl Iterator<Item = (PathBuf, &'static str)> {
+    BESIDE.iter().map(|name| (dir.with_file_name(name), *name)).filter(|(path, _)| path.exists())
+}
+
+fn not_written(error: Error) -> String {
+    format!("The backup couldn't be written: {error}")
+}
+
+/// An archive somebody sends becomes the file `to`: whole and undamaged, or not at all. Resolves its size.
+pub fn keep_archive(from: &mut dyn Read, to: &Path) -> Io<u64> {
+    let partial = to.with_extension("partial");
+    let mut write = || {
+        let mut file = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&partial)?;
+        let size = std::io::copy(from, &mut file)?;
+        file.sync_all()?;
+        read_archive(&mut File::open(&partial)?, |_, _, _| Ok(()))?;
+        std::fs::rename(&partial, to)?;
+        flush(folder_of(to))?;
+        Ok(size)
+    };
+    write().inspect_err(|_| drop(std::fs::remove_file(&partial)))
+}
+
+fn write_file(to: &Path, write: impl FnOnce(&mut dyn Write) -> Result<u64, String>) -> Result<u64, String> {
+    let partial = to.with_extension("partial");
+    let done = || -> Result<u64, String> {
+        let mut out = std::io::BufWriter::new(OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&partial).map_err(not_written)?);
+        let size = write(&mut out)?;
+        out.flush().and_then(|()| out.get_ref().sync_all()).map_err(not_written)?;
+        File::open(&partial).and_then(|mut file| read_archive(&mut file, |_, _, _| Ok(()))).map_err(not_written)?;
+        std::fs::rename(&partial, to).and_then(|()| flush(folder_of(to))).map_err(not_written)?;
+        Ok(size)
+    };
+    done().inspect_err(|_| drop(std::fs::remove_file(&partial)))
+}
+
+fn folder_of(file: &Path) -> &Path {
+    file.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."))
 }
 
 struct Hashing<T> {
@@ -877,44 +936,41 @@ impl<T: Read> Read for Hashing<T> {
 
 /// `DIVSPC01`; for each file the length of its name, the name, the length of its content and the content; a length of 0;
 /// and the SHA-256 of all that, which finds a damaged copy. Who changed one on purpose is found by the seals inside.
-fn write_archive(files: Vec<(PathBuf, String)>, to: &Path) -> Result<u64, String> {
-    let partial = to.with_extension("partial");
-    let write = || -> Io<u64> {
-        let file = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&partial)?;
-        let mut out = Hashing { inner: std::io::BufWriter::new(file), hash: Sha256::new(), bytes: 0 };
-        out.write_all(ARCHIVE)?;
-        for (path, name) in &files {
-            let mut file = File::open(path)?;
-            let length = file.metadata()?.len();
-            out.write_all(&[name.len() as u8])?;
-            out.write_all(name.as_bytes())?;
-            out.write_all(&length.to_be_bytes())?;
-            if std::io::copy(&mut Read::by_ref(&mut file).take(length), &mut out)? != length {
-                return Err(Error::other("A file changed while it was copied"));
+fn write_archive(files: Vec<(PathBuf, String)>, to: &mut dyn Write, stop: &AtomicBool) -> Io<u64> {
+    let mut out = Hashing { inner: std::io::BufWriter::new(to), hash: Sha256::new(), bytes: 0 };
+    out.write_all(ARCHIVE)?;
+    let mut buffer = vec![0; 1 << 18];
+    for (path, name) in &files {
+        let mut file = File::open(path)?;
+        let mut left = file.metadata()?.len();
+        out.write_all(&[name.len() as u8])?;
+        out.write_all(name.as_bytes())?;
+        out.write_all(&left.to_be_bytes())?;
+        while left > 0 {
+            if stop.load(Ordering::Relaxed) {
+                return Err(Error::other("it was interrupted"));
+            }
+            let most = buffer.len().min(usize::try_from(left).unwrap_or(usize::MAX));
+            match file.read(&mut buffer[..most])? {
+                0 => return Err(Error::other("a file changed while it was copied")),
+                n => {
+                    out.write_all(&buffer[..n])?;
+                    left -= n as u64;
+                }
             }
         }
-        out.write_all(&[0])?;
-        let hash = out.hash.finalize_reset();
-        out.inner.write_all(&hash)?;
-        out.inner.flush()?;
-        out.inner.get_ref().sync_all()?;
-        Ok(out.bytes + hash.len() as u64)
-    };
-    let checked = write().and_then(|size| read_archive(&partial, |_, _, _| Ok(())).map(|()| size)).and_then(|size| {
-        std::fs::rename(&partial, to)?;
-        flush(to.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new(".")))?;
-        Ok(size)
-    });
-    checked.map_err(|error| {
-        let _ = std::fs::remove_file(&partial);
-        format!("The backup couldn't be written: {error}")
-    })
+    }
+    out.write_all(&[0])?;
+    let hash = out.hash.finalize_reset();
+    out.inner.write_all(&hash)?;
+    out.inner.flush()?;
+    Ok(out.bytes + hash.len() as u64)
 }
 
 /// Reads an archive through, handing each file to `each`, which may leave its content. Fails when any of it is damaged.
-fn read_archive(from: &Path, mut each: impl FnMut(&str, u64, &mut dyn Read) -> Io<()>) -> Io<()> {
+fn read_archive(from: &mut dyn Read, mut each: impl FnMut(&str, u64, &mut dyn Read) -> Io<()>) -> Io<()> {
     let bad = || Error::new(ErrorKind::InvalidData, "this backup is damaged");
-    let mut archive = Hashing { inner: std::io::BufReader::new(File::open(from)?), hash: Sha256::new(), bytes: 0 };
+    let mut archive = Hashing { inner: std::io::BufReader::new(from), hash: Sha256::new(), bytes: 0 };
     let mut magic = [0; 8];
     archive.read_exact(&mut magic).map_err(|_| bad())?;
     if &magic != ARCHIVE {
@@ -929,7 +985,7 @@ fn read_archive(from: &Path, mut each: impl FnMut(&str, u64, &mut dyn Read) -> I
         let mut name = vec![0; length[0] as usize];
         archive.read_exact(&mut name).map_err(|_| bad())?;
         // Only a space's own files are ever written anywhere.
-        let name = String::from_utf8(name).ok().filter(|name| belongs(name)).ok_or_else(bad)?;
+        let name = String::from_utf8(name).ok().filter(|name| belongs(name) || BESIDE.contains(&name.as_str())).ok_or_else(bad)?;
         let mut size = [0; 8];
         archive.read_exact(&mut size).map_err(|_| bad())?;
         let mut content = Read::by_ref(&mut archive).take(u64::from_be_bytes(size));
@@ -947,12 +1003,17 @@ fn read_archive(from: &Path, mut each: impl FnMut(&str, u64, &mut dyn Read) -> I
 
 /// Puts the space of an archive into `dir`, which must not exist yet. It stays locked: whoever has its key opens it.
 pub fn restore_archive(from: &Path, dir: &Path) -> Result<(), String> {
+    restore_from(&mut File::open(from).map_err(|e| format!("The backup can't be read: {e}"))?, dir)
+}
+
+/// The same from an archive somebody sends. What was beside the space comes beside `dir`, before the space is there.
+pub fn restore_from(from: &mut dyn Read, dir: &Path) -> Result<(), String> {
     if dir.exists() {
         return Err(format!("{} is there already.", dir.display()));
     }
     let partial = dir.with_extension("restoring");
     let _ = std::fs::remove_dir_all(&partial);
-    let restore = || -> Io<()> {
+    let mut restore = || -> Io<()> {
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&partial)?;
         read_archive(from, |name, size, content| {
             let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(partial.join(name))?;
@@ -964,9 +1025,16 @@ pub fn restore_archive(from: &Path, dir: &Path) -> Result<(), String> {
         if !exists(&partial) {
             return Err(Error::new(ErrorKind::InvalidData, "this backup holds no space"));
         }
+        for name in BESIDE {
+            match std::fs::rename(partial.join(name), dir.with_file_name(name)) {
+                Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
+        }
         flush(&partial)?;
+        flush(folder_of(dir))?;
         std::fs::rename(&partial, dir)?;
-        flush(dir.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new(".")))
+        flush(folder_of(dir))
     };
     restore().map_err(|error| {
         let _ = std::fs::remove_dir_all(&partial);

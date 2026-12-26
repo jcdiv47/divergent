@@ -7,7 +7,8 @@
 //!   process and still has it. The first key a new space gets is the one it is sealed under.
 //! - `divergent-server --data <folder> --manager <socket> --id <id>` is a space of a server: the manager gives it its
 //!   tunnel, and it says nothing of what is in it, neither on its output nor in what it logs.
-//! - `divergent-server manage` is the manager ([`manage`]); `setup`, `status`, `pair` and `reset` ask it.
+//! - `divergent-server manage` is the manager ([`manage`]); `setup`, `status`, `pair`, `reset`, `backup`
+//!   and `restore` ask it.
 //! - `divergent-server backup --data <folder> --to <file>` and `restore --data <folder> --from <file>` copy a space that
 //!   isn't running. Neither needs the key.
 //! - `divergent-server tunnel new --region <file> --to <file>` makes what `--tunnel` takes, `tunnel first` names the device
@@ -38,7 +39,7 @@ use std::sync::mpsc::sync_channel;
 use std::time::Duration;
 
 use base64::Engine;
-use devices::{Clients, From, Gate, Session, roster_message};
+use devices::{Clients, From, Gate, Session};
 use divergent_host::sealed::{self, SealedKeys, Space};
 use divergent_host::{Bundle, Host, HostConfig, secrets};
 use divergent_key::Key;
@@ -57,7 +58,9 @@ const RESTORED: &str = "restored";
 pub const USAGE: &str = "Usage: divergent-server setup --relay <address> --name <the server's name> [--socket <file>]
        divergent-server status|pair [--socket <file>]
        divergent-server reset <space> [--socket <file>]
-       divergent-server manage --data <folder> --launcher systemd|systemd-user|direct [--key <file>] [--socket <file>] [--unit <name>]
+       divergent-server backup [--folder <folder> | --new-code] [--socket <file>]
+       divergent-server restore --folder <folder> [--until <date>] [--socket <file>]
+       divergent-server manage --data <folder> --launcher systemd|systemd-user|direct [--key <file>] [--socket <file>] [--unit <name>] [--backups <folder>]
        divergent-server --data <folder> --manager <socket> --id <id>
        divergent-server --data <folder> [--tunnel <file>]
        divergent-server backup --data <folder> --to <file>
@@ -109,17 +112,10 @@ fn main() {
         #[cfg(feature = "tunnel")]
         ["manage", rest @ ..] => {
             let given = |name: &str| rest.chunks(2).find(|pair| pair.len() == 2 && pair[0] == name).map(|pair| pair[1]);
-            let known = rest.len() % 2 == 0 && rest.chunks(2).all(|pair| ["--data", "--launcher", "--key", "--socket", "--unit"].contains(&pair[0]));
+            let known = rest.len() % 2 == 0 && rest.chunks(2).all(|pair| ["--data", "--launcher", "--key", "--socket", "--unit", "--backups"].contains(&pair[0]));
             let (true, Some(data), Some(launcher)) = (known, given("--data"), given("--launcher")) else { stop(USAGE) };
-            let options = manage::Options { data: Path::new(data), key: given("--key").map(Path::new), socket: Path::new(given("--socket").unwrap_or(manage::SOCKET)), launcher, unit: given("--unit").unwrap_or("divergent-space") };
+            let options = manage::Options { data: Path::new(data), key: given("--key").map(Path::new), socket: Path::new(given("--socket").unwrap_or(manage::SOCKET)), launcher, unit: given("--unit").unwrap_or("divergent-space"), backups: given("--backups").map(Path::new) };
             if let Err(error) = manage::run(&options) {
-                stop(&error);
-            }
-        }
-        #[cfg(feature = "tunnel")]
-        [what @ ("setup" | "status" | "pair" | "reset"), ..] => {
-            let _ = what;
-            if let Err(error) = manage::command(&arguments) {
                 stop(&error);
             }
         }
@@ -137,17 +133,28 @@ fn main() {
             if sealed::exists(&folder(data)) {
                 stop(&format!("{data} has a space already. Name a new folder."));
             }
-            // First, so that a restored space never opens as if it had always been here.
-            let mark = Path::new(data).join(RESTORED);
-            let marked = File::create(&mark).and_then(|mark| mark.sync_all()).map_err(|e| e.to_string());
-            if let Err(error) = marked.and_then(|()| sealed::restore_archive(Path::new(file), &folder(data))) {
-                let _ = std::fs::remove_file(&mark);
+            if let Err(error) = put_back(Path::new(data), |dir| sealed::restore_archive(Path::new(file), dir)) {
                 stop(&error);
             }
             println!("Restored. The space opens with its own key.");
         }
+        // After those of a single space, two of which have the same names.
+        #[cfg(feature = "tunnel")]
+        ["setup" | "status" | "pair" | "reset" | "backup" | "restore", ..] => {
+            if let Err(error) = manage::command(&arguments) {
+                stop(&error);
+            }
+        }
         _ => stop(USAGE),
     }
+}
+
+/// Restores a space into a data folder that has none.
+fn put_back(data: &Path, restore: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
+    // First, so that a restored space never opens as if it had always been here.
+    let mark = data.join(RESTORED);
+    let marked = File::create(&mark).and_then(|mark| mark.sync_all()).map_err(|e| e.to_string());
+    marked.and_then(|()| restore(&folder(data))).inspect_err(|_| drop(std::fs::remove_file(&mark)))
 }
 
 /// Where a data folder has its space.
@@ -260,6 +267,15 @@ struct Devices {
     /// What the manager heard last of how the space is.
     #[cfg(feature = "tunnel")]
     health: Value,
+    #[cfg(feature = "tunnel")]
+    backing_up: Option<BackingUp>,
+}
+
+/// A copy of the space on its way to the manager.
+#[cfg(feature = "tunnel")]
+struct BackingUp {
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    thread: std::thread::JoinHandle<()>,
 }
 
 impl Devices {
@@ -275,7 +291,7 @@ impl Devices {
         };
         let members = Arc::new(Members::open(data, config.as_ref().and_then(tunnel::Config::first)));
         let tunnel = config.map(|config| tunnel::Tunnel::new(config, members.clone(), clients.clone(), events.clone()));
-        let devices = Devices { data: data.into(), members, clients: clients.clone(), gate: Gate::default(), handover: Handover::open(data), tunnel, pairing: None, pairings: 0, manager, health: Value::Null };
+        let devices = Devices { data: data.into(), members, clients: clients.clone(), gate: Gate::default(), handover: Handover::open(data), tunnel, pairing: None, pairings: 0, manager, health: Value::Null, backing_up: None };
         devices.let_in();
         devices
     }
@@ -321,19 +337,81 @@ impl Devices {
         let _ = unlocked;
     }
 
-    /// The manager came, or said something.
+    /// Sends the manager a copy of the space (docs/architecture/server.md "Backups"), still encrypted, while the space goes
+    /// on. A locked one is copied as it is.
     #[cfg(feature = "tunnel")]
-    fn on_manager(&mut self, from: link::FromManager, space: Option<&Space>, events: &std::sync::mpsc::SyncSender<Event>) {
+    fn back_up(&mut self, space: Option<&Arc<Space>>) {
+        self.stop_backup();
+        let Some(manager) = self.manager.clone() else { return };
+        let (space, dir, stop) = (space.cloned(), folder(&self.data), Arc::new(std::sync::atomic::AtomicBool::new(false)));
+        let stopped = stop.clone();
+        let thread = std::thread::spawn(move || {
+            let sent = manage::backup::connect(&manager.socket, &manager.id, "archive").map_err(|e| e.to_string()).and_then(|mut to| match &space {
+                Some(space) => space.archive_to(&mut to, &stopped),
+                None => sealed::archive_locked_to(&dir, &mut to, &stopped),
+            });
+            // Why, it may not say: a path names what somebody has. Cut off, the copy isn't kept.
+            match sent {
+                Ok(size) => log::info!("a copy of the space went to the backups, {size} bytes"),
+                Err(_) if stopped.load(std::sync::atomic::Ordering::Relaxed) => log::info!("the copy for the backups was interrupted"),
+                Err(_) => log::error!("the space couldn't be copied for the backups"),
+            }
+        });
+        self.backing_up = Some(BackingUp { stop, thread });
+    }
+
+    /// Before the space is opened, or gets another key: neither may happen under a copy.
+    fn stop_backup(&mut self) {
+        #[cfg(feature = "tunnel")]
+        if let Some(running) = self.backing_up.take() {
+            running.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            let _ = running.thread.join();
+        }
+    }
+
+    /// An empty space gets what a backup had of it. Resolves whether this process has to start over with that.
+    #[cfg(feature = "tunnel")]
+    fn restore(&self) -> bool {
+        let Some(manager) = &self.manager else { return false };
+        // The space's folder comes last: a list of devices alone is a restore that was cut off, and is done again.
+        if sealed::exists(&folder(&self.data)) {
+            // It has it, and the manager didn't hear so.
+            manager.say(&json!({ "type": "restored" }));
+            return false;
+        }
+        let fetched = manage::backup::connect(&manager.socket, &manager.id, "fetch-archive").map_err(|e| e.to_string());
+        match fetched.and_then(|mut from| put_back(&self.data, |dir| sealed::restore_from(&mut from, dir))) {
+            Ok(()) => {
+                manager.say(&json!({ "type": "restored" }));
+                true
+            }
+            Err(error) => {
+                log::error!("{error}");
+                manager.say(&json!({ "type": "restore-failed" }));
+                false
+            }
+        }
+    }
+
+    /// The manager came, or said something. Resolves whether this process has to start over.
+    #[cfg(feature = "tunnel")]
+    fn on_manager(&mut self, from: link::FromManager, space: Option<&Arc<Space>>, events: &std::sync::mpsc::SyncSender<Event>) -> bool {
         let message = match from {
             link::FromManager::Said(message) => message,
             link::FromManager::Connected => {
                 // It knows nothing of what was before.
                 self.health = Value::Null;
                 self.end_servers_pairing();
-                return self.say_relay_keys();
+                self.say_relay_keys();
+                return false;
             }
         };
+        if let Some(generation) = message["generation"].as_u64() {
+            self.clients.set_generation(generation);
+        }
         match message["type"].as_str() {
+            Some("back-up") => self.back_up(space),
+            Some("restore") => return self.restore(),
             Some("tunnel") if self.tunnel.is_none() => match tunnel::Config::from_value(message["config"].clone()) {
                 Some(config) => {
                     self.tunnel = Some(tunnel::Tunnel::new(config, self.members.clone(), self.clients.clone(), events.clone()));
@@ -349,13 +427,14 @@ impl Devices {
                 }
             }
             Some("reset") => {
-                if let Err(error) = self.reset(space, events) {
+                if let Err(error) = self.reset(space.map(|space| &**space), events) {
                     self.tell_manager(&json!({ "type": "pair-ended", "error": error }));
                 }
             }
             Some("pair-cancel") => self.end_servers_pairing(),
-            _ => log::warn!("the manager said something a space doesn't do"),
+            other => log::warn!("the manager said something a space doesn't do: {}", other.unwrap_or_default()),
         }
+        false
     }
 
     #[cfg(feature = "tunnel")]
@@ -524,6 +603,19 @@ impl Devices {
         Ok(())
     }
 
+    /// A device knows a longer list than the space, which was restored from before those changes: the space takes them.
+    fn catch_up(&mut self, message: &mut Value, space: Option<&Space>) -> Result<(), String> {
+        let Value::Array(entries) = message["entries"].take() else { return Err("That isn't a list of devices.".into()) };
+        if let Some(roster) = self.members.follow(&entries, space)? {
+            if let Some(space) = space {
+                self.keep_for_code(space);
+            }
+            self.let_in();
+            self.clients.say_roster(&roster);
+        }
+        Ok(())
+    }
+
     fn keep_for_code(&mut self, space: &Space) {
         if let Err(error) = self.handover.keep_for_code(space, &self.members.now()) {
             log::error!("the recovery code may not open the space: {error}");
@@ -552,7 +644,7 @@ impl Devices {
             if self.pairing.as_ref().is_some_and(|pairing| pairing.brought(session.device())) {
                 self.end_pairing(false);
             }
-            self.clients.answer(from, &roster_message(&self.members.now()));
+            self.clients.answer(from, &self.clients.roster_message(&self.members.now()));
             if let Some(message) = self.handover.message(session.device()) {
                 self.clients.answer(from, &message);
             }
@@ -561,6 +653,10 @@ impl Devices {
 
     /// Gives the space a new key if a removed device knows the one it has, and hands it on.
     fn renew_key(&mut self, space: &Space, keeper: Option<&mut Keeper>) {
+        if !self.handover.is_due(space, &self.members.now()) {
+            return;
+        }
+        self.stop_backup();
         match self.handover.renew(space, &self.members.now()) {
             Ok(None) => {}
             Ok(Some(key)) => {
@@ -602,6 +698,8 @@ fn run(data: &Path, reach: Reach) {
     let mut keeper = Keeper::inherited();
     // Held until the process ends.
     let _mark = claim(data).unwrap_or_else(|error| stop(&error));
+    // Of a copy that was cut off by a crash or by locking.
+    let _ = std::fs::remove_dir_all(folder(data).with_extension("copying"));
     if can_be_swapped() {
         log::warn!("this process's memory can be swapped to disk; run it as the systemd unit does, with MemorySwapMax=0");
     }
@@ -674,7 +772,10 @@ fn run(data: &Path, reach: Reach) {
             }
             #[cfg(feature = "tunnel")]
             Event::Manager(from) => {
-                devices.on_manager(from, unlocked.as_ref().map(|open| &*open.space), &events);
+                if devices.on_manager(from, unlocked.as_ref().map(|open| &open.space), &events) {
+                    devices.close();
+                    start_over(keeper);
+                }
                 continue;
             }
         };
@@ -696,6 +797,7 @@ fn run(data: &Path, reach: Reach) {
                     Some(_) => Err(sealed::Refused::WrongKey.to_string()),
                     None => {
                         let kept = Key::of(key.bytes()).map_err(|e| e.to_string())?;
+                        devices.stop_backup();
                         let open = unlocked.insert(unlock(data, key, &clients).map_err(|e| e.to_string())?);
                         devices.check(&open.space);
                         log::info!("the space is unlocked");
@@ -725,7 +827,7 @@ fn run(data: &Path, reach: Reach) {
                 }
             }
             ("devices", _) => {
-                clients.answer(&from, &roster_message(&devices.members.now()));
+                clients.answer(&from, &clients.roster_message(&devices.members.now()));
                 clients.reply(&from, &message, Ok(()));
             }
             ("pair", _) => {
@@ -743,9 +845,17 @@ fn run(data: &Path, reach: Reach) {
                     devices.renew_key(&open.space, keeper.as_mut());
                 }
             }
+            ("roster", _) => {
+                let result = devices.catch_up(&mut message, unlocked.as_ref().map(|open| &*open.space));
+                clients.reply(&from, &message, result);
+                if let Some(open) = &unlocked {
+                    devices.renew_key(&open.space, keeper.as_mut());
+                }
+            }
             ("hello", None) => {
-                clients.answer(&from, &json!({ "type": "locked" }));
+                // The list first: what a device does next depends on it.
                 devices.greet(&from);
+                clients.answer(&from, &json!({ "type": "locked" }));
             }
             (_, None) => clients.reply(&from, &message, Err("The space is locked.".into())),
             (kind, Some(open)) => match &from {

@@ -92,12 +92,16 @@ impl Handover {
         self.write()
     }
 
+    /// Whether a removed device knows the key the space has, and there is one left to give another to.
+    pub fn is_due(&self, space: &Space, roster: &Roster) -> bool {
+        let known = space.record(RECORD).and_then(|text| serde_json::from_str::<Value>(&text).ok()).and_then(|record| record["removed"].as_u64()).unwrap_or(0);
+        roster.removed().len() as u64 > known && !roster.devices().is_empty()
+    }
+
     /// Replaces the key if a device was removed since the space got it. Resolves the new one. With no device left there
     /// is nobody to give one to, and the space would be lost: then it waits for the next device.
     pub fn renew(&mut self, space: &Space, roster: &Roster) -> Result<Option<Key>, String> {
-        let removed = roster.removed().len() as u64;
-        let known = space.record(RECORD).and_then(|text| serde_json::from_str::<Value>(&text).ok()).and_then(|record| record["removed"].as_u64()).unwrap_or(0);
-        if removed <= known || roster.devices().is_empty() {
+        if !self.is_due(space, roster) {
             return Ok(None);
         }
         let failed = |e: std::io::Error| format!("a new key can't be made: {e}");
@@ -126,7 +130,7 @@ impl Handover {
         self.recovery.keys.truncate(1);
         let _ = self.write().inspect_err(|error| log::warn!("{error}"));
         // Last: without it the key is replaced once more, which does no harm.
-        space.set_record(RECORD, &json!({ "removed": removed }).to_string())?;
+        space.set_record(RECORD, &json!({ "removed": roster.removed().len() }).to_string())?;
         Ok(Some(key))
     }
 }
