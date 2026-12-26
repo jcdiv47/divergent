@@ -49,6 +49,8 @@ A role is a preset applied to a conversation through `configure()`: tier, extens
 
 MCP tools are found with `api(...)` in a script or with `tool_search` ([Capabilities](capabilities.md#how-tools-reach-each-role)); device tools need no search. Vault tools reach only the bot's own vault folder and the `data/` files its access allows; the coder and reader never get them ([Vault](vault.md#agent-access)).
 
+A `coder` without a host works in the local Mac shell, so where that shell is off, and always on a phone or tablet, `delegate` refuses it before there is a task card and says who does the work instead. Artifacts, HTML pages included, always go to a `worker`.
+
 Workers cannot delegate further: there is one level of delegation. Fan-out inside a worker uses codemode scripts, which call tools in parallel and survive restarts.
 
 ## Where tools run

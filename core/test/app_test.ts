@@ -916,3 +916,47 @@ test("an artifact changed by a tap, renamed or taken off the Board shows so in t
 		globalThis.__native.logicRun = before;
 	}
 });
+
+test("a coder with nowhere to work is refused before there is a card, and the page's change goes to a worker", async () => {
+	clean();
+	keyed.add("deepseek");
+	const native = (globalThis as unknown as { __native: { shellStatus: () => string } }).__native;
+	const off = native.shellStatus;
+	const app = new App();
+	const faux = fauxProvider({ provider: "faux", models: [{ id: "m", contextWindow: 100_000 }] });
+	app.models.models.setProvider(faux.provider);
+	app.models.resolve = () => ({ provider: "faux", modelId: "m" });
+	app.models.thinking = () => "off";
+	await app.open();
+	const call = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: "toolUse" });
+	let asked = [
+		call("delegate", { role: "coder", title: "Change the page", brief: "Add a line to a_1." }),
+		call("delegate", { role: "worker", title: "Change the page", brief: "Add a line to a_1." }),
+	];
+	let answers: string[] = [];
+	faux.setResponses(Array.from({ length: 16 }, () => (request: unknown) => {
+		const { messages } = request as { messages: { role: string; content: { text?: string }[]; sections?: Record<string, string> }[] };
+		if (messages[0]!.sections?.role?.includes("You are a worker")) return call("report", { status: "done", summary: "Did it." });
+		answers = messages.filter((m) => m.role === "toolResult").map((m) => m.content.map((c) => c.text ?? "").join(""));
+		return asked.shift() ?? fauxAssistantMessage("Done.");
+	}) as never);
+	const roles = async () => Object.values((await app.harness.snapshot(TasksDoc, context))?.tasks ?? {}).map((task) => task.role);
+	try {
+		await app.client({ type: "submit", text: "Add a line to the page", requestId: "coder1" } as never);
+		await until("the worker", () => answers.some((a) => a.startsWith("Started task")));
+		await until("the run to end", () => !app.isBusy("jarvis"));
+		expect(answers.find((a) => a.startsWith("Refused"))).toContain("delegate to a worker");
+		expect(await roles()).toEqual(["worker"]);
+
+		// With the local shell on, a coder has a workspace.
+		native.shellStatus = () => JSON.stringify({ enabled: true, user: "divergent", revision: "1" });
+		asked = [call("delegate", { role: "coder", title: "Fix the bug", brief: "Fix it in ~/code/app." })];
+		await app.client({ type: "submit", text: "Fix the bug", requestId: "coder2" } as never);
+		await until("the coder", () => asked.length === 0 && !app.isBusy("jarvis"));
+		expect(await roles()).toEqual(["worker", "coder"]);
+	} finally {
+		native.shellStatus = off;
+		keyed.clear();
+		await app.close();
+	}
+}, 20_000);
