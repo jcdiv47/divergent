@@ -1,0 +1,35 @@
+[package]
+name = "divergent-host"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Runs the agent core on QuickJS and implements the host contract. Depends on no UI and no app."
+
+[dependencies]
+rquickjs = { package = "quickjs-jit", version = "=0.15.3", default-features = false, features = ["std"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "net", "process", "io-util"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "http2"] }
+futures-util = "0.3"
+rusqlite = { version = "0.37", features = ["bundled", "hooks", "limits"] }
+serde_json = "1"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+log = "0.4"
+getrandom = "0.3"
+sha2 = "0.10"
+aes-gcm = "0.10"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+objc2-foundation = { version = "0.3", features = ["NSString", "NSTimeZone", "NSDate"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+# The system's time zone database.
+[target.'cfg(target_os = "linux")'.dependencies]
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+
+# Compiles the agent's bytecode (build.rs): the same line as in [dependencies], since bytecode only runs on the QuickJS
+# that wrote it.
+[build-dependencies]
+rquickjs = { package = "quickjs-jit", version = "=0.15.3", default-features = false, features = ["std"] }

@@ -334,7 +334,8 @@ pub fn install<'js>(ctx: &Ctx<'js>, native: &Object<'js>, vault: PathBuf, data: 
                 if !path.exists() {
                     return Ok("gone".into());
                 }
-                Ok(trash(&path).into())
+                // `"kept"`: the device has no Trash the app can use, and the folder stays put.
+                Ok(if super::services::device().trash(&path) { "trash" } else { "kept" }.into())
             })?,
         )?;
     }
@@ -351,26 +352,6 @@ pub fn install<'js>(ctx: &Ctx<'js>, native: &Object<'js>, vault: PathBuf, data: 
         )?;
     }
     Ok(())
-}
-
-/// Moves `path` to the system Trash (the Finder's on the Mac, Recently Deleted in Files on iPhone and iPad):
-/// `"trash"` once it is there, `"kept"` when the device has no Trash the app can use and the folder stays put.
-#[cfg(any(target_os = "macos", target_os = "ios"))]
-fn trash(path: &Path) -> &'static str {
-    use objc2_foundation::{NSFileManager, NSString, NSURL};
-    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.display().to_string()));
-    match NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, None) {
-        Ok(()) => "trash",
-        Err(error) => {
-            log::warn!("vault: couldn't move {} to the Trash: {}", path.display(), error.localizedDescription());
-            "kept"
-        }
-    }
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
-fn trash(_path: &Path) -> &'static str {
-    "kept"
 }
 
 #[cfg(test)]
@@ -561,6 +542,7 @@ mod tests {
                 emit("went on");
             "#.into()),
             boot: serde_json::json!({}),
+            mac_tools: false,
         };
         let _host = super::super::start(config, move |message| {
             let _ = sender.send(serde_json::from_str::<serde_json::Value>(&message).unwrap());

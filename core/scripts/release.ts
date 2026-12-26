@@ -299,7 +299,7 @@ const nativeVersion = () => OWN_VERSION.exec(readFileSync(join(root, CRATE), "ut
  * left out: it follows from the rest. */
 function nativeHash(): string {
 	const hash = createHash("sha256");
-	const files = read("git", "-C", root, "ls-files", "-co", "--exclude-standard", "ext", "assets/app-icon", "nsh.lock").split("\n").filter((f) => existsSync(join(root, f))).sort();
+	const files = read("git", "-C", root, "ls-files", "-co", "--exclude-standard", "ext", "server/divergent-host", "assets/app-icon", "nsh.lock").split("\n").filter((f) => existsSync(join(root, f))).sort();
 	for (const file of files) {
 		const content = readFileSync(join(root, file));
 		hash.update(`${file}\0`).update(VERSIONED.includes(file) ? content.toString().replace(OWN_VERSION, "$1$3") : content).update("\0");
@@ -332,7 +332,7 @@ function setVersion() {
 /** Whether HEAD makes the same app as a commit: nothing the app carries differs but its version numbers. */
 function sameApp(commit: string): boolean {
 	if (read("git", "-C", root, "cat-file", "-t", commit) !== "commit") return false;
-	const apart = /^(docs|relay|helper|test|\.github|core\/(test|scripts))\/|^[^/]+\.(md|test\.tsx?)$|^release\.json$/;
+	const apart = /^(docs|relay|helper|test|\.github|core\/(test|scripts)|server\/(divergent-server|prototypes))\/|^server\/Cargo\.|^[^/]+\.(md|test\.tsx?)$|^release\.json$/;
 	const at = (ref: string, file: string) => {
 		const text = read("git", "-C", root, "show", `${ref}:${file}`);
 		return file === "nsh.json" ? JSON.stringify({ ...JSON.parse(text), version: "" }) : text.replace(OWN_VERSION, "$1$3");

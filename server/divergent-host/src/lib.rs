@@ -4,21 +4,30 @@
 //! with secret substitution, SQLite, scoped vault files, `emit`, `hasSecret`,
 //! time zones, and `hostCall` for the device's own services.
 //!
+//! It knows no app and no UI. What differs with who runs it comes from outside: a key store ([`secrets::use_store`])
+//! and what the device offers ([`services::use_device`]).
+//!
 //! The VM is bound to one tenant, `me`; every path the core passes is
 //! resolved inside that tenant's directories, never taken as given.
 
 mod bundle;
 mod codemode;
 mod fetch;
-pub mod program;
-pub mod shell;
 pub mod backup;
-pub mod ssh;
-pub mod webhook;
+pub mod photo;
+// This and `ssh` run on the Mac; elsewhere they only refuse.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code, unused_imports))]
+pub mod program;
 mod sandbox;
+pub mod secrets;
 pub mod services;
+pub mod shell;
 mod sqlite;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code, unused_imports))]
+pub mod ssh;
 mod vault;
+pub mod webhook;
+mod zones;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -47,6 +56,9 @@ pub struct HostConfig {
     pub bundle: Bundle,
     /// What the core is told at boot: device kind, platform, names.
     pub boot: serde_json::Value,
+    /// Whether the agent may use what was approved on this Mac in the data folder: local MCP programs, SSH hosts and the
+    /// local shell. Without it there are none, whatever the folder holds: a server runs nothing on its machine.
+    pub mac_tools: bool,
 }
 
 /// A running host: send it jobs; it sends server messages to `emit`.
@@ -404,11 +416,14 @@ fn install<'js>(
     services::install(ctx, &native, sender.clone())?;
     sandbox::install(ctx, &native)?;
     codemode::install(ctx, &native, sender.clone())?;
-    program::set_dir(config.data_dir.clone());
+    // Each reads its approvals from the folder it is given, and has none without one.
+    if config.mac_tools {
+        program::set_dir(config.data_dir.clone());
+        ssh::set_dir(config.data_dir.clone());
+        shell::set_dir(config.data_dir.clone());
+    }
     program::install(ctx, &native, sender.clone())?;
-    ssh::set_dir(config.data_dir.clone());
     ssh::install(ctx, &native, sender.clone())?;
-    shell::set_dir(config.data_dir.clone());
     shell::install(ctx, &native, sender.clone())?;
     webhook::install(ctx, &native)?;
 
@@ -435,7 +450,7 @@ mod tests {
             "#
         );
         let (sender, receiver) = mpsc::channel();
-        let config = HostConfig { data_dir: dir.join("tenant"), vault_dir: dir.join("vault"), datasets_dir: dir.join("datasets"), bundle: Bundle::Source(bundle), boot: serde_json::json!({}) };
+        let config = HostConfig { data_dir: dir.join("tenant"), vault_dir: dir.join("vault"), datasets_dir: dir.join("datasets"), bundle: Bundle::Source(bundle), boot: serde_json::json!({}), mac_tools: false };
         let _host = start(config, move |message| {
             let _ = sender.send(message);
         });
@@ -449,6 +464,29 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&dir);
         said
+    }
+
+    /// A server's data folder may come from a Mac's backup, with what was approved there.
+    #[test]
+    fn without_mac_tools_nothing_approved_in_the_folder_runs() {
+        let tenant = std::env::temp_dir().join(format!("divergent-timers-approved-{}", std::process::id())).join("tenant");
+        std::fs::create_dir_all(&tenant).unwrap();
+        std::fs::write(tenant.join("approved-programs.json"), r#"{"abcdef":{"command":"/bin/echo","args":[],"env":{}}}"#).unwrap();
+        std::fs::write(tenant.join("approved-ssh-hosts.json"), r#"{"abcdef":{"alias":"localhost"}}"#).unwrap();
+        std::fs::write(tenant.join("local-shell.json"), r#"{"user":"sam","uid":502,"enabled":true,"revision":"1"}"#).unwrap();
+        let said = run(
+            "approved",
+            r#"
+            Object.assign(__piHost, {
+                sshResult: (_, json) => { emit(String("error" in JSON.parse(json))); __native.shellRequest(1, "{}"); },
+                shellResult: (_, json) => { emit(String("error" in JSON.parse(json))); emit("end"); },
+            });
+            emit(String(JSON.parse(__native.shellStatus()).enabled));
+            try { __native.programOpen(1, "abcdef"); emit("started"); } catch { emit("refused"); }
+            __native.sshRun(1, "abcdef", "true", 1000);
+            "#,
+        );
+        assert_eq!(said, ["false", "refused", "true", "true"]);
     }
 
     #[test]
@@ -526,7 +564,7 @@ mod tests {
             __native.emit("ready");
         "#;
         let (sender, receiver) = mpsc::channel();
-        let config = HostConfig { data_dir: dir.join("tenant"), vault_dir: dir.join("vault"), datasets_dir: dir.join("datasets"), bundle: Bundle::Source(bundle.into()), boot: serde_json::json!({}) };
+        let config = HostConfig { data_dir: dir.join("tenant"), vault_dir: dir.join("vault"), datasets_dir: dir.join("datasets"), bundle: Bundle::Source(bundle.into()), boot: serde_json::json!({}), mac_tools: false };
         let host = start(config, move |message| {
             let _ = sender.send(message);
         });

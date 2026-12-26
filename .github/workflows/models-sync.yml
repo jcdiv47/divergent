@@ -82,7 +82,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C models-sync
-          git add core/catalog.json ext/divergent-native/assets/agent.js
+          git add core/catalog.json server/divergent-host/assets/agent.js
           git commit -m "Models: sync prices and limits from models.dev"
           git push --force origin models-sync
           {

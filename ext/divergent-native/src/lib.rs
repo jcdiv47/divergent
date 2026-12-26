@@ -1,20 +1,19 @@
-//! `divergent-native`: the app's native module. It embeds the agent
-//! (`divergent-host`, its own QuickJS VM on its own thread), holds Keychain
-//! access, and is the UI's only door to the agent: the client protocol, in
-//! process (docs/architecture/host.md "Client protocol").
+//! `divergent-native`: the app's native module. It runs the agent
+//! (`divergent-host`, its own QuickJS VM on its own thread), gives it the
+//! Keychain and this device's services, and is the UI's only door to it: the
+//! client protocol, in process (docs/architecture/host.md "Client protocol").
 
 mod auth;
 #[cfg(target_os = "ios")]
 mod background;
+mod device;
 pub mod devices;
-pub mod host;
 mod keyfield;
 pub mod kit;
 mod location;
 mod login;
 mod page_picture;
 pub mod pdf;
-pub mod photo;
 mod reason;
 #[cfg(any(target_os = "ios", test))]
 mod refresh;
@@ -23,6 +22,9 @@ mod reminders;
 mod scanner;
 pub mod secrets;
 pub mod tunnel;
+
+pub use divergent_host as host;
+use divergent_host::photo;
 
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
@@ -34,6 +36,8 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 /// What the nshm exports to TSX, imported from `divergent-native`.
 #[native_module("divergent-native")]
 fn native(registry: &mut Registry) {
+    secrets::install();
+    device::install();
     registry.module::<Agent>();
     #[cfg(target_os = "ios")]
     refresh::install();
@@ -153,6 +157,7 @@ fn start_agent(data_dir: &std::path::Path, options: JsonValue) -> Result<JsonVal
         datasets_dir,
         bundle: host::Bundle::Embedded,
         boot: serde_json::json!({ "device": device.clone(), "options": options, "restored": restored }),
+        mac_tools: true,
     };
     let sender = events().0.clone();
     // A Mac is a hub: a message the agent addresses to a paired device goes only to it, and the views every

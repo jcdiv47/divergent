@@ -9,8 +9,9 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is the styled component layer, `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the agent |
 | `test/` | The headless UI tests, one file per area of the app, since `nsh test` runs files side by side and a file's tests one after another; the scripted agent they share (`agent.ts`); and the screens some of them open in place of the app |
 | `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target; and Tailscale's `derper`, for tests |
-| `ext/divergent-native/` | The native module (Rust): `divergent-host` runs the agent core on its own QuickJS VM and thread (`src/host/`: fetch with key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes), the secure key field (a native `NSSecureTextField`, secure `UITextField` or password `EditText` that writes what is typed straight to the Keychain or Android's Keystore, so keys never reach JavaScript), device authentication |
-| `core/` | The agent core (TypeScript on Pi Durable), bundled into `ext/divergent-native/assets/agent.js`, which `build.rs` compiles to the QuickJS bytecode the app embeds; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
+| `server/divergent-host/` | The host (Rust): runs the agent core on its own QuickJS VM and thread, with fetch and key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes. It depends on no UI and no app: who runs it gives it a key store (`secrets::use_store`) and what the device offers (`services::use_device`). The app and the server both run it |
+| `ext/divergent-native/` | The app's native module (Rust): starts `divergent-host` in the app, keeps its keys in the Keychain or Keystore, the secure key field (a native `NSSecureTextField`, secure `UITextField` or password `EditText` that writes what is typed straight to the Keychain or Android's Keystore, so keys never reach JavaScript), device authentication |
+| `core/` | The agent core (TypeScript on Pi Durable), bundled into `server/divergent-host/assets/agent.js`, which the host's `build.rs` compiles to the QuickJS bytecode it embeds; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
 | `relay/divergent-relay/` | The relay a household runs (Rust): the setup-kit mailbox and, beside Tailscale's `derper`, admission of tunnel keys; push comes with Open question 14 |
 | `locales/` | The UI's text, one file per language (`en.json`, `zh.json`), shown with `t("key")` from `nsh/i18n`; the rules are in [docs/DESIGN.md](docs/DESIGN.md#language). `test/locales.test.ts` fails when a language lacks a text. Texts under `said` are the agent's: rebuild its bundle after changing their English. `reason` holds what device authentication says it is for, compiled into the native module; `host` holds the native module's errors, which the UI finds by their English, so word them the same in both places (`core/test/host_texts_test.ts` checks). Permission prompts are in `nsh.json` (`infoPlist`, and `infoPlistStrings` for Chinese) |
 | `theme.json` | The design tokens of [docs/DESIGN.md](docs/DESIGN.md) |
@@ -20,7 +21,8 @@ How the code is laid out and how to build, run and test it. The design lives in 
 ```sh
 cd core && bun install && bun build.ts && cd ..   # bundle the agent core (rerun after changing core/)
 nsh check && nsh build                            # type check and bundle the UI
-nsh test                                          # cargo tests, then the headless UI tests
+nsh test                                          # the native module's cargo tests, then the headless UI tests
+(cd server && cargo test)                         # the host's tests, on Linux or a Mac
 nsh run                                           # the Mac app
 nsh run --target ios                              # the iOS Simulator
 nsh package --target android --abi arm64-v8a --run   # an APK, installed on the Android device connected by USB
@@ -36,7 +38,7 @@ bun run check:catalog         # the model catalog's rules; CATALOG_BASE=origin/m
 bun run sync:models           # refresh prices and limits from models.dev; --report and --new write the report files
 ```
 
-The **Tests** workflow runs what `nsh test` runs on every pull request, unless it changes only docs or the shell helper: the UI's tests on Linux, and the native module's on a Mac, which its tunnel, Keychain and time zones need. A pull request that changes nothing in `ext/`, `relay/` or `locales/` skips the native ones.
+The **Tests** workflow runs these on every pull request, unless it changes only docs or the shell helper: the UI's and the server's tests on Linux, and the native module's and the host's on a Mac, which the tunnel and the Keychain need. A pull request that changes nothing in `ext/`, `server/`, `relay/` or `locales/` runs the UI's only.
 
 The **Catalog** workflow runs the check, the type check and the tests on every pull request that touches the catalog or its code. The **Models sync** workflow runs the sync every day at 00:00 UTC (or by hand). It opens or updates one pull request on the `models-sync` branch, and keeps one issue open listing recent upstream models the catalog lacks. Adding a model, renaming one or changing what a tier offers (a setup's model, thinking level or OpenRouter providers) is a hand edit to `core/catalog.json`: move `updated` forward, run the check, and rebuild the agent core. A model `pi-ai` doesn't know yet takes a `base`, a model it knows that it is called like.
 
@@ -52,10 +54,12 @@ The few classes only the system can start are Java, in `ext/divergent-native/and
 `ext/divergent-native/android/build.sh`, which compiles them into the `alerts.jar` NSH packages, kept in the repository.
 `--id dev.divergent.app.qa --name "Divergent QA"` packages a copy that installs beside the real app, with data of its own.
 
-Run the agent without the UI on the Rust host (keys come from the environment into that process only):
+### The host's example
+
+The host's example runs the agent as the Mac app does, with the Mac's own tools (keys come from the environment into that process only):
 
 ```sh
-cd ext/divergent-native
+cd server/divergent-host
 DEEPSEEK_API_KEY=… cargo run --example agent -- '{"type":"hello"}' '{"type":"submit","text":"Hi","requestId":"1"}'
 ```
 

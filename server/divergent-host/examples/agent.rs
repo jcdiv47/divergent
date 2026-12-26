@@ -18,15 +18,15 @@ fn main() {
     for (var, service) in [("DEEPSEEK_API_KEY", "deepseek"), ("OPENAI_API_KEY", "openai")] {
         if let Ok(value) = std::env::var(var) {
             if !value.is_empty() {
-                divergent_native::secrets::set_process_key(service, &value);
+                divergent_host::secrets::set_process_key(service, &value);
             }
         }
     }
     // An MCP server's token for this run only: EXAMPLE_MCP_ID, EXAMPLE_MCP_URL and EXAMPLE_MCP_TOKEN.
     if let (Ok(id), Ok(url), Ok(token)) = (std::env::var("EXAMPLE_MCP_ID"), std::env::var("EXAMPLE_MCP_URL"), std::env::var("EXAMPLE_MCP_TOKEN")) {
-        let origin = divergent_native::secrets::origin_of(&reqwest::Url::parse(&url).unwrap());
+        let origin = divergent_host::secrets::origin_of(&reqwest::Url::parse(&url).unwrap());
         let stored = serde_json::json!({ "origin": origin, "value": format!("Bearer {token}") }).to_string();
-        divergent_native::secrets::set_process_key(&format!("mcp-{id}"), &stored);
+        divergent_host::secrets::set_process_key(&format!("mcp-{id}"), &stored);
     }
     // EXAMPLE_TENANT runs on an app's own tenant folder (while that app is stopped); EXAMPLE_VAULT names its vault.
     let tenant = std::env::var("EXAMPLE_TENANT").map(std::path::PathBuf::from).unwrap_or_else(|_| dir.join("tenant"));
@@ -34,23 +34,25 @@ fn main() {
     let program_dir = tenant.clone();
     // As the app's launch: a staged restore applies first, and the store learns it was restored.
     std::fs::create_dir_all(&tenant).unwrap();
-    divergent_native::secrets::set_fallback_dir(tenant.clone());
-    let restored_vault = divergent_native::host::backup::apply_staged(&tenant, &tenant.join("datasets"));
+    // What the run saves (the webhook and backup keys) goes to files here, and the app's own keys are never read.
+    divergent_host::secrets::use_store(divergent_host::secrets::FileStore::new(tenant.join("sim-keys")));
+    let restored_vault = divergent_host::backup::apply_staged(&tenant, &tenant.join("datasets"));
     let restored = std::fs::remove_file(tenant.join("restored")).is_ok();
     let vault = restored_vault.or_else(|| std::fs::read_to_string(tenant.join("vault-location")).ok().map(|s| std::path::PathBuf::from(s.trim()))).unwrap_or(vault);
     // The bundle this was built with, or EXAMPLE_BUNDLE's JavaScript file.
     let bundle = match std::env::var("EXAMPLE_BUNDLE") {
-        Ok(path) => divergent_native::host::Bundle::Source(std::fs::read_to_string(path).unwrap()),
-        Err(_) => divergent_native::host::Bundle::Embedded,
+        Ok(path) => divergent_host::Bundle::Source(std::fs::read_to_string(path).unwrap()),
+        Err(_) => divergent_host::Bundle::Embedded,
     };
     let (tx, rx) = std::sync::mpsc::channel::<String>();
-    let host = divergent_native::host::start(
-        divergent_native::host::HostConfig {
+    let host = divergent_host::start(
+        divergent_host::HostConfig {
             datasets_dir: tenant.join("datasets"),
             data_dir: tenant.clone(),
             vault_dir: vault.clone(),
             bundle,
             boot: serde_json::json!({ "device": { "kind": "mac", "platform": "macos" }, "options": {}, "restored": restored }),
+            mac_tools: true,
         },
         move |message| {
             let _ = tx.send(message);
@@ -60,51 +62,50 @@ fn main() {
     // EXAMPLE_PROGRAM (`{ command, args, env }`).
     if let (Ok(id), Ok(program)) = (std::env::var("EXAMPLE_PROGRAM_ID"), std::env::var("EXAMPLE_PROGRAM")) {
         std::fs::create_dir_all(&program_dir).unwrap();
-        divergent_native::host::program::set_dir(program_dir.clone());
-        divergent_native::host::program::approve(&id, &serde_json::from_str(&program).unwrap()).unwrap();
+        divergent_host::program::set_dir(program_dir.clone());
+        divergent_host::program::approve(&id, &serde_json::from_str(&program).unwrap()).unwrap();
     }
     // SSH hosts approved for this run: EXAMPLE_SSH as `{ "<id>": { alias, user?, port? }, … }`.
     if let Ok(hosts) = std::env::var("EXAMPLE_SSH") {
         std::fs::create_dir_all(&program_dir).unwrap();
-        divergent_native::host::ssh::set_dir(program_dir.clone());
+        divergent_host::ssh::set_dir(program_dir.clone());
         let hosts: serde_json::Value = serde_json::from_str(&hosts).unwrap();
         for (id, host) in hosts.as_object().unwrap() {
-            divergent_native::host::ssh::approve(id, host).unwrap();
+            divergent_host::ssh::approve(id, host).unwrap();
         }
     }
     // The local shell for this run (its helper must be running): EXAMPLE_SHELL_USER.
     if let Ok(user) = std::env::var("EXAMPLE_SHELL_USER") {
         std::fs::create_dir_all(&program_dir).unwrap();
-        divergent_native::host::shell::set_dir(program_dir.clone());
-        let status = divergent_native::host::shell::status();
+        divergent_host::shell::set_dir(program_dir.clone());
+        let status = divergent_host::shell::status();
         // Enabling again makes a new permission revision, which would void approvals still waiting.
         if status["enabled"] != serde_json::Value::Bool(true) || status["user"].as_str() != Some(user.as_str()) {
-            divergent_native::host::shell::setup(&user).unwrap();
-            divergent_native::host::shell::enable().unwrap();
+            divergent_host::shell::setup(&user).unwrap();
+            divergent_host::shell::enable().unwrap();
         }
     }
     // Webhooks for this run: EXAMPLE_WEBHOOK_PORT listens there; the new signing key goes to EXAMPLE_WEBHOOK_KEY_FILE.
     if let Ok(port) = std::env::var("EXAMPLE_WEBHOOK_PORT") {
-        divergent_native::secrets::set_fallback_dir(program_dir.clone());
-        divergent_native::host::webhook::start(program_dir.clone(), host.clone());
-        let enabled = divergent_native::host::webhook::enable(port.parse().unwrap()).unwrap();
+        divergent_host::webhook::start(program_dir.clone(), host.clone());
+        let enabled = divergent_host::webhook::enable(port.parse().unwrap()).unwrap();
         if let Ok(path) = std::env::var("EXAMPLE_WEBHOOK_KEY_FILE") {
             std::fs::write(path, enabled["key"].as_str().unwrap()).unwrap();
         }
     }
     // Backups for this run: EXAMPLE_BACKUP_FOLDER turns them on (the recovery code goes to EXAMPLE_BACKUP_CODE_FILE)
     // and backs up now; EXAMPLE_RESTORE (`file|code|vault folder`) restores for the next launch.
-    divergent_native::host::backup::start(divergent_native::host::backup::Paths { tenant: tenant.clone(), vault: vault.clone(), datasets: tenant.join("datasets") });
+    divergent_host::backup::start(divergent_host::backup::Paths { tenant: tenant.clone(), vault: vault.clone(), datasets: tenant.join("datasets") });
     if let Ok(folder) = std::env::var("EXAMPLE_BACKUP_FOLDER") {
-        let enabled = divergent_native::host::backup::enable(&folder).unwrap();
+        let enabled = divergent_host::backup::enable(&folder).unwrap();
         if let Ok(path) = std::env::var("EXAMPLE_BACKUP_CODE_FILE") {
             std::fs::write(path, enabled["code"].as_str().unwrap()).unwrap();
         }
-        eprintln!("BACKUP {:?}", divergent_native::host::backup::back_up_now());
+        eprintln!("BACKUP {:?}", divergent_host::backup::back_up_now());
     }
     if let Ok(spec) = std::env::var("EXAMPLE_RESTORE") {
         let parts: Vec<&str> = spec.splitn(3, '|').collect();
-        eprintln!("RESTORE {:?}", divergent_native::host::backup::restore(parts[0], parts[1], parts[2]));
+        eprintln!("RESTORE {:?}", divergent_host::backup::restore(parts[0], parts[1], parts[2]));
     }
     // Messages in order; `sleep:<seconds>` waits between them.
     let messages: Vec<String> = std::env::args().skip(1).collect();

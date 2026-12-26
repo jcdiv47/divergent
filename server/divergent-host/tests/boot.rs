@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use divergent_native::host::{Bundle, Host, HostConfig, start};
+use divergent_host::{Bundle, Host, HostConfig, start};
 use serde_json::{Value, json};
 
 fn boot(dir: &Path, bundle: Bundle) -> (Host, Receiver<Value>) {
@@ -18,6 +18,7 @@ fn boot(dir: &Path, bundle: Bundle) -> (Host, Receiver<Value>) {
         data_dir: tenant,
         bundle,
         boot: json!({ "device": { "kind": "mac", "platform": "macos" }, "options": {}, "restored": false }),
+        mac_tools: false,
     };
     let host = start(config, move |message| drop(sender.send(serde_json::from_str(&message).unwrap())));
     (host, messages)
@@ -39,10 +40,7 @@ fn next(messages: &Receiver<Value>, kind: &str) -> Value {
 #[test]
 fn the_agent_boots_from_the_embedded_bytecode_and_from_source() {
     let dir = std::env::temp_dir().join(format!("divergent-boot-{}", std::process::id()));
-    // Keys come from a file in the folder, never this Mac's Keychain.
-    // SAFETY: this test is alone in its process, and no thread runs yet.
-    unsafe { std::env::set_var("DIVERGENT_DEV_KEYFILE", "1") };
-    divergent_native::secrets::set_fallback_dir(dir.clone());
+    divergent_host::secrets::use_store(divergent_host::secrets::FileStore::new(dir.join("keys")));
     let source = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/agent.js")).unwrap();
     for (name, bundle) in [("embedded", Bundle::Embedded), ("source", Bundle::Source(source))] {
         let (host, messages) = boot(&dir.join(name), bundle);

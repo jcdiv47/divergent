@@ -56,7 +56,7 @@ fn run_bytecode(ctx: &Ctx<'_>, bytecode: &'static [u8]) -> Result<()> {
 }
 
 #[cfg(test)]
-#[path = "../../bytecode.rs"]
+#[path = "../bytecode.rs"]
 mod bytecode;
 
 #[cfg(test)]
@@ -78,7 +78,7 @@ mod tests {
     /// build's compiler is the app's QuickJS, its opcodes and atoms included.
     #[test]
     fn the_embedded_bytecode_is_the_bundle_compiled_by_this_engine() {
-        let source = include_str!("../../assets/agent.js");
+        let source = include_str!("../assets/agent.js");
         assert!(bytecode::compile(source).unwrap() == BYTECODE, "the embedded bytecode isn't what this QuickJS compiles assets/agent.js to");
     }
 

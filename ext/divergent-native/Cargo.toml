@@ -12,22 +12,20 @@ default = ["tunnel"]
 tunnel = []
 
 [dependencies]
+# The agent, which this app still runs itself.
+divergent-host = { path = "../../server/divergent-host" }
 nsh-core = "0.11.0"
 nsh-base = { version = "0.11.0", default-features = false }
 # Where the device is, once the user allows it; it adds the permission to the packaged app.
 nsh-extra = { version = "0.11.0", features = ["location"] }
-rquickjs = { package = "quickjs-jit", version = "=0.15.3", default-features = false, features = ["std"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "process", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "http2"] }
-futures-util = "0.3"
-rusqlite = { version = "0.37", features = ["bundled", "hooks", "limits"] }
 serde_json = "1"
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 log = "0.4"
 getrandom = "0.3"
 sha2 = "0.10"
-aes-gcm = "0.10"
 serde = "1"
 zeroize = "1"
 chacha20poly1305 = "0.11"
@@ -40,7 +38,7 @@ libc = "0.2"
 security-framework = "3"
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString", "NSDictionary", "NSError", "NSTimeZone", "NSDate", "NSNotification", "NSGeometry", "NSFileManager", "NSURL", "NSUserDefaults"] }
+objc2-foundation = { version = "0.3", features = ["NSString", "NSDictionary", "NSError", "NSDate", "NSNotification", "NSGeometry", "NSFileManager", "NSURL", "NSUserDefaults"] }
 # The text of an attached PDF, and of its scanned pages.
 objc2-pdf-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "PDFDocument", "PDFPage"] }
 objc2-vision = { version = "0.3", default-features = false, features = ["std", "VNRequest", "VNRequestHandler", "VNObservation", "VNRecognizeTextRequest", "VNTypes"] }
@@ -89,11 +87,6 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.zune-jpeg]
 opt-level = 3
-
-# Compiles the agent's bytecode (build.rs): the same line as in [dependencies], since bytecode only runs on the QuickJS
-# that wrote it.
-[build-dependencies]
-rquickjs = { package = "quickjs-jit", version = "=0.15.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 axum = "0.8"

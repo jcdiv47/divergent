@@ -1,0 +1,17 @@
+# What runs on the server (docs/architecture/server.md). The app still runs the host itself, so it depends on
+# divergent-host too, from its own crate and with its own lock file.
+[workspace]
+resolver = "3"
+members = ["divergent-host"]
+
+# Photos are decoded and scaled at release speed in tests and debug runs too.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
+# Build scripts aren't stripped: nothing ships them, and stripping calls rust-objcopy, which some toolchains lack.
+[profile.dev.build-override]
+strip = "none"
+[profile.release.build-override]
+strip = "none"

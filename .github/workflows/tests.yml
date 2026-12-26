@@ -1,6 +1,7 @@
-# Runs what `nsh test` runs on every pull request and before a release, in two jobs (DEVELOPMENT.md "Build and run"). The UI's tests play the
+# Runs what `nsh test` runs on every pull request and before a release, in jobs of their own (DEVELOPMENT.md "Build and run"). The UI's tests play the
 # platform and the native module themselves, so they run on Linux, which GitHub has machines for at once. The native
-# module's need a Mac: elsewhere it has no tunnel, Keychain or time zones.
+# module's need a Mac: elsewhere it has no tunnel or Keychain. The server's tests run on both: Linux is where it
+# runs first, and the app runs its host on a Mac.
 name: Tests
 
 on:
@@ -49,7 +50,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           code=0
-          git diff --quiet HEAD^1 HEAD -- ext relay locales .github/workflows/tests.yml || code=$?
+          git diff --quiet HEAD^1 HEAD -- ext server relay locales .github/workflows/tests.yml || code=$?
           if [ "$code" = 0 ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "Nothing the native tests run changed, so they are skipped." >> "$GITHUB_STEP_SUMMARY"
@@ -99,6 +100,21 @@ jobs:
           git ls-files -z '*.test.ts' '*.test.tsx' ':!test/locales.test.ts' |
             xargs -0 -n1 -P8 sh -c 'out=$(nsh test "$0" 2>&1); code=$?; printf "%s\n" "$out"; exit $code'
 
+  server:
+    name: Server tests
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.native != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: cargo test --locked
+
   native:
     name: Native tests
     needs: changes
@@ -136,6 +152,9 @@ jobs:
           key: native-tests-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('ext/divergent-native/Cargo.lock', 'ext/divergent-native/tailcat/go.sum') }}
           restore-keys: native-tests-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.rust.outputs.version }}-
       - run: cargo test --locked
+      # The host the app runs, on the system it runs it on.
+      - run: cargo test --locked -p divergent-host
+        working-directory: server
       - name: Save the build
         if: github.ref == 'refs/heads/main' && steps.build.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
