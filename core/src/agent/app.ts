@@ -65,7 +65,7 @@ import { type Attached, attachedInput, PART_CHARS, Uploads } from "./attachments
 import { FILE_LIMIT, LibraryDoc, type LibraryLink, type LibraryState, linksSaid, STAR_LIMIT, starrable } from "./library.ts";
 import { StowTask } from "./stow.ts";
 import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId, Vault, VAULT_FOLDERS } from "./vault.ts";
-import { buildThread, failureText, type Item, lastSaid, type LastSaid } from "./view.ts";
+import { buildThread, failureText, type Item, lastSaid, type LastSaid, ThreadBuilder } from "./view.ts";
 import { EventSignal, RoutineTask, WorkerTask } from "./workers.ts";
 import { DiscussionTask, PAGE, POST_LIMIT, type RoomLog, RoomLogDoc, type RoomMessage, ROOM_MAX, ROOM_MIN, RoomsDoc, type RoomsState, route } from "./rooms.ts";
 import { english, Refusal, refuse, said, saidOf, type Said } from "./said.ts";
@@ -83,7 +83,11 @@ type BotThread = {
 	conversation: Conversation;
 	watch?: WatchHandle<unknown>;
 	value?: ThreadValue;
+	readonly builder: ThreadBuilder;
+	/** What the clients last got: the rows, as built and as JSON, and the live part. */
+	sentItems?: Item[];
 	lastItemsJson: string;
+	lastLiveJson: string;
 	dirty: boolean;
 	busy: boolean;
 	runStartedAt?: number;
@@ -629,7 +633,7 @@ export class App implements AppEnv {
 				if (this.threads.has(bot.id)) continue;
 				const conversation = bot.conversationId === this.rootId ? await this.harness.root(context) : await this.harness.conversation(bot.conversationId as never, context);
 				if (conversation === undefined) continue;
-				const thread: BotThread = { conversation, lastItemsJson: "", dirty: true, busy: false, arrived: 0 };
+				const thread: BotThread = { conversation, builder: new ThreadBuilder(), lastItemsJson: "", lastLiveJson: "", dirty: true, busy: false, arrived: 0 };
 				this.threads.set(bot.id, thread);
 				const watch = await conversation.watch(context, { min: 120, max: 240 });
 				thread.watch = watch as never;
@@ -1063,13 +1067,15 @@ export class App implements AppEnv {
 			const value = state.value;
 			const live = value?.docs["pi.live"] as LiveState | undefined;
 			const busy = live?.run !== undefined;
-			if (busy && !state.busy) state.runStartedAt = Date.now();
-			const thread = buildThread((value?.entries ?? []) as never, live, value?.before !== undefined, state.runStartedAt, (id) => this.bot(id)?.name ?? said("bot.another"));
+			// One already going when the agent started counts from now.
+			if (busy && (!state.busy || state.runStartedAt === undefined)) state.runStartedAt = Date.now();
+			const thread = state.builder.build((value?.entries ?? []) as never, live, value?.before !== undefined, state.runStartedAt, (id) => this.bot(id)?.name ?? said("bot.another"));
 			const ended = !busy && state.busy;
 			if (busy !== state.busy) this.stateDirty = true;
 			state.busy = busy;
 			if (ended) void this.onRunEnded(botId, thread.items, thread.failure?.reason).catch((error) => native.log("warn", `run end: ${String(error)}`));
-			const itemsJson = JSON.stringify(thread.items);
+			const itemsJson = thread.items === state.sentItems ? state.lastItemsJson : JSON.stringify(thread.items);
+			state.sentItems = thread.items;
 			if (itemsJson !== state.lastItemsJson) {
 				state.lastItemsJson = itemsJson;
 				emit({ type: "thread", botId, items: thread.items, hasEarlier: thread.hasEarlier });
@@ -1080,13 +1086,18 @@ export class App implements AppEnv {
 				// A Thread first followed by this version, or a new bot's: what is there already isn't news.
 				if (this.seen[botId] === undefined || this.reads(botId)) this.markSeen(botId);
 			}
-			emit({
+			const liveJson = JSON.stringify({
 				type: "live",
 				botId,
 				live: thread.live ?? null,
 				busy: thread.busy,
 				failure: thread.failure ? { ...thread.failure, text: failureText(thread.failure.reason) } : null,
 			});
+			// The same again tells no client anything; one that connects says hello, after which everything goes out again.
+			if (liveJson !== state.lastLiveJson) {
+				state.lastLiveJson = liveJson;
+				native.emit(liveJson);
+			}
 		}
 		if (this.stateDirty) {
 			this.stateDirty = false;
@@ -1294,7 +1305,9 @@ export class App implements AppEnv {
 			case "hello": {
 				this.hello = true;
 				for (const t of this.threads.values()) {
+					t.sentItems = undefined;
 					t.lastItemsJson = "";
+					t.lastLiveJson = "";
 					t.dirty = true;
 				}
 				this.stateDirty = true;

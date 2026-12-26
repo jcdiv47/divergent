@@ -111,13 +111,38 @@ export function thinkingTail(thinking: string): string {
 	return text.slice(start);
 }
 
-export function buildThread(
-	entries: readonly Entry[],
-	live: LiveState | undefined,
-	hasEarlier: boolean,
-	runStartedAt: number | undefined,
-	botName: (botId: string) => Said = () => said("bot.another"),
-): ThreadView {
+type BotName = (botId: string) => Said;
+
+export function buildThread(entries: readonly Entry[], live: LiveState | undefined, hasEarlier: boolean, runStartedAt: number | undefined, botName: BotName = () => said("bot.another")): ThreadView {
+	return withLive(threadRows(entries, live?.run !== undefined, botName), live, hasEarlier, runStartedAt);
+}
+
+/** `buildThread` for a Thread followed as it changes. While an answer streams only `live` moves, so the rows are built
+ * again only when what they are made of changed: the entries (a new array with each one added), whether a run is going,
+ * and the names of the bots in them. The same `items` array means the same rows. */
+export class ThreadBuilder {
+	private last?: { entries: readonly Entry[]; running: boolean; names: Map<string, string>; rows: Rows };
+
+	build(entries: readonly Entry[], live: LiveState | undefined, hasEarlier: boolean, runStartedAt: number | undefined, botName: BotName): ThreadView {
+		const running = live?.run !== undefined;
+		let last = this.last;
+		if (last === undefined || last.entries !== entries || last.running !== running || [...last.names].some(([id, name]) => JSON.stringify(botName(id)) !== name)) {
+			const names = new Map<string, string>();
+			const rows = threadRows(entries, running, (id) => {
+				const name = botName(id);
+				names.set(id, JSON.stringify(name));
+				return name;
+			});
+			last = this.last = { entries, running, names, rows };
+		}
+		return withLive(last.rows, live, hasEarlier, runStartedAt);
+	}
+}
+
+/** The rows of a Thread, and the run that is going, which shows as progress instead of an answer row. */
+type Rows = { items: Item[]; going?: Group };
+
+function threadRows(entries: readonly Entry[], running: boolean, botName: BotName): Rows {
 	const items: Item[] = [];
 	let group: Group | undefined;
 	const stepsByCall = new Map<string, Step>();
@@ -204,19 +229,26 @@ export function buildThread(
 		}
 	}
 
-	// The live run: its group shows as progress instead of an answer row.
+	if (running) return { items, going: group };
+	flush();
+	return { items };
+}
+
+/** The view of `rows` with what `live` says now. `rows` may be used again, so nothing in them changes here. */
+function withLive({ items, going: g }: Rows, live: LiveState | undefined, hasEarlier: boolean, runStartedAt: number | undefined): ThreadView {
 	let liveView: Live | undefined;
-	if (live?.run !== undefined && group !== undefined) {
-		const g = group as Group;
+	if (live?.run !== undefined && g !== undefined) {
 		const running = new Set((live.tools ?? []).filter((slot) => slot.status !== "done").map((slot) => slot.callId));
-		for (const step of g.steps) if (step.kind === "tool" && running.has(step.id)) step.status = "running";
-		for (const step of g.steps) if (step.kind === "tool" && step.status === "running" && !running.has(step.id)) step.status = "done";
+		const steps = g.steps.map((step): Step => {
+			if (step.kind !== "tool") return step;
+			return running.has(step.id) ? { ...step, status: "running" } : step.status === "running" ? { ...step, status: "done" } : step;
+		});
 		const message = live.generation?.message as { content?: Block[] } | undefined;
 		const blocks = message?.content ?? [];
 		const thinking = blocks.filter((b) => b.type === "thinking").map((b) => b.thinking ?? "").join("");
 		const streamText = blocks.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
 		const streamingCalls = blocks.some((b) => b.type === "toolCall");
-		const runningStep = [...g.steps].reverse().find((s) => s.status === "running");
+		const runningStep = steps.findLast((s) => s.status === "running");
 		let preamble = g.preamble;
 		let text: string | undefined;
 		if (streamText.trim()) {
@@ -226,19 +258,16 @@ export function buildThread(
 		}
 		const retry = live.generation?.retry;
 		// Between two stretches of thinking the last one stays, so the box neither goes nor comes back.
-		const shownThinking = thinkingTail(thinking) || thinkingTail(g.steps.findLast((s) => s.kind === "thinking")?.detail ?? "");
+		const shownThinking = thinkingTail(thinking) || thinkingTail(steps.findLast((s) => s.kind === "thinking")?.detail ?? "");
 		liveView = {
 			startedAt: runStartedAt ?? Date.now(),
 			label: retry ? said("live.waiting") : runningStep ? runningStep.label : thinking && !text ? said("live.thinking") : text ? said("live.answering") : said("live.working"),
-			steps: mergeSteps(g.steps),
+			steps: mergeSteps(steps),
 			thinking: shownThinking || undefined,
 			text: text === "NO_REPLY" ? undefined : text,
 			preamble,
 			waiting: retry ? retry.error : undefined,
 		};
-		group = undefined;
-	} else {
-		flush();
 	}
 
 	let failure: ThreadView["failure"];

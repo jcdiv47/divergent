@@ -804,3 +804,54 @@ test("old versions an earlier app kept are dropped as it opens, and a page from 
 	keyed.clear();
 	await app.close();
 }, 20_000);
+
+test("while an answer streams, the rows go out once, and a client that connects then gets everything", async () => {
+	clean();
+	const a = await agent("t");
+	await until("the state", () => a.bot("jarvis"));
+	await a.say("jarvis", "Hi", "Hello.");
+	await until("the first run to end", () => !a.app.isBusy("jarvis") && a.bot("jarvis")?.last?.text === "Hello.");
+	const from = emitted.length;
+	const since = (at: number, type: string) => emitted.slice(at).filter((m) => m.type === type);
+	let more = () => {};
+	const held = new Promise<void>((resolve) => (more = resolve));
+	a.faux.setResponses([async () => (await held, fauxAssistantMessage("Later."))]);
+	await a.ask({ type: "submit", text: "Wait for it" });
+	await until("the run on screen", () => since(from, "live").some((m) => m.busy && m.live) && since(from, "thread").some((m) => m.items.at(-1)?.text === "Wait for it"));
+	await new Promise((r) => setTimeout(r, 150));
+	const { startedAt } = since(from, "live").at(-1)!.live;
+
+	// The rows and the live part are the ones sent already; a paired device's hello has them sent again.
+	const connected = emitted.length;
+	await a.ask({ type: "hello", client: "device:phone" });
+	await until("the state", () => since(connected, "state").length > 0);
+	expect(emitted.slice(connected).filter((m) => ["thread", "live", "state"].includes(m.type)).slice(0, 3).map((m) => m.type)).toEqual(["thread", "live", "state"]);
+	expect(since(connected, "thread")[0]!.items.map((i: { text: string }) => i.text)).toEqual(["Hi", "Hello.", "Wait for it"]);
+	expect(since(connected, "live")[0]).toMatchObject({ busy: true, live: { startedAt } });
+
+	// Nothing goes out twice in a row.
+	more();
+	await until("the answer", () => since(connected, "thread").at(-1)?.items.at(-1)?.text === "Later.");
+	await until("the run to end", () => !a.app.isBusy("jarvis") && since(connected, "live").at(-1)?.busy === false);
+	for (const type of ["thread", "live"]) {
+		const sent = emitted.slice(connected).filter((m) => m.type === type).map((m) => JSON.stringify(m));
+		expect(sent.filter((m, i) => m === sent[i - 1])).toEqual([]);
+	}
+	await a.app.close();
+});
+
+test("a renamed bot's handoffs carry its new name the next time their Thread goes out", async () => {
+	clean();
+	const a = await agent("u");
+	const { id } = (await a.ask({ type: "bot-save", op: "create", name: "Homelab" })).result as { id: string };
+	const conversation = (await a.app.harness.conversation(a.app.threadOf("jarvis") as never, context))!;
+	const card = (n: number) => a.app.postCard("jarvis", { type: "notice", title: `Card ${n}`, text: "", tone: "info" } as never, `card-${n}`);
+	await conversation.submit({ type: "write", entry: { kind: "app.input", data: { origin: "bot", from: id, text: "Is the disk full?" } }, requestId: "asked" }, context);
+	const rows = () => emitted.filter((m) => m.type === "thread" && m.botId === "jarvis").at(-1)?.items as { kind: string; fromName?: string }[] | undefined;
+	await until("the handoff", () => rows()?.[0]?.fromName === "Homelab");
+	await a.ask({ type: "bot-save", op: "edit", botId: id, name: "Rack" });
+	await card(1);
+	await until("the card", () => rows()?.length === 2);
+	expect(rows()![0]).toMatchObject({ kind: "handoff", fromName: "Rack" });
+	await a.app.close();
+});

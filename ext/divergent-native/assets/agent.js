@@ -92043,6 +92043,30 @@ ${body}`)}`
   }
   __name(thinkingTail, "thinkingTail");
   function buildThread(entries2, live, hasEarlier, runStartedAt, botName = () => said2("bot.another")) {
+    return withLive(threadRows(entries2, live?.run !== void 0, botName), live, hasEarlier, runStartedAt);
+  }
+  __name(buildThread, "buildThread");
+  var ThreadBuilder = class {
+    static {
+      __name(this, "ThreadBuilder");
+    }
+    last;
+    build(entries2, live, hasEarlier, runStartedAt, botName) {
+      const running2 = live?.run !== void 0;
+      let last = this.last;
+      if (last === void 0 || last.entries !== entries2 || last.running !== running2 || [...last.names].some(([id, name]) => JSON.stringify(botName(id)) !== name)) {
+        const names3 = /* @__PURE__ */ new Map();
+        const rows = threadRows(entries2, running2, (id) => {
+          const name = botName(id);
+          names3.set(id, JSON.stringify(name));
+          return name;
+        });
+        last = this.last = { entries: entries2, running: running2, names: names3, rows };
+      }
+      return withLive(last.rows, live, hasEarlier, runStartedAt);
+    }
+  };
+  function threadRows(entries2, running2, botName) {
     const items = [];
     let group;
     const stepsByCall = /* @__PURE__ */ new Map();
@@ -92124,18 +92148,25 @@ ${body}`)}`
         }
       }
     }
+    if (running2) return { items, going: group };
+    flush();
+    return { items };
+  }
+  __name(threadRows, "threadRows");
+  function withLive({ items, going: g4 }, live, hasEarlier, runStartedAt) {
     let liveView;
-    if (live?.run !== void 0 && group !== void 0) {
-      const g4 = group;
+    if (live?.run !== void 0 && g4 !== void 0) {
       const running2 = new Set((live.tools ?? []).filter((slot) => slot.status !== "done").map((slot) => slot.callId));
-      for (const step of g4.steps) if (step.kind === "tool" && running2.has(step.id)) step.status = "running";
-      for (const step of g4.steps) if (step.kind === "tool" && step.status === "running" && !running2.has(step.id)) step.status = "done";
+      const steps = g4.steps.map((step) => {
+        if (step.kind !== "tool") return step;
+        return running2.has(step.id) ? { ...step, status: "running" } : step.status === "running" ? { ...step, status: "done" } : step;
+      });
       const message2 = live.generation?.message;
       const blocks = message2?.content ?? [];
       const thinking = blocks.filter((b2) => b2.type === "thinking").map((b2) => b2.thinking ?? "").join("");
       const streamText = blocks.filter((b2) => b2.type === "text").map((b2) => b2.text ?? "").join("");
       const streamingCalls = blocks.some((b2) => b2.type === "toolCall");
-      const runningStep = [...g4.steps].reverse().find((s2) => s2.status === "running");
+      const runningStep = steps.findLast((s2) => s2.status === "running");
       let preamble = g4.preamble;
       let text4;
       if (streamText.trim()) {
@@ -92144,19 +92175,16 @@ ${body}`)}`
         else if (!streamingCalls) text4 = streamText;
       }
       const retry = live.generation?.retry;
-      const shownThinking = thinkingTail(thinking) || thinkingTail(g4.steps.findLast((s2) => s2.kind === "thinking")?.detail ?? "");
+      const shownThinking = thinkingTail(thinking) || thinkingTail(steps.findLast((s2) => s2.kind === "thinking")?.detail ?? "");
       liveView = {
         startedAt: runStartedAt ?? Date.now(),
         label: retry ? said2("live.waiting") : runningStep ? runningStep.label : thinking && !text4 ? said2("live.thinking") : text4 ? said2("live.answering") : said2("live.working"),
-        steps: mergeSteps(g4.steps),
+        steps: mergeSteps(steps),
         thinking: shownThinking || void 0,
         text: text4 === "NO_REPLY" ? void 0 : text4,
         preamble,
         waiting: retry ? retry.error : void 0
       };
-      group = void 0;
-    } else {
-      flush();
     }
     let failure;
     if (live?.run === void 0 && live?.runFailure !== void 0 && live.runFailure.reason !== "aborted") {
@@ -92164,7 +92192,7 @@ ${body}`)}`
     }
     return { items, live: liveView, busy: live?.run !== void 0, failure, hasEarlier };
   }
-  __name(buildThread, "buildThread");
+  __name(withLive, "withLive");
   function lastSaid(items, entries2, cardText) {
     const written = /* @__PURE__ */ new Map();
     let at2 = 0;
@@ -92876,7 +92904,7 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
           if (this.threads.has(bot.id)) continue;
           const conversation = bot.conversationId === this.rootId ? await this.harness.root(context) : await this.harness.conversation(bot.conversationId, context);
           if (conversation === void 0) continue;
-          const thread = { conversation, lastItemsJson: "", dirty: true, busy: false, arrived: 0 };
+          const thread = { conversation, builder: new ThreadBuilder(), lastItemsJson: "", lastLiveJson: "", dirty: true, busy: false, arrived: 0 };
           this.threads.set(bot.id, thread);
           const watch = await conversation.watch(context, { min: 120, max: 240 });
           thread.watch = watch;
@@ -93303,13 +93331,14 @@ ${error.stack}` : String(error)}`);
         const value2 = state2.value;
         const live = value2?.docs["pi.live"];
         const busy = live?.run !== void 0;
-        if (busy && !state2.busy) state2.runStartedAt = Date.now();
-        const thread = buildThread(value2?.entries ?? [], live, value2?.before !== void 0, state2.runStartedAt, (id) => this.bot(id)?.name ?? said2("bot.another"));
+        if (busy && (!state2.busy || state2.runStartedAt === void 0)) state2.runStartedAt = Date.now();
+        const thread = state2.builder.build(value2?.entries ?? [], live, value2?.before !== void 0, state2.runStartedAt, (id) => this.bot(id)?.name ?? said2("bot.another"));
         const ended = !busy && state2.busy;
         if (busy !== state2.busy) this.stateDirty = true;
         state2.busy = busy;
         if (ended) void this.onRunEnded(botId, thread.items, thread.failure?.reason).catch((error) => native.log("warn", `run end: ${String(error)}`));
-        const itemsJson = JSON.stringify(thread.items);
+        const itemsJson = thread.items === state2.sentItems ? state2.lastItemsJson : JSON.stringify(thread.items);
+        state2.sentItems = thread.items;
         if (itemsJson !== state2.lastItemsJson) {
           state2.lastItemsJson = itemsJson;
           emit({ type: "thread", botId, items: thread.items, hasEarlier: thread.hasEarlier });
@@ -93319,13 +93348,17 @@ ${error.stack}` : String(error)}`);
           this.stateDirty = true;
           if (this.seen[botId] === void 0 || this.reads(botId)) this.markSeen(botId);
         }
-        emit({
+        const liveJson = JSON.stringify({
           type: "live",
           botId,
           live: thread.live ?? null,
           busy: thread.busy,
           failure: thread.failure ? { ...thread.failure, text: failureText(thread.failure.reason) } : null
         });
+        if (liveJson !== state2.lastLiveJson) {
+          state2.lastLiveJson = liveJson;
+          native.emit(liveJson);
+        }
       }
       if (this.stateDirty) {
         this.stateDirty = false;
@@ -93503,7 +93536,9 @@ ${error.stack}` : ""}`);
         case "hello": {
           this.hello = true;
           for (const t2 of this.threads.values()) {
+            t2.sentItems = void 0;
             t2.lastItemsJson = "";
+            t2.lastLiveJson = "";
             t2.dirty = true;
           }
           this.stateDirty = true;
