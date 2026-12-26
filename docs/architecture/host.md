@@ -158,8 +158,8 @@ A reminder (`action: notify`, [Routines](routines.md#reminders-and-todos)) needs
 
 ## Notifications
 
-The agent decides what is worth a notification: answers you didn't wait for, approvals, decision cards, routine results,
-reminders. The app posts it as a local notification while the Thread isn't on screen (`attend`). A press opens the
+The agent decides what is worth a notification: answers you didn't wait for, or that there is none because the run failed
+(not one you stopped), approvals, decision cards, routine results, reminders. The app posts it as a local notification while the Thread isn't on screen (`attend`). A press opens the
 Thread. An approval notification opens the review in the app; it never allows or denies by itself. There, Deny needs no
 authentication and Allow needs Face ID, Touch ID, or the passcode ([App](app.md#notifications)). Long answers can use
 the [`local` tier](platforms.md#the-local-model-tier) for the alert, where the device has an on-device model.

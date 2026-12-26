@@ -1060,7 +1060,7 @@ export class App implements AppEnv {
 			const ended = !busy && state.busy;
 			if (busy !== state.busy) this.stateDirty = true;
 			state.busy = busy;
-			if (ended) void this.onRunEnded(botId, thread.items).catch((error) => native.log("warn", `run end: ${String(error)}`));
+			if (ended) void this.onRunEnded(botId, thread.items, thread.failure?.reason).catch((error) => native.log("warn", `run end: ${String(error)}`));
 			const itemsJson = JSON.stringify(thread.items);
 			if (itemsJson !== state.lastItemsJson) {
 				state.lastItemsJson = itemsJson;
@@ -1111,16 +1111,18 @@ export class App implements AppEnv {
 		return (c.text || c.title || c.name || c.place) as Said | undefined;
 	}
 
-	private async onRunEnded(botId: string, items: Item[]): Promise<void> {
+	/** Tells someone who left what they didn't wait for: the answer, or why there is none (`failed`; a run they stopped has
+	 * no failure). What another bot asked for is told to that bot. */
+	private async onRunEnded(botId: string, items: Item[], failed?: string): Promise<void> {
+		const away = !this.attending.get("app")?.on;
+		const tell = (body: Said) => this.notify(botId, this.bot(botId)?.name ?? "Divergent", body, "answer");
 		const last = items[items.length - 1];
-		if (last?.kind === "answer" && last.text && !last.forBot && !this.attending.get("app")?.on) {
-			const body = last.text.length > 180 ? `${last.text.slice(0, 177)}…` : last.text;
-			emit({ type: "notify", botId, title: this.bot(botId)?.name ?? "Divergent", body, kind: "answer" });
-		}
-		// A run another bot started is over: the Thread is the user's again.
+		if (away && failed === undefined && last?.kind === "answer" && last.text && !last.forBot) tell(last.text.length > 180 ? `${last.text.slice(0, 177)}…` : last.text);
 		const conversationId = this.bot(botId)?.conversationId;
 		if (conversationId === undefined) return;
 		const role = await this.role(conversationId);
+		if (away && failed !== undefined && role.origin !== "bot") tell(failureText(failed));
+		// A run another bot started is over: the Thread is the user's again.
 		if (role.origin === "bot" && !this.isBusy(botId)) {
 			await this.harness.commit(async (tx) => {
 				Object.assign(await tx.doc(RoleDoc, conversationId as never), { origin: "user" });
