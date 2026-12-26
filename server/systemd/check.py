@@ -111,6 +111,9 @@ try:
     for program in ("divergent-server", "divergent-keeper"):
         shutil.copy2(programs / program, work / "bin")
     text = (here / "divergent-space@.service").read_text()
+    # Before the check puts its own in their place.
+    check("what a space says doesn't go to the journal", re.findall(r"^StandardOutput=(.*)", text, re.M) == ["null"])
+    text = re.sub(r"^Standard(Input|Output|Error)=.*\n", "", text, flags=re.M)
     text = text.replace("/usr/lib/divergent", f"{work}/bin").replace("%S/divergent/%i", f"{work}/data").replace("%d/divergent.%i.tunnel", f"{work}/tunnel").replace("%i", "check")
     text = re.sub(r"^ImportCredential=.*", "Environment=TS_DEBUG_USE_DERP_HTTP=1", text, flags=re.M)
     text = re.sub(r"^(DynamicUser|User|StateDirectory\w*)=.*\n", "", text, flags=re.M)

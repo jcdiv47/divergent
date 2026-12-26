@@ -13,6 +13,11 @@ ExecStart=/usr/lib/divergent/divergent-keeper /usr/lib/divergent/divergent-serve
 # The tunnel's private key and the space's devices, from /etc/credstore.encrypted, where systemd-creds encrypted them for
 # this machine. Only this unit gets them, in memory that is never swapped. Without them the space runs with no tunnel.
 ImportCredential=divergent.%i.tunnel
+# A space says on its output what its clients see, for whoever develops it. The journal would keep that, readable, on the
+# disk. What it logs is on its other output.
+StandardInput=null
+StandardOutput=null
+StandardError=journal
 ExecReload=/bin/kill -HUP $MAINPID
 KillMode=mixed
 TimeoutStopSec=15
