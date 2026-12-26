@@ -172,13 +172,13 @@ pub mod enclave {
             let key = SecKey::new(&options).map_err(|e| e.to_string())?;
             // SAFETY: the dictionary's keys are strings and its values objects, as every attribute dictionary's.
             let attributes: CFDictionary<CFString, CFType> = unsafe { CFDictionary::wrap_under_get_rule(key.attributes().as_concrete_TypeRef()) };
-            let handle = attributes.find(CFString::new(HANDLE)).and_then(|value| value.downcast::<CFData>()).ok_or("The Secure Enclave gave no key.")?;
+            let handle = attributes.find(CFString::new(HANDLE)).and_then(|value| value.downcast::<CFData>()).ok_or("This device's keys can't be made.")?;
             EnclaveApprover::with(handle.to_vec())
         }
 
         /// The key whose handle was kept.
         pub fn with(handle: Vec<u8>) -> Result<EnclaveApprover, String> {
-            let point = open(&handle, None).map_err(|e| e.to_string())?.public_key().and_then(|k| k.external_representation()).ok_or("The Secure Enclave gave no key.")?;
+            let point = open(&handle, None).map_err(|e| e.to_string())?.public_key().and_then(|k| k.external_representation()).ok_or("This device's keys can't be made.")?;
             Ok(EnclaveApprover { handle, public: STANDARD.encode(point.bytes()) })
         }
 
