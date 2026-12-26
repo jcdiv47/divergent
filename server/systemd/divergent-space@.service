@@ -1,0 +1,77 @@
+# One person's space (docs/architecture/server.md "On Linux"). The instance name is the space's ID: at most 21 lowercase
+# letters, digits and dashes. `systemctl reload` is an update: the keeper and the space become the programs on disk, and
+# the space stays unlocked. Stopping or restarting the unit locks it.
+
+[Unit]
+Description=Divergent space %i
+After=network.target
+
+[Service]
+Type=exec
+# The keeper is the main process and the space its child, so a crash of the space is the keeper's to handle.
+ExecStart=/usr/lib/divergent/divergent-keeper /usr/lib/divergent/divergent-server --data %S/divergent/%i
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=mixed
+TimeoutStopSec=15
+Restart=on-failure
+RestartSec=5
+# Refused its folder or its arguments: starting it again won't help.
+RestartPreventExitStatus=2
+
+# An account of its own, which exists only while the unit runs, has no login and owns nothing but this folder.
+DynamicUser=yes
+User=divergent-%i
+StateDirectory=divergent/%i
+StateDirectoryMode=0700
+UMask=0077
+
+# Limits: these defaults are for the administrator to change (systemctl set-property).
+MemoryHigh=768M
+MemoryMax=1G
+CPUWeight=50
+IOWeight=50
+TasksMax=256
+# When the space runs out of memory it is killed and the keeper goes on, so the space stays unlocked. The score is the
+# keeper's: the space raises its own.
+OOMPolicy=continue
+OOMScoreAdjust=-900
+ManagedOOMPreference=avoid
+
+# What a space holds never reaches the disk unencrypted: no swap, no compressed swap, no core dumps.
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
+
+# Its own view of the system: it can read the programs, write its folder and use the network.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RemoveIPC=yes
+KeyringMode=private
+
+# No way to gain rights.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

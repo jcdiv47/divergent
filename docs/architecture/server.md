@@ -56,9 +56,9 @@ Without a device and without the code, a space can't be opened by anyone. The ap
 
 The first platform for the server. It needs systemd and no desktop session.
 
-- **System services.** The manager is one unit and each space another, started with the machine whether or not anyone is logged in. systemd gives each its own account, a private view of the file system, no way to gain rights, and its limits on memory, processor and tasks. It takes the launcher's place: the manager may start and stop these units and nothing else.
+- **System services.** The manager is one unit and each space another, started with the machine whether or not anyone is logged in. A space's main process is its keeper, and the space process is the keeper's child. systemd gives each its own account, which exists only while the unit runs, a private view of the file system, no way to gain rights, and its limits on memory, processor and tasks. It takes the launcher's place: the manager may start and stop these units and nothing else.
 - **Keys at rest.** Shared keys and tunnel keys are encrypted with systemd's credentials, tied to the machine's TPM where it has one ([Platforms](platforms.md#secrets)).
-- **The key in memory** is kept out of swap and core dumps, and other processes can't read a space's memory.
+- **A space's memory**, with the key and everything it opened, is kept out of swap and core dumps, and other processes can't read it. When a space reaches its memory limit, the space process is ended and never the keeper, so it comes back unlocked.
 - **Sleep.** While the server runs it holds off automatic sleep. The screen may turn off. Setup warns when the machine is set to sleep, or starts another system by default.
 - **Its command**, `divergent-server`, covers what has to work without an app: `setup`, `status`, `pair` for the administrator's first device, `backup`, `restore` and `update`. Everything else is in the administrator's app.
 - **Apple's tools stay on a Mac.** Messages, Shortcuts and the rest come from the app on a Mac of the person's, logged in and connected ([The Mac app](#the-mac-app)). Without one, everything but those tools works, and an iPhone still offers its calendar and reminders.

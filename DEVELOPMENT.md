@@ -12,6 +12,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | `server/divergent-host/` | The host (Rust): runs the agent core on its own QuickJS VM and thread, with fetch and key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes. It depends on no UI and no app: who runs it gives it its files (`files::Files`), a key store (`secrets::use_store`) and what the device offers (`services::use_device`). The app and the server both run it. With the `sealed` feature, which only the server turns on, it can encrypt a space at rest (`sealed.rs`): that takes SQLCipher in place of SQLite |
 | `server/divergent-server/` | The server (Rust): so far one encrypted space without an app, for development ([Run a space without the app](#run-a-space-without-the-app)) |
 | `server/divergent-keeper/`, `server/divergent-key/` | The keeper (Rust), which starts a space and holds its key, and the few lines it shares with the space that keep a key in memory only. Both depend on nothing else here |
+| `server/systemd/` | The unit a space runs as on Linux, and `check.py`, which runs it under your own systemd ([The systemd unit](#the-systemd-unit)) |
 | `server/prototypes/` | Experiments the server's design was tested with, in no build. Each has a README |
 | `ext/divergent-native/` | The app's native module (Rust): starts `divergent-host` in the app, keeps its keys in the Keychain or Keystore, the secure key field (a native `NSSecureTextField`, secure `UITextField` or password `EditText` that writes what is typed straight to the Keychain or Android's Keystore, so keys never reach JavaScript), device authentication |
 | `core/` | The agent core (TypeScript on Pi Durable), bundled into `server/divergent-host/assets/agent.js`, which the host's `build.rs` compiles to the QuickJS bytecode it embeds; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
@@ -82,6 +83,16 @@ cargo build && target/debug/divergent-keeper target/debug/divergent-server --dat
 ```
 
 `divergent-server backup --data <folder> --to <file>` and `restore --data <new folder> --from <file>` copy a space that isn't running, still encrypted.
+
+### The systemd unit
+
+`server/systemd/divergent-space@.service` runs one space as a system service with an account of its own. `check.py` runs the same unit under your own systemd, without administrator rights, and checks locking, a crash, an update, running out of memory, swap and the sandbox:
+
+```sh
+cd server && cargo build --release && python3 systemd/check.py target/release
+```
+
+What needs the system's systemd is the account, its folder below `/var/lib/private`, and that the space sees no other account's processes. Until there is a tunnel, nothing can unlock a space that runs this way.
 
 ### The host's example
 
