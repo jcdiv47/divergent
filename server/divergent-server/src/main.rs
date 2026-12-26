@@ -12,6 +12,7 @@
 
 #[cfg_attr(not(feature = "tunnel"), allow(dead_code))]
 mod devices;
+mod handover;
 mod keeper;
 mod lines;
 mod roster;
@@ -32,6 +33,7 @@ use devices::{Clients, From, Gate, Session, roster_message};
 use divergent_host::sealed::{self, SealedKeys, Space};
 use divergent_host::{Bundle, Host, HostConfig, secrets};
 use divergent_key::Key;
+use handover::Handover;
 use keeper::Keeper;
 use roster::Members;
 use serde_json::{Value, json};
@@ -181,6 +183,7 @@ struct Devices {
     members: Arc<Members>,
     clients: Arc<Clients>,
     gate: Gate,
+    handover: Handover,
     #[cfg(feature = "tunnel")]
     tunnel: Option<tunnel::Tunnel>,
 }
@@ -191,7 +194,7 @@ impl Devices {
         let config = tunnel.and_then(|file| tunnel::Config::read(file).inspect_err(|error| log::error!("no device can connect, because the tunnel didn't open: {error}")).ok());
         let members = Arc::new(Members::open(data, config.as_ref().and_then(tunnel::Config::first)));
         let tunnel = config.map(|config| tunnel::Tunnel::new(config, members.clone(), clients.clone(), events.clone()));
-        let devices = Devices { members, clients: clients.clone(), gate: Gate::default(), tunnel };
+        let devices = Devices { members, clients: clients.clone(), gate: Gate::default(), handover: Handover::open(data), tunnel };
         devices.let_in();
         devices
     }
@@ -201,7 +204,7 @@ impl Devices {
         if tunnel.is_some() {
             stop("This divergent-server was built without the tunnel.");
         }
-        Devices { members: Arc::new(Members::open(data, None)), clients: clients.clone(), gate: Gate::default() }
+        Devices { members: Arc::new(Members::open(data, None)), clients: clients.clone(), gate: Gate::default(), handover: Handover::open(data) }
     }
 
     fn let_in(&self) {
@@ -236,6 +239,31 @@ impl Devices {
         }
     }
 
+    /// What a device that said hello gets besides the answer.
+    fn greet(&self, from: &From) {
+        if let From::Device(session) = from {
+            self.clients.answer(from, &roster_message(&self.members.now()));
+            if let Some(message) = self.handover.message(session.device()) {
+                self.clients.answer(from, &message);
+            }
+        }
+    }
+
+    /// Gives the space a new key if a removed device knows the one it has, and hands it on.
+    fn renew_key(&mut self, space: &Space, keeper: Option<&mut Keeper>) {
+        match self.handover.renew(space, &self.members.now()) {
+            Ok(None) => {}
+            Ok(Some(key)) => {
+                log::info!("the space has a new key, because a device was removed");
+                if let Some(Err(error)) = keeper.map(|keeper| keeper.hold(&key)) {
+                    log::error!("the keeper didn't take the new key, so a crash will lock the space: {error}");
+                }
+                self.clients.tell(|device| self.handover.message(device));
+            }
+            Err(error) => log::error!("the space keeps the key a removed device knows, until it is unlocked again: {error}"),
+        }
+    }
+
     fn close(&self) {
         self.clients.say_locked(Duration::from_secs(1));
         #[cfg(feature = "tunnel")]
@@ -267,6 +295,13 @@ fn run(data: &Path, tunnel: Option<&Path>) {
     match keeper.as_mut().map(Keeper::key) {
         Some(Ok(Some(key))) => match unlock(data, key, &clients) {
             Ok(open) => unlocked = Some(open),
+            // It crashed between getting a new key and handing it to the keeper. The devices have it.
+            Err(sealed::Refused::WrongKey) => {
+                log::warn!("the keeper's key is an old one, so the space is locked");
+                if let Some(Err(error)) = keeper.as_mut().map(Keeper::forget) {
+                    stop(&format!("The keeper doesn't answer: {error}"));
+                }
+            }
             // The keeper starts this again, a little later each time.
             Err(error) => {
                 log::error!("the space didn't open: {error}");
@@ -282,6 +317,7 @@ fn run(data: &Path, tunnel: Option<&Path>) {
     let mut devices = Devices::new(data, tunnel, &clients, &events);
     if let Some(open) = &unlocked {
         devices.check(&open.space);
+        devices.renew_key(&open.space, keeper.as_mut());
     }
     let local = events.clone();
     let (handled, go_on) = sync_channel(1);
@@ -307,6 +343,10 @@ fn run(data: &Path, tunnel: Option<&Path>) {
                 continue;
             }
         };
+        // Also one that was on its way when its device was removed.
+        if matches!(&from, From::Device(session) if !devices.members.has(session.device())) {
+            continue;
+        }
         // Dropped when the line was handled, which `lock` never gets to.
         let _handled = matches!(from, From::Local).then(|| Handled(&handled));
         let Some(mut message) = serde_json::from_slice::<Value>(&line).ok().filter(Value::is_object) else {
@@ -330,7 +370,14 @@ fn run(data: &Path, tunnel: Option<&Path>) {
                         Ok(())
                     }
                 });
+                let opened = result.is_ok();
                 clients.reply(&from, &message, result);
+                if let (true, Some(open)) = (opened, &unlocked) {
+                    if let From::Device(session) = &from {
+                        devices.handover.used(session.device());
+                    }
+                    devices.renew_key(&open.space, keeper.as_mut());
+                }
             }
             ("lock", _) => {
                 // Until the keeper forgot the key, a new process would open the space again.
@@ -349,22 +396,23 @@ fn run(data: &Path, tunnel: Option<&Path>) {
             ("device-change", _) => {
                 let result = devices.change(&from, &mut message, unlocked.as_ref().map(|open| &*open.space));
                 clients.reply(&from, &message, result);
+                if let Some(open) = &unlocked {
+                    devices.renew_key(&open.space, keeper.as_mut());
+                }
             }
             ("hello", None) => {
                 clients.answer(&from, &json!({ "type": "locked" }));
-                if matches!(from, From::Device(_)) {
-                    clients.answer(&from, &roster_message(&devices.members.now()));
-                }
+                devices.greet(&from);
             }
             (_, None) => clients.reply(&from, &message, Err("The space is locked.".into())),
             (kind, Some(open)) => match &from {
                 From::Local => open.host.client(String::from_utf8_lossy(&line).into_owned()),
                 From::Device(session) => {
-                    let roster = devices.members.now();
                     if kind == "hello" {
                         session.greet();
-                        clients.answer(&from, &roster_message(&roster));
+                        devices.greet(&from);
                     }
+                    let roster = devices.members.now();
                     match devices.gate.pass(session.device(), message.clone(), &roster, now()) {
                         Ok(message) => open.host.client(message.to_string()),
                         Err(refused) => clients.reply(&from, &message, Err(refused.into())),

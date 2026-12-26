@@ -206,6 +206,15 @@ impl Clients {
         wait_for(&sessions, within);
     }
 
+    /// Sends each connected device what `message` has for it.
+    pub fn tell(&self, message: impl Fn(&str) -> Option<Value>) {
+        for (device, session) in &*self.0.lock().unwrap() {
+            if let Some(message) = message(device) {
+                session.send(message.to_string());
+            }
+        }
+    }
+
     /// Tells every device what the roster is now, and ends the connections of those it doesn't have.
     pub fn say_roster(&self, roster: &Roster) {
         let line = roster_message(roster).to_string();
@@ -332,7 +341,7 @@ mod tests {
 
     fn roster() -> Roster {
         let public = |seed: u8| STANDARD.encode(SigningKey::from_slice(&[seed; 32]).unwrap().verifying_key().to_sec1_bytes());
-        let device = json!({ "id": PHONE, "name": "Phone", "platform": "ios", "tunnelKey": format!("nodekey:{}", "01".repeat(32)), "approvalKey": public(1), "notificationKey": STANDARD.encode([1; 32]) });
+        let device = json!({ "id": PHONE, "name": "Phone", "platform": "ios", "tunnelKey": format!("nodekey:{}", "01".repeat(32)), "approvalKey": public(1), "notificationKey": STANDARD.encode([1; 32]), "sealingKey": STANDARD.encode([1; 32]) });
         let mut first = json!({ "op": "first", "device": device, "recovery": public(2), "by": PHONE });
         first["signature"] = json!(sign(&divergent_roster::entry_bytes(&first)));
         Roster::from_entries(&[first]).unwrap()

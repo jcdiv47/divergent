@@ -17,6 +17,7 @@ divergent-host = { path = "../divergent-host", features = ["sealed"] }
 divergent-key = { path = "../divergent-key" }
 divergent-roster = { path = "../divergent-roster" }
 base64 = "0.22"
+getrandom = "0.3"
 libc = "0.2"
 log = "0.4"
 serde = { version = "1", features = ["derive"] }

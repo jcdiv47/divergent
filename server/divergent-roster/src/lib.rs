@@ -5,6 +5,8 @@
 //! Also what a device signs when it sends a command ([`command_bytes`]). Both sides use this crate, so they agree on
 //! every byte. Signatures are ECDSA P-256 with SHA-256, DER in base64; public keys are 65 bytes of SEC1 in base64.
 
+pub mod seal;
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use p256::ecdsa::signature::Verifier;
@@ -36,6 +38,9 @@ pub struct Device {
     pub approval_key: String,
     #[serde(rename = "notificationKey")]
     pub notification_key: String,
+    /// What the space key is sealed to ([`seal`]): not the notification key, which can be read while a phone is locked.
+    #[serde(rename = "sealingKey")]
+    pub sealing_key: String,
 }
 
 #[derive(Deserialize)]
@@ -206,7 +211,8 @@ impl Roster {
         let hex = digits.len() == 64 && digits.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         let named = (1..=64).contains(&device.name.chars().count()) && !device.name.chars().any(char::is_control) && (1..=16).contains(&device.platform.len());
         let notified = STANDARD.decode(&device.notification_key).is_ok_and(|key| (32..=128).contains(&key.len()));
-        if !hex || device.id != digits[..16] || !named || !notified || self.known().any(|known| known.id == device.id) {
+        let sealed_to = seal::seal(&[0; 32], "", "", &device.sealing_key).is_some() && self.known().all(|known| known.sealing_key != device.sealing_key);
+        if !hex || device.id != digits[..16] || !named || !notified || !sealed_to || self.known().any(|known| known.id == device.id) {
             return Err(Refused::Key);
         }
         self.unused(&device.approval_key)
@@ -309,7 +315,7 @@ mod tests {
     }
 
     fn device(seed: u8) -> Value {
-        json!({ "id": id(seed), "name": format!("Device {seed}"), "platform": "ios", "tunnelKey": format!("nodekey:{}", format!("{seed:02x}").repeat(32)), "approvalKey": public(seed), "notificationKey": STANDARD.encode([seed; 32]) })
+        json!({ "id": id(seed), "name": format!("Device {seed}"), "platform": "ios", "tunnelKey": format!("nodekey:{}", format!("{seed:02x}").repeat(32)), "approvalKey": public(seed), "notificationKey": STANDARD.encode([seed; 32]), "sealingKey": STANDARD.encode([seed; 32]) })
     }
 
     fn signed(mut entry: Value, seed: u8) -> Value {
@@ -437,7 +443,7 @@ mod tests {
         };
         assert!(try_with("name", json!("iPad")).is_ok());
         let compressed = STANDARD.encode(key_of(2).verifying_key().to_sec1_point(true).as_bytes());
-        for (field, value) in [("id", json!(id(3))), ("name", json!("")), ("name", json!("a\nb")), ("platform", json!("")), ("tunnelKey", json!("nodekey:02")), ("tunnelKey", json!(format!("nodekey:{}", "0A".repeat(32)))), ("approvalKey", json!(compressed)), ("approvalKey", json!(public(CODE))), ("notificationKey", json!("no"))] {
+        for (field, value) in [("id", json!(id(3))), ("name", json!("")), ("name", json!("a\nb")), ("platform", json!("")), ("tunnelKey", json!("nodekey:02")), ("tunnelKey", json!(format!("nodekey:{}", "0A".repeat(32)))), ("approvalKey", json!(compressed)), ("approvalKey", json!(public(CODE))), ("notificationKey", json!("no")), ("sealingKey", json!("no")), ("sealingKey", json!(STANDARD.encode([1; 32])))] {
             assert_eq!(try_with(field, value.clone()), Err(Refused::Key), "{field} {value}");
         }
     }

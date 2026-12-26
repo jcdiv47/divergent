@@ -181,9 +181,9 @@ The bots run on the server, so nothing depends on a device staying awake. What t
 
 ## Secrets
 
-A device keeps five secrets of its own in its **Keychain**, or on Android the **Keystore**: its tunnel key, its approval key, its notification key, the space key and the key of its cache. No model or service key is on a device, except those a [local MCP program](capabilities.md#mcp-servers) on a Mac needs, which that Mac keeps for it. For all others the native secure field hands what is typed to the app's Rust, which sends it through the tunnel to the space's (or the manager's) and forgets it ([Trust](trust.md#secrets)). The Android field asks autofill services and the keyboard to keep nothing typed in it.
+A device keeps six secrets of its own in its **Keychain**, or on Android the **Keystore**: its tunnel key, its approval key, its notification key, its sealing key, the space key and the key of its cache. No model or service key is on a device, except those a [local MCP program](capabilities.md#mcp-servers) on a Mac needs, which that Mac keeps for it. For all others the native secure field hands what is typed to the app's Rust, which sends it through the tunnel to the space's (or the manager's) and forgets it ([Trust](trust.md#secrets)). The Android field asks autofill services and the keyboard to keep nothing typed in it.
 
-- The approval key needs authentication for each use. The space key can be read once the device was unlocked after a restart, so an open app can unlock the space.
+- The approval key needs authentication for each use. The space key and the sealing key can be read once the device was unlocked after a restart, so an open app can unlock the space.
 - The Keystore holds one encryption key, in the device's secure hardware where it has some, and never gives it out; each secret is a file in the app's private storage encrypted with it (AES-256-GCM) and bound to its name.
 - **On the server**, the server's secret store holds shared keys and tunnel keys: on Linux, files encrypted by systemd's credentials, tied to the machine's TPM where it has one; on macOS, the System Keychain, readable only by the server's program. It opens without anyone, so the server starts by itself. A person's own keys are in their space's secret store, under the space key.
 

@@ -40,6 +40,10 @@ impl Members {
         self.roster.lock().unwrap().clone()
     }
 
+    pub fn has(&self, device: &str) -> bool {
+        self.roster.lock().unwrap().device(device).is_some()
+    }
+
     /// Adds an entry, on disk before it counts.
     pub fn append(&self, entry: Value, space: Option<&Space>) -> Result<Roster, String> {
         let mut roster = self.roster.lock().unwrap();

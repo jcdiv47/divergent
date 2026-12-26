@@ -40,7 +40,7 @@ An encrypted point-to-point tunnel between one device and one space, directly ov
 
 ## The roster
 
-Each space has a **roster**: its devices, each with its name, platform, public tunnel key, public approval key and public notification key. The server stores it but can't extend it:
+Each space has a **roster**: its devices, each with its name, platform, public tunnel key, public approval key, public notification key and public sealing key. The server stores it but can't extend it:
 
 - **The first device signs itself**, when the person joins ([Invitations](invitations.md#joining)), and adds the public half of a signing key that comes from the recovery code.
 - **Every later device is signed by one already on it**, with its approval key, or by the recovery code. Removals are signed the same way, except the administrator's reset ([People](administration.md#people)).
@@ -54,9 +54,9 @@ Each space has a **roster**: its devices, each with its name, platform, public t
 For someone who already has a device in the space:
 
 1. On that device, **Settings → Devices → Add a Device…** asks for device authentication and shows a QR code, and the same as a link to copy. It holds the space's one-time pairing address, a one-time client key and a 32-byte secret, and is good for ten minutes, one attempt, or until the sheet closes.
-2. On the new device, **I Have Divergent on Another Device** (on the welcome screen) scans the code or opens the link. It makes its tunnel, approval and notification keys and sends its name, its platform and the public halves.
+2. On the new device, **I Have Divergent on Another Device** (on the welcome screen) scans the code or opens the link. It makes its tunnel, approval, notification and sealing keys and sends its name, its platform and the public halves.
 3. Both screens show the same six digits, taken from the SHA-256 of the secret and the new device's public keys, so a device that swapped in other keys shows another code. **Add "<name>"** on the first device asks for authentication and signs the roster entry.
-4. The first device seals the space key to the new one, and the space sends its address and a first snapshot.
+4. The first device seals the space key to the new one's sealing key, and the space sends its address and a first snapshot.
 
 **With the recovery code.** With no other device at hand, the welcome screen takes a **new-device link** from the administrator (**People → Reset Devices…**) and then the recovery code, which unwraps the space key and signs the new device in. The administrator's link alone opens nothing.
 
@@ -110,7 +110,10 @@ A device that isn't connected gets its notifications through the relay.
 **Settings → Devices**, choose the device, **Remove…**, with authentication, on any device of the person.
 
 - **At once** it leaves the roster: it hears `removed` and its tunnel closes, its signatures no longer count and no push goes to it. The space still answers the eight devices removed last, with `removed` and nothing else, and the relay admits their keys for that.
-- **The space key is replaced.** A removed device knew the old one, so the space makes a new one, seals it to each remaining device, and re-encrypts what the old one protected. Only the keys of files and databases are wrapped again, so it takes moments. The remaining devices have the new key before this begins, since from then on only that one opens the space; interrupted, it goes on at the next unlocking. The app asks to save a new recovery code. Backups made before stay under the old key.
+- **The space key is replaced.** A removed device knew the old one, so the space makes a new one and re-encrypts what the old one protected. Only the keys of files and databases are wrapped again, so it takes moments. A locked space does it when it is next unlocked. The app asks to save a new recovery code. Backups made before stay under the old key, so a device keeps a replaced key for as long as there are backups under it.
+- **How the others get the new key.** Before the space begins, it stores the new key sealed to each remaining device, beside its encrypted files: from then on only that key opens the space, and a device may be away. Each gets its own as `space-key`, at once or after its next `hello`, also from a locked space, and answers with `unlock`. The space deletes the sealed key once the device has used it. A device keeps the key it had until the space accepted this very one, since a crash can come before the space changed.
+- **Sealed** means HPKE (RFC 9180, base mode, with X25519, HKDF-SHA256 and ChaCha20-Poly1305) to the device's **sealing key**, whose purpose names the space and the device. It isn't the notification key, because that one can be read while a phone is locked.
+- **With no device left**, after the administrator's reset, the key stays until the recovery code brought a new device in.
 - **On the removed device**, the app deletes its keys, cache and queue when it next hears that it was removed, and shows the welcome screen. A device that never connects again keeps its encrypted cache, behind its own lock: the app asks for the passcode or biometrics before showing a cache that hasn't reached the space for 30 days.
 - **The last device** can't be removed this way; leave the server instead ([People](administration.md#people)).
 - **A lost phone**: remove it from another device, or ask the administrator to reset your devices and use your recovery code.

@@ -131,6 +131,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | Message | Effect |
 | --- | --- |
 | `welcome`, `locked`, `suspended`, `removed` | How `hello` was answered |
+| `space-key { sealed }` | The [new space key](devices.md#removing-a-device), for this device only |
 | `roster { entries }` | The whole roster, after `hello` and each time it changes, for the device to check |
 | `snapshot`, `change` | What the screens show: bots with the last thing said and what is unread, Threads, artifacts, tasks, routines, reminders to come, limits and usage |
 | `stream { text, botId }` | The live answer |

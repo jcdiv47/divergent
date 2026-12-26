@@ -51,7 +51,8 @@ impl Server {
     #[cfg(feature = "tunnel")]
     fn line(&mut self, line: &str) -> Value {
         writeln!(self.child.stdin.as_mut().unwrap(), "{line}").unwrap();
-        self.next(|message| message["type"] == "reply")
+        // Not the answer to what the example sends by itself.
+        self.next(|message| message["type"] == "reply" && !is_for_next_key(message))
     }
 
     fn next(&self, wanted: impl Fn(&Value) -> bool) -> Value {
@@ -110,6 +111,12 @@ impl Drop for Server {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+#[cfg(feature = "tunnel")]
+/// The example answers a new space key by itself.
+fn is_for_next_key(message: &Value) -> bool {
+    message["requestId"].as_str().is_some_and(|id| id.starts_with("next-key-"))
 }
 
 fn wait_for<T>(mut look: impl FnMut() -> Option<T>) -> T {
@@ -393,17 +400,26 @@ fn a_folder_with_something_else_in_it_is_left_alone() {
 
 #[cfg(feature = "tunnel")]
 mod tunnel {
+    use std::sync::{Arc, Mutex, Weak};
+
     use super::*;
 
     /// Tailscale's DERP server on this machine (`derper -dev`: plain HTTP on 3340, STUN on 3478), from the pinned module.
+    /// Its ports are fixed, so the tests that run at the same time share one.
     struct Derper(Child);
 
     impl Derper {
-        fn start() -> Derper {
+        fn shared() -> Arc<Derper> {
+            static SHARED: Mutex<Weak<Derper>> = Mutex::new(Weak::new());
+            let mut shared = SHARED.lock().unwrap_or_else(|failed| failed.into_inner());
+            if let Some(derper) = shared.upgrade() {
+                return derper;
+            }
             let module = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ext/divergent-native/tailcat");
             let program = Path::new(env!("CARGO_TARGET_TMPDIR")).join("derper");
             assert!(Command::new("go").current_dir(module).args(["build", "-o"]).arg(&program).arg("tailscale.com/cmd/derper").status().unwrap().success());
-            let derper = Derper(Command::new(program).arg("-dev").stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+            let derper = Arc::new(Derper(Command::new(program).arg("-dev").stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap()));
+            *shared = Arc::downgrade(&derper);
             wait_for(|| std::net::TcpStream::connect("127.0.0.1:3340").ok());
             derper
         }
@@ -422,52 +438,93 @@ mod tunnel {
         String::from_utf8(done.stdout).unwrap().trim().to_owned()
     }
 
+    /// A space with a tunnel through the relay here, and its first device, the phone.
+    struct Site {
+        _derper: Arc<Derper>,
+        data: PathBuf,
+        /// What isn't the space's: the devices, the tunnel's file, its address and the logs.
+        beside: PathBuf,
+        device: PathBuf,
+    }
+
+    impl Site {
+        fn new(name: &str) -> Site {
+            let derper = Derper::shared();
+            let data = folder(name);
+            let beside = data.with_extension("tunnel");
+            let _ = std::fs::remove_dir_all(&beside);
+            std::fs::create_dir_all(&beside).unwrap();
+            let site = Site { _derper: derper, data, beside, device: built(&["-p", "divergent-server", "--example", "device"]) };
+            let region = json!({ "RegionID": 900, "RegionCode": "loop", "RegionName": "Loopback", "Nodes": [{ "Name": "900a", "RegionID": 900, "HostName": "127.0.0.1", "IPv4": "127.0.0.1", "IPv6": "none", "DERPPort": 3340, "STUNPort": 3478 }] });
+            std::fs::write(site.beside.join("region"), region.to_string()).unwrap();
+            assert_eq!(site.make_tunnel(), Some(0));
+            site.make("phone");
+            std::fs::write(site.beside.join("first"), site.first("phone")).unwrap();
+            assert_eq!(site.begin(), Some(0));
+            std::fs::write(site.beside.join("address"), said(site.ours().arg("address").arg("--tunnel").arg(site.beside.join("tunnel")))).unwrap();
+            site
+        }
+
+        fn ours(&self) -> Command {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_divergent-server"));
+            command.arg("tunnel");
+            command
+        }
+
+        fn make_tunnel(&self) -> Option<i32> {
+            self.ours().args(["new", "--region"]).arg(self.beside.join("region")).arg("--to").arg(self.beside.join("tunnel")).output().unwrap().status.code()
+        }
+
+        fn begin(&self) -> Option<i32> {
+            self.ours().args(["first", "--tunnel"]).arg(self.beside.join("tunnel")).arg("--entry").arg(self.beside.join("first")).output().unwrap().status.code()
+        }
+
+        /// Makes a device's keys. Resolves its public half and its ID.
+        fn make(&self, name: &str) -> (String, String) {
+            let public = said(Command::new(&self.device).arg("new").arg(self.beside.join(name)).arg(name));
+            let id = serde_json::from_str::<Value>(&public).unwrap()["id"].as_str().unwrap().to_owned();
+            (public, id)
+        }
+
+        fn first(&self, name: &str) -> String {
+            said(Command::new(&self.device).arg("first").arg(self.beside.join(name)))
+        }
+
+        // Tailcat reads the variable as it starts: the relay here has no certificate.
+        fn dial(&self, name: &str) -> Server {
+            let mut command = Command::new(&self.device);
+            command.arg("dial").arg(self.beside.join(name)).arg(self.beside.join("address")).env("TS_DEBUG_USE_DERP_HTTP", "1");
+            Server::start(command, &self.beside.join(format!("{name}.log")))
+        }
+
+        fn start(&self) -> Server {
+            let space = command(&self.data);
+            let mut kept = Command::new(keeper());
+            kept.arg(space.get_program()).args(space.get_args()).arg("--tunnel").arg(self.beside.join("tunnel")).env("TS_DEBUG_USE_DERP_HTTP", "1");
+            without_keys(&mut kept);
+            Server::start(kept, &self.data.with_extension("log"))
+        }
+
+        fn clean(self) {
+            std::fs::remove_dir_all(&self.beside).unwrap();
+            clean(&self.data);
+        }
+    }
+
     fn gone(device: &mut Server) {
         wait_for(|| device.child.try_wait().unwrap());
     }
 
     #[test]
     fn devices_unlock_and_use_a_space_through_its_tunnel() {
-        let _derper = Derper::start();
-        let data = folder("tunnel");
-        let beside = data.with_extension("tunnel");
-        let _ = std::fs::remove_dir_all(&beside);
-        std::fs::create_dir_all(&beside).unwrap();
-        let (file, address) = (beside.join("tunnel"), beside.join("address"));
-        let region = json!({ "RegionID": 900, "RegionCode": "loop", "RegionName": "Loopback", "Nodes": [{ "Name": "900a", "RegionID": 900, "HostName": "127.0.0.1", "IPv4": "127.0.0.1", "IPv6": "none", "DERPPort": 3340, "STUNPort": 3478 }] });
-        std::fs::write(beside.join("region"), region.to_string()).unwrap();
-        let program = built(&["-p", "divergent-server", "--example", "device"]);
-        let ours = || {
-            let mut command = Command::new(env!("CARGO_BIN_EXE_divergent-server"));
-            command.arg("tunnel");
-            command
-        };
-        let make = || ours().args(["new", "--region"]).arg(beside.join("region")).arg("--to").arg(&file).output().unwrap();
-        assert!(make().status.success());
-        // Never over one that is there: the devices know its address.
-        assert_eq!(make().status.code(), Some(2));
-        let new = |name: &str| said(Command::new(&program).arg("new").arg(beside.join(name)).arg(name));
-        let id = |device: &str| serde_json::from_str::<Value>(device).unwrap()["id"].as_str().unwrap().to_owned();
-        let (_, tablet_keys, _) = (new("phone"), new("tablet"), new("stranger"));
-        std::fs::write(beside.join("first"), said(Command::new(&program).arg("first").arg(beside.join("phone")))).unwrap();
-        let begin = || ours().args(["first", "--tunnel"]).arg(&file).arg("--entry").arg(beside.join("first")).output().unwrap().status.code();
-        assert_eq!((begin(), begin()), (Some(0), Some(2)));
-        std::fs::write(&address, said(ours().args(["address", "--tunnel"]).arg(&file))).unwrap();
-        let device = |name: &str| std::fs::read_to_string(beside.join(name).join("public")).unwrap();
-        // Tailcat reads this as it starts: the relay here has no certificate.
-        let dial = |name: &str| {
-            let mut command = Command::new(&program);
-            command.arg("dial").arg(beside.join(name)).arg(&address).env("TS_DEBUG_USE_DERP_HTTP", "1");
-            Server::start(command, &beside.join(format!("{name}.log")))
-        };
-        let start = || {
-            let space = command(&data);
-            let mut kept = Command::new(keeper());
-            kept.arg(space.get_program()).args(space.get_args()).arg("--tunnel").arg(&file).env("TS_DEBUG_USE_DERP_HTTP", "1");
-            without_keys(&mut kept);
-            Server::start(kept, &data.with_extension("log"))
-        };
-        let server = start();
+        let site = Site::new("tunnel");
+        let (data, beside, file) = (site.data.clone(), site.beside.clone(), site.beside.join("tunnel"));
+        let dial = |name: &str| site.dial(name);
+        // Never over one that is there: the devices know its address, and it has its first device.
+        assert_eq!((site.make_tunnel(), site.begin()), (Some(2), Some(2)));
+        let ((tablet_keys, tablet_id), _) = (site.make("tablet"), site.make("stranger"));
+        let phone_id = serde_json::from_slice::<Value>(&std::fs::read(beside.join("phone/public")).unwrap()).unwrap()["id"].as_str().unwrap().to_owned();
+        let server = site.start();
 
         // Locked, the space is there and says so, to its own devices only.
         let mut stranger = dial("stranger");
@@ -519,14 +576,14 @@ mod tunnel {
         assert_eq!(phone.line("remove 0000000000000000")["ok"], false);
         let mut tablet = dial("tablet");
         assert!(tablet.is_open());
-        assert_eq!(phone.line(&format!("remove {}", id(&tablet_keys)))["ok"], true);
+        assert_eq!(phone.line(&format!("remove {tablet_id}"))["ok"], true);
         for _ in 0..2 {
             tablet.next(|message| message["type"] == "removed");
             gone(&mut tablet);
             // One after the other: with the same key, the relay would send what is for the first to the second.
             tablet = dial("tablet");
         }
-        assert_eq!(phone.line(&format!("remove {}", id(&device("phone"))))["ok"], false, "the last device stays");
+        assert_eq!(phone.line(&format!("remove {phone_id}"))["ok"], false, "the last device stays");
 
         gone(&mut stranger);
         assert!(!std::fs::read_to_string(beside.join("stranger.log")).unwrap().contains("connected"));
@@ -536,12 +593,14 @@ mod tunnel {
         drop((phone, server));
         let list = data.join("roster.json");
         let ours_before = std::fs::read(&list).unwrap();
-        let theirs = said(Command::new(&program).arg("first").arg(beside.join("stranger")));
+        let theirs = site.first("stranger");
         std::fs::write(&list, format!("[{theirs}]")).unwrap();
-        let mut server = start();
+        let mut server = site.start();
         let mut stranger = dial("stranger");
         assert!(!stranger.is_open());
-        assert_eq!(server.unlock(KEY)["ok"], true);
+        let key: [u8; 32] = base64::engine::general_purpose::STANDARD.decode(std::fs::read(beside.join("phone/space-key")).unwrap()).unwrap().try_into().unwrap();
+        assert_ne!(key, KEY, "the tablet knew the first one");
+        assert_eq!(server.unlock(key)["ok"], true);
         gone(&mut stranger);
         assert_eq!(std::fs::read(&list).unwrap(), ours_before);
         let mut phone = dial("phone");
@@ -556,8 +615,113 @@ mod tunnel {
                 assert!(!bytes.windows(secret.len()).any(|part| part == secret.as_bytes()), "{}", file.display());
             }
         }
-        std::fs::remove_dir_all(&beside).unwrap();
-        clean(&data);
+        site.clean();
+    }
+
+    /// Opens the space with what the device has: the key it is sent, or the one it kept.
+    fn get_in(device: &mut Server) {
+        wait_for(|| {
+            if device.is_open() {
+                return Some(());
+            }
+            device.line("unlock");
+            None
+        });
+    }
+
+    #[test]
+    fn a_removed_device_leaves_a_key_that_opens_nothing() {
+        let site = Site::new("renewed");
+        let mut server = site.start();
+        let key = base64::engine::general_purpose::STANDARD.encode(KEY);
+        let mut phone = site.dial("phone");
+        assert_eq!(phone.line(&format!("key {key}"))["ok"], true);
+        assert!(phone.is_open());
+        phone.save_note();
+        let (tablet_keys, tablet_id) = site.make("tablet");
+        let (watch_keys, _) = site.make("watch");
+        for new in [&tablet_keys, &watch_keys] {
+            assert_eq!(phone.line(&format!("add {new}"))["ok"], true);
+        }
+        // The watch has the key, and is away when the tablet is removed.
+        let mut watch = site.dial("watch");
+        assert_eq!(watch.line(&format!("key {key}"))["ok"], true);
+        drop(watch);
+        assert_eq!(phone.line(&format!("remove {tablet_id}"))["ok"], true);
+        let used = |device: &mut Server| device.next(|message| is_for_next_key(message))["ok"] == true;
+        assert!(used(&mut phone));
+        assert!(phone.has_note());
+        assert_eq!(server.unlock(KEY)["ok"], false);
+        // The keeper has the new one.
+        let space = server.space(0);
+        signal(space, "KILL");
+        server.space(space);
+        assert!(server.has_note());
+        // Locked, the space still has the watch's key for it, and forgets it once it was used.
+        assert_eq!(server.ask(json!({ "type": "lock" }))["ok"], true);
+        assert_eq!(server.unlock(KEY)["ok"], false);
+        let kept = || std::fs::read_to_string(site.data.join("space-keys.json")).unwrap();
+        assert!(kept().len() > 2);
+        let mut watch = site.dial("watch");
+        assert!(!watch.is_open());
+        assert!(used(&mut watch));
+        assert!(watch.is_open() && watch.has_note());
+        assert_eq!(kept(), "{}");
+
+        // Removed while the space is locked, a device's key goes at the next unlocking.
+        drop(phone);
+        assert_eq!(watch.ask(json!({ "type": "lock" }))["ok"], true);
+        gone(&mut watch);
+        let before = std::fs::read_to_string(site.beside.join("watch/space-key")).unwrap();
+        let mut phone = site.dial("phone");
+        assert!(!phone.is_open());
+        let watch_id = serde_json::from_str::<Value>(&watch_keys).unwrap()["id"].as_str().unwrap().to_owned();
+        assert_eq!(phone.line(&format!("remove {watch_id}"))["ok"], true);
+        assert_eq!(phone.line("unlock")["ok"], true);
+        assert!(used(&mut phone));
+        assert!(phone.is_open() && phone.has_note());
+        wait_for(|| (std::fs::read_to_string(site.beside.join("phone/space-key")).ok()? != before).then_some(()));
+        drop((phone, server));
+        site.clean();
+    }
+
+    #[test]
+    fn a_crash_while_the_key_is_replaced_locks_nobody_out() {
+        let site = Site::new("crashed");
+        let mut server = site.start();
+        let mut phone = site.dial("phone");
+        phone.line(&format!("key {}", base64::engine::general_purpose::STANDARD.encode(KEY)));
+        assert!(phone.is_open());
+        phone.save_note();
+        let mut keys = std::collections::BTreeSet::new();
+        for (round, wait) in [0, 4, 8, 12, 16, 30].into_iter().enumerate() {
+            let (public, id) = site.make(&format!("old{round}"));
+            assert_eq!(phone.line(&format!("add {public}"))["ok"], true);
+            let space = server.space(0);
+            writeln!(phone.child.stdin.as_mut().unwrap(), "remove {id}").unwrap();
+            std::thread::sleep(Duration::from_millis(wait));
+            signal(space, "KILL");
+            server.space(space);
+            drop(phone);
+            phone = site.dial("phone");
+            get_in(&mut phone);
+            assert!(phone.has_note());
+            // Whether or not the removal arrived before the crash, it goes through now.
+            phone.line(&format!("remove {id}"));
+            wait_for(|| {
+                let key = std::fs::read_to_string(site.beside.join("phone/space-key")).ok()?;
+                (!site.beside.join("phone/space-key.next").exists() && keys.insert(key)).then_some(())
+            });
+        }
+        // What it ended with opens the space from nothing.
+        assert_eq!(server.ask(json!({ "type": "lock" }))["ok"], true);
+        drop(phone);
+        let mut phone = site.dial("phone");
+        assert!(!phone.is_open());
+        get_in(&mut phone);
+        assert!(phone.has_note());
+        drop((phone, server));
+        site.clean();
     }
 
     #[test]

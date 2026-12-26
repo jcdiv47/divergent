@@ -5,7 +5,8 @@
 //! - `device first <folder>` says the entry with which the first device signs itself in; `divergent-server tunnel first`
 //!   takes it. The key a recovery code would give goes to `recovery` in the folder.
 //! - `device dial <folder> <file with the space's address>` sends each line it reads. A line `sign <message>` is signed
-//!   with the approval key, `add <public half>` and `remove <id>` change the roster.
+//!   with the approval key, `add <public half>` and `remove <id>` change the roster, `key <base64>` unlocks and keeps the
+//!   key, and `unlock` uses the one it kept. A new space key it is sent is kept once it opened the space.
 
 use std::io::{BufRead, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -15,7 +16,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use divergent_roster::{Roster, command_bytes, entry_bytes};
+use divergent_roster::{Roster, command_bytes, entry_bytes, seal};
 use divergent_tunnel::{Client, generate_keys};
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{DerSignature, SigningKey};
@@ -23,6 +24,8 @@ use serde_json::{Value, json};
 
 /// The client protocol's port inside the tunnel.
 const PORT: u16 = 7331;
+/// What the requests that try a new space key begin with.
+const NEXT: &str = "next-key-";
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -30,10 +33,11 @@ fn main() {
         ["new", folder, name] => {
             let folder = Path::new(folder);
             std::fs::DirBuilder::new().mode(0o700).create(folder).unwrap();
-            let (keys, approval) = (generate_keys().unwrap(), new_key());
+            let (keys, approval, (sealing, sealing_public)) = (generate_keys().unwrap(), new_key(), seal::new_key());
+            write(folder, "sealing", &STANDARD.encode(&*sealing));
             write(folder, "tunnel", &keys.private_key);
             write(folder, "approval", &STANDARD.encode(approval.to_bytes()));
-            let device = json!({ "id": keys.public_key["nodekey:".len()..][..16], "name": name, "platform": "test", "tunnelKey": keys.public_key, "approvalKey": public(&approval), "notificationKey": STANDARD.encode(new_key().to_bytes()) });
+            let device = json!({ "id": keys.public_key["nodekey:".len()..][..16], "name": name, "platform": "test", "tunnelKey": keys.public_key, "approvalKey": public(&approval), "notificationKey": STANDARD.encode(new_key().to_bytes()), "sealingKey": sealing_public });
             write(folder, "public", &device.to_string());
             println!("{device}");
         }
@@ -102,6 +106,11 @@ fn message(folder: &Path, roster: &Roster, line: &str) -> Result<String, serde_j
         }
         Some(("add", device)) => change(json!({ "op": "add", "after": roster.last(), "by": by, "device": serde_json::from_str::<Value>(device)? })),
         Some(("remove", device)) => change(json!({ "op": "remove", "after": roster.last(), "by": by, "id": device })),
+        Some(("key", key)) => {
+            std::fs::write(folder.join("space-key"), key).unwrap();
+            json!({ "type": "unlock", "requestId": id, "key": key }).to_string()
+        }
+        None if line == "unlock" => json!({ "type": "unlock", "requestId": id, "key": read(&folder.join("space-key")) }).to_string(),
         _ => line.to_owned(),
     })
 }
@@ -133,6 +142,8 @@ fn dial(folder: &Path, address: &Path) {
             }
         });
     }
+    // The new space keys that were tried and not answered, by request: an answer is about one key, whatever came since.
+    let mut tried = std::collections::HashMap::new();
     let (mut pending, mut buffer) = (Vec::new(), vec![0; 1 << 16]);
     while let Ok(count @ 1..) = conn.read(&mut buffer) {
         pending.extend_from_slice(&buffer[..count]);
@@ -150,6 +161,30 @@ fn dial(folder: &Path, address: &Path) {
                         eprintln!("Someone tried to add a device");
                         std::process::exit(3);
                     }
+                }
+            }
+            if let (Some("space-key"), Some(sealed)) = (message["type"].as_str(), message["sealed"].as_str()) {
+                let private = STANDARD.decode(read(&folder.join("sealing"))).unwrap();
+                match seal::open(sealed, roster.lock().unwrap().space(), device(folder)["id"].as_str().unwrap(), &private) {
+                    // Tried at once, and kept beside the one it has until it opened the space.
+                    Some(key) => {
+                        let key = STANDARD.encode(&*key);
+                        std::fs::write(folder.join("space-key.next"), &key).unwrap();
+                        let unlock = json!({ "type": "unlock", "requestId": format!("{NEXT}{}", tried.len()), "key": key });
+                        tried.insert(unlock["requestId"].to_string(), key);
+                        let _ = conn.write_all(format!("{unlock}\n").as_bytes());
+                    }
+                    None => eprintln!("a key that isn't for this device"),
+                }
+            }
+            if let Some(key) = tried.get(&message["requestId"].to_string()).filter(|_| message["ok"] == true) {
+                let (kept, next) = (folder.join("space-key"), folder.join("space-key.next"));
+                if std::fs::read_to_string(&kept).ok().as_ref() != Some(key) {
+                    let _ = std::fs::rename(&kept, folder.join("space-key.before"));
+                    std::fs::write(&kept, key).unwrap();
+                }
+                if std::fs::read_to_string(&next).ok().as_ref() == Some(key) {
+                    std::fs::remove_file(&next).unwrap();
                 }
             }
             let mut to = std::io::stdout().lock();

@@ -1,0 +1,87 @@
+//! A new space key after a device was removed (docs/architecture/devices.md "Removing a device"), and how the devices that
+//! stay get it. From the moment the space has its new key nothing else opens it, so before that the key is on disk,
+//! sealed to each of them: one that is away collects it when it comes back, also from a locked space.
+//!
+//! Which key the space has when a crash falls in between, a device finds out by trying: it keeps the one it had until
+//! the new one opened the space.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use divergent_host::files::Files;
+use divergent_host::sealed::Space;
+use divergent_key::Key;
+use divergent_roster::{Roster, seal};
+use serde_json::{Value, json};
+
+use crate::roster::replace;
+
+/// The sealed keys by device, beside the space.
+const FILE: &str = "space-keys.json";
+/// Inside the space: how many devices had been removed when it got the key it has.
+const RECORD: &str = "space-key.json";
+
+pub struct Handover {
+    file: PathBuf,
+    sealed: BTreeMap<String, String>,
+}
+
+impl Handover {
+    pub fn open(data: &Path) -> Handover {
+        let file = data.join(FILE);
+        let sealed = match std::fs::read(&file) {
+            Ok(text) => serde_json::from_slice(&text).unwrap_or_else(|error| {
+                log::error!("the devices' new keys can't be read: {error}");
+                BTreeMap::new()
+            }),
+            Err(_) => BTreeMap::new(),
+        };
+        Handover { file, sealed }
+    }
+
+    /// What a device that says hello is told, if there is a key it hasn't used yet.
+    pub fn message(&self, device: &str) -> Option<Value> {
+        self.sealed.get(device).map(|sealed| json!({ "type": "space-key", "sealed": sealed }))
+    }
+
+    /// The device opened the space with the key it has, so its sealed one is needed no longer.
+    pub fn used(&mut self, device: &str) {
+        if self.sealed.remove(device).is_some() {
+            let _ = self.write().inspect_err(|error| log::warn!("{error}"));
+        }
+    }
+
+    fn write(&self) -> Result<(), String> {
+        replace(&self.file, &json!(self.sealed).to_string())
+    }
+
+    /// Replaces the key if a device was removed since the space got it. Resolves the new one. With no device left there
+    /// is nobody to give one to, and the space would be lost: then it waits for the next device.
+    pub fn renew(&mut self, space: &Space, roster: &Roster) -> Result<Option<Key>, String> {
+        let removed = roster.removed().len() as u64;
+        let known = space.record(RECORD).and_then(|text| serde_json::from_str::<Value>(&text).ok()).and_then(|record| record["removed"].as_u64()).unwrap_or(0);
+        if removed <= known || roster.devices().is_empty() {
+            return Ok(None);
+        }
+        let failed = |e: std::io::Error| format!("a new key can't be made: {e}");
+        let mut key = Key::empty().map_err(failed)?;
+        getrandom::fill(key.bytes_mut()).map_err(|e| format!("a new key can't be made: {e}"))?;
+        let seal = |device: &divergent_roster::Device| {
+            let sealed = seal::seal(key.bytes(), roster.space(), &device.id, &device.sealing_key);
+            sealed.map(|sealed| (device.id.clone(), sealed)).ok_or_else(|| format!("the new key can't be sealed to {}", device.id))
+        };
+        self.sealed = roster.devices().iter().map(seal).collect::<Result<_, _>>()?;
+        self.write()?;
+        let new = Key::of(key.bytes()).map_err(failed)?;
+        if let Err(error) = space.rekey(new) {
+            // Failed after it began, the space has the new key all the same, and finishes when it is opened next.
+            if !space.has_key(&key) {
+                return Err(error);
+            }
+            log::error!("the old key isn't gone from every file yet: {error}");
+        }
+        // Last: without it the key is replaced once more, which does no harm.
+        space.set_record(RECORD, &json!({ "removed": removed }).to_string())?;
+        Ok(Some(key))
+    }
+}
