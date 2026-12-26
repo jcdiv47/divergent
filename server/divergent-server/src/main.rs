@@ -36,7 +36,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::sync_channel;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use devices::{Clients, From, Gate, Session};
@@ -177,7 +177,15 @@ fn claim(data: &Path) -> Result<File, String> {
         return Err(format!("{} holds something else. Name a new or empty folder.", data.display()));
     }
     let mut file = OpenOptions::new().read(true).append(true).create(true).open(&mark).map_err(|e| format!("{} can't be written: {e}", mark.display()))?;
-    file.try_lock().map_err(|_| format!("Another divergent-server has {} open.", data.display()))?;
+    // A process that started over has the lock of the one it was for a moment more: macOS frees it after the new program
+    // began.
+    let until = Instant::now() + Duration::from_secs(1);
+    while file.try_lock().is_err() {
+        if Instant::now() > until {
+            return Err(format!("Another divergent-server has {} open.", data.display()));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
     if file.metadata().is_ok_and(|meta| meta.len() == 0) {
         writeln!(file, "{}", json!({ "layout": LAYOUT })).map_err(|e| format!("{} can't be written: {e}", mark.display()))?;
     }
