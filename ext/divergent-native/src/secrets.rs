@@ -87,7 +87,7 @@ mod store {
     /// `errSecItemNotFound`.
     const NOT_FOUND: i32 = -25300;
 
-    pub fn read(service: &str) -> Result<Option<String>, String> {
+    pub fn read(service: &str) -> Result<Option<String>, super::Unreadable> {
         if super::fallback::enabled() {
             let kept = super::fallback::read(service);
             if !cfg!(target_os = "ios") || matches!(kept, Ok(Some(_))) {
@@ -97,7 +97,7 @@ mod store {
         match passwords::get_generic_password(KEYCHAIN_SERVICE, service) {
             Ok(bytes) => Ok(String::from_utf8(bytes).ok()),
             Err(error) if error.code() == NOT_FOUND => Ok(None),
-            Err(error) => Err(format!("The Keychain couldn't be read: {error}")),
+            Err(_) => Err(super::Unreadable),
         }
     }
 
@@ -283,11 +283,11 @@ mod store {
         })
     }
 
-    pub fn read(service: &str) -> Result<Option<String>, String> {
-        let text = match std::fs::read_to_string(path(service).ok_or("No key storage")?) {
+    pub fn read(service: &str) -> Result<Option<String>, super::Unreadable> {
+        let text = match std::fs::read_to_string(path(service).ok_or(super::Unreadable)?) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(format!("The key couldn't be read: {error}")),
+            Err(_) => return Err(super::Unreadable),
         };
         let parts = text.trim().split_once('.').and_then(|(nonce, sealed)| Some((STANDARD.decode(nonce).ok()?, STANDARD.decode(sealed).ok()?)));
         // A damaged file holds no key.
@@ -296,7 +296,7 @@ mod store {
             Ok(value) => Ok(String::from_utf8(value).ok()),
             Err(error) => {
                 log::warn!("the Keystore couldn't open the {service} key: {error}");
-                Err(format!("The Keystore couldn't open the key: {error}"))
+                Err(super::Unreadable)
             }
         }
     }
@@ -323,7 +323,7 @@ mod store {
 
 #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
 mod store {
-    pub fn read(service: &str) -> Result<Option<String>, String> {
+    pub fn read(service: &str) -> Result<Option<String>, super::Unreadable> {
         super::fallback::read(service)
     }
     pub fn set(service: &str, value: &str) -> Result<(), String> {
@@ -368,11 +368,11 @@ mod fallback {
         Some(dir()?.join("sim-keys").join(service))
     }
 
-    pub fn read(service: &str) -> Result<Option<String>, String> {
-        match std::fs::read_to_string(path(service).ok_or("No key storage")?) {
+    pub fn read(service: &str) -> Result<Option<String>, super::Unreadable> {
+        match std::fs::read_to_string(path(service).ok_or(super::Unreadable)?) {
             Ok(value) => Ok(Some(value)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error.to_string()),
+            Err(_) => Err(super::Unreadable),
         }
     }
 
@@ -413,8 +413,11 @@ pub fn get(service: &str) -> Option<String> {
     stored(service).ok().flatten()
 }
 
+/// The store couldn't tell whether it holds a key, as on a locked device. Nobody is shown why.
+struct Unreadable;
+
 /// The value in the store: `Ok(None)` when it holds none, an error when it couldn't tell (a locked device).
-fn stored(name: &str) -> Result<Option<String>, String> {
+fn stored(name: &str) -> Result<Option<String>, Unreadable> {
     Ok(store::read(name)?.filter(|value| !value.is_empty()))
 }
 
@@ -471,7 +474,7 @@ impl Presence {
     }
 
     /// `read` is asked without the lock: it may take long, and a write must not wait for it.
-    fn has(&self, service: &str, now: Instant, read: impl FnOnce() -> Result<bool, String>) -> bool {
+    fn has(&self, service: &str, now: Instant, read: impl FnOnce() -> Result<bool, Unreadable>) -> bool {
         let writes = {
             let known = self.0.lock().unwrap();
             if let Some((has, at)) = known.services.get(service) {
@@ -638,7 +641,7 @@ mod tests {
     #[test]
     fn a_store_that_cant_be_read_is_asked_again() {
         let (presence, now) = (Presence::new(), Instant::now());
-        assert!(!presence.has("openai", now, || Err("locked".into())));
+        assert!(!presence.has("openai", now, || Err(Unreadable)));
         assert!(presence.has("openai", now, || Ok(true)));
     }
 
