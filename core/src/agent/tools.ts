@@ -31,7 +31,7 @@ import {
 } from "./state.ts";
 import { serves } from "./connections.ts";
 import { mcpHub } from "./mcp.ts";
-import { SHELL_TOOL_LIST, SHELL_TOOLS } from "./shell.ts";
+import { SHELL_TOOL_LIST, SHELL_TOOLS, shellStatus } from "./shell.ts";
 import { SSH_TOOL_LIST, SSH_TOOLS, sshHub } from "./ssh.ts";
 import { hash, OutboxDoc, type OutboxEntry, queueData, parseFacts, serializeFacts, shortId } from "./vault.ts";
 import { WorkerTask } from "./workers.ts";
@@ -1002,11 +1002,14 @@ export function briefText(record: TaskRecord): string {
 	return `${record.brief}${schema}`;
 }
 
+/** Why a coder without a host can't start where the local shell is off, as it always is on a phone. */
+const NO_WORKSPACE = "Refused: a coder needs a repository to work in, and the local Mac shell isn't on here. To make or change an artifact or an HTML page, delegate to a worker. For code on an SSH host, name the host. Otherwise tell the user that code changes need the local shell, set up on the Mac in Settings → This Mac's Tools → Local Shell.";
+
 const delegate = defineTool({
 	name: "delegate",
 	description: "Start a task for a worker in the background and get its task ID at once. Workers see no history: give a full brief.",
 	parameters: obj({
-		role: oneOf(["worker", "researcher", "reader", "operator", "coder"], { description: "worker: errands and building things; researcher: multi-source research with citations; reader: digest a page or long text; operator: homelab and terminal work on SSH hosts; coder: code changes in a workspace" }),
+		role: oneOf(["worker", "researcher", "reader", "operator", "coder"], { description: "worker: errands, building things, and all work on artifacts and their pages, code included; researcher: multi-source research with citations; reader: digest a page or long text; operator: homelab and terminal work on SSH hosts; coder: code changes in a Git repository on disk" }),
 		host: opt(str({ description: "operator or coder: the SSH host it works on, by alias (a coder without one works in the local Mac workspace)" })),
 		title: str({ description: "A short title the user sees on the task card" }),
 		brief: str({ description: "Intent: the user's words verbatim. Spec: what to do and what to return." }),
@@ -1025,6 +1028,8 @@ const delegate = defineTool({
 		const model = e.models.resolve(e.prefs(), tier);
 		if (model === undefined) return text("No model key is set, so no worker can run.", true);
 		const existing = await api.memo<string>("delegate.task", context);
+		// Refused before there is a card: such a task could only come back blocked. One already started stays.
+		if (existing === undefined && args.role === "coder" && args.host === undefined && !shellStatus().enabled) return text(NO_WORKSPACE, true);
 		const taskId = await api.commit(async (tx) => {
 			const tasks = await tx.doc(TasksDoc);
 			if (existing !== undefined && tasks.tasks[existing] !== undefined) return existing;
