@@ -306,8 +306,10 @@ export async function loadEarlier(): Promise<void> {
 	}
 	if (around <= 0) loadedEarlier.update((all) => ({ ...all, [key]: { items: all[key]?.items ?? [], done: true } }));
 }
+/** Another bot's run leaves it the same object. */
+const shownLive = computed(() => store().liveByBot()[selectedBot()] ?? IDLE);
 /** The live run: progress, streaming text, a failure. */
-export const liveState = () => store().liveByBot()[selectedBot()] ?? IDLE;
+export const liveState = () => shownLive();
 /** Every bot's state on this device (the list, the menu bar). */
 export const deviceState = () => state();
 /** A device's state with the per-bot lists narrowed to one bot. */

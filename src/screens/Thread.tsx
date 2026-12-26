@@ -3,17 +3,18 @@
 
 import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, type Bot, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, deviceWording, hasModelKey, hubState, type Item, liveState, loadEarlier, macAway, macName, request, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
+import { appState, type Bot, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, deviceWording, hasModelKey, hubState, liveState, loadEarlier, macAway, macName, request, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
 import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
 import { draftsOf, dropFiles, pasteFiles, setDrafts, upload } from "../attachments";
 import { AttachButton, DraftFiles } from "../components/Attachments";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
 import { errorText } from "../errors";
-import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, heldHeight, LiveProgress, UserMessage } from "../components/thread";
+import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
 import { plainStart } from "../format";
 import { composerSeed, goToSettings, messageStep, openPlace, showBot } from "../nav";
 import { say } from "../said";
+import { heldFor, type RowData, threadBusy, threadRows } from "../thread-rows";
 import { avatarOf } from "../components/look";
 import { MacAway } from "../components/MacAway";
 import { Appear, Arrive, BotAvatar, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, Spinner, TickRail, tickRailWidth, toast, toastError } from "../ui";
@@ -27,8 +28,6 @@ const NEAR_END = 80;
 
 /** The message rail shows from this many of your messages. */
 const RAIL_FROM = 3;
-
-type RowData = Item | { kind: "earlier"; id: "earlier" } | { kind: "live"; id: "live" } | { kind: "failure"; id: "failure" } | { kind: "empty"; id: "empty" };
 
 /** For the first second what a Thread opens with is still being measured (its last card, an approval above the
  * composer): its end is followed at once. After that a large step at the end is news, and is scrolled to. */
@@ -47,8 +46,7 @@ function ThreadRow(props: { row: RowData; /** Whether a row came while the Threa
 						case "user":
 							return <UserMessage item={row} />;
 						case "answer":
-							// The room its trace had stays under the answer until something comes after it or a new run starts.
-							return <Answer item={row} hold={!liveState().live && threadItems().at(-1)?.id === row.id ? heldHeight() : undefined} />;
+							return <Answer item={row} hold={heldFor(row.id)} />;
 						case "card": {
 							const still = !props.arrives(row.id);
 							return <CardRow item={row} still={still} />;
@@ -58,7 +56,7 @@ function ThreadRow(props: { row: RowData; /** Whether a row came while the Threa
 						case "earlier":
 							return <LoadEarlier />;
 						case "live":
-							return liveState().live ? <LiveProgress live={liveState().live!} /> : null;
+							return <LiveRun />;
 						case "failure":
 							return liveState().failure ? <FailureRow failure={liveState().failure!} onRetry={() => void request("retry").catch((e) => toastError(t("thread.retryFailed"), errorText(e)))} /> : null;
 						default:
@@ -67,6 +65,19 @@ function ThreadRow(props: { row: RowData; /** Whether a row came while the Threa
 				})()}
 			</View>
 		</View>
+	);
+}
+
+/** The run that is going, updated in place as it streams: another run starts afresh, even one that follows at once. */
+function LiveRun() {
+	const runs = () => {
+		const live = liveState().live;
+		return live ? [live] : [];
+	};
+	return (
+		<Each of={runs()} key={(live) => live.startedAt}>
+			{(live) => <LiveProgress live={live()} />}
+		</Each>
 	);
 }
 
@@ -232,7 +243,6 @@ export function Composer(props: { onSent?: () => void }) {
 			citing.set(null);
 		});
 	});
-	const busy = () => liveState().busy;
 	// A hub bot's composer is off while the Mac can't be reached (devices.md "Using a hub's bots").
 	const away = () => currentHub() !== null && currentHubReach()?.reach !== "connected";
 	const send = async () => {
@@ -290,18 +300,18 @@ export function Composer(props: { onSent?: () => void }) {
 							}}
 							onChange={(has) => hasWords.set(has)}
 							onSubmit={() => void send()}
-							placeholder={away() ? t("thread.unreachable", { mac: currentHubReach()?.hubName ?? t("thread.theMac") }) : busy() ? t("thread.redirect") : t("thread.placeholder", { bot: currentBotTitle() })}
+							placeholder={away() ? t("thread.unreachable", { mac: currentHubReach()?.hubName ?? t("thread.theMac") }) : threadBusy() ? t("thread.redirect") : t("thread.placeholder", { bot: currentBotTitle() })}
 							disabled={away()}
 						/>
 					)}
 				</Each>
 				{/* Send and Stop take each other's place: the one that comes grows in. */}
-				<If when={busy()}>
+				<If when={threadBusy()}>
 					<Appear still={!opened} class={composerButton}>
 						<IconButton icon="square-filled" label={t("thread.stop")} variant="secondary" shape="round" tone="default" onPress={stop} testID="stop" />
 					</Appear>
 				</If>
-				<If when={!busy() || hasDraft()}>
+				<If when={!threadBusy() || hasDraft()}>
 					<Appear still={!opened} class={composerButton}>
 						<IconButton
 							icon="arrow-up"
@@ -340,16 +350,9 @@ export function ThreadView(props: { topInset?: number }) {
 		going = undefined;
 		wheeled = undefined;
 	});
-	const rows = (): RowData[] => {
-		const items = threadItems() as RowData[];
-		const out: RowData[] = items.length === 0 && !liveState().busy ? [{ kind: "empty", id: "empty" }] : [...(threadHasEarlier() ? [{ kind: "earlier", id: "earlier" } as const] : []), ...items];
-		if (liveState().live) out.push({ kind: "live", id: "live" });
-		if (liveState().failure && !liveState().busy) out.push({ kind: "failure", id: "failure" });
-		return out;
-	};
 	/** There are rows to show. Until the agent sent the Thread that isn't known, and neither they nor the greeting show. */
 	const shown = () => threadKnown() && !empty();
-	const empty = () => threadItems().length === 0 && !liveState().busy;
+	const empty = () => threadItems().length === 0 && !threadBusy();
 	/** A Thread the agent had yet to send fades in as it comes; one that is at hand is just there. */
 	let waited = false;
 	effect(() => {
@@ -378,7 +381,7 @@ export function ThreadView(props: { topInset?: number }) {
 		const all = messages();
 		if (atEnd()) return all.length - 1;
 		// The live run and a failure are rows after your last message too.
-		const row = rows().findIndex((item) => item.id === topRow());
+		const row = threadRows().findIndex((item) => item.id === topRow());
 		// Leaving the end, until the top row is read.
 		if (row < 0) return all.length - 1;
 		return Math.max(0, all.findLastIndex((m) => m.row <= row));
@@ -388,7 +391,7 @@ export function ThreadView(props: { topInset?: number }) {
 		const all = messages();
 		const from = all[index]?.row;
 		if (from === undefined) return "";
-		const answer = rows().slice(from + 1, all[index + 1]?.row).find((item) => item.kind === "answer");
+		const answer = threadRows().slice(from + 1, all[index + 1]?.row).find((item) => item.kind === "answer");
 		if (answer?.kind === "answer") return plainStart(answer.text || answer.preamble || "");
 		const live = index === all.length - 1 ? liveState().live : null;
 		return live ? plainStart(live.text ?? live.preamble ?? say(live.label)) : "";
@@ -412,7 +415,7 @@ export function ThreadView(props: { topInset?: number }) {
 			while (again) {
 				again = false;
 				const at = await list?.measureScrollPosition();
-				if (at) topRow.set(rows()[at.index]?.id ?? null);
+				if (at) topRow.set(threadRows()[at.index]?.id ?? null);
 			}
 		} finally {
 			measuring = false;
@@ -467,7 +470,7 @@ export function ThreadView(props: { topInset?: number }) {
 		const target = spotlight();
 		if (!target) return;
 		untracked(() => {
-			const index = rows().findIndex((row) => holdsEntry(row, target.entry));
+			const index = threadRows().findIndex((row) => holdsEntry(row, target.entry));
 			if (index < 0) return;
 			going = undefined;
 			wheeled = undefined;
@@ -504,7 +507,7 @@ export function ThreadView(props: { topInset?: number }) {
 							<Arrive from={0} still={still} class="flex-1">
 								<List
 									ref={list}
-									each={rows()}
+									each={threadRows()}
 									keyExtractor={(row) => row.id}
 									estimatedItemSize={80}
 									initialScrollAtEnd
