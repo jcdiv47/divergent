@@ -1,0 +1,15 @@
+[package]
+name = "divergent-tunnel"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "tailcat, the tunnel between a space and its devices, for the server: the app's own wrapper over the app's pinned build."
+
+[lib]
+# The wrapper's tests need the app's test tools, and run with the app's.
+test = false
+doctest = false
+
+[dependencies]
+serde_json = "1"
+zeroize = "1"

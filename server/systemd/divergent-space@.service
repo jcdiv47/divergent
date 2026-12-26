@@ -9,7 +9,10 @@ After=network.target
 [Service]
 Type=exec
 # The keeper is the main process and the space its child, so a crash of the space is the keeper's to handle.
-ExecStart=/usr/lib/divergent/divergent-keeper /usr/lib/divergent/divergent-server --data %S/divergent/%i
+ExecStart=/usr/lib/divergent/divergent-keeper /usr/lib/divergent/divergent-server --data %S/divergent/%i --tunnel %d/divergent.%i.tunnel
+# The tunnel's private key and the space's devices, from /etc/credstore.encrypted, where systemd-creds encrypted them for
+# this machine. Only this unit gets them, in memory that is never swapped. Without them the space runs with no tunnel.
+ImportCredential=divergent.%i.tunnel
 ExecReload=/bin/kill -HUP $MAINPID
 KillMode=mixed
 TimeoutStopSec=15

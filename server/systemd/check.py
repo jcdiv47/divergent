@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""check.py <folder with divergent-server and divergent-keeper>: runs the space's unit under your own systemd, which needs
-no administrator, and checks what it promises: locking, crashes, updates, running out of memory, swap and the sandbox.
+"""check.py <folder with divergent-server, divergent-keeper and examples/device> <derper>: runs the space's unit under your own systemd, which needs
+no administrator, and checks what it promises: locking, crashes, updates, running out of memory, swap, the sandbox, and that a device gets
+through its tunnel (over a DERP server on this machine, the program named second).
 
 What a user's systemd can't do is left out and stays to be checked as a system unit: the account of its own (DynamicUser),
-its folder, and that it can't see other accounts' processes. Everything it makes is below one temporary folder and gone afterwards."""
+its folder, the tunnel's file as a credential (a user's are below /run/user, which the unit can't see), and that it can't
+see other accounts' processes. Everything it makes is below one temporary folder and gone afterwards."""
 import base64, json, os, pathlib, re, select, shutil, subprocess, sys, tempfile, time
 
-programs = pathlib.Path(sys.argv[1]).resolve()
+programs, derper = (pathlib.Path(argument).resolve() for argument in sys.argv[1:3])
 here = pathlib.Path(__file__).resolve().parent
 work = pathlib.Path(tempfile.mkdtemp(prefix="divergent-unit-", dir="/tmp"))
+relay = None
 units = pathlib.Path(os.environ["XDG_RUNTIME_DIR"]) / "systemd/user"
 name = f"divergent-check-{os.getpid()}"
 key = base64.b64encode(b"\x07" * 32).decode()
@@ -108,9 +111,17 @@ try:
     for program in ("divergent-server", "divergent-keeper"):
         shutil.copy2(programs / program, work / "bin")
     text = (here / "divergent-space@.service").read_text()
-    text = text.replace("/usr/lib/divergent", f"{work}/bin").replace("%S/divergent/%i", f"{work}/data").replace("%i", "check")
+    text = text.replace("/usr/lib/divergent", f"{work}/bin").replace("%S/divergent/%i", f"{work}/data").replace("%d/divergent.%i.tunnel", f"{work}/tunnel").replace("%i", "check")
+    text = re.sub(r"^ImportCredential=.*", "Environment=TS_DEBUG_USE_DERP_HTTP=1", text, flags=re.M)
     text = re.sub(r"^(DynamicUser|User|StateDirectory\w*)=.*\n", "", text, flags=re.M)
     text = text.replace("[Install]", f"BindPaths={work}\nStandardInput=file:{work}/in\nStandardOutput=file:{work}/out\nStandardError=journal\n\n[Install]")
+    relay = subprocess.Popen([derper, "-dev"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=work)
+    (work / "region").write_text(json.dumps({"RegionID": 900, "RegionCode": "loop", "RegionName": "Loopback", "Nodes": [{"Name": "900a", "RegionID": 900, "HostName": "127.0.0.1", "IPv4": "127.0.0.1", "IPv6": "none", "DERPPort": 3340, "STUNPort": 3478}]}))
+    run = lambda *command: subprocess.run([str(part) for part in command], check=True, capture_output=True, text=True).stdout.strip()
+    server, device = work / "bin/divergent-server", programs / "examples/device"
+    run(server, "tunnel", "new", "--region", work / "region", "--to", work / "tunnel")
+    run(server, "tunnel", "add", "--tunnel", work / "tunnel", "--name", "check", "--key", run(device, "new", work / "device"))
+    (work / "address").write_text(run(server, "tunnel", "address", "--tunnel", work / "tunnel"))
     units.mkdir(parents=True, exist_ok=True)
     (units / f"{name}.service").write_text(text)
     systemctl("daemon-reload")
@@ -119,6 +130,20 @@ try:
     check("starts locked", not unit.open())
     check("unlocks with a key", unit.ask(type="unlock", key=key)["ok"] and unit.open())
     unit.ask(type="note-save", botId="jarvis", title="Kyoto", body="Book the ryokan")
+
+    def dial():
+        """What a device hears that dials, says hello and leaves."""
+        with subprocess.Popen([device, "dial", work / "device", work / "address"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env={**os.environ, "TS_DEBUG_USE_DERP_HTTP": "1"}) as phone:
+            phone.stdin.write('{"type":"hello"}\n'); phone.stdin.flush()
+            heard = []
+            for line in phone.stdout:
+                heard.append(json.loads(line).get("type"))
+                if heard[-1] in ("state", "locked"):
+                    break
+            phone.kill()
+        return heard
+    heard = dial()
+    check("a device gets through the tunnel", heard[-1:] == ["state"], " ".join(heard))
 
     keeper, first = show("MainPID"), space()
     began = time.time(); os.kill(first, 9); space(first)
@@ -175,6 +200,7 @@ echo end
 
     locked = unit.ask(type="lock")["ok"] and not unit.open()
     check("locks when asked", locked)
+    check("locked, it still answers its devices", dial() == ["locked"])
     unit.ask(type="unlock", key=key); systemctl("restart", name)
     check("a restart of the unit locks it", not unit.open())
     check("and nothing was lost", unit.ask(type="unlock", key=key)["ok"] and unit.has_note())
@@ -193,6 +219,8 @@ finally:
         systemctl("stop", made, check=False); systemctl("reset-failed", made, check=False)
     for file in (f"{name}.service", f"{name}-look.service"):
         (units / file).unlink(missing_ok=True)
+    if relay:
+        relay.kill(); relay.wait()
     systemctl("revert", name, check=False); systemctl("daemon-reload")
     shutil.rmtree(work, ignore_errors=True)
 check("nothing is left behind", left() == "", left())

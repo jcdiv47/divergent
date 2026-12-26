@@ -8,10 +8,11 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | --- | --- |
 | `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is the styled component layer, `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the agent |
 | `test/` | The headless UI tests, one file per area of the app, since `nsh test` runs files side by side and a file's tests one after another; the scripted agent they share (`agent.ts`); and the screens some of them open in place of the app |
-| `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target; and Tailscale's `derper`, for tests |
+| `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target; and Tailscale's `derper`, for tests. The server builds the same module, so both ends of the tunnel are one version |
 | `server/divergent-host/` | The host (Rust): runs the agent core on its own QuickJS VM and thread, with fetch and key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes. It depends on no UI and no app: who runs it gives it its files (`files::Files`), a key store (`secrets::use_store`) and what the device offers (`services::use_device`). The app and the server both run it. With the `sealed` feature, which only the server turns on, it can encrypt a space at rest (`sealed.rs`): that takes SQLCipher in place of SQLite |
 | `server/divergent-server/` | The server (Rust): so far one encrypted space without an app, for development ([Run a space without the app](#run-a-space-without-the-app)) |
 | `server/divergent-keeper/`, `server/divergent-key/` | The keeper (Rust), which starts a space and holds its key, and the few lines it shares with the space that keep a key in memory only. Both depend on nothing else here |
+| `server/divergent-tunnel/` | tailcat for the server (Rust): its `build.rs` builds the module above, and its source is the app's own wrapper, `ext/divergent-native/src/tunnel/tailcat.rs`, by path. A change to that file changes both |
 | `server/systemd/` | The unit a space runs as on Linux, and `check.py`, which runs it under your own systemd ([The systemd unit](#the-systemd-unit)) |
 | `server/bench/` | Measurements and longer tests of a space, with a scripted model ([its README](server/bench/README.md)) |
 | `server/prototypes/` | Experiments the server's design was tested with, in no build. Each has a README |
@@ -27,7 +28,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 cd core && bun install && bun build.ts && cd ..   # bundle the agent core (rerun after changing core/)
 nsh check && nsh build                            # type check and bundle the UI
 nsh test                                          # the native module's cargo tests, then the headless UI tests
-(cd server && cargo test)                         # the server's tests and the host's, sealed; on Linux with OpenSSL's headers, or a Mac
+(cd server && cargo test)                         # the server's tests and the host's, sealed; with Go, and on Linux OpenSSL's headers
 (cd server && cargo test -p divergent-host)       # the host as the app builds it, with plain files
 nsh run                                           # the Mac app
 nsh run --target ios                              # the iOS Simulator
@@ -62,7 +63,7 @@ The few classes only the system can start are Java, in `ext/divergent-native/and
 
 ### Run a space without the app
 
-`divergent-server` opens one space in a folder of its own and speaks the [client protocol](docs/architecture/server.md#client-protocol) on its input and output, one JSON message per line. It builds on Linux and macOS with a Rust toolchain and a C compiler, and on Linux OpenSSL's headers; Go, Bun and NSH aren't needed. It has no tunnel yet. It refuses a folder that holds anything else, and one another server has open.
+`divergent-server` opens one space in a folder of its own and speaks the [client protocol](docs/architecture/server.md#client-protocol) with devices through its tunnel, and on its input and output, one JSON message per line. It builds on Linux and macOS with a Rust toolchain, a C compiler and Go, and on Linux OpenSSL's headers; Bun and NSH aren't needed. `--no-default-features` leaves the tunnel out, and Go with it. It refuses a folder that holds anything else, and one another server has open.
 
 The space is encrypted and starts locked. The first key it gets, 32 random bytes in base64, is the one it stays sealed under: without it nothing opens the folder again.
 
@@ -85,15 +86,38 @@ cargo build && target/debug/divergent-keeper target/debug/divergent-server --dat
 
 `divergent-server backup --data <folder> --to <file>` and `restore --data <new folder> --from <file>` copy a space that isn't running, still encrypted.
 
+### Its tunnel
+
+`--tunnel <file>` opens the [tunnel](docs/architecture/devices.md#the-tunnel). The file holds its private key and the public keys of the devices it lets in, so keep it private. Until devices are paired by a signed roster, you add them by hand, while the space is stopped or before it starts. The example `device` stands in for an app:
+
+```sh
+cargo build --examples --bins && cd target/debug
+./divergent-server tunnel new --region region.json --to tunnel      # says the public key, for the relay to admit
+key=$(examples/device new phone)                                    # writes the device's private key to "phone"
+./divergent-server tunnel add --tunnel tunnel --name Phone --key "$key"
+./divergent-server tunnel address --tunnel tunnel > address         # what a device dials
+./divergent-server --data /tmp/divergent-space --tunnel tunnel
+examples/device dial phone address                                  # in another terminal: messages as above
+```
+
+`region.json` is a DERP region in Tailscale's JSON, such as the one the relay gives at `/derp/region`. A device may send only what is on the list in `devices.rs`. Allow on an approval is refused there until the server can check a device's signature.
+
 ### The systemd unit
 
 `server/systemd/divergent-space@.service` runs one space as a system service with an account of its own. `check.py` runs the same unit under your own systemd, without administrator rights, and checks locking, a crash, an update, running out of memory, swap and the sandbox:
 
 ```sh
-cd server && cargo build --release && python3 systemd/check.py target/release
+cd server && cargo build --release --bins --example device
+(cd ../ext/divergent-native/tailcat && go build -o /tmp/derper tailscale.com/cmd/derper)
+python3 systemd/check.py target/release /tmp/derper
 ```
 
-What needs the system's systemd is the account, its folder below `/var/lib/private`, and that the space sees no other account's processes. Until there is a tunnel, nothing can unlock a space that runs this way.
+What needs the system's systemd is the account, its folder below `/var/lib/private`, the tunnel's file as a credential, and that the space sees no other account's processes. A space that runs this way is unlocked through its tunnel, whose file systemd encrypts for this machine:
+
+```sh
+sudo mkdir -p /etc/credstore.encrypted
+sudo systemd-creds encrypt --name=divergent.<id>.tunnel tunnel /etc/credstore.encrypted/divergent.<id>.tunnel
+```
 
 ### The host's example
 

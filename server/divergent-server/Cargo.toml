@@ -5,12 +5,24 @@ edition = "2024"
 publish = false
 description = "Runs a space without an app: divergent-host on a sealed data folder, locked until it is given its key."
 
+[features]
+default = ["tunnel"]
+# How devices reach the space: links libtailcat, which divergent-tunnel builds with Go. Without it a space is spoken to
+# only over this process's input and output.
+tunnel = ["dep:divergent-tunnel"]
+
 [dependencies]
+divergent-tunnel = { path = "../divergent-tunnel", optional = true }
 divergent-host = { path = "../divergent-host", features = ["sealed"] }
 divergent-key = { path = "../divergent-key" }
 base64 = "0.22"
 libc = "0.2"
 log = "0.4"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 zeroize = "1"
 
+# A device for tests and for trying a server out.
+[[example]]
+name = "device"
+required-features = ["tunnel"]

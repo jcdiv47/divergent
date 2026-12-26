@@ -133,12 +133,14 @@ fn command(data: &Path) -> Command {
 /// The keeper's program. It is another package's, which Cargo builds only when asked.
 fn keeper() -> &'static Path {
     static KEEPER: OnceLock<PathBuf> = OnceLock::new();
-    KEEPER.get_or_init(|| {
-        let build = Command::new(env!("CARGO")).args(["build", "--locked", "-p", "divergent-keeper", "--message-format=json"]).current_dir(env!("CARGO_MANIFEST_DIR")).output().unwrap();
-        let said = String::from_utf8(build.stdout).unwrap();
-        let built = said.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()).find_map(|line| line["executable"].as_str().map(PathBuf::from));
-        built.unwrap_or_else(|| panic!("{}", String::from_utf8_lossy(&build.stderr)))
-    })
+    KEEPER.get_or_init(|| built(&["-p", "divergent-keeper"]))
+}
+
+fn built(what: &[&str]) -> PathBuf {
+    let build = Command::new(env!("CARGO")).args(["build", "--locked", "--message-format=json"]).args(what).current_dir(env!("CARGO_MANIFEST_DIR")).output().unwrap();
+    let said = String::from_utf8(build.stdout).unwrap();
+    let built = said.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()).filter_map(|line| line["executable"].as_str().map(PathBuf::from)).last();
+    built.unwrap_or_else(|| panic!("{}", String::from_utf8_lossy(&build.stderr)))
 }
 
 fn signal(pid: i32, name: &str) {
@@ -380,4 +382,146 @@ fn a_folder_with_something_else_in_it_is_left_alone() {
     let refused = command(&data).stdin(Stdio::null()).output().unwrap();
     assert!(String::from_utf8_lossy(&refused.stderr).contains("before spaces were encrypted"));
     clean(&data);
+}
+
+#[cfg(feature = "tunnel")]
+mod tunnel {
+    use super::*;
+
+    /// Tailscale's DERP server on this machine (`derper -dev`: plain HTTP on 3340, STUN on 3478), from the pinned module.
+    struct Derper(Child);
+
+    impl Derper {
+        fn start() -> Derper {
+            let module = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ext/divergent-native/tailcat");
+            let program = Path::new(env!("CARGO_TARGET_TMPDIR")).join("derper");
+            assert!(Command::new("go").current_dir(module).args(["build", "-o"]).arg(&program).arg("tailscale.com/cmd/derper").status().unwrap().success());
+            let derper = Derper(Command::new(program).arg("-dev").stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+            wait_for(|| std::net::TcpStream::connect("127.0.0.1:3340").ok());
+            derper
+        }
+    }
+
+    impl Drop for Derper {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn said(command: &mut Command) -> String {
+        let done = command.output().unwrap();
+        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+        String::from_utf8(done.stdout).unwrap().trim().to_owned()
+    }
+
+    fn gone(device: &mut Server) {
+        wait_for(|| device.child.try_wait().unwrap());
+    }
+
+    #[test]
+    fn devices_unlock_and_use_a_space_through_its_tunnel() {
+        let _derper = Derper::start();
+        let data = folder("tunnel");
+        let beside = data.with_extension("tunnel");
+        let _ = std::fs::remove_dir_all(&beside);
+        std::fs::create_dir_all(&beside).unwrap();
+        let (file, address) = (beside.join("tunnel"), beside.join("address"));
+        let region = json!({ "RegionID": 900, "RegionCode": "loop", "RegionName": "Loopback", "Nodes": [{ "Name": "900a", "RegionID": 900, "HostName": "127.0.0.1", "IPv4": "127.0.0.1", "IPv6": "none", "DERPPort": 3340, "STUNPort": 3478 }] });
+        std::fs::write(beside.join("region"), region.to_string()).unwrap();
+        let program = built(&["-p", "divergent-server", "--example", "device"]);
+        let ours = || {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_divergent-server"));
+            command.arg("tunnel");
+            command
+        };
+        let make = || ours().args(["new", "--region"]).arg(beside.join("region")).arg("--to").arg(&file).output().unwrap();
+        assert!(make().status.success());
+        // Never over one that is there: the devices know its address.
+        assert_eq!(make().status.code(), Some(2));
+        for name in ["phone", "tablet", "stranger"] {
+            let key = said(Command::new(&program).arg("new").arg(beside.join(name)));
+            if name != "stranger" {
+                said(ours().args(["add", "--tunnel"]).arg(&file).args(["--name", name, "--key", &key]));
+            }
+        }
+        std::fs::write(&address, said(ours().args(["address", "--tunnel"]).arg(&file))).unwrap();
+        // Tailcat reads this as it starts: the relay here has no certificate.
+        let dial = |name: &str| {
+            let mut command = Command::new(&program);
+            command.arg("dial").arg(beside.join(name)).arg(&address).env("TS_DEBUG_USE_DERP_HTTP", "1");
+            Server::start(command, &beside.join(format!("{name}.log")))
+        };
+        let space_command = command(&data);
+        let mut kept = Command::new(keeper());
+        kept.arg(space_command.get_program()).args(space_command.get_args()).arg("--tunnel").arg(&file).env("TS_DEBUG_USE_DERP_HTTP", "1");
+        without_keys(&mut kept);
+        let server = Server::start(kept, &data.with_extension("log"));
+
+        // Locked, the space is there and says so, to its own devices only.
+        let mut stranger = dial("stranger");
+        let mut phone = dial("phone");
+        assert!(!phone.is_open());
+        phone.send(json!({ "type": "ping" }));
+        phone.next(|message| message["type"] == "pong");
+        assert_eq!(phone.ask(json!({ "type": "notes", "botId": "jarvis" }))["error"], "The space is locked.");
+        assert_eq!(phone.unlock(KEY)["ok"], true);
+        assert!(phone.is_open());
+        phone.save_note();
+        for refused in [json!({ "type": "connections" }), json!({ "type": "approval", "id": "x", "allow": true, "authenticated": true })] {
+            assert_eq!(phone.ask(refused)["ok"], false);
+        }
+        let mut tablet = dial("tablet");
+        assert!(tablet.is_open() && tablet.has_note());
+        assert_eq!(tablet.unlock(OTHER)["error"], "This key doesn't open the space.");
+
+        // A crash ends the connections and nothing else: the address is the same and the space still open.
+        let space = server.space(0);
+        signal(space, "KILL");
+        server.space(space);
+        drop((phone, tablet));
+        let (mut phone, mut tablet) = (dial("phone"), dial("tablet"));
+        assert!(phone.is_open() && phone.has_note() && tablet.is_open());
+
+        // Locked from one device, both hear it, and their connections end at once.
+        assert_eq!(phone.ask(json!({ "type": "lock" }))["ok"], true);
+        for device in [&mut phone, &mut tablet] {
+            device.next(|message| message["type"] == "locked");
+            gone(device);
+        }
+        let mut phone = dial("phone");
+        assert!(!phone.is_open());
+        assert_eq!(phone.unlock(OTHER)["ok"], false);
+        assert_eq!(phone.unlock(KEY)["ok"], true);
+        assert!(phone.is_open() && phone.has_note());
+
+        gone(&mut stranger);
+        assert!(!std::fs::read_to_string(beside.join("stranger.log")).unwrap().contains("connected"));
+        // The tunnel's own secrets are in its file and nowhere else.
+        let config: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        drop((phone, server));
+        let key = base64::engine::general_purpose::STANDARD.encode(KEY);
+        for file in files(&data).into_iter().chain([data.with_extension("log")]) {
+            let bytes = std::fs::read(&file).unwrap();
+            for secret in [config["private_key"].as_str().unwrap(), config["address"].as_str().unwrap(), &key, "ryokan"] {
+                assert!(!bytes.windows(secret.len()).any(|part| part == secret.as_bytes()), "{}", file.display());
+            }
+        }
+        std::fs::remove_dir_all(&beside).unwrap();
+        clean(&data);
+    }
+
+    #[test]
+    fn a_space_runs_without_its_tunnel() {
+        let data = folder("tunnelless");
+        let mut without = command(&data);
+        without.arg("--tunnel").arg(data.join("nothing"));
+        let mut server = Server::start(without, &data.with_extension("log"));
+        assert!(!server.is_open());
+        assert_eq!(server.unlock(KEY)["ok"], true);
+        assert!(server.is_open());
+        assert!(std::fs::read_to_string(data.with_extension("log")).unwrap().contains("the tunnel didn't open"));
+        drop(server);
+        clean(&data);
+    }
 }

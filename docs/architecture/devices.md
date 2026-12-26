@@ -32,10 +32,10 @@ A small public server the administrator runs, one per Divergent server. It lets 
 An encrypted point-to-point tunnel between one device and one space, directly over UDP when the networks allow it and through the relay otherwise. It is [tailcat](../ARCHITECTURE.md#dependencies): WireGuard with Tailscale's NAT traversal and DERP relaying, and no control plane ([decision 19](../ARCHITECTURE.md#decisions)).
 
 - **Each space runs its own tailcat server**, with its own key and address, inside its own process. So one person's traffic never passes through another's process or the manager. Its key is in the server's secret store, so the address stays the same across restarts and works while the space is locked.
-- **Each device has a tunnel key** made on it and kept in its Keychain (the Keystore on Android). A space accepts only keys on its roster, and the relay only registered ones. Each connection is matched to its device by that key.
+- **Each device has a tunnel key** made on it and kept in its Keychain (the Keystore on Android). A space with no device yet opens no tunnel. It accepts only keys on its roster, and the relay only registered ones. Each connection is matched to its device by that key.
 - **It carries one service**, the [client protocol](server.md#client-protocol), on one TCP port. It exposes no shell, no files and no other port of the server or the network it is in.
 - **In user space**, inside the app and the server: no VPN profile, no Network Extension, no system routes. It is part of every app, Android's included.
-- **A lost tunnel is noticed.** A device that heard nothing for five seconds sends `ping`; after twelve seconds without a word it closes the tunnel and dials again, waiting longer each time up to a minute. Only time in which the app runs counts, and an app that comes back to the foreground asks at once.
+- **A lost tunnel is noticed.** A device that heard nothing for five seconds sends `ping`; after twelve seconds without a word it closes the tunnel and dials again, waiting longer each time up to a minute. Only time in which the app runs counts, and an app that comes back to the foreground asks at once. The space ends a connection that was silent both ways for a minute, and an older one when its device connects again, so what a lost device had on screen doesn't count as seen.
 - **When it is open**: on a phone or tablet while the app is in the foreground and for the short time the system allows after; on a Mac while the app runs. Otherwise the device is reached by [push](#notifications).
 
 ## The roster

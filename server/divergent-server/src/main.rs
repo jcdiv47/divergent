@@ -1,15 +1,21 @@
 //! `divergent-server`: one space without an app (docs/architecture/server.md "What runs"). It opens the space in the
-//! folder it is given and, until there is a tunnel, speaks the client protocol on its own input and output, one JSON
-//! message per line.
+//! folder it is given and speaks the client protocol, one JSON message per line, with the devices that come through its
+//! tunnel and on its own input and output.
 //!
-//! - `divergent-server --data <folder>` runs until it is stopped. Nothing has to be closed first: the store survives
+//! - `divergent-server --data <folder> [--tunnel <file>]` runs until it is stopped. Nothing has to be closed first: the store survives
 //!   being killed. The space is locked until `unlock` brings its key, unless a keeper (`divergent-keeper`) started this
 //!   process and still has it. The first key a new space gets is the one it is sealed under.
 //! - `divergent-server backup --data <folder> --to <file>` and `restore --data <folder> --from <file>` copy a space that
 //!   isn't running. Neither needs the key.
+//! - `divergent-server tunnel new --region <file> --to <file>` makes what `--tunnel` takes, `tunnel add` allows a device
+//!   by its public key, and `tunnel address` says what a device dials.
 
+#[cfg_attr(not(feature = "tunnel"), allow(dead_code))]
+mod devices;
 mod keeper;
 mod lines;
+#[cfg(feature = "tunnel")]
+mod tunnel;
 
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -17,9 +23,11 @@ use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::mpsc::sync_channel;
 use std::time::Duration;
 
 use base64::Engine;
+use devices::{Clients, From, Session};
 use divergent_host::sealed::{self, SealedKeys, Space};
 use divergent_host::{Bundle, Host, HostConfig, secrets};
 use divergent_key::Key;
@@ -33,9 +41,12 @@ const MARK: &str = "divergent-server.json";
 const LAYOUT: u64 = 2;
 /// There while a restored space wasn't opened yet.
 const RESTORED: &str = "restored";
-const USAGE: &str = "Usage: divergent-server --data <folder>
+const USAGE: &str = "Usage: divergent-server --data <folder> [--tunnel <file>]
        divergent-server backup --data <folder> --to <file>
-       divergent-server restore --data <folder> --from <file>";
+       divergent-server restore --data <folder> --from <file>
+       divergent-server tunnel new --region <file> --to <file>
+       divergent-server tunnel add --tunnel <file> --name <name> --key <the device's public tunnel key>
+       divergent-server tunnel address --tunnel <file>";
 
 struct Stderr;
 
@@ -62,7 +73,10 @@ fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match arguments.as_slice() {
-        ["--data", data] => run(Path::new(data)),
+        ["--data", data] => run(Path::new(data), None),
+        ["--data", data, "--tunnel", file] => run(Path::new(data), Some(Path::new(file))),
+        #[cfg(feature = "tunnel")]
+        ["tunnel", rest @ ..] => tunnel_command(rest),
         ["backup", "--data", data, "--to", file] => {
             let _mark = claim(Path::new(data)).unwrap_or_else(|error| stop(&error));
             match sealed::archive_locked(&folder(data), Path::new(file)) {
@@ -120,20 +134,49 @@ fn claim(data: &Path) -> Result<File, String> {
     }
 }
 
-/// Whoever reads this may be gone; the space goes on.
-fn say(message: &str) {
-    let _ = writeln!(std::io::stdout().lock(), "{message}");
+#[cfg(feature = "tunnel")]
+fn tunnel_command(arguments: &[&str]) {
+    use tunnel::Config;
+    let done = match arguments {
+        ["new", "--region", region, "--to", file] => std::fs::read(region)
+            .map_err(|e| format!("{region} can't be read: {e}"))
+            .and_then(|text| serde_json::from_slice(&text).map_err(|_| format!("{region} isn't a DERP region.")))
+            .and_then(Config::new)
+            .and_then(|config| config.write(Path::new(file), true).map(|()| println!("{}", config.public_key()))),
+        ["add", "--tunnel", file, "--name", name, "--key", key] => Config::read(Path::new(file)).and_then(|mut config| {
+            config.add(name, key)?;
+            config.write(Path::new(file), false)
+        }),
+        ["address", "--tunnel", file] => Config::read(Path::new(file)).map(|config| println!("{}", config.address())),
+        _ => stop(USAGE),
+    };
+    if let Err(error) = done {
+        stop(&error);
+    }
 }
 
-/// Answers a request that has an ID.
-fn reply(message: &Value, result: Result<(), String>) {
-    if let Some(id) = message["requestId"].as_str() {
-        let mut answer = json!({ "type": "reply", "requestId": id, "ok": result.is_ok() });
-        if let Err(error) = result {
-            answer["error"] = json!(error);
-        }
-        say(&answer.to_string());
+/// What the space reacts to, one at a time.
+pub enum Event {
+    Line(From, Zeroizing<Vec<u8>>),
+    /// A device's connection ended.
+    #[cfg_attr(not(feature = "tunnel"), allow(dead_code))]
+    Gone(Arc<Session>),
+}
+
+/// Lets the next line of this process's own input be read.
+struct Handled<'a>(&'a std::sync::mpsc::SyncSender<()>);
+
+impl Drop for Handled<'_> {
+    fn drop(&mut self) {
+        let _ = self.0.send(());
     }
+}
+
+/// The tunnel, if this server has one. Without it the space runs all the same: it has bots to run.
+#[cfg(feature = "tunnel")]
+fn open_tunnel(file: &Path, clients: &Arc<Clients>, events: &std::sync::mpsc::SyncSender<Event>) -> Option<tunnel::Tunnel> {
+    let opened = tunnel::Config::read(file).and_then(|config| tunnel::Tunnel::start(config, clients.clone(), events.clone()));
+    opened.inspect_err(|error| log::error!("no device can connect, because the tunnel didn't open: {error}")).ok()
 }
 
 /// What is there only while the space is unlocked.
@@ -142,16 +185,17 @@ struct Unlocked {
     host: Host,
 }
 
-fn run(data: &Path) {
+fn run(data: &Path, tunnel: Option<&Path>) {
     let mut keeper = Keeper::inherited();
     // Held until the process ends.
     let _mark = claim(data).unwrap_or_else(|error| stop(&error));
     if can_be_swapped() {
         log::warn!("this process's memory can be swapped to disk; run it as the systemd unit does, with MemorySwapMax=0");
     }
+    let clients = Arc::new(Clients::default());
     let mut unlocked = None;
     match keeper.as_mut().map(Keeper::key) {
-        Some(Ok(Some(key))) => match unlock(data, key) {
+        Some(Ok(Some(key))) => match unlock(data, key, &clients) {
             Ok(open) => unlocked = Some(open),
             // The keeper starts this again, a little later each time.
             Err(error) => {
@@ -163,8 +207,40 @@ fn run(data: &Path) {
         _ => {}
     }
     log::info!("the space is {}", if unlocked.is_some() { "unlocked" } else { "locked" });
-    let mut input = lines::Lines::new(std::io::stdin());
-    while let Some(line) = input.next() {
+    // Few, so that a client which sends more than the space can take waits.
+    let (events, next) = sync_channel(16);
+    #[cfg(feature = "tunnel")]
+    let tunnel = tunnel.and_then(|file| open_tunnel(file, &clients, &events));
+    #[cfg(not(feature = "tunnel"))]
+    if tunnel.is_some() {
+        stop("This divergent-server was built without the tunnel.");
+    }
+    let local = events.clone();
+    let (handled, go_on) = sync_channel(1);
+    std::thread::spawn(move || {
+        let mut input = lines::Lines::new(std::io::stdin());
+        while let Some(line) = input.next() {
+            // One line at a time: what comes after a `lock` is for the process this one becomes.
+            if local.send(Event::Line(From::Local, line)).is_err() || go_on.recv().is_err() {
+                return;
+            }
+        }
+        // Its input ended, as under a service manager, which gives it none: the bots go on.
+    });
+    // `events` stays here, so this never ends.
+    for event in &next {
+        let (from, line) = match event {
+            Event::Line(from, line) => (from, line),
+            Event::Gone(session) => {
+                // What it had on screen counts as seen no longer.
+                if let Some(open) = &unlocked {
+                    open.host.client(json!({ "type": "bye", "client": session.client() }).to_string());
+                }
+                continue;
+            }
+        };
+        // Dropped when the line was handled, which `lock` never gets to.
+        let _handled = matches!(from, From::Local).then(|| Handled(&handled));
         let Some(mut message) = serde_json::from_slice::<Value>(&line).ok().filter(Value::is_object) else {
             log::warn!("not a message, so it was ignored: one JSON object per line");
             continue;
@@ -177,7 +253,7 @@ fn run(data: &Path) {
                     Some(_) => Err(sealed::Refused::WrongKey.to_string()),
                     None => {
                         let kept = Key::of(key.bytes()).map_err(|e| e.to_string())?;
-                        unlocked = Some(unlock(data, key).map_err(|e| e.to_string())?);
+                        unlocked = Some(unlock(data, key, &clients).map_err(|e| e.to_string())?);
                         log::info!("the space is unlocked");
                         if let Some(Err(error)) = keeper.as_mut().map(|keeper| keeper.hold(&kept)) {
                             log::error!("the keeper didn't take the key, so a crash will lock the space: {error}");
@@ -185,25 +261,37 @@ fn run(data: &Path) {
                         Ok(())
                     }
                 });
-                reply(&message, result);
+                clients.reply(&from, &message, result);
             }
             ("lock", _) => {
                 // Until the keeper forgot the key, a new process would open the space again.
                 let forgotten = keeper.as_mut().map_or(Ok(()), Keeper::forget).map_err(|error| format!("The space couldn't be locked: {error}"));
                 let locks = forgotten.is_ok() && unlocked.is_some();
-                reply(&message, forgotten);
+                clients.reply(&from, &message, forgotten);
                 if locks {
+                    clients.say_locked(Duration::from_secs(1));
+                    #[cfg(feature = "tunnel")]
+                    if let Some(tunnel) = &tunnel {
+                        tunnel.stop(Duration::from_secs(1));
+                    }
                     start_over(keeper);
                 }
             }
-            (_, Some(open)) => open.host.client(String::from_utf8_lossy(&line).into_owned()),
-            ("hello", None) => say(&json!({ "type": "locked" }).to_string()),
-            (_, None) => reply(&message, Err("The space is locked.".into())),
+            ("hello", None) => clients.answer(&from, &json!({ "type": "locked" })),
+            (_, None) => clients.reply(&from, &message, Err("The space is locked.".into())),
+            (kind, Some(open)) => match &from {
+                From::Local => open.host.client(String::from_utf8_lossy(&line).into_owned()),
+                From::Device(session) => {
+                    if kind == "hello" {
+                        session.greet();
+                    }
+                    match devices::gate(session, message.clone()) {
+                        Ok(message) => open.host.client(message.to_string()),
+                        Err(refused) => clients.reply(&from, &message, Err(refused)),
+                    }
+                }
+            },
         }
-    }
-    // Its input ended, as under a service manager, which gives it none: the bots go on.
-    loop {
-        std::thread::park();
     }
 }
 
@@ -217,7 +305,7 @@ fn key_of(message: &mut Value) -> Result<Key, String> {
 }
 
 /// Opens the space and starts its agent, which goes on with what it was doing.
-fn unlock(data: &Path, key: Key) -> Result<Unlocked, sealed::Refused> {
+fn unlock(data: &Path, key: Key, clients: &Arc<Clients>) -> Result<Unlocked, sealed::Refused> {
     let space = Arc::new(Space::open(&folder(data), key)?);
     let restored = data.join(RESTORED);
     let was_restored = restored.exists();
@@ -238,12 +326,13 @@ fn unlock(data: &Path, key: Key) -> Result<Unlocked, sealed::Refused> {
         boot: json!({ "device": { "kind": "server", "platform": "server" }, "options": {}, "restored": was_restored }),
         mac_tools: false,
     };
+    let clients = clients.clone();
     let host = divergent_host::start(config, move |message| {
         // The agent has reset what a restore shouldn't bring back. Until then a crash does it once more.
         if was_restored && serde_json::from_str::<Value>(&message).is_ok_and(|message| message["type"] == "ready") {
             let _ = std::fs::remove_file(&restored);
         }
-        say(&message);
+        clients.say(&message);
     });
     let kept = space.clone();
     std::thread::spawn(move || {
