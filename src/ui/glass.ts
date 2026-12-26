@@ -29,6 +29,9 @@ export function glass(kind: GlassKind = "regular", tint?: GlassTint, interactive
  * Nothing where it does. */
 export const glassFill = liquidGlass ? "" : "border border-border/60 bg-card/80 shadow-lg shadow-shadow";
 
+/** As `glassFill`, in a system header, which cuts off anything outside it: an edge and no shadow. */
+export const glassHeaderFill = liquidGlass ? "" : "border border-border/60 bg-card/80";
+
 /** As `glassFill`, for a prominent (primary-tinted) glass control. */
 export const glassProminentFill = liquidGlass ? "" : "bg-primary-solid";
 

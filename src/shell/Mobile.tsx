@@ -2,8 +2,8 @@
 // with its places. Every page is pushed with the system's transition, and a swipe to the right goes back
 // (docs/DESIGN.md "Navigation and Settings").
 
-import { safeArea, Scroll, View } from "nsh";
-import { NavPage, NavStack } from "nsh/base";
+import { Keyboard, platform, safeArea, Scroll, View } from "nsh";
+import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
 import { currentBotTitle } from "../agent";
 import { FileSheet } from "../components/Attachments";
@@ -23,6 +23,7 @@ import { ModelTierPage } from "../screens/ModelTier";
 import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
+import { Welcome } from "../screens/Welcome";
 import { IconButton, liquidGlass, ScrollEdge, SearchTrigger } from "../ui";
 
 /** The first page: the bots and the rooms, Settings and + above them, and Search over them all at its foot. */
@@ -127,10 +128,33 @@ function page(route: Route) {
 	}
 }
 
+/** Android leaves the keyboard up over a page that comes or goes, where nothing takes what is typed; iOS puts it away. A
+ * page's own field takes the focus after this, once the page stands. */
+const putKeyboardAway = platform.os === "android" ? () => Keyboard.dismiss() : undefined;
+
+/** Before the first key: the welcome screen, with Running and Keys above it for Open Settings. A stack of its own, since the
+ * shell's isn't there yet. */
+export function WelcomeShell() {
+	const nav = createNavStack<"welcome" | "keys">(["welcome"]);
+	return (
+		<NavStack state={nav} onChange={putKeyboardAway} class="flex-1">
+			{(route) =>
+				route === "keys" ? (
+					<SettingsContent page="running" />
+				) : (
+					<NavPage title="" headerVisible={false}>
+						<Welcome onOpenSettings={() => nav.push("keys")} />
+					</NavPage>
+				)
+			}
+		</NavStack>
+	);
+}
+
 export function MobileShell() {
 	return (
 		<View class="flex-1">
-			<NavStack state={phoneNav} class="flex-1">
+			<NavStack state={phoneNav} onChange={putKeyboardAway} class="flex-1">
 				{(route) => page(route)}
 			</NavStack>
 			<FileSheet />

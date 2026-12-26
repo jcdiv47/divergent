@@ -14,7 +14,7 @@ import {
 } from "nsh/base";
 import { BotAvatar, type Face } from "./BotAvatar";
 import { Icon, type IconName } from "./Icon";
-import { glass, glassFill, liquidGlass } from "./glass";
+import { glass, glassHeaderFill, liquidGlass } from "./glass";
 import { popupMotion, type PopupPlacement, popupStartingFor, transition } from "./motion";
 import { dimensions, pointer } from "./size";
 
@@ -286,7 +286,7 @@ export function TitleButton(props: {
       accessibilityHint={props.hint}
       testID={props.testID}
       style={props.glass ? glass("regular", undefined, true) : undefined}
-      class={`flex-row items-center rounded-full ${pointer ? "min-h-9 gap-2 ps-1 pe-3 hover:bg-hover active:bg-pressed" : `min-h-11 gap-2 ${props.glass ? `ps-2 pe-4 ${glassFill}` : "px-3"} ${props.glass && liquidGlass ? "" : "active:opacity-60"}`} focus-visible:outline-2 focus-visible:outline-ring ${transition.wash}`}
+      class={`flex-row items-center rounded-full ${pointer ? "min-h-9 gap-2 ps-1 pe-3 hover:bg-hover active:bg-pressed" : `min-h-11 gap-2 ${props.glass ? `ps-2 pe-4 ${glassHeaderFill}` : "px-3"} ${props.glass && liquidGlass ? "" : "active:opacity-60"}`} focus-visible:outline-2 focus-visible:outline-ring ${transition.wash}`}
     >
       <TitleWords title={props.title} subtitle={props.subtitle} avatar={props.avatar} />
       <If when={props.hasPopup}>

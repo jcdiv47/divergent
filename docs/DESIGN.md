@@ -101,7 +101,9 @@ rare action never takes a frequent one's place. Any change to where something li
 - At the largest accessibility text size every screen still works: the welcome screen scrolls to the key field,
   **Start Jarvis** and **Open Settings**; labels and icons fit their controls; the Running and Keys status card wraps;
   with the software keyboard up, Send stays above the input; expanded answer steps fit above the composer; during a
-  live answer Stop and Send stay separate, and stopping leaves the draft editable.
+  live answer Stop and Send stay separate, and stopping leaves the draft editable. On phones, from one and a half times the usual text size, a row's
+  `value` goes under its words, which keep the row's width.
+- Where the system draws no glass, the Thread's title keeps its edge without a shadow: a system header cuts off what falls outside it.
 - Toasts show in the window they were asked from: Settings and Quick Ask on the Mac draw their own.
 - The mark is **Orbits**: two loops of growing size that leave from one point at the lower left and come back to it, around
   a core, as work goes out from one conversation and returns to it. The loops are white and the core is `systemBlue`'s dark
@@ -358,7 +360,7 @@ finding what you half remember.
   mark, one line saying it runs on this device, the model provider (OpenAI, OpenRouter or DeepSeek, in a
   segmented control), the key field, where the key stays, on the Mac the vault folder (by default Divergent's own,
   with Choose…, [Vault](architecture/vault.md#where-the-vault-lives)), then **Start Jarvis** (primary) and **Open
-  Settings** (ghost). Under the key field a link opens the provider's own page where a key is made. Below them, two plain links: **Use a Setup Link** (scan or paste, then the kit's preview,
+  Settings** (ghost), which opens Running and Keys above it, with Back to it. Under the key field a link opens the provider's own page where a key is made. Below them, two plain links: **Use a Setup Link** (scan or paste, then the kit's preview,
   [Setup kits](architecture/setup-kits.md#applying-a-kit)) and **Connect to a Mac** (scan the hub's pairing code,
   [Pairing](architecture/devices.md#pairing)). A scanned or opened link skips the welcome screen and goes straight to
   its sheet.
@@ -491,6 +493,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 |---|---|---|
 | A bot, its page or a place chosen on a phone | the system's push; Back and the swipe follow the finger | the system's |
 | A page opens with a field that takes the keys by itself (Search, New Note, a new MCP server) | on phones the page comes in first, complete and still but for its own transition; once it stands the field takes the focus and the keyboard rises. The two never move together | the same order |
+| A page is opened or closed with the keyboard up (Android) | the keyboard goes down as the page changes; iOS does this itself | same |
 | Sidebar place chosen | selection fill moves and the page swaps at once, no slide; hover wash `instant` | same |
 | Mac Settings window opens / closes (⌘,, the sidebar's Settings, ⌘W) | the system's window animation | the system's |
 | Edit Note / Read Note | the note's source and the note as it reads swap at once, no slide; the button becomes the other's. The title and tags stay above the source, whose text scrolls under them by itself, so a long note is drawn wherever it is scrolled to | same |
@@ -840,7 +843,7 @@ Keep drafts visible on validation errors, an agent restart or a conflicting edit
 then one row for where an update stands, with **Check for Updates**, or **Restart** on the Mac once one is ready. A phone
 or tablet can't restart an app, so the row says it starts the next time Divergent opens. On the Mac a toast says once that
 an update is ready, with **Restart**. Restarting asks first only while the assistant works. A check nobody asked for fails
-silently. A new Android app has **Install** in the row and in a toast, which opens the system's installer and asks first in
+silently. Before Jarvis is set up nothing is said, since a toast would cover the welcome screen's buttons; it comes once he is. A new Android app has **Install** in the row and in a toast, which opens the system's installer and asks first in
 the same way; when Android isn't allowed to install it, a toast says where to allow it.
 
 | Interaction | Motion | Reduce Motion |

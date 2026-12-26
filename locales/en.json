@@ -1283,7 +1283,7 @@
     "search": "Search notes",
     "noMatch": "No matching notes",
     "empty": "No notes yet",
-    "emptyDetail": "Notes are Markdown files in your vault. Jarvis saves research here too.",
+    "emptyDetail": "Notes are Markdown files in your vault. %{bot} saves research here too.",
     "loadFailed": "Couldn't load the notes",
     "onHub": "These notes are on %{mac}. Edit them there.",
     "edit": "Edit Note",

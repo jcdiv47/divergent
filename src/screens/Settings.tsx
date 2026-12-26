@@ -113,7 +113,8 @@ const groupTitle = (group: SettingsGroup) => (group === "device" ? deviceName() 
 export function SettingsIndex(props: { open: (page: SettingsPage) => void }) {
 	const query = signal("");
 	const found = () => searchSettings(query());
-	const row = (c: Category, first: boolean) => <Row first={first} title={c.title} icon={c.icon} tile={c.color} chevron onPress={() => props.open(c.page)} testID={`settings-${c.page}`} />;
+	// The category is read where the row shows it, so its title follows the language.
+	const row = (c: () => Category, first: () => boolean) => <Row first={first()} title={c().title} icon={c().icon} tile={c().color} chevron onPress={() => props.open(c().page)} testID={`settings-${c().page}`} />;
 	return (
 		<Page title={t("settings.title")} grouped testID="settings">
 			<SearchField value={query()} onChange={query.set} placeholder={t("settings.search")} label={t("settings.search")} />
@@ -122,7 +123,7 @@ export function SettingsIndex(props: { open: (page: SettingsPage) => void }) {
 				else={
 					<If when={found().length > 0} else={<Empty icon="search" title={t("settings.noResults")} />}>
 						<Group>
-							<Each of={found()} key={(c) => c.page}>{(c, i) => row(c(), i() === 0)}</Each>
+							<Each of={found()} key={(c) => c.page}>{(c, i) => row(c, () => i() === 0)}</Each>
 						</Group>
 					</If>
 				}
@@ -131,7 +132,7 @@ export function SettingsIndex(props: { open: (page: SettingsPage) => void }) {
 				<Each of={[...SETTINGS_GROUPS]}>
 					{(group) => (
 						<Group title={groupTitle(group())}>
-							<Each of={categories().filter((c) => c.group === group())} key={(c) => c.page}>{(c, i) => row(c(), i() === 0)}</Each>
+							<Each of={categories().filter((c) => c.group === group())} key={(c) => c.page}>{(c, i) => row(c, () => i() === 0)}</Each>
 						</Group>
 					)}
 				</Each>
