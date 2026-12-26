@@ -3,7 +3,7 @@
 // each artifact.
 
 import { t } from "nsh/i18n";
-import { type AppState, type Bot, currentHubReach, deviceState, macAway, macName } from "../agent";
+import { type AppState, type Bot, spaceView } from "../agent";
 import { ago } from "../format";
 import { BOT_SYMBOLS, type Face, type IconName, type Look, TILE_COLORS } from "../ui";
 import { icons } from "../ui/icons";
@@ -20,7 +20,7 @@ function drawn(botId: string): Look {
 	return { color: OTHERS[sum % OTHERS.length]! };
 }
 
-/** A bot's look. A name this version doesn't draw (a paired Mac may run a newer one) falls back. */
+/** A bot's look. A name this version doesn't draw (the server may run a newer one) falls back. */
 export function lookOf(bot: Pick<Bot, "id" | "look"> | undefined): Look {
 	const own = drawn(bot?.id ?? FIRST_BOT);
 	const color = TILE_COLORS.find((c) => c === bot?.look?.color) ?? own.color;
@@ -28,17 +28,8 @@ export function lookOf(bot: Pick<Bot, "id" | "look"> | undefined): Look {
 	return symbol ? { color, symbol } : { color };
 }
 
-/** What `BotAvatar` and the rows and menu items that show one take. `onMac`: a bot of the paired Mac, and
- * `primary`: this device's primary bot, which the avatar says. */
-export const avatarOf = (bot: Pick<Bot, "id" | "name" | "look">, onMac = false, primary = false): Face => ({ name: bot.name, look: lookOf(bot), onMac, primary });
-
-/** The title over the paired Mac's bots, in words when it can't be reached. */
-export function macTitle(): string {
-	const on = t("bots.onHub", { mac: macName() });
-	if (!macAway()) return on;
-	const seen = currentHubReach()?.lastSeen;
-	return `${on} · ${seen ? t("bots.awaySeen", { ago: ago(seen * 1000).toLowerCase() }) : t("bots.away")}`;
-}
+/** What `BotAvatar` and the rows and menu items that show one take. `primary`: the primary bot, which the avatar says. */
+export const avatarOf = (bot: Pick<Bot, "id" | "name" | "look">, primary = false): Face => ({ name: bot.name, look: lookOf(bot), primary });
 
 /** A new bot starts with a color no other bot has, while there is one. */
 export function freeColor(bots: Bot[]): Look["color"] {
@@ -47,7 +38,7 @@ export function freeColor(bots: Bot[]): Look["color"] {
 }
 
 /** What a bot is doing that needs words: waiting on you comes first. */
-export function botActivity(bot: Bot, s: AppState | null = deviceState()): string | undefined {
+export function botActivity(bot: Bot, s: AppState | null = spaceView()): string | undefined {
 	if (s?.approvals.some((a) => a.botId === bot.id) || s?.decisions.some((d) => d.botId === bot.id)) return t("bots.activity.waiting");
 	if (bot.busy) return t("bots.activity.working");
 	return undefined;

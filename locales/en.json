@@ -20,34 +20,22 @@
     "wholeHours": "%{hours}h"
   },
   "welcome": {
-    "title": "Set Up Jarvis",
-    "intro": {
-      "mac": "Jarvis runs here, on this Mac. Choose a model provider and paste its key.",
-      "tablet": "Jarvis runs here, on this iPad. Choose a model provider and paste its key.",
-      "phone": "Jarvis runs here, on this iPhone. Choose a model provider and paste its key.",
-      "android": "Jarvis runs here, on this Android device. Choose a model provider and paste its key."
-    },
-    "provider": "Model provider",
-    "key": {
-      "label": "%{provider} API key",
-      "missing": "Paste your API key to start.",
-      "help": {
-        "mac": "The key goes straight to this Mac's %{store} and never leaves it.",
-        "tablet": "The key goes straight to this iPad's %{store} and never leaves it.",
-        "phone": "The key goes straight to this iPhone's %{store} and never leaves it.",
-        "android": "The key goes straight to this device's %{store} and never leaves it."
-      },
-      "get": "Get a Key from %{provider}"
-    },
-    "vault": {
-      "title": "Vault",
-      "ownFolder": "In Divergent's own folder. Settings → Vault shows it in the Finder.",
-      "documents": "Documents → %{path}"
-    },
-    "start": "Start Jarvis",
-    "openSettings": "Open Settings",
-    "useSetupLink": "Use a Setup Link",
-    "connectToMac": "Connect to a Mac"
+    "title": "Divergent",
+    "intro": "Bots that work for you around the clock, on a server you or somebody you trust runs. Every device of yours opens the same ones.",
+    "joinDetail": "Scan or paste its code, or use a link from your server.",
+    "noTunnel": "This version can't connect to a server.",
+    "server": {
+      "title": "Set Up a Server",
+      "detail": "What it is, and what it takes.",
+      "about": "A server is a Linux PC that stays on and runs your bots. It is set up there, not in the app.",
+      "connect": "Connect to It",
+      "steps": {
+        "install": "Install divergent-server on the PC.",
+        "relay": "Run a relay on a small public server, so your devices can find the PC from anywhere.",
+        "setup": "On the PC, run divergent-server setup. It asks for the relay's address and token, then shows a code.",
+        "scan": "Scan that code here. This device becomes the first one, and shows your recovery code."
+      }
+    }
   },
   "settings": {
     "appearance": {
@@ -65,15 +53,11 @@
     "group": {
       "tools": "Tools",
       "app": "App",
-      "general": "General"
+      "general": "General",
+      "data": "You and Your Data"
     },
     "category": {
-      "tools": {
-        "mac": "This Mac's Tools",
-        "tablet": "This iPad's Tools",
-        "phone": "This iPhone's Tools",
-        "android": "This Android Device's Tools"
-      },
+      "tools": "Tools",
       "backups": "Backups",
       "devices": "Devices",
       "mcp": "MCP Servers",
@@ -86,7 +70,7 @@
       "notifications": "Notifications",
       "quickAsk": "Quick Ask and Shortcuts",
       "updates": "Updates",
-      "running": "Running and Keys",
+      "running": "Running",
       "models": "Models",
       "skills": "Skills"
     },
@@ -135,7 +119,6 @@
     "bots": {
       "removed": {
         "trash": "Its folder “%{folder}” is in the Trash.",
-        "files": "Its folder “%{folder}” is in Recently Deleted in Files.",
         "kept": "Its folder “%{folder}” stays in the vault.",
         "title": "%{name} was removed"
       },
@@ -165,17 +148,9 @@
       },
       "pageOf": "%{page} · %{bot}",
       "primary": "Primary Bot",
-      "primaryNote": {
-        "mac": "The primary bot is at the top of the list and answers Quick Ask, and the menu bar opens its pages. It can't be removed, only replaced.",
-        "other": "The primary bot is at the top of the list. It can't be removed, only replaced."
-      },
+      "primaryNote": "The primary bot is at the top of the list. It can't be removed, only replaced.",
       "shared": "Tools and Skills",
-      "sharedDetail": {
-        "mac": "The same for every bot on this Mac",
-        "tablet": "The same for every bot on this iPad",
-        "phone": "The same for every bot on this iPhone",
-        "android": "The same for every bot on this Android device"
-      },
+      "sharedDetail": "The same for every bot",
       "withheld": "The same for every bot, except for %{names} (limited to other bots)",
       "configure": "Configure Bot"
     },
@@ -370,11 +345,11 @@
       }
     },
     "keywords": {
-      "running": "api key keys openai openrouter deepseek brave amap keep running open at login start keychain",
+      "running": "keep running open at login start",
       "usage": "cost spend money tokens price budget",
       "vault": "folder files notes storage dataset size finder",
       "backups": "backup restore recovery code",
-      "devices": "pair iphone ipad mac relay setup kit link",
+      "devices": "server add remove recovery code lock leave iphone ipad mac",
       "mcp": "server connector tools home assistant",
       "ssh": "server host remote",
       "webhooks": "hook event http signing",
@@ -514,25 +489,6 @@
     "ask": "Ask",
     "review": "Review"
   },
-  "webhooks": {
-    "onNote": "Deliveries go to http://127.0.0.1:%{port}/hooks/<source>, signed with HMAC-SHA256 over the source, the delivery ID and the body. Ask your assistant for an event routine, such as “when a ci event has status failed, notify me”.",
-    "portError": "Choose a port from 1024 to 65535.",
-    "disableTitle": "Disable webhooks and delete the key?",
-    "disableDetail": "The listener stops and senders using this key are refused. Enabling again makes a new key.",
-    "disable": "Disable and Delete Key",
-    "disableFailed": "Webhooks weren't disabled",
-    "copied": "Signing key copied",
-    "copiedDetail": "Paste it into the sender's settings now; it isn't shown again.",
-    "listener": "Listener",
-    "note": "Webhooks start event routines on this Mac. The listener accepts only connections from this Mac (127.0.0.1) and only deliveries signed with its key.",
-    "enable": "Enable Webhooks",
-    "listening": "Listening",
-    "notListening": "Not listening",
-    "key": "Signing Key",
-    "keyNote": "Save it now: it's shown only this once. Use it as displayed, without hex decoding it.",
-    "copy": "Copy Key",
-    "disableButton": "Disable Webhooks and Delete Key…"
-  },
   "updates": {
     "note": {
       "desktop": "Updates download by themselves and start when Divergent does. Each is checked against Divergent's signature before it runs.",
@@ -565,103 +521,16 @@
     "installFailed": "The update wasn't installed",
     "installRefused": "Allow Divergent to install apps in Android's settings, then choose Install again."
   },
-  "devices": {
-    "platform": {
-      "ios": "iPhone or iPad"
-    },
-    "link": {
-      "lastSeen": "%{message} Last seen %{ago}.",
-      "unpairDetail": "This device stops opening %{mac}'s bots, and %{mac} removes it from its paired devices.",
-      "unpairButton": "Unpair from %{mac}…",
-      "unpaired": "Unpaired from %{mac}",
-      "unpairTitle": "Unpair from %{mac}?",
-      "unpairFailed": "This device wasn't unpaired",
-      "connected": "Connected: its bots are in the list.",
-      "mismatch": "Update Divergent so both run the same version.",
-      "unreachable": "Can't be reached.",
-      "note": "A Mac you pair this device with keeps its bots and runs them; this device opens them through an encrypted tunnel and keeps nothing it shows.",
-      "connectDetail": "Scan the code from Settings → Devices → Pair a Device on the Mac.",
-      "toldLater": "%{mac} can't be reached now. It removes this device once it can be.",
-      "removed": "%{mac} unpaired this device",
-      "removedDetail": "Pair it again to open the Mac's bots here.",
-      "again": "Pair Again…"
-    },
-    "pair": {
-      "commit": "Pair \"%{name}\"",
-      "done": "%{name} is paired",
-      "confirmTitle": "Pair This Device?",
-      "title": "Pair a Device",
-      "confirmDetail": "Check that the other device shows the same six digits.",
-      "detail": "On your iPhone, iPad or Android device, choose Connect to a Mac and scan this code, or open the link. It works once, for ten minutes.",
-      "qr": "The pairing code as a QR code",
-      "copied": "Pairing link copied",
-      "waiting": "Waiting for the device…",
-      "expired": "The code expired. Start again to pair.",
-      "cancelled": "Pairing was cancelled.",
-      "replaces": "It takes the place of \"%{name}\", the same device paired before."
-    },
-    "join": {
-      "done": "Paired with %{mac}",
-      "doneDetail": "Its bots are in the list.",
-      "confirm": "Check that the Mac shows the same six digits, then choose Pair on the Mac.",
-      "connecting": "Connecting to the Mac…",
-      "detail": "On the Mac, open Settings → Devices → Pair a Device, then scan its code or paste its link here.",
-      "connect": "Connect",
-      "link": "Pairing link",
-      "replaces": "This takes the place of pairing with %{mac}."
-    },
-    "unpairTitle": "Unpair \"%{name}\"?",
-    "unpaired": "%{name} unpaired",
-    "relay": {
-      "saved": "Relay saved",
-      "removed": "Relay removed",
-      "title": "Relay",
-      "note": "A relay you run holds setup links until they're used, and later connects your devices. It only ever holds encrypted data. Copy its token with `divergent-relay token`.",
-      "saveAddress": "Save Address",
-      "remove": "Remove Relay",
-      "token": "Relay token",
-      "tokenSaved": "Saved · paste a new one to replace it",
-      "tokenPlaceholder": "Paste the relay's token",
-      "tokenHelp": "It stays in this device's %{store}.",
-      "tokenToast": "Relay token saved",
-      "saveToken": "Save Token"
-    },
-    "unpairDetail": "It can't open this Mac's bots or answer its approvals any more, and it forgets this Mac when it next connects. Pair it again to bring it back.",
-    "unpair": "Unpair",
-    "unpairFailed": "The device wasn't unpaired",
-    "tunnel": {
-      "running": "Your iPhone, iPad or Android device can open this Mac's bots from anywhere.",
-      "starting": "Connecting to your relay…",
-      "error": "The relay can't be reached.",
-      "unavailable": "This build of Divergent has no tunnel.",
-      "off": "Add your relay above to pair devices."
-    },
-    "paired": {
-      "title": "Paired Devices",
-      "note": "A paired device opens this Mac's bots through an encrypted tunnel and keeps nothing it shows. Its Allow is signed by a key only its Face ID, Touch ID or passcode unlocks."
-    },
-    "state": {
-      "ready": "Ready to pair",
-      "error": "Can't connect devices",
-      "off": "Not connecting devices"
-    },
-    "connected": "Connected now",
-    "notConnected": "Not connected",
-    "unpairButton": "Unpair…",
-    "pairButton": "Pair a Device…"
-  },
   "space": {
     "title": "Server",
     "name": "Your Server",
-    "note": "Bots on a server are the same on all your devices, and go on working when they are off.",
     "unlocking": "Unlocking…",
     "unlock": "Unlock",
     "lock": "Lock Now",
     "lockDetail": "Your bots stop until you unlock them on a device.",
     "lockFailed": "Couldn't lock it",
     "needsConnection": "Changes need a connection to your server.",
-    "awayDetail": "%{bot} runs there, and shows here again once the server is reached.",
-    "botNote": "%{bot} runs on %{mac}, the same for all your devices.",
+    "awayDetail": "Your bots go on working there, and show here again once the server is reached.",
     "removed": "This device was removed",
     "removedDetail": "Another of your devices took it off your server, and what it had from there was deleted.",
     "devices": "Your Devices",
@@ -695,7 +564,9 @@
       "confirm": "Check that your other device shows the same six digits, then choose Add there.",
       "recovery": "Use My Recovery Code",
       "code": "Enter the code you saved. It opens your bots on this device, and isn't sent anywhere.",
-      "done": "Connected to your server"
+      "done": "Connected to your server",
+      "doneDetail": "Its bots are in the list.",
+      "connect": "Connect"
     },
     "add": {
       "button": "Add a Device…",
@@ -707,7 +578,9 @@
       "done": "%{name} was added",
       "qr": "The code for the other device as a QR code",
       "copied": "Link copied",
-      "ended": "This code is no longer good. Close this and show a new one."
+      "ended": "This code is no longer good. Close this and show a new one.",
+      "waiting": "Waiting for the device…",
+      "copy": "Copy Link"
     },
     "remove": {
       "button": "Remove…",
@@ -747,89 +620,21 @@
       "fileName": "Divergent Recovery Code",
       "filed": "Saved to the file",
       "done": "Recovery code saved",
-      "failed": "Couldn't do that with the recovery code"
+      "failed": "Couldn't do that with the recovery code",
+      "copied": "Recovery code copied"
+    },
+    "connected": "Connected",
+    "notConnected": "Not connected to a server",
+    "lastSeen": "%{message} Last seen %{ago}.",
+    "platform": {
+      "ios": "iPhone or iPad"
     }
-  },
-  "kits": {
-    "usedAlready": "Used",
-    "used": "Used %{ago}",
-    "state": {
-      "set": "Set",
-      "added": "Added",
-      "paused": "Paused",
-      "off": "Off",
-      "included": "Included",
-      "skipped": "Skipped"
-    },
-    "routineDetail": "%{bot} · %{schedule} · arrives paused",
-    "vaultStays": "Your vault stays in %{folder}.",
-    "keyLabel": "%{provider} key for this kit",
-    "serverDetail": "%{url} · arrives off, without its token",
-    "waiting": "Waiting · expires %{date}",
-    "revokeTitle": "Revoke \"%{name}\"?",
-    "revokeUsed": "It was already used. Revoking removes it from the list; revoke any key it held at its provider.",
-    "revokeUnused": "The link stops working at once.",
-    "revoke": "Revoke",
-    "revokeFailed": "The kit wasn't revoked",
-    "title": "Setup Kits",
-    "note": "A setup kit prefills a new assistant: models, Jarvis, bots, skills and routines, and keys you type for it. Send it as a link; whoever opens it first can use it, once.",
-    "makeButton": "Make Setup Kit…",
-    "relayUnreachable": "The relay can't be reached",
-    "copyLink": "Copy Link",
-    "section": {
-      "models": "Models",
-      "skills": "Skills",
-      "routines": "Routines",
-      "tasksProvider": "Tasks Provider"
-    },
-    "defaultModels": "The provider's default models",
-    "withoutAccount": "Without your account",
-    "readyTitle": "Setup Link Ready",
-    "makeTitle": "Make Setup Kit",
-    "readyDetail": "The link is copied. Send it, and tell the PIN separately.",
-    "makeDetail": "Check what the kit holds. Whoever opens the link sees all of it before anything is set up.",
-    "create": "Create Link",
-    "namePlaceholder": "Family setup",
-    "keys": "Keys",
-    "keysNote": "Make a separate key for each person, with a spending cap (an OpenRouter key with a credit limit), so you can revoke it alone. Your own stored keys are never put in a kit. A kit with a key gets a PIN.",
-    "keyAdded": "A key is added for this kit",
-    "keyNone": "No key: they add their own",
-    "keyReplace": "Replace…",
-    "keyAdd": "Add Key for This Kit…",
-    "keyAddToKit": "Add to Kit",
-    "expires": "Expires",
-    "days1": "1 Day",
-    "days3": "3 Days",
-    "days7": "7 Days",
-    "qr": "The setup link as a QR code",
-    "pinNote": "PIN, shown only now. Tell it apart from the link.",
-    "linkCopied": "Link copied",
-    "applied": "Divergent is set up",
-    "untitled": "Setup kit",
-    "linkDetail": "Paste the link you were sent. It works once.",
-    "pinDetail": "This kit holds a key, so it needs the six-digit PIN that came with the link.",
-    "previewFresh": "Everything this kit sets up. Nothing changes until you choose Set Up Divergent.",
-    "previewAdds": "This device is already set up, so the kit only adds what it can. Nothing changes until you choose Set Up Divergent.",
-    "apply": "Set Up Divergent",
-    "link": "Setup link",
-    "pin": "PIN",
-    "documents": "Documents"
   },
   "bots": {
     "activity": {
       "waiting": "Waiting on you",
       "working": "Working…"
     },
-    "onHub": "On %{mac}",
-    "here": {
-      "mac": "On This Mac",
-      "tablet": "On This iPad",
-      "phone": "On This iPhone",
-      "android": "On This Android Device"
-    },
-    "cantReach": "Can't reach %{mac}",
-    "notLoaded": "Nothing loaded yet",
-    "connecting": "Connecting…",
     "switch": "Switch Bot",
     "title": "Bots",
     "add": "New",
@@ -840,8 +645,6 @@
     "you": "You: %{text}",
     "empty": "No messages yet",
     "talking": "Discussing…",
-    "away": "can't be reached",
-    "awaySeen": "can't be reached, last seen %{ago}",
     "primary": "primary",
     "makePrimary": "Make Primary",
     "replace": "Replace…",
@@ -894,7 +697,6 @@
     "address": "Address",
     "port": "Port",
     "open": "Open",
-    "revoke": "Revoke…",
     "description": "Description",
     "off": "Off",
     "default": "Default",
@@ -910,45 +712,6 @@
     "saved": "Saved",
     "add": "Add",
     "forward": "Forward"
-  },
-  "restore": {
-    "readyDetail": "%{count} vault files were written. Quit and reopen Divergent to finish.",
-    "incomplete": "Fill in the backup file, the recovery code and a folder for the restored vault.",
-    "confirmTitle": "Restore this backup?",
-    "confirmDetail": "It takes effect when Divergent starts again. Your current conversation history moves to a private recovery folder. Always Allowed grants are cleared, SSH hosts go back to Ask, MCP servers and webhooks turn off, and local programs need approval again.",
-    "title": "Restore",
-    "ready": "Ready to restore",
-    "staged": "A restore is ready",
-    "stagedDetail": "Quit and reopen Divergent to finish it.",
-    "note": "Restore on this Mac or a new one. Keys stay in each Mac's Keychain, so add them again on a new Mac, and review MCP servers and SSH policies afterwards.",
-    "file": "Backup file",
-    "code": "Recovery code",
-    "vault": "Folder for the restored vault",
-    "vaultPlaceholder": "A new or empty folder",
-    "button": "Restore…"
-  },
-  "backups": {
-    "last": "Last backup %{ago}",
-    "done": "Backed up",
-    "failed": "The backup didn't finish",
-    "offTitle": "Turn off backups?",
-    "offDetail": "Nightly backups stop. Backups already made stay in their folder and can still be restored with your recovery code.",
-    "off": "Turn Off",
-    "code": "Recovery Code",
-    "codeNote": "Save it somewhere apart from the backups, such as a password manager. It's shown only this once, and without it no backup can be opened, on this Mac or another.",
-    "copyCode": "Copy Code",
-    "codeCopied": "Recovery code copied",
-    "codeSaved": "I Saved It",
-    "nightly": "Nightly Backups",
-    "note": "The Mac backs up your vault, datasets and conversation history once a night after 3 AM, encrypted. Keys and tokens stay in the Keychain and are never in a backup. It keeps 7 daily and 4 weekly backups.",
-    "folder": "Folder",
-    "turnOn": "Turn On Backups",
-    "onNote": "Encrypted copies can go anywhere (Time Machine, an external disk, a synced folder): without the recovery code they can't be read.",
-    "lastFailed": "The last backup failed",
-    "none": "No backup yet",
-    "first": "The first one runs tonight after 3 AM",
-    "now": "Back Up Now",
-    "offButton": "Turn Off Backups…"
   },
   "auth": {
     "add": "Add %{name}",
@@ -1062,35 +825,16 @@
       "reminder": "Remind me at 6 pm to call Mum",
       "water": "Track my daily water intake"
     },
-    "needsKey": "Add a model key first",
-    "needsKeyDetail": "Open Settings → Running and Keys.",
-    "unreachable": "%{mac} can't be reached",
     "otherWaiting": "%{bot} is waiting on you",
-    "macWaiting": "%{bot} on %{mac} is waiting on you",
-    "hereWaiting": {
-      "mac": "%{bot} on this Mac is waiting on you",
-      "tablet": "%{bot} on this iPad is waiting on you",
-      "phone": "%{bot} on this iPhone is waiting on you",
-      "android": "%{bot} on this Android device is waiting on you"
-    },
-    "macAwayDetail": "%{bot} runs there, and answers again once the Mac is awake and online.",
-    "useHere": {
-      "mac": "Go to %{bot} on This Mac",
-      "tablet": "Go to %{bot} on This iPad",
-      "phone": "Go to %{bot} on This iPhone",
-      "android": "Go to %{bot} on This Android Device"
-    },
     "placeholder": "Message %{bot}",
     "retryFailed": "Couldn't try again",
     "emptyDetail": "Ask anything. Bigger jobs go to workers, and I'll check in when they're done.",
     "review": "Review",
-    "theMac": "The Mac",
     "redirect": "Add or redirect…",
     "message": "Message",
     "stop": "Stop",
     "latest": "Jump to Latest",
     "yourMessages": "Your Messages",
-    "finderFailed": "Couldn't show it in the Finder",
     "copied": "Copied",
     "copy": "Copy",
     "modelUnavailable": "The model is unavailable right now; trying again shortly.",
@@ -1173,8 +917,7 @@
       "96": "Thunderstorm with hail",
       "99": "Thunderstorm with hail"
     },
-    "today": "Today",
-    "linkFailed": "Couldn't open the link"
+    "today": "Today"
   },
   "card": {
     "memory": {
@@ -1224,7 +967,6 @@
   },
   "agent": {
     "requestFailed": "The request failed",
-    "startFailed": "The assistant failed to start",
     "couldntStart": "The assistant couldn't start",
     "starting": "Starting"
   },
@@ -1749,24 +1491,8 @@
     }
   },
   "reason": {
-    "saveKey": "Save the %{service} key",
-    "removeKey": "Remove the %{service} key",
-    "saveRelayToken": "Save the relay's token",
-    "saveToken": "Save the token for %{host}",
-    "runProgram": "Run %{program} as an MCP server",
-    "useSsh": "Let your assistant use %{host} over SSH",
-    "backupsOn": "Turn on backups",
     "restore": "Restore a backup",
-    "webhooksOn": "Turn on webhooks",
-    "shellOn": "Turn on the local shell",
-    "useRelay": "Use this relay",
-    "removeRelay": "Remove the relay",
-    "createKit": "Create a setup link",
-    "applyKit": "Set up Divergent with this kit",
-    "pairAny": "Pair a device with this Mac",
     "pair": "Pair \"%{name}\" with this Mac",
-    "unpairAny": "Unpair a device from this Mac",
-    "unpairMac": "Unpair from the Mac",
     "joinServer": "Connect this device to your server",
     "addDeviceAny": "Add a device",
     "addDevice": "Add “%{name}” to your devices",
@@ -1777,10 +1503,7 @@
   },
   "host": {
     "notRunning": "The agent is not running",
-    "cancelled": "Authentication was cancelled",
     "key": {
-      "missing": "Paste the key first.",
-      "spaces": "That doesn't look like a key: it has spaces or line breaks in it.",
       "empty": "The key is empty",
       "characters": "The key has invalid characters",
       "unknownService": "Unknown service %{service}",
@@ -1792,34 +1515,13 @@
       "removeFailed": "The key couldn't be removed: %{error}"
     },
     "token": {
-      "relayMissing": "Paste the token the relay shows (divergent-relay token).",
-      "addressFirst": "Enter the server's address first.",
-      "missing": "Paste the token first.",
-      "lineBreaks": "That doesn't look like a token: it has line breaks in it.",
-      "shape": "That doesn't look like a token: enter it alone, or a scheme and the token.",
       "characters": "The token has invalid characters",
       "none": "This server's token isn't on this device",
       "damaged": "This server's token is damaged; save it again",
       "wrongHost": "This server's token may not be sent to %{host}",
       "other": "A server token can't refer to another server's token"
     },
-    "vault": {
-      "folderGone": "The vault folder can't be found.",
-      "fileGone": "The file is no longer in the vault.",
-      "outside": "That isn't in the vault."
-    },
-    "finder": {
-      "macOnly": "Finder is only on the Mac.",
-      "failed": "Finder didn't open it."
-    },
-    "login": {
-      "macOnly": "Keep Running is only on the Mac.",
-      "installedOnly": "Keep Running works in the installed app.",
-      "path": "The app's path isn't valid UTF-8.",
-      "helper": "Couldn't start the helper: %{error}"
-    },
     "backup": {
-      "macOnly": "Backups run only on the Mac.",
       "codeCharacter": "That recovery code has a character that isn't in any code.",
       "codeLength": "That recovery code is the wrong length.",
       "unreadable": "%{path} can't be read: %{error}",
@@ -1841,7 +1543,6 @@
       "already": "A backup is already running."
     },
     "webhook": {
-      "macOnly": "Webhooks run only on the Mac.",
       "port": "Choose a port from 1024 to 65535.",
       "portTaken": "Port %{port} is in use or not allowed: %{error}"
     },
@@ -1881,80 +1582,15 @@
       "setUpFirst": "Set up the local shell first.",
       "otherAccount": "The helper reported another account."
     },
-    "kit": {
-      "preview": "Apply a setup kit from its preview.",
-      "gone": "That kit is no longer on the relay.",
-      "invalid": "The kit isn't valid: %{error}",
-      "keysField": "Keys go into a kit only through the key field.",
-      "tooLarge": "This setup kit is larger than 256 KiB.",
-      "openAgain": "Open the setup link again.",
-      "changed": "This setup kit changed since you previewed it. Open the link again.",
-      "notText": "This setup kit isn't UTF-8 text.",
-      "notValid": "This setup kit isn't valid: %{error}",
-      "notOne": "This isn't a Divergent setup kit.",
-      "version": "This setup kit was made by another version of Divergent. Update the app and try again.",
-      "field": "This setup kit has a field Divergent doesn't know: %{field}.",
-      "badKey": "The %{provider} key in this setup kit doesn't look like a key.",
-      "tier": "This setup kit has a tier Divergent doesn't know: %{tier}.",
-      "twice": "This setup kit has two %{what} named %{name}.",
-      "ownRelay": "Your relay runs on this Mac, so other devices can't open a setup link from it. Use a relay they can reach.",
-      "needsPin": "Enter the PIN that came with this setup link.",
-      "wontOpen": "This setup link and PIN don't open the kit. Check the PIN, or ask for a new link.",
-      "damaged": "This setup link doesn't hold a setup kit.",
-      "badId": "That isn't a setup kit's ID.",
-      "notALink": "That isn't a setup link.",
-      "object": "A setup kit is a JSON object.",
-      "cantCarry": "A setup kit can't carry %{what}.",
-      "cantCarryKey": "A setup kit can't carry a key for %{provider}.",
-      "cantCarryAccount": "A setup kit can't carry a Tasks provider account.",
-      "cantCarryToken": "A setup kit can't carry an MCP token.",
-      "repeating": "A setup kit holds only repeating routines.",
-      "noAllow": "A setup kit can't set a tool group to Allow.",
-      "days": "A setup link expires after one, three or seven days."
-    },
     "relay": {
-      "first": "Add your relay in Settings → Devices first.",
-      "tokenFirst": "Add the relay's token in Settings → Devices first.",
-      "answered": "The relay answered %{status}.",
-      "unreachable": "Can't reach the relay. Check your connection and the relay's address.",
-      "address": "The relay's address should be a host name, like relay.example.com.",
-      "addFirst": "Add your relay first.",
-      "notYet": "Divergent can't reach your relay yet. Check Settings → Devices → Relay."
+      "answered": "The relay answered %{status}."
     },
     "hub": {
-      "macOnly": "Only a Mac can be a hub.",
-      "noneWaiting": "No device is waiting to pair.",
-      "eight": "This Mac has eight paired devices, the most it keeps. Unpair one first.",
-      "already": "That device is already paired.",
-      "badApprovalKey": "The device's approval key isn't valid.",
-      "badTunnelKey": "The device's tunnel key isn't valid.",
-      "tunnelStopped": "The tunnel stopped. Try again.",
-      "badRequest": "The device sent something that isn't a pairing request.",
-      "tooMuch": "The device sent too much.",
-      "wentAway": "The device went away before it finished.",
-      "kind": "Only an iPhone, iPad or Android device can pair.",
-      "hello": "Say hello with the protocol version first.",
-      "update": "Update Divergent so both devices run the same version.",
-      "notMessage": "That isn't a client message.",
-      "notAvailable": "%{kind} isn't available from a paired device. Open it on the Mac.",
       "unsigned": "Allow needs Face ID, Touch ID or the passcode on this device.",
-      "replayed": "That answer was already sent.",
-      "unpaired": "This device isn't paired with the Mac any more."
+      "replayed": "That answer was already sent."
     },
     "link": {
-      "mobileOnly": "Only an iPhone or iPad connects to a Mac.",
-      "notPaired": "This device isn't paired with a Mac.",
-      "none": "Not paired.",
-      "damaged": "This device's link to the Mac is damaged. Unpair and pair again.",
-      "keyDamaged": "The approval key is damaged.",
-      "refused": "The Mac refused this device.",
-      "update": "Update Divergent on %{device} so both run the same version.",
-      "notACode": "That isn't a pairing code from a Mac.",
-      "checkMac": "Can't reach the Mac. Check that it is on and has the relay, then scan a new code.",
-      "expired": "Can't reach the Mac. The code may have expired or been used: scan a new one.",
-      "notPairedBy": "The Mac didn't pair this device.",
-      "unreachable": "%{mac} can't be reached.",
-      "requestId": "A signed message needs a request ID."
+      "keyDamaged": "The approval key is damaged."
     },
     "photo": {
       "unreadable": "This photo can't be read. Try a JPEG or PNG."
@@ -2020,7 +1656,15 @@
       "rosterUnsigned": "Only one of your devices or your recovery code can change the list of devices.",
       "full": "You have eight devices, the most there can be. Remove one first.",
       "last": "This device can't be removed.",
-      "noTunnelYet": "The space has no tunnel yet. Try again."
+      "noTunnelYet": "The space has no tunnel yet. Try again.",
+      "noKeys": "Your server doesn't take keys from a device."
+    },
+    "cancelled": "Authentication was cancelled",
+    "login": {
+      "macOnly": "Keep Running is only on the Mac.",
+      "installedOnly": "Keep Running works in the installed app.",
+      "path": "The app's path isn't valid UTF-8.",
+      "helper": "Couldn't start the helper: %{error}"
     }
   },
   "allowed": {
@@ -2090,7 +1734,7 @@
     "denied": "Divergent can't use the camera. Turn it on in Settings, or paste the link below.",
     "unavailable": "There's no camera to scan with here. Paste the link below.",
     "openSettings": "Open Settings",
-    "other": "That code isn't a pairing code from a Mac."
+    "other": "That code isn't one from Divergent."
   },
   "attachment": {
     "add": "Attach",

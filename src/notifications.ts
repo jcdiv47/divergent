@@ -1,4 +1,4 @@
-// The system's notifications (docs/architecture/host.md "Notifications"): whether they are on, turning them on, and
+// The system's notifications (docs/architecture/server.md "Notifications"): whether they are on, turning them on, and
 // showing one. On Android the native side shows them, each kind in a channel of its own that the system's settings list.
 
 import { effect, lifecycle, Notifications, platform, signal, untracked } from "nsh";

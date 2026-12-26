@@ -4,9 +4,10 @@
 
 import { AlertDialog } from "nsh/base";
 import { FileDialog } from "nsh/desktop";
-import { Clipboard, effect, Image, platform, signal, Text, untracked, View } from "nsh";
+import { Clipboard, effect, Image, platform, resource, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { inSpace, kits, space, type SpaceDevice, spaceLink, spaceStatus } from "../agent";
+import { space, type SpaceDevice, spaceLink, spaceStatus } from "../agent";
+import { Page } from "../components/Page";
 import { errorText, hostText } from "../errors";
 import { ago } from "../format";
 import { Button, CodeScanner, Field, FormSheet, Group, pointer, Row, toast, toastError } from "../ui";
@@ -15,7 +16,7 @@ const adding = signal(false);
 /** Save Your Recovery Code: the code while the sheet is open. */
 const saving = signal<string | null>(null);
 
-const platformName = (id: string) => (id === "ios" ? t("devices.platform.ios") : id === "macos" ? "Mac" : id === "android" ? "Android" : id);
+const platformName = (id: string) => (id === "ios" ? t("space.platform.ios") : id === "macos" ? "Mac" : id === "android" ? "Android" : id);
 const deviceIcon = (id: string) => (id === "macos" ? "monitor" : "smartphone") as "monitor" | "smartphone";
 
 /** Runs what a button starts, and says when it failed. */
@@ -45,20 +46,28 @@ const showCode = () =>
 		if (code) saving.set(code);
 	});
 
-// ---- Settings → Devices ---------------------------------------------------------------------------------------
+// ---- Settings → Devices, where the space's own groups are all there is ---------------------------------------------------------------------------------------
 
-export function SpaceGroups() {
+export function DevicesPage() {
+	return (
+		<Page title={t("settings.category.devices")} grouped testID="devices-page">
+			<SpaceGroups />
+		</Page>
+	);
+}
+
+function SpaceGroups() {
 	const state = () => spaceStatus();
 	const detail = () => {
 		const s = state();
-		if (s.reach === "connected") return t("devices.link.connected");
+		if (s.reach === "connected") return t("space.connected");
 		if (s.reach === "connecting") return t("common.connecting");
 		if (s.reach === "unlocking") return t("space.unlocking");
 		if (s.reach === "locked") return t("space.reach.locked.title");
 		if (s.reach === "replaced" || s.reach === "tampered") return t(`space.reach.${s.reach}.detail`);
 		if (s.reach === "no-key") return [t("space.reach.no-key.detail"), s.problem && hostText(s.problem)].filter(Boolean).join(" ");
-		const why = t("thread.unreachable", { mac: t("space.name") });
-		return s.lastSeen ? t("devices.link.lastSeen", { message: why, ago: ago(s.lastSeen * 1000).toLowerCase() }) : why;
+		const why = t("host.space.away");
+		return s.lastSeen ? t("space.lastSeen", { message: why, ago: ago(s.lastSeen * 1000).toLowerCase() }) : why;
 	};
 	const there = () => state().reach === "connected";
 	const known = () => there() || state().reach === "locked";
@@ -82,14 +91,7 @@ export function SpaceGroups() {
 		});
 	};
 	return (
-		<If
-			when={inSpace()}
-			else={
-				<Group title={t("space.title")} note={t("space.note")}>
-					<Row first title={t("space.join.open")} icon="link" chevron onPress={() => spaceLink.set("")} testID="space-join" />
-				</Group>
-			}
-		>
+		<>
 			<Group title={t("space.title")}>
 				<Row
 					first
@@ -130,7 +132,7 @@ export function SpaceGroups() {
 				</If>
 				<Row first={!known()} title={t("space.leave.button")} destructive onPress={() => void leave()} testID="space-leave" />
 			</Group>
-		</If>
+		</>
 	);
 }
 
@@ -174,7 +176,7 @@ export function JoinSpaceSheet() {
 		untracked(() => {
 			const unsaved = spaceStatus().unsaved;
 			close();
-			toast({ title: t("space.join.done"), description: t("devices.join.doneDetail") });
+			toast({ title: t("space.join.done"), description: t("space.join.doneDetail") });
 			if (unsaved) void showCode();
 		});
 	});
@@ -195,7 +197,7 @@ export function JoinSpaceSheet() {
 			onClose={close}
 			title={step() === "code" ? t("space.join.recovery") : t("space.join.title")}
 			description={description()}
-			commitLabel={step() === "link" ? t("devices.join.connect") : step() === "code" ? t("common.continue") : step() === "failed" ? t("common.done") : t("devices.join.connect")}
+			commitLabel={step() === "link" ? t("space.join.connect") : step() === "code" ? t("common.continue") : step() === "failed" ? t("common.done") : t("space.join.connect")}
 			commitOnly={step() === "failed"}
 			disabled={step() === "link" ? !link().trim() : step() === "code" ? !typed().trim() : step() !== "failed"}
 			onCommit={() => (step() === "link" ? start(link()) : step() === "code" ? send() : close())}
@@ -264,6 +266,7 @@ export function AddDeviceSheet() {
 		}
 	};
 	const link = () => (pairing() as { link?: string } | null)?.link;
+	const qr = resource(link, (text) => (text ? space.qr(text) : Promise.resolve("")));
 	const new_ = () => pairing() as { name: string; platform: string; digits: string };
 	const confirming = () => step() === "confirm";
 	const over = () => step() === "ended" || step() === "failed" || error() !== null;
@@ -282,10 +285,10 @@ export function AddDeviceSheet() {
 			commitTestID="add-commit"
 		>
 			<View class="items-center gap-4">
-				<If when={step() === "waiting" && link()}>
-					<Image src={kits.qr(link()!)} accessibilityLabel={t("space.add.qr")} class="size-64" />
-					<Button label={t("kits.copyLink")} size="sm" onPress={() => void Clipboard.writeText(link()!).then(() => toast({ title: t("space.add.copied") }))} testID="add-copy" />
-					<Text class="text-xs text-muted-foreground">{t("devices.pair.waiting")}</Text>
+				<If when={step() === "waiting" && link() && qr()}>
+					<Image src={qr() ?? ""} accessibilityLabel={t("space.add.qr")} class="size-64" />
+					<Button label={t("space.add.copy")} size="sm" onPress={() => void Clipboard.writeText(link()!).then(() => toast({ title: t("space.add.copied") }))} testID="add-copy" />
+					<Text class="text-xs text-muted-foreground">{t("space.add.waiting")}</Text>
 				</If>
 				<If when={confirming()}>
 					<Text class="text-[15px] text-foreground">{`${new_()?.name} · ${platformName(new_()?.platform ?? "")}`}</Text>
@@ -364,7 +367,7 @@ export function SaveCodeSheet() {
 								</Each>
 							</View>
 							<View class="flex-row gap-2">
-								<Button label={t("space.save.copy")} size="sm" onPress={() => void Clipboard.writeText(saving() ?? "").then(() => toast({ title: t("backups.codeCopied") }))} testID="save-code-copy" />
+								<Button label={t("space.save.copy")} size="sm" onPress={() => void Clipboard.writeText(saving() ?? "").then(() => toast({ title: t("space.save.copied") }))} testID="save-code-copy" />
 								<If when={platform.desktop}>
 									<Button label={t("space.save.file")} size="sm" onPress={() => void toFile()} testID="save-code-file" />
 								</If>

@@ -1,5 +1,5 @@
 //! What device authentication says it is for, in the app's language (docs/DESIGN.md "Language"). The text is made here,
-//! never taken from the UI, where it names what is about to be saved, run or paired. The texts are the app's own
+//! never taken from the UI, where it names what is about to be saved, run or added. The texts are the app's own
 //! (`locales/`, under `reason`); the UI says which language it shows.
 
 use std::sync::{Mutex, OnceLock};

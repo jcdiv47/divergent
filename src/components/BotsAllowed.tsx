@@ -3,13 +3,13 @@
 
 import { signal, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { deviceState } from "../agent";
+import { spaceView } from "../agent";
 import { Group, pointer, Row, Segmented, Switch } from "../ui";
 import { avatarOf } from "./look";
 
 /** `value`: the bots it is limited to, or null for every bot. With one bot and no limit there is nothing to choose. */
 export function BotsAllowed(props: { value: string[] | null; onChange: (bots: string[] | null) => void }) {
-	const bots = () => deviceState()?.bots ?? [];
+	const bots = () => spaceView()?.bots ?? [];
 	const chosen = () => props.value ?? [];
 	/** Who was chosen, kept while All Bots is tried: everyone at first, to turn off the ones it isn't for. */
 	const last = signal(untracked(() => props.value ?? bots().map((b) => b.id)));
@@ -42,6 +42,6 @@ export function BotsAllowed(props: { value: string[] | null; onChange: (bots: st
 /** The names of the bots a connection is limited to, for its row in the list; nothing when it is every bot's. */
 export function onlyFor(bots: string[] | null | undefined): string | undefined {
 	if (!bots) return undefined;
-	const names = (deviceState()?.bots ?? []).filter((b) => bots.includes(b.id)).map((b) => b.name);
+	const names = (spaceView()?.bots ?? []).filter((b) => bots.includes(b.id)).map((b) => b.name);
 	return names.length ? t("allowed.only", { bots: names.join(t("list.separator")) }) : t("allowed.nobody");
 }

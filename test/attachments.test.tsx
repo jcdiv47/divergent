@@ -7,13 +7,13 @@ const photo = (name: string, size = 9) => ({ name, type: "image/jpeg", data: new
 
 type Sent = { type: string; botId?: string; command?: { type: string; [key: string]: any } };
 const start = async (seesImages = true, kind = "phone", refuse = () => false, bots: object = state) => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...bots, seesImages }, { type: "thread", items: [{ kind: "user", id: "u1", text: "", source: "typed", attachments: [{ id: "f9", name: "Old.txt", kind: "document" }] }, { kind: "answer", id: "a2", steps: [], text: "Jarvis here." }], hasEarlier: false }], (m) => {
+	const a = agent({ deepseek: true }, [{ ...bots, seesImages }, { type: "thread", items: [{ kind: "user", id: "u1", text: "", source: "typed", attachments: [{ id: "f9", name: "Old.txt", kind: "document" }] }, { kind: "answer", id: "a2", steps: [], text: "Jarvis here." }], hasEarlier: false }], (m) => {
 		if (m.type === "asset") return { name: "Old.txt", kind: "document", type: "text/plain", parts: 1, text: "What it said." };
 		return m.type === "attach" || (m.type === "submit" && !refuse()) ? null : undefined;
 	}, kind);
 	const native = a.modules["divergent-native"] as Record<string, unknown>;
-	const send = native["Agent.send"] as (message: string) => void;
-	native["Agent.send"] = (message: string) => {
+	const send = native["Agent.spaceSend"] as (message: string) => void;
+	native["Agent.spaceSend"] = (message: string) => {
 		const m = JSON.parse(message) as { requestId: string; command?: { type: string } };
 		send(message);
 		if (m.command?.type === "submit" && refuse()) a.push({ type: "reply", requestId: m.requestId, ok: false, error: "No" });

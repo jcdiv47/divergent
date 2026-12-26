@@ -7,7 +7,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 	const answers = (m: { type: string }) => (m.type === "notes" ? notes : m.type === "note" ? { title: "渡轮", body: "正文", tags: [], version: "1" } : m.type === "task-transcript" ? [{ kind: "user", id: "1", text: "说明" }, { kind: "answer", id: "2", text: "找到了", steps: [{ label: "查询" }] }, { kind: "card", id: "3" }] : m.type === "search" ? [{ entryId: 1, text: "你好", role: "user" }] : m.type === "library" ? { links: [{ url: "https://ferries.example/times", title: "渡轮时刻表", at: Date.now(), entry: 1, mine: false }], starred: [] } : undefined);
 	const start = async () => {
 		const a = chineseAgent({}, kind, answers);
-		const app = await open("../App.tsx", { ...inChinese, platform, modules: a.modules });
+		const app = await open("./everything.tsx", { ...inChinese, platform, ...(kind === "mac" && { width: 1180 }), modules: a.modules });
 		await app.waitFor("告诉 Jarvis 你需要什么帮助。");
 		const go = async (place: string) => {
 			if (kind === "mac") return app.press(`id:nav-${place}`);
@@ -122,7 +122,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		const memory = { facts: [{ id: "f1", tag: "perishable", until: "2026-01-09", date: "2026-01-05", text: "花生" }], revision: "1" };
 		const names = ["Facts.md"];
 		const a = chineseAgent({ state: { bots: listed, primary: "home" } }, kind, (m) => (m.type === "memory" ? memory : undefined));
-		const app = await open("../App.tsx", { ...inChinese, platform, modules: a.modules });
+		const app = await open("./everything.tsx", { ...inChinese, platform, ...(kind === "mac" && { width: 1180 }), modules: a.modules });
 		if (kind === "phone") await app.back();
 		await app.waitFor("你：谢谢");
 		await app.waitFor("明天有雨。");
@@ -153,7 +153,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 
 	test(`a room and a new one in Chinese on ${where} have no English left`, async () => {
 		const a = chineseAgent({}, kind, (m) => (m.type === "room" ? { messages: [], hasEarlier: false } : undefined));
-		const app = await open("../App.tsx", { ...inChinese, platform, modules: a.modules });
+		const app = await open("./everything.tsx", { ...inChinese, platform, ...(kind === "mac" && { width: 1180 }), modules: a.modules });
 		if (kind === "phone") await app.back();
 		await app.press("id:room-r1");
 		await app.waitFor("第 2 轮 · 管家 正在回答");

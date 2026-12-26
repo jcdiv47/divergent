@@ -84,10 +84,10 @@ export function Field(props: {
 /** The native secure key field (`divergent-native`): what is typed into it goes straight to the Keychain (the
  * Keystore on Android) and never reaches JavaScript. It reports only whether it holds anything, Return, and how a save went. */
 const NativeKeyField = nativeComponent<
-  { service: string; origin?: string; purpose?: string; placeholder?: string; label?: string; fontSize?: number; returnKey?: "done" | "go"; color?: string; hintColor?: string; caretColor?: string },
+  { service: string; origin?: string; placeholder?: string; label?: string; fontSize?: number; returnKey?: "done" | "go"; color?: string; hintColor?: string; caretColor?: string },
   { filled: { filled: boolean }; editing: { active: boolean }; submit: null; saved: { service: string }; failed: { message: string } }
 >("divergent.key-field", {
-  props: ["service", "origin", "purpose", "placeholder", "label", "fontSize", "returnKey", "color", "hintColor", "caretColor"],
+  props: ["service", "origin", "placeholder", "label", "fontSize", "returnKey", "color", "hintColor", "caretColor"],
   events: ["filled", "editing", "submit", "saved", "failed"],
 });
 
@@ -107,9 +107,6 @@ export function KeyField(props: {
   service: string;
   /** For an MCP server's token: the address it is saved for; the host sends it nowhere else. */
   origin?: string;
-  /** `kit`: a key typed for the setup kit being made, held in Rust until the kit is sealed and never saved here;
-   * `relay`: the relay's token (Settings → Devices). */
-  purpose?: "kit" | "relay";
   label: string;
   placeholder?: string;
   help?: string;
@@ -159,7 +156,6 @@ export function KeyField(props: {
           focusable
           service={props.service}
           origin={props.origin ?? ""}
-          purpose={props.purpose ?? ""}
           placeholder={props.placeholder}
           label={props.label}
           fontSize={pointer ? 13 : 16}

@@ -3,7 +3,7 @@
 
 import { signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, type Artifact, currentBotRecord, request, requestMove } from "../agent";
+import { appState, type Artifact, currentBotRecord, requestMove } from "../agent";
 import { ArtifactBody, saysSummary } from "../components/ArtifactView";
 import { BotTitle } from "../components/BotTitle";
 import { headerMenu, Page } from "../components/Page";

@@ -5,7 +5,7 @@
 import { Keyboard, platform, safeArea, Scroll, View } from "nsh";
 import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
-import { currentBotTitle } from "../agent";
+import { currentBotFace } from "../agent";
 import { FileSheet } from "../components/Attachments";
 import { PdfReview } from "../components/PdfReview";
 import { AddMenu, addActions, BotList, unseenBots } from "../components/BotList";
@@ -23,7 +23,6 @@ import { ModelTierPage } from "../screens/ModelTier";
 import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
-import { Welcome } from "../screens/Welcome";
 import { IconButton, liquidGlass, ScrollEdge, SearchTrigger } from "../ui";
 
 /** The first page: the bots and the rooms, Settings and + above them, and Search over them all at its foot. */
@@ -41,7 +40,7 @@ function BotsPage() {
 			headerShadowVisible={false}
 			ios={{
 				headerLeftItems: [{ key: "settings", symbol: "gearshape", label: t("settings.title"), onPress: settings }],
-				headerRightItems: [{ ...headerMenu(t("bots.add"), addActions()), key: "add", symbol: "plus" } as import("nsh/types").HeaderItem],
+				headerRightItems: addActions().length > 0 ? [{ ...headerMenu(t("bots.add"), addActions()), key: "add", symbol: "plus" } as import("nsh/types").HeaderItem] : [],
 			}}
 			headerLeft={<IconButton icon="settings" label={t("settings.title")} onPress={settings} testID="open-settings" />}
 			headerRight={<AddMenu />}
@@ -65,7 +64,7 @@ function ThreadPage() {
 	const search = () => push({ name: "search" });
 	return (
 		<NavPage
-			title={currentBotTitle()}
+			title={currentBotFace().name}
 			headerTitle={<ThreadTitle />}
 			// iOS centers a title by itself; Android would put it against Back.
 			headerTitleAlign="center"
@@ -118,7 +117,7 @@ function page(route: Route) {
 		case "room":
 			return <RoomPage id={route.id} />;
 		case "bot":
-			return <BotPage id={route.id} hub={route.hub} page={route.page} />;
+			return <BotPage id={route.id} page={route.page} />;
 		case "mcp-server":
 			return <McpEditor id={route.id} kind={route.kind} />;
 		case "ssh-host":
@@ -131,25 +130,6 @@ function page(route: Route) {
 /** Android leaves the keyboard up over a page that comes or goes, where nothing takes what is typed; iOS puts it away. A
  * page's own field takes the focus after this, once the page stands. */
 const putKeyboardAway = platform.os === "android" ? () => Keyboard.dismiss() : undefined;
-
-/** Before the first key: the welcome screen, with Running and Keys above it for Open Settings. A stack of its own, since the
- * shell's isn't there yet. */
-export function WelcomeShell() {
-	const nav = createNavStack<"welcome" | "keys">(["welcome"]);
-	return (
-		<NavStack state={nav} onChange={putKeyboardAway} class="flex-1">
-			{(route) =>
-				route === "keys" ? (
-					<SettingsContent page="running" />
-				) : (
-					<NavPage title="" headerVisible={false}>
-						<Welcome onOpenSettings={() => nav.push("keys")} />
-					</NavPage>
-				)
-			}
-		</NavStack>
-	);
-}
 
 export function MobileShell() {
 	return (

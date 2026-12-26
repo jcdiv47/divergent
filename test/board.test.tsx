@@ -11,7 +11,7 @@ test("an artifact's screen controls work in any language: a search narrows as yo
 	] };
 	const model = { items: [{ id: "1", title: "护照" }, { id: "2", title: "相机" }], fares: [{ id: "a", name: "甲", cost: "€1,410" }, { id: "b", name: "乙", cost: "€335" }], steps: [{ id: "s1", title: "登机", done: false }] };
 	const artifact = { id: "p1", botId: "jarvis", title: "旅行", icon: "list", status: "active", rev: 1, tainted: false, updatedAt: 1, summary: "", model, pin: { order: 1, size: "small" }, views: { card: { Text: "" }, page } };
-	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, artifacts: [artifact] }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "act" ? null : undefined), "mac");
+	const a = agent({ deepseek: true }, [{ ...state, artifacts: [artifact] }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "act" ? null : undefined), "mac");
 	const app = await open("../App.tsx", { platform: "macos", locale: "zh-Hans-CN", width: 1180, height: 1200, modules: a.modules });
 	await app.press("id:sidebar >> 旅行");
 	await app.waitFor("相机");
@@ -37,7 +37,7 @@ function boardPages(more: unknown[] = []) {
 }
 
 async function openBoard(pages: unknown[], platform: "ios" | "macos" = "macos") {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, artifacts: pages }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "act" || m.type === "artifact" ? null : undefined), platform === "macos" ? "mac" : "phone");
+	const a = agent({ deepseek: true }, [{ ...state, artifacts: pages }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "act" || m.type === "artifact" ? null : undefined), platform === "macos" ? "mac" : "phone");
 	const app = await open("../App.tsx", platform === "macos" ? { platform, width: 1180, height: 1200, modules: a.modules } : { modules: a.modules });
 	if (platform === "macos") await app.press("id:nav-board");
 	else {

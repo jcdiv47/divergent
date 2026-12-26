@@ -5,7 +5,7 @@
 import { AlertDialog } from "nsh/base";
 import { platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { approveSshHost, confirmedFor, DEVICE, deviceState, request, type SshHost } from "../agent";
+import { confirmedFor, request, SPACE, spaceView, type SshHost } from "../agent";
 import { errorText, hostText } from "../errors";
 import { BotsAllowed, onlyFor } from "../components/BotsAllowed";
 import { Page } from "../components/Page";
@@ -16,7 +16,7 @@ import { Button, Field, Group, pointer, Row, Segmented, StatusDot, toast, toastE
 /** The editor open in the Mac's Settings window, which has no page stack of its own (`{}` for a new host). */
 export const sshEditing = signal<{ id?: string } | null>(null);
 
-const hosts = () => deviceState()?.ssh ?? [];
+const hosts = () => spaceView()?.ssh ?? [];
 
 function open(id?: string) {
 	if (platform.desktop) sshEditing.set({ id });
@@ -84,9 +84,8 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 		busy.set(true);
 		try {
 			const host = { id, alias: alias().trim(), user: user().trim(), port: port().trim(), policy: policy(), bots: bots() };
-			const reply = await confirmedFor<{ id: string }>(DEVICE, "ssh-save", { op: initial ? "edit" : "create", host }, initial ? t("auth.change", { name: initial.alias }) : t("auth.add", { name: host.alias }));
+			const reply = await confirmedFor<{ id: string }>(SPACE, "ssh-save", { op: initial ? "edit" : "create", host }, initial ? t("auth.change", { name: initial.alias }) : t("auth.add", { name: host.alias }));
 			if (reply === undefined) return;
-			await approveSshHost(id, { alias: host.alias, ...(host.user ? { user: host.user } : {}), ...(host.port ? { port: Number(host.port) } : {}) });
 			toast({ title: t("ssh.saved", { name: host.alias }), description: initial ? undefined : t("ssh.savedDetail") });
 			done();
 		} catch (e) {
@@ -122,7 +121,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 		if (action !== "remove") return;
 		busy.set(true);
 		try {
-			const reply = await confirmedFor(DEVICE, "ssh-save", { op: "remove", host: { id } }, t("auth.remove", { name: initial.alias }));
+			const reply = await confirmedFor(SPACE, "ssh-save", { op: "remove", host: { id } }, t("auth.remove", { name: initial.alias }));
 			if (reply === undefined) return;
 			toast({ title: t("ssh.removed", { name: initial.alias }) });
 			done();

@@ -4,6 +4,7 @@
 //! The UI hears `space-status` whenever something about it changes, `space-message` with each message of the space,
 //! `space-gone` at the end of a connection, and `space-removed` when another device removed this one.
 
+pub mod approver;
 pub mod client;
 
 use std::path::PathBuf;
@@ -12,8 +13,8 @@ use std::sync::{Arc, OnceLock};
 use serde_json::Value;
 use zeroize::Zeroizing;
 
-use crate::secrets::space as keys;
-use crate::tunnel::device::Approver;
+use crate::secrets as keys;
+use approver::Approver;
 use client::{Home, SpaceClient};
 
 const SECRETS: &str = "space";
@@ -39,6 +40,15 @@ pub async fn away<T: Send + 'static>(work: impl FnOnce(&Arc<SpaceClient>) -> Res
     receiver.await.map_err(|e| e.to_string())?
 }
 
+fn device_name() -> String {
+    let mut buffer = [0u8; 256];
+    // SAFETY: gethostname writes at most the buffer's length.
+    let ok = unsafe { libc::gethostname(buffer.as_mut_ptr().cast(), buffer.len()) } == 0;
+    let name = if ok { String::from_utf8_lossy(&buffer[..buffer.iter().position(|&b| b == 0).unwrap_or(0)]).into_owned() } else { String::new() };
+    let name = name.trim_end_matches(".local").replace('-', " ");
+    if name.trim().is_empty() { "iPhone".into() } else { name }
+}
+
 struct App;
 
 impl Home for App {
@@ -58,11 +68,11 @@ impl Home for App {
 
     #[cfg(all(target_os = "ios", not(target_abi = "sim")))]
     fn approver(&self, new: bool) -> Result<Arc<dyn Approver>, String> {
-        use crate::tunnel::device::enclave::EnclaveApprover;
+        use approver::enclave::EnclaveApprover;
         if new {
-            EnclaveApprover::delete_all(EnclaveApprover::SPACE);
+            EnclaveApprover::delete_all();
         }
-        Ok(Arc::new(EnclaveApprover::load_or_create(EnclaveApprover::SPACE)?))
+        Ok(Arc::new(EnclaveApprover::load_or_create()?))
     }
 
     #[cfg(not(all(target_os = "ios", not(target_abi = "sim"))))]
@@ -83,18 +93,18 @@ impl Home for App {
         };
         let secret = Zeroizing::new(<[u8; 32]>::try_from(secret.as_slice()).map_err(|_| DAMAGED)?);
         let authenticate = Box::new(|reason: &str| crate::host::runtime().block_on(crate::auth::authenticate(reason.to_owned())));
-        Ok(Arc::new(crate::tunnel::device::SoftwareApprover::new(&secret, authenticate)?))
+        Ok(Arc::new(approver::SoftwareApprover::new(&secret, authenticate)?))
     }
 
     fn forget_approver(&self) {
         #[cfg(all(target_os = "ios", not(target_abi = "sim")))]
-        crate::tunnel::device::enclave::EnclaveApprover::delete_all(crate::tunnel::device::enclave::EnclaveApprover::SPACE);
+        approver::enclave::EnclaveApprover::delete_all();
         #[cfg(not(all(target_os = "ios", not(target_abi = "sim"))))]
         let _ = keys::delete(APPROVAL);
     }
 
     fn name(&self) -> String {
-        let name = crate::tunnel::link::device_name();
+        let name = device_name();
         match name.as_str() {
             // What a device says that doesn't tell its name.
             "localhost" | "iPhone" if cfg!(target_os = "macos") => "Mac".into(),

@@ -5,7 +5,7 @@ import { batch, computed, createMotion, effect, inputModality, keymap, reduceMot
 import { currentWindow, isAvailable as desktopAvailable, Menu as AppMenu, type MenuItem, Window } from "nsh/desktop";
 import { NavPage, NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
-import { appState, currentBot, currentBotFace, currentBotTitle, currentBotWhere, currentHub, deviceState } from "../agent";
+import { appState, currentBot, currentBotFace, offers, spaceView } from "../agent";
 import { AddMenu, BotList } from "../components/BotList";
 import { artifactIcon, avatarOf } from "../components/look";
 import { PageHeader, TITLE_BAR, type Trail, TrailContext } from "../components/Page";
@@ -56,7 +56,7 @@ function SidebarRow(props: { label: string; icon: IconName; selected: boolean; d
 	);
 }
 
-export function openSettings(page: SettingsPage = "running") {
+export function openSettings(page: SettingsPage = "devices") {
 	settingsPage.set(page);
 	if (!desktopAvailable) {
 		push({ name: "settings-page", page });
@@ -90,8 +90,8 @@ function Sidebar() {
 				{/* The places of the bot shown, under its avatar and name; its Thread is its row above. */}
 				<View class="gap-0.5">
 					<View class="flex-row items-center gap-1.5 px-2.5 pb-1">
-						<BotAvatar {...avatarOf(currentBotFace(), currentHub() !== null)} size="xs" />
-						<Text role="header" class="flex-1 truncate text-[11px] font-semibold text-muted-foreground">{currentBotTitle()}</Text>
+						<BotAvatar {...avatarOf(currentBotFace())} size="xs" />
+						<Text role="header" class="flex-1 truncate text-[11px] font-semibold text-muted-foreground">{currentBotFace().name}</Text>
 					</View>
 					<Each of={PLACES.filter((p) => p.place !== "thread")}>
 						{(p) => (
@@ -150,7 +150,7 @@ function PlacePage(props: { route: Route }) {
 		case "room":
 			return <RoomPage id={r.id} />;
 		case "bot":
-			return <BotPage id={r.id} hub={r.hub} page={r.page} />;
+			return <BotPage id={r.id} page={r.page} />;
 		case "mcp-server":
 			return <McpEditor id={r.id} kind={r.kind} />;
 		case "ssh-host":
@@ -166,7 +166,7 @@ function PlacePage(props: { route: Route }) {
 
 /** The Thread, and beside it while they are open the details of its bot. */
 function ThreadPane() {
-	const name = () => currentBotTitle();
+	const name = () => currentBotFace().name;
 	const shown = computed(() => detailsOpen() && roomBeside());
 	let title: ViewRef | undefined;
 	const close = () => {
@@ -183,11 +183,10 @@ function ThreadPane() {
 						<TitleButton
 							ref={(button) => (title = button)}
 							title={currentBotFace().name}
-							subtitle={currentBotWhere()}
-							avatar={avatarOf(currentBotFace(), currentHub() !== null)}
+							avatar={avatarOf(currentBotFace())}
 							label={t("bots.about", { bot: name() })}
 							expanded={roomBeside() ? shown() : undefined}
-							onPress={() => (shown() ? close() : aboutBot(currentBot(), currentHub()))}
+							onPress={() => (shown() ? close() : aboutBot(currentBot()))}
 							testID="about-bot"
 						/>
 					}
@@ -204,11 +203,11 @@ function ThreadPane() {
 function DetailsPane(props: { onClose: () => void }) {
 	const enter = reduceMotion() ? undefined : createMotion({ enter: { keyframes: { opacity: [0, 1], translateX: [distance.item, 0] }, duration: duration.base, easing: ease.enter } });
 	return (
-		<View class="border-l border-border" style={{ width: DETAILS_WIDTH }} accessibilityLabel={t("bots.about", { bot: currentBotTitle() })}>
+		<View class="border-l border-border" style={{ width: DETAILS_WIDTH }} accessibilityLabel={t("bots.about", { bot: currentBotFace().name })}>
 			<View class="flex-1" style={enter?.style}>
 				{/* Built anew for each bot, so one's page and scroll position never show under another's name. */}
-				<Each of={[`${currentHub() ?? ""}/${currentBot()}`]} key={(id) => id}>
-					{() => <BotDetails id={untracked(currentBot)} hub={untracked(currentHub) ?? undefined} onClose={props.onClose} />}
+				<Each of={[currentBot()]} key={(id) => id}>
+					{() => <BotDetails id={untracked(currentBot)} onClose={props.onClose} />}
 				</Each>
 			</View>
 		</View>
@@ -251,8 +250,8 @@ function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: s
 				...bots.slice(0, 9).map((b, i) => ({ label: b.name, shortcut: `ctrl+${i + 1}`, onSelect: () => showBot(b.id) })),
 				...(rooms.length ? [{ type: "separator" } satisfies MenuItem, ...rooms.map((r) => ({ label: r.name, onSelect: () => openRoom(r.id) }))] : []),
 				{ type: "separator" },
-				{ label: t("bots.new"), onSelect: () => { showMainWindow(); newBot(); } },
-				{ label: t("bots.newRoom"), onSelect: () => { showMainWindow(); newRoom(); } },
+				...(offers("bots") ? [{ label: t("bots.new"), onSelect: () => { showMainWindow(); newBot(); } }] : []),
+				...(offers("rooms") ? [{ label: t("bots.newRoom"), onSelect: () => { showMainWindow(); newRoom(); } }] : []),
 			],
 		},
 		{ label: t("menu.window"), submenu: [{ role: "minimize" }, { role: "zoom" }, { type: "separator" }, { role: "close" }] },
@@ -263,8 +262,8 @@ export function DesktopShell() {
 	// The Bot menu lists the bots in the order they were made, so ⌃1–⌃9 stay the same bots as Threads move; the Go menu steps through
 	// your messages only while the Thread shows. Both follow the language.
 	effect(() => {
-		const bots = (deviceState()?.bots ?? []).map((b) => ({ id: b.id, name: b.name }));
-		const rooms = (deviceState()?.rooms ?? []).map((r) => ({ id: r.id, name: r.name }));
+		const bots = (spaceView()?.bots ?? []).map((b) => ({ id: b.id, name: b.name }));
+		const rooms = (spaceView()?.rooms ?? []).map((r) => ({ id: r.id, name: r.name }));
 		const thread = onThread();
 		const key = JSON.stringify([bots, rooms, thread, t("locale")]);
 		if (key === menuKey) return;
@@ -340,14 +339,14 @@ function SettingsWindow() {
 	const query = signal("");
 	const trail = settingsTrail();
 	const win = desktopAvailable ? currentWindow() : null;
-	const shown = () => searchSettings(query()).filter((c) => c.page !== "running" || query());
+	const shown = () => searchSettings(query());
 	return (
 		<View class="flex-1 flex-row bg-background" testID="settings-window">
 			<View class="w-56 border-r border-sidebar-border bg-sidebar">
 				<View desktop={{ windowDrag: true }} style={{ minHeight: win?.titleBar().height || 52 }} />
 				<View class="gap-3 px-2.5 pb-2">
 					<SearchField value={query()} onChange={query.set} placeholder={t("settings.search")} label={t("settings.search")} />
-					<DeviceCard compact selected={settingsPage() === "running"} onPress={() => showCategory("running")} />
+					<DeviceCard compact selected={false} onPress={() => showCategory("devices")} />
 				</View>
 				<Scroll class="flex-1" contentClass="gap-4 px-2.5 pb-4">
 					<If when={shown().length > 0} else={<Text class="px-2 text-xs text-muted-foreground">{t("settings.noResults")}</Text>}>

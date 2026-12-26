@@ -1,17 +1,16 @@
-// The app shell: starts the agent on this device, then shows Set Up Jarvis until there is a model key, and the
+// The app shell: starts the native side, then shows the welcome screen until this device belongs to a space, and the
 // workspace for the device after (the sidebar on the Mac and a wide iPad, the stack on phones). No page logic here.
 
-import { lifecycle, effect, mount, platform, Text, untracked, View } from "nsh";
+import { lifecycle, effect, mount, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { agentFatal, agentReady, currentHubReach, deviceState, hasModelKey, openedAlert, removedByHub, removedFromSpace, setAttended, space, startAgent } from "./src/agent";
+import { agentFatal, inSpace, openedAlert, removedFromSpace, setAttended, space, spaceKnown, spaceView, startAgent } from "./src/agent";
 import { onThread, place, showBot, wide } from "./src/nav";
 import { appearance } from "./src/screens/Settings";
 import { Welcome } from "./src/screens/Welcome";
-import { ConnectSheet, SetupLinkSheet } from "./src/screens/Kits";
 import { AddDeviceSheet, JoinSpaceSheet, SaveCodeSheet } from "./src/screens/Space";
-import { DesktopShell, openSettings } from "./src/shell/Desktop";
-import { MobileShell, WelcomeShell } from "./src/shell/Mobile";
+import { DesktopShell } from "./src/shell/Desktop";
+import { MobileShell } from "./src/shell/Mobile";
 import { installMenuBar } from "./src/shell/MenuBar";
 import { installQuickAsk } from "./src/screens/QuickAsk";
 import { Spinner, toast, Toaster } from "./src/ui";
@@ -23,7 +22,7 @@ installQuickAsk();
 startUpdates();
 void appearance;
 
-// The agent notifies only while no window shows a Thread or the bots; the Thread on screen is read.
+// The space notifies only while no window shows a Thread or the bots; the Thread on screen is read.
 effect(() => {
 	const active = lifecycle() === "active";
 	// A phone's connection ended while the app was away.
@@ -31,24 +30,14 @@ effect(() => {
 	setAttended(active && (wide() ? place() === "thread" : true), active && onThread());
 });
 
-// A pressed notification opens the Thread of its bot, once the agent has said which bots there are.
+// A pressed notification opens the Thread of its bot, once the space has said which bots there are.
 effect(() => {
 	const id = openedAlert();
-	const bots = deviceState()?.bots;
+	const bots = spaceView()?.bots;
 	if (id === null || !bots) return;
 	untracked(() => {
 		openedAlert.set(null);
 		if (bots.some((bot) => bot.id === id)) showBot(id);
-	});
-});
-
-// The Mac unpaired this device: its bots are gone from the list, and this says why.
-effect(() => {
-	const mac = removedByHub();
-	if (mac === null) return;
-	untracked(() => {
-		removedByHub.set(null);
-		toast({ title: t("devices.link.removed", { mac }), description: t("devices.link.removedDetail") });
 	});
 });
 
@@ -73,15 +62,10 @@ function App() {
 					</View>
 				}
 			>
-				<If when={agentReady() || hasModelKey()} else={<View class="flex-1 items-center justify-center"><Spinner size={22} label={t("agent.starting")} /></View>}>
-					{/* A device paired to a Mac uses the Mac's bots even without a model key of its own. */}
-				<If when={hasModelKey() || currentHubReach() !== null} else={platform.desktop ? <Welcome onOpenSettings={() => openSettings("running")} /> : <WelcomeShell />}>
-						{wide() ? <DesktopShell /> : <MobileShell />}
-					</If>
+				<If when={spaceKnown()} else={<View class="flex-1 items-center justify-center"><Spinner size={22} label={t("agent.starting")} /></View>}>
+					<If when={inSpace()} else={<Welcome />}>{wide() ? <DesktopShell /> : <MobileShell />}</If>
 				</If>
 			</If>
-			<SetupLinkSheet />
-			<ConnectSheet />
 			<JoinSpaceSheet />
 			<AddDeviceSheet />
 			<SaveCodeSheet />
@@ -90,7 +74,7 @@ function App() {
 	);
 }
 
-// Closing the window hides it: the app (and the agent) keep running until a deliberate Quit.
+// Closing the window hides it: the app keep running until a deliberate Quit.
 mount(() => (
 	<Window id="main" closeOnPress={false} onClosePress={() => Window.get("main")?.hide()}>
 		{App}

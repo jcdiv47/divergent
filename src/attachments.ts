@@ -5,7 +5,7 @@ import { Buffer } from "buffer";
 import { Picker, platform, signal, untracked } from "nsh";
 import { t } from "nsh/i18n";
 import { Agent } from "divergent-native";
-import { appState, type Attached, currentBot, currentHub, request, requestId, requestOf } from "./agent";
+import { appState, type Attached, currentBot, request, requestId, requestOf } from "./agent";
 import { errorText } from "./errors";
 import { toastError } from "./ui";
 
@@ -167,14 +167,13 @@ export const dropFiles = (thread: string, uris: string[]) =>
 	});
 
 /** Sends the files ahead of the message that will name them, to the bot it goes to. */
-export async function upload(to: { botId: string; hubId: string | null }, drafts: Draft[]): Promise<void> {
+export async function upload(to: string, drafts: Draft[]): Promise<void> {
 	const send = async (file: Record<string, unknown>, data: string) => {
 		const parts = Math.max(1, Math.ceil(data.length / PART));
-		for (let part = 0; part < parts; part++) await requestOf(to.botId, to.hubId, "attach", { ...file, part, parts, data: data.slice(part * PART, (part + 1) * PART) });
+		for (let part = 0; part < parts; part++) await requestOf(to, "attach", { ...file, part, parts, data: data.slice(part * PART, (part + 1) * PART) });
 	};
 	for (const { id, name, data, original } of drafts) {
-		// A PDF itself stays on this device: a Mac's bot gets the text of its chosen pages alone.
-		if (original && to.hubId === null) await send({ id, name, original: true }, original);
+		if (original) await send({ id, name, original: true }, original);
 		await send({ id, name }, data);
 	}
 }
@@ -210,7 +209,7 @@ const thumbs = new Map<string, Promise<string | null>>();
 const THUMBS = 200;
 
 export function thumbOf(id: string): Promise<string | null> {
-	const key = untracked(() => `${currentHub() ?? ""}/${currentBot()}/${id}`);
+	const key = untracked(() => `${currentBot()}/${id}`);
 	let found = thumbs.get(key);
 	if (!found) {
 		found = request<{ data: string | null }>("asset", { id, thumb: true }).then(({ data }) => (data ? pictureUri("image/jpeg", data) : null));

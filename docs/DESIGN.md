@@ -169,7 +169,7 @@ English, until you choose one in **Settings → Look and Language**. Traditional
 
 - **Permission prompts** follow the device's language, which the system chooses, not the one chosen in the app.
 - **What Face ID, Touch ID or the password is asked for** is in the app's language. Where it names what is saved, run or
-  paired, the native side writes it, never the UI.
+  added, the native side writes it, never the UI.
 - **Errors of the native side** are English in its logs and to the model; the UI shows each in its own language, and the
   tests fail on one that has no text. The system's own words in them stay as they are.
 - **Bots** answer in the language you write in, whatever the app shows.

@@ -1,14 +1,15 @@
 // What the app and the agent say in Simplified Chinese, and dates in its language.
 import { expect, open, test } from "nsh/test";
-import { agent, chineseAgent, englishIn, inChinese, state } from "./agent";
+import { agent, chineseAgent, englishIn, inChinese, noSpace, state } from "./agent";
 
 test("on a device in Simplified Chinese, the welcome screen is in Chinese", async () => {
-	const a = agent({ deepseek: false }, [{ type: "ready" }]);
-	const app = await open("../App.tsx", { locale: "zh-Hans-CN", modules: a.modules });
-	await app.waitFor("设置 Jarvis");
-	await app.waitFor("Jarvis 在这台 iPhone 上运行。选择模型提供商并粘贴密钥。");
-	await app.press("启动 Jarvis");
-	await app.waitFor("请先粘贴 API 密钥。");
+	const a = agent({}, []);
+	(a.modules["divergent-native"] as Record<string, unknown>)["Agent.spaceStatus"] = () => noSpace;
+	const app = await open("../App.tsx", { ...inChinese, modules: a.modules });
+	await app.press("id:welcome-server");
+	await app.waitFor("连接到它");
+	expect(englishIn(app, ["Linux", "divergent-server", "setup"])).toEqual([]);
+	a.close();
 });
 
 test("the Thread in Chinese has no English left: messages and cards", async () => {
@@ -52,7 +53,7 @@ test("the Thread in Chinese has no English left: messages and cards", async () =
 			...cards.map((card, i) => ({ kind: "card", id: `c${i}`, card })),
 		],
 	});
-	const app = await open("../App.tsx", { ...inChinese, modules: a.modules });
+	const app = await open("./everything.tsx", { ...inChinese, modules: a.modules });
 	await app.waitFor("你好");
 	// The first row, above, and the last ones: every card is on screen.
 	await app.waitFor("已加入个性：公制");
@@ -89,7 +90,7 @@ test("what the agent says shows in the app's language: steps, approvals, schedul
 		live: { failure: { reason: "model_error", text: say("failure.model_error") } },
 	};
 	const a = chineseAgent(content);
-	const app = await open("../App.tsx", { ...inChinese, modules: a.modules });
+	const app = await open("./everything.tsx", { ...inChinese, modules: a.modules });
 	await app.press("text:2 个步骤");
 	for (const text of ["搜索“渡轮”", "添加到 数据集", "工作日 08:00", "每 2 小时", "小雨", "晴", "对“花费”的更改未保存", "机器人：大厨、管家", "已移除的机器人 没有回复", "从“花费”（expenses）删除 12 行", "2026-01-05 · 80\n以及另外 2 行", "模型无法回答"]) await app.waitFor(`text:${text}`);
 	expect(englishIn(app, ["expenses"])).toEqual([]);
@@ -97,14 +98,14 @@ test("what the agent says shows in the app's language: steps, approvals, schedul
 
 	// The same agent, shown in English: the words are the UI's, not the agent's.
 	const b = chineseAgent(content);
-	const other = await open("../App.tsx", { ...inChinese, storage: { language: "en" }, modules: b.modules });
+	const other = await open("./everything.tsx", { ...inChinese, storage: { language: "en" }, modules: b.modules });
 	for (const text of ["Weekdays at 8:00 AM", "Every 2h", "Light rain", "The model couldn't answer"]) await other.waitFor(`text:${text}`);
 	b.close();
 });
 
 test("a refusal from the agent shows in the app's language, and an old plain text as it was", async () => {
 	const a = chineseAgent({ items: [{ kind: "card", id: "c1", card: { type: "routine-created", routineId: "gone", name: "旧", schedule: "Daily at 8:00 AM", draft: false } }] }, "phone");
-	const app = await open("../App.tsx", { ...inChinese, modules: a.modules });
+	const app = await open("./everything.tsx", { ...inChinese, modules: a.modules });
 	await app.waitFor("Daily at 8:00 AM");
 	await app.type("id:composer-input", "你好");
 	await app.press("id:send");
@@ -124,7 +125,7 @@ test("the Thread in Chinese has no English left: empty, and a run that goes or f
 		[{ failure: { reason: "turn_limit", text: "到上限了" } }, "继续"],
 	] as const) {
 		const a = chineseAgent({ live, items: shows.startsWith("告诉") ? [] : [{ kind: "user", id: "u1", text: "你好", source: "typed" }] });
-		const app = await open("../App.tsx", { ...inChinese, modules: a.modules });
+		const app = await open("./everything.tsx", { ...inChinese, modules: a.modules });
 		await app.waitFor(shows);
 		expect(englishIn(app)).toEqual([]);
 		a.close();
@@ -133,27 +134,25 @@ test("the Thread in Chinese has no English left: empty, and a run that goes or f
 
 test("an error from the native side shows in the app's language, and it is told the language for authentication", async () => {
 	const a = chineseAgent({}, "mac");
-	const modules = { "divergent-native": { ...a.modules["divergent-native"], "Agent.webhooksEnable": async () => { throw new Error("Port 8790 is in use or not allowed: Address already in use (os error 48)"); } } };
-	const app = await open("../App.tsx", { ...inChinese, platform: "macos", modules });
+	const modules = { "divergent-native": { ...a.modules["divergent-native"], "Agent.spaceLock": async () => { throw new Error("Your server can't be reached."); } } };
+	const app = await open("./everything.tsx", { width: 1180, ...inChinese, platform: "macos", modules });
 	await app.press("id:nav-settings");
-	await app.press("label:Webhook");
-	await app.press("id:webhooks-enable");
-	// The system's own words stay as they are.
-	await app.waitFor("端口 8790 已被占用或不允许使用：Address already in use (os error 48)");
+	await app.press("id:space-lock");
+	await app.waitFor("无法连接到你的服务器。");
 	expect(a.languages).toEqual(["zh"]);
 	await app.press("label:外观");
 	await app.press("English");
 	await app.waitUntil(() => a.languages.includes("en"));
-	await app.press("label:Webhooks");
-	await app.press("id:webhooks-enable");
-	await app.waitFor("Port 8790 is in use or not allowed: Address already in use (os error 48)");
+	await app.press("label:Devices");
+	await app.press("id:space-lock");
+	await app.waitFor("Your server can't be reached.");
 	a.close();
 });
 
 test("dates are in the language the text shows, whatever the device's region formats", async () => {
 	const at = new Date(2026, 0, 5, 15, 5).getTime();
-	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [{ kind: "card", id: "c1", card: { type: "routine-result", routineId: "r1", name: "Brief", text: "All clear.", at } }], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
-	const app = await open("../App.tsx", { locale: "zh-Hans-CN", localeSettings: { languages: ["en-US", "zh-Hans-CN"] }, modules: a.modules });
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: [{ kind: "card", id: "c1", card: { type: "routine-result", routineId: "r1", name: "Brief", text: "All clear.", at } }], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
+	const app = await open("./everything.tsx", { locale: "zh-Hans-CN", localeSettings: { languages: ["en-US", "zh-Hans-CN"] }, modules: a.modules });
 	await app.waitFor("Mon, Jan 5, 3:05 PM");
 });
 
@@ -163,7 +162,7 @@ test("citing an answer in Chinese has no English left: the chip, its sheet and t
 		{ kind: "answer", id: "a1", steps: [], text: "三月里斯本很暖和。", entry: 12 },
 		{ kind: "user", id: "u1", text: "那 [^1] 呢？", source: "typed", citations: [cited(3)] },
 	] }, "phone", (m) => (m.type === "thread-history" ? [] : undefined));
-	const app = await open("../App.tsx", { ...inChinese, modules: a.modules });
+	const app = await open("./everything.tsx", { ...inChinese, modules: a.modules });
 	await app.waitFor("id:sent-citation");
 	expect(app.accessibility("id:sent-citation")?.label).toBe("引用：三月里斯本很暖和。批注：真的吗");
 	await app.press("id:sent-citation");

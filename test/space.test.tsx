@@ -25,7 +25,6 @@ function inSpaceOf(a: ReturnType<typeof agent>, first: object = none) {
 			return then?.(...(args as never[]));
 		};
 	};
-	native["Agent.start"] = { ...(native["Agent.start"] as object), joins: true };
 	native["Agent.spaceStatus"] = () => ({ ...it.status });
 	native["Agent.spaceWake"] = () => undefined;
 	native["Agent.spaceSend"] = (message: string) => void it.sent.push(JSON.parse(message));
@@ -44,19 +43,19 @@ function inSpaceOf(a: ReturnType<typeof agent>, first: object = none) {
 	call("spaceLeave", async () => (it.set({ ...none }), true));
 	call("spaceConfirm", async (message: string) => {
 		const m = JSON.parse(message) as { requestId: string };
-		a.push({ type: "space-message", message: { type: "reply", client: `device:${phone.id}`, requestId: m.requestId, ok: true } });
+		a.push({ type: "reply", requestId: m.requestId, ok: true });
 		return true;
 	});
 	return it;
 }
 
 const says = (a: ReturnType<typeof agent>, more: object = {}) => {
-	for (const message of [{ ...state, bots: [bot], primary: "house", ...more }, { type: "thread", botId: "house", items: [], hasEarlier: false }, { type: "live", botId: "house", live: null, busy: false, failure: null }]) a.push({ type: "space-message", message });
+	for (const message of [{ ...state, bots: [bot], primary: "house", ...more }, { type: "thread", botId: "house", items: [], hasEarlier: false }, { type: "live", botId: "house", live: null, busy: false, failure: null }]) a.push(message);
 };
-const ready = [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
+const ready = [state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
 
 test("the first device joins from the welcome screen, saves its recovery code and opens the space's bot", async () => {
-	const a = agent({ deepseek: false }, [{ type: "ready" }]);
+	const a = agent({ deepseek: false }, []);
 	const s = inSpaceOf(a);
 	const app = await open("../App.tsx", { modules: a.modules });
 	await app.press("id:welcome-join");
@@ -134,7 +133,7 @@ test("Settings → Devices adds a device after both show the same digits, remove
 	await app.press("id:space-lock");
 	await app.waitFor("Your bots are locked");
 	await app.press("id:space-unlock");
-	await app.waitFor("Connected: its bots are in the list.");
+	await app.waitFor("id:space-lock");
 	a.close();
 });
 

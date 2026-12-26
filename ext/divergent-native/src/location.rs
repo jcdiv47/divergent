@@ -7,7 +7,9 @@ use nsh_extra::location::{self, Authorization, LocationError, LocationRequest};
 use serde_json::{Value as Json, json};
 
 /// How long the user has to answer the system's question, and how long a fix may take after that.
+#[cfg_attr(not(test), allow(dead_code))]
 const ANSWER: Duration = Duration::from_secs(60);
+#[cfg_attr(not(test), allow(dead_code))]
 const FIX: Duration = Duration::from_secs(15);
 
 fn word(authorization: Authorization) -> &'static str {
@@ -25,7 +27,9 @@ pub async fn access() -> &'static str {
 }
 
 /// `{ status: "granted", latitude, longitude, accuracy }`, or only the `status` that says why not. Without `ask`, the
-/// system's question never comes up.
+/// system's question never comes up. What `location_current` answers with (docs/architecture/server.md "Device tools"), which
+/// no server asks a device for.
+#[cfg_attr(not(test), allow(dead_code))]
 pub async fn current(ask: bool) -> Json {
     let mut status = access().await;
     if status == "default" && ask {

@@ -3,7 +3,7 @@
 
 import { computed, effect, signal, untracked, View, WebView, type WebViewRef } from "nsh";
 import { t } from "nsh/i18n";
-import { type Artifact, currentHub, request, requestOf } from "../agent";
+import { type Artifact, request, requestOf } from "../agent";
 import { errorText } from "../errors";
 import { pageDocument, type PageState, readProposal } from "../page-document";
 import { pageTheme } from "../page-theme";
@@ -33,9 +33,7 @@ export function pageSaves(artifact: () => Artifact, actions: () => string[]) {
 		recent = recent.filter((at) => now - at < 60_000);
 		if (recent.length >= SAVES) return warn(t("artifact.tooOften"));
 		recent.push(now);
-		// Where the page is, whichever bot is on screen by its turn: another device has an artifact of the same ID.
-		const hub = untracked(currentHub);
-		last = last.then(() => requestOf(botId, hub, "act", { artifactId: id, action: asked.action, args: asked.args })).then(
+		last = last.then(() => requestOf(botId, "act", { artifactId: id, action: asked.action, args: asked.args })).then(
 			() => undefined,
 			(error) => toastError(t("artifact.actionFailed"), errorText(error)),
 		);

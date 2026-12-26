@@ -28,8 +28,8 @@ use objc2_av_foundation::{
 use objc2_foundation::{NSArray, NSObjectProtocol, NSRect, NSString};
 use objc2_ui_kit::{UIResponder, UIView};
 
-/// What a pairing code starts with: a Mac hub's, a space's, and a new-device link.
-const PAIRING: [&str; 3] = ["divergent://pair?", "divergent://pair#", "divergent://recover#"];
+/// What a pairing code starts with, and a new-device link.
+const PAIRING: [&str; 2] = ["divergent://pair#", "divergent://recover#"];
 
 pub struct Ivars {
     context: ComponentContext,

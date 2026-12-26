@@ -1,15 +1,14 @@
 //! The secure key field: a native secure text field (`NSSecureTextField` on the Mac, a secure `UITextField` on
-//! iPhone and iPad, a password `EditText` on Android) that saves what is typed into it straight to the Keychain or
-//! Keystore. The key never reaches JavaScript: the
+//! iPhone and iPad, a password `EditText` on Android) whose text goes from here to the space (docs/architecture/server.md
+//! "Client protocol", `secret`). The key never reaches JavaScript: the
 //! UI only hears whether the field holds anything, that Return was pressed, and whether a save worked
 //! (docs/architecture/trust.md "Secrets").
 //!
-//! Props: `service` (the key's service), `purpose` (`kit`: the key is for the setup kit being made, held in Rust until
-//! the kit is sealed, never written to this device's Keychain; `relay`: the relay's token for Settings → Devices),
+//! Props: `service` (the key's service),
 //! `origin` (for an MCP server's token, the address it is bound to), `placeholder`, `label` (for screen readers), `fontSize`, `returnKey`
 //! (`done` or `go`, iOS and Android), `color`, `hintColor` and `caretColor` (`#rrggbbaa`, Android, whose views don't
 //! follow the app's appearance by themselves). Events: `filled` `{ filled }`, `editing` `{ active }`, `submit`, `saved` `{ service }`,
-//! `failed` `{ message }`. Commands: `save` (authenticates unless it is the first key, then stores it), `clear`.
+//! `failed` `{ message }`. Commands: `save`, `clear`.
 //! With `focusable` on its element it is a Tab stop, and `ref.focus()` puts the caret in it.
 
 /// The name TSX declares it under (`nativeComponent`).
@@ -18,28 +17,12 @@ pub const NAME: &str = "divergent.key-field";
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
 pub use imp::make;
 
-/// Stores `value` as `service`'s key off the main thread, then reports the outcome with `emit`.
+/// Where a typed key goes: to the space, from this side (docs/architecture/trust.md "Secrets"). The server takes none from
+/// a device, so the field says so and keeps nothing.
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
-fn save(service: String, origin: String, purpose: String, value: String, emit: impl Fn(&str, nsh_core::JsonValue) + Send + 'static) {
-    if purpose == "kit" {
-        let value = zeroize::Zeroizing::new(value);
-        match crate::kit::custody().draft_key(&service, &value) {
-            Ok(()) => emit("saved", serde_json::json!({ "service": service })),
-            Err(message) => emit("failed", serde_json::json!({ "message": message })),
-        }
-        return;
-    }
-    crate::host::runtime().spawn(async move {
-        let stored = if purpose == "relay" {
-            crate::store_relay_token(&value).await
-        } else {
-            crate::store_key(&service, &value, Some(origin.as_str()).filter(|o| !o.is_empty())).await
-        };
-        match stored {
-            Ok(()) => emit("saved", serde_json::json!({ "service": service })),
-            Err(message) => emit("failed", serde_json::json!({ "message": message })),
-        }
-    });
+fn save(_service: String, _origin: String, _purpose: String, value: String, emit: impl Fn(&str, nsh_core::JsonValue) + Send + 'static) {
+    drop(zeroize::Zeroizing::new(value));
+    emit("failed", serde_json::json!({ "message": "Your server doesn't take keys from a device." }));
 }
 
 #[cfg(target_os = "macos")]

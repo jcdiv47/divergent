@@ -1,12 +1,12 @@
 // What only Android does: reminders by the system's alarms, and notifications the native side shows.
 import { expect, open, test } from "nsh/test";
 import { installRefused } from "../src/updates";
-import { agent, state, twoBots } from "./agent";
+import { agent, noSpace, state, twoBots } from "./agent";
 
 const idle = { type: "live", live: null, busy: false, failure: null };
 const empty = { type: "thread", items: [], hasEarlier: false };
 const start = (shown: Record<string, unknown>) => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, shown, empty, idle], () => undefined, "android");
+	const a = agent({ deepseek: true }, [shown, empty, idle], () => undefined, "android");
 	return { a, app: open("../App.tsx", { platform: "android", modules: a.modules }) };
 };
 
@@ -37,7 +37,7 @@ test("a pressed notification opens the Thread of its bot from any page, and what
 const installed = { shellInfo: { version: "0.0.1", build: 1, nshVersion: "0.11.0", packages: true }, runningPackage: null, checkForPackage: async () => null, downloadPackage: async () => undefined };
 
 test("a new Android app downloads by itself and is installed when asked, which Android may refuse", async () => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, tasks: [{ id: "t1", botId: "jarvis", role: "researcher", tier: "fast", title: "Find ferries", brief: "", status: "running", reports: [], createdAt: 1, updatedAt: 2 }] }, empty, idle], () => undefined, "android");
+	const a = agent({ deepseek: true }, [{ ...state, tasks: [{ id: "t1", botId: "jarvis", role: "researcher", tier: "fast", title: "Find ferries", brief: "", status: "running", reports: [], createdAt: 1, updatedAt: 2 }] }, empty, idle], () => undefined, "android");
 	let installs = 0;
 	const updater = {
 		...installed,
@@ -76,27 +76,24 @@ test("Android refusing to let Divergent install apps is told from other failures
 	expect(installRefused(null)).toBe(false);
 });
 
-test("Settings says what is so on Android: the system installs larger updates, and no other app opens the vault", async () => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, state, empty, idle], () => undefined, "android");
+test("Settings says what is so on Android: the system installs larger updates", async () => {
+	const a = agent({ deepseek: true }, [state, empty, idle], () => undefined, "android");
 	const app = await open("../App.tsx", { platform: "android", modules: { ...a.modules, "nsh/updater": { ...installed, checkForUpdate: async () => null } } });
 	await app.back();
 	await app.press("id:open-settings");
 	await app.press("id:settings-updates");
 	await app.waitFor("text:/Android asks you to install it/");
 	expect(app.texts().some((text) => /TestFlight|App Store/.test(text))).toBe(false);
-	await app.back();
-	await app.press("id:settings-vault");
-	await app.waitFor("text:/which other apps can't open/");
-	expect(app.texts().some((text) => /Edit them in any app|Import folder/.test(text))).toBe(false);
 	a.close();
 });
 
-test("a new Android app is offered once Jarvis is set up, so nothing covers the welcome screen", async () => {
+test("a new Android app is offered once the device has a space, so nothing covers the welcome screen", async () => {
 	const updater = { ...installed, checkForUpdate: async () => ({ version: "0.0.2", url: "", canInstall: true, shell: false }), downloadUpdate: async () => undefined };
-	const offered = async (deepseek: boolean) => {
-		const a = agent({ deepseek }, [{ type: "ready" }, state, empty, idle], () => undefined, "android");
+	const offered = async (joined: boolean) => {
+		const a = agent({ deepseek: true }, [state, empty, idle], () => undefined, "android");
+		if (!joined) (a.modules["divergent-native"] as Record<string, unknown>)["Agent.spaceStatus"] = () => noSpace;
 		const app = await open("../App.tsx", { platform: "android", clock: {}, modules: { ...a.modules, "nsh/updater": updater } });
-		await app.waitFor(deepseek ? "id:composer" : "id:welcome");
+		await app.waitFor(joined ? "id:composer" : "id:welcome");
 		await app.clock!.runFor(16_000);
 		const count = app.count("text:An update is ready");
 		a.close();
@@ -104,14 +101,4 @@ test("a new Android app is offered once Jarvis is set up, so nothing covers the 
 	};
 	expect(await offered(false)).toBe(0);
 	expect(await offered(true)).toBe(1);
-});
-
-test("Open Settings on the welcome screen opens Running and Keys, and Back returns", async () => {
-	const a = agent({ deepseek: false }, [{ type: "ready" }, state, empty, idle], () => undefined, "android");
-	const app = await open("../App.tsx", { platform: "android", modules: a.modules });
-	await app.press("Open Settings");
-	await app.waitFor("Model Keys");
-	await app.back();
-	await app.waitFor("id:start-jarvis");
-	a.close();
 });

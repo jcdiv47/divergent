@@ -4,9 +4,9 @@
 import { AlertDialog } from "nsh/base";
 import { computed, inputModality, type InputRef, keyboardFrame, Scroll, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { type Bot, confirmedFor, currentBot, currentHub, currentHubReach, DEVICE, deviceKind, deviceState, deviceWording, hubState, inOrder, inSpace, primaryBot, requestFor, stateOf } from "../agent";
+import { type Bot, confirmedFor, currentBot, inOrder, offers, primaryBot, requestOf, SPACE, spaceView, stateOf } from "../agent";
 import { pinAction } from "../components/BotList";
-import { MacAway } from "../components/MacAway";
+import { SpaceAway } from "../components/SpaceAway";
 import { avatarOf, botActivity, freeColor, lookOf } from "../components/look";
 import { Page, SidePanel } from "../components/Page";
 import { errorText } from "../errors";
@@ -16,11 +16,10 @@ import { say } from "../said";
 import { knowledgeOf, Memory, personaDraft } from "./Memory";
 import { BotAvatar, Button, Field, FormSheet, Group, IconButton, type Look, LookPicker, Menu, MenuItem, pointer, Row, Switch, TextArea, toast, toastError } from "../ui";
 
-/** The most bots a device keeps; the agent refuses more. */
+/** The most bots a space keeps; the agent refuses more. */
 const BOT_LIMIT = 9;
 
-const request = <T = unknown>(type: string, body: Record<string, unknown>) => requestFor<T>(DEVICE, type, body);
-const theMac = () => currentHubReach()?.hubName ?? t("settings.hub.theMac");
+const request = <T = unknown>(type: string, body: Record<string, unknown>) => requestOf<T>(SPACE, type, body);
 
 // ---- what the list and the menus do ----------------------------------------------
 
@@ -31,7 +30,7 @@ const sheet = signal<Draft | null>(null);
 const roomSheet = signal(false);
 
 export function newBot() {
-	const bots = untracked(deviceState)?.bots ?? [];
+	const bots = untracked(spaceView)?.bots ?? [];
 	if (bots.length >= BOT_LIMIT) return toastError(t("settings.bots.full"));
 	sheet.set({ name: "", look: { color: freeColor(bots) }, description: "" });
 }
@@ -42,12 +41,12 @@ export const newRoom = () => roomSheet.set(true);
 
 /** Opens a bot's page. The sidebar layout turns to the bot, whose details open beside its Thread or, with no room there,
  * above it; a phone only pushes the page. */
-export function aboutBot(id: string, hub?: string | null) {
+export function aboutBot(id: string) {
 	if (wide()) {
-		showBot(id, hub ?? null);
+		showBot(id);
 		if (roomBeside()) return detailsOpen.set(true);
 	}
-	push({ name: "bot", id, hub: hub ?? undefined });
+	push({ name: "bot", id });
 }
 
 /** Makes a bot the primary one, in place of the one there was. */
@@ -65,11 +64,11 @@ function KnowledgePage(props: { bot: string; page: Knowledge }) {
 	);
 }
 
-const titleOf = (id: string, page: Knowledge) => t("settings.bots.pageOf", { page: page === "persona" ? t("settings.persona.title") : t(`settings.category.${page}`), bot: deviceState()?.bots.find((b) => b.id === id)?.name ?? "" });
+const titleOf = (id: string, page: Knowledge) => t("settings.bots.pageOf", { page: page === "persona" ? t("settings.persona.title") : t(`settings.category.${page}`), bot: spaceView()?.bots.find((b) => b.id === id)?.name ?? "" });
 
 /** A bot's page, or its Persona or Memory above it. A phone's holds its places too. */
-export function BotPage(props: { id: string; hub?: string; page?: Knowledge }) {
-	const pin = () => pinAction(props.id, props.hub ?? null);
+export function BotPage(props: { id: string; page?: Knowledge }) {
+	const pin = () => pinAction(props.id);
 	return (
 		<If
 			when={props.page}
@@ -82,7 +81,7 @@ export function BotPage(props: { id: string; hub?: string; page?: Knowledge }) {
 					iosItems={wide() ? undefined : [{ key: "pin", symbol: pin().symbol!, label: pin().label, onPress: () => pin().onSelect() }]}
 					testID="bot-page"
 				>
-					<BotOverview id={props.id} hub={props.hub} page onOpen={(page) => push({ name: "bot", id: props.id, page })} />
+					<BotOverview id={props.id} page onOpen={(page) => push({ name: "bot", id: props.id, page })} />
 				</Page>
 			}
 		>
@@ -94,7 +93,7 @@ export function BotPage(props: { id: string; hub?: string; page?: Knowledge }) {
 }
 
 /** The same beside the bot's Thread, with its Memory inside. */
-export function BotDetails(props: { id: string; hub?: string; onClose: () => void }) {
+export function BotDetails(props: { id: string; onClose: () => void }) {
 	const page = signal<Knowledge | undefined>(undefined);
 	/** From the keyboard: the button it was on goes with the page, so the next page takes the focus. */
 	let byKeyboard = false;
@@ -107,7 +106,7 @@ export function BotDetails(props: { id: string; hub?: string; onClose: () => voi
 			when={page()}
 			else={
 				<SidePanel title="" onClose={props.onClose} takeFocus={byKeyboard} testID="bot-details">
-					<BotOverview id={props.id} hub={props.hub} onOpen={turn} />
+					<BotOverview id={props.id} onOpen={turn} />
 				</SidePanel>
 			}
 		>
@@ -118,62 +117,69 @@ export function BotDetails(props: { id: string; hub?: string; onClose: () => voi
 	);
 }
 
-/** One bot: who it is, Edit and Message, on a phone its places, then what this device's bots let you change. A paired Mac's
- * is changed on the Mac. `page`: a page of its own, not the panel beside its Thread. */
-function BotOverview(props: { id: string; hub?: string; page?: boolean; onOpen: (page: Knowledge) => void }) {
+/** One bot: who it is, Edit and Message, on a phone its places, then what can be changed. `page`: a page of its own, not
+ * the panel beside its Thread. */
+function BotOverview(props: { id: string; page?: boolean; onOpen: (page: Knowledge) => void }) {
 	// Kept while it is being removed: its record goes before the page does.
 	let last: Bot | undefined;
-	const hub = () => props.hub ?? null;
-	const bot = () => (last = (props.hub ? hubState() : deviceState())?.bots.find((b) => b.id === props.id) ?? last);
+	const bot = () => (last = spaceView()?.bots.find((b) => b.id === props.id) ?? last);
 	/** Back leads to its Thread already. */
-	const fromThread = () => !wide() && threadUnder() && currentBot() === props.id && currentHub() === hub();
-	const starred = () => !props.hub && primaryBot()?.id === props.id && (deviceState()?.bots.length ?? 0) > 1;
+	const fromThread = () => !wide() && threadUnder() && currentBot() === props.id;
+	const starred = () => primaryBot()?.id === props.id && (spaceView()?.bots.length ?? 0) > 1;
 	return (
-		<If when={bot()} else={<If when={props.hub}><MacAway /></If>}>
+		<If when={bot()} else={<SpaceAway />}>
 			<View class="items-center gap-3 pt-2">
-				<BotAvatar {...avatarOf(bot()!, props.hub !== undefined, starred())} size="xl" />
+				<BotAvatar {...avatarOf(bot()!, starred())} size="xl" />
 				<View class="items-center gap-1 px-4">
 					<Text role="header" class={`${pointer ? "text-lg" : "text-2xl"} text-center font-semibold text-foreground`}>{bot()!.name}</Text>
 					<If when={bot()!.description}>
 						<Text class={`${pointer ? "text-[13px]" : "text-[15px]"} text-center leading-snug text-muted-foreground`}>{bot()!.description}</Text>
 					</If>
-					<If when={botActivity(bot()!, props.hub ? hubState() : deviceState())}>
+					<If when={botActivity(bot()!, spaceView())}>
 						{(activity) => <Text class={`${pointer ? "text-xs" : "text-[13px]"} font-medium text-primary`}>{activity()}</Text>}
 					</If>
 				</View>
 				<View class="flex-row gap-2">
 					<If when={props.page && !fromThread()}>
-						<Button label={t("settings.bots.message")} icon="message-circle" variant="primary" onPress={() => showBot(props.id, hub())} testID="bot-message" />
+						<Button label={t("settings.bots.message")} icon="message-circle" variant="primary" onPress={() => showBot(props.id)} testID="bot-message" />
 					</If>
-					<If when={!props.hub}>
+					<If when={offers("bots")}>
 						<Button label={t("settings.bots.edit")} icon="pencil" onPress={() => editBot(bot()!)} testID="bot-edit" />
 					</If>
 				</View>
 			</View>
 			{/* The sidebar has them, one click away. */}
 			<If when={!wide()}>
-				<BotPlaces id={props.id} hub={hub()} />
+				<BotPlaces id={props.id} />
 			</If>
-			<If when={props.hub} else={<BotControls bot={bot()!} onOpen={props.onOpen} />}>
-				<Group title={t("settings.hub.bot")} note={t(inSpace() ? "space.botNote" : "settings.hub.note", { bot: bot()!.name, mac: theMac() })} testID="hub-bot">
-					<Row first title={t("settings.hub.runsOn")} value={theMac()} icon="monitor" />
-					<If when={!wide()}><RoutinesRow id={props.id} hub={hub()} /></If>
-					<If when={bot()!.persona}>
-						<Row title={t("settings.persona.title")} detail={bot()!.persona} icon="user-round" />
-					</If>
-				</Group>
+			<If when={offers("bots")} else={<ReadOnlyBot bot={bot()!} />}>
+				<BotControls bot={bot()!} onOpen={props.onOpen} />
 			</If>
 		</If>
 	);
 }
 
+/** What there is to see of a bot where the server takes no changes to one: on a phone its routines, and its Persona. */
+function ReadOnlyBot(props: { bot: Bot }) {
+	return (
+		<If when={!wide() || props.bot.persona}>
+			<Group testID="bot-about">
+				<If when={!wide()}><RoutinesRow first id={props.bot.id} /></If>
+				<If when={props.bot.persona}>
+					<Row first={wide()} title={t("settings.persona.title")} detail={props.bot.persona} icon="user-round" />
+				</If>
+			</Group>
+		</If>
+	);
+}
+
 /** On a phone, what the bot made and does, each with its live state: the way to it from anywhere. */
-function BotPlaces(props: { id: string; hub: string | null }) {
-	const s = () => stateOf(props.id, props.hub);
+function BotPlaces(props: { id: string }) {
+	const s = () => stateOf(props.id);
 	const pinned = () => s()?.artifacts.filter((a) => a.pin && a.status === "active").length ?? 0;
 	const running = () => s()?.tasks.filter((task) => task.status === "running" || task.status === "queued").length ?? 0;
 	const waiting = () => s()?.tasks.filter((task) => task.status === "needs_decision").length ?? 0;
-	const go = (place: Place) => () => openPlaceOf(props.id, props.hub, place);
+	const go = (place: Place) => () => openPlaceOf(props.id, place);
 	return (
 		<Group testID="bot-places">
 			<Row first title={t("place.library")} icon="library" chevron onPress={go("library")} testID="place-library" />
@@ -184,16 +190,16 @@ function BotPlaces(props: { id: string; hub: string | null }) {
 	);
 }
 
-function RoutinesRow(props: { id: string; hub: string | null; first?: boolean }) {
-	const s = () => stateOf(props.id, props.hub);
+function RoutinesRow(props: { id: string; first?: boolean }) {
+	const s = () => stateOf(props.id);
 	const on = () => s()?.routines.filter((r) => r.status === "enabled").length ?? 0;
-	return <Row first={props.first} title={t("place.routines")} icon="alarm-clock" value={s() ? t("places.routinesOn", { count: on() }) : undefined} chevron onPress={() => openPlaceOf(props.id, props.hub, "routines")} testID="place-routines" />;
+	return <Row first={props.first} title={t("place.routines")} icon="alarm-clock" value={s() ? t("places.routinesOn", { count: on() }) : undefined} chevron onPress={() => openPlaceOf(props.id, "routines")} testID="place-routines" />;
 }
 
 /** The Persona: how a bot speaks and the rules it follows, saved once it differs, after device authentication. Beside the Thread it is in the panel, on a phone a page. */
 function PersonaEditor(props: { bot: string; titled?: boolean }) {
 	let last: Bot | undefined;
-	const bot = () => (last = deviceState()?.bots.find((b) => b.id === props.bot) ?? last);
+	const bot = () => (last = spaceView()?.bots.find((b) => b.id === props.bot) ?? last);
 	const persona = personaDraft(() => props.bot);
 	const changed = () => persona.text() !== null && persona.text() !== bot()?.persona;
 	const saving = signal(false);
@@ -201,7 +207,7 @@ function PersonaEditor(props: { bot: string; titled?: boolean }) {
 		const id = props.bot;
 		saving.set(true);
 		try {
-			const sent = await confirmedFor(DEVICE, "bot-save", { op: "edit", botId: id, persona: persona.text() }, t("settings.persona.reason", { bot: bot()?.name ?? "" }));
+			const sent = await confirmedFor(SPACE, "bot-save", { op: "edit", botId: id, persona: persona.text() }, t("settings.persona.reason", { bot: bot()?.name ?? "" }));
 			if (sent) persona.drop(id);
 		} catch (e) {
 			toastError(t("settings.bots.changeFailed"), errorText(e));
@@ -226,9 +232,9 @@ function PersonaEditor(props: { bot: string; titled?: boolean }) {
 
 function BotControls(props: { bot: Bot; onOpen: (page: Knowledge) => void }) {
 	const primary = computed(() => primaryBot()?.id === props.bot.id);
-	const others = () => inOrder(deviceState()).filter((b) => b.id !== props.bot.id);
+	const others = () => inOrder(spaceView()).filter((b) => b.id !== props.bot.id);
 	/** The servers and hosts limited to other bots: what this one can't use of what the device has. */
-	const withheld = () => [...(deviceState()?.mcp ?? []), ...(deviceState()?.ssh ?? [])].filter((c) => c.bots && !c.bots.includes(props.bot.id)).map((c) => ("alias" in c ? c.alias : c.name));
+	const withheld = () => [...(spaceView()?.mcp ?? []), ...(spaceView()?.ssh ?? [])].filter((c) => c.bots && !c.bots.includes(props.bot.id)).map((c) => ("alias" in c ? c.alias : c.name));
 	const knowledge = knowledgeOf(() => props.bot.id);
 	/** What is there, in a word; nothing until it is known. */
 	const facts = () => {
@@ -253,12 +259,12 @@ function BotControls(props: { bot: Bot; onOpen: (page: Knowledge) => void }) {
 		if (action !== "remove") return;
 		removing.set(true);
 		try {
-			const reply = await confirmedFor<{ name: string; folder: string; where: string }>(DEVICE, "bot-save", { op: "remove", botId: id }, t("auth.remove", { name }));
+			const reply = await confirmedFor<{ name: string; folder: string; where: string }>(SPACE, "bot-save", { op: "remove", botId: id }, t("auth.remove", { name }));
 			if (reply === undefined) return;
 			const { folder, where } = reply.result;
 			// The window turns to another bot once the agent says this one is gone.
 			openPlace("thread");
-			toast({ title: t("settings.bots.removed.title", { name }), description: t(`settings.bots.removed.${where !== "trash" ? "kept" : deviceKind() === "mac" ? "trash" : "files"}`, { folder }) });
+			toast({ title: t("settings.bots.removed.title", { name }), description: t(`settings.bots.removed.${where !== "trash" ? "kept" : "trash"}`, { folder }) });
 		} catch (e) {
 			toastError(t("settings.bots.removeFailed", { name }), errorText(e));
 		} finally {
@@ -272,16 +278,18 @@ function BotControls(props: { bot: Bot; onOpen: (page: Knowledge) => void }) {
 			</If>
 			<Group title={wide() ? undefined : t("settings.bots.configure")}>
 				<If when={!wide()}>
-					<RoutinesRow first id={props.bot.id} hub={null} />
+					<RoutinesRow first id={props.bot.id} />
 					<Row title={t("settings.persona.title")} icon="user-round" value={props.bot.persona.trim() ? undefined : t("settings.bots.none")} chevron onPress={() => props.onOpen("persona")} testID="bot-open-persona" />
 				</If>
-				<Row first={wide()} title={t("settings.category.memory")} icon="brain" value={facts()} chevron onPress={() => props.onOpen("memory")} testID="bot-memory" />
-				<Row title={t("settings.bots.shared")} icon="wrench" detail={withheld().length ? t("settings.bots.withheld", { names: withheld().join(t("list.separator")) }) : t(`settings.bots.sharedDetail.${deviceWording()}`)} testID="bot-shared" />
+				<If when={offers("memory")}>
+					<Row first={wide()} title={t("settings.category.memory")} icon="brain" value={facts()} chevron onPress={() => props.onOpen("memory")} testID="bot-memory" />
+				</If>
+				<Row first={wide() && !offers("memory")} title={t("settings.bots.shared")} icon="wrench" detail={withheld().length ? t("settings.bots.withheld", { names: withheld().join(t("list.separator")) }) : t("settings.bots.sharedDetail")} testID="bot-shared" />
 			</Group>
 			<Group title={t("settings.bots.others")}>
 				<Row first title={t("settings.bots.handoffs")} detail={t("settings.bots.handoffsBoth")} action={<Switch hideLabel label={t("settings.bots.handoffs")} checked={props.bot.handoffs} onChange={(on) => change({ handoffs: on })} testID="bot-handoffs" />} />
 			</Group>
-			<Group note={t(`settings.bots.primaryNote.${deviceKind() === "mac" ? "mac" : "other"}`)}>
+			<Group note={t("settings.bots.primaryNote")}>
 				<Row
 					first
 					title={t("settings.bots.primary")}
@@ -431,7 +439,7 @@ export function RoomSheet() {
 			<Scroll class={pointer ? "-mx-1 shrink" : "-mx-4 flex-1"} contentClass={`gap-4 ${pointer ? "px-1 pb-1" : "px-4"}`} contentStyle={pointer ? undefined : { paddingBottom: keyboardFrame().height + 24 }} keyboardShouldPersistTaps="handled">
 				<Field label={t("common.name")} value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder={t("settings.rooms.placeholder")} autoCapitalize="sentences" error={error()} autoFocus testID="new-room-name" />
 				<Group title={t("settings.rooms.members")} note={t("settings.rooms.newNote")}>
-					<Each of={deviceState()?.bots ?? []} key={(b) => b.id}>
+					<Each of={spaceView()?.bots ?? []} key={(b) => b.id}>
 						{(b, i) => (
 							<Row
 								first={i() === 0}

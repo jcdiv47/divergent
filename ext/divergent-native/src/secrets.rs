@@ -1,179 +1,43 @@
-//! Where this device keeps its keys: the Keychain; on Android the app's private storage, each encrypted by a key the
-//! Keystore holds. What a key may be used for is the host's ([`divergent_host::secrets`]), which reads and writes them
-//! through [`install`]'s store.
+//! Where this device keeps the keys of its place in a space (docs/architecture/devices.md): the Keychain; on Android the
+//! app's private storage, each encrypted by a key the Keystore holds. On iPhone and iPad they can't be read while the
+//! device is locked, and stay on this device when its backup goes to another, since two devices with the same keys would
+//! be one to the space.
 
-pub use divergent_host::secrets::*;
-
-/// The Keychain service name every key is stored under; the account is the
-/// key's service (`openai`, `deepseek`, …).
-#[cfg(any(target_os = "macos", target_os = "ios"))]
-const KEYCHAIN_SERVICE: &str = "dev.divergent.app.keys";
-
-/// Gives the host this device's store. Everything that reads or writes a key needs it, so it is the first thing the
-/// module does.
-pub fn install() {
-    use_store(DeviceStore);
-}
-
-struct DeviceStore;
-
-impl KeyStore for DeviceStore {
-    fn read(&self, name: &str) -> Result<Option<String>, Unreadable> {
-        store::read(name)
-    }
-
-    fn set(&self, name: &str, value: &str) -> Result<(), String> {
-        store::set(name, value)
-    }
-
-    fn delete(&self, name: &str) -> Result<(), String> {
-        store::delete(name)
-    }
-}
+pub use divergent_host::secrets::Unreadable;
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
-mod store {
-    use super::KEYCHAIN_SERVICE;
+mod place {
     use security_framework::passwords;
 
-    /// `errSecItemNotFound`.
+    const SERVICE: &str = "dev.divergent.app.space";
     const NOT_FOUND: i32 = -25300;
 
-    pub fn read(service: &str) -> Result<Option<String>, super::Unreadable> {
-        if super::fallback::enabled() {
-            let kept = super::fallback::read(service);
-            if !cfg!(target_os = "ios") || matches!(kept, Ok(Some(_))) {
-                return kept;
-            }
-        }
-        match passwords::get_generic_password(KEYCHAIN_SERVICE, service) {
+    pub fn read(name: &str) -> Result<Option<String>, super::Unreadable> {
+        match passwords::get_generic_password(SERVICE, name) {
             Ok(bytes) => Ok(String::from_utf8(bytes).ok()),
             Err(error) if error.code() == NOT_FOUND => Ok(None),
             Err(_) => Err(super::Unreadable),
         }
     }
 
-    pub fn set(service: &str, value: &str) -> Result<(), String> {
-        if super::fallback::enabled() && !cfg!(target_os = "ios") {
-            return super::fallback::set(service, value);
-        }
-        match passwords::set_generic_password(KEYCHAIN_SERVICE, service, value.as_bytes()) {
-            Ok(()) => {
-                #[cfg(target_os = "ios")]
-                keep_readable();
-                Ok(())
-            }
-            Err(error) if super::fallback::enabled() => {
-                log::warn!("Keychain unavailable ({error}); using the simulator's key file");
-                super::fallback::set(service, value)
-            }
-            Err(error) => Err(format!("The Keychain refused the key: {error}")),
-        }
-    }
-
-    pub fn delete(service: &str) -> Result<(), String> {
-        let _ = super::fallback::delete(service);
-        if super::fallback::enabled() && !cfg!(target_os = "ios") {
-            return Ok(());
-        }
-        match passwords::delete_generic_password(KEYCHAIN_SERVICE, service) {
-            Ok(()) => Ok(()),
-            Err(error) if error.code() == NOT_FOUND => Ok(()),
-            Err(error) => Err(format!("The Keychain refused to remove the key: {error}")),
-        }
-    }
-
-    /// Lets every key be read while the iPhone or iPad is locked, once it was unlocked after a restart, those an earlier
-    /// version stored too: routines call models on their own, and most background refreshes find the device locked.
-    #[cfg(target_os = "ios")]
-    pub fn keep_readable() {
-        use objc2::runtime::AnyObject;
-        use objc2_foundation::{NSDictionary, NSString};
-
-        #[link(name = "Security", kind = "framework")]
-        unsafe extern "C" {
-            static kSecClass: &'static NSString;
-            static kSecClassGenericPassword: &'static NSString;
-            static kSecAttrService: &'static NSString;
-            static kSecAttrAccessible: &'static NSString;
-            static kSecAttrAccessibleAfterFirstUnlock: &'static NSString;
-            fn SecItemUpdate(query: &NSDictionary<NSString, AnyObject>, attributes: &NSDictionary<NSString, AnyObject>) -> i32;
-        }
-        let service = NSString::from_str(KEYCHAIN_SERVICE);
-        // SAFETY: constants of the Security framework, and its call with dictionaries of the values it documents.
-        let status = unsafe {
-            let query = NSDictionary::from_slices(&[kSecClass, kSecAttrService], &[kSecClassGenericPassword.as_ref(), service.as_ref()]);
-            let change = NSDictionary::from_slices(&[kSecAttrAccessible], &[kSecAttrAccessibleAfterFirstUnlock.as_ref()]);
-            SecItemUpdate(&query, &change)
-        };
-        // Not found: there is no key yet.
-        if status != 0 && status != NOT_FOUND {
-            log::warn!("Keychain: the keys can't be read while the device is locked ({status})");
-        }
-    }
-}
-
-/// Lets the keys stored be read while the device is locked (`store::keep_readable`).
-#[cfg(target_os = "ios")]
-pub fn keep_readable() {
-    store::keep_readable();
-}
-
-/// The keys of this device's place in a space (docs/architecture/devices.md). They are no service's and have a Keychain
-/// service of their own: unlike the other keys they can't be read while the device is locked, and stay on this device
-/// when its backup goes to another, since two devices with the same keys would be one to the space.
-pub mod space {
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
-    mod place {
-        use security_framework::passwords;
-
-        const SERVICE: &str = "dev.divergent.app.space";
-        const NOT_FOUND: i32 = -25300;
-
-        pub fn read(name: &str) -> Result<Option<String>, super::super::Unreadable> {
-            match passwords::get_generic_password(SERVICE, name) {
-                Ok(bytes) => Ok(String::from_utf8(bytes).ok()),
-                Err(error) if error.code() == NOT_FOUND => Ok(None),
-                Err(_) => Err(super::super::Unreadable),
-            }
-        }
-
-        pub fn set(name: &str, value: &str) -> Result<(), String> {
-            #[cfg(target_os = "ios")]
-            if matches!(read(name), Ok(None)) {
-                use security_framework::access_control::{ProtectionMode, SecAccessControl};
-                let access = SecAccessControl::create_with_protection(Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly), 0).map_err(|e| e.to_string())?;
-                let mut options = passwords::PasswordOptions::new_generic_password(SERVICE, name);
-                options.set_access_control(access);
-                return passwords::set_generic_password_options(value.as_bytes(), options).map_err(|error| format!("The Keychain refused the key: {error}"));
-            }
-            // What is there keeps the protection it was made with.
-            passwords::set_generic_password(SERVICE, name, value.as_bytes()).map_err(|error| format!("The Keychain refused the key: {error}"))
-        }
-
-        pub fn delete(name: &str) -> Result<(), String> {
-            match passwords::delete_generic_password(SERVICE, name) {
-                Err(error) if error.code() != NOT_FOUND => Err(format!("The Keychain refused to remove the key: {error}")),
-                _ => Ok(()),
-            }
-        }
-    }
-
-    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-    use super::store as place;
-    use super::fallback;
-
-    /// Development builds that keep keys in a file keep these there too.
-    pub fn read(name: &str) -> Result<Option<String>, super::Unreadable> {
-        if fallback::enabled() { fallback::read(name) } else { place::read(name) }
-    }
-
     pub fn set(name: &str, value: &str) -> Result<(), String> {
-        if fallback::enabled() { fallback::set(name, value) } else { place::set(name, value) }
+        #[cfg(target_os = "ios")]
+        if matches!(read(name), Ok(None)) {
+            use security_framework::access_control::{ProtectionMode, SecAccessControl};
+            let access = SecAccessControl::create_with_protection(Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly), 0).map_err(|e| e.to_string())?;
+            let mut options = passwords::PasswordOptions::new_generic_password(SERVICE, name);
+            options.set_access_control(access);
+            return passwords::set_generic_password_options(value.as_bytes(), options).map_err(|error| format!("The Keychain refused the key: {error}"));
+        }
+        // What is there keeps the protection it was made with.
+        passwords::set_generic_password(SERVICE, name, value.as_bytes()).map_err(|error| format!("The Keychain refused the key: {error}"))
     }
 
     pub fn delete(name: &str) -> Result<(), String> {
-        if fallback::enabled() { fallback::delete(name) } else { place::delete(name) }
+        match passwords::delete_generic_password(SERVICE, name) {
+            Err(error) if error.code() != NOT_FOUND => Err(format!("The Keychain refused to remove the key: {error}")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -181,7 +45,7 @@ pub mod space {
 /// never gives out: in the device's secure hardware where it has some. The file's name is authenticated with it, so
 /// one service's key can't stand in for another's. The key needs no unlock, since routines call models on their own.
 #[cfg(target_os = "android")]
-mod store {
+mod place {
     use std::path::PathBuf;
 
     use base64::Engine;
@@ -332,7 +196,7 @@ mod store {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
-mod store {
+mod place {
     pub fn read(service: &str) -> Result<Option<String>, super::Unreadable> {
         super::fallback::read(service)
     }
@@ -344,15 +208,15 @@ mod store {
     }
 }
 
-/// A key file for the iOS Simulator only, whose ad hoc builds have no
-/// Keychain entitlement. Device and Mac builds never use it, and Android keeps
-/// its encrypted keys in the same folder's `keys`.
+/// A key file for the iOS Simulator, whose ad hoc builds have no Keychain entitlement, and for development.
 #[cfg_attr(target_os = "android", allow(dead_code))]
 mod fallback {
     use std::path::PathBuf;
     use std::sync::OnceLock;
 
-    use super::{FileStore, KeyStore, Unreadable};
+    use divergent_host::secrets::{FileStore, KeyStore};
+
+    use super::Unreadable;
 
     static DIR: OnceLock<PathBuf> = OnceLock::new();
 
@@ -395,23 +259,35 @@ pub fn set_fallback_dir(dir: std::path::PathBuf) {
     fallback::set_dir(dir);
 }
 
+/// Development builds that keep keys in a file keep these there too.
+pub fn read(name: &str) -> Result<Option<String>, Unreadable> {
+    if fallback::enabled() { fallback::read(name) } else { place::read(name) }
+}
+
+pub fn set(name: &str, value: &str) -> Result<(), String> {
+    if fallback::enabled() { fallback::set(name, value) } else { place::set(name, value) }
+}
+
+pub fn delete(name: &str) -> Result<(), String> {
+    if fallback::enabled() { fallback::delete(name) } else { place::delete(name) }
+}
+
 /// Debug builds only: others have no key file, and would write to the Keychain.
 #[cfg(all(test, debug_assertions))]
 mod tests {
     use super::*;
 
     #[test]
-    fn the_host_keeps_keys_in_this_devices_store() {
+    fn a_development_build_keeps_keys_in_a_file() {
         let dir = std::env::temp_dir().join(format!("divergent-app-secrets-{}", std::process::id()));
         // SAFETY: no other test reads this variable, and each that keeps a key would want it.
         unsafe { std::env::set_var("DIVERGENT_DEV_KEYFILE", "1") };
         set_fallback_dir(dir.clone());
-        install();
-        set("brave", "k").unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("sim-keys/brave")).unwrap(), "k");
-        assert!(has("brave") && has_recent("brave"));
-        delete("brave").unwrap();
-        assert!(!has("brave") && !dir.join("sim-keys/brave").exists());
+        set("space", "k").unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("sim-keys/space")).unwrap(), "k");
+        assert_eq!(read("space").ok().flatten().as_deref(), Some("k"));
+        delete("space").unwrap();
+        assert_eq!(read("space").ok().flatten(), None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

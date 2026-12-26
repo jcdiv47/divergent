@@ -3,7 +3,7 @@
 
 import { Clipboard, computed, openUrl, resource, signal, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { type Attached, currentBotRecord, currentHub, hubReached, request } from "../agent";
+import { type Attached, currentBotRecord, request, timesReached } from "../agent";
 import { BotTitle } from "../components/BotTitle";
 import { fileIcon } from "../components/Attachments";
 import { Page } from "../components/Page";
@@ -16,7 +16,7 @@ import { type Action, Button, Empty, Filters, Group, type IconName, IconButton, 
 type Link = { url: string; title?: string; at: number; entry: number; mine: boolean };
 type Kept = Attached & { size: number; at: number };
 type Kind = "media" | "link" | "file";
-/** `id` is what a star names (host.md "Client protocol"). */
+/** `id` is what a star names (server.md "Client protocol"). */
 type Item = { id: string; kind: Kind; title: string; detail: string; words: string; at: number; icon?: IconName; letter?: string; open: () => void; link?: Link; /** A photo, whose small picture stands for it. */ photo?: string };
 
 const KINDS = ["all", "media", "link", "file", "starred"] as const;
@@ -45,7 +45,7 @@ export function Library() {
 	const attempt = signal(0);
 	const loaded = resource(
 		// Again when a Mac is back, and whenever the Thread moved: something may have been said or sent in it.
-		() => `${attempt()}/${currentHub() ? hubReached() : 0}/${currentBotRecord()?.at ?? 0}`,
+		() => `${attempt()}/${timesReached()}/${currentBotRecord()?.at ?? 0}`,
 		async () => {
 			// A Mac's agent from before attachments sends no files.
 			const said = await settled(request<{ links: Link[]; files?: Kept[]; starred: string[] }>("library"));

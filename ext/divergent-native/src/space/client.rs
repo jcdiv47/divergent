@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::tunnel::device::Approver;
+use super::approver::Approver;
 use crate::tunnel::tailcat::{self, Conn};
 
 /// The client protocol's port inside the tunnel, and the one-time tunnel's.

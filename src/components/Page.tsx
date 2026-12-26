@@ -6,8 +6,8 @@ import { currentWindow, isAvailable as desktopAvailable } from "nsh/desktop";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import { back, placeNav, wide } from "../nav";
-import { macUnknown, severalBots } from "../agent";
-import { MacAway } from "./MacAway";
+import { severalBots, spaceView } from "../agent";
+import { SpaceAway } from "./SpaceAway";
 import { type Action, IconButton, liquidGlass, pointer, ScrollEdge, StandingContext } from "../ui";
 
 export const TITLE_BAR = 52;
@@ -118,9 +118,9 @@ export function Page(props: {
 			<View class="flex-1">{props.children}</View>
 		) : (
 			<PageScroll wide={props.wide}>
-				{/* A place of the Mac's bot has nothing to show, not even that it is empty, until the Mac has sent it. */}
-				<If when={props.heading !== undefined && macUnknown()} else={props.children}>
-					<MacAway />
+				{/* A place has nothing to show, not even that it is empty, until the space has sent it. */}
+				<If when={props.heading !== undefined && spaceView() === null} else={props.children}>
+					<SpaceAway />
 				</If>
 			</PageScroll>
 		);

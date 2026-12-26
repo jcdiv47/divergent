@@ -5,7 +5,7 @@
 import { AlertDialog } from "nsh/base";
 import { platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { approveProgram, confirmedFor, currentDevice, DEVICE, deviceState, keyStoreName, type McpServer, requestFor } from "../agent";
+import { confirmedFor, currentDevice, keyStoreName, type McpServer, requestOf, SPACE, spaceView } from "../agent";
 import { errorText, hostText } from "../errors";
 import { BotsAllowed, onlyFor } from "../components/BotsAllowed";
 import { Page } from "../components/Page";
@@ -19,7 +19,7 @@ type Editing = { id?: string; kind: "http" | "stdio" };
 /** The editor open in the Mac's Settings window, which has no page stack of its own. */
 export const mcpEditing = signal<Editing | null>(null);
 
-const servers = () => deviceState()?.mcp ?? [];
+const servers = () => spaceView()?.mcp ?? [];
 const isMac = () => currentDevice()?.kind === "mac";
 
 function open(editing: Editing) {
@@ -67,7 +67,7 @@ function McpList() {
 	const reconnect = async () => {
 		reconnecting.set(true);
 		try {
-			await requestFor(DEVICE, "mcp-reconnect", {});
+			await requestOf(SPACE, "mcp-reconnect", {});
 		} catch (e) {
 			toastError(t("mcp.reconnectFailed"), errorText(e));
 		} finally {
@@ -172,7 +172,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 				? { id, policy: policy(), enabled: enabled(), bots: bots() }
 				: { id, kind, name: name(), description: description(), policy: policy(), enabled: enabled(), bots: bots(), ...(kind === "http" ? { url: url() } : program()) };
 			const reason = initial ? t("auth.change", { name: initial.name }) : t("auth.add", { name: name().trim() || t("mcp.aServer") });
-			const reply = await confirmedFor<{ id: string }>(DEVICE, "mcp-save", { op: initial ? "edit" : "create", server }, reason);
+			const reply = await confirmedFor<{ id: string }>(SPACE, "mcp-save", { op: initial ? "edit" : "create", server }, reason);
 			if (reply === undefined) return;
 			// The token, when one was typed, goes from the field to the Keychain, bound to this address.
 			if (kind === "http" && !builtin && token?.filled()) {
@@ -181,7 +181,6 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 					token!.save();
 				});
 			}
-			if (kind === "stdio") await approveProgram(id, program());
 			toast({ title: initial ? t("mcp.saved", { name: name().trim() || initial.name }) : t("mcp.added", { name: name().trim() }), description: t("mcp.savedDetail") });
 			done();
 		} catch (e) {
@@ -203,7 +202,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 		if (action !== "remove") return;
 		busy.set(true);
 		try {
-			const reply = await confirmedFor(DEVICE, "mcp-save", { op: "remove", server: { id } }, t("auth.remove", { name: initial.name }));
+			const reply = await confirmedFor(SPACE, "mcp-save", { op: "remove", server: { id } }, t("auth.remove", { name: initial.name }));
 			if (reply === undefined) return;
 			toast({ title: t("mcp.removed", { name: initial.name }) });
 			done();

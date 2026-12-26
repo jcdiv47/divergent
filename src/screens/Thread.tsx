@@ -3,7 +3,7 @@
 
 import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, awayTitle, type Bot, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, deviceWording, hasModelKey, hubState, liveState, loadEarlier, macAway, macName, request, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
+import { appState, awayTitle, type Bot, currentBot, currentBotFace, currentBotRecord, liveState, loadEarlier, request, spaceAway, spaceThere, spaceView, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
 import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
 import { draftsOf, dropFiles, pasteFiles, setDrafts, upload } from "../attachments";
 import { AttachButton, DraftFiles } from "../components/Attachments";
@@ -16,7 +16,7 @@ import { composerSeed, goToSettings, messageStep, openPlace, showBot } from "../
 import { say } from "../said";
 import { heldFor, type RowData, threadBusy, threadRows } from "../thread-rows";
 import { avatarOf } from "../components/look";
-import { MacAway } from "../components/MacAway";
+import { SpaceAway } from "../components/SpaceAway";
 import { Appear, Arrive, BotAvatar, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, Spinner, TickRail, tickRailWidth, toast, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
@@ -112,7 +112,7 @@ function OpeningThread() {
 	cleanup(() => clearTimeout(timer));
 	return (
 		<View class="flex-1 items-center justify-center" testID="thread-opening">
-			<If when={currentHub() === null} else={<MacAway />}>
+			<If when={!spaceAway()} else={<SpaceAway />}>
 				<If when={late()}>
 					<Spinner size={22} label={t("agent.starting")} />
 				</If>
@@ -138,10 +138,10 @@ function arrivals() {
 /** A bot's Thread before its first message: who it is and what it's for. The only bot on a device, with someone new to it,
  * also offers a few things to ask. */
 function EmptyThread(props: { bot: Bot }) {
-	const only = () => !currentHub() && deviceState()?.bots.length === 1;
+	const only = () => spaceView()?.bots.length === 1;
 	return (
 		<View class="flex-1 items-center justify-center gap-5 px-6 py-16" testID="empty-thread">
-			<BotAvatar {...avatarOf(props.bot, currentHub() !== null)} size="xl" />
+			<BotAvatar {...avatarOf(props.bot)} size="xl" />
 			<View class="items-center gap-1.5">
 				<Text class={`${pointer ? "text-xl" : "text-2xl"} text-center font-semibold text-foreground`}>{props.bot.name}</Text>
 				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{only() ? t("thread.emptyDetail") : props.bot.description || t("thread.emptyBot", { bot: props.bot.name })}</Text>
@@ -166,19 +166,13 @@ function EmptyThread(props: { bot: Bot }) {
 	);
 }
 
-/** Another bot waits on your approval or answer, on this device or on the paired Mac: one line above the composer names it
- * with Review, which switches to that bot's Thread and never answers anything itself (DESIGN.md "The list of bots"). */
+/** Another bot waits on your approval or answer: one line above the composer names it with Review, which switches to that
+ * bot's Thread and never answers anything itself (DESIGN.md "The list of bots"). */
 function OtherBotWaiting() {
 	const waiting = () => {
-		for (const [s, hub] of [[deviceState(), null], [macAway() ? null : hubState(), currentHubReach()?.hubId ?? null]] as const) {
-			// Each device numbers its own: Jarvis here and Jarvis on the Mac have one ID.
-			const bot = s?.bots.find((b) => !(b.id === currentBot() && hub === currentHub()) && (s.approvals.some((a) => a.botId === b.id) || s.decisions.some((d) => d.botId === b.id)));
-			if (bot) return { bot, hub };
-		}
-		return undefined;
+		const s = spaceView();
+		return s?.bots.find((b) => b.id !== currentBot() && (s.approvals.some((a) => a.botId === b.id) || s.decisions.some((d) => d.botId === b.id)));
 	};
-	const words = (bot: Bot, hub: string | null) =>
-		hub ? t("thread.macWaiting", { bot: bot.name, mac: macName() }) : currentHub() ? t(`thread.hereWaiting.${deviceWording()}`, { bot: bot.name }) : t("thread.otherWaiting", { bot: bot.name });
 	return (
 		<If when={waiting()}>
 			{(other) => (
@@ -186,9 +180,9 @@ function OtherBotWaiting() {
 					<View class={COLUMN}>
 						<Arrive>
 							<View class={`flex-row items-center gap-2 rounded-(--radius-card) bg-muted ${pointer ? "px-3 py-1.5" : "px-4 py-2"}`} style={{ borderCurve: "continuous" }} testID="other-bot-waiting">
-								<BotAvatar {...avatarOf(other().bot, other().hub !== null)} size="xs" />
-								<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-sm"} text-foreground`}>{words(other().bot, other().hub)}</Text>
-								<Button label={t("thread.review")} size="sm" variant="tinted" onPress={() => showBot(other().bot.id, other().hub)} testID="review-other-bot" />
+								<BotAvatar {...avatarOf(other())} size="xs" />
+								<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-sm"} text-foreground`}>{t("thread.otherWaiting", { bot: other().name })}</Text>
+								<Button label={t("thread.review")} size="sm" variant="tinted" onPress={() => showBot(other().id)} testID="review-other-bot" />
 							</View>
 						</Arrive>
 					</View>
@@ -217,8 +211,8 @@ function PendingApproval() {
 /** The buttons beside a one-line field sit on its middle; beside a taller one they stay at its foot. */
 const composerButton = pointer ? "mb-0.5" : "";
 
-/** Whose composer it is: a bot of this device's, or of a hub's. */
-const threadKeyOf = () => `${currentHub() ?? ""}:${currentBot()}`;
+/** Whose composer it is: the bot's ID. */
+const threadKeyOf = () => currentBot();
 
 export function Composer(props: { onSent?: () => void }) {
 	const thread = threadKeyOf;
@@ -243,22 +237,18 @@ export function Composer(props: { onSent?: () => void }) {
 			citing.set(null);
 		});
 	});
-	// A hub bot's composer is off while the Mac can't be reached (devices.md "Using a hub's bots").
-	const away = () => currentHub() !== null && currentHubReach()?.reach !== "connected";
+	// Nothing is sent while the space can't be reached.
+	const away = () => !spaceThere();
 	const send = async () => {
 		const message = field?.message();
 		const attached = untracked(files);
 		if (!field || !message || (!message.text && attached.length === 0) || sending() || away()) return;
-		if (!currentHub() && !hasModelKey()) {
-			toast({ title: t("thread.needsKey"), tone: "error", action: { label: t("welcome.openSettings"), onPress: () => goToSettings("running") } });
-			return;
-		}
 		haptics.impact("light");
 		sending.set(true);
 		const from = field;
 		const previous = from.take();
 		// Its files go ahead of it, and the user may turn to another bot meanwhile.
-		const to = untracked(() => ({ botId: currentBot(), hubId: currentHub() }));
+		const to = untracked(currentBot);
 		const sender = untracked(thread);
 		try {
 			await upload(to, attached);
@@ -285,7 +275,7 @@ export function Composer(props: { onSent?: () => void }) {
 			<DraftFiles thread={thread()} disabled={sending()} />
 			<View class="flex-row items-end gap-1.5">
 				<AttachButton thread={thread()} disabled={away() || sending()} class={composerButton} />
-				{/* Switching bots, this device's or a hub's, replaces the history, the draft and the Board together: each bot
+				{/* Switching bots replaces the history, the draft and the Board together: each bot
 				    has a field of its own, with what was left in it, so undo never brings back another's draft. */}
 				<Each of={[thread()]} key={(bot) => bot}>
 					{(own) => (
@@ -300,7 +290,7 @@ export function Composer(props: { onSent?: () => void }) {
 							}}
 							onChange={(has) => hasWords.set(has)}
 							onSubmit={() => void send()}
-							placeholder={away() ? awayTitle() : threadBusy() ? t("thread.redirect") : t("thread.placeholder", { bot: currentBotTitle() })}
+							placeholder={spaceAway() ? awayTitle() : threadBusy() ? t("thread.redirect") : t("thread.placeholder", { bot: currentBotFace().name })}
 							disabled={away()}
 						/>
 					)}
@@ -332,8 +322,8 @@ export function Composer(props: { onSent?: () => void }) {
 
 export function ThreadView(props: { topInset?: number }) {
 	let list: ListRef | undefined;
-	/** Whose Thread it is: a bot of this device's, or of a hub's. */
-	const thread = () => `${currentHub() ?? ""}/${currentBot()}`;
+	/** Whose Thread it is: the bot's ID. */
+	const thread = () => currentBot();
 	/** It opens at its end, whichever bot's it is. */
 	const atEnd = linkedSignal(() => {
 		thread();

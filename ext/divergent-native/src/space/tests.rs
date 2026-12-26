@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use super::client::{Home, SpaceClient};
-use crate::tunnel::device::{Approver, SoftwareApprover};
+use super::approver::{Approver, SoftwareApprover};
 use crate::tunnel::tailcat::tests::{Derper, derper_with, in_child, region};
 
 const TOKEN: &str = "a-relay-token";

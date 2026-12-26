@@ -306,8 +306,8 @@ impl Conn {
 }
 
 /// The address tailcat gives a client inside the tunnel: Tailscale's ULA prefix `fd7a:115c:a1e0::/48` and the first 10
-/// bytes of its node key. A connection's remote address names its key this way, which is how the hub knows which
-/// paired device a connection is; [`tests`] checks the rule against a real connection.
+/// bytes of its node key. A connection's remote address names its key this way, which is how a space knows which
+/// device a connection is; [`tests`] checks the rule against a real connection.
 pub fn tunnel_ip(public_key: &str) -> Option<std::net::Ipv6Addr> {
     let hex = public_key.strip_prefix("nodekey:")?;
     if hex.len() != 64 {
@@ -480,7 +480,7 @@ pub(crate) mod tests {
         assert_eq!(&buffer[..n], b"pong\n");
         let (remote, got, _kept) = accepted.join().unwrap();
         assert_eq!(got, b"ping\n");
-        // The hub's way of telling which device connected holds for this tailcat build.
+        // The space's way of telling which device connected holds for this tailcat build.
         assert_eq!(remote, tunnel_ip(&allowed.public_key));
         // A key that isn't on the allowlist never gets a connection.
         let other = Client::new(&address, &stranger.private_key).unwrap();

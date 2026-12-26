@@ -5,7 +5,7 @@ import { Clipboard, computed, createMotion, effect, cleanup, fontScale, Image, t
 import type { TextViewRef } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { appState, type Approval, type Artifact, type Card, confirmed, currentBot, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task, threadItems } from "../agent";
+import { type Approval, appState, type Artifact, type Card, confirmed, currentBot, type Item, type Live, offers, request, spaceView, type Step, type Task, threadItems } from "../agent";
 import { errorText } from "../errors";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { cite, messageParts, openCitation, spotlight } from "../citations";
@@ -26,11 +26,6 @@ const continuous = { borderCurve: "continuous" } as const;
 
 function iconFor(name: string): IconName {
 	return (name in icons ? name : "wrench") as IconName;
-}
-
-/** Selects a vault file in the Finder; its conflict copy sits beside it. */
-function showInVault(path: string) {
-	void showInFinder(path).catch((e) => toastError(t("thread.finderFailed"), errorText(e)));
 }
 
 function linkHandler(url: string) {
@@ -229,7 +224,6 @@ const openSteps = signal<string | null>(null);
 /** The height the latest run's trace had (its header, steps and thinking box). The answer that takes its place is at
  * least as tall, while it streams and once it has landed, so its first short line doesn't let the Thread fall back. Another Thread starts without one. */
 export const heldHeight = linkedSignal<number | undefined>(() => {
-	currentHub();
 	currentBot();
 	return undefined;
 });
@@ -451,7 +445,7 @@ export function ApprovalBody(props: { approval: Approval }) {
 		haptics.impact(allow ? "medium" : "light");
 		try {
 			if (allow) {
-				// The key names the exact call; a hub checks it against the signature a paired device sends.
+				// The key names the exact call; the space checks it against the signature.
 				const sent = await confirmed("approval", { id: props.approval.id, key: props.approval.key, allow: true, always }, props.approval.admin ? t("approval.reasonConfirm", { title: say(props.approval.title) }) : t("approval.reasonAllow", { title: say(props.approval.title) }));
 				if (!sent) busy.set(null);
 			} else await request("approval", { id: props.approval.id, allow: false });
@@ -567,7 +561,7 @@ function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-create
 	/** One for a single time is gone once it ran: what it posted tells it from one that was removed. */
 	const ran = computed(() => routine() === undefined && threadItems().some((item) => item.kind === "card" && (item.card.type === "reminder" || item.card.type === "routine-result") && item.card.routineId === props.card.routineId));
 	/** A reminder of this device's that can't reach you. */
-	const silent = () => currentHub() === null && routine()?.action.kind === "notify" && routine()?.status === "enabled" && (notificationAccess() === "default" || notificationAccess() === "denied");
+	const silent = () => routine()?.action.kind === "notify" && routine()?.status === "enabled" && (notificationAccess() === "default" || notificationAccess() === "denied");
 	return (
 		<CardFrame testID="routine-card">
 			<CardHeader icon="alarm-clock" title={props.card.name} trailing={<Badge label={routine()?.status === "paused" ? t("routine.paused") : props.card.draft && routine()?.status === "draft" ? t("routine.draft") : routine() ? (routine()!.trigger.kind === "event" ? t("routine.listening") : t("routine.scheduled")) : ran() ? t("routine.done") : t("routine.removed")} />} />
@@ -593,7 +587,7 @@ function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-create
 /** One side of a handoff between two of the user's bots, collapsed: "Asked Homelab" or "Reply from Homelab". It opens
  * to plain text, read-only, with no links or actions (DESIGN.md "Switching bots and reading handoffs"). */
 function HandoffCard(props: { handoffId: string; direction: "asked" | "reply" }) {
-	const handoff = () => deviceState()?.handoffs[props.handoffId];
+	const handoff = () => spaceView()?.handoffs[props.handoffId];
 	const title = () => {
 		const h = handoff();
 		if (h === undefined) return props.direction === "asked" ? t("handoff.askedOther") : t("handoff.replyOther");
@@ -606,7 +600,7 @@ function HandoffCard(props: { handoffId: string; direction: "asked" | "reply" })
 
 /** A request another bot handed to this one, as it arrived. */
 export function HandoffRow(props: { item: Extract<Item, { kind: "handoff" }> }) {
-	return <HandoffText title={props.item.roomId ? t("handoff.inRoom", { room: say(props.item.fromName) }) : t("handoff.request", { bot: say(props.item.fromName) })} text={props.item.text} icon={props.item.roomId ? "users" : "bot"} onOpenRoom={props.item.roomId && deviceState()?.rooms.some((r) => r.id === props.item.roomId) ? () => openRoom(props.item.roomId!) : undefined} />;
+	return <HandoffText title={props.item.roomId ? t("handoff.inRoom", { room: say(props.item.fromName) }) : t("handoff.request", { bot: say(props.item.fromName) })} text={props.item.text} icon={props.item.roomId ? "users" : "bot"} onOpenRoom={props.item.roomId && spaceView()?.rooms.some((r) => r.id === props.item.roomId) ? () => openRoom(props.item.roomId!) : undefined} />;
 }
 
 function HandoffText(props: { title: string; text: string; icon: IconName; onOpenRoom?: () => void }) {
@@ -670,10 +664,6 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }>; still?: 
 							<CardFrame>
 								<CardHeader icon="triangle-alert" title={t("card.conflict.title")} tone="warning" />
 								<Text class="text-[13px] text-muted-foreground">{t("card.conflict.detail", { path: c.path, copy: c.copy })}</Text>
-								{/* A paired Mac's files aren't on this device. */}
-								<If when={desktopAvailable && currentHub() === null}>
-									<Button label={t("settings.vault.show")} size="sm" onPress={() => showInVault(c.copy)} class="self-start" testID="conflict-reveal" />
-								</If>
 							</CardFrame>
 						);
 					case "kit-applied":
@@ -818,7 +808,7 @@ export function FailureRow(props: { failure: { reason: string; detail?: string; 
 						props.onRetry();
 					}}
 				/>
-				<If when={currentHub() === null ? setupFor(props.failure) : null}>
+				<If when={offers("models") ? setupFor(props.failure) : null}>
 					{(page) => <Button label={t(page() === "running" ? "settings.category.running" : "settings.category.models")} icon="settings" size="sm" variant="ghost" onPress={() => goToSettings(page())} testID="failure-settings" />}
 				</If>
 			</View>

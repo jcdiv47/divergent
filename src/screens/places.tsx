@@ -4,7 +4,7 @@
 import { AlertDialog } from "nsh/base";
 import { batch, effect, type InputRef, keyboardFrame, keymap, platform, resource, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, type Artifact, type Bot, currentBot, currentBotRecord, currentHub, currentHubReach, deviceState, hubReached, hubState, inOrder, inSpace, macAway, macBots, macName, request, requestMove, requestOf, selectBot, type Routine, type Task } from "../agent";
+import { appState, type Bot, currentBot, currentBotRecord, inOrder, request, requestMove, requestOf, type Routine, selectBot, spaceView, type Task, timesReached } from "../agent";
 import { errorText } from "../errors";
 import { ArtifactBody } from "../components/ArtifactView";
 import { HtmlPage } from "../components/HtmlPage";
@@ -345,9 +345,6 @@ export type NoteSummary = { id: string; title: string; tags: string[]; mtime: nu
 
 export const notesVersion = signal(0);
 
-/** A paired Mac's notes are read here and changed on the Mac; a space takes changes from every device. */
-const readOnly = () => currentHub() !== null && !inSpace();
-
 /** What didn't load, why, and another try. */
 function LoadFailed(props: { title: string; why: string; onRetry: () => void }) {
 	return <Empty icon="circle-alert" title={props.title} description={props.why} action={<Button label={t("thread.tryAgain")} onPress={props.onRetry} testID="notes-retry" />} />;
@@ -357,7 +354,7 @@ export function Notes() {
 	const query = signal("");
 	const attempt = signal(0);
 	const loaded = resource(
-		() => `${notesVersion()}/${attempt()}/${currentHub() ? hubReached() : 0}`,
+		() => `${notesVersion()}/${attempt()}/${timesReached()}`,
 		() => request<NoteSummary[]>("notes").then((notes) => ({ notes, failed: null }), (error) => ({ notes: null, failed: errorText(error) })),
 	);
 	const notes = () => loaded()?.notes ?? [];
@@ -367,14 +364,14 @@ export function Notes() {
 	};
 	const create = () => push({ name: "note" });
 	return (
-		<Page title={t("place.notes")} heading={() => <BotTitle place={t("place.notes")} />} grouped trailing={<If when={!readOnly()}><IconButton icon="square-pen" label={t("notes.new")} onPress={create} testID="new-note" /></If>} iosItems={readOnly() ? [] : [{ key: "new-note", symbol: "square.and.pencil", label: t("notes.new"), onPress: create }]} testID="notes">
+		<Page title={t("place.notes")} heading={() => <BotTitle place={t("place.notes")} />} grouped trailing={<IconButton icon="square-pen" label={t("notes.new")} onPress={create} testID="new-note" />} iosItems={[{ key: "new-note", symbol: "square.and.pencil", label: t("notes.new"), onPress: create }]} testID="notes">
 			<If when={notes().length > 0}>
 				<SearchField value={query()} onChange={query.set} placeholder={t("notes.search")} label={t("notes.search")} />
 			</If>
 			<If when={loaded()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
 				<If when={loaded()?.failed == null} else={<LoadFailed title={t("notes.loadFailed")} why={loaded()?.failed ?? ""} onRetry={() => attempt.update((n) => n + 1)} />}>
-					<If when={filtered().length > 0} else={<Empty icon="notebook" title={query() ? t("notes.noMatch") : t("notes.empty")} description={query() ? undefined : t("notes.emptyDetail", { bot: currentBotRecord()?.name ?? "Jarvis" })} action={readOnly() ? undefined : <Button label={t("notes.new")} variant="primary" icon="square-pen" onPress={create} />} />}>
-						<Group note={readOnly() ? t("notes.onHub", { mac: currentHubReach()?.hubName ?? "Mac" }) : undefined}>
+					<If when={filtered().length > 0} else={<Empty icon="notebook" title={query() ? t("notes.noMatch") : t("notes.empty")} description={query() ? undefined : t("notes.emptyDetail", { bot: currentBotRecord()?.name ?? "Jarvis" })} action={<Button label={t("notes.new")} variant="primary" icon="square-pen" onPress={create} />} />}>
+						<Group>
 							<Each of={filtered()} key={(n) => n.id}>
 								{(n, i) => <Row first={i() === 0} title={n().title} titleLines={1} detail={[ago(n().mtime), plainStart(withoutTitle(n().excerpt, n().title), 160)].filter(Boolean).join(" · ")} detailLines={pointer ? 1 : 2} action={n().tags[0] ? <Badge label={`#${n().tags[0]}`} /> : undefined} icon="file-text" chevron onPress={() => push({ name: "note", id: n().id })} />}
 							</Each>
@@ -399,7 +396,7 @@ const splitTags = (tags: string) => tags.split(",").map((tag) => tag.trim()).fil
 
 /** A note, read as Markdown or edited as its source. A new one, and one with unsaved edits, opens in the editor. */
 export function NotePage(props: { id?: string }) {
-	const key = untracked(() => `${currentHub() ?? ""}/${currentBot()}/${props.id ?? "new"}`);
+	const key = untracked(() => `${currentBot()}/${props.id ?? "new"}`);
 	const draftId = `n${Date.now().toString(36)}`;
 	const title = signal(drafts.get(key)?.title ?? "");
 	const body = signal(drafts.get(key)?.body ?? "");
@@ -436,7 +433,7 @@ export function NotePage(props: { id?: string }) {
 	if (props.id) void load();
 	// A Mac's note that didn't load does once the Mac is back.
 	effect(() => {
-		if (hubReached() > 0 && currentHub()) untracked(() => failed() && again());
+		if (timesReached() > 0) untracked(() => failed() && again());
 	});
 	let text: InputRef | undefined;
 	// The text scrolls at the page's full width, its lines in the column the title is in.
@@ -480,7 +477,7 @@ export function NotePage(props: { id?: string }) {
 		notesVersion.update((v) => v + 1);
 		back();
 	};
-	const changeable = () => loaded() && !readOnly();
+	const changeable = () => loaded();
 	return (
 		<Page
 			title={props.id ? t("notes.fallback") : t("notes.new")}
@@ -606,7 +603,7 @@ export function SearchPage() {
 }
 
 type Found = { entryId: number; text: string; role: string };
-type Searched = { bot: Bot; hub: string | null; found: Found[] };
+type Searched = { bot: Bot; found: Found[] };
 /** A bot's Thread shows this many matches until all are asked for. */
 const SHOWN = 3;
 
@@ -615,21 +612,17 @@ export function SearchAllPage() {
 	const query = signal("");
 	const debounced = signal("");
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const hub = () => currentHubReach()?.hubId ?? null;
-	/** A paired Mac answers: it can be reached and has sent its bots. */
-	const macThere = () => hub() !== null && !macAway() && hubState() !== null;
-	const everyone = (): { bot: Bot; hub: string | null }[] => [...inOrder(deviceState()).map((bot) => ({ bot, hub: null })), ...(macThere() ? macBots().map((bot) => ({ bot, hub: hub() })) : [])];
 	const named = () => {
 		const q = debounced().trim().toLowerCase();
-		return q ? everyone().filter(({ bot }) => bot.name.toLowerCase().includes(q)) : [];
+		return q ? inOrder(spaceView()).filter((bot) => bot.name.toLowerCase().includes(q)) : [];
 	};
 	const results = resource(debounced, async (q) => {
 		if (!q.trim()) return { q, threads: [] as Searched[], missed: [] as string[] };
-		const missed: string[] = untracked(() => hub() !== null && !macThere()) ? [macName()] : [];
+		const missed: string[] = [];
 		const threads = await Promise.all(
-			untracked(everyone).map(async ({ bot, hub }): Promise<Searched> => {
-				const found = await requestOf<Found[]>(bot.id, hub, "search", { query: q }).catch(() => (missed.push(bot.name), []));
-				return { bot, hub, found };
+			untracked(() => inOrder(spaceView())).map(async (bot): Promise<Searched> => {
+				const found = await requestOf<Found[]>(bot.id, "search", { query: q }).catch(() => (missed.push(bot.name), []));
+				return { bot, found };
 			}),
 		);
 		return { q, threads: threads.filter((s) => s.found.length > 0), missed };
@@ -637,7 +630,7 @@ export function SearchAllPage() {
 	/** The results of the words typed: those of earlier ones never stand under them. */
 	const current = () => (results()?.q === debounced() ? results() : undefined);
 	const open = (s: Searched, r: Found) => {
-		selectBot(s.bot.id, s.hub);
+		selectBot(s.bot.id);
 		push({ name: "message", citation: { entry: r.entryId, text: foundIn(r.text, debounced()) }, match: true });
 	};
 	return (
@@ -657,19 +650,19 @@ export function SearchAllPage() {
 			<If when={debounced().trim()} else={<Empty still icon="search" title={t("search.start")} description={t("search.allDetail")} />}>
 				<If when={named().length > 0}>
 					<Group title={t("bots.title")}>
-						<Each of={named()} key={(b) => `${b.hub ?? ""}/${b.bot.id}`}>
-							{(b, i) => <Row first={i() === 0} title={b().bot.name} detail={b().bot.description || undefined} detailLines={1} avatar={avatarOf(b().bot, b().hub !== null)} chevron onPress={() => showBot(b().bot.id, b().hub)} testID={`found-bot-${b().bot.id}`} />}
+						<Each of={named()} key={(b) => b.id}>
+							{(b, i) => <Row first={i() === 0} title={b().name} detail={b().description || undefined} detailLines={1} avatar={avatarOf(b())} chevron onPress={() => showBot(b().id)} testID={`found-bot-${b().id}`} />}
 						</Each>
 					</Group>
 				</If>
 				<If when={current()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
 					{(all) => (
 						<>
-							<Each of={all().threads} key={(s) => `${s.hub ?? ""}/${s.bot.id}`}>
+							<Each of={all().threads} key={(s) => s.bot.id}>
 								{(s) => {
 									const every = signal(false);
 									return (
-										<Group title={s().hub ? t("search.onMac", { bot: s().bot.name, mac: macName() }) : s().bot.name}>
+										<Group title={s().bot.name}>
 											<Each of={every() ? s().found : s().found.slice(0, SHOWN)} key={(r) => String(r.entryId)}>
 												{(r, i) => (
 													<Row
@@ -678,7 +671,7 @@ export function SearchAllPage() {
 														titleLines={2}
 														highlight={debounced()}
 														detail={r().role === "user" ? t("search.you") : s().bot.name}
-														avatar={avatarOf(s().bot, s().hub !== null)}
+														avatar={avatarOf(s().bot)}
 														chevron
 														onPress={() => open(s(), r())}
 														testID={`result-${s().bot.id}-${r().entryId}`}

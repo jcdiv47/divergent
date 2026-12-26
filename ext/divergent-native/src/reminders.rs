@@ -1,4 +1,4 @@
-//! The reminder mirror on phones and tablets (docs/architecture/host.md "Reminders"): upcoming reminders are scheduled
+//! The reminder mirror on phones and tablets (docs/architecture/server.md "Reminders"): upcoming reminders are scheduled
 //! with the system, as local notifications on iPhone and iPad and as alarms on Android, so they fire while the app is
 //! suspended. Each call replaces the whole mirror, so a changed reminder is rescheduled and a deleted one cancelled. The
 //! Mac's agent fires reminders itself.

@@ -1,6 +1,6 @@
 // A bot's Library: the photos, links and files of its Thread, and their stars.
 import { expect, open, test } from "nsh/test";
-import { agent, state, twoBots } from "./agent";
+import { agent, inSpace, state, twoBots } from "./agent";
 
 const DAY = 86_400_000;
 const PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -15,7 +15,7 @@ const LINKS = [
 
 /** An agent whose Jarvis has a photo, a document and two links; Homelab has none of them. */
 const library = (kind = "phone", answers: { links?: unknown[]; starred?: string[] } = {}) => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, twoBots, { type: "thread", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }], (m) => {
+	const a = agent({ deepseek: true }, [twoBots, { type: "thread", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }], (m) => {
 		const asked = a.sent.map((text) => JSON.parse(text) as { botId?: string; command?: { type: string } }).findLast((x) => x.command?.type === m.type);
 		const own = asked?.botId === "jarvis";
 		if (m.type === "library") return own ? { links: answers.links ?? LINKS, files: FILES, starred: answers.starred ?? [] } : { links: [], files: [], starred: [] };
@@ -63,9 +63,9 @@ test("the Library has a bot's photos, links and files by when, and shows one kin
 test("a star is kept by the agent, lists what has one, and goes back when it isn't saved", async () => {
 	const a = library("phone", { starred: ["file:f2"] });
 	const native = a.modules["divergent-native"] as Record<string, unknown>;
-	const send = native["Agent.send"] as (message: string) => void;
+	const send = native["Agent.spaceSend"] as (message: string) => void;
 	let refuses = false;
-	native["Agent.send"] = (message: string) => {
+	native["Agent.spaceSend"] = (message: string) => {
 		const m = JSON.parse(message) as { requestId?: string; command?: { type: string } };
 		if (refuses && m.command?.type === "library-star") return a.push({ type: "reply", requestId: m.requestId, ok: false, error: "No" });
 		return send(message);
@@ -122,9 +122,9 @@ test("on the Mac the Library is in the sidebar, turns to another bot's, and lead
 test("a Library that can't be loaded says why, and can be tried again", async () => {
 	const a = library();
 	const native = a.modules["divergent-native"] as Record<string, unknown>;
-	const send = native["Agent.send"] as (message: string) => void;
+	const send = native["Agent.spaceSend"] as (message: string) => void;
 	let down = true;
-	native["Agent.send"] = (message: string) => {
+	native["Agent.spaceSend"] = (message: string) => {
 		const m = JSON.parse(message) as { requestId?: string; command?: { type: string } };
 		if (down && m.command?.type === "library") return a.push({ type: "reply", requestId: m.requestId, ok: false, error: { key: "error.linksUnavailable" } });
 		return send(message);
@@ -139,40 +139,26 @@ test("a Library that can't be loaded says why, and can be tried again", async ()
 	a.close();
 });
 
-test("a Mac that went away while its Library loads leaves no spinner, and the Library loads once it is back", async () => {
+test("a connection that ends while the Library loads leaves no spinner, and the Library loads once the space is back", async () => {
 	const a = library();
 	const native = a.modules["divergent-native"] as Record<string, unknown>;
-	const fromHub = (message: unknown) => a.push({ type: "hub-message", hubId: "h1", message });
-	let reach = "connecting";
+	const send = native["Agent.spaceSend"] as (message: string) => void;
 	let answers = false;
 	let asked = 0;
-	native["Agent.hubLinkStatus"] = () => ({ paired: true, hubName: "Studio", hubId: "h1", reach, lastSeen: 1, joining: null });
-	native["Agent.hubConnect"] = () => {
-		if (reach !== "connecting") return;
-		reach = "connected";
-		fromHub({ ...state, bots: [{ ...state.bots[0], id: "mini", name: "Mini" }] });
-		fromHub({ type: "thread", botId: "mini", items: [], hasEarlier: false });
+	native["Agent.spaceSend"] = (message: string) => {
+		const { command } = JSON.parse(message) as { command?: { type: string } };
+		if (command?.type === "library") asked += 1;
+		if (answers || command?.type !== "library") send(message);
 	};
-	native["Agent.hubSend"] = (text: string) => {
-		const m = JSON.parse(text) as { requestId?: string; command?: { type: string } };
-		if (m.command?.type === "library") asked += 1;
-		if (answers && m.requestId) fromHub({ type: "reply", client: "device:d1", requestId: m.requestId, ok: true, result: m.command?.type === "library" ? { links: LINKS, starred: [] } : [] });
-	};
-	const app = await open("../App.tsx", { height: 1200, modules: a.modules });
-	await app.waitFor("Jarvis here.");
-	await app.back();
-	await app.press("id:hub-bot-mini");
-	await app.press("id:about-bot");
-	await app.press("id:place-library");
+	const app = await toLibrary(a);
 	await app.waitUntil(() => asked === 1);
 	expect(app.count("id:library-missing")).toBe(0);
-	// The tunnel ended: what waited says so at once, not when the link is next looked at.
-	reach = "unreachable";
-	a.push({ type: "hub-gone" });
+	a.push({ type: "space-gone" });
+	a.push({ type: "space-status", status: { ...inSpace, reach: "unreachable" } });
 	await app.waitFor("id:library-missing", { timeout: 1000 });
-	await app.waitFor("text:Studio can't be reached.");
+	await app.waitFor("text:Your server can't be reached.");
 	answers = true;
-	reach = "connecting";
+	a.push({ type: "space-status", status: inSpace });
 	await app.waitFor("Ferry times", { timeout: 10000 });
 	expect(app.count("id:library-missing")).toBe(0);
 	a.close();

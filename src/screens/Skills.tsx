@@ -2,14 +2,14 @@
 
 import { resource, signal, View } from "nsh";
 import { t } from "nsh/i18n";
-import { DEVICE, requestFor } from "../agent";
+import { requestOf, SPACE } from "../agent";
 import { errorText } from "../errors";
 import { Button, Field, gliding, Group, pointer, Row, TextArea, toast, toastError } from "../ui";
 
 export type Skill = { name: string; description: string; body: string };
 
 export function Skills() {
-	const skills = resource(() => requestFor<Skill[]>(DEVICE, "skills"));
+	const skills = resource(() => requestOf<Skill[]>(SPACE, "skills"));
 	const name = signal("");
 	const description = signal("");
 	const steps = signal("");
@@ -18,7 +18,7 @@ export function Skills() {
 	const save = async () => {
 		saving.set(true);
 		try {
-			await requestFor(DEVICE, "skill-save", { name: name().trim(), description: description(), body: steps() });
+			await requestOf(SPACE, "skill-save", { name: name().trim(), description: description(), body: steps() });
 			name.set("");
 			description.set("");
 			steps.set("");

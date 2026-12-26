@@ -2,23 +2,17 @@
 import { expect, open, test } from "nsh/test";
 import { agent, conversation, state, twoBots } from "./agent";
 
-test("switching bots clears the draft; the Vault and a conflict offer Show in Finder on the Mac", async () => {
+test("switching bots clears the draft", async () => {
 	const a = agent({ deepseek: true }, [
 		{ type: "ready" },
 		twoBots,
 		{ type: "thread", botId: "jarvis", items: [{ kind: "card", id: "c1", card: { type: "vault-conflict", path: "Jarvis/Notes/Trip.md", copy: "Jarvis/Notes/Trip (conflict 2026-12-22).md" } }], hasEarlier: false },
 		{ type: "live", botId: "jarvis", live: null, busy: false, failure: null },
 	], (m) => (m.type === "vault" ? { location: "/tmp/vault", datasets: "/tmp/datasets", files: 3, bytes: 2048 } : undefined), "mac");
-	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
-	await app.press("id:conflict-reveal");
-	await app.waitUntil(() => a.sent.some((m) => m.includes("show-in-finder") && m.includes("Jarvis/Notes/Trip (conflict 2026-12-22).md")));
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
 	await app.type("id:composer-input", "For Jarvis only");
 	await app.press("id:bot-homelab");
 	await app.waitFor("For Jarvis only", { state: "gone" });
-	await app.press("id:nav-settings");
-	await app.press("Vault");
-	await app.press("id:vault-show");
-	await app.waitUntil(() => a.sent.some((m) => m === JSON.stringify({ type: "show-in-finder", path: "" })));
 	a.close();
 });
 
@@ -30,7 +24,7 @@ test("bots switch like chats, and a handoff opens to plain text", async () => {
 		{ type: "thread", botId: "homelab", items: [{ kind: "handoff", id: "h9", from: "jarvis", fromName: "Jarvis", text: "How full is the disk?" }, { kind: "answer", id: "a9", steps: [], text: "Disk check done." }], hasEarlier: false },
 		{ type: "live", botId: "jarvis", live: null, busy: false, failure: null },
 	]);
-	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
 	await app.waitFor("Reply from Homelab");
 	await app.press("Reply from Homelab");
 	await app.waitFor("The disk is 62% full.");
@@ -44,8 +38,8 @@ test("bots switch like chats, and a handoff opens to plain text", async () => {
 
 test("another bot waiting on you shows Review above the composer", async () => {
 	const waiting = { ...twoBots, approvals: [{ id: "p1", botId: "homelab", tool: "ssh_exec", title: "Restart nginx", detail: "", admin: false, canAlways: false, origin: "bot", until: Date.now() + 60_000, createdAt: Date.now() }] };
-	const a = agent({ deepseek: true }, [{ type: "ready" }, waiting, { type: "thread", botId: "jarvis", items: [], hasEarlier: false }]);
-	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
+	const a = agent({ deepseek: true }, [waiting, { type: "thread", botId: "jarvis", items: [], hasEarlier: false }]);
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
 	await app.waitFor("Homelab is waiting on you");
 	await app.press("id:review-other-bot");
 	await app.waitFor("Restart nginx");
@@ -62,7 +56,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		await app.waitFor("id:bot-jarvis");
 	};
 	const openBots = async (a: ReturnType<typeof agent>) => {
-		const app = await open("../App.tsx", { platform, height: 2000, modules: a.modules });
+		const app = await open("./everything.tsx", { platform, height: 2000, ...(kind === "mac" && { width: 1180 }), modules: a.modules });
 		await toBots(app);
 		return app;
 	};
@@ -84,7 +78,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		await app.press("id:add");
 		await app.press(`id:${id}`);
 	};
-	const start = (bots: unknown[]) => [{ type: "ready" }, { ...state, bots }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
+	const start = (bots: unknown[]) => [{ ...state, bots }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
 	const sentOf = (a: ReturnType<typeof agent>, type: string) => a.sent.map((m) => JSON.parse(m) as Record<string, unknown>).find((m) => m.type === type);
 
 	/** An agent that keeps the bots it is asked to make, change and remove, and reports them. */
@@ -140,7 +134,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		const at = new Date(2026, 0, 5, 15, 5).getTime();
 		const chef = { ...state.bots[0], id: "chef", name: "Chef", at: at + 60_000, last: { at: at + 60_000, text: "**Soup** tonight?", mine: false }, unread: true };
 		const lab = { ...homelab, at: at + 120_000, busy: true, last: { at, text: "Check it", mine: true } };
-		const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, bots: [{ ...state.bots[0], at, last: { at, text: "Thanks", mine: true } }, chef, lab] }], () => undefined, kind);
+		const a = agent({ deepseek: true }, [{ ...state, bots: [{ ...state.bots[0], at, last: { at, text: "Thanks", mine: true } }, chef, lab] }], () => undefined, kind);
 		const app = await openBots(a);
 		await app.waitFor("You: Thanks");
 		await app.waitFor("Soup tonight?");
@@ -273,7 +267,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		});
 		await app.press("id:remove-bot");
 		await app.waitFor("Homelab was removed");
-		await app.waitFor(kind === "mac" ? "Its folder “Homelab” is in the Trash." : "Its folder “Homelab” is in Recently Deleted in Files.");
+		await app.waitFor(kind === "mac" ? "Its folder “Homelab” is in the Trash." : "Its folder “Homelab” is in the Trash.");
 		expect(saves(a)[0]).toMatchObject({ op: "remove", botId: "homelab", authenticated: true });
 		await app.waitFor("id:bot-homelab", { state: "gone" });
 		// The window turned to the primary bot.
@@ -292,7 +286,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		// Its page has what is its own; tools and skills are the device's.
 		await about(app);
 		await app.waitFor("id:bot-memory");
-		await app.waitFor(kind === "mac" ? "The same for every bot on this Mac" : "The same for every bot on this iPhone");
+		await app.waitFor(kind === "mac" ? "The same for every bot" : "The same for every bot");
 		expect(app.count("id:bot-shared")).toBe(1);
 	});
 
@@ -323,8 +317,8 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 
 test("the phone opens in the primary bot's Thread, and a bot's page holds that bot's own places", async () => {
 	const pinned = { id: "a1", botId: "homelab", title: "Backups", icon: "list", status: "active", rev: 1, updatedAt: 1, summary: "", model: {}, views: {}, pin: { order: 1, size: "small" } };
-	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...twoBots, primary: "homelab", artifacts: [pinned] }, { type: "thread", botId: "jarvis", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }, { type: "thread", botId: "homelab", items: [{ kind: "answer", id: "a2", steps: [], text: "Homelab here." }], hasEarlier: false }]);
-	const app = await open("../App.tsx", { height: 1200, modules: a.modules });
+	const a = agent({ deepseek: true }, [{ ...twoBots, primary: "homelab", artifacts: [pinned] }, { type: "thread", botId: "jarvis", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }, { type: "thread", botId: "homelab", items: [{ kind: "answer", id: "a2", steps: [], text: "Homelab here." }], hasEarlier: false }]);
+	const app = await open("./everything.tsx", { height: 1200, modules: a.modules });
 	await app.waitFor("Homelab here.");
 	await app.press("id:about-bot");
 	await app.waitFor("1 pinned");
@@ -345,8 +339,8 @@ test("the phone opens in the primary bot's Thread, and a bot's page holds that b
 });
 
 test("a bot pinned from its page stands above the list, there after a restart too, and is unpinned the same way", async () => {
-	const messages = [{ type: "ready" }, twoBots, { type: "thread", botId: "homelab", items: [{ kind: "answer", id: "a2", steps: [], text: "Homelab here." }], hasEarlier: false }];
-	const app = await open("../App.tsx", { modules: agent({ deepseek: true }, messages).modules });
+	const messages = [twoBots, { type: "thread", botId: "homelab", items: [{ kind: "answer", id: "a2", steps: [], text: "Homelab here." }], hasEarlier: false }];
+	const app = await open("./everything.tsx", { modules: agent({ deepseek: true }, messages).modules });
 	await app.back();
 	expect(app.count("id:pinned-bots")).toBe(0);
 	await app.press("id:bot-homelab");
@@ -359,7 +353,7 @@ test("a bot pinned from its page stands above the list, there after a restart to
 	const above = (one: typeof app) => one.layout("id:bot-homelab")!.y < one.layout("id:bot-jarvis")!.y && one.count("id:bot-homelab") === 1;
 	expect(above(app)).toBe(true);
 
-	const again = await open("../App.tsx", { modules: agent({ deepseek: true }, messages).modules, storage: { "pinned-bots": JSON.stringify([{ id: "homelab", hub: null }, { id: "gone", hub: null }]) } });
+	const again = await open("./everything.tsx", { modules: agent({ deepseek: true }, messages).modules, storage: { "pinned-bots": JSON.stringify(["homelab", "gone"]) } });
 	await again.back();
 	await again.waitFor("id:pinned-bots");
 	expect(above(again)).toBe(true);
@@ -375,7 +369,7 @@ test("a bot pinned from its page stands above the list, there after a restart to
 
 /** Two bots with a note each: what Notes shows says whose they are. */
 const withNotes = (kind: string) => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, twoBots, { type: "thread", botId: "jarvis", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }, { type: "thread", botId: "homelab", items: [{ kind: "answer", id: "a2", steps: [], text: "Homelab here." }], hasEarlier: false }], (m) => {
+	const a = agent({ deepseek: true }, [twoBots, { type: "thread", botId: "jarvis", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }, { type: "thread", botId: "homelab", items: [{ kind: "answer", id: "a2", steps: [], text: "Homelab here." }], hasEarlier: false }], (m) => {
 		if (m.type !== "notes") return undefined;
 		const asked = a.sent.map((text) => JSON.parse(text) as { type: string; botId?: string; command?: { type: string } }).findLast((x) => (x.command?.type ?? x.type) === "notes");
 		const lab = asked?.botId === "homelab";
@@ -387,7 +381,7 @@ const withNotes = (kind: string) => {
 for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone", "ios", "phone"]] as const) {
 	test(`a place on ${where} says whose it is, and nothing begun in one bot's shows in another's`, async () => {
 		const a = withNotes(kind);
-		const app = await open("../App.tsx", { platform, modules: a.modules });
+		const app = await open("./everything.tsx", { platform, modules: a.modules });
 		await app.waitFor("Jarvis here.");
 		if (kind === "phone") await app.press("id:about-bot");
 		await app.press(kind === "mac" ? "id:nav-notes" : "id:place-notes");
@@ -423,8 +417,8 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 }
 
 test("with one bot there is nothing to tell apart: its places have plain titles, and its avatar no star", async () => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }]);
-	const app = await open("../App.tsx", { modules: a.modules });
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }]);
+	const app = await open("./everything.tsx", { modules: a.modules });
 	await app.press("id:about-bot");
 	await app.press("id:place-tasks");
 	await app.waitFor("id:tasks");
@@ -433,8 +427,8 @@ test("with one bot there is nothing to tell apart: its places have plain titles,
 
 test("a room opens above the list or the Thread it came up in, and Back leads there", async () => {
 	const room = (id: string, name: string) => ({ id, name, members: [{ id: "jarvis", name: "Jarvis" }, { id: "homelab", name: "Homelab" }], rev: 1, discussion: null });
-	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...twoBots, rooms: [room("r1", "House")] }, { type: "thread", items: [{ kind: "handoff", id: "h9", from: "room", fromName: "House", text: "Dinner?", roomId: "r1" }, { kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }], (m) => (m.type === "room" ? { messages: [], hasEarlier: false } : undefined));
-	const app = await open("../App.tsx", { height: 1200, modules: a.modules });
+	const a = agent({ deepseek: true }, [{ ...twoBots, rooms: [room("r1", "House")] }, { type: "thread", items: [{ kind: "handoff", id: "h9", from: "room", fromName: "House", text: "Dinner?", roomId: "r1" }, { kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }], (m) => (m.type === "room" ? { messages: [], hasEarlier: false } : undefined));
+	const app = await open("./everything.tsx", { height: 1200, modules: a.modules });
 	await app.waitFor("Jarvis here.");
 	await app.back();
 	await app.press("id:room-r1");
@@ -448,8 +442,8 @@ test("a room opens above the list or the Thread it came up in, and Back leads th
 test("the bots with something new stand out in the list, and what is on screen is not new", async () => {
 	const at = Date.now();
 	const news = (unread: boolean) => ({ ...twoBots, bots: [twoBots.bots[0], { ...twoBots.bots[1], at, last: { at, text: "The backup finished.", mine: false }, unread }] });
-	const a = agent({ deepseek: true }, [{ type: "ready" }, news(true), { type: "thread", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }], () => undefined);
-	const app = await open("../App.tsx", { modules: a.modules, storage: { "pinned-bots": JSON.stringify([{ id: "homelab", hub: null }]) } });
+	const a = agent({ deepseek: true }, [news(true), { type: "thread", items: [{ kind: "answer", id: "a1", steps: [], text: "Jarvis here." }], hasEarlier: false }], () => undefined);
+	const app = await open("./everything.tsx", { modules: a.modules, storage: { "pinned-bots": JSON.stringify([{ id: "homelab", hub: null }]) } });
 	await app.back();
 	await app.waitFor("label:/^Homelab, new message, The backup finished\\./");
 	a.push(news(false));
@@ -459,7 +453,7 @@ test("the bots with something new stand out in the list, and what is on screen i
 
 test("a room shows its members and messages, and a post goes to the room", async () => {
 	const withRoom = { ...twoBots, rooms: [{ id: "r1", name: "House", members: [{ id: "jarvis", name: "Jarvis" }, { id: "homelab", name: "Homelab" }], rev: 1, discussion: { status: "running", round: 1, turns: 1, current: "homelab", currentName: "Homelab", endedReason: null } }] };
-	const a = agent({ deepseek: true }, [{ type: "ready" }, withRoom, { type: "thread", botId: "jarvis", items: [], hasEarlier: false }], (m) => {
+	const a = agent({ deepseek: true }, [withRoom, { type: "thread", botId: "jarvis", items: [], hasEarlier: false }], (m) => {
 		if (m.type === "room" && m.op === "read" && m.before === "m1")
 			return { messages: [{ id: "m0", author: "homelab", authorName: "Homelab", text: "Morning, everyone.", replyTo: null, replyToText: null, at: 0 }], hasEarlier: false };
 		if (m.type === "room" && m.op === "read")
@@ -473,7 +467,7 @@ test("a room shows its members and messages, and a post goes to the room", async
 		if (m.type === "room") return null;
 		return undefined;
 	});
-	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
 	await app.press("id:room-r1");
 	await app.waitFor("Round 1 · Homelab is answering");
 	await app.waitFor("Only with a config backup. @Homelab?");
@@ -501,7 +495,7 @@ for (const [name, options] of [["the Mac", { platform: "macos", width: 1180, hei
 			{ type: "thread", botId: "homelab", items: other, hasEarlier: false },
 			{ type: "live", botId: "jarvis", live: null, busy: false, failure: null },
 		], () => undefined, options.platform === "macos" ? "mac" : "phone");
-		const app = await open("../App.tsx", { ...options, modules: a.modules });
+		const app = await open("./everything.tsx", { ...options, modules: a.modules });
 		await app.waitFor("id:thread");
 		await app.wait(200);
 		await app.scroll("id:thread", -3000);

@@ -8,11 +8,12 @@ publish = false
 
 [features]
 default = ["tunnel"]
-# The hub's tunnel to paired devices: links libtailcat, which build.rs builds with Go.
+# The tunnel to the space: links libtailcat, which build.rs builds with Go.
 tunnel = []
 
 [dependencies]
-# The agent, which this app still runs itself.
+# What the app shares with the server's host: its runtime for work off the UI's thread, photos, and the key file of
+# development builds. No device runs an agent.
 divergent-host = { path = "../../server/divergent-host" }
 # What a device and a space's server have to do alike: the roster, signatures, pairing codes and sealing.
 divergent-roster = { path = "../../server/divergent-roster" }
@@ -30,8 +31,6 @@ getrandom = "0.3"
 sha2 = "0.10"
 serde = "1"
 zeroize = "1"
-chacha20poly1305 = "0.11"
-argon2 = "0.6"
 qrcode = { version = "0.15.0", default-features = false }
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 
@@ -58,17 +57,11 @@ dispatch2 = "0.3"
 # The camera that scans a pairing code.
 objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "objc2-core-foundation", "objc2-quartz-core", "AVAnimation", "AVCaptureDevice", "AVCaptureInput", "AVCaptureMetadataOutput", "AVCaptureOutputBase", "AVCaptureSession", "AVCaptureVideoPreviewLayer", "AVMediaFormat", "AVMetadataObject"] }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "UIApplication", "UIResponder", "UIView", "UIControl", "UITextField", "UITextInputTraits", "UITextInput", "UIColor", "UIInterface", "UIFont"] }
-objc2-background-tasks = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "BGTask", "BGTaskRequest", "BGTaskScheduler"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationRequest", "UNNotificationContent", "UNNotificationTrigger", "UNNotificationSound"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 nsh-platform-android = { version = "0.11.0", default-features = false }
 ndk-context = "0.1.1"
-
-# What iOS allows only an app that says so: a refresh in the background (src/refresh.rs).
-[package.metadata.nsh.ios.infoPlist]
-UIBackgroundModes = ["fetch"]
-BGTaskSchedulerPermittedIdentifiers = ["dev.divergent.refresh"]
 
 # What only the system starts (android/src, built by android/build.sh): the receiver of reminders' alarms, and the service
 # that keeps a run going after you leave the app. An alarm at the exact time needs
@@ -77,12 +70,6 @@ BGTaskSchedulerPermittedIdentifiers = ["dev.divergent.refresh"]
 libraries = ["android/alerts.jar"]
 permissions = ["USE_EXACT_ALARM", "SCHEDULE_EXACT_ALARM", "RECEIVE_BOOT_COMPLETED", "FOREGROUND_SERVICE", "WAKE_LOCK"]
 application = ["""<receiver android:name="dev.divergent.Alerts" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter></receiver>""", """<service android:name="dev.divergent.Working" android:exported="false" android:foregroundServiceType="shortService"/>"""]
-
-# Argon2id at the kit's 64 MiB cost takes seconds unoptimized; tests and debug runs derive at release speed.
-[profile.dev.package.argon2]
-opt-level = 3
-[profile.dev.package.blake2]
-opt-level = 3
 
 # Photos are decoded and scaled at release speed in tests and debug runs too.
 [profile.dev.package.image]

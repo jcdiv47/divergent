@@ -5,7 +5,7 @@
 import { effect, type InputRef, keyboardFrame, resource, safeArea, Scroll, type ScrollRef, signal, Text, untracked, View } from "nsh";
 import { Input } from "nsh/base";
 import { t } from "nsh/i18n";
-import { DEVICE, deviceState, requestFor, requestId, type RoomMessage } from "../agent";
+import { requestId, requestOf, type RoomMessage, SPACE, spaceView } from "../agent";
 import { errorText } from "../errors";
 import { lookOf } from "../components/look";
 import { say } from "../said";
@@ -16,10 +16,10 @@ const continuous = { borderCurve: "continuous" } as const;
 const POST_LIMIT = 4000;
 
 export function RoomPage(props: { id: string }) {
-	const room = () => deviceState()?.rooms.find((r) => r.id === props.id);
+	const room = () => spaceView()?.rooms.find((r) => r.id === props.id);
 	const page = resource(
 		() => [props.id, room()?.rev ?? -1] as const,
-		([id]) => requestFor<{ messages: RoomMessage[]; hasEarlier: boolean }>(DEVICE, "room", { op: "read", roomId: id }),
+		([id]) => requestOf<{ messages: RoomMessage[]; hasEarlier: boolean }>(SPACE, "room", { op: "read", roomId: id }),
 	);
 	/** What Show Earlier Messages loaded, and whether there is more before it. */
 	const older = signal<{ messages: RoomMessage[]; hasEarlier: boolean } | null>(null);
@@ -35,7 +35,7 @@ export function RoomPage(props: { id: string }) {
 		if (!first) return;
 		loadingEarlier.set(true);
 		try {
-			const before = await requestFor<{ messages: RoomMessage[]; hasEarlier: boolean }>(DEVICE, "room", { op: "read", roomId: props.id, before: first.id });
+			const before = await requestOf<{ messages: RoomMessage[]; hasEarlier: boolean }>(SPACE, "room", { op: "read", roomId: props.id, before: first.id });
 			older.update((o) => ({ messages: [...before.messages, ...(o?.messages ?? [])], hasEarlier: before.hasEarlier }));
 		} finally {
 			loadingEarlier.set(false);
@@ -75,7 +75,7 @@ export function RoomPage(props: { id: string }) {
 							{status()}
 						</Text>
 						<If when={discussion()?.status === "running"}>
-							<Button label={t("room.stop")} size="sm" variant="outline" onPress={() => void requestFor(DEVICE, "room", { op: "stop", roomId: props.id }).catch((e) => toastError(t("room.stopFailed"), errorText(e)))} testID="stop-discussion" />
+							<Button label={t("room.stop")} size="sm" variant="outline" onPress={() => void requestOf(SPACE, "room", { op: "stop", roomId: props.id }).catch((e) => toastError(t("room.stopFailed"), errorText(e)))} testID="stop-discussion" />
 						</If>
 					</View>
 					</View>
@@ -138,7 +138,7 @@ function RoomLine(props: { message: RoomMessage; onReply: () => void }) {
 		<Arrive>
 			<View class="gap-1 pr-6" testID={`room-line-${m().id}`}>
 				<View class="flex-row items-center gap-2">
-					<BotAvatar name={say(m().authorName)} look={lookOf(deviceState()?.bots.find((b) => b.id === m().author) ?? { id: m().author })} size="xs" />
+					<BotAvatar name={say(m().authorName)} look={lookOf(spaceView()?.bots.find((b) => b.id === m().author) ?? { id: m().author })} size="xs" />
 					<Text class="text-[13px] font-semibold text-foreground">{say(m().authorName)}</Text>
 					<View class="flex-1" />
 					<Button label={t("room.reply")} size="sm" variant="ghost" onPress={props.onReply} testID={`reply-${m().id}`} />
@@ -169,7 +169,7 @@ function RoomComposer(props: { roomId: string; replyTo: RoomMessage | null; onCa
 		sending.set(true);
 		error.set(null);
 		try {
-			await requestFor(DEVICE, "room", { op: "post", roomId: props.roomId, text, replyTo: props.replyTo?.id, requestId: requestId("room-post") });
+			await requestOf(SPACE, "room", { op: "post", roomId: props.roomId, text, replyTo: props.replyTo?.id, requestId: requestId("room-post") });
 			// Errors and unsent text stay together: the draft clears only once the room took the post.
 			draft.set("");
 			props.onCancelReply();
