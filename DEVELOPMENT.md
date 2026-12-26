@@ -14,7 +14,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | `server/divergent-keeper/`, `server/divergent-key/` | The keeper (Rust), which starts a space and holds its key, and the few lines it shares with the space that keep a key in memory only. Both depend on nothing else here |
 | `server/divergent-roster/` | The signed list of a space's devices, what a device signs, pairing codes, and sealing the space key to a device (Rust): what both ends have to do alike, with no network or storage in it |
 | `server/divergent-tunnel/` | tailcat for the server (Rust): its `build.rs` builds the module above, and its source is the app's own wrapper, `ext/divergent-native/src/tunnel/tailcat.rs`, by path. A change to that file changes both |
-| `server/systemd/` | The units of the manager and a space on Linux, the polkit rule that lets one start the other, and `check.py`, which runs both under your own systemd ([The systemd unit](#the-systemd-unit)) |
+| `server/systemd/` | The units of the manager and a space on Linux, the polkit rule that lets one start the other, `check.py`, which runs both under your own systemd, and `check-system.py`, which installs them for a moment ([The systemd unit](#the-systemd-unit)) |
 | `server/bench/` | Measurements and longer tests of a space, with a scripted model ([its README](server/bench/README.md)) |
 | `server/prototypes/` | Experiments the server's design was tested with, in no build. Each has a README |
 | `ext/divergent-native/` | The app's native module (Rust): starts `divergent-host` in the app, keeps its keys in the Keychain or Keystore, the secure key field (a native `NSSecureTextField`, secure `UITextField` or password `EditText` that writes what is typed straight to the Keychain or Android's Keystore, so keys never reach JavaScript), device authentication |
@@ -116,7 +116,12 @@ cd server && cargo build --release --bins --example device
 python3 systemd/check.py target/release /tmp/derper
 ```
 
-What needs the system's systemd is the accounts, their folders below `/var/lib/private`, the manager's key as a credential, its permission to start spaces, and that a space sees no other account's processes.
+What needs the system's systemd is the accounts, their folders below `/var/lib/private`, the manager's key as a credential, its permission to start spaces, and that a space sees no other account's processes. `check-system.py` checks that, on a machine without a server: it installs one as [below](#run-a-server), sets it up with a relay and `derper` of its own on the same machine, and removes all of it again. It refuses to start when there is a server already. If it was killed halfway, `sudo python3 systemd/check-system.py --clean` removes the rest.
+
+```sh
+(cd ../relay/divergent-relay && cargo build --release)
+sudo python3 systemd/check-system.py target/release ../relay/divergent-relay/target/release/divergent-relay /tmp/derper
+```
 
 ### Run a server
 

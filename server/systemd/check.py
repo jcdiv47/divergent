@@ -4,7 +4,7 @@ no administrator, and checks what it promises: locking, crashes, updates, runnin
 through its tunnel (over a DERP server on this machine, the program named second). Then the same with the manager's unit:
 setting a server up, its first device, and that a manager that is gone locks nobody out.
 
-What a user's systemd can't do is left out and stays to be checked as a system unit: the account of its own (DynamicUser),
+What a user's systemd can't do is left out, for check-system.py to check: the account of its own (DynamicUser),
 its folder, the manager's key as a credential, its permission to
 start the spaces' units (divergent.rules), that it tells spaces apart by their accounts, and that it can't
 see other accounts' processes. Everything it makes is below one temporary folder and gone afterwards."""
