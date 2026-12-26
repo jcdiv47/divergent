@@ -332,7 +332,7 @@ One line each; the link goes to the defining section.
 1. How many spaces does a Mac mini run comfortably beside desktop use? The defaults for [resources](architecture/administration.md#resources) are a starting point.
 2. Could a phone unlock a space from its notification extension, without the app being opened? It would shorten the wait after a restart, but the space key would have to be readable while the phone is locked.
 3. Does the NSH transcript feel like a native UIKit one (only the live row updates while streaming; keyboard-following scroll) on iOS?
-4. Does tailcat build and hold a connection on Android at an acceptable cost in battery?
+4. Does tailcat hold a connection on Android at an acceptable cost in battery?
 5. With both a Brave and a DeepSeek key set, which does web search use?
 6. Does `web_fetch` need a DeepSeek key (DeepSeek Fetch), and how does it fetch pages without one?
 7. Are the role step limits fixed defaults, or can you change them in Settings?
