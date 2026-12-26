@@ -4,6 +4,7 @@
 
 import { defineDoc, defineExtension, defineSignal, hook, ToolTask } from "@earendil-works/pi-durable";
 import { bool, obj, opt } from "@earendil-works/pi-schema";
+import { native } from "../host/native.ts";
 import { PLAN_STAMP, PLANNED_TOOLS, planDataset } from "./datasets.ts";
 import { env } from "./env.ts";
 import type { RoleState } from "./state.ts";
@@ -11,7 +12,6 @@ import { mcpHub } from "./mcp.ts";
 import { checkShell, describeShell, SHELL_TOOLS, shellStatus } from "./shell.ts";
 import { describeSsh, SSH_WORKSPACE, sshHub } from "./ssh.ts";
 import { botAllows, classOf } from "./tools.ts";
-import { hash } from "./vault.ts";
 import { said, type Said } from "./said.ts";
 
 export const ApprovalSignal = defineSignal({ name: "app.approval", version: 1, schema: obj({ allow: bool(), always: opt(bool()) }) });
@@ -70,8 +70,10 @@ function sortKeys(value: unknown): unknown {
 	return Object.fromEntries(Object.keys(value as object).sort().map((k) => [k, sortKeys((value as Record<string, unknown>)[k])]));
 }
 
+/** What an approval is for: this tool with exactly these arguments. A device signs it, so nobody may be able to find
+ * other arguments with the same one. */
 export function digest(name: string, args: unknown): string {
-	return hash(JSON.stringify([name, sortKeys(args)]))!;
+	return native.sha256Hex(JSON.stringify([name, sortKeys(args)]));
 }
 
 type Decision = { kind: "allow" } | { kind: "block"; reason: string } | { kind: "ask"; admin: boolean; canAlways: boolean };
