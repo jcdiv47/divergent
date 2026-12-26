@@ -5,6 +5,9 @@
 //! - `divergent-server --data <folder> [--tunnel <file>]` runs until it is stopped. Nothing has to be closed first: the store survives
 //!   being killed. The space is locked until `unlock` brings its key, unless a keeper (`divergent-keeper`) started this
 //!   process and still has it. The first key a new space gets is the one it is sealed under.
+//! - `divergent-server --data <folder> --manager <socket> --id <id>` is a space of a server: the manager gives it its
+//!   tunnel, and it says nothing of what is in it, neither on its output nor in what it logs.
+//! - `divergent-server manage` is the manager ([`manage`]); `setup`, `status` and `pair` ask it.
 //! - `divergent-server backup --data <folder> --to <file>` and `restore --data <folder> --from <file>` copy a space that
 //!   isn't running. Neither needs the key.
 //! - `divergent-server tunnel new --region <file> --to <file>` makes what `--tunnel` takes, `tunnel first` names the device
@@ -14,7 +17,11 @@
 mod devices;
 mod handover;
 mod keeper;
+#[cfg(feature = "tunnel")]
+mod link;
 mod lines;
+#[cfg(feature = "tunnel")]
+mod manage;
 #[cfg(feature = "tunnel")]
 mod pairing;
 mod roster;
@@ -47,7 +54,11 @@ const MARK: &str = "divergent-server.json";
 const LAYOUT: u64 = 2;
 /// There while a restored space wasn't opened yet.
 const RESTORED: &str = "restored";
-const USAGE: &str = "Usage: divergent-server --data <folder> [--tunnel <file>]
+pub const USAGE: &str = "Usage: divergent-server setup --relay <address> --name <the server's name> [--socket <file>]
+       divergent-server status|pair [--socket <file>]
+       divergent-server manage --data <folder> --launcher systemd|systemd-user|direct [--key <file>] [--socket <file>] [--unit <name>]
+       divergent-server --data <folder> --manager <socket> --id <id>
+       divergent-server --data <folder> [--tunnel <file>]
        divergent-server backup --data <folder> --to <file>
        divergent-server restore --data <folder> --from <file>
        divergent-server tunnel new --region <file> --to <file>
@@ -56,6 +67,9 @@ const USAGE: &str = "Usage: divergent-server --data <folder> [--tunnel <file>]
 
 struct Stderr;
 
+/// Whether what the agent logs is withheld: it can name what a person has, and the journal belongs to others.
+static WITHHOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 impl log::Log for Stderr {
     fn enabled(&self, metadata: &log::Metadata) -> bool {
         metadata.level() <= log::Level::Info
@@ -63,6 +77,13 @@ impl log::Log for Stderr {
 
     fn log(&self, record: &log::Record) {
         if self.enabled(record.metadata()) {
+            let agents = ["divergent_host", "divergent_host::codemode", "divergent_host::webhook"].contains(&record.target());
+            if agents && WITHHOLD.load(std::sync::atomic::Ordering::Relaxed) {
+                if record.level() <= log::Level::Warn {
+                    eprintln!("{} the agent reported a problem", record.level());
+                }
+                return;
+            }
             eprintln!("{} {}", record.level(), record.args());
         }
     }
@@ -79,8 +100,28 @@ fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match arguments.as_slice() {
-        ["--data", data] => run(Path::new(data), None),
-        ["--data", data, "--tunnel", file] => run(Path::new(data), Some(Path::new(file))),
+        ["--data", data] => run(Path::new(data), Reach::Local),
+        #[cfg(feature = "tunnel")]
+        ["--data", data, "--tunnel", file] => run(Path::new(data), Reach::Tunnel(Path::new(file))),
+        #[cfg(feature = "tunnel")]
+        ["--data", data, "--manager", socket, "--id", id] => run(Path::new(data), Reach::Manager(Path::new(socket), id)),
+        #[cfg(feature = "tunnel")]
+        ["manage", rest @ ..] => {
+            let given = |name: &str| rest.chunks(2).find(|pair| pair.len() == 2 && pair[0] == name).map(|pair| pair[1]);
+            let known = rest.len() % 2 == 0 && rest.chunks(2).all(|pair| ["--data", "--launcher", "--key", "--socket", "--unit"].contains(&pair[0]));
+            let (true, Some(data), Some(launcher)) = (known, given("--data"), given("--launcher")) else { stop(USAGE) };
+            let options = manage::Options { data: Path::new(data), key: given("--key").map(Path::new), socket: Path::new(given("--socket").unwrap_or(manage::SOCKET)), launcher, unit: given("--unit").unwrap_or("divergent-space") };
+            if let Err(error) = manage::run(&options) {
+                stop(&error);
+            }
+        }
+        #[cfg(feature = "tunnel")]
+        [what @ ("setup" | "status" | "pair"), ..] => {
+            let _ = what;
+            if let Err(error) = manage::command(&arguments) {
+                stop(&error);
+            }
+        }
         #[cfg(feature = "tunnel")]
         ["tunnel", rest @ ..] => tunnel_command(rest),
         ["backup", "--data", data, "--to", file] => {
@@ -170,6 +211,21 @@ pub enum Event {
     Gone(Arc<Session>),
     #[cfg(feature = "tunnel")]
     Pairing(u64, pairing::Step),
+    #[cfg(feature = "tunnel")]
+    Manager(link::FromManager),
+}
+
+/// How clients reach the space, besides this process's own input and output.
+enum Reach<'a> {
+    Local,
+    #[cfg(feature = "tunnel")]
+    Tunnel(&'a Path),
+    /// Its socket, and the space's ID.
+    #[cfg(feature = "tunnel")]
+    Manager(&'a Path, &'a str),
+    #[cfg(not(feature = "tunnel"))]
+    #[allow(dead_code)]
+    None(std::marker::PhantomData<&'a ()>),
 }
 
 /// Lets the next line of this process's own input be read.
@@ -195,24 +251,33 @@ struct Devices {
     /// How many pairings there were.
     #[cfg(feature = "tunnel")]
     pairings: u64,
+    #[cfg(feature = "tunnel")]
+    manager: Option<Arc<link::Link>>,
+    /// What the manager heard last of how the space is.
+    #[cfg(feature = "tunnel")]
+    health: Value,
 }
 
 impl Devices {
     #[cfg(feature = "tunnel")]
-    fn new(data: &Path, tunnel: Option<&Path>, clients: &Arc<Clients>, events: &std::sync::mpsc::SyncSender<Event>) -> Devices {
-        let config = tunnel.and_then(|file| tunnel::Config::read(file).inspect_err(|error| log::error!("no device can connect, because the tunnel didn't open: {error}")).ok());
+    fn new(data: &Path, reach: &Reach, clients: &Arc<Clients>, events: &std::sync::mpsc::SyncSender<Event>) -> Devices {
+        let config = match reach {
+            Reach::Tunnel(file) => tunnel::Config::read(file).inspect_err(|error| log::error!("no device can connect, because the tunnel didn't open: {error}")).ok(),
+            _ => None,
+        };
+        let manager = match reach {
+            Reach::Manager(socket, id) => Some(link::Link::start(socket.to_path_buf(), (*id).into(), events.clone())),
+            _ => None,
+        };
         let members = Arc::new(Members::open(data, config.as_ref().and_then(tunnel::Config::first)));
         let tunnel = config.map(|config| tunnel::Tunnel::new(config, members.clone(), clients.clone(), events.clone()));
-        let devices = Devices { members, clients: clients.clone(), gate: Gate::default(), handover: Handover::open(data), tunnel, pairing: None, pairings: 0 };
+        let devices = Devices { members, clients: clients.clone(), gate: Gate::default(), handover: Handover::open(data), tunnel, pairing: None, pairings: 0, manager, health: Value::Null };
         devices.let_in();
         devices
     }
 
     #[cfg(not(feature = "tunnel"))]
-    fn new(data: &Path, tunnel: Option<&Path>, clients: &Arc<Clients>, _: &std::sync::mpsc::SyncSender<Event>) -> Devices {
-        if tunnel.is_some() {
-            stop("This divergent-server was built without the tunnel.");
-        }
+    fn new(data: &Path, _: &Reach, clients: &Arc<Clients>, _: &std::sync::mpsc::SyncSender<Event>) -> Devices {
         Devices { members: Arc::new(Members::open(data, None)), clients: clients.clone(), gate: Gate::default(), handover: Handover::open(data) }
     }
 
@@ -230,8 +295,103 @@ impl Devices {
         if let Some(tunnel) = &self.tunnel {
             let mut keys = tunnel.relay_keys();
             keys.extend(self.pairing.iter().flat_map(|pairing| pairing.keys().iter().cloned()));
-            self.clients.answer(&From::Local, &json!({ "type": "relay-keys", "keys": keys }));
+            let message = json!({ "type": "relay-keys", "keys": keys });
+            match &self.manager {
+                Some(manager) => manager.say(&message),
+                None => self.clients.answer(&From::Local, &message),
+            }
         }
+    }
+
+    /// Tells the manager how the space is, if that changed.
+    fn say_health(&mut self, unlocked: bool) {
+        #[cfg(feature = "tunnel")]
+        if let Some(manager) = &self.manager {
+            let health = json!({ "type": "health", "unlocked": unlocked, "devices": self.members.now().devices().len(), "connected": self.clients.count() });
+            if health != self.health {
+                manager.say(&health);
+                self.health = health;
+            }
+        }
+        #[cfg(not(feature = "tunnel"))]
+        let _ = unlocked;
+    }
+
+    /// The manager came, or said something.
+    #[cfg(feature = "tunnel")]
+    fn on_manager(&mut self, from: link::FromManager, events: &std::sync::mpsc::SyncSender<Event>) {
+        let message = match from {
+            link::FromManager::Said(message) => message,
+            link::FromManager::Connected => {
+                // It knows nothing of what was before.
+                self.health = Value::Null;
+                self.end_servers_pairing();
+                return self.say_relay_keys();
+            }
+        };
+        match message["type"].as_str() {
+            Some("tunnel") if self.tunnel.is_none() => match tunnel::Config::from_value(message["config"].clone()) {
+                Some(config) => {
+                    self.tunnel = Some(tunnel::Tunnel::new(config, self.members.clone(), self.clients.clone(), events.clone()));
+                    self.let_in();
+                }
+                None => log::error!("the manager's tunnel can't be used"),
+            },
+            // It has that one already.
+            Some("tunnel") => {}
+            Some("pair-first") => {
+                if let Err(error) = self.pair_first(events) {
+                    self.tell_manager(&json!({ "type": "pair-ended", "error": error }));
+                }
+            }
+            Some("pair-cancel") => self.end_servers_pairing(),
+            _ => log::warn!("the manager said something a space doesn't do"),
+        }
+    }
+
+    #[cfg(feature = "tunnel")]
+    fn tell_manager(&self, message: &Value) {
+        if let Some(manager) = &self.manager {
+            manager.say(message);
+        }
+    }
+
+    #[cfg(feature = "tunnel")]
+    fn end_servers_pairing(&mut self) {
+        if self.pairing.as_ref().is_some_and(pairing::Pairing::is_servers) {
+            self.end_pairing(false);
+        }
+    }
+
+    /// The server shows a code for the space's first device. A space that had one never gets another this way: whoever
+    /// runs the server would have a way in.
+    #[cfg(feature = "tunnel")]
+    fn pair_first(&mut self, events: &std::sync::mpsc::SyncSender<Event>) -> Result<(), String> {
+        if !self.members.now().entries().is_empty() {
+            return Err("This space has its first device already. Add others on a device: Settings → Devices.".into());
+        }
+        let Some(tunnel) = &self.tunnel else { return Err("The space has no tunnel yet. Try again.".into()) };
+        self.pairings += 1;
+        let (pairing, code) = pairing::Pairing::start(self.pairings, pairing::Shows::Server(None), tunnel.config.region(), events)?;
+        self.end_pairing(true);
+        self.pairing = Some(pairing);
+        self.say_relay_keys();
+        self.tell_manager(&code);
+        Ok(())
+    }
+
+    /// The first device signed itself in.
+    #[cfg(feature = "tunnel")]
+    fn begin(&mut self, first: pairing::First, space: Option<&Space>) {
+        if let Err(error) = self.members.append(first.entry, space) {
+            self.end_pairing(false);
+            return self.tell_manager(&json!({ "type": "pair-ended", "error": error }));
+        }
+        self.let_in();
+        if let (Some(pairing), Some(tunnel)) = (&mut self.pairing, &self.tunnel) {
+            pairing.accepted(tunnel.config.address(), self.members.now().entries(), &Value::Null);
+        }
+        self.tell_manager(&json!({ "type": "pair-joined", "name": first.name }));
     }
 
     /// A device shows a code to add another. One it showed before is spent.
@@ -239,7 +399,7 @@ impl Devices {
     fn pair(&mut self, from: &From, events: &std::sync::mpsc::SyncSender<Event>) -> Result<(), String> {
         let (From::Device(session), Some(tunnel)) = (from, &self.tunnel) else { return Err("Only a device can add another.".into()) };
         self.pairings += 1;
-        let (pairing, ready) = pairing::Pairing::start(self.pairings, session, tunnel.config.region(), events)?;
+        let (pairing, ready) = pairing::Pairing::start(self.pairings, pairing::Shows::Device(session.clone()), tunnel.config.region(), events)?;
         self.end_pairing(true);
         self.pairing = Some(pairing);
         // Before the code is shown, so that the relay knows its keys when the new device comes.
@@ -276,11 +436,20 @@ impl Devices {
     }
 
     #[cfg(feature = "tunnel")]
-    fn pairing_step(&mut self, number: u64, step: pairing::Step) {
+    fn pairing_step(&mut self, number: u64, step: pairing::Step, space: Option<&Space>) {
         let Some(pairing) = self.pairing.as_mut().filter(|pairing| pairing.number == number) else { return };
         match step {
-            pairing::Step::Join(line, conn) => pairing.join(&line, conn),
-            pairing::Step::Expired => self.end_pairing(true),
+            pairing::Step::Join(line, conn) => {
+                if let Some(first) = pairing.join(&line, conn) {
+                    self.begin(first, space);
+                }
+            }
+            pairing::Step::Expired => {
+                if pairing.is_servers() {
+                    self.tell_manager(&json!({ "type": "pair-ended" }));
+                }
+                self.end_pairing(true);
+            }
         }
     }
 
@@ -367,7 +536,12 @@ struct Unlocked {
     host: Host,
 }
 
-fn run(data: &Path, tunnel: Option<&Path>) {
+fn run(data: &Path, reach: Reach) {
+    #[cfg(feature = "tunnel")]
+    if matches!(reach, Reach::Manager(..)) {
+        devices::stay_silent();
+        WITHHOLD.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let mut keeper = Keeper::inherited();
     // Held until the process ends.
     let _mark = claim(data).unwrap_or_else(|error| stop(&error));
@@ -398,7 +572,7 @@ fn run(data: &Path, tunnel: Option<&Path>) {
     log::info!("the space is {}", if unlocked.is_some() { "unlocked" } else { "locked" });
     // Few, so that a client which sends more than the space can take waits.
     let (events, next) = sync_channel(16);
-    let mut devices = Devices::new(data, tunnel, &clients, &events);
+    let mut devices = Devices::new(data, &reach, &clients, &events);
     if let Some(open) = &unlocked {
         devices.check(&open.space);
         devices.renew_key(&open.space, keeper.as_mut());
@@ -416,7 +590,9 @@ fn run(data: &Path, tunnel: Option<&Path>) {
         // Its input ended, as under a service manager, which gives it none: the bots go on.
     });
     // `events` stays here, so this never ends.
-    for event in &next {
+    loop {
+        devices.say_health(unlocked.is_some());
+        let Ok(event) = next.recv() else { return };
         let (from, line) = match event {
             Event::Line(from, line) => (from, line),
             Event::Gone(session) => {
@@ -432,7 +608,12 @@ fn run(data: &Path, tunnel: Option<&Path>) {
             }
             #[cfg(feature = "tunnel")]
             Event::Pairing(number, step) => {
-                devices.pairing_step(number, step);
+                devices.pairing_step(number, step, unlocked.as_ref().map(|open| &*open.space));
+                continue;
+            }
+            #[cfg(feature = "tunnel")]
+            Event::Manager(from) => {
+                devices.on_manager(from, &events);
                 continue;
             }
         };

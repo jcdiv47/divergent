@@ -14,7 +14,7 @@ One always-on machine runs everyone's bots: the **server**. It is a Linux PC or 
 - **A person's space is one process, one database and one writer.** A crash, a runaway script or a bug in one space leaves the others running, and one space can move to another server by itself.
 - **Accounts of their own.** The manager has its own system account, and so has each space. None is a login account, none is an administrator, and other programs running as the desktop's user can't read their files.
 - **Limits per space** on memory, processor time, storage and simultaneous tasks, set by the administrator ([Resources](administration.md#resources)), so the machine stays usable as a desktop. Models run at their providers, so a space is light: it mostly waits for the network.
-- **The manager and a space** talk over a local socket with a fixed set of messages: limits, budget reservations ([Budgets](administration.md#budgets)), shared keys, the tunnel keys the relay has to admit, health, and orders to stop, back up or update. None carries content, and a space refuses any other.
+- **The manager and a space** talk over a local socket with a fixed set of messages: limits, budget reservations ([Budgets](administration.md#budgets)), shared keys, the tunnel keys the relay has to admit, health, the first device's pairing code, and orders to stop, back up or update. None carries content, and a space refuses any other. The manager gives a space its tunnel's key when it connects, and tells spaces apart by their system accounts. Without the manager a space goes on, open to its devices; it can't start another call on a shared key until the manager is back.
 
 ## What it holds
 
@@ -56,10 +56,11 @@ Without a device and without the code, a space can't be opened by anyone. The ap
 
 The first platform for the server. It needs systemd and no desktop session.
 
-- **System services.** The manager is one unit and each space another, started with the machine whether or not anyone is logged in. A space's main process is its keeper, and the space process is the keeper's child. systemd gives each its own account, which exists only while the unit runs, a private view of the file system, no way to gain rights, and its limits on memory, processor and tasks. It takes the launcher's place: the manager may start and stop these units and nothing else.
+- **System services.** The manager is one unit and each space another, started with the machine whether or not anyone is logged in. A space's main process is its keeper, and the space process is the keeper's child. The manager starts and stops the spaces; when it is stopped itself, they go on. systemd gives each its own account, which exists only while the unit runs, a private view of the file system, no way to gain rights, and its limits on memory, processor and tasks. It takes the launcher's place: the manager may start and stop these units and nothing else.
 - **Keys at rest.** Shared keys and tunnel keys are encrypted with systemd's credentials, tied to the machine's TPM where it has one ([Platforms](platforms.md#secrets)).
 - **A space's memory**, with the key and everything it opened, is kept out of swap and core dumps, and other processes can't read it. When a space reaches its memory limit, the space process is ended and never the keeper, so it comes back unlocked.
 - **Sleep.** While the server runs it holds off automatic sleep. The screen may turn off. Setup warns when the machine is set to sleep, or starts another system by default.
+- **What is logged** goes to the system's journal, which others can read: the space's own state, and that the agent reported a problem, never its text.
 - **Its command**, `divergent-server`, covers what has to work without an app: `setup`, `status`, `pair` for the administrator's first device, `backup`, `restore` and `update`. Everything else is in the administrator's app.
 - **Apple's tools stay on a Mac.** Messages, Shortcuts and the rest come from the app on a Mac of the person's, logged in and connected ([The Mac app](#the-mac-app)). Without one, everything but those tools works, and an iPhone still offers its calendar and reminders.
 
@@ -85,7 +86,7 @@ The same wherever the server is.
 
 1. **Install it**: the package on Linux, then `divergent-server setup`; or from the Mac app.
 2. **Name it and give it a relay** ([The relay](devices.md#the-relay)): the relay's address and token. Devices can't reach the server without one.
-3. **Connect the first device.** The server shows a pairing code, good for ten minutes and one attempt. The device that scans it becomes the first device of the first person, who is the **administrator**.
+3. **Connect the first device.** The server shows a pairing code, good for ten minutes and one device. The device that scans it becomes the first device of the first person, who is the **administrator**. It makes the space key and signs itself in, as when somebody [joins](invitations.md#joining). A space that ever had a device gets no such code again, or whoever runs the server could let themselves in.
 4. **Save two codes**: the person's recovery code, and the **server recovery code** that opens the server's own part of a backup ([Backups](#backups)).
 5. **Add a model key and choose limits** in **Settings → Administration** ([Administration](administration.md)), then invite others ([Invitations](invitations.md)).
 

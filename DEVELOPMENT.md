@@ -10,11 +10,11 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | `test/` | The headless UI tests, one file per area of the app, since `nsh test` runs files side by side and a file's tests one after another; the scripted agent they share (`agent.ts`); and the screens some of them open in place of the app |
 | `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target; and Tailscale's `derper`, for tests. The server builds the same module, so both ends of the tunnel are one version |
 | `server/divergent-host/` | The host (Rust): runs the agent core on its own QuickJS VM and thread, with fetch and key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes. It depends on no UI and no app: who runs it gives it its files (`files::Files`), a key store (`secrets::use_store`) and what the device offers (`services::use_device`). The app and the server both run it. With the `sealed` feature, which only the server turns on, it can encrypt a space at rest (`sealed.rs`): that takes SQLCipher in place of SQLite |
-| `server/divergent-server/` | The server (Rust): so far one encrypted space without an app, for development ([Run a space without the app](#run-a-space-without-the-app)) |
+| `server/divergent-server/` | The server (Rust), one program in several roles: a space ([Run a space without the app](#run-a-space-without-the-app)), the manager in `src/manage/`, and the commands that ask it ([Run a server](#run-a-server)) |
 | `server/divergent-keeper/`, `server/divergent-key/` | The keeper (Rust), which starts a space and holds its key, and the few lines it shares with the space that keep a key in memory only. Both depend on nothing else here |
 | `server/divergent-roster/` | The signed list of a space's devices, what a device signs, pairing codes, and sealing the space key to a device (Rust): what both ends have to do alike, with no network or storage in it |
 | `server/divergent-tunnel/` | tailcat for the server (Rust): its `build.rs` builds the module above, and its source is the app's own wrapper, `ext/divergent-native/src/tunnel/tailcat.rs`, by path. A change to that file changes both |
-| `server/systemd/` | The unit a space runs as on Linux, and `check.py`, which runs it under your own systemd ([The systemd unit](#the-systemd-unit)) |
+| `server/systemd/` | The units of the manager and a space on Linux, the polkit rule that lets one start the other, and `check.py`, which runs both under your own systemd ([The systemd unit](#the-systemd-unit)) |
 | `server/bench/` | Measurements and longer tests of a space, with a scripted model ([its README](server/bench/README.md)) |
 | `server/prototypes/` | Experiments the server's design was tested with, in no build. Each has a README |
 | `ext/divergent-native/` | The app's native module (Rust): starts `divergent-host` in the app, keeps its keys in the Keychain or Keystore, the secure key field (a native `NSSecureTextField`, secure `UITextField` or password `EditText` that writes what is typed straight to the Keychain or Android's Keystore, so keys never reach JavaScript), device authentication |
@@ -108,7 +108,7 @@ In `dial`, the line `pair` shows a link; once `join` has it, both say the same d
 
 ### The systemd unit
 
-`server/systemd/divergent-space@.service` runs one space as a system service with an account of its own. `check.py` runs the same unit under your own systemd, without administrator rights, and checks locking, a crash, an update, running out of memory, swap and the sandbox:
+`server/systemd/divergent-space@.service` runs one space as a system service with an account of its own, and `divergent-manager.service` the manager. `check.py` runs the same units under your own systemd, without administrator rights, and checks locking, a crash, an update, running out of memory, swap, the sandbox, and setting a server up:
 
 ```sh
 cd server && cargo build --release --bins --example device
@@ -116,11 +116,31 @@ cd server && cargo build --release --bins --example device
 python3 systemd/check.py target/release /tmp/derper
 ```
 
-What needs the system's systemd is the account, its folder below `/var/lib/private`, the tunnel's file as a credential, and that the space sees no other account's processes. A space that runs this way is unlocked through its tunnel, whose file systemd encrypts for this machine:
+What needs the system's systemd is the accounts, their folders below `/var/lib/private`, the manager's key as a credential, its permission to start spaces, and that a space sees no other account's processes.
+
+### Run a server
+
+The manager starts the spaces, keeps the relay's token and the spaces' tunnel keys, and has the relay admit the devices. For development it runs everything itself, under your account; the [relay](#run-the-relay) and `derper` have to run too:
 
 ```sh
-sudo mkdir -p /etc/credstore.encrypted
-sudo systemd-creds encrypt --name=divergent.<id>.tunnel tunnel /etc/credstore.encrypted/divergent.<id>.tunnel
+cd server && cargo build --bins --example device && cd target/debug
+./divergent-server manage --data /tmp/divergent-server --launcher direct --socket /tmp/divergent.sock
+./divergent-server setup --relay http://127.0.0.1:8470 --name Home --socket /tmp/divergent.sock   # in another terminal: asks for the relay's token, then shows a code
+examples/device new phone Phone && examples/device join phone                                     # then paste the link
+examples/device dial phone phone/address
+./divergent-server status --socket /tmp/divergent.sock
+```
+
+As system services, from `server/` after `cargo build --release`:
+
+```sh
+sudo install -Dm755 -t /usr/lib/divergent target/release/divergent-server target/release/divergent-keeper
+sudo install -Dm644 -t /etc/systemd/system systemd/divergent-manager.service systemd/divergent-space@.service
+sudo install -Dm644 systemd/divergent.rules /etc/polkit-1/rules.d/50-divergent.rules
+sudo mkdir -p /etc/credstore.encrypted                                                             # what the server's secrets are encrypted under
+head -c 32 /dev/urandom | sudo systemd-creds encrypt --name=divergent.secrets - /etc/credstore.encrypted/divergent.secrets
+sudo systemctl daemon-reload && sudo systemctl enable --now divergent-manager
+sudo /usr/lib/divergent/divergent-server setup --relay https://relay.example.com --name Home
 ```
 
 ### The host's example
@@ -146,6 +166,8 @@ Messages go in order; `sleep:<seconds>` waits between them. The example also tak
 | `EXAMPLE_WEBHOOK_PORT`, `EXAMPLE_WEBHOOK_KEY_FILE` | Turns webhooks on at that port and writes the new signing key to that file |
 | `EXAMPLE_BACKUP_FOLDER`, `EXAMPLE_BACKUP_CODE_FILE` | Turns backups on in that folder, writes the recovery code to that file and backs up at once |
 | `EXAMPLE_RESTORE` | `<file>|<recovery code>|<vault folder>`: restores that backup, applied on the next run |
+
+### Run the relay
 
 The relay is its own crate. It serves plain HTTP; put it behind a server that terminates TLS for its host name:
 

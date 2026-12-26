@@ -1,0 +1,72 @@
+# The manager (docs/architecture/server.md "On Linux"): it starts the spaces and has the relay admit their devices. It may
+# start and stop the spaces' units and no other (divergent.rules). Stopping it leaves them running.
+
+[Unit]
+Description=Divergent manager
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/divergent/divergent-server manage --data %S/divergent-manager --key %d/divergent.secrets --launcher systemd
+# What the server's secrets are encrypted under, from /etc/credstore.encrypted, where systemd-creds encrypted it for this
+# machine. Only this unit gets it, in memory that is never swapped. Without it the manager doesn't start.
+ImportCredential=divergent.secrets
+StandardInput=null
+StandardOutput=null
+StandardError=journal
+Restart=on-failure
+RestartSec=2
+# Refused its folder, its key or its arguments: starting it again won't help.
+RestartPreventExitStatus=2
+
+# An account of its own, which has no login and owns nothing but these folders.
+DynamicUser=yes
+User=divergent-manager
+StateDirectory=divergent-manager
+StateDirectoryMode=0700
+# The spaces' accounts have to reach the socket in it. Who is behind a connection, the manager checks.
+RuntimeDirectory=divergent
+RuntimeDirectoryMode=0755
+UMask=0077
+
+MemoryMax=256M
+TasksMax=128
+OOMScoreAdjust=-500
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
+
+# Its own view of the system: it can read the programs, write its folders and use the network.
+# It has the system's user accounts in view, since it tells spaces apart by theirs.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RemoveIPC=yes
+KeyringMode=private
+
+# No way to gain rights.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

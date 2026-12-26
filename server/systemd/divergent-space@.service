@@ -1,5 +1,5 @@
 # One person's space (docs/architecture/server.md "On Linux"). The instance name is the space's ID: at most 21 lowercase
-# letters, digits and dashes. `systemctl reload` is an update: the keeper and the space become the programs on disk, and
+# letters, digits and dashes. The manager starts and stops it. `systemctl reload` is an update: the keeper and the space become the programs on disk, and
 # the space stays unlocked. Stopping or restarting the unit locks it.
 
 [Unit]
@@ -9,10 +9,7 @@ After=network.target
 [Service]
 Type=exec
 # The keeper is the main process and the space its child, so a crash of the space is the keeper's to handle.
-ExecStart=/usr/lib/divergent/divergent-keeper /usr/lib/divergent/divergent-server --data %S/divergent/%i --tunnel %d/divergent.%i.tunnel
-# The tunnel's private key and the space's devices, from /etc/credstore.encrypted, where systemd-creds encrypted them for
-# this machine. Only this unit gets them, in memory that is never swapped. Without them the space runs with no tunnel.
-ImportCredential=divergent.%i.tunnel
+ExecStart=/usr/lib/divergent/divergent-keeper /usr/lib/divergent/divergent-server --data %S/divergent/%i --manager /run/divergent/manager.sock --id %i
 # A space says on its output what its clients see, for whoever develops it. The journal would keep that, readable, on the
 # disk. What it logs is on its other output.
 StandardInput=null
@@ -80,6 +77,3 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
-
-[Install]
-WantedBy=multi-user.target

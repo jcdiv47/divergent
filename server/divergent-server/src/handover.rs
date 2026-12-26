@@ -52,7 +52,7 @@ impl Handover {
     }
 
     fn write(&self) -> Result<(), String> {
-        replace(&self.file, &json!(self.sealed).to_string())
+        replace(&self.file, json!(self.sealed).to_string().as_bytes())
     }
 
     /// Replaces the key if a device was removed since the space got it. Resolves the new one. With no device left there

@@ -197,6 +197,10 @@ impl Clients {
         }
     }
 
+    pub fn count(&self) -> usize {
+        self.0.lock().unwrap().len()
+    }
+
     /// Tells every device that the space is locked, and waits a moment until they were sent everything.
     pub fn say_locked(&self, within: Duration) {
         let sessions: Vec<_> = self.0.lock().unwrap().values().cloned().collect();
@@ -243,8 +247,18 @@ pub fn roster_message(roster: &Roster) -> Value {
     json!({ "type": "roster", "entries": roster.entries() })
 }
 
+/// Whether this process says on its output what its clients see. Not under a manager: nobody there may read it.
+static LOCAL: AtomicBool = AtomicBool::new(true);
+
+pub fn stay_silent() {
+    LOCAL.store(false, Ordering::Relaxed);
+}
+
 /// Whoever reads this may be gone; the space goes on.
 fn local(message: &str) {
+    if !LOCAL.load(Ordering::Relaxed) {
+        return;
+    }
     let _ = writeln!(std::io::stdout().lock(), "{message}");
 }
 

@@ -49,7 +49,7 @@ impl Members {
         let mut roster = self.roster.lock().unwrap();
         let mut next = roster.clone();
         next.append(entry).map_err(|e| e.to_string())?;
-        replace(&self.file, &text(&next))?;
+        replace(&self.file, text(&next).as_bytes())?;
         *roster = next.clone();
         if let Some(space) = space {
             // The file is ahead of the copy then, which the next unlocking makes good.
@@ -68,7 +68,7 @@ impl Members {
         };
         if roster.begins_with(&sealed) {
             if !roster.entries().is_empty() {
-                replace(&self.file, &text(&roster))?;
+                replace(&self.file, text(&roster).as_bytes())?;
                 seal(space, &roster)?;
             }
             return Ok(false);
@@ -76,7 +76,7 @@ impl Members {
         if !sealed.begins_with(&roster) {
             log::error!("the list of devices was changed from outside, so the space's own takes its place");
         }
-        replace(&self.file, &text(&sealed))?;
+        replace(&self.file, text(&sealed).as_bytes())?;
         *roster = sealed;
         Ok(true)
     }
@@ -101,8 +101,8 @@ fn seal(space: &Space, roster: &Roster) -> Result<(), String> {
 }
 
 /// Writes a file for its owner alone, whole or not at all, also when the power goes.
-pub fn replace(file: &Path, text: &str) -> Result<(), String> {
-    if std::fs::read(file).is_ok_and(|now| now == text.as_bytes()) {
+pub fn replace(file: &Path, bytes: &[u8]) -> Result<(), String> {
+    if std::fs::read(file).is_ok_and(|now| now == bytes) {
         return Ok(());
     }
     let write = || {
@@ -112,7 +112,7 @@ pub fn replace(file: &Path, text: &str) -> Result<(), String> {
             _ => {}
         }
         let mut to = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&beside)?;
-        to.write_all(text.as_bytes())?;
+        to.write_all(bytes)?;
         to.sync_all()?;
         std::fs::rename(&beside, file)?;
         let folder = file.parent().filter(|folder| !folder.as_os_str().is_empty()).unwrap_or(Path::new("."));

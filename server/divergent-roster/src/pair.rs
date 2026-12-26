@@ -11,6 +11,8 @@ use zeroize::Zeroizing;
 use crate::{Roster, digest_without};
 
 const LINK: &str = "divergent://pair#1.";
+/// In place of a space's ID: the space has no device yet, and the one that joins is its first.
+pub const FIRST: &str = "first";
 
 /// What the QR code and the link hold.
 #[derive(Clone)]
@@ -40,7 +42,7 @@ impl Code {
         let [address, client_key, secret, space] = parts[..] else { return None };
         let secret = Zeroizing::new(URL_SAFE_NO_PAD.decode(secret).ok()?);
         let hex = space.len() == 64 && space.bytes().all(|b| b.is_ascii_hexdigit());
-        if address.is_empty() || client_key.is_empty() || !hex {
+        if address.is_empty() || client_key.is_empty() || !(hex || space == FIRST) {
             return None;
         }
         Some(Code { address: address.to_owned().into(), client_key: client_key.to_owned().into(), secret: Zeroizing::new(secret.as_slice().try_into().ok()?), space: space.into() })
@@ -68,9 +70,13 @@ impl Code {
         hash.finalize().into()
     }
 
-    /// The roster the new device was sent, if it is this space's and has the device as it is.
+    /// The roster the new device was sent, if it is this space's and has the device as it is. The first device's is what
+    /// it signed itself, and nothing else.
     pub fn joined(&self, device: &Value, entries: &[Value]) -> Option<Roster> {
         let roster = Roster::from_entries(entries).ok()?;
+        if self.space == FIRST {
+            return (entries.len() == 1 && entries[0]["device"] == *device).then_some(roster);
+        }
         let listed = entries.iter().any(|entry| entry["device"] == *device) && roster.device(device["id"].as_str()?).is_some();
         (roster.space() == self.space && listed).then_some(roster)
     }
@@ -87,6 +93,7 @@ mod tests {
         let read = Code::parse(&format!(" {}\n", code.link().as_str())).unwrap();
         assert_eq!((read.address.as_str(), read.client_key.as_str(), &read.space), ("tc-address_1", "privkey:ab", &code.space));
         assert_eq!(*read.secret, *code.secret);
+        assert_eq!(Code::parse(&Code::new("a", "k", FIRST).unwrap().link()).unwrap().space, FIRST);
         for bad in ["", "divergent://pair#1.a.b.c", "https://example.com", &code.link().replace("#1.", "#2."), &format!("{}.more", code.link().as_str())] {
             assert!(Code::parse(bad).is_none(), "{bad}");
         }

@@ -4,11 +4,15 @@
 //! signed and the space key sealed; the space checks the entry like any other and tells the new device where it is.
 //!
 //! The space decides nothing here. It doesn't have the code's secret, with which the two devices check each other.
+//!
+//! A space without a device shows the code itself, on the server's terminal ([`Shows::Server`]): whoever has it is the
+//! first device, and signs itself in.
 
 use std::sync::Arc;
 use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 
+use divergent_roster::pair::{Code, FIRST};
 use divergent_tunnel::{Conn, Server, generate_keys};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
@@ -39,18 +43,30 @@ struct Joining {
     told: Option<String>,
 }
 
+/// Who shows the code.
+pub enum Shows {
+    Device(Arc<Session>),
+    /// The code, once the tunnel for it is there.
+    Server(Option<Code>),
+}
+
+/// What came with a code that a server shows: the entry with which the device signed itself in.
+pub struct First {
+    pub entry: Value,
+    pub name: Value,
+}
+
 pub struct Pairing {
     pub number: u64,
-    /// The device that shows the code.
-    by: Arc<Session>,
+    by: Shows,
     server: Server,
     keys: [String; 2],
     joining: Option<Joining>,
 }
 
 impl Pairing {
-    /// Starts one. Resolves what the device that asked makes the code from.
-    pub fn start(number: u64, by: &Arc<Session>, region: &Value, events: &SyncSender<Event>) -> Result<(Pairing, Value), String> {
+    /// Starts one. Resolves what the device that asked makes the code from, or the server's code as a link.
+    pub fn start(number: u64, mut by: Shows, region: &Value, events: &SyncSender<Event>) -> Result<(Pairing, Value), String> {
         let (own, client) = (generate_keys().map_err(|e| e.to_string())?, generate_keys().map_err(|e| e.to_string())?);
         let config = json!({ "key": own.private_key.as_str(), "preshared_key": own.preshared_key.as_str(), "region": region, "allowed_clients": [client.public_key] });
         let server = Server::new(&config).map_err(|e| e.to_string())?;
@@ -73,8 +89,14 @@ impl Pairing {
             std::thread::sleep(LIFETIME);
             let _ = events.send(Event::Pairing(number, Step::Expired));
         });
+        if let Shows::Server(code) = &mut by {
+            let made = Code::new(&address, &client.private_key, FIRST).ok_or("A code can't be made.")?;
+            let link = json!({ "type": "pair-code", "link": made.link().as_str() });
+            *code = Some(made);
+            return Ok((Pairing { number, by, server, keys: [own.public_key, client.public_key], joining: None }, link));
+        }
         let ready = json!({ "type": "pair-ready", "address": address.as_str(), "clientKey": client.private_key.as_str(), "seconds": LIFETIME.as_secs() });
-        Ok((Pairing { number, by: by.clone(), server, keys: [own.public_key, client.public_key], joining: None }, ready))
+        Ok((Pairing { number, by, server, keys: [own.public_key, client.public_key], joining: None }, ready))
     }
 
     /// The keys the relay has to admit while this runs.
@@ -83,12 +105,12 @@ impl Pairing {
     }
 
     pub fn is_by(&self, from: &From) -> bool {
-        matches!(from, From::Device(session) if session.device() == self.by.device())
+        matches!((from, &self.by), (From::Device(session), Shows::Device(by)) if session.device() == by.device())
     }
 
     /// Whether the connection that ended leaves nobody to answer the new device.
     pub fn is_left_by(&self, gone: &Arc<Session>) -> bool {
-        Arc::ptr_eq(&self.by, gone) && self.joining.as_ref().is_none_or(|joining| joining.told.is_none())
+        matches!(&self.by, Shows::Device(by) if Arc::ptr_eq(by, gone)) && self.joining.as_ref().is_none_or(|joining| joining.told.is_none())
     }
 
     /// Whether this device came with it, and has all it needs.
@@ -96,16 +118,31 @@ impl Pairing {
         self.joining.as_ref().is_some_and(|joining| joining.told.is_some() && joining.device["id"] == device)
     }
 
-    /// A device came with the code. The first one is the only one, but it may come back.
-    pub fn join(&mut self, line: &[u8], conn: Arc<Conn>) {
+    pub fn is_servers(&self) -> bool {
+        matches!(self.by, Shows::Server(_))
+    }
+
+    /// A device came with the code. The first one is the only one, but it may come back. Resolves what a space without a
+    /// device has to do for it.
+    pub fn join(&mut self, line: &[u8], conn: Arc<Conn>) -> Option<First> {
         let message: Value = if line.len() > LONGEST { Value::Null } else { serde_json::from_slice(line).unwrap_or_default() };
         let (device, Some(proof)) = (&message["device"], message["proof"].as_str()) else { return refuse(conn) };
+        if let (Shows::Server(Some(code)), None) = (&self.by, &self.joining) {
+            // Here the space has the secret, and checks for itself.
+            if message["entry"]["device"] != *device || proof != code.proof(device) {
+                return refuse(conn);
+            }
+            self.joining = Some(Joining { device: device.clone(), proof: proof.into(), conn, told: None });
+            return Some(First { entry: message["entry"].clone(), name: device["name"].clone() });
+        }
         if message["type"] != "join" || !device.is_object() {
             return refuse(conn);
         }
         match &mut self.joining {
             None => {
-                self.by.send(json!({ "type": "pair-request", "device": device, "proof": proof }).to_string());
+                if let Shows::Device(by) = &self.by {
+                    by.send(json!({ "type": "pair-request", "device": device, "proof": proof }).to_string());
+                }
                 self.joining = Some(Joining { device: device.clone(), proof: proof.into(), conn, told: None });
             }
             Some(joining) if joining.device == *device && joining.proof == proof => {
@@ -114,8 +151,9 @@ impl Pairing {
                     tell(joining.conn.clone(), told.clone());
                 }
             }
-            Some(_) => refuse(conn),
+            Some(_) => return refuse(conn),
         }
+        None
     }
 
     /// Whether this entry adds the device that came, and nothing else.
@@ -136,8 +174,8 @@ impl Pairing {
     /// Ends it. A device that waits hears that it wasn't added, and the one with the code, if it doesn't know, that the
     /// code is spent.
     pub fn end(self, say: bool) {
-        if say {
-            self.by.send(json!({ "type": "pair-ended" }).to_string());
+        if let (true, Shows::Device(by)) = (say, &self.by) {
+            by.send(json!({ "type": "pair-ended" }).to_string());
         }
         std::thread::spawn(move || {
             if let Some(joining) = self.joining.filter(|joining| joining.told.is_none()) {
@@ -152,11 +190,12 @@ impl Pairing {
 
 const REFUSED: &[u8] = b"{\"type\":\"refused\"}\n";
 
-fn refuse(conn: Arc<Conn>) {
+fn refuse(conn: Arc<Conn>) -> Option<First> {
     std::thread::spawn(move || {
         let _ = conn.write_within(REFUSED, WRITE_WITHIN);
         std::thread::sleep(Duration::from_secs(1));
     });
+    None
 }
 
 fn tell(conn: Arc<Conn>, line: String) {

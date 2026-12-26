@@ -47,13 +47,20 @@ impl Config {
 
     pub fn read(file: &Path) -> Result<Config, String> {
         let text = Zeroizing::new(std::fs::read(file).map_err(|e| format!("{} can't be read: {e}", file.display()))?);
-        let config = Config(serde_json::from_slice(&text).map_err(|_| format!("{} isn't a tunnel's file.", file.display()))?);
-        let known = ["private_key", "preshared_key"].iter().all(|field| config.0[*field].is_string()) && config.0["region"].is_object();
-        if known { Ok(config) } else { Err(format!("{} isn't a tunnel's file.", file.display())) }
+        serde_json::from_slice(&text).ok().and_then(Config::from_value).ok_or_else(|| format!("{} isn't a tunnel's file.", file.display()))
+    }
+
+    pub fn from_value(value: Value) -> Option<Config> {
+        let known = ["private_key", "preshared_key", "public_key", "address"].iter().all(|field| value[*field].is_string()) && value["region"].is_object();
+        known.then_some(Config(value))
+    }
+
+    pub fn into_value(self) -> Value {
+        self.0
     }
 
     pub fn write(&self, file: &Path) -> Result<(), String> {
-        replace(file, &Zeroizing::new(serde_json::to_string_pretty(&self.0).unwrap_or_default()))
+        replace(file, Zeroizing::new(serde_json::to_string_pretty(&self.0).unwrap_or_default()).as_bytes())
     }
 
     /// Names the space's first device, by the entry it signed itself in with (docs/architecture/devices.md "The roster").

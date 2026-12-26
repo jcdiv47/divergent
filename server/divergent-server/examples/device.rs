@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use divergent_roster::pair::Code;
+use divergent_roster::pair::{Code, FIRST};
 use divergent_roster::{Roster, command_bytes, entry_bytes, seal};
 use divergent_tunnel::{Client, generate_keys};
 use p256::ecdsa::signature::Signer;
@@ -48,10 +48,7 @@ fn main() {
             println!("{device}");
         }
         ["first", folder] => {
-            let folder = Path::new(folder);
-            let (device, recovery) = (device(folder), new_key());
-            write(folder, "recovery", &STANDARD.encode(recovery.to_bytes()));
-            println!("{}", signed(folder, json!({ "op": "first", "by": device["id"], "device": device, "recovery": public(&recovery) })));
+            println!("{}", first(Path::new(folder)));
         }
         ["join", folder] => join(Path::new(folder)),
         ["dial", folder, address] => dial(Path::new(folder), Path::new(address)),
@@ -108,6 +105,13 @@ fn open_key(folder: &Path, sealed: &str, space: &str) -> Option<String> {
     seal::open(sealed, space, device(folder)["id"].as_str().unwrap(), &private).map(|key| STANDARD.encode(&*key))
 }
 
+/// The entry with which a space's first device signs itself in.
+fn first(folder: &Path) -> Value {
+    let (device, recovery) = (device(folder), new_key());
+    write(folder, "recovery", &STANDARD.encode(recovery.to_bytes()));
+    signed(folder, json!({ "op": "first", "by": device["id"], "device": device, "recovery": public(&recovery) }))
+}
+
 /// The new device's side of a pairing.
 fn join(folder: &Path) {
     let mut link = String::new();
@@ -116,7 +120,11 @@ fn join(folder: &Path) {
     let device = device(folder);
     let client = Client::new(&code.address, &code.client_key).unwrap();
     let Ok(conn) = client.dial_tcp(PAIR_PORT, Duration::from_secs(20)) else { return say(&json!({ "type": "unreachable" })) };
-    let sent = conn.write_all(format!("{}\n", json!({ "type": "join", "device": device, "proof": code.proof(&device) })).as_bytes());
+    let mut request = json!({ "type": "join", "device": device, "proof": code.proof(&device) });
+    if code.space == FIRST {
+        request["entry"] = first(folder);
+    }
+    let sent = conn.write_all(format!("{request}\n").as_bytes());
     say(&json!({ "type": "digits", "digits": code.digits(&device), "sent": sent.is_ok() }));
     let (mut answer, mut buffer) = (Vec::new(), vec![0; 1 << 16]);
     while !answer.ends_with(b"\n") {
@@ -126,11 +134,15 @@ fn join(folder: &Path) {
         }
     }
     let answer: Value = serde_json::from_slice(&answer).unwrap_or_default();
-    let (Some(address), Some(entries), Some(sealed)) = (answer["address"].as_str(), answer["entries"].as_array(), answer["sealed"].as_str()) else {
+    let (Some(address), Some(entries)) = (answer["address"].as_str(), answer["entries"].as_array()) else {
         return say(&json!({ "type": "refused" }));
     };
     // Whatever the space says, it has to be the one from the code, with this device on its list as it is.
-    let known = code.joined(&device, entries).and_then(|roster| open_key(folder, sealed, roster.space()));
+    let known = code.joined(&device, entries).and_then(|roster| match answer["sealed"].as_str() {
+        Some(sealed) => open_key(folder, sealed, roster.space()),
+        // A new space gets its key from its first device.
+        None => (code.space == FIRST).then(|| STANDARD.encode(new_key().to_bytes())),
+    });
     let Some(key) = known else { return say(&json!({ "type": "not the space from the code" })) };
     write(folder, "address", address);
     write(folder, "roster", &json!(entries).to_string());

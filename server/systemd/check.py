@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """check.py <folder with divergent-server, divergent-keeper and examples/device> <derper>: runs the space's unit under your own systemd, which needs
 no administrator, and checks what it promises: locking, crashes, updates, running out of memory, swap, the sandbox, and that a device gets
-through its tunnel (over a DERP server on this machine, the program named second).
+through its tunnel (over a DERP server on this machine, the program named second). Then the same with the manager's unit:
+setting a server up, its first device, and that a manager that is gone locks nobody out.
 
 What a user's systemd can't do is left out and stays to be checked as a system unit: the account of its own (DynamicUser),
-its folder, the tunnel's file as a credential (a user's are below /run/user, which the unit can't see), and that it can't
+its folder, the manager's key as a credential, its permission to
+start the spaces' units (divergent.rules), that it tells spaces apart by their accounts, and that it can't
 see other accounts' processes. Everything it makes is below one temporary folder and gone afterwards."""
-import base64, json, os, pathlib, re, select, shutil, subprocess, sys, tempfile, time
+import base64, http.server, json, os, pathlib, re, select, shutil, subprocess, sys, tempfile, threading, time
 
 programs, derper = (pathlib.Path(argument).resolve() for argument in sys.argv[1:3])
 here = pathlib.Path(__file__).resolve().parent
@@ -114,10 +116,10 @@ try:
     # Before the check puts its own in their place.
     check("what a space says doesn't go to the journal", re.findall(r"^StandardOutput=(.*)", text, re.M) == ["null"])
     text = re.sub(r"^Standard(Input|Output|Error)=.*\n", "", text, flags=re.M)
-    text = text.replace("/usr/lib/divergent", f"{work}/bin").replace("%S/divergent/%i", f"{work}/data").replace("%d/divergent.%i.tunnel", f"{work}/tunnel").replace("%i", "check")
-    text = re.sub(r"^ImportCredential=.*", "Environment=TS_DEBUG_USE_DERP_HTTP=1", text, flags=re.M)
+    text = text.replace("/usr/lib/divergent", f"{work}/bin").replace("%S/divergent/%i", f"{work}/data").replace("--manager /run/divergent/manager.sock --id %i", f"--tunnel {work}/tunnel").replace("%i", "check")
+    text = text.replace("KillMode=", "Environment=TS_DEBUG_USE_DERP_HTTP=1\nKillMode=")
     text = re.sub(r"^(DynamicUser|User|StateDirectory\w*)=.*\n", "", text, flags=re.M)
-    text = text.replace("[Install]", f"BindPaths={work}\nStandardInput=file:{work}/in\nStandardOutput=file:{work}/out\nStandardError=journal\n\n[Install]")
+    text += f"BindPaths={work}\nStandardInput=file:{work}/in\nStandardOutput=file:{work}/out\nStandardError=journal\n"
     relay = subprocess.Popen([derper, "-dev"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=work)
     (work / "region").write_text(json.dumps({"RegionID": 900, "RegionCode": "loop", "RegionName": "Loopback", "Nodes": [{"Name": "900a", "RegionID": 900, "HostName": "127.0.0.1", "IPv4": "127.0.0.1", "IPv6": "none", "DERPPort": 3340, "STUNPort": 3478}]}))
     run = lambda *command: subprocess.run([str(part) for part in command], check=True, capture_output=True, text=True).stdout.strip()
@@ -218,11 +220,60 @@ echo end
     print(f"      memory of the locked unit: {usage / 1e6:.1f} MB")
     exposure = subprocess.run(["systemd-analyze", "--user", "security", name, "--no-pager"], capture_output=True, text=True).stdout.strip().splitlines()
     print("     ", exposure[-1].strip() if exposure else "")
+
+    # ---- the manager -----------------------------------------------------------------------------------------------
+    class Relay(http.server.BaseHTTPRequestHandler):
+        """What the manager asks of a relay."""
+        keys = []
+        def answer(self, body):
+            allowed = self.headers["Authorization"] == "Bearer token"
+            self.send_response(200 if allowed else 401); self.end_headers(); self.wfile.write(json.dumps(body if allowed else {"error": "no"}).encode())
+        def do_GET(self):
+            self.answer(json.loads((work / "region").read_text()))
+        def do_PUT(self):
+            Relay.keys = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["keys"]; self.answer({})
+        def log_message(self, *_):
+            pass
+    web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Relay); threading.Thread(target=web.serve_forever, daemon=True).start()
+    (work / "spaces").mkdir(); (work / "key").write_bytes(b"\x05" * 32)
+    socket = work / "manager.sock"
+    own = lambda text: re.sub(r"^(DynamicUser|User|StateDirectory\w*|RuntimeDirectory\w*|ImportCredential)=.*\n", "", text, flags=re.M).replace("/usr/lib/divergent", f"{work}/bin") + f"\n[Service]\nBindPaths={work}\nEnvironment=TS_DEBUG_USE_DERP_HTTP=1\n"
+    spaces = own((here / "divergent-space@.service").read_text()).replace("%S/divergent/%i", f"{work}/spaces/%i").replace("/run/divergent/manager.sock", str(socket))
+    (units / f"{name}-space@.service").write_text(spaces)
+    # A user's own systemd is reached below /run/user, which ProtectHome hides.
+    manager = own((here / "divergent-manager.service").read_text()).replace("ProtectHome=yes\n", "").replace("%S/divergent-manager", f"{work}/manager").replace("%d/divergent.secrets", f"{work}/key").replace("--launcher systemd", f"--launcher systemd-user --unit {name}-space --socket {socket}")
+    (units / f"{name}-manager.service").write_text(manager)
+    systemctl("daemon-reload"); systemctl("start", f"{name}-manager")
+    wait("the manager's socket", socket.exists)
+    asked = subprocess.Popen([server, "setup", "--relay", f"http://127.0.0.1:{web.server_port}", "--name", "Check", "--socket", socket], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    asked.stdin.write("token\n"); asked.stdin.close()
+    link = next((line for line in asked.stdout if line.startswith("divergent://")), "")
+    check("a server is set up, and its space's unit starts by itself", link != "" and len(Relay.keys) == 3, f"{len(Relay.keys)} keys at the relay")
+    environment = {**os.environ, "TS_DEBUG_USE_DERP_HTTP": "1"}
+    run(device, "new", work / "phone", "phone")
+    joined = subprocess.run([device, "join", work / "phone"], input=link, capture_output=True, text=True, env=environment, timeout=60).stdout
+    check("the first device joins with the code", '"joined"' in joined and asked.wait(20) == 0)
+    def phone(*lines):
+        """What the phone hears that dials, sends these lines and waits for how the space is."""
+        with subprocess.Popen([device, "dial", work / "phone", work / "phone/address"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=environment) as dialed:
+            dialed.stdin.write("".join(f"{line}\n" for line in (*lines, '{"type":"hello"}'))); dialed.stdin.flush()
+            heard = next((kind for kind in (json.loads(line).get("type") for line in dialed.stdout) if kind in ("state", "locked")), "")
+            dialed.kill()
+        return heard
+    check("and unlocks its space", phone("unlock") == "state")
+    systemctl("kill", "--signal=KILL", f"{name}-manager")
+    check("without its manager a space stays open to its devices", phone() == "state")
+    status = lambda: subprocess.run([server, "status", "--socket", socket], capture_output=True, text=True).stdout
+    check("a manager that comes back finds it unlocked", "unlocked, 1 devices" in wait("the manager to come back", lambda: (lambda said: said if "unlocked" in said else None)(status()), 20))
+    logged = subprocess.run(["journalctl", "--user", "-u", f"{name}-manager", "-u", f"{name}-space@*", "--no-pager", "-o", "cat"], capture_output=True, text=True).stdout
+    check("their journal has neither keys nor what is in the space", logged != "" and not any(secret in logged for secret in ("Bearer", "privkey", (work / "phone/space-key").read_text(), '"type"', "Jarvis")))
+    exposure = subprocess.run(["systemd-analyze", "--user", "security", f"{name}-manager", "--no-pager"], capture_output=True, text=True).stdout.strip().splitlines()
+    print("     ", exposure[-1].strip() if exposure else "")
 finally:
     # One at a time: a name systemd doesn't know makes it refuse the others too.
-    for made in (name, f"{name}-look"):
+    for made in (name, f"{name}-look", f"{name}-manager", *(line.split()[0] for line in left().splitlines() if f"{name}-space@" in line)):
         systemctl("stop", made, check=False); systemctl("reset-failed", made, check=False)
-    for file in (f"{name}.service", f"{name}-look.service"):
+    for file in (f"{name}.service", f"{name}-look.service", f"{name}-manager.service", f"{name}-space@.service"):
         (units / file).unlink(missing_ok=True)
     if relay:
         relay.kill(); relay.wait()

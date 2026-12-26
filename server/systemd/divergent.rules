@@ -1,0 +1,7 @@
+// The manager starts and stops the spaces' units, and may do nothing else (docs/architecture/server.md "On Linux").
+// It goes to /etc/polkit-1/rules.d.
+polkit.addRule(function (action, subject) {
+    if (subject.user !== "divergent-manager" || action.id !== "org.freedesktop.systemd1.manage-units") return;
+    var space = /^divergent-space@[a-z0-9-]{1,21}\.service$/.test(action.lookup("unit"));
+    if (space && ["start", "stop", "restart", "reload"].indexOf(action.lookup("verb")) >= 0) return polkit.Result.YES;
+});
