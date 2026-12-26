@@ -4,7 +4,7 @@
 import { AlertDialog } from "nsh/base";
 import { computed, inputModality, type InputRef, keyboardFrame, Scroll, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { type Bot, confirmedFor, currentBot, currentHub, currentHubReach, DEVICE, deviceKind, deviceState, deviceWording, hubState, inOrder, primaryBot, requestFor, stateOf } from "../agent";
+import { type Bot, confirmedFor, currentBot, currentHub, currentHubReach, DEVICE, deviceKind, deviceState, deviceWording, hubState, inOrder, inSpace, primaryBot, requestFor, stateOf } from "../agent";
 import { pinAction } from "../components/BotList";
 import { MacAway } from "../components/MacAway";
 import { avatarOf, botActivity, freeColor, lookOf } from "../components/look";
@@ -155,7 +155,7 @@ function BotOverview(props: { id: string; hub?: string; page?: boolean; onOpen: 
 				<BotPlaces id={props.id} hub={hub()} />
 			</If>
 			<If when={props.hub} else={<BotControls bot={bot()!} onOpen={props.onOpen} />}>
-				<Group title={t("settings.hub.bot")} note={t("settings.hub.note", { bot: bot()!.name, mac: theMac() })} testID="hub-bot">
+				<Group title={t("settings.hub.bot")} note={t(inSpace() ? "space.botNote" : "settings.hub.note", { bot: bot()!.name, mac: theMac() })} testID="hub-bot">
 					<Row first title={t("settings.hub.runsOn")} value={theMac()} icon="monitor" />
 					<If when={!wide()}><RoutinesRow id={props.id} hub={hub()} /></If>
 					<If when={bot()!.persona}>

@@ -3,7 +3,7 @@
 
 import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, type Bot, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, deviceWording, hasModelKey, hubState, liveState, loadEarlier, macAway, macName, request, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
+import { appState, awayTitle, type Bot, currentBot, currentBotRecord, currentBotTitle, currentHub, currentHubReach, deviceState, deviceWording, hasModelKey, hubState, liveState, loadEarlier, macAway, macName, request, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
 import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
 import { draftsOf, dropFiles, pasteFiles, setDrafts, upload } from "../attachments";
 import { AttachButton, DraftFiles } from "../components/Attachments";
@@ -300,7 +300,7 @@ export function Composer(props: { onSent?: () => void }) {
 							}}
 							onChange={(has) => hasWords.set(has)}
 							onSubmit={() => void send()}
-							placeholder={away() ? t("thread.unreachable", { mac: currentHubReach()?.hubName ?? t("thread.theMac") }) : threadBusy() ? t("thread.redirect") : t("thread.placeholder", { bot: currentBotTitle() })}
+							placeholder={away() ? awayTitle() : threadBusy() ? t("thread.redirect") : t("thread.placeholder", { bot: currentBotTitle() })}
 							disabled={away()}
 						/>
 					)}

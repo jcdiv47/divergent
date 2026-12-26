@@ -1,0 +1,386 @@
+// A device's space on a server (docs/architecture/devices.md, docs/DESIGN.md "Joining", "Devices"): joining with a code or
+// the recovery code, Save Your Recovery Code, adding and removing devices, locking and leaving. The native side holds the
+// keys and does the work; this shows `spaceStatus()`, which it sends whenever something changes.
+
+import { AlertDialog } from "nsh/base";
+import { FileDialog } from "nsh/desktop";
+import { Clipboard, effect, Image, platform, signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
+import { inSpace, kits, space, type SpaceDevice, spaceLink, spaceStatus } from "../agent";
+import { errorText, hostText } from "../errors";
+import { ago } from "../format";
+import { Button, CodeScanner, Field, FormSheet, Group, pointer, Row, toast, toastError } from "../ui";
+
+const adding = signal(false);
+/** Save Your Recovery Code: the code while the sheet is open. */
+const saving = signal<string | null>(null);
+
+const platformName = (id: string) => (id === "ios" ? t("devices.platform.ios") : id === "macos" ? "Mac" : id === "android" ? "Android" : id);
+const deviceIcon = (id: string) => (id === "macos" ? "monitor" : "smartphone") as "monitor" | "smartphone";
+
+/** Runs what a button starts, and says when it failed. */
+async function attempt(title: string, work: () => Promise<void>) {
+	try {
+		await work();
+	} catch (e) {
+		toastError(title, errorText(e));
+	}
+}
+
+async function ask(title: string, description: string, label: string) {
+	const { action } = await AlertDialog.show({
+		title,
+		description,
+		actions: [
+			{ id: "cancel", label: t("common.cancel"), role: "cancel" },
+			{ id: "go", label, role: "destructive" },
+		],
+	});
+	return action === "go";
+}
+
+const showCode = () =>
+	attempt(t("space.save.failed"), async () => {
+		const code = await space.recovery();
+		if (code) saving.set(code);
+	});
+
+// ---- Settings → Devices ---------------------------------------------------------------------------------------
+
+export function SpaceGroups() {
+	const state = () => spaceStatus();
+	const detail = () => {
+		const s = state();
+		if (s.reach === "connected") return t("devices.link.connected");
+		if (s.reach === "connecting") return t("common.connecting");
+		if (s.reach === "unlocking") return t("space.unlocking");
+		if (s.reach === "locked" || s.reach === "replaced" || s.reach === "tampered") return t(`space.reach.${s.reach}.detail`);
+		if (s.reach === "no-key") return [t("space.reach.no-key.detail"), s.problem && hostText(s.problem)].filter(Boolean).join(" ");
+		const why = t("thread.unreachable", { mac: t("space.name") });
+		return s.lastSeen ? t("devices.link.lastSeen", { message: why, ago: ago(s.lastSeen * 1000).toLowerCase() }) : why;
+	};
+	const there = () => state().reach === "connected";
+	const known = () => there() || state().reach === "locked";
+	const remove = async (device: SpaceDevice) => {
+		if (!(await ask(t("space.remove.title", { name: device.name }), t("space.remove.detail"), t("common.remove")))) return;
+		await attempt(t("space.remove.failed"), async () => {
+			if (!(await space.remove(device.id))) return;
+			toast({ title: t("space.remove.done", { name: device.name }), description: t("space.remove.newCode") });
+		});
+	};
+	const newCode = async () => {
+		if (!(await ask(t("space.newCode.title"), t("space.newCode.detail"), t("space.newCode.commit")))) return;
+		await attempt(t("space.save.failed"), async () => {
+			if (await space.newRecovery()) await showCode();
+		});
+	};
+	const leave = async () => {
+		if (!(await ask(t("space.leave.title"), there() ? t("space.leave.detail") : t("space.leave.awayDetail"), t("space.leave.commit")))) return;
+		await attempt(t("space.leave.failed"), async () => {
+			if (await space.leave()) toast({ title: t("space.leave.done") });
+		});
+	};
+	return (
+		<If
+			when={inSpace()}
+			else={
+				<Group title={t("space.title")} note={t("space.note")}>
+					<Row first title={t("space.join.open")} icon="link" chevron onPress={() => spaceLink.set("")} testID="space-join" />
+				</Group>
+			}
+		>
+			<Group title={t("space.title")}>
+				<Row
+					first
+					title={t("space.name")}
+					detail={detail()}
+					icon={state().reach === "locked" ? "lock" : "monitor"}
+					iconTone={there() ? "success" : ["connecting", "unlocking", "locked"].includes(state().reach ?? "") ? "muted" : "destructive"}
+					action={<If when={state().reach === "locked" || state().reach === "no-key"}><Button label={t("space.unlock")} size="sm" onPress={() => void space.unlock()} testID="space-unlock" /></If>}
+					testID="space-state"
+				/>
+				<If when={state().unsaved}>
+					<Row title={t("space.save.title")} detail={t("space.save.row")} icon="triangle-alert" iconTone="warning" chevron onPress={() => void showCode()} testID="space-save-code" />
+				</If>
+			</Group>
+			<Group title={t("space.devices")} note={t("space.devicesNote")}>
+				<Each of={state().devices} key={(d) => d.id}>
+					{(device, i) => (
+						<Row
+							first={i() === 0}
+							title={device().name}
+							detail={device().own ? `${platformName(device().platform)} · ${t("space.thisDevice")}` : platformName(device().platform)}
+							icon={deviceIcon(device().platform)}
+							action={<If when={!device().own && known()}><Button label={t("space.remove.button")} size="sm" variant="secondary" onPress={() => void remove(device())} testID={`space-remove-${device().id}`} /></If>}
+							testID={`space-device-${device().id}`}
+						/>
+					)}
+				</Each>
+				<If when={known()}>
+					<Row title={t("space.add.button")} icon="plus" chevron onPress={() => adding.set(true)} testID="space-add" />
+				</If>
+			</Group>
+			<Group note={known() ? undefined : t("space.needsConnection")}>
+				<If when={known()}>
+					<Row first title={t("space.newCode.button")} icon="key-round" chevron onPress={() => void newCode()} testID="space-new-code" />
+				</If>
+				<If when={there()}>
+					<Row title={t("space.lock")} detail={t("space.lockDetail")} icon="lock" onPress={() => void attempt(t("space.lockFailed"), space.lock)} testID="space-lock" />
+				</If>
+				<Row first={!known()} title={t("space.leave.button")} destructive onPress={() => void leave()} testID="space-leave" />
+			</Group>
+		</If>
+	);
+}
+
+const Digits = (props: { digits: string; testID: string }) => (
+	<Text class="select-text self-center font-mono text-3xl tracking-widest text-foreground" testID={props.testID}>{props.digits}</Text>
+);
+
+// ---- joining --------------------------------------------------------------------------------------------------
+
+/** I Have Divergent on Another Device: scan, paste or open its code, compare the six digits, and wait for Add there. A
+ * new-device link asks for the recovery code instead. */
+export function JoinSpaceSheet() {
+	const link = signal("");
+	const typed = signal("");
+	const error = signal<string | null>(null);
+	const joining = () => (spaceLink() === null ? null : spaceStatus().joining);
+	const step = () => joining()?.state ?? "link";
+	const close = () => {
+		spaceLink.set(null);
+		void space.joinDone();
+		link.set("");
+		typed.set("");
+		error.set(null);
+	};
+	const start = (text: string) => {
+		if (untracked(step) !== "link") return;
+		error.set(null);
+		void space.join(text.trim()).catch((e) => error.set(errorText(e)));
+	};
+	const send = () => void space.code(typed()).catch((e) => error.set(errorText(e)));
+	// A link that opened the app starts at once.
+	effect(() => {
+		const incoming = spaceLink();
+		if (incoming) untracked(() => {
+			link.set(incoming);
+			start(incoming);
+		});
+	});
+	effect(() => {
+		if (step() !== "joined") return;
+		untracked(() => {
+			const unsaved = spaceStatus().unsaved;
+			close();
+			toast({ title: t("space.join.done"), description: t("devices.join.doneDetail") });
+			if (unsaved) void showCode();
+		});
+	});
+	const failed = () => {
+		const j = joining();
+		return j?.state === "failed" ? hostText(j.error) : j?.state === "code" && j.error ? hostText(j.error) : error();
+	};
+	const description = () => {
+		const at = step();
+		if (at === "confirm") return t("space.join.confirm");
+		if (at === "code") return t("space.join.code");
+		if (at === "dialing" || at === "joined") return t("space.join.connecting");
+		return at === "failed" ? undefined : t("space.join.detail");
+	};
+	const asks = () => step() === "link" || step() === "code";
+	return (
+		<FormSheet
+			open={spaceLink() !== null}
+			onClose={close}
+			title={step() === "code" ? t("space.join.recovery") : t("space.join.title")}
+			description={description()}
+			commitLabel={step() === "link" ? t("devices.join.connect") : step() === "code" ? t("common.continue") : step() === "failed" ? t("common.done") : t("common.cancel")}
+			commitOnly={!asks()}
+			disabled={step() === "link" ? !link().trim() : step() === "code" ? !typed().trim() : false}
+			onCommit={() => (step() === "link" ? start(link()) : step() === "code" ? send() : close())}
+			testID="join-sheet"
+			commitTestID="join-commit"
+		>
+			<View class="gap-4">
+				<If when={step() === "link"}>
+					<CodeScanner label={t("scanner.label")} onCode={start} onOther={() => error.set(t("space.join.other"))} testID="join-scanner" />
+					<Field label={t("space.join.link")} value={link()} onChange={(v) => { link.set(v); error.set(null); }} placeholder="divergent://pair#…" autoCapitalize="none" autoComplete="off" testID="join-link" />
+				</If>
+				<If when={step() === "confirm"}>
+					<Digits digits={(joining() as { digits?: string } | null)?.digits ?? ""} testID="join-digits" />
+				</If>
+				<If when={step() === "code"}>
+					<Field label={t("space.save.code")} value={typed()} onChange={(v) => { typed.set(v); error.set(null); }} placeholder="XXXX-XXXX-…" autoCapitalize="none" autoComplete="off" testID="join-code" />
+				</If>
+				<If when={failed()}>
+					<Text class="text-[13px] text-destructive" testID="join-error">{failed() ?? ""}</Text>
+				</If>
+			</View>
+		</FormSheet>
+	);
+}
+
+// ---- Add a Device… --------------------------------------------------------------------------------------------
+
+/** Authenticates, shows the code until a device comes, then its six digits and Add "<name>". */
+export function AddDeviceSheet() {
+	const busy = signal(false);
+	const error = signal<string | null>(null);
+	const pairing = () => (adding() ? spaceStatus().pairing : null);
+	const step = () => pairing()?.state ?? "starting";
+	const close = () => {
+		adding.set(false);
+		error.set(null);
+		void space.pairCancel();
+	};
+	effect(() => {
+		if (!adding()) return;
+		untracked(async () => {
+			try {
+				if (!(await space.pairStart())) close();
+			} catch (e) {
+				error.set(errorText(e));
+			}
+		});
+	});
+	effect(() => {
+		const p = pairing();
+		if (p?.state !== "added") return;
+		untracked(() => {
+			close();
+			toast({ title: t("space.add.done", { name: p.name }) });
+		});
+	});
+	const accept = async () => {
+		busy.set(true);
+		error.set(null);
+		try {
+			await space.pairAccept();
+		} catch (e) {
+			error.set(errorText(e));
+		} finally {
+			busy.set(false);
+		}
+	};
+	const link = () => (pairing() as { link?: string } | null)?.link;
+	const new_ = () => pairing() as { name: string; platform: string; digits: string };
+	const confirming = () => step() === "confirm";
+	const over = () => step() === "ended" || step() === "failed" || error() !== null;
+	return (
+		<FormSheet
+			open={adding()}
+			onClose={close}
+			title={confirming() ? t("space.add.confirmTitle") : t("space.add.title")}
+			description={confirming() ? t("space.add.confirm") : t("space.add.detail")}
+			commitLabel={confirming() ? t("space.add.commit", { name: new_().name }) : over() ? t("common.done") : t("common.cancel")}
+			commitOnly={!confirming()}
+			busy={busy()}
+			onCommit={() => (confirming() ? void accept() : close())}
+			testID="add-sheet"
+			commitTestID="add-commit"
+		>
+			<View class="items-center gap-4">
+				<If when={step() === "waiting" && link()}>
+					<Image src={kits.qr(link()!)} accessibilityLabel={t("space.add.qr")} class="size-64" />
+					<Button label={t("kits.copyLink")} size="sm" onPress={() => void Clipboard.writeText(link()!).then(() => toast({ title: t("space.add.copied") }))} testID="add-copy" />
+					<Text class="text-xs text-muted-foreground">{t("devices.pair.waiting")}</Text>
+				</If>
+				<If when={confirming()}>
+					<Text class="text-[15px] text-foreground">{`${new_()?.name} · ${platformName(new_()?.platform ?? "")}`}</Text>
+					<Digits digits={new_()?.digits ?? ""} testID="add-digits" />
+				</If>
+				<If when={step() === "ended"}>
+					<Text class="text-[13px] text-muted-foreground" testID="add-ended">{t("space.add.ended")}</Text>
+				</If>
+				<If when={step() === "failed" || error()}>
+					<Text class="text-[13px] text-destructive" testID="add-error">{error() ?? hostText((pairing() as { error?: string } | null)?.error ?? "")}</Text>
+				</If>
+			</View>
+		</FormSheet>
+	);
+}
+
+// ---- Save Your Recovery Code ----------------------------------------------------------------------------------
+
+/** The code in four large groups, then a check of two of its parts. */
+export function SaveCodeSheet() {
+	const checking = signal<number[] | null>(null);
+	const typed = signal<string[]>(["", ""]);
+	const wrong = signal(false);
+	const parts = () => saving()?.split("-") ?? [];
+	const close = () => {
+		saving.set(null);
+		checking.set(null);
+		typed.set(["", ""]);
+		wrong.set(false);
+	};
+	const check = () => {
+		// One of each half, another each time.
+		checking.set([Math.floor(Math.random() * 4), 4 + Math.floor(Math.random() * 4)]);
+	};
+	const plain = (text: string) => text.toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1").replace(/[^A-Z0-9]/g, "");
+	const finish = () => {
+		if (!checking()!.every((at, i) => plain(typed()[i]!) === parts()[at])) return wrong.set(true);
+		void attempt(t("space.save.failed"), async () => {
+			await space.recoverySaved();
+			close();
+			toast({ title: t("space.save.done") });
+		});
+	};
+	const toFile = () =>
+		attempt(t("space.save.failed"), async () => {
+			const path = await FileDialog.saveFile({ fileName: `${t("space.save.fileName")}.txt` });
+			if (!path) return;
+			await space.saveRecovery(path);
+			toast({ title: t("space.save.filed") });
+		});
+	const type = (i: number, text: string) => {
+		wrong.set(false);
+		typed.update((all) => all.map((was, at) => (at === i ? text : was)));
+	};
+	return (
+		<FormSheet
+			open={saving() !== null}
+			onClose={close}
+			title={t("space.save.title")}
+			description={checking() ? t("space.save.check") : t("space.save.detail")}
+			commitLabel={checking() ? t("common.done") : t("common.continue")}
+			disabled={checking() !== null && typed().some((text) => !text.trim())}
+			onCommit={() => (checking() ? finish() : check())}
+			testID="save-code"
+			commitTestID="save-code-commit"
+			cancelTestID="save-code-later"
+		>
+			<View class="gap-4">
+				<If
+					when={checking()}
+					else={
+						<View class="items-center gap-4">
+							<View class="gap-1.5" testID="recovery-code">
+								<Each of={[0, 2, 4, 6]}>
+									{(at) => <Text class={`select-text font-mono tracking-widest text-foreground ${pointer ? "text-xl" : "text-2xl"}`}>{`${parts()[at()] ?? ""}-${parts()[at() + 1] ?? ""}`}</Text>}
+								</Each>
+							</View>
+							<View class="flex-row gap-2">
+								<Button label={t("space.save.copy")} size="sm" onPress={() => void Clipboard.writeText(saving() ?? "").then(() => toast({ title: t("backups.codeCopied") }))} testID="save-code-copy" />
+								<If when={platform.desktop}>
+									<Button label={t("space.save.file")} size="sm" onPress={() => void toFile()} testID="save-code-file" />
+								</If>
+							</View>
+							<Text class="text-center text-[13px] text-muted-foreground">{t("space.save.warning")}</Text>
+						</View>
+					}
+				>
+					<Each of={checking() ?? []}>
+						{(at, i) => <Field label={t("space.save.part", { number: String(at() + 1) })} value={typed()[i()] ?? ""} onChange={(v) => type(i(), v)} placeholder="XXXX" autoCapitalize="none" autoComplete="off" testID={`save-code-part-${i()}`} />}
+					</Each>
+					<If when={wrong()}>
+						<Text class="text-[13px] text-destructive" testID="save-code-wrong">{t("space.save.wrong")}</Text>
+					</If>
+					<Button label={t("space.save.again")} variant="ghost" size="sm" onPress={() => { checking.set(null); typed.set(["", ""]); wrong.set(false); }} class="self-start" testID="save-code-again" />
+				</If>
+			</View>
+		</FormSheet>
+	);
+}

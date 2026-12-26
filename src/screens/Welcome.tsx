@@ -5,7 +5,7 @@
 import { Image, keyboardFrame, openUrl, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import mark from "../../assets/icons/orbits-color.svg";
-import { canPair, currentDevice, deviceWording, keyStoreName, kitLink, pairLink, refreshKeys, request } from "../agent";
+import { canJoin, canPair, currentDevice, deviceWording, keyStoreName, kitLink, pairLink, refreshKeys, request, spaceLink } from "../agent";
 import { errorText } from "../errors";
 import { Button, Icon, KeyField, type KeyFieldControl, pointer, Pressable, Segmented, toast } from "../ui";
 
@@ -100,6 +100,9 @@ export function Welcome(props: { onOpenSettings: () => void }) {
 					<Button label={t("welcome.start")} variant="primary" size="lg" loading={saving()} onPress={() => void start()} class="self-stretch" testID="start-jarvis" />
 					<Button label={t("welcome.openSettings")} variant="ghost" size="lg" onPress={props.onOpenSettings} class="self-stretch" />
 					<Button label={t("welcome.useSetupLink")} variant="ghost" size="sm" onPress={() => kitLink.set("")} class="self-center" testID="welcome-setup-link" />
+					<If when={canJoin()}>
+						<Button label={t("space.join.open")} variant="ghost" size="sm" onPress={() => spaceLink.set("")} class="self-center" testID="welcome-join" />
+					</If>
 					<If when={canPair()}>
 						<Button label={t("welcome.connectToMac")} variant="ghost" size="sm" onPress={() => pairLink.set("")} class="self-center" testID="welcome-connect" />
 					</If>

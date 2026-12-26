@@ -371,7 +371,10 @@ The app is quiet while all is well, and never blocks what can be read.
 - **Connected** shows nothing. **Connecting** shows nothing for two seconds, since the copy is there already.
 - **Not connected**: one line under the Thread's header and on top of each place, **Offline · Updated 14:05**, muted, in words for
   the reason where it is known ("No internet on this iPhone", "Can't reach Sam's server"). It is never a dialog or a toast.
-- **Unlocking…** takes that line after the server restarted, and goes by itself.
+- **Unlocking…** takes that line after the server restarted, and goes by itself. **Your bots are locked**, with **Unlock**, stays after somebody
+  chose **Lock Now**.
+- **A server that isn't to be trusted** says why in the same place: an older copy of the server answered, or its list of devices isn't one
+  your devices signed. Nothing is sent to it.
 - **A message waiting to be sent** is a bubble at reduced strength with a clock and **Waiting to Send**. A press offers **Edit**, **Copy** and
   **Remove**. It takes full strength in place when the server has it.
 - **An action that needs a connection** is dimmed and says so when pressed. Allow and Deny on a card do too.

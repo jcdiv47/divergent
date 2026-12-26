@@ -4,7 +4,7 @@
 import { AlertDialog } from "nsh/base";
 import { batch, effect, type InputRef, keyboardFrame, keymap, platform, resource, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, type Artifact, type Bot, currentBot, currentBotRecord, currentHub, currentHubReach, deviceState, hubReached, hubState, inOrder, macAway, macBots, macName, request, requestMove, requestOf, selectBot, type Routine, type Task } from "../agent";
+import { appState, type Artifact, type Bot, currentBot, currentBotRecord, currentHub, currentHubReach, deviceState, hubReached, hubState, inOrder, inSpace, macAway, macBots, macName, request, requestMove, requestOf, selectBot, type Routine, type Task } from "../agent";
 import { errorText } from "../errors";
 import { ArtifactBody } from "../components/ArtifactView";
 import { HtmlPage } from "../components/HtmlPage";
@@ -345,8 +345,8 @@ export type NoteSummary = { id: string; title: string; tags: string[]; mtime: nu
 
 export const notesVersion = signal(0);
 
-/** A paired Mac's notes are read here and changed on the Mac (devices.md "Using a hub's bots"). */
-const readOnly = () => currentHub() !== null;
+/** A paired Mac's notes are read here and changed on the Mac; a space takes changes from every device. */
+const readOnly = () => currentHub() !== null && !inSpace();
 
 /** What didn't load, why, and another try. */
 function LoadFailed(props: { title: string; why: string; onRetry: () => void }) {

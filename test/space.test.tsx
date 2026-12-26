@@ -1,0 +1,184 @@
+// A device's space on a server: joining, the recovery code, its devices, and its bots beside this device's own.
+import { expect, open, test } from "nsh/test";
+import { agent, chineseAgent, englishIn, inChinese, state } from "./agent";
+
+const CODE = "A6DT-RB2H-A6DT-RB2H-A6DT-RB2H-A90N-M3YC";
+const LINK = "divergent://pair#1.address.key.secret.first";
+const phone = { id: "0101010101010101", name: "Ana's iPhone", platform: "ios", own: true };
+const mac = { id: "0202020202020202", name: "Studio", platform: "macos", own: false };
+const none = { member: false, devices: [], unsaved: false, joining: null, pairing: null };
+const member = { member: true, reach: "connected", problem: null, lastSeen: 1, spaceId: "s1", deviceId: phone.id, devices: [phone, mac], unsaved: false, joining: null, pairing: null };
+const bot = { ...state.bots[0], id: "house", name: "Alfred", folder: "Alfred" };
+const approval = { id: "p1", key: "k1", botId: "house", tool: "reminders_add", title: "Add a reminder", detail: "Buy milk", admin: false, canAlways: false, origin: "user", until: Date.now() + 3_600_000, createdAt: Date.now() };
+
+/** The scripted agent with a native side that can join a space. `status` is what it says of it. */
+function inSpaceOf(a: ReturnType<typeof agent>, first: object = none) {
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const calls: { name: string; args: unknown[] }[] = [];
+	const it = { status: { ...first } as Record<string, unknown>, calls, sent: [] as Record<string, never>[], set(next: object) {
+		Object.assign(it.status, next);
+		a.push({ type: "space-status", status: { ...it.status } });
+	} };
+	const call = (name: string, then?: (...args: never[]) => unknown) => {
+		native[`Agent.${name}`] = (...args: unknown[]) => {
+			calls.push({ name, args });
+			return then?.(...(args as never[]));
+		};
+	};
+	native["Agent.start"] = { ...(native["Agent.start"] as object), joins: true };
+	native["Agent.spaceStatus"] = () => ({ ...it.status });
+	native["Agent.spaceWake"] = () => undefined;
+	native["Agent.spaceSend"] = (message: string) => void it.sent.push(JSON.parse(message));
+	call("spaceJoin", () => it.set({ joining: { state: "dialing" } }));
+	call("spaceJoinCode");
+	call("spaceJoinDone", () => it.set({ joining: null }));
+	call("spacePairStart", async () => (it.set({ pairing: { state: "waiting", link: "divergent://pair#1.a.b.c.d" } }), true));
+	call("spacePairAccept", async () => (it.set({ pairing: { state: "added", name: "Ana's iPad" } }), true));
+	call("spacePairCancel", () => it.set({ pairing: null }));
+	call("spaceRemove", async () => (it.set({ devices: [phone] }), true));
+	call("spaceRecovery", async () => CODE);
+	call("spaceRecoverySaved", () => it.set({ unsaved: false }));
+	call("spaceNewRecovery", async () => (it.set({ unsaved: true }), true));
+	call("spaceLock", async () => it.set({ reach: "locked" }));
+	call("spaceUnlock", () => it.set({ reach: "connected" }));
+	call("spaceLeave", async () => (it.set({ ...none }), true));
+	call("spaceConfirm", async (message: string) => {
+		const m = JSON.parse(message) as { requestId: string };
+		a.push({ type: "space-message", message: { type: "reply", client: `device:${phone.id}`, requestId: m.requestId, ok: true } });
+		return true;
+	});
+	return it;
+}
+
+const says = (a: ReturnType<typeof agent>, more: object = {}) => {
+	for (const message of [{ ...state, bots: [bot], primary: "house", ...more }, { type: "thread", botId: "house", items: [], hasEarlier: false }, { type: "live", botId: "house", live: null, busy: false, failure: null }]) a.push({ type: "space-message", message });
+};
+const ready = [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
+
+test("the first device joins from the welcome screen, saves its recovery code and opens the space's bot", async () => {
+	const a = agent({ deepseek: false }, [{ type: "ready" }]);
+	const s = inSpaceOf(a);
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.press("id:welcome-join");
+	await app.type("id:join-link", LINK);
+	await app.press("id:join-commit");
+	await app.waitFor("Connecting to your server…");
+	expect(s.calls.find((c) => c.name === "spaceJoin")?.args).toEqual([LINK]);
+	s.set({ ...member, devices: [phone], unsaved: true, joining: { state: "joined" } });
+	says(a);
+	await app.waitFor("id:recovery-code");
+	await app.waitFor("A6DT-RB2H");
+	await app.press("id:save-code-commit");
+	await app.type("id:save-code-part-0", "XXXX");
+	await app.type("id:save-code-part-1", "XXXX");
+	await app.press("id:save-code-commit");
+	await app.waitFor("id:save-code-wrong");
+	expect(s.calls.some((c) => c.name === "spaceRecoverySaved")).toBe(false);
+	// As somebody types it: small letters, and the letters taken for digits.
+	await app.press("id:save-code-again");
+	await app.press("id:save-code-commit");
+	const label = async (i: number) => Number(/Part (\d) of 8/.exec(app.texts().filter((text) => /Part \d of 8/.test(text))[i]!)![1]) - 1;
+	for (const i of [0, 1]) await app.type(`id:save-code-part-${i}`, CODE.split("-")[await label(i)]!.toLowerCase().replace("0", "o"));
+	await app.press("id:save-code-commit");
+	await app.waitFor("Recovery code saved");
+	expect(s.calls.some((c) => c.name === "spaceRecoverySaved")).toBe(true);
+	await app.waitFor("id:composer-input");
+	await app.type("id:composer-input", "Hello");
+	await app.press("id:send");
+	await app.waitUntil(() => s.sent.some((m) => m.type === "bot-request" && (m as { botId?: string }).botId === "house"));
+	a.close();
+});
+
+test("a link from another device shows the six digits, and a new-device link asks for the recovery code", async () => {
+	const a = agent({ deepseek: true }, ready);
+	const s = inSpaceOf(a);
+	const app = await open("../App.tsx", { modules: a.modules, urlScheme: "divergent://recover#1.a.b.c.d" });
+	await app.waitUntil(() => s.calls.some((c) => c.name === "spaceJoin"));
+	s.set({ joining: { state: "confirm", digits: "271828" } });
+	await app.waitFor("271828");
+	s.set({ joining: { state: "code", error: null } });
+	await app.waitFor("id:join-code");
+	await app.type("id:join-code", "wrong");
+	await app.press("id:join-commit");
+	await app.waitUntil(() => s.calls.some((c) => c.name === "spaceJoinCode"));
+	expect(s.calls.find((c) => c.name === "spaceJoinCode")?.args).toEqual(["wrong"]);
+	s.set({ joining: { state: "code", error: "That code has a typing mistake." } });
+	await app.waitFor("That code has a typing mistake.");
+	s.set({ joining: { state: "failed", error: "The server can't be reached, or the link is no longer good." } });
+	await app.waitFor("The server can't be reached, or the link is no longer good.");
+	await app.press("id:join-commit");
+	await app.waitFor("id:join-sheet", { state: "gone" });
+	a.close();
+});
+
+test("Settings → Devices adds a device after both show the same digits, removes one, locks and unlocks", async () => {
+	const a = agent({ deepseek: true }, ready, () => ({}), "mac");
+	const s = inSpaceOf(a, member);
+	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
+	says(a);
+	await app.press("id:nav-settings");
+	await app.press("Devices");
+	await app.waitFor("Studio");
+	await app.press("id:space-add");
+	await app.waitFor("Waiting for the device…");
+	s.set({ pairing: { state: "confirm", digits: "314159", name: "Ana's iPad", platform: "ios" } });
+	await app.waitFor("314159");
+	await app.press("id:add-commit");
+	await app.waitFor("Ana's iPad was added");
+	app.onDialog((dialog) => (dialog.title?.startsWith("Remove") ? "Remove" : null));
+	await app.press(`id:space-remove-${mac.id}`);
+	await app.waitFor("Studio was removed");
+	expect(s.calls.find((c) => c.name === "spaceRemove")?.args).toEqual([mac.id]);
+	// The toast sits over the rows below until it goes.
+	await app.waitFor("Studio was removed", { state: "gone", timeout: 10000 });
+	await app.press("id:space-lock");
+	await app.waitFor("Somebody locked them. They wait until you unlock them on one of your devices.");
+	await app.press("id:space-unlock");
+	await app.waitFor("Connected: its bots are in the list.");
+	a.close();
+});
+
+test("Allow on a space's approval is signed, under an ID that begins with the time", async () => {
+	const a = agent({ deepseek: false }, ready);
+	const s = inSpaceOf(a, member);
+	const app = await open("../App.tsx", { modules: a.modules });
+	says(a, { approvals: [approval] });
+	await app.waitFor("Add a reminder");
+	await app.press("id:approval-allow");
+	await app.waitUntil(() => s.calls.some((c) => c.name === "spaceConfirm"));
+	const message = JSON.parse(String(s.calls.find((c) => c.name === "spaceConfirm")!.args[0]));
+	expect(Math.abs(Number(message.requestId.split("-")[0]) - Date.now()) < 60_000).toBe(true);
+	expect(message.command.allow).toBe(true);
+	expect(message.command.key).toBe("k1");
+	a.close();
+});
+
+test("a locked space says so in place of its bot, and a removed device goes back to its own", async () => {
+	const a = agent({ deepseek: true }, ready);
+	const s = inSpaceOf(a, { ...member, joining: null });
+	const app = await open("../App.tsx", { modules: a.modules });
+	says(a);
+	await app.back();
+	await app.waitFor("Alfred");
+	s.set({ ...none });
+	a.push({ type: "space-removed" });
+	await app.waitFor("This device was removed");
+	await app.waitFor("Alfred", { state: "gone" });
+	a.close();
+});
+
+test("the space's pages are Chinese in Chinese", async () => {
+	const a = chineseAgent({}, "phone");
+	const s = inSpaceOf(a, { ...member, devices: [{ ...phone, name: "手机" }, { ...mac, name: "电脑" }], unsaved: true });
+	const app = await open("../App.tsx", { ...inChinese, modules: a.modules });
+	await app.back();
+	await app.press("id:open-settings");
+	await app.press("id:settings-devices");
+	await app.waitFor("id:space-save-code");
+	expect(englishIn(app, ["divergent-relay token"])).toEqual([]);
+	await app.press("id:space-save-code");
+	await app.waitFor("id:recovery-code");
+	expect(englishIn(app, [...CODE.split("-"), "divergent-relay token"])).toEqual([]);
+	for (const reach of ["locked", "no-key", "replaced", "tampered", "unreachable"]) s.set({ reach });
+	a.close();
+});

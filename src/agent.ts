@@ -181,7 +181,7 @@ export type Room = {
 };
 export type RoomMessage = { id: string; author: string; authorName: Said; text: Said; replyTo: string | null; replyToText: Said | null; at: number };
 export type Handoff = { id: string; from: string; to: string; fromName: Said; toName: Said; request: string; answer: string | null; status: "waiting" | "answered" | "unanswered"; at: number };
-export type Device = { kind: "phone" | "tablet" | "mac"; platform: string; simulator: boolean; pairs?: boolean; dataDir: string; vaultDir: string; defaultVault: string };
+export type Device = { kind: "phone" | "tablet" | "mac"; platform: string; simulator: boolean; pairs?: boolean; joins?: boolean; dataDir: string; vaultDir: string; defaultVault: string };
 
 /** The one a message is for when it is about this device rather than one of its bots. */
 export const DEVICE = null;
@@ -206,6 +206,10 @@ type Store = {
 };
 const localStore: Store = { itemsByBot, earlierByBot, liveByBot, state };
 const hubStore: Store = { itemsByBot: signal({}), earlierByBot: signal({}), liveByBot: signal({}), state: signal<AppState | null>(null) };
+/** This device's space on a server, as the native side last said. */
+const spaceState = signal<SpaceStatus>({ member: false, devices: [], joining: null, pairing: null });
+/** This device just joined: the window turns to the space's first bot. */
+let arrived = false;
 /** The hub whose bot this window shows, or null for this device's own. */
 const selectedHub = signal<string | null>(null);
 const store = () => (selectedHub() ? hubStore : localStore);
@@ -269,7 +273,7 @@ function turnTo(botId: string, hubId: string | null) {
 		selectedHub.set(hubId);
 		selectedBot.set(botId);
 	});
-	if (hubId) void Promise.resolve().then(() => Agent.hubConnect()).catch(() => {});
+	if (hubId && !inSpace()) void Promise.resolve().then(() => Agent.hubConnect()).catch(() => {});
 	sendAttend();
 }
 /** Messages from before the agent's live window, by hub and bot, that Load Earlier brought: only while the app runs. */
@@ -389,7 +393,7 @@ function sendFor<T>(toHub: boolean, botId: string | null, type: string, body: Re
 		pending.set(id, { resolve: resolve as (value: unknown) => void, reject, toHub });
 		try {
 			const message = addressed(type, body, id, botId);
-			if (toHub) Agent.hubSend(message);
+			if (toHub) sendAway(message);
 			else Agent.send(message);
 		} catch (error) {
 			pending.delete(id);
@@ -407,9 +411,32 @@ function hubGone(mac: string) {
 	}
 }
 
+/** To what runs elsewhere: the space on a server, else the paired Mac. */
+function sendAway(message: string) {
+	if (untracked(inSpace)) Agent.spaceSend(message);
+	else Agent.hubSend(message);
+}
+
 /** Sends a client message that needs device authentication first (Allow, a suggested rule). Resolves whether it
  * went: cancelling authentication leaves the request pending. */
 export async function confirmed(type: string, body: Record<string, unknown>, reason: string): Promise<boolean> {
+	if (untracked(selectedHub) && untracked(inSpace)) {
+		// The space checks the signature and says so; its ID begins with the time (devices.md "Signed approvals").
+		const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+		const answered = new Promise<unknown>((resolve, reject) => pending.set(id, { resolve, reject, toHub: true }));
+		answered.catch(() => {});
+		try {
+			if (!(await Agent.spaceConfirm(addressed(type, body, id, untracked(selectedBot)), reason))) {
+				pending.delete(id);
+				return false;
+			}
+		} catch (error) {
+			pending.delete(id);
+			throw error;
+		}
+		await answered;
+		return true;
+	}
 	const message = addressed(type, body, requestId(type), untracked(selectedBot));
 	// A hub's bot: the approval key signs it after device authentication (devices.md "Approvals from a paired device").
 	if (untracked(selectedHub)) return (await Agent.hubConfirm(message, reason)) as boolean;
@@ -513,6 +540,19 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 			// The paired Mac's messages, as it sent them to this device; never kept.
 			if (!fromHub && message.message && typeof message.message === "object") handle(message.message as { type: string }, hubStore);
 			return;
+		case "space-message":
+			// The space's messages, as it sent them to this device; never kept.
+			if (!fromHub && message.message && typeof message.message === "object") handle(message.message as { type: string }, hubStore);
+			return;
+		case "space-status":
+			if (!fromHub) spaceChanged(message.status as SpaceStatus);
+			return;
+		case "space-gone":
+			if (!fromHub) hubGone(untracked(macName));
+			return;
+		case "space-removed":
+			if (!fromHub) removedFromSpace.set(true);
+			return;
 		case "hub-gone":
 			// Said by this device's own side, after the last message of the tunnel that ended.
 			if (fromHub) return;
@@ -553,7 +593,8 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 				// Without a model key of its own this device's bots can't answer: the window starts on the hub's.
 				const first = inOrder(next)[0];
 				const hubId = untracked(hubReach)?.hubId;
-				if (!chosen && first && hubId && untracked(selectedHub) === null && !hasModelKey()) turnTo(first.id, hubId);
+				if (first && hubId && untracked(selectedHub) === null && (arrived || (!chosen && !hasModelKey()))) turnTo(first.id, hubId);
+				arrived = false;
 				return;
 			}
 			refreshKeys();
@@ -647,7 +688,7 @@ async function recallBot() {
 	try {
 		const last = JSON.parse((await Storage.getItem("last-bot")) ?? "null") as LastBot | null;
 		// A Mac's bot can't show where nothing pairs: the window starts on this device's own.
-		if (last && !chosen && (!last.hub || canPair())) {
+		if (last && !chosen && (!last.hub || canPair() || canJoin())) {
 			lastBot.set(last);
 			if (last.hub) selectBot(last.id, last.hub);
 		}
@@ -690,6 +731,7 @@ export function startAgent() {
 	UrlScheme.on("open", ({ url }) => {
 		if (url.startsWith("divergent://kit?")) kitLink.set(url);
 		else if (url.startsWith("divergent://pair?") && canPair()) pairLink.set(url);
+		else if (/^divergent:\/\/(pair|recover)#/.test(url) && canJoin()) spaceLink.set(url);
 	});
 	onAlertPress(openedAlert.set);
 	// A bot that answers, or whose task runs.
@@ -716,6 +758,7 @@ export function startAgent() {
 	});
 	// A Mac pairs to no other, and a build without the tunnel to none: there is no link to watch.
 	if (canPair()) watchHub();
+	if (canJoin()) void space.status().then(spaceChanged, (error) => console.error("space", error));
 }
 
 /** What is on screen now: `on`, a Thread or the list of bots, and whether it is a Thread, the shown bot's. The agent
@@ -737,14 +780,16 @@ function sendAttend() {
 		// The list shows both this device's bots and the hub's.
 		Agent.send(JSON.stringify({ type: "attend", on: attended && !(hub && reading), botId: hub ? undefined : botId }));
 		// Turning from the hub's bot to one of this device's, the hub hears that nothing of its shows.
-		if (hub || hubAttended) Agent.hubSend(JSON.stringify({ type: "attend", on: hub && attended, botId: hub ? botId : undefined }));
+		if (hub || hubAttended) sendAway(JSON.stringify({ type: "attend", on: hub && attended, botId: hub ? botId : undefined }));
 		hubAttended = hub && attended;
 	} catch {}
 }
 
 /** The paired Mac's link, polled while this device has one: whether it can be reached, for the list of bots and
  * the composer. */
-const hubReach = signal<HubLinkStatus | null>(null);
+const macReach = signal<HubLinkStatus | null>(null);
+/** A device in a space uses the space's bots; the Mac's link waits meanwhile. */
+const hubReach = computed<HubLinkStatus | null>(() => spaceReach() ?? macReach());
 export const currentHubReach = () => hubReach();
 /** How often the Mac was reached since the app opened. What a page read from it is read again each time: the tunnel may
  * have closed on it, and the Mac moved on meanwhile. */
@@ -756,10 +801,12 @@ function watchHub() {
 		void hubLink
 			.status()
 			.then((next) => {
-				const was = untracked(hubReach);
+				// A device in a space shows that one's bots.
+				if (untracked(inSpace)) return;
+				const was = untracked(macReach);
 				const back = next.reach === "connected" && was?.reach !== "connected";
 				if (was?.reach === "connected" && next.reach !== "connected") hubGone(was.hubName ?? "Mac");
-				hubReach.set(next.paired ? next : null);
+				macReach.set(next.paired ? next : null);
 				if (back) reached.update((n) => n + 1);
 				// The hub forgot what this device shows when the tunnel went.
 				if (back && untracked(selectedHub) !== null) sendAttend();
@@ -891,6 +938,110 @@ export const devices = {
 	pairAccept: async () => (await Agent.pairAccept()) as boolean,
 	pairCancel: () => Agent.pairCancel(),
 	unpair: async (id: string) => (await Agent.devicesUnpair(id)) as boolean,
+};
+
+// ---- a space on a server (devices.md, server.md) ------------------------------
+
+export type SpaceReach = "connecting" | "connected" | "unlocking" | "locked" | "no-key" | "unreachable" | "replaced" | "tampered";
+export type SpaceDevice = { id: string; name: string; platform: string; own: boolean };
+export type SpaceStatus = {
+	member: boolean;
+	reach?: SpaceReach;
+	problem?: string | null;
+	lastSeen?: number | null;
+	spaceId?: string;
+	deviceId?: string;
+	devices: SpaceDevice[];
+	/** The recovery code waits to be saved. */
+	unsaved?: boolean;
+	joining: null | { state: "dialing" } | { state: "confirm"; digits: string } | { state: "code"; error: string | null } | { state: "joined" } | { state: "failed"; error: string };
+	pairing: null | { state: "starting" | "ended" } | { state: "waiting"; link: string } | { state: "confirm"; digits: string; name: string; platform: string } | { state: "added"; name: string } | { state: "failed"; error: string };
+};
+
+export const spaceStatus = () => spaceState();
+/** This device belongs to a space on a server. */
+export const inSpace = () => spaceState().member;
+/** Whether this build can join one: it carries the tunnel. */
+export const canJoin = () => currentDevice()?.joins === true;
+/** The sheet for joining: `null` closed, `""` open with nothing pasted, or the link that opened the app. */
+export const spaceLink = signal<string | null>(null);
+/** Another device removed this one, until the app said so. */
+export const removedFromSpace = signal(false);
+
+/** The space as the list of bots and the composer know a place where bots run. */
+function spaceReach(): HubLinkStatus | null {
+	const s = spaceState();
+	if (!s.member) return null;
+	const reach = s.reach === "connected" ? "connected" : s.reach === "connecting" || s.reach === "unlocking" ? "connecting" : "unreachable";
+	return { paired: true, hubName: t("space.name"), hubId: s.spaceId, reach, lastSeen: s.lastSeen, joining: null };
+}
+
+function spaceChanged(next: SpaceStatus) {
+	const was = untracked(spaceState);
+	batch(() => {
+		if (next.joining?.state === "joined" && was.joining?.state !== "joined") arrived = true;
+		// The Mac's bots make room for the space's, and the space's go with it.
+		if (next.member !== was.member) {
+			hubStore.state.set(null);
+			hubStore.itemsByBot.set({});
+			hubStore.liveByBot.set({});
+		}
+		spaceState.set(next);
+	});
+	if (next.reach === "connected" && was.reach !== "connected") {
+		reached.update((n) => n + 1);
+		// The space forgot what this device shows when the connection went.
+		if (untracked(selectedHub) !== null) sendAttend();
+	}
+	const shown = untracked(selectedHub);
+	if (shown !== null && was.member && shown !== next.spaceId) turnTo(inOrder(untracked(state))[0]?.id ?? "", null);
+}
+
+/** Why the bots that run elsewhere can't be used now. */
+export const awayTitle = () => {
+	const reach = spaceState().reach;
+	if (inSpace() && (reach === "locked" || reach === "no-key" || reach === "replaced" || reach === "tampered")) return t(`space.reach.${reach}.title`);
+	return t("thread.unreachable", { mac: macName() });
+};
+
+/** The keys, the space's address and what is signed stay on the native side; the recovery code comes here only to be
+ * shown or as it was typed, and is never stored. */
+export const space = {
+	status: async () => (await Agent.spaceStatus()) as SpaceStatus,
+	wake: async () => {
+		if (canJoin()) await Agent.spaceWake();
+	},
+	join: async (link: string) => {
+		await Agent.spaceJoin(link);
+	},
+	code: async (code: string) => {
+		await Agent.spaceJoinCode(code);
+	},
+	joinDone: async () => {
+		await Agent.spaceJoinDone();
+	},
+	pairStart: async () => (await Agent.spacePairStart()) as boolean,
+	pairAccept: async () => (await Agent.spacePairAccept()) as boolean,
+	pairCancel: async () => {
+		await Agent.spacePairCancel();
+	},
+	remove: async (id: string) => (await Agent.spaceRemove(id)) as boolean,
+	/** Null when authentication was cancelled. */
+	recovery: async () => (await Agent.spaceRecovery()) as string | null,
+	recoverySaved: async () => {
+		await Agent.spaceRecoverySaved();
+	},
+	saveRecovery: async (path: string) => {
+		await Agent.spaceSaveRecovery(path);
+	},
+	newRecovery: async () => (await Agent.spaceNewRecovery()) as boolean,
+	lock: async () => {
+		await Agent.spaceLock();
+	},
+	unlock: async () => {
+		await Agent.spaceUnlock();
+	},
+	leave: async () => (await Agent.spaceLeave()) as boolean,
 };
 
 /** Backups (Mac): `enable` authenticates and returns the recovery code once; `restore` authenticates and stages a

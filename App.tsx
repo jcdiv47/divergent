@@ -4,11 +4,12 @@
 import { lifecycle, effect, mount, platform, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { agentFatal, agentReady, currentHubReach, deviceState, hasModelKey, openedAlert, removedByHub, setAttended, startAgent } from "./src/agent";
+import { agentFatal, agentReady, currentHubReach, deviceState, hasModelKey, openedAlert, removedByHub, removedFromSpace, setAttended, space, startAgent } from "./src/agent";
 import { onThread, place, showBot, wide } from "./src/nav";
 import { appearance } from "./src/screens/Settings";
 import { Welcome } from "./src/screens/Welcome";
 import { ConnectSheet, SetupLinkSheet } from "./src/screens/Kits";
+import { AddDeviceSheet, JoinSpaceSheet, SaveCodeSheet } from "./src/screens/Space";
 import { DesktopShell, openSettings } from "./src/shell/Desktop";
 import { MobileShell, WelcomeShell } from "./src/shell/Mobile";
 import { installMenuBar } from "./src/shell/MenuBar";
@@ -25,6 +26,8 @@ void appearance;
 // The agent notifies only while no window shows a Thread or the bots; the Thread on screen is read.
 effect(() => {
 	const active = lifecycle() === "active";
+	// A phone's connection ended while the app was away.
+	if (active) untracked(() => void space.wake());
 	setAttended(active && (wide() ? place() === "thread" : true), active && onThread());
 });
 
@@ -49,6 +52,15 @@ effect(() => {
 	});
 });
 
+// Another device removed this one: the space's bots are gone from the list, and this says why.
+effect(() => {
+	if (!removedFromSpace()) return;
+	untracked(() => {
+		removedFromSpace.set(false);
+		toast({ title: t("space.removed"), description: t("space.removedDetail") });
+	});
+});
+
 function App() {
 	return (
 		<View class="flex-1 bg-background">
@@ -70,6 +82,9 @@ function App() {
 			</If>
 			<SetupLinkSheet />
 			<ConnectSheet />
+			<JoinSpaceSheet />
+			<AddDeviceSheet />
+			<SaveCodeSheet />
 			<Toaster />
 		</View>
 	);

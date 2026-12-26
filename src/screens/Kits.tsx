@@ -6,12 +6,13 @@
 import { AlertDialog } from "nsh/base";
 import { cleanup, Clipboard, effect, Image, resource, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
 import { t } from "nsh/i18n";
-import { canPair, currentDevice, DEVICE, type CreatedKit, devices, type DevicesStatus, deviceState, hubLink, type HubLinkStatus, keyStoreName, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, currentHubReach, requestFor } from "../agent";
+import { canJoin, canPair, currentDevice, DEVICE, type CreatedKit, devices, type DevicesStatus, deviceState, hubLink, type HubLinkStatus, inSpace, keyStoreName, type KitPlan, kitLink, kits, type MadeKit, pairLink, type PairState, currentHubReach, requestFor } from "../agent";
 import { errorText, hostText } from "../errors";
 import { Page } from "../components/Page";
 import { ago } from "../format";
 import { say } from "../said";
 import { formatLocale } from "../language";
+import { SpaceGroups } from "./Space";
 import type { TierName } from "./ModelTier";
 import type { Skill } from "./Skills";
 import { Badge, Button, Checkbox, CodeScanner, Field, FormSheet, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, toast, toastError } from "../ui";
@@ -93,7 +94,8 @@ export function DevicesPage() {
 					</If>
 				</View>
 			</Group>
-			<If when={currentDevice()?.kind === "mac"} else={<If when={canPair()}><HubLinkGroup /></If>}>
+			<If when={canJoin()}><SpaceGroups /></If>
+			<If when={currentDevice()?.kind === "mac"} else={<If when={canPair() && !inSpace()}><HubLinkGroup /></If>}>
 				<HubDevices />
 			</If>
 			<Group title={t("kits.title")} note={t("kits.note")}>
