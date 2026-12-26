@@ -91298,9 +91298,9 @@ ${passages.join("\n\n")}`;
       return MODEL_PROVIDERS.filter((provider2) => native.hasSecret(provider2));
     }
     /** The provider a tier's default comes from: the welcome screen's choice while it has a key, then the other keyed
-     * providers in order, the first that offers the tier anything. */
-    defaultSetup(prefs, tier) {
-      const keyed = this.keyed();
+     * providers in order, the first that offers the tier anything. Here and below, `keyed` is `keyed()` for a caller that
+     * asks several things at once: each look reaches the device's key store. */
+    defaultSetup(prefs, tier, keyed) {
       const preferred = prefs.primaryProvider;
       const order = preferred !== void 0 && keyed.includes(preferred) ? [preferred, ...keyed.filter((p2) => p2 !== preferred)] : keyed;
       for (const provider2 of order) {
@@ -91311,15 +91311,15 @@ ${passages.join("\n\n")}`;
     }
     /** A tier's choice as Settings shows it: the saved one while its provider has a key, else the default. The model id
      * is the setup's model, never a routed setup's own id. */
-    choice(prefs, tier) {
+    choice(prefs, tier, keyed = this.keyed()) {
       const saved = prefs.tiers[tier];
-      if (saved !== void 0 && this.keyed().includes(saved.provider)) return { ...saved, saved: true };
-      const d2 = this.defaultSetup(prefs, tier);
+      if (saved !== void 0 && keyed.includes(saved.provider)) return { ...saved, saved: true };
+      const d2 = this.defaultSetup(prefs, tier, keyed);
       return d2 === void 0 ? void 0 : { provider: d2.provider, modelId: d2.setup.model, saved: false };
     }
     /** The model a tier runs on, as the harness calls it: a routed setup under its own id. */
-    resolve(prefs, tier) {
-      const c2 = this.choice(prefs, tier);
+    resolve(prefs, tier, keyed = this.keyed()) {
+      const c2 = this.choice(prefs, tier, keyed);
       if (c2 === void 0) return void 0;
       const setup = tierSetup(tier, c2.provider, c2.modelId);
       return { provider: c2.provider, modelId: setup === void 0 ? c2.modelId : setupModelId(tier, setup) };
@@ -91333,8 +91333,8 @@ ${passages.join("\n\n")}`;
       return resolved === void 0 ? level : clampThinkingLevel(resolved, level);
     }
     /** What each tier offers the keyed providers, in catalog order, for its model page. */
-    available() {
-      const offers = /* @__PURE__ */ __name((tier) => this.keyed().flatMap(
+    available(keyed = this.keyed()) {
+      const offers = /* @__PURE__ */ __name((tier) => keyed.flatMap(
         (provider2) => tierSetups(tier, provider2).flatMap((setup) => {
           const ref = { provider: provider2, modelId: setupModelId(tier, setup) };
           const model2 = this.models.getModel(provider2, ref.modelId);
@@ -92591,8 +92591,8 @@ ${recent.join("\n")}`
       return linksSaid(this.recall.holding(conversationId, "://", 4e3));
     }
     /** Whether the model that answers in a Thread takes photos. */
-    seesImages() {
-      return this.models.acceptsImages(this.models.resolve(this.prefsCache, "fast"));
+    seesImages(keyed = this.models.keyed()) {
+      return this.models.acceptsImages(this.models.resolve(this.prefsCache, "fast", keyed));
     }
     /** A photo or a document for the screen, in parts a line of the tunnel holds; or a photo's small picture. */
     assetPart(botId, id, part, thumb) {
@@ -93303,10 +93303,11 @@ ${error.stack}` : String(error)}`);
     }
     stateView() {
       const prefs = this.prefsCache;
+      const keyed = this.models.keyed();
       const ctx = logicContext();
       const tiers = Object.fromEntries(["fast", "smart", "cheap", "classifier"].map((t2) => {
-        const choice = this.models.choice(prefs, t2);
-        const fallback = this.models.choice({ ...prefs, tiers: { ...prefs.tiers, [t2]: void 0 } }, t2);
+        const choice = this.models.choice(prefs, t2, keyed);
+        const fallback = this.models.choice({ ...prefs, tiers: { ...prefs.tiers, [t2]: void 0 } }, t2, keyed);
         return [t2, choice ? { provider: choice.provider, modelId: choice.modelId, name: this.models.modelName(choice), saved: choice.saved, defaultName: fallback ? this.models.modelName(fallback) : null } : null];
       }));
       const artifacts = Object.values(this.artifacts.artifacts).sort((a2, b2) => (a2.pin?.order ?? 999) - (b2.pin?.order ?? 999) || b2.updatedAt - a2.updatedAt).map((a2) => artifactView(a2, ctx));
@@ -93323,7 +93324,7 @@ ${error.stack}` : String(error)}`);
         }
       }
       return {
-        status: this.status === "running" && this.models.keyed().length === 0 ? "needs-key" : this.models.keyed().length > 0 && this.status === "needs-key" ? "running" : this.status,
+        status: this.status === "running" && keyed.length === 0 ? "needs-key" : keyed.length > 0 && this.status === "needs-key" ? "running" : this.status,
         failure: this.failure,
         bots: prefs.bots.map((b2) => ({
           id: b2.id,
@@ -93359,10 +93360,10 @@ ${error.stack}` : String(error)}`);
         handoffs: Object.fromEntries(
           Object.values(this.handoffs.handoffs).sort((a2, b2) => b2.at - a2.at).slice(0, 60).map((h2) => [h2.id, { id: h2.id, from: h2.from, to: h2.to, fromName: this.bot(h2.from)?.name ?? said2("bot.removed"), toName: this.bot(h2.to)?.name ?? said2("bot.removed"), request: h2.request, answer: h2.answer ?? null, status: h2.status, at: h2.at }])
         ),
-        keyed: this.models.keyed(),
+        keyed,
         tiers,
-        models: this.models.available(),
-        seesImages: this.seesImages(),
+        models: this.models.available(keyed),
+        seesImages: this.seesImages(keyed),
         primaryProvider: prefs.primaryProvider ?? null,
         toolGroups: prefs.toolGroups,
         toolPolicies: prefs.toolPolicies,

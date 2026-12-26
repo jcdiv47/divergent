@@ -384,8 +384,8 @@ export class App implements AppEnv {
 	}
 
 	/** Whether the model that answers in a Thread takes photos. */
-	private seesImages(): boolean {
-		return this.models.acceptsImages(this.models.resolve(this.prefsCache, "fast"));
+	private seesImages(keyed = this.models.keyed()): boolean {
+		return this.models.acceptsImages(this.models.resolve(this.prefsCache, "fast", keyed));
 	}
 
 	/** A photo or a document for the screen, in parts a line of the tunnel holds; or a photo's small picture. */
@@ -1132,11 +1132,12 @@ export class App implements AppEnv {
 
 	private stateView() {
 		const prefs = this.prefsCache;
+		const keyed = this.models.keyed();
 		const ctx = logicContext();
 		const tiers = Object.fromEntries((["fast", "smart", "cheap", "classifier"] as Tier[]).map((t) => {
-			const choice = this.models.choice(prefs, t);
+			const choice = this.models.choice(prefs, t, keyed);
 			// What the tier runs on with no saved choice, for the model page's Default row.
-			const fallback = this.models.choice({ ...prefs, tiers: { ...prefs.tiers, [t]: undefined } }, t);
+			const fallback = this.models.choice({ ...prefs, tiers: { ...prefs.tiers, [t]: undefined } }, t, keyed);
 			return [t, choice ? { provider: choice.provider, modelId: choice.modelId, name: this.models.modelName(choice), saved: choice.saved, defaultName: fallback ? this.models.modelName(fallback) : null } : null];
 		}));
 		const artifacts = Object.values(this.artifacts.artifacts)
@@ -1155,7 +1156,7 @@ export class App implements AppEnv {
 			}
 		}
 		return {
-			status: this.status === "running" && this.models.keyed().length === 0 ? "needs-key" : this.models.keyed().length > 0 && this.status === "needs-key" ? "running" : this.status,
+			status: this.status === "running" && keyed.length === 0 ? "needs-key" : keyed.length > 0 && this.status === "needs-key" ? "running" : this.status,
 			failure: this.failure,
 			bots: prefs.bots.map((b) => ({
 				id: b.id,
@@ -1198,10 +1199,10 @@ export class App implements AppEnv {
 					.slice(0, 60)
 					.map((h) => [h.id, { id: h.id, from: h.from, to: h.to, fromName: this.bot(h.from)?.name ?? said("bot.removed"), toName: this.bot(h.to)?.name ?? said("bot.removed"), request: h.request, answer: h.answer ?? null, status: h.status, at: h.at }]),
 			),
-			keyed: this.models.keyed(),
+			keyed,
 			tiers,
-			models: this.models.available(),
-			seesImages: this.seesImages(),
+			models: this.models.available(keyed),
+			seesImages: this.seesImages(keyed),
 			primaryProvider: prefs.primaryProvider ?? null,
 			toolGroups: prefs.toolGroups,
 			toolPolicies: prefs.toolPolicies,
