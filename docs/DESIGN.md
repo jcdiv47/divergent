@@ -26,7 +26,7 @@ and routines. A phone or tablet paired to a Mac also opens the Mac's bots ([Devi
   shortcut stays with its bot while the list moves; the rooms; New Bot… and New Room…).
   Menu items that open a place or a window carry its SF Symbol. A mouse's back button leaves a page, as Back does.
   Keep the current Thread selection local to each window.
-  Settings is its own window (⌘, or the sidebar's Settings), floating over the main one, never a place in its stack.
+  Settings is its own window (⌘, or the sidebar's Settings), never a place in the main one's stack.
 - Web and TUI: not targets.
 
 ## Reach
