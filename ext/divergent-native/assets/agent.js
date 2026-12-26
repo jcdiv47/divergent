@@ -83694,8 +83694,12 @@ ${lines2.join("\n")}
       const folder = `${this.folderOf(botId)}/assets`;
       if (!path4.startsWith(`${folder}/`)) return void 0;
       const entry2 = /* @__PURE__ */ __name((at3) => {
-        const stat = native2.vaultStat("vault", at3);
-        return stat === "" ? void 0 : JSON.parse(stat);
+        try {
+          const stat = native2.vaultStat("vault", at3);
+          return stat === "" ? void 0 : JSON.parse(stat);
+        } catch {
+          return void 0;
+        }
       }, "entry");
       const isFile = /* @__PURE__ */ __name((e2) => e2 !== void 0 && !e2.dir && !e2.link, "isFile");
       const names3 = path4.slice(folder.length + 1).split("/");

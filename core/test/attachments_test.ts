@@ -153,6 +153,15 @@ test("one file is found without reading the others, and only by the rules of the
 	rmSync(join(roots.vault, dir), { recursive: true });
 	symlinkSync(join(roots.vault, "Homelab/assets"), join(roots.vault, dir));
 	expect(two.asset("jarvis", "h")).toBeUndefined();
+	// Nor does one out of the vault, which the host refuses to look at. As a sidecar it leaves the file its own.
+	const away = "Jarvis/assets/away";
+	for (const id of ["e", "f"]) outside("vault", `${away}/${id}.png`, id);
+	two.assets("jarvis");
+	symlinkSync(roots.data, join(roots.vault, `${away}/e.png.md`));
+	rmSync(join(roots.vault, `${away}/f.png`));
+	symlinkSync(roots.data, join(roots.vault, `${away}/f.png`));
+	expect(two.asset("jarvis", `p:${away}/e.png`)!.name).toBe("e.png");
+	expect(two.asset("jarvis", `p:${away}/f.png`)).toBeUndefined();
 });
 
 test("a message with files reaches the model fenced, taints the run, and its files are in the Thread and the Library", async () => {

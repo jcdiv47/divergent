@@ -340,8 +340,13 @@ export class Vault {
 		const folder = `${this.folderOf(botId)}/assets`;
 		if (!path.startsWith(`${folder}/`)) return undefined;
 		const entry = (at: string): Entry | undefined => {
-			const stat = native.vaultStat("vault", at);
-			return stat === "" ? undefined : (JSON.parse(stat) as Entry);
+			try {
+				const stat = native.vaultStat("vault", at);
+				return stat === "" ? undefined : (JSON.parse(stat) as Entry);
+			} catch {
+				// A link out of the vault, which the host refuses.
+				return undefined;
+			}
 		};
 		const isFile = (e: Entry | undefined) => e !== undefined && !e.dir && !e.link;
 		const names = path.slice(folder.length + 1).split("/");

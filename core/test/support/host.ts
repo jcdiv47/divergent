@@ -2,7 +2,7 @@
 // divergent-host. `bunfig.toml` preloads it, since the core reads the bindings when it loads.
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -93,7 +93,10 @@ globalThis.__native = {
 			return null;
 		}
 	},
-	vaultStat: stat,
+	vaultStat: (root: Root, path: string) => {
+		if (existsSync(at(root, path)) && !`${realpathSync(at(root, path))}/`.startsWith(`${realpathSync(roots[root])}/`)) throw new Error(`Path leaves the vault: ${path}`);
+		return stat(root, path);
+	},
 	vaultList: (root: Root, path: string, recursive: boolean) => {
 		asked.lists++;
 		return JSON.stringify(list(root, path, recursive));
