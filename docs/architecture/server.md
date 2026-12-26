@@ -1,0 +1,200 @@
+# Server
+
+One always-on machine runs everyone's bots: the **server**. It is a Mac or a Linux PC, and it can be somebody's ordinary desktop as well. Every app is a client of it. Each person has a **space** of their own on it, and nobody, the administrator included, can open another person's space in the app. This doc covers what the server runs, spaces and how they lock, the protocol the apps speak, device tools, reminders, notifications, backups, and what happens when something is offline ([decision 1](../ARCHITECTURE.md#decisions)). How devices reach it is in [Devices](devices.md); who may change what is in [Administration](administration.md).
+
+## What runs
+
+| Part | One per | Does |
+| --- | --- | --- |
+| **Manager** | Server | Starts and stops spaces, holds people, limits, shared keys and the usage ledger, makes backups, installs updates, registers keys with the relay. It never handles what people say: a space's content doesn't pass through it |
+| **Space process** | Person | `divergent-host` with one QuickJS VM and one Harness: the person's bots, Threads, workers, routines, artifacts, approvals and vault. It ends its own [tunnel](devices.md#the-tunnel), so what a device sends is first readable there |
+| **Keeper** | Person | A few lines of code that hold the [space key](#locked-and-unlocked) in memory and do nothing else, so a crash or an update of the space process doesn't lock the space |
+| **Launcher** | Server | The only part with administrator rights: it starts a space's processes under that space's account, and does nothing else |
+
+- **A person's space is one process, one database and one writer.** A crash, a runaway script or a bug in one space leaves the others running, and one space can move to another server by itself.
+- **Accounts of their own.** The manager has its own system account, and so has each space. None is a login account, none is an administrator, and other programs running as the desktop's user can't read their files.
+- **Limits per space** on memory, processor time, storage and simultaneous tasks, set by the administrator ([Resources](administration.md#resources)), so the machine stays usable as a desktop. Models run at their providers, so a space is light: it mostly waits for the network.
+- **The manager and a space** talk over a local socket with a fixed set of messages: limits, budget reservations ([Budgets](administration.md#budgets)), shared keys, health, and orders to stop, back up or update. None carries content, and a space refuses any other.
+
+## What it holds
+
+| | Where | Who can read it |
+| --- | --- | --- |
+| Threads, tasks, routines, approvals, artifacts, personas, personal settings (the runtime store) | The space | The person |
+| The [vault](vault.md) and its datasets | The space | The person |
+| The person's own keys and connector tokens | The space's secret store | Nobody: used by the space, never shown again |
+| People, their limits, their devices' public keys and push addresses | The manager's database | The administrator |
+| Usage: cost, model and time of each call, by person | The manager's ledger, and in the space by bot | The administrator without bots or content; the person in full |
+| Shared model and service keys | The server's secret store ([Secrets](trust.md#secrets)) | Nobody: used by spaces, never shown again |
+
+The runtime store is one SQLite file per space, written by that space's Harness only.
+
+## Locked and unlocked
+
+Everything in a space is encrypted on disk under the person's **space key**, 32 random bytes made on their first device. The server can work with a space only while it holds that key in memory.
+
+- **What is encrypted**: the runtime store, the vault, the datasets, the index and the space's secret store. `divergent-host` does it beneath the agent core: databases page by page, files one by one under names that say nothing ([How the vault is stored](vault.md#how-the-vault-is-stored)). The administrator's tools and a stolen disk show sizes and times, nothing else.
+- **Where the key is**: in the Keychain (or Keystore) of each of the person's devices, and in the keeper's memory while the space is unlocked. It is never written to the server's disk, never swapped out, and never in a log, a crash report or a backup.
+- **Unlocking.** A device sends the key to the space through its tunnel. Opening the app is enough; an app that is open does it by itself when it reconnects, so a Mac at home usually unlocks its owner's space before they notice.
+- **When a space locks**: when the machine restarts or loses power, when the person chooses **Lock Now**, and when the administrator suspends them. A crash or an update doesn't lock it: the keeper stays, and hands the key to the new process, or to a new keeper through an inherited pipe.
+- **While locked** the space process runs with nothing open. It knows its devices' public keys and push addresses, accepts their tunnels, answers `hello` with `locked`, and sends each device one notification, **Tap to unlock your bots**, five minutes after a restart if no device has come by itself. Routines, webhooks and runs wait. Reminders already [mirrored](#reminders) on a phone or tablet still fire there.
+- **After unlocking** the Harness resumes what was running, and routines that came due run by their `missed` rule ([Routines](routines.md#where-routines-run)).
+
+### The recovery code
+
+On a person's first device the app shows a **recovery code** once and asks them to save it, checking two of its groups. It unwraps the space key and signs for a new device when no other device is left ([Adding a device](devices.md#adding-a-device)). The server keeps the key only wrapped under a key derived from the code, which it never has. **Settings → Devices → New Recovery Code…** makes another and ends the old one.
+
+Without a device and without the code, a space can't be opened by anyone. The app says so where the code is shown.
+
+### What this protects
+
+- **Protected**: a stolen machine or disk, copied backups, other people on the server, other programs on the desktop, and an administrator who only looks.
+- **Not protected**: whoever controls the running machine could change the server's software or read its memory while a space is unlocked. The agent has to read a conversation to continue it, and the model provider receives each request. So the app never says that the server can't see your data; **Settings → Privacy** says who can see what, in these words ([Trust](trust.md#who-can-see-what)).
+- **Confidential servers** are **Later**: the same server in a machine whose memory the hardware isolates from its operator, where a device checks proof of which software runs before it sends the space key.
+
+## On a Mac
+
+- **A background service.** The server is a LaunchDaemon that starts with the machine and doesn't depend on anyone being logged in, or on the app. Quitting the app stops nobody's bots.
+- **The Mac app is a client**, like the app on a phone. It is also where the Mac's own tools come from: Calendar, Reminders, Messages, Music, Shortcuts, the local shell, SSH and local MCP programs belong to the person logged in, and macOS grants them to a signed app in that person's session. They are offered to that person's bots only, while the app runs ([Device tools](#device-tools)).
+- **Setting it up** is **Set Up a Server on This Mac** in the Mac app ([Setting up a server](#setting-up-a-server)); the app installs the service with the Mac's administrator password.
+- **Sleep.** The display can sleep; the machine must not. Setup offers to turn on **Prevent automatic sleeping** and **Start up automatically after a power failure**, and the administrator's status shows when either is off.
+- **FileVault** stays on. After a restart the disk waits until someone unlocks it at the Mac, and the server starts after that.
+
+### The Mac app
+
+- **A menu bar item** and a window. Closing the window leaves the app in the menu bar, so its tools stay available; **Open Divergent** or the Dock brings the window back.
+- **Keep Running** starts the app at login and again after a crash, at most once every ten seconds, while a deliberate Quit stays quit. It is a LaunchAgent; turning it on hands the running app to launchd, which starts it again, and turning it off leaves the running app running. It replaces **Open at Login** while it is on. Both are in **Settings → Advanced → Running**. It keeps the Mac's tools available, not the bots, which don't need it.
+- **Mac Status and Activity** shows running tasks, pending approvals, today's spend, whether this Mac's tools are offered, and its permissions.
+
+## On Linux
+
+The same server as a systemd service, one unit per space, with the same accounts, limits and locking. It has no app and none of the Mac's tools. People who also have a Mac get those from the Mac app, wherever the server is. `divergent-server` has a command line for setting up, status, backups and restoring; everything else is in the administrator's app.
+
+## Setting up a server
+
+1. **Install it**: from the Mac app, or the package on Linux.
+2. **Name it and give it a relay** ([The relay](devices.md#the-relay)): the relay's address and token. Devices can't reach the server without one.
+3. **Connect the first device.** The server shows a pairing code, good for ten minutes and one attempt. The device that scans it becomes the first device of the first person, who is the **administrator**.
+4. **Save two codes**: the person's recovery code, and the **server recovery code** that opens the server's own part of a backup ([Backups](#backups)).
+5. **Add a model key and choose limits** in **Settings → Administration** ([Administration](administration.md)), then invite others ([Invitations](invitations.md)).
+
+Only one machine is the server at a time. [Moving it](#moving-the-server) is a backup and a restore.
+
+## Client protocol
+
+Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel), one JSON message per line, at most 1 MiB each. The contract is a set of schemas both sides are built from.
+
+- **Requests carry an ID**, kept by the client until it is answered, so a retry never doubles.
+- **Versions.** Apps and the server update separately, so both name the range of protocol versions they speak in `hello`, and use the highest they share. A server speaks its own version and the one before it. A field may be added within a version and is ignored by whoever doesn't know it; anything else is a new version. With none in common, nothing else is exchanged, and the app says whether the app or the server needs the update. An app that is behind still shows its cache.
+- **One client per device.** All windows of an app share one connection and one `attend`; each window keeps its own view state. A reply goes only to the client that asked.
+- **Bot routing.** `bot-request` is resolved against the space's bots before the command runs. An unknown `botId` is refused and never falls back to another Thread.
+- **Catching up.** Everything a client shows comes as ordered **changes**, each with a number that only grows. `hello` names the last number the client has; the space sends what came after it, or one fresh snapshot when the client is too far behind, or when the space was restored since. Changes keep coming while connected, so nothing polls.
+- **Live answers** aren't changes. `stream` carries the whole partial answer each time, can be dropped or replaced, and is never written down. The committed answer arrives as a change.
+
+**Device → space**
+
+| Message | Effect |
+| --- | --- |
+| `hello { versions, resume, serves }`, `bye`, `ping` | Connects with the last change it has and the device tools it offers; leaves; asks whether the space is there |
+| `unlock { key }`, `lock` | Gives the space key; locks the space. Sent by the native side: the UI never holds the key |
+| `submit { text, source, requestId, citations?, attachments? }` | Input to a Thread, as `origin: user` with the device's ID. A retry finds the same input. `citations` are passages of earlier answers, each `{ entry, text, comment? }`; `[^1]` in the text marks where the first one sits. One that names no answer of this Thread is refused ([Citing an answer](app.md#citing-an-answer)). `attachments` are IDs sent before with `attach`; with one, `text` may be empty |
+| `attach { id, name, part, parts, data, original? }` | One part of a photo or document for the next `submit`, or with `original` of the PDF its text is from, at most 256 KiB of base64, in order. The space holds the latest eight files until a message names them ([Attachments](app.md#attachments)) |
+| `asset { id, part, thumb? }` | A photo from the vault in parts of the same size, a document's text, or with `thumb` a photo's small picture |
+| `voice-ask`, `voice-session`, `speak` | A spoken request from Talk's Realtime model; a short-lived Realtime session secret; a clip for Read Aloud ([Voice](app.md#voice)) |
+| `attend { on, botId? }` | Whether a Thread or the list of bots is on screen now, and whose. What came to you there is then seen, on every device |
+| `stop`, `retry`, `approval`, `decision`, `proposal` | Stop the run; run it again after it ended without an answer; answer an approval, a decision card, or a rule suggested for the persona |
+| `act`, `artifact-ask`, `artifact`, `artifact-reorder`, … | Artifact taps and Board operations ([Artifacts](artifacts.md)) |
+| `routine`, `routine-edit`, `forget`, `away`, `away-end`, `memory-edit { revision, … }` | Routine, away-mode and memory controls; an edit names the revision it began from |
+| `earlier`, `transcript`, `thread-history`, `search`, `task-transcript`, `memory`, `artifact-page`, `notes`, `note`, `library` | Reads for the screens |
+| `note-save`, `note-delete`, `library-star` | Changes a note, checked against the version that was read; stars a link or a file |
+| `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room`, `vault`, `devices` | Settings, bots, rooms, the vault and the person's devices |
+| `secret { service, value }` | A key or token typed in the native secure field, from Rust to Rust: JavaScript never has it on either side ([Secrets](trust.md#secrets)) |
+| `mirror { … }` | File changes from a Mac that [mirrors the vault](vault.md#the-mac-mirror) |
+| `tool-result { callId, … }`, `tool-data { … }` | The answer to a device tool; data a device shares ahead of time ([Device tools](#device-tools)) |
+| `limit-request { amount, note? }` | Asks the administrator for more budget ([Budgets](administration.md#budgets)) |
+| `bot-request { botId, command }` | One of the above for a named bot |
+
+**Space → device**
+
+| Message | Effect |
+| --- | --- |
+| `welcome`, `locked`, `suspended`, `removed` | How `hello` was answered |
+| `snapshot`, `change` | What the screens show: bots with the last thing said and what is unread, Threads, artifacts, tasks, routines, reminders to come, limits and usage |
+| `stream { text, botId }` | The live answer |
+| `tool-call { callId, tool, args, approval? }`, `tool-cancel` | Asks this device to run one of its tools |
+| `notice` | What a notification says, while the device is connected |
+| Replies | Answers to requests, to the client that asked |
+
+Input `source` values: `typed`, `voice`, `quick-ask`, `share`, `notification-reply`, `artifact`, `mcp-app`, `handoff`, `room`. `handoff` and `room` mark input another bot or a room delivers, with `origin: bot`.
+
+**Signed messages.** Allow, every admin confirmation and every Settings change that needs device authentication carry a signature that only the authentication releases ([Signed approvals](devices.md#signed-approvals)). The space, not the app, decides which messages need one.
+
+**The administrator's app** also speaks to the manager, over a tunnel of its own that admits only the administrator's devices, with only the messages [Administration](administration.md) describes.
+
+## Device tools
+
+Some tools come from a device: `location_current`, `calendar_*` and `reminders_*`, `music_*`, `health_query`, `maps_open`, `photos_search`, `alarms_*`, and on a Mac Shortcuts, Messages, the local shell, SSH and local MCP programs ([Platforms](platforms.md#device-tools-across-platforms)). A connected device names in `hello` the ones it offers, and the space calls them with `tool-call`; the device runs them under its own system permissions and returns a typed result.
+
+- **Which device.** For a request from a device that offers the tool, that device. Otherwise the device chosen for the tool's group in **Settings → What Bots Can Do**, else the one of the person's devices that is connected and offers it. A result names the device it came from. The model never picks: a tool's name and arguments are the same whichever device serves it.
+- **A person's devices serve that person only.** A space can call only devices on its own [roster](devices.md#the-roster).
+- **When no device answers**, because none is connected, the group is off, or the system's permission is missing, the call returns `unavailable` with the reason and when the device was last there. The run copes: it says so or uses what it knows. A phone is reachable while its app is open and for the short time after; the space never counts on waking it.
+- **Shared ahead of time.** For routines, a device can share **Calendar**, **Reminders** and **Location** with the space whenever its app runs: the events of the next 14 days, the open to-dos, the last position. Each is a switch on the tool's page, off at first, and says what it stores. When the device isn't there, the matching read tool answers from this copy and says how old it is; the copy is replaced each time and deleted when the switch goes off. Health isn't shared this way: its [collector](vault.md#collectors) writes a dataset.
+- **Approval comes first**, on the space's `beforeTool` gate. For tools that [always ask](trust.md#always-ask) the device checks for itself: it runs the call only with a signature from one of the person's own approval keys over these exact arguments ([Signed approvals](devices.md#signed-approvals)), so a server someone took over can't read their Messages or use their shell. Other calls run on the space's word.
+- Turning a group off removes its tools from the next call on, and the device refuses any call to them that still arrives.
+- `location_current` has no group: the system's permission is its switch ([Capabilities](capabilities.md#device-tools)).
+
+## Reminders
+
+A reminder (`action: notify`, [Routines](routines.md#reminders-and-todos)) needs no model.
+
+- **The space fires it** on time: a sleeping task posts the reminder card and a notification.
+- **Phones and tablets mirror it**, so it fires with no connection, or while the space is locked. iPhone and iPad schedule the first 48 alerts due within seven days as local notifications; repeating reminders expand into their occurrences, in the routine's time zone. Android sets the same alerts as exact alarms, keeps them in the app's private storage, and sets them again after a restart or an update of the app. After a **Force stop**, alarms wait until the app is opened.
+- **You get it once.** A mirrored alert has the reminder's ID, and the pushed one replaces it or is dropped. A device that has an occurrence scheduled tells the space, which doesn't push that one to it.
+- Each change replaces the whole mirror. If iOS accepts only part of the schedule, the app retries after 1, 4 and 15 seconds with the same IDs; **Retry Offline Reminders** does it again. A reminder set while a device was away reaches its mirror when it next connects, and until then comes by push.
+
+## Notifications
+
+The space decides what is worth a notification: answers you didn't wait for (or that there is none because the run failed, not one you stopped), approvals, decision cards, routine results, reminders, and that it is locked. It sends it to each of the person's devices, unless one of them has that Thread on screen. A connected device gets it over the tunnel; one that isn't, as sealed push through the relay ([Notifications to a device](devices.md#notifications)). Reading it on one device withdraws it on the others when they next hear from the space.
+
+A press opens the Thread. An approval notification opens the review; it never allows or denies by itself ([App](app.md#notifications)). An answer too long to show whole comes with a summary from the `cheap` tier, starting "Summary · ", or its beginning when that fails.
+
+## Backups
+
+The server backs up nightly, after 03:00 its time, to a folder the administrator chooses (**Settings → Administration → Backups**): another disk, a share, a synced folder. A missed night runs at the next check.
+
+- **A space's archive** is a consistent copy of its encrypted files. It stays encrypted under the space key, so a locked space is backed up as it is, and nobody can open the copy without one of the person's devices or their recovery code. It holds everything in the space, the person's own keys included, sealed like the rest.
+- **The server's archive** holds people, limits, the roster and tunnel keys, and the usage ledger, sealed with AES-256-GCM under the **server recovery code**. Shared keys are not in it.
+- **Kept**: 7 daily and 4 weekly, checked for integrity after writing. The administrator sees when each space was last backed up, and is told when a night fails.
+- **Restoring one space** puts it back as it was that night, after the person confirms on a device. **Restoring a server** needs the server recovery code; shared keys are entered again.
+- **What a restore resets**, since it shouldn't carry over unreviewed: tool grants and away mode are cleared, SSH hosts go back to `ask`, MCP servers are disabled, the saved MCP tool index is cleared, and webhooks are off with their keys deleted. A device removed since the backup stays removed when the server still knows it, and the person reviews their device list after any restore.
+- **Export My Data…** (**Settings → Vault**) gives a person their own copy at any time, unencrypted and in open formats: the vault as files, datasets, and each Thread as Markdown. The administrator can't make one of someone else's space.
+
+### Moving the server
+
+**Move Server…** stops every space, makes a last backup and retires the old installation, which then refuses to start. The new machine restores it, and devices find it at the same tunnel address without pairing again. Each restore raises the server's **generation**, which devices remember: they refuse a server of a lower one, so an old copy that comes back to life can't split anyone's bots in two. When the old machine is lost, the restore starts from the last backup.
+
+### Bringing in earlier bots
+
+A device can hold bots from an app that ran them itself. The app offers **Move Your Bots to the Server** once a space is unlocked: it lists them, and each arrives as a bot of its own with its Thread, persona, Facts, notes, attachments, datasets and pages. Two bots named Jarvis stay two; the second is asked for a new name. Routines arrive paused, and grants, connectors and keys don't come along. Nothing is deleted on the device until the space has confirmed every item and the person chooses **Remove from This Device**. A space keeps up to nine bots, so the sheet asks which when there are more.
+
+## Updates
+
+The server updates from the same signed feed as the apps ([Updates](platforms.md#updates)). It downloads a new version by itself and installs it at night, when no run is working, or when the administrator chooses **Install Now**. Spaces restart one at a time and stay unlocked. A version whose spaces don't start is undone. Stores are copied before a version that changes their format, and an older version never opens a newer store.
+
+## Offline
+
+| Situation | Behaviour |
+| --- | --- |
+| **A device has no connection** | It shows its [cache](devices.md#the-cache) and says when it was last up to date. Messages you send wait in the [queue](devices.md#the-queue). Mirrored reminders fire. Your bots go on working |
+| **The server has no internet** | Devices see it as unreachable. Runs wait for the model and go on by themselves |
+| **The server restarts** | Spaces are locked until a device of each person unlocks them ([Locked and unlocked](#locked-and-unlocked)) |
+| **A space crashes** | The manager starts it again, still unlocked; Pi Durable resumes every run, worker and parked call |
+| **The server is off or lost** | Everyone's bots stop. Caches stay readable. Restore the last backup on another machine ([Moving the server](#moving-the-server)) |
+| **The relay is down** | Open connections go on. A device that needs it to find the server can't connect, and push to phones waits |
+| **A Mac or phone that serves tools is away** | Its tools return `unavailable`; everything else works |
+
+## Later
+
+- Confidential servers, and hosting for people who don't know the administrator ([What this protects](#what-this-protects)).
+- Reaching the server over an ordinary TLS address instead of the tunnel.
+- Several machines behind one server.

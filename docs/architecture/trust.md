@@ -2,13 +2,30 @@
 
 Who may make the bot do what, and how that is enforced in code. The assistant has your calendar, your homelab, and a shell; prompts are not a security boundary.
 
+## Who can see what
+
+The app shows this in **Settings → Privacy**, and before a person joins.
+
+| | Your conversations, memory and files |
+| --- | --- |
+| **You**, on your devices | Everything |
+| **Other people on the server** | Nothing |
+| **The administrator**, in the app | Nothing; your costs, storage and device count ([What the administrator sees](administration.md#what-the-administrator-sees)) |
+| **The relay** | Nothing; when devices are online, from where, and how much passes |
+| **A stolen server, disk or backup** | Nothing without one of your devices or your recovery code |
+| **The server while it works for you** | What it works on. Someone in full control of the machine could get at it by changing the software or reading its memory ([What this protects](server.md#what-this-protects)) |
+| **The model provider** | Each request: the part of the conversation, memory and files the model needs |
+| **A connected service** | What a tool sends it |
+
+Only a [device note](devices.md#device-notes) is seen by none of them.
+
 ## Run origin
 
 Every run carries an **origin**, set by code when the input is admitted, never by the model.
 
 | Origin | Started by | Attended? |
 | --- | --- | --- |
-| `user` | You, on this device or a device paired to it: the app, Quick Ask, a reviewed share or Shortcuts draft, a notification | Yes |
+| `user` | You, on any of your devices: the app, Quick Ask, a reviewed share or Shortcuts draft, a notification | Yes |
 | `worker` | A task's result delivered to the Thread | Inherits from the run that delegated it |
 | `routine` | A schedule or watch you (or a run you attended) created | No |
 | `event` | A webhook or MCP notification (email, **Later**) | No, and its payload is untrusted |
@@ -57,33 +74,35 @@ The gate tracks when an assistant has read content that someone else could have 
 - In a web-tainted run, `write` calls go through **`review`** against your own words in that run. A clear yes passes; anything else becomes `ask`. Always-ask items stay ask. Taint never makes an `admin` call eligible for automatic approval: an attended run still gets a confirm card, and other origins are blocked. `draft` calls, such as remembering a fact or pausing a routine, pass as usual. Adding to a persona or editing a routine is `admin`.
 - Local shell and structured SSH workspace tools also mark the run as tainted. Their output can include instructions from a file or a program. Raw `ssh_exec` and `ssh_job` use the configured host trust policy. Some device tools, including Messages search, mark returned text as untrusted too. So do attachments (a file, a document's text, a photo) and shared drafts from the Share extension or Shortcuts: their content is fenced and the run is tainted.
 
-### On the device
+### On the server and on devices
 
-The agent and the gate run in the app on each device, and nothing outside it can submit input except a paired device over the tunnel. The native code serves device tools and decides no policy.
+The agent and the gate run in the space. Only devices on its [roster](devices.md#the-roster) can submit input, over the tunnel.
 
-- **Device tools are gated before they run.** The `beforeTool` gate applies the matrix (and any approval) to `location_current`, `music_play`, and the rest, then hands the call to the native services ([Device tools](host.md#device-tools)). The device runs it under its own OS permissions, which can still refuse, and returns a typed result.
-- **Extensions only write drafts.** The Share extension and Save Question store a draft in the App Group; nothing reaches the agent until you review it in the app and send it. Shared links and third-party text stay inside an untrusted attachment even then.
-- **MCP app requests stay on the page that opened them.** The host verifies the artifact, original connection, tool visibility, policy and arguments. A review ticket belongs to that page's session, expires after two minutes and can be answered only once. The app authenticates an approval locally. HTML cannot read the ticket. These calls never create standing grants.
+- **Every device of yours is you.** Input from any of them is `user`, marked with the device. What needs more than that needs a signature: Allow, admin confirmations and Settings changes count only when signed by the device's approval key, which its hardware releases only after Face ID, Touch ID, the passcode or device unlock ([Signed approvals](devices.md#signed-approvals)). Removing a device ends both at once.
+- **Device tools are gated before they are sent.** The `beforeTool` gate applies the matrix (and any approval) to `location_current`, `music_play`, and the rest, then sends the call to a device ([Device tools](server.md#device-tools)). The device runs it under its own OS permissions, which can still refuse, and returns a typed result.
+- **The device checks the riskiest calls itself.** For the device tools on the always-ask list it wants the signed approval for exactly this call, checked against the roster it verified itself. For others it trusts the space.
+- **What the administrator turned off is off.** The gate refuses a tool the administrator made unavailable, and applies their **Always Ask Me** over a looser choice ([Administration](administration.md#tools)).
+- **Extensions only write drafts.** The Share extension and Save Question store a draft in the App Group; nothing reaches the space until you review it in the app and send it. Shared links and third-party text stay inside an untrusted attachment even then.
+- **MCP app requests stay on the page that opened them.** The space verifies the artifact, original connection, tool visibility, policy and arguments. A review ticket belongs to that page's session, expires after two minutes and can be answered only once. The app authenticates an approval, and signs it. HTML cannot read the ticket. These calls never create standing grants.
 - **An MCP app’s text stays external.** Sending it authenticates delivery to the Thread. The host supplies the server name and fences the body as untrusted model input. Neither the body nor the wrapper becomes the user's own words in an action review. A run with only this input asks before writes, including in delegated work. A separate user message can supply independent instructions. The page receives no conversation content.
 - **A tool's `admin` call needs an attended run and you**: its confirm card is confirmed with Face ID, Touch ID, or the passcode (the account password on the Mac).
 - Talk submits as `user` with `source: voice`: it's you talking.
-- **A paired device is you, on a leash.** A Mac hub serves only devices on its paired list, and the tunnel carries only the client protocol; one it removed can connect only to hear that it was ([Unpairing](devices.md#unpairing)). Input from it is `user`, marked with the device. It can't change Settings on the hub. Its Allow and admin confirmations count only with a signature from its approval key, which the device's hardware releases only after Face ID, Touch ID, the passcode or device unlock, so the hub never relies on the paired app's word ([Devices](devices.md#approvals-from-a-paired-device)). Unpairing on the hub revokes both at once.
-- **A setup kit is untrusted until you apply it.** Its text is shown in full, applying it needs device authentication, and it can never carry grants, away mode, webhooks, SSH hosts, the local shell or an enabled MCP server ([Setup kits](setup-kits.md#trust)).
+- **A starter setup is untrusted until you join.** Its text is shown in full, and it can never carry grants, away mode, webhooks, SSH hosts, the local shell or an enabled MCP server ([Invitations](invitations.md#trust)).
 
 ### Settings changes
 
-Connectors are added only in Settings, never by a tool, and only on the device that holds them: a paired device can't change its hub's Settings. Every `admin` change made in Settings (adding or changing a connector or its policy, keys, webhooks, the local shell, vault collectors, a persona, removing a bot, pairing or unpairing a device, making or applying a setup kit) needs device authentication: Face ID, Touch ID, the passcode, or the account password on the Mac. Adding a connector this way is its first-use approval. A change applies on the next call.
+Connectors are added only in Settings, never by a tool, from any of your devices. Every `admin` change made in Settings (adding or changing a connector or its policy, keys, webhooks, the local shell, vault collectors, sharing device data ahead of time, a persona, removing a bot, adding or removing a device, a new recovery code) needs device authentication: Face ID, Touch ID, the passcode, or the account password on the Mac. It is signed, and the space checks the signature. What runs on a Mac (the local shell, SSH hosts, local MCP programs, Shortcuts, Messages) is set up on that Mac, whose app keeps its own record of what you approved and serves nothing else. The administrator's changes follow the same rule ([Administration](administration.md#how-changes-are-made)). Adding a connector this way is its first-use approval. A change applies on the next call.
 
 Admin confirm cards in the Thread are only for what tools can change: the persona (`remember` of a standing rule), routine edit, enable, resume and delete, skill proposals, an artifact's `refresh`, and a dataset's declaration or row removal (`vault_define`, `vault_remove_rows`).
 
-**Standing rules are not a file.** Any process on the device can write a file in the [vault](vault.md), so a bot's persona, which holds your standing rules, lives in the runtime store and changes only on the bot's page, by **Add** on a suggestion, by a confirm card, or with a setup kit you applied. Notes, Facts, skills and assets edited outside the app are adopted without review: none of them can grant tool access or change a persona.
+**Standing rules are not a file.** Any process on a Mac can write a file in the [vault folder](vault.md#the-mac-mirror), so a bot's persona, which holds your standing rules, lives in the runtime store and changes only on the bot's page, by **Add** on a suggestion, by a confirm card, or with the starter setup you joined with. Notes, Facts, skills and assets edited outside the app are adopted without review: none of them can grant tool access or change a persona.
 
 ## Approvals
 
 Built on Pi Durable's parked `beforeTool` gate: a tool call can wait on a durable signal without holding a process.
 
 1. The gate computes `key = digest(tool, args)` and posts an **approval card**: what, where, the exact arguments in readable form, why (the run's request), and **Allow / Deny** (Deny is the default).
-2. The call sleeps on `Approval.key(key)` with a deadline. It holds no process. The card shows in the Thread, and as a notification while the Thread isn't on screen. You answer in the app, on the bot's device or on a device paired to it ([Devices](devices.md#approvals-from-a-paired-device)). A notification's, the Lock Screen's, a widget's or the Live Activity's approval link only opens the review in the app; it never Allows or Denies by itself. The review shows the exact action and checks the assistant and the pending call again before sending. **Allow** re-authenticates (Face ID, Touch ID or the passcode; the account password on the Mac; a fingerprint, face or the screen lock on Android); from a paired device that authentication unlocks the approval key whose signature the hub checks. Cancelling the prompt leaves the request pending. **Deny** needs no authentication. The answer goes to the agent with a request ID and becomes `harness.signal()`; the first answer wins, and the card closes.
+2. The call sleeps on `Approval.key(key)` with a deadline. It holds no process. The card shows in the Thread, and as a notification while the Thread isn't on screen. You answer in the app, on any of your devices ([Devices](devices.md#signed-approvals)). A notification's, the Lock Screen's, a widget's or the Live Activity's approval link only opens the review in the app; it never Allows or Denies by itself. The review shows the exact action and checks the assistant and the pending call again before sending. **Allow** re-authenticates (Face ID, Touch ID or the passcode; the account password on the Mac; a fingerprint, face or the screen lock on Android), which unlocks the approval key whose signature the space checks. Cancelling the prompt leaves the request pending. **Deny** needs no authentication. The answer goes to the agent with a request ID and becomes `harness.signal()`; the first answer wins, and the card closes.
 3. An approval binds to **those exact arguments**. Different arguments mean a new question.
 4. Deadlines: 24 h for attended runs; **30 min for unattended runs**, after which the action is *not* done and the run is told so. Decision cards (`ask`) expire the same way: the run is told the question expired and must not act on it ([Orchestration](orchestration.md#the-orchestrator-seat)).
 5. In attended runs the card also offers **Always Allow This for <connector/tool>**, which creates a grant for that one tool on that connector (grants are per tool). Grants are `admin` state, so the option appears only in attended runs, and never on an [always-ask](#always-ask) call. They are listed per bot in **Settings → Advanced → Always Allowed**, where you can revoke them.
@@ -105,33 +124,37 @@ A passage you cite from an earlier answer is the assistant's text, and may repea
 
 ## Secrets
 
-- Each device stores its provider and service credentials in its own Keychain (on Android, encrypted by its Keystore: [Platforms](platforms.md#secrets); “the Keychain” below means either), entered in **Settings → AI Service** or **Settings → Advanced → Keys**, or brought by a [setup kit](setup-kits.md#keys-in-a-kit), and never readable back. Settings shows only that a key is set. System OpenSSH on the Mac uses the login’s existing SSH configuration, identity files, key agent and known hosts.
-- **One enforcement point**: `divergent-host`'s Rust fetch. JS sends a placeholder (`pi-host-key:<service>`) in a header or URL, and the host substitutes the key **only for that service's allow-listed hosts**. Redirects to other hosts never carry it, and responses never echo it.
-- SSH settings contain no password or private key field. The host can resolve service key references for the environment of an approved stdio MCP server.
-- Talk's **Live Conversation** mode (iPhone) gets a **short-lived** Realtime session secret minted by the agent, never the provider key.
-- The UI's VM never sees a stored key. Keys and MCP server tokens are typed into a native secure field that writes them straight to the Keychain ([Platforms](platforms.md#layers)).
-- **A key leaves a device only inside a setup kit**, and only a key typed for that kit: it goes from the secure field into the kit sealed in Rust, under a key derived from the link's secret and a PIN, and from the recipient's Rust straight into their Keychain. A stored key is never read back to put in a kit. Use a separate, spending-capped key per recipient ([Setup kits](setup-kits.md#keys-in-a-kit)).
-- **Paired devices hold no model keys.** A hub's bots use the hub's keys; nothing over the tunnel carries one. The only credential the app handles is Talk's short-lived Realtime session secret, which expires with the session. Backups contain no secrets.
+- **Where they are.** Shared keys are in the server's secret store, a person's own keys and connector tokens in their space's, under the space key ([Platforms](platforms.md#secrets)). Settings shows only that a key is set; none is readable back. Devices hold none. OpenSSH on a Mac uses the login’s existing SSH configuration, identity files, key agent and known hosts, which stay there.
+- **How they get there.** You type a key into a native secure field. The app's Rust sends it through the tunnel to the Rust side of the space, or of the manager for a shared key, which stores it. It is in no JavaScript, on neither side, and nothing of it stays on the device.
+- **Shared keys and spaces.** A space's Rust gets a shared key from the manager together with a [reservation](administration.md#budgets), uses it for that request and keeps it only in memory. The agent core never sees it.
+- **One enforcement point**: `divergent-host`'s Rust fetch. JS sends a placeholder (`pi-host-key:<service>`) in a header or URL, and the host substitutes the key **only for that service's allow-listed hosts**, a shared key only with a reservation. Redirects to other hosts never carry it, and responses never echo it.
+- SSH settings contain no password or private key field. A local MCP program's key is entered on the Mac that runs it and kept in that Mac's Keychain.
+- Talk's **Live Conversation** mode (iPhone) gets a **short-lived** Realtime session secret minted by the space, never the provider key.
+- **Keys never travel on**: not to another person, another device, an invitation or the administrator. Backups hold a person's own keys only inside their sealed space, and never the shared ones.
 - A provider or service key goes only over HTTPS, on its service's standard port.
-- An MCP server's **Authorization** token is a Keychain secret like any other: the connection stores only its placeholder, the host substitutes it only for that server's own address (the scheme, host and port you entered), and [backups](host.md#backups) never contain it. A server on your own network may use plain HTTP; Settings then notes that its token travels unencrypted.
-- **The vault never contains keys.** Keys live only in the Keychain. Every file the app writes to the vault, and every file it adopts from outside the app, passes the same credential filter; an adopted file that matches is indexed by name only, withheld from model context, and flagged with a card asking you to remove the secret ([Vault](vault.md#changes-made-outside-the-app)).
+- An MCP server's **Authorization** token is a secret like any other: the connection stores only its placeholder, and the host substitutes it only for that server's own address (the scheme, host and port you entered). A server on the home network, once the administrator opened it, may use plain HTTP; Settings then notes that its token travels unencrypted.
+- **The vault never contains keys.** Keys live only in the secret stores. Every file the app writes to the vault, and every file it adopts from outside the app, passes the same credential filter; an adopted file that matches is indexed by name only, withheld from model context, and flagged with a card asking you to remove the secret ([Vault](vault.md#changes-made-outside-the-app)).
 - Keep credentials out of prompts, shell commands, workspace files and tool results. Detection of known service key values in connector responses cannot protect arbitrary secrets in files or program output.
 
-### The device is the target
+### The server is the target
 
-Each device holds its whole assistant: the Thread, the vault, keys, and on the Mac the shell and SSH hosts. Protect it like the one place that matters:
+The server holds everyone's assistant, and unlocked spaces are readable to whoever controls it. Protect it like the one place that matters:
 
-- **FileVault** on the Mac, a passcode on the iPhone. Backups are sealed, so copies elsewhere are safe; the live disk is protected only by the device's encryption and login. The vault is plain files: any app running as you can read them, and a copy outside Divergent's backups (Time Machine, a synced folder) is as readable as the original. Datasets are the exception: they live in the app's private storage, which no other app can read on iPhone and iPad, and which on the Mac needs the system's permission for access to other apps' data, though apps with Full Disk Access and administrator processes can still read it ([Private datasets](vault.md#private-datasets)).
-- Nothing listens on the network, except the Mac's optional webhook listener on `127.0.0.1`, which checks an HMAC signature on every delivery, and a hub's tunnel, which drops anything not from a paired device's key and carries only the client protocol ([Devices](devices.md#the-tunnel)).
+- **FileVault** on a Mac, full-disk encryption on Linux, system updates on, and an administrator account that isn't used for everyday work. Setup checks these and the administrator's status shows what is missing.
+- **It is also a desktop.** The server's accounts keep other programs out, but a program someone gives administrator rights can do anything the machine can. Heavy or risky work belongs on another computer.
+- **Nothing listens on the network** except each space's tunnel, which drops anything not from a device on its roster and carries only the client protocol. The webhook listener is on `127.0.0.1` and each space checks an HMAC signature on every delivery.
+- **The home network is closed to spaces** ([Administration](administration.md#tools)).
+- **No tool reaches the machine.** Spaces have no shell or files on it; codemode runs in a sandbox whose only capability is calling tools.
+- **A Mac with a vault folder** has plain files any app running as you can read, and copies of it (Time Machine, a synced folder) are as readable. Datasets are never in it.
 - The local shell runs as a **dedicated low-privilege macOS user**, not your own account ([Shell and hosts](#shell-and-hosts)).
 
 ## Shell and hosts
 
-- The [local shell](capabilities.md#local-shell) helper requires a separate standard login. The Mac refuses your own account, system accounts and members of the admin group. On each request the app resolves the short name again and checks its saved user ID, and the helper and the app each check the other process's effective user ID before exchanging a request. The app stores only the account's identity and a random permission revision, outside the assistant's store; granting the permission again invalidates every earlier approval.
+- The [local shell](capabilities.md#local-shell) helper requires a separate standard login. The Mac refuses your own account, system accounts and members of the admin group. On each request the app resolves the short name again and checks its saved user ID, and the helper and the app each check the other process's effective user ID before exchanging a request. The app stores only the account's identity and a random permission revision, on that Mac, outside the space; granting the permission again invalidates every earlier approval.
 - SSH uses the remote account you configure. Choose a low-privilege login and use a read-only account for `read` policy hosts: `ssh_exec` on such a host is `read` class and runs without asking, so the account itself must be unable to change anything.
 - OpenSSH refuses unknown or changed host keys. Establish trust outside Divergent. The app never prompts for an SSH password.
 - You review every structured [workspace action](capabilities.md#ssh-hosts), including a read. Edits require one exact match. A worktree protects unfinished files from ordinary edits to the new checkout, but the copies share Git metadata. Bash still has the account's full permissions.
-- SSH jobs retain their input and output on the host. Quitting the app can leave a job running.
+- SSH jobs retain their input and output on the host. Quitting the app on the Mac can leave a job running.
 
 ## Away mode
 

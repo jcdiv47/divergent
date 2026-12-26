@@ -1,74 +1,80 @@
 # Platforms
 
-How one Divergent app runs on **iOS, iPadOS, macOS and Android**: the agent in the app on every device, what each platform provides, and what stays platform-only.
+How the Divergent app runs on **iOS, iPadOS, macOS and Android**, and the server on **macOS and Linux**: the layers, what each platform provides, and what stays platform-only.
 
 ## Decisions
 
 1. **Apps are built with NSH** (Native Shell): one TSX UI, rendered with native views on each platform (UIKit, Android views, AppKit).
-2. **The agent runs on every device.** One Rust host, `divergent-host`, runs Pi Durable on QuickJS inside the app on the Mac, iPhone, iPad, and Android ([Host](host.md)). The Node dev host runs the same core for development and tests only; the apps never connect to it.
-3. **A phone runs its own agent, and can also be a client of a Mac.** An iPhone, iPad or Android device runs its own bots with its own runtime store, vault and keys, and serves its device tools to them in process. Paired to a Mac hub, it also opens the Mac's bots through the tunnel ([Devices](devices.md)). One person's assistant never connects to another's.
-4. **The Mac app adds Mac-only connectors**: a menu bar item, Keep Running, Mac services, the local shell, stdio MCP, SSH, webhooks, and backups.
+2. **The agent runs on the server only.** One Rust host, `divergent-host`, runs Pi Durable on QuickJS, one process per space, on macOS and Linux ([Server](server.md)). The apps contain no agent. The Node dev host runs the same core for development and tests only.
+3. **Every app is a client** of its person's space, over the tunnel, with an encrypted cache and a queue ([Devices](devices.md)).
+4. **The Mac app adds the Mac's own tools**: a menu bar item, Keep Running, Mac services, the local shell, SSH, local MCP programs and the vault folder. They come from the app in the person's login session, also on the Mac that is the server.
 5. **Tools are platform-neutral.** Each tool has one name, one schema, and one card. Each device offers the tools it has, so the agent never needs to know the operating system.
-6. **Minimum OS: iOS 26, iPadOS 26, macOS 26, Android 8.** Liquid Glass and the system APIs the app uses are there on every Apple target, so nothing needs a fallback.
-7. **No Google services.** On Android the app uses only the system's own APIs: no Play services and no Firebase, and it is installed from an APK. Its data stays out of Android's cloud backup and device transfer, which would copy the vault and the Threads to a Google account.
+6. **Minimum OS for the app: iOS 26, iPadOS 26, macOS 26, Android 8; for the server: macOS 26, or a Linux with systemd on x86-64 or arm64.** Liquid Glass and the system APIs the app uses are there on every Apple target, so nothing needs a fallback.
+7. **No Google services.** On Android the app uses only the system's own APIs: no Play services and no Firebase, and it is installed from an APK. Its data stays out of Android's cloud backup and device transfer.
 
 ## Layers
 
-**On every device:**
+**On every device, the app:**
 
 ```text
 ┌ UI (TSX on NSH) ─────────────────────────────── one codebase ┐
 │ Thread · cards · tasks · routines · settings · voice · status  │
 │ NSH's own QuickJS VM on NSH's engine thread. No network.       │
-└───────────── `divergent-native` module: the client protocol in process ┘
-┌ Agent core (TypeScript) ─────────────────────── one codebase ┐
-│ Pi Durable + our extensions: orchestration, routines, memory,  │
-│ the vault layer, approvals, codemode, MCP, web, SSH, artifacts │
-│ One QuickJS VM on the host's agent thread.                     │
-└───────────── host contract: native bindings + `hostCall` ──────┘
-┌ divergent-host (Rust) ───────────────────────────────────────┐
-│ SQLite · vault files · fetch + secrets (Keychain, Keystore) ·  │
-│ timers · crypto · codemode sandboxes                           │
-└───────────── native services: one provider per platform ───────┘
-┌ Device tools + platform glue ────────────────── per platform ┐
+└───────────── `divergent-native` module (Rust) ────────────────┘
+│ the tunnel · protocol and catching up · cache and queue        │
+│ approval signing · space key · native secure field             │
+└───────────── device tools + platform glue ──── per platform ──┘
 │ iOS, iPadOS: location, EventKit, MusicKit, HealthKit, maps,    │
-│      alarms, photos; local notifications, background refresh;  │
-│      .appex extensions (widgets, Share, Save Question)         │
+│      alarms, photos; push, mirrored reminders;                 │
+│      .appex extensions (widgets, Share, Save Question,         │
+│      Notification Service)                                     │
 │ macOS: EventKit, Shortcuts, Messages, Music, maps;             │
-│      OpenSSH, local shell, stdio MCP, webhooks, backups        │
-│ Android (Later): location, media, Health Connect,              │
-│      CalendarContract; services, receivers, widgets over JNI   │
+│      OpenSSH, local shell, local MCP programs, vault folder    │
+│ Android: location, calendar, media, Health Connect, alarms;    │
+│      services and receivers over JNI                           │
 └───────────────────────────────────────────────────────────────┘
 ```
 
-**Why the agent gets its own VM** instead of running inside the UI's:
+**On the server, one space:**
 
-- The agent must run with **no window open**: timers, webhooks, and background refreshes arrive whether or not anyone is looking.
-- Agent work (streaming, codemode, compaction) never competes with the UI's engine thread.
-- The UI VM gets **no network capability and no secrets**. Everything it knows comes through the `divergent-native` module, which exposes view state and accepts submissions, steers, and answers. That is a smaller attack surface than one VM that holds both.
+```text
+┌ Agent core (TypeScript) ─────────────────────── one codebase ┐
+│ Pi Durable + our extensions: orchestration, routines, memory,  │
+│ the vault layer, approvals, codemode, MCP, web, artifacts      │
+│ One QuickJS VM on the host's agent thread.                     │
+└───────────── host contract: native bindings + `hostCall` ──────┘
+┌ divergent-host (Rust) ───────────────────────────────────────┐
+│ encrypted SQLite and vault files · fetch + secrets +           │
+│ reservations · timers · crypto · codemode sandboxes ·          │
+│ the tunnel and the client protocol                             │
+└───────────────────────────────────────────────────────────────┘
+```
+
+- **`divergent-host` depends on no UI and no app**: it is a library of its own that `divergent-server` runs. The app and the server share the crates for the tunnel, the protocol, sealing and signatures.
+- **The UI's VM gets no network and no secrets.** Everything it knows comes through the `divergent-native` module, which exposes view state and accepts what you do.
 
 ## The host contract
 
-The native boundary is a small set of bindings: log, timers, clock, random, UTF-8, streaming fetch, SQLite (open/exec/run/get/all/close), vault files (read, write, atomic rename, watch, coordinate, move to the Trash), network state, resources, `emit`, `hasSecret`, `zoneOffset` and `localTimeZone` (for the `Intl` polyfill), and `hostCall` for platform tools. `divergent-host` implements them in Rust, once, and runs on every device. The agent core ships as one bundle with its polyfills.
+The native boundary is a small set of bindings: log, timers, clock, random, UTF-8, streaming fetch, SQLite (open/exec/run/get/all/close), vault files (read, write, list, stat, remove), network state, resources, `emit`, `hasSecret`, `zoneOffset` and `localTimeZone` (for the `Intl` polyfill), and `hostCall` for device tools. `divergent-host` implements them in Rust, once, for macOS and Linux. The agent core ships as one bundle with its polyfills.
 
 | Binding | Rust implementation |
 | --- | --- |
-| SQLite | Bundled SQLite (WAL, `synchronous = NORMAL`), Pi's portable storage on top; **paths resolve inside the tenant's directory** (no absolute paths, no `..`) |
-| Vault files | Read, write (to a temporary file in the same folder, flushed), atomic rename, a directory watch, the platform's file coordination, and moving a folder at the top of the vault (a removed bot's) to the system Trash, all **scoped to the vault folder and the private dataset folder**: paths are relative to one of them, with no absolute paths, no `..` and no links out. Datasets open read-only for `vault_query`, whose SQL the host confines to that one file and stops after three seconds, and in write transactions only for the vault layer; database files in the vault's `Import/` folder open read-only ([Vault](vault.md#the-vault-layer)) |
-| `fetch` | A native HTTP client (rustls, webpki roots) on the shared async runtime; streaming; **secret placeholders substituted per allow-listed host**; a keyed request refuses redirects ([Trust](trust.md#secrets)) |
+| SQLite | SQLCipher, bundled, keyed by the space key (WAL, `synchronous = NORMAL`), Pi's portable storage on top; **paths resolve inside the space's directory** (no absolute paths, no `..`) |
+| Vault files | Read, write (sealed, to a temporary file, flushed, then renamed), list, stat and remove, by the vault's own paths; the binding maps a path to its [sealed file](vault.md#how-the-vault-is-stored), so the core only sees plain files. All **scoped to the vault and the dataset folder**: no absolute paths, no `..` and no links. Datasets open read-only for `vault_query`, whose SQL the host confines to that one file and stops after three seconds, and in write transactions only for the vault layer; database files in the vault's `Import/` open read-only ([Vault](vault.md#the-vault-layer)) |
+| `fetch` | A native HTTP client (rustls, webpki roots) on the shared async runtime; streaming; **secret placeholders substituted per allow-listed host**, a shared key only with a [reservation](administration.md#budgets); a keyed request refuses redirects ([Trust](trust.md#secrets)); private addresses are refused unless opened ([Administration](administration.md#tools)) |
 | Timers, clock | Native sleeps, posted back to the VM thread as jobs. A timer without a delay posts its job at once, behind those already waiting; one that repeats always sleeps in between |
 | Crypto, UTF-8, URL, streams, `Intl` | Native random fill and UTF-8 encode/decode, plus polyfills for URL and web streams. QuickJS has no `Intl`: the polyfill covers `DateTimeFormat` (en-US/en-CA shapes, any IANA zone through `zoneOffset`, backed by the system time zone database) and word `Segmenter`, and throws on anything else |
-| WebAssembly | None. Codemode doesn't need it: each script runs in a fresh native QuickJS runtime on its own thread (`sandboxStart`/`sandboxDeliver`/`sandboxStop`), with its memory limit and an interrupt flag, running Pi's own prelude and worker protocol. A script that reaches the memory limit ends, and the assistant is told that is why. A script the app was running when its JavaScript engine changed is never replayed on the new one. Deterministic runs (which Pi Durable's codemode extension uses for replay) virtualize `Date` (UTC, a clock that moves only with results), `Math.random` (seeded) and drop `WeakRef`, before the prelude freezes the built-ins |
-| `hostCall` | One handler interface on the shared services; the app's native services answer device tools and Mac services in process |
+| WebAssembly | None. Codemode doesn't need it: each script runs in a fresh native QuickJS runtime on its own thread (`sandboxStart`/`sandboxDeliver`/`sandboxStop`), with its memory limit and an interrupt flag, running Pi's own prelude and worker protocol. A script that reaches the memory limit ends, and the assistant is told that is why. A script that was running when the JavaScript engine changed is never replayed on the new one. Deterministic runs (which Pi Durable's codemode extension uses for replay) virtualize `Date` (UTC, a clock that moves only with results), `Math.random` (seeded) and drop `WeakRef`, before the prelude freezes the built-ins |
+| `hostCall` | One handler interface: a device tool goes out as `tool-call` to the chosen device and settles with its result ([Device tools](server.md#device-tools)) |
 | Unhandled rejections | QuickJS's rejection tracker; whatever is still unhandled when the job queue drains is logged and emitted as an `unhandled-rejection` event |
 
-**One VM, one tenant.** The VM runs on its own thread, bound at creation to a tenant. Shared services take the tenant from the VM, never from a JS argument, and the app uses a single tenant, `"me"`.
+**One VM, one space.** The VM runs on its own thread in the space's process, bound at creation to that space. Paths, keys and devices come from the host, never from a JS argument. Two spaces never share a process.
 
-### QuickJS on every device
+### QuickJS
 
 - **An interpreter is fast enough.** An agent run is almost all network wait. On bytecode, QuickJS starts faster and uses less memory than JavaScriptCore running the same core.
 - **The agent ships as QuickJS bytecode**, so cold start skips parsing. The readable (unminified) build is compiled: minifying gains nothing once the bundle is bytecode, and the bytecode keeps function names and line numbers for stack traces while dropping the source text.
-- **Bytecode only runs on the engine that wrote it.** The build compiles it with the exact QuickJS version the app links and fails when the two differ, when the bundle doesn't compile, or when the target's byte order isn't the build machine's; nothing else in the format depends on the platform. A test holds the embedded bytes to what the app's own engine compiles the bundle to. QuickJS trusts bytecode as it does its own memory, so the host runs only the bytecode built into the app, never any from a file or the network; everything else runs from source.
+- **Bytecode only runs on the engine that wrote it.** The build compiles it with the exact QuickJS version the server links and fails when the two differ, when the bundle doesn't compile, or when the target's byte order isn't the build machine's; nothing else in the format depends on the platform. A test holds the embedded bytes to what the server's own engine compiles the bundle to. QuickJS trusts bytecode as it does its own memory, so the host runs only the bytecode built into it, never any from a file or the network; everything else runs from source.
 - **No built-in WebAssembly.** Codemode runs scripts in native QuickJS runtimes, so there is no interpreter inside an interpreter. A script that computes runs on its own thread and never blocks the agent's VM.
 - **Recovery after a kill.** Pi Durable keeps a stream cut off by a crash as an aborted partial, then reruns the generation; the Thread hides a partial that a later answer in the same run replaced.
 - **Conformance is the gate.** Pi's storage suite, the SQLite facade, the polyfills, codemode on the native sandbox and a kill test (killed mid-answer, reopened, the turn finishes) pass on the host for every target.
@@ -77,11 +83,12 @@ The native boundary is a small set of bindings: log, timers, clock, random, UTF-
 
 **NSH builds the apps; Xcode and Gradle build only pieces.**
 
-- **`nsh package`** builds the iOS, macOS and Android apps from one project. Each embeds the agent's bytecode, which the native module's build compiles from the agent's bundle, on the build machine, whatever the target.
-- **Xcode builds the iOS extensions** as Swift `.appex` bundles, which NSH embeds: the Save Question intent goes in `Extensions` for ExtensionKit, Share and Widgets (including the Live Activity) in `PlugIns`, then the enclosing app is signed and verified. The extensions run no agent and hold no keys.
-- **Android packaging**: the same UI, agent core and `divergent-host` in one signed APK. The key field, the Keystore, the screen lock and time zones are Rust over JNI. Java is only for the classes the system starts itself, which Rust can't define: the receiver of [reminders' alarms](host.md#reminders) and the service that [finishes a run](app.md#in-the-background). They are compiled into one jar, kept beside the source, and their manifest entries come from the native module's NSH metadata. **Later**, Gradle builds one `.aar` with those that bring resources (widgets, the assistant service).
+- **`nsh package`** builds the iOS, macOS and Android apps from one project. None embeds the agent.
+- **The server** is built by Cargo with the agent's bytecode in it: a signed, notarized installer that the Mac app carries, and a package for Linux. Manager, space process, keeper and launcher are one program in different roles.
+- **Xcode builds the iOS extensions** as Swift `.appex` bundles, which NSH embeds: the Save Question intent goes in `Extensions` for ExtensionKit, Share, Widgets (including the Live Activity) and Notification Service in `PlugIns`, then the enclosing app is signed and verified. The extensions hold no keys but the one that opens sealed notifications.
+- **Android packaging**: the same UI and native module, with the tunnel, in one signed APK. The key field, the Keystore, the screen lock and time zones are Rust over JNI. Java is only for the classes the system starts itself, which Rust can't define: the receiver of [reminders' alarms](server.md#reminders) and the service that [stays connected](devices.md#notifications). They are compiled into one jar, kept beside the source, and their manifest entries come from the native module's NSH metadata. **Later**, Gradle builds one `.aar` with those that bring resources (widgets, the assistant service).
 
-**If Android packaging fails, only that platform would move to a thin native shell** (a Gradle app) that embeds the NSH UI and the agent.
+**If Android packaging fails, only that platform would move to a thin native shell** (a Gradle app) that embeds the NSH UI and the native module.
 
 ### Updates
 
@@ -92,14 +99,15 @@ runs it from its next start, or at once when you choose **Restart** on the Mac. 
 | Update | Carries | Reaches |
 | --- | --- | --- |
 | **Code** | The UI: TSX, its text in each language, icons, the theme | Every device, without a new app |
-| **App** | Everything: the agent core, the Rust module, NSH, what the system reads from the app | The Mac and Android through the same feed; iPhone and iPad through TestFlight or the App Store |
+| **App** | Everything: the Rust module, NSH, what the system reads from the app | The Mac and Android through the same feed; iPhone and iPad through TestFlight or the App Store |
+| **Server** | The server, with the agent core and the [model catalog](runtime.md#the-model-catalog) | The machine that is the server ([Updates](server.md#updates)) |
 
 - **Two signatures.** The feed's manifest is signed with the update key, and a code update with a release key that a root key certifies for this app. The app carries the two public keys and refuses anything else, so whoever holds the host can withhold updates but not make one. The private keys never enter the repository; the root's stays offline.
-- **The UI and the agent still match.** The client protocol has one version ([decision 9](../ARCHITECTURE.md#decisions)), so a code update is made only while nothing native changed since the last app. An app that changes the native part raises the Rust module's version, and a code update names the version it needs: an app with an older module isn't offered it.
+- **Apps and the server update apart.** The [client protocol](server.md#client-protocol) is versioned, and a server speaks its own version and the one before. A release that raises it goes to the server first, and the feed offers the server before apps that need it. A code update names the version of the Rust module it needs: an app with an older one isn't offered it.
 - **A bad update undoes itself.** NSH runs a code update on trial. One that fails to load, or whose first run ends abruptly, is deleted and the app goes back to what ran before. With Keep Running on, a copy that hands itself to launchd gives the trial back first, so the copy launchd starts is the one that tries it.
 - **Build numbers never start over**, whatever the version: an app runs a code update only with a higher build than its own.
 - **Every new Mac or Android app has a higher version**, since a device is offered a new app only for one. Both are released together, with one version and build. A code update keeps the version of the app it runs in.
-- **Android installs only what one key signed.** Every APK is signed with the same key, or the system refuses it over the installed app, and only removing the app, with its bots, keys and vault, would let another in. The first time, Android asks you to let Divergent install apps.
+- **Android installs only what one key signed.** Every APK is signed with the same key, or the system refuses it over the installed app, and only removing the app, with its cache and keys, would let another in. The first time, Android asks you to let Divergent install apps.
 - **Two places have the feed**: a site of our own, for where GitHub is hard to reach, and the releases of this repository. An app asks the site first, and GitHub when the site can't be reached or its download fails. Each has its own signed manifest, whose files are in the same place. GitHub gets a release first and the site is a copy of it, so the site can be behind but never ahead. The site also has the newest APK at one address that stays, for installing the app the first time.
 - **The feed is public**, since apps read it without signing in. A check sends nothing about you, but the site's host (Cloudflare) or GitHub sees the device's address.
 
@@ -111,20 +119,21 @@ runs it from its next start, or at once when you choose **Restart** on the Mac. 
 | Save Question intent (ExtensionKit) | `dev.divergent.app.Intents` |
 | Share extension | `dev.divergent.app.Share` |
 | Widgets, with the Live Activity | `dev.divergent.app.Widgets` |
-| Notification Service extension (opens a hub's sealed push) | `dev.divergent.app.NotificationService` |
+| Notification Service extension (opens sealed push) | `dev.divergent.app.NotificationService` |
 
-- **App Group**: the app and all four extensions share `group.dev.divergent.app`, which holds share and Save Question drafts, the widget and Live Activity view models, and, in the App Group's Keychain, the notification key that opens a hub's sealed push ([Devices](devices.md#notifications)). Simulator builds use `group.dev.divergent.e2e`.
+- **App Group**: the app and its extensions share `group.dev.divergent.app`, which holds share and Save Question drafts, the widget and Live Activity view models, and, in the App Group's Keychain, the notification key that opens sealed push ([Devices](devices.md#notifications)). Simulator builds use `group.dev.divergent.e2e`.
 - **HealthKit** (`com.apple.developer.healthkit`) is on the main app only; no extension has it.
 - **Time Sensitive Notifications** is enabled on the main app ID, so approvals and reminders can use time-sensitive delivery ([Notifications](app.md#notifications)).
 - **WeatherKit** is enabled on the main app ID; a build without it uses Open-Meteo ([Device tools](capabilities.md#device-tools)).
-- **Push Notifications** (`aps-environment`) is enabled on the main app ID for a hub's sealed push; nothing else uses remote notifications.
-- **URL scheme**: `divergent://` opens pairing codes and setup links (`divergent://pair…`, `divergent://kit…`) in the app ([Pairing](devices.md#pairing), [Links](setup-kits.md#links)).
+- **Push Notifications** (`aps-environment`) is enabled on the main app ID for the space's sealed push.
+- **URL scheme**: `divergent://` opens invitations and pairing codes (`divergent://join…`, `divergent://pair…`) in the app ([The link](invitations.md#the-link), [Adding a device](devices.md#adding-a-device)).
+- **The server** is `dev.divergent.server`, signed by the same team. It asks for none of the system's privacy permissions.
 
 ## Device tools across platforms
 
-Tool names are neutral (`calendar_list`, `reminders_create`, `music_play`, …). Each device serves the tools it has to its own agent, in process ([Device tools](host.md#device-tools)). The result names its provider. A tool the device doesn't have is not offered.
+Tool names are neutral (`calendar_list`, `reminders_create`, `music_play`, …). Each device serves the tools it has to its person's bots ([Device tools](server.md#device-tools)); Google Tasks, CalDAV and Open-Meteo need no device and run in the space. The result names its provider. A tool the device doesn't have is not offered.
 
-| Tool family | Mac | iPhone, iPad | Android (**Later**) |
+| Tool family | Mac | iPhone, iPad | Android |
 | --- | --- | --- | --- |
 | `calendar_*` | EventKit | EventKit | `CalendarContract` (the accounts on the phone) |
 | `reminders_*` | EventKit (Apple Reminders), or a Tasks provider (Google Tasks, CalDAV `VTODO`) | The same | A Tasks provider |
@@ -135,19 +144,20 @@ Tool names are neutral (`calendar_list`, `reminders_create`, `music_play`, …).
 | `photos_search` | — | MobileCLIP index | MediaStore + an on-device CLIP model (later) |
 | `maps_open` (directions) | Apple Maps / Amap URL | Apple Maps / Amap URL | `geo:` / Amap intent |
 | `alarms_*` | — | AlarmKit | `AlarmClock` intents (set and dismiss; no listing) |
-| Dictation | NSH `Speech` | NSH `Speech` | NSH `Speech` |
+| Dictation (in the app) | NSH `Speech` | NSH `Speech` | NSH `Speech` |
 | `shortcuts_run` | **`shortcuts run`** | — | — |
-| Messages | **Read `chat.db` (Full Disk Access); send via AppleScript, always ask** | — | SMS (sideloaded builds) |
+| Messages | **Read `chat.db` (Full Disk Access); send via AppleScript, always ask** | — | **Later**: SMS |
 
 Consequences:
 
-- **Each device's assistant sees only that device.** The Mac's assistant has the Mac's calendar and Messages; the iPhone's has the phone's location and Health. Calendar and Reminders reach the same iCloud data on both.
+- **A person's bots see all of that person's devices**, and nobody else's. Someone with only a phone has its calendar, reminders, location, Health, photos and alarms, and none of the Mac's tools. Calendar and Reminders reach the same iCloud data on a Mac and an iPhone, so either will do.
+- **On Android**, location, calendar, music, maps and alarms come first; Health Connect follows, and photo search is **Later**.
 - **The iPad serves the same tools as the iPhone**, Health, photos and alarms included.
 - **Implementation:** device tools on Apple platforms are Rust over the Objective-C runtime or Swift behind a small C ABI; on Android, Kotlin behind JNI.
 
 ## Entry points and surfaces
 
-The same concepts exist on every platform, implemented natively ([App](app.md#entry-points)). Each one sends its input to the agent on the same device with a request ID:
+The same concepts exist on every platform, implemented natively ([App](app.md#entry-points)). Each one sends its input to the space with a request ID, or puts it in the [queue](devices.md#the-queue):
 
 | Concept | iPhone, iPad | Android (**Later**) | macOS |
 | --- | --- | --- | --- |
@@ -156,65 +166,50 @@ The same concepts exist on every platform, implemented natively ([App](app.md#en
 | Ongoing run / Talk | Live Activity, Dynamic Island (iPhone) | Promoted ongoing notification (Live Update) | Menu bar |
 | Share into the bot | Share extension (a draft, reviewed in the app) | Share target activity | Later |
 | Answer from a notification | Reply; approval links open the review in the app, where Allow needs Face ID or the passcode | Reply with `RemoteInput`; approval links open the app, where Allow needs device unlock | Reply; approval links open the review, where Allow needs Touch ID or the password |
-| Events | — | Broadcast receivers (in Rust), geofences | Webhooks on loopback |
 
 ## Background
 
-The agent runs in the app, so it runs only while the platform lets the app run:
+The bots run on the server, so nothing depends on a device staying awake. What the app needs in the background is small:
 
 | Need | Mac | iPhone, iPad | Android |
 | --- | --- | --- | --- |
-| Timers, routines, long jobs | Keep Running: a LaunchAgent keeps the app up | A background task while a run is busy (about 30 s); Background App Refresh to catch up | A short foreground service while a run is busy (about three minutes); routines while the app runs, catching up when it opens ([In the background](app.md#in-the-background)) |
-| Reminders on time | The agent's timer | Mirrored as local notifications ([Reminders](host.md#reminders)) | Mirrored as exact alarms ([Reminders](host.md#reminders)) |
-| Answers, approvals, routine results | Local notifications | Local notifications | Local notifications |
+| Notifications | The app, over its tunnel | Sealed push ([Notifications](devices.md#notifications)) | A foreground service that stays connected ([Notifications](devices.md#notifications)) |
+| Reminders on time | The space's | The space's, mirrored as local notifications ([Reminders](server.md#reminders)) | The space's, mirrored as exact alarms ([Reminders](server.md#reminders)) |
+| Serving tools | Keep Running: a LaunchAgent keeps the app up | While the app is open and shortly after; what is [shared ahead of time](server.md#device-tools) goes out whenever the app runs, Background App Refresh included | The same, and while the service that stays connected runs |
+| Sending what waits in the queue | At once | A background task when you leave (about 30 s), then the next time the app runs | The same service |
 | Keep a Live Conversation going | — | Live Activity + audio background mode (iPhone) | — |
-
-On iOS, routines fire late when the app is suspended: they catch up on the next refresh or launch. On Android they catch up when the app next runs; an alarm that starts the app for one is **Later**. A Mac that stays awake runs them on time.
-
-## The vault on each device
-
-Each device keeps its own [vault](vault.md), next to the runtime store but outside it:
-
-| Device | Location | Coordination |
-| --- | --- | --- |
-| Mac | A folder you choose during setup, by default `Divergent Vault` in the app's data directory ([Vault](vault.md#where-the-vault-lives)); **Move Vault…** moves it with its index. The Mac warns when the folder is in iCloud Drive or another synced folder. | File coordination and file presenters for edits made through other apps, plus a file-system event stream for changes made by any process |
-| iPhone, iPad | The app's Documents folder, shown in the Files app under **On My iPhone** (or iPad) **→ Divergent**, and kept out of iCloud Drive | File coordination and file presenters, so edits made in the Files app and other apps are seen |
-| Android | The app's files directory, which other apps can't read; showing it to them through a documents provider is **Later** | — |
-
-Datasets live apart from the vault folder, in storage other apps can't read: the app's App Group container on the Mac, and the app's private Application Support folder on iPhone and iPad, with Data Protection *complete until first unlock* ([Private datasets](vault.md#private-datasets)).
-
-The app reads and writes vault files only under coordination, so another app never sees half a write and the app never reads half of one. While the app is not running, nothing watches; at launch the vault layer compares each file's size, modification time and hash against the index ([Vault](vault.md#changes-made-outside-the-app)). The Mac's local shell account cannot read the vault ([Capabilities](capabilities.md#local-shell)).
 
 ## Secrets
 
-Each device's **Keychain**, or on Android the **Keystore**. Keys are typed into a native secure field on the welcome screen or in **Settings → AI Service** or **Settings → Advanced → Keys** on that device, which writes them straight there; they never leave it and backups hold none. On an iPhone or iPad a key can be read once the device was unlocked after a restart, also while it is locked, since routines call models on their own. The Keystore holds one encryption key, in the device's secure hardware where it has some, and never gives it out; each credential is a file in the app's private storage encrypted with it (AES-256-GCM) and bound to its service's name. It needs no unlock to use, since routines call models on their own. The Android field asks autofill services and the keyboard to keep nothing typed in it. Talk's **Live Conversation** mode gets only a short-lived Realtime session secret the agent mints. JS only ever sees placeholders, and the host's Rust fetch substitutes them for the service's allow-listed hosts ([Trust](trust.md#secrets)).
+A device keeps five secrets of its own in its **Keychain**, or on Android the **Keystore**: its tunnel key, its approval key, its notification key, the space key and the key of its cache. No model or service key is on a device, except those a [local MCP program](capabilities.md#mcp-servers) on a Mac needs, which that Mac keeps for it. For all others the native secure field hands what is typed to the app's Rust, which sends it through the tunnel to the space's (or the manager's) and forgets it ([Trust](trust.md#secrets)). The Android field asks autofill services and the keyboard to keep nothing typed in it.
+
+- The approval key needs authentication for each use. The space key can be read once the device was unlocked after a restart, so an open app can unlock the space.
+- The Keystore holds one encryption key, in the device's secure hardware where it has some, and never gives it out; each secret is a file in the app's private storage encrypted with it (AES-256-GCM) and bound to its name.
+- **On the server**, the server's secret store holds shared keys and tunnel keys: the System Keychain on macOS, readable only by the server's program; on Linux, files encrypted by systemd's credentials, tied to the machine's TPM where it has one. It opens without anyone, so the server starts by itself. A person's own keys are in their space's secret store, under the space key.
 
 ## The `local` model tier
 
-`local` is the device's own on-device model where it has one: Apple Foundation Models on the Mac, and on an iPhone or iPad with Apple Intelligence. It does two jobs only, and never sees tools:
+`local` is a device's own on-device model where it has one: Apple Foundation Models on the Mac, and on an iPhone or iPad with Apple Intelligence. It does one job, and never sees tools: **note suggestions**, a short title and tag for a note, on request, made by the device the note is open on. That includes [device notes](devices.md#device-notes), which no other model may see. A suggestion can't change the note, start a turn or call tools; accepting it only fills the editor, and you can edit or dismiss it first.
 
-- **Long-answer notifications**: the alert text for an answer too long to show whole. Generated previews start with "Summary · "; the Thread keeps the full answer.
-- **Note suggestions**: a short title and tag for a note, on request. A suggestion can't change the note, start a turn or call tools; accepting it only fills the editor, and you can edit or dismiss it first. Copying a shared or Shortcuts draft into a note calls no model.
-
-Each request starts a fresh session with a bounded excerpt: up to 3,600 UTF-16 units, keeping the beginning and end of a longer input. A notification preview waits at most six seconds, a note suggestion twelve. Where the device has no on-device model, or it is unavailable before generation starts, the request goes to the `cheap` tier instead, and counts toward the budgets. A failed generation, a refusal, invalid output or a timeout never triggers a second model call: the alert shows an excerpt and the note stays as written.
+Each request starts a fresh session with a bounded excerpt: up to 3,600 UTF-16 units, keeping the beginning and end of a longer input, for at most twelve seconds. Where the device has no on-device model, or it is unavailable before generation starts, a bot's note goes to the space's `cheap` tier instead, and counts toward the budgets; a device note gets no suggestion. A failed generation, a refusal, invalid output or a timeout never triggers a second model call.
 
 ## Platform-only features
 
 Parity is for concepts. These are welcome where they exist and are never required:
 
 - **iOS, iPadOS**: Save Question in Shortcuts, Spotlight for Board pages, Live Activities and Dynamic Island, Talk (iPhone), MusicKit, AlarmKit, HealthKit, Apple Intelligence for the `local` tier, HomeKit (later), Apple Watch (later).
-- **Android** (all **Later**): assistant role, broadcasts and intents for automation, reading other apps' notifications (a `NotificationListenerService` whose content is untrusted, forwarded as device events), SMS.
-- **Mac**: Keep Running, Shortcuts, Messages, Music, a local shell, stdio MCP servers, SSH, webhooks, backups, Apple Foundation Models.
+- **Android** (all **Later**): assistant role, broadcasts and intents for automation, reading other apps' notifications (a `NotificationListenerService` whose content is untrusted), SMS.
+- **Mac**: Keep Running, Shortcuts, Messages, Music, a local shell, local MCP programs, SSH, the vault folder, Apple Foundation Models, and being the server.
 
 ## Generated UI
 
 A typed component vocabulary is the contract for what the agent may draw. [Artifacts](artifacts.md) extend it into views bound to a view model that `divergent-host` computes, so no renderer evaluates logic:
 
-- **In-app cards and artifacts** render with NSH components on every device, from view models the agent sends in process.
+- **In-app cards and artifacts** render with NSH components on every device, from view models the space sends.
 - **Home screen widgets and Live Activities** run in extensions that can't host NSH. They render the widget vocabulary (Stack, Row, List, Text, Badge, Metric, Progress) natively (SwiftUI in WidgetKit; `RemoteViews` on Android, later), from view models the app writes into the App Group; an artifact with no `widget` view shows a fixed projection of its title, summary, up to three detail lines and optional progress ([App](app.md#widgets)).
 - **HTML** renders only an artifact's full page, in NSH's `WebView` with no network ([Artifacts](artifacts.md#html-pages)). The same container hosts MCP Apps.
 - **Agent-written TSX** in an NSH sandbox VM (NSH runs JS source in an embedded VM with limits) waits until the declarative vocabulary proves too small.
 
 ## Many devices
 
-A person can run Divergent on any number of devices: a Mac, an iPhone, an iPad, an Android device. Each runs its own bots with their own Threads, memory, routines, and keys. Nothing syncs between them, and switching phones starts a new assistant on it (the Mac can restore its own backups; a [setup kit](setup-kits.md) prefills the new one). Pairing a phone to a Mac hub lets it open the Mac's bots, which don't change when the phone does ([Devices](devices.md)).
+A person can use up to eight devices, in any mix. They show the same bots, Threads, memory and routines, because all of it is in the person's space. A new phone is [added](devices.md#adding-a-device) from the old one, or with the recovery code, and has everything at once.

@@ -1,110 +1,118 @@
 # Devices
 
-Every bot lives on one device, its **home device**, whose agent runs it: Jarvis on your iPhone and Jarvis on your Mac are two bots, each with its own Thread, memory, routines and keys. A Mac can also be a **hub**: you pair an iPhone, an iPad or an Android device to it, and that device opens the Mac's bots through an encrypted tunnel while the bots and everything they hold stay on the Mac. This doc covers the relay, pairing, using a hub's bots from a paired device, approvals and notifications across the tunnel, and unpairing ([decision 1](../ARCHITECTURE.md#decisions)).
-
-Nothing syncs. A paired device shows the hub's Threads while it is connected and keeps none of them; it never merges them with its own bots. One person's devices never pair with another person's.
+Every device is a client of one person's [space](server.md): it shows the same bots, Threads, Board and notes as their other devices, keeps an encrypted copy to open at once and read offline, and lends its own tools to their bots. No device runs an agent. This doc covers the relay, the tunnel, adding and removing devices, the cache and the queue, signed approvals and push.
 
 ## Roles
 
-| Device | Runs its own bots | Hub | Pairs to a hub |
-| --- | --- | --- | --- |
-| Mac | ✓ | ✓ | — |
-| iPhone, iPad | ✓ | — | ✓ |
-| Android phone, tablet | ✓ | — | ✓ |
+| Device | Uses the space | Serves tools | Mirrors reminders | Can be the server |
+| --- | --- | --- | --- | --- |
+| Mac | ✓ | ✓, and the Mac's own | — | ✓, as a separate service ([On a Mac](server.md#on-a-mac)) |
+| iPhone, iPad | ✓ | ✓ | ✓ | — |
+| Android phone, tablet | ✓ | ✓ | ✓ | — |
 
-- **Only a Mac is a hub.** It is the device that stays up (Keep Running, [The Mac](host.md#the-mac)), so its routines run on time and its bots answer while the phone is in a pocket.
-- **A paired device keeps its own bots.** The list of bots has them first, then each hub's bots under the hub's name ([Using a hub's bots](#using-a-hubs-bots)).
-- A device pairs to at most one hub, and a hub accepts up to eight paired devices.
+A person has up to eight devices, all equal: there is no main one. A device belongs to one space at a time.
 
 ## The relay
 
-A server you run, one per household, whose address is set in **Settings → Advanced → Relay and Setup Kits**. It is two programs on one host: `divergent-relay`, which keeps sealed setup kits and decides which tunnel keys may use the relay, and Tailscale's DERP server, `derper`, which carries the tunnel. It never holds a key that opens what passes through it.
+A small public server the administrator runs, one per Divergent server. It lets phones find a server at home without opening ports on the router, and it never holds a key that opens what passes through it. It is two programs on one host: `divergent-relay`, and Tailscale's DERP server, `derper`.
 
 | Job | What the relay does | What it sees |
 | --- | --- | --- |
-| **Tunnel rendezvous and fallback** | `derper` introduces a paired device to its hub so they can open a direct encrypted path between them, and forwards the encrypted packets when the networks allow no direct path | Both devices' public tunnel keys, their IP addresses, timing and sizes |
-| **Push** | Forwards a sealed notification from a hub to a paired iPhone's or iPad's APNs token ([Notifications](#notifications)) | The token, the time and the size |
-| **Setup kits** | Holds a sealed [setup kit](setup-kits.md) until it is claimed or expires | The kit's ID, size and expiry |
+| **Tunnel rendezvous and fallback** | `derper` introduces a device to its space so they can open a direct encrypted path, and forwards the encrypted packets when the networks allow none | Public tunnel keys, IP addresses, timing and sizes |
+| **Push** | Hands a sealed notification to Apple for an iPhone or iPad, or holds it for an Android device to collect ([Notifications](#notifications)) | The push address, the time and the size |
+| **Invitations** | Holds a sealed [invitation](invitations.md) until it is claimed or expires, and shows the page its link opens | The invitation's ID, size and expiry |
 
-- **Registration.** You add the relay in **Settings → Advanced → Relay and Setup Kits** on each device that uses it, with its address and a relay token you copy from the relay. A hub registers with that token, and with it the tunnel keys of its own server and of each paired device; `derper` asks `divergent-relay` about every key that connects and admits only registered ones, refusing all when it can't ask. The hub learns where `derper` listens from `divergent-relay` too, and names it in its tunnel address. The relay accepts tunnel traffic and push requests only from registered hubs and the devices paired to them, and kit uploads, kit status and revocation only with the token, so any device of yours can make a kit, paired or not. Claiming a kit needs no token: it is opened by the link.
-- **A borrowed DERP server.** Instead of running `derper`, a relay can name a DERP region it doesn't run, such as one of Tailscale's public ones, and hubs use that. Its operator then decides which keys it admits (Tailscale's admit any; a hub's own allowlist still decides who reaches it) and sees what the relay's `derper` would: tunnel keys, IP addresses, timing and sizes, never content.
-- **A relay on the Mac itself.** A relay that only connects devices can run on the hub Mac, at `localhost`; the app reaches it there over plain HTTP, since nothing leaves the Mac. Paired devices never call the relay, so they need none of their own. It can't carry setup links, which other devices must reach, so **Create Link** refuses with it.
-- **Without a relay**, every device still runs its own bots. Pairing, push to paired devices and setup links need one.
-- **A relay that misbehaves** can delay or drop traffic, and it learns when your devices are online and from where. It cannot read or change a Thread, an approval or a kit: the tunnel is encrypted and authenticated end to end, and notifications and kits are sealed to keys the relay never has.
+- **Registration.** The server registers with the relay's token, and with it the public tunnel keys of its spaces and their devices. `derper` asks `divergent-relay` about every key that connects and admits only registered ones, refusing all when it can't ask. Only the server uploads invitations and sends push.
+- **A borrowed DERP server.** Instead of running `derper`, a relay can name a DERP region it doesn't run, such as one of Tailscale's public ones. Its operator then sees what the relay's `derper` would, never content, and decides which keys it admits; a space's own allowlist still decides who reaches it.
+- **It must be public.** Invitations and push need an address other people's phones can reach, so the relay runs on a small hosted machine, not on the server at home.
+- **A relay that misbehaves** can delay or drop traffic, and learns when devices are online and from where. It can't read or change a Thread, an approval, a notification or an invitation.
 
 ## The tunnel
 
-An encrypted point-to-point tunnel between a hub and one paired device, carried directly over UDP when the networks allow it and through the relay otherwise. It is [tailcat](../ARCHITECTURE.md#dependencies): WireGuard with Tailscale's NAT traversal and DERP relaying, and no control plane ([decision 19](../ARCHITECTURE.md#decisions)).
+An encrypted point-to-point tunnel between one device and one space, directly over UDP when the networks allow it and through the relay otherwise. It is [tailcat](../ARCHITECTURE.md#dependencies): WireGuard with Tailscale's NAT traversal and DERP relaying, and no control plane ([decision 19](../ARCHITECTURE.md#decisions)).
 
-- Each side has a **tunnel key pair** generated on the device and kept in its Keychain (the Keystore on Android). The private key never leaves it.
-- **The hub runs one tailcat server.** Its key and pre-shared key stay in the Mac's Keychain, so its **tunnel address** stays the same across restarts. The address names the household relay, so a device needs nothing else to reach it; it is a secret, kept only by paired devices.
-- The hub accepts a tunnel only from a device key on its paired list: the server's allowlist holds those keys, and beside them only the keys of devices it removed that haven't heard it yet ([Unpairing](#unpairing)), and the relay admits only registered ones. Anything else is dropped before it reaches the app. Each connection is matched to its paired device by its tunnel key, and the device's `hello` must name the same device.
-- The tunnel carries exactly one service, on one TCP port: the [client protocol](host.md#client-protocol), one JSON message per line, at most 1 MiB each. It exposes no port, no shell, no file access and no webhook. The hub's webhook listener stays on loopback.
-- The tunnel runs inside `divergent-host`, in user space: no VPN profile, no Network Extension and no system routes.
-- **A lost tunnel is noticed.** A hub that quits, sleeps or loses its network says no goodbye. A device that heard nothing from it for five seconds asks with `ping`, which the hub answers itself with `pong`, however busy its agent is; after twelve seconds without a word the device closes the tunnel and dials again. Only time in which the app runs counts, and one that iOS suspended asks as soon as it is back.
-- On iOS the tunnel lives while the app is in the foreground and for its short background time; after that a paired iPhone is reachable only through [push](#notifications). On the Mac it lives while the app runs.
+- **Each space runs its own tailcat server**, with its own key and address, inside its own process. So one person's traffic never passes through another's process or the manager. Its key is in the server's secret store, so the address stays the same across restarts and works while the space is locked.
+- **Each device has a tunnel key** made on it and kept in its Keychain (the Keystore on Android). A space accepts only keys on its roster, and the relay only registered ones. Each connection is matched to its device by that key.
+- **It carries one service**, the [client protocol](server.md#client-protocol), on one TCP port. It exposes no shell, no files and no other port of the server or the network it is in.
+- **In user space**, inside the app and the server: no VPN profile, no Network Extension, no system routes. It is part of every app, Android's included.
+- **A lost tunnel is noticed.** A device that heard nothing for five seconds sends `ping`; after twelve seconds without a word it closes the tunnel and dials again, waiting longer each time up to a minute. Only time in which the app runs counts, and an app that comes back to the foreground asks at once.
+- **When it is open**: on a phone or tablet while the app is in the foreground and for the short time the system allows after; on a Mac while the app runs. Otherwise the device is reached by [push](#notifications).
 
-## Pairing
+## The roster
 
-1. On the Mac, **Settings → Other Devices → Pair a Device** asks for device authentication, then starts a one-off **pairing server**, a second tailcat server with a fresh key, and shows a QR code and the same code as a link to copy (`divergent://pair…`). The code holds the pairing server's address, which is the one-time pairing secret, a one-time client key for the device's first connection, which the hub has registered with the relay and allowed on the pairing server, and the relay's address. It is good for ten minutes, one attempt, or until the sheet closes; then the pairing server closes and its keys are dropped.
-2. On the other device, **Connect to a Mac** (on the welcome screen or in **Settings → Other Devices**) shows the camera and scans the code, or opens the link from the system camera or a paste. The system asks for the camera the first time; the picture is read on the device and never kept, and a code that isn't a pairing code is only said to be one. The device generates its tunnel key and its approval key ([Approvals](#approvals-from-a-paired-device)), opens a tunnel to the pairing server with the one-time client key, and sends its name, platform, both public keys and its **installation ID**, random bytes it made once, which say that two pairings are the same device's and prove nothing. The hub's real tunnel address never crosses the pairing tunnel until the hub accepts.
-3. Both screens show the same six-digit code, taken from the SHA-256 of the pairing secret and the device's two public keys, so a device that swapped in other keys shows another code. On the Mac, **Pair "<name>"** asks for device authentication and adds the device to the paired list; anything else cancels. The pairing secret is spent either way, so a photographed code can't pair a second device. A device whose installation ID is on the paired list already takes its old entry's place, and the Mac says so before you confirm; a ninth device is refused before you are asked.
-4. The hub adds the device's tunnel key to its server's allowlist and to the relay, and sends the device its name, its tunnel address and its ID. The device stores them, registers its push token with the hub, and lists the hub's bots.
+Each space has a **roster**: its devices, each with its name, platform, public tunnel key, public approval key and public notification key. The server stores it but can't extend it:
 
-A paired device can pair again without unpairing first, with the same Mac or another: **Pair Again…** shows in **Settings → Other Devices** while the Mac can't be reached, and a pairing link opens at any time. The old pairing stays until the new one is made, then the device leaves the old one as if you had unpaired it. A device paired before it had an installation ID says it with its next `hello`.
+- **The first device signs itself**, when the person joins ([Invitations](invitations.md#joining)), and adds the public half of a signing key that comes from the recovery code.
+- **Every later device is signed by one already on it**, with its approval key, or by the recovery code. Removals are signed the same way, except the administrator's reset ([People](administration.md#people)).
+- **Devices check the whole chain** each time it changes, and refuse a roster that doesn't follow from the one they know. So neither the server nor the administrator can slip in a device of their own: every device would say **Someone tried to add a device**, and tools that check signatures wouldn't accept its approvals.
 
-## Using a hub's bots
+## Adding a device
 
-- **The list of bots** has this device's bots, then a section per hub, **On <Mac name>**, with its bots. Choosing one makes the window a client of that hub ([DESIGN](../DESIGN.md#the-list-of-bots)).
-- **The client protocol runs over the tunnel** unchanged: the same messages, request IDs and `bot-request` routing as the app's own windows. The hub treats a paired device as one more client, with its own per-window view state and its own `attend`; the hub notifies a paired device only while none of that device's windows attend the Thread.
-- **One version.** A paired device must speak the hub's protocol version. On a mismatch the tunnel stays up, nothing else is exchanged, and the device says which app to update ([decision 9](../ARCHITECTURE.md#decisions)).
-- **Input is attended.** A message from a paired device is admitted on the hub as `origin: user` with its usual `source` and the paired device's ID, so the Thread shows where it came from ([Trust](trust.md#run-origin)).
-- **The hub's keys, tools and budget apply.** The paired device sends no key and needs none. A hub bot calls the hub's tools; the paired device's own device tools stay with its own bots (serving them to the hub is **Later**).
-- **Nothing said is kept.** The paired device holds the hub's view only in memory while it shows it. Leaving the hub's bot, closing the app or unpairing drops it. Drafts stay on the device, per bot, like any draft.
-- **The app opens where it was left.** A device keeps which bot its window last showed: its ID, name and look, and for a hub's the hub's ID and name. A hub's bot shows by its name at once and fills in when the tunnel opens. Unpairing, or pairing with another hub, turns to the device's own bots.
-- **What waits on you crosses devices.** A hub's bot that waits on an approval or an answer is named on the device's own Threads while the hub is connected, and the device's own on the hub's ([DESIGN](../DESIGN.md#the-list-of-bots)). Bots of the two devices are told apart by device and ID together, for a first bot has the same ID on every device.
-- **What a paired device may send.** The hub passes only `hello`, `bye`, `attend`, `submit`, `stop`, `retry`, `approval`, `decision`, `act`, `artifact-ask`, `artifact`, `artifact-reorder`, `routine`, `earlier`, `transcript`, `thread-history`, `search`, `task-transcript`, `artifact-page`, `notes`, `note`, `library`, `library-star`, `attach` and `asset`, also inside `bot-request` ([Client protocol](host.md#client-protocol)), and for itself `ping` ([The tunnel](#the-tunnel)), `unpair` and `unpaired-ok` ([Unpairing](#unpairing)). Anything else, including every Settings message, keys, connectors, the vault, saving or deleting a note, Talk's voice session, Read Aloud, away mode and setup kits, is refused before it reaches the agent; a message added to the protocol later is refused until it is added here. A claimed `authenticated` is dropped.
-- **A hub bot's Library** is read from the hub, and its stars are the hub's: starring something on the phone stars it on the Mac. The pins of [the list](../DESIGN.md#the-list-of-bots) are the paired device's own, and the hub isn't told.
-- **A hub bot's notes are read, not changed.** **Notes** lists them and opens each one, read from the hub each time; New Note, Edit and Delete are offered only on the hub, where the files are. A list or a note that can't be read says why and offers **Try Again**.
-- **What waits on the hub never waits for good.** A page that was waiting when the tunnel closed says that the hub can't be reached. When the hub is back, its notes and Library are read again by themselves.
-- **Without a model key of its own**, a paired iPhone or iPad skips the welcome screen. Its list has the hub's bots, and the window opens on the first of them until it has shown another; its own bots say they need a model key and wait until there is one.
-- **A hub bot is changed on the hub.** On a paired device its page has its places, and says where it runs and that it is changed there, and it can't be made primary, edited or removed; **Settings** is this device's own; changing a connector, a key, a bot's access or its persona happens on the Mac, with the Mac's authentication.
-- **Unreachable hub.** When the tunnel can't open, the hub's bots stay in the list, marked unreachable with when the hub was last seen, and the composer is off. A page the hub hasn't sent says so and offers the device's own primary bot ([DESIGN](../DESIGN.md#whose-page-it-is)). The device's own bots are unaffected.
+For someone who already has a device in the space:
 
-## Approvals from a paired device
+1. On that device, **Settings → Devices → Add a Device…** asks for device authentication and shows a QR code, and the same as a link to copy. It holds the space's one-time pairing address, a one-time client key and a 32-byte secret, and is good for ten minutes, one attempt, or until the sheet closes.
+2. On the new device, **I Have Divergent on Another Device** (on the welcome screen) scans the code or opens the link. It makes its tunnel, approval and notification keys and sends its name, its platform and the public halves.
+3. Both screens show the same six digits, taken from the SHA-256 of the secret and the new device's public keys, so a device that swapped in other keys shows another code. **Add "<name>"** on the first device asks for authentication and signs the roster entry.
+4. The first device seals the space key to the new one, and the space sends its address and a first snapshot.
 
-An approval card for a hub bot shows on the paired device like any card, and you can answer it there.
+**With the recovery code.** With no other device at hand, the welcome screen takes a **new-device link** from the administrator (**People → Reset Devices…**) and then the recovery code, which unwraps the space key and signs the new device in. The administrator's link alone opens nothing.
 
-- **Allow is signed.** Each paired device holds an **approval key**, created at pairing in the Secure Enclave (iPhone, iPad) or the hardware-backed Keystore (Android) and usable only after Face ID, Touch ID, the passcode or device unlock. **Allow** signs the approval's key, the request ID and the hub's ID with it, and the hub checks the signature against the paired device's public approval key before it signals the parked call ([Approvals](trust.md#approvals)). The signature is ECDSA P-256 with SHA-256, the one kind both the Secure Enclave and the Keystore make, over four lines: `divergent-sign/1`, the hub's ID (16 random bytes the hub makes once and the pairing code carries), the request ID, and the SHA-256 of the command's canonical JSON (keys sorted, no whitespace) without its signature. An approval's command holds the approval's ID, its key, `allow` and `always`, so a signed Allow can't answer another call or become a grant. The hub accepts each signed request ID once. A paired device that skipped authentication can't produce the signature, so the hub never trusts the paired device's word that you authenticated.
-- **Deny** needs no authentication and no signature, as on the hub.
-- **Admin confirm cards** (an addition to the persona, a routine edit, a skill proposal) and **Add** on a suggested rule are confirmed the same way, signed with the approval key.
-- **Grants**: **Always Allow This for …** is offered on a paired device as on the hub, and signed the same way.
-- The first answer wins, from whichever client. The card closes everywhere.
+The administrator adds their own devices the same way; a device of theirs also gets the administration tunnel once another of their devices confirms it.
+
+## The cache
+
+A device keeps a copy of what it shows, so the app opens at once and stays readable offline.
+
+- **What it holds**: the list of bots; the latest 500 items of each Thread and any older page you opened; the Board and each page's last view; tasks, routines, notes and the Library's list; small pictures; attachments you opened, up to 200 MB with the oldest dropped first.
+- **Encrypted** under a key of its own in the Keychain, apart from the system's protection, and left out of the system's backups. Deleting the app, removing the device or **Clear This Device's Copy** (**Settings → Devices**) deletes it.
+- **It is a copy and never the truth.** The app changes it only from what the space sends, and drops it whole when a snapshot arrives. Nothing in it can be merged back.
+- **Staleness shows.** While not connected, the app says **Offline · Updated 14:05**, with the reason in plain words. Search looks through the copy and says that older messages need a connection. An approval shows but can't be answered.
+
+## The queue
+
+What you do without a connection waits on the device, encrypted, and goes in order once the space is there.
+
+- **Messages with their attachments** show in the Thread as **Waiting to Send**. Until one is taken you can edit it, copy it or take it out. Its request ID is made when you send it, so it arrives once however often the connection drops.
+- **Taps on a page**, such as ticking a box, wait too, drawn as done with a small clock. If the page changed meanwhile the space decides, and what it sends replaces what the device drew.
+- **Edits of notes** wait with the version they began from, so a note changed elsewhere gets a conflict copy, never an overwrite.
+- **Nothing else waits**: approvals, decisions, Settings, new routines and stopping a run need a connection and say so. A queued message older than a day asks before it is sent, since what it asked for may be past.
+
+## Device notes
+
+A **device note** stays on the device it was written on. **New Device Note** in Notes makes one; it is encrypted like the cache, but is not a copy of anything: the space never gets it, no bot can read it, search on other devices doesn't find it, and a server backup doesn't have it. The note says so at its top, and that it goes when the app is deleted or the device is lost. **Move to Bot's Notes** gives it to a bot, after saying that the server and the model provider can then see it.
+
+## Signed approvals
+
+An approval shows on every device of the person, and any of them can answer it.
+
+- **Allow is signed.** Each device has an **approval key**, made in the Secure Enclave (iPhone, iPad, Mac) or the hardware-backed Keystore (Android), usable only after Face ID, Touch ID, the passcode or password, or device unlock. The space checks the signature against the roster before it wakes the parked call. An app that skipped authentication can't produce one, so the space never relies on an app's word that you authenticated.
+- **What is signed**: ECDSA P-256 with SHA-256 over four lines: `divergent-sign/1`, the space's ID, the request ID, and the SHA-256 of the command's canonical JSON (keys sorted, no whitespace) without its signature. An approval's command holds the approval's ID and key, the tool, the digest of its exact arguments, the device that will run it if one will, `allow` and `always`. So a signed Allow can't answer another call, run elsewhere, or become a grant. A request ID counts once, and for ten minutes.
+- **The device that runs an always-ask tool checks again**, against the roster it verified itself ([Device tools](server.md#device-tools)).
+- **Also signed**: admin confirm cards, **Add** on a suggested rule, grants, and every change in Settings that needs authentication ([Settings changes](trust.md#settings-changes)); in the administrator's app, sensitive administration ([Administration](administration.md#how-changes-are-made)).
+- **Deny** needs no authentication and no signature.
+- The first answer wins, from whichever device, and the card closes everywhere.
 
 ## Notifications
 
-A hub notifies a paired device through the relay when none of its windows attend that bot's Thread.
+A device that isn't connected gets its notifications through the relay.
 
-APNs accepts a notification for the app only with credentials its publisher holds, so how the relay hands sealed bytes to it is Open question 14; how they reach an Android device, where the app uses no Google services, is Open question 12 ([Open questions](../ARCHITECTURE.md#open-questions)).
+- **Sealed.** The space seals the title, the text, and the bot and item it opens to the device's notification key, whose private half stays on the device. The relay and Apple learn the address, the time and the size. While a space is locked, its one notification is sealed the same way: the keys it needs are public.
+- **iPhone and iPad**: through Apple's push service. Apple accepts push for the app only with its publisher's credentials, so the relay the publisher runs is the **push gateway**, and any other relay hands it the sealed bytes. A Notification Service extension opens them on the device and does nothing else; if it can't, the alert says only that something is new in Divergent.
+- **Android**: the app keeps a connection to the relay in a foreground service, which collects sealed notifications as they come. Android shows a standing notification for it, **Connected to your bots**, and it uses some battery. It uses no Google service. With it off (**Settings → Notifications → Stay Connected**), notifications come when the app is open, and reminders still fire on time. Receiving through a push app the person chooses (UnifiedPush) is **Later**.
+- The relay holds a notification for a device it can't reach for up to a day, then drops it. A newer one about the same item replaces it.
+- A press opens that bot's Thread. An approval's opens the review, and never allows or denies by itself.
 
-- The hub **seals** the notification (its title, its text, and the bot and item it opens) to the device's notification key, a key pair made at pairing whose private half the device keeps where its notification extension can read it (the App Group's Keychain on iPhone and iPad). The relay forwards the sealed bytes and learns nothing but the token, the time and the size.
-- The device opens the sealed bytes and shows the notification: on iPhone and iPad in a Notification Service extension, which opens them and nothing else; on Android in the app itself.
-- Tapping it opens the app on that hub bot's Thread, which opens the tunnel. An approval notification opens the review; it never Allows or Denies by itself ([Approvals from a paired device](#approvals-from-a-paired-device)).
-- Priority and read rules follow the hub's own notifications ([App](app.md#notifications)). A notification the hub posts locally on the Mac is not also pushed to a device whose window shows the Thread.
-- **Settings → Notifications** on the paired device turns a hub's notifications on or off; off, the hub stops pushing to it.
+## Removing a device
 
-## Unpairing
+**Settings → Devices**, choose the device, **Remove…**, with authentication, on any device of the person.
 
-You unpair once, on either device, and the other follows: at once when the tunnel is open, else the next time the two reach each other.
-
-- **From the hub**: **Settings → Other Devices**, choose the device, **Unpair…**, with device authentication. The device leaves the paired list at once: its session ends, its signatures no longer count, and nothing it sends reaches the agent; open approvals it had not answered stay open for other clients. The hub tells it with `unpaired`. The device answers `unpaired-ok`, deletes its keys and the hub's address, goes back to its own bots and says that the Mac unpaired it. Other paired devices stay connected.
-- **A device that is away when the hub unpairs it** hears it when it next dials. Until then the hub keeps its public tunnel key on a list of removed devices, the last eight for up to 90 days. Such a key opens a tunnel that carries only `unpaired` and the answer: no session, no view, no message. Once the device answered, the hub forgets the key and withdraws it from the relay. Tailcat can't take a key off a running server's allowlist, so a forgotten key can still connect until the server next starts, and is dropped unanswered.
-- **From the paired device**: **Settings → Other Devices → Unpair from <Mac name>…**, with device authentication on the device. The device forgets the hub at once. Over an open tunnel it sends `unpair`; the hub removes it exactly as **Unpair…** on the hub does, without asking on the Mac, and answers `unpaired`. `unpair` removes only the device whose tunnel it came through, whatever it names, and never reaches the agent.
-- **A hub that is away when the device unpairs** is told when it can be reached: the device keeps the old tunnel key and address in its Keychain for that alone, tries again in the background while the app runs, for up to 90 days, and then deletes them.
-- **A lost device**: unpair it on the hub. Its approval key stops working and its tunnel opens nothing from then on; it held none of the hub's data to begin with.
+- **At once** it leaves the roster: its tunnel closes, its signatures no longer count, no push goes to it, and the relay stops admitting its key.
+- **The space key is replaced.** A removed device knew the old one, so the space makes a new one, seals it to each remaining device, and re-encrypts what the old one protected. Only the keys of files and databases are wrapped again, so it takes moments. The app asks to save a new recovery code. Backups made before stay under the old key.
+- **On the removed device**, the app deletes its keys, cache and queue when it next hears that it was removed, and shows the welcome screen. A device that never connects again keeps its encrypted cache, behind its own lock: the app asks for the passcode or biometrics before showing a cache that hasn't reached the space for 30 days.
+- **The last device** can't be removed this way; leave the server instead ([People](administration.md#people)).
+- **A lost phone**: remove it from another device, or ask the administrator to reset your devices and use your recovery code.
 
 ## Later
 
-- Serving a paired device's own device tools (location, Health, photos, alarms) to its hub's bots while it is connected.
-- Changing a hub bot's Settings from a paired device.
-- More than one hub per device.
+- Waking a phone by push for a tool a routine needs.
+- One app with more than one server.

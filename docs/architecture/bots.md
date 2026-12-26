@@ -1,10 +1,10 @@
 # Bots
 
-More than one bot, and bots asking each other. Each bot lives in the agent on its home device: Jarvis on the iPhone and Jarvis on the Mac are two bots. A device paired to a Mac hub also lists the hub's bots and opens them through the tunnel; they still live on the Mac ([Devices](devices.md)).
+More than one bot, and bots asking each other. Each bot lives in its person's [space](server.md) and is the same bot on all of their devices.
 
 ## Equal bots
 
-The bots on a device have the same capabilities: the same built-in tools, connectors, device tools, skills, models and
+The bots in a space have the same capabilities: the same built-in tools, connectors, device tools, skills, models and
 datasets. What each has of its own is its **Thread**, its **persona**, and its **memory** (Facts and notes), with
 the tasks, routines and Board that come out of its Thread. So a bot is someone to talk to about something, not a set of
 permissions. The one exception is made on a connector, not on a bot: a server or a host can be limited to some bots
@@ -22,38 +22,38 @@ questions").
 
 ## The primary bot
 
-A device always has exactly one primary bot. A new device starts with one bot, **Jarvis**, which is primary until you make
+A space always has exactly one primary bot. A new space starts with one bot, **Jarvis**, which is primary until you make
 another one primary in its place. The primary bot:
 
 - is at the top of [the list](../DESIGN.md#the-list-of-bots), and the one a window opens on the first time (after that, on the bot it last showed);
 - answers what comes from outside the window: Quick Ask, Talk (voice mode), the widgets and Spotlight, and the menu bar's
   and the Dock's Board, Tasks and Routines are its own;
-- gets the card that says what a [setup kit](setup-kits.md) did;
+- gets the card that says what came with an [invitation](invitations.md#joining);
 - can be renamed and changed like any bot, but not removed: make another bot primary first.
 
 Being primary gives it no capability and no trust the others lack.
 
 ## Many bots, one Harness
 
-A **Bot** is a persona with its own Thread, memory, routines, and model policy. All of the bots on a device live in its one Harness:
+A **Bot** is a persona with its own Thread, memory, routines, and model policy. All of a person's bots live in the one Harness of their space:
 
-- each Thread is an ownerless conversation (`createConversation`), and the bot a device starts with uses `root()`, which stays when it is removed;
-- each bot has its own folder in the device's [vault](vault.md#layout), found by the stable ID in its `Bot.md`, holding its Facts, notes and assets; it reads and writes only that folder. The vault's `skills/` and `data/` folders are shared by the device's bots, and every bot may query every file there by default;
+- each Thread is an ownerless conversation (`createConversation`), and the bot a space starts with uses `root()`, which stays when it is removed;
+- each bot has its own folder in the space's [vault](vault.md#layout), found by the stable ID in its `Bot.md`, holding its Facts, notes and assets; it reads and writes only that folder. The vault's `skills/` and `data/` folders are shared by the space's bots, and every bot may query every file there by default;
 - each bot has a name, a one-line purpose that its other bots read, and a look (a color, and a symbol or its initial) that identifies it in the app. Its record holds only the look's names; the app draws them ([Bot avatars](../DESIGN.md#bot-avatars));
 - each bot has its own persona and role overrides, and its own runtime-store documents for routines, tool grants, tasks, approvals, and the Board; its SSH jobs run in their own namespace;
-- connectors and [skills](capabilities.md#skills) belong to the device and are every bot's. The trust gate enforces a connector's limit to some bots for the bot and its workers;
-- provider keys and the daily budget belong to the device and are shared by all its bots ([Cost controls](runtime.md#cost-controls));
-- the app lists bots like chats: the agent keeps, for each, the last thing said in its Thread and the last entry you have seen, which a client marks by having the Thread on screen ([Client protocol](host.md#client-protocol)). Each window chooses its own bot;
-- handoffs and rooms stay on one device: a bot asks and meets only bots with the same home device.
+- connectors and [skills](capabilities.md#skills) belong to the space and are every bot's. The trust gate enforces a connector's limit to some bots for the bot and its workers;
+- provider keys and budgets belong to the space and are shared by all its bots ([Cost controls](runtime.md#cost-controls));
+- the app lists bots like chats: the agent keeps, for each, the last thing said in its Thread and the last entry you have seen, which a client marks by having the Thread on screen ([Client protocol](server.md#client-protocol)). Each window chooses its own bot;
+- handoffs and rooms stay in one space: a bot asks and meets only the same person's bots.
 
-**Making and changing a bot** happens in the list of bots and on the bot's page ([Managing bots](../DESIGN.md#managing-bots)). A new bot starts with handoffs off. A device keeps up to nine bots. A name has up to 32 characters and is unique on the device. Renaming changes the name in `Bot.md` and leaves the folder where it is; what the user wrote in `Bot.md` stays.
+**Making and changing a bot** happens in the list of bots and on the bot's page ([Managing bots](../DESIGN.md#managing-bots)). A new bot starts with handoffs off. A space keeps up to nine bots. A name has up to 32 characters and is unique in the space. Renaming changes the name in `Bot.md` and leaves the folder where it is; what the user wrote in `Bot.md` stays.
 
 **Removing a bot** (from its page, any bot but the primary one, with device authentication) ends it:
 
 - its routines stop, its current run and its tasks are stopped, and its workers' durable tasks end;
 - it leaves its rooms; a room left with fewer than two members closes, and a discussion it was in stops;
 - it leaves the bot list, so it is not loaded again, the app shows the primary bot in a window that showed it, connectors limited to it are no longer (one limited to it alone is then nobody's, never everybody's), and its mirrored reminders are cancelled;
-- its vault folder moves to the system **Trash** (the Finder's on the Mac, **Recently Deleted** in Files on iPhone and iPad), where you can put it back or let the system empty it. Nothing in the vault is erased outright. On a device without a Trash the app can use, the folder stays in the vault and the app says so.
+- its vault folder moves to **Recently Deleted** (**Settings → Vault**), where you can put it back as a folder of notes and files for 30 days, then it is erased. In a [folder on a Mac](vault.md#the-mac-mirror) it moves to the Finder's Trash at once.
 
 Datasets are shared by every bot and stay. Its Thread stays in the runtime store, out of reach (Open questions in [ARCHITECTURE](../ARCHITECTURE.md#open-questions)). A new bot is a new identity: it never takes over a removed bot's folder, even with the same name.
 
@@ -88,4 +88,4 @@ Limits:
 
 ## Other people's bots
 
-None. A bot talks only to the other bots on its home device, and a hub pairs only with your own devices ([Devices](devices.md#roles)).
+None. A bot talks only to the other bots in its space, and people on one server share nothing ([Server](server.md)).

@@ -1,6 +1,6 @@
 # Routines
 
-How the bot acts without being asked: schedules, events, and watches; zero-model checks; delivery; and reminders. Every routine runs in the agent on the device that created it ([Host](host.md)).
+How the bot acts without being asked: schedules, events, and watches; zero-model checks; delivery; and reminders. Every routine runs in the person's [space](server.md), whichever devices are on.
 
 ## The routine record
 
@@ -38,11 +38,12 @@ An `artifact` action belongs to a **managed routine**: the one an artifact's `re
 
 ## Where routines run
 
-In the agent on the device, always; there is no runner to choose. On a Mac that stays awake (Keep Running) timers are on time, so "every 30m" and "9:00 sharp" need no special handling. On iOS the agent runs only while iOS lets the app run, so a routine due while the app is suspended runs late, on the next Background App Refresh or launch.
+In the space, always; there is no runner to choose. Its timers are on time, so "every 30m" and "9:00 sharp" need no special handling.
 
-- **Device data** (location, Health, music) comes from the same device's tools ([Device tools](host.md#device-tools)). A tool without OS permission returns `unavailable`, and the routine uses what it knows, such as the city you told the bot.
-- **Reminders** fire from the agent's timer; on iOS they are also mirrored as local notifications, so they fire on time while the app is suspended: the first 48 alerts due within seven days are scheduled ([Reminders](host.md#reminders)).
-- **Missed runs**: a routine due while the app wasn't running runs when it comes back. `coalesce` runs it once with its scheduled time and lateness, and `skip` drops it. Routines default to `coalesce`.
+- **Device data** (calendar, location, music) comes from the person's devices ([Device tools](server.md#device-tools)). When none is connected, a read tool answers from what a device shared ahead of time, with its age, where the person turned that on; otherwise the call returns `unavailable`, and the routine uses what it knows, such as the city you told the bot. Creating a routine that needs a device tool says so in its card, with the switch for sharing.
+- **Reminders** fire from the space's timer and are also mirrored on phones and tablets ([Reminders](server.md#reminders)).
+- **Missed runs**: a routine that came due while the server was off or the space locked runs when it is back. `coalesce` runs it once with its scheduled time and lateness, and `skip` drops it. Routines default to `coalesce`.
+- **Budget**: when a person's limit is reached, their routines stop, except those that call no model ([Budgets](administration.md#budgets)).
 
 ## The pipeline
 
@@ -81,13 +82,13 @@ For fuzzy conditions ("only if the alert looks serious"), `screen` asks the `cla
 
 | Source | Path |
 | --- | --- |
-| Webhook (homelab alerts, GitHub, IFTTT), on the Mac | `127.0.0.1:<port>/hooks/<source>` with HMAC → field filter → signal, deduped by delivery ID |
+| Webhook (homelab alerts, scripts on the server) | `127.0.0.1:<port>/hooks/<space>/<source>` with HMAC → field filter → signal, deduped by delivery ID |
 | MCP notifications | Connector listener → filter → signal |
 | Email | **Later**: there is no email connector. A run on email content has `origin: event`. |
 
 Event payloads are **untrusted** ([Trust](trust.md#untrusted-content)).
 
-**Webhooks** are turned on in **Settings → Advanced → Webhooks** on the Mac, after you authenticate. The listener binds to `127.0.0.1` only (there is no public endpoint) and signs with a key kept in the Keychain. It limits a request to 64 KiB, and the HMAC covers the event source, the delivery ID and the raw bytes. The agent commits each routine signal together with its receipt, and the 512 most recent delivery IDs survive a restart, so a redelivery never fires a routine twice. An event that arrives while its routine is busy is queued once: further events coalesce into that one queued run. Turning webhooks on, changing them, or changing their key is a Settings change that needs device authentication ([Trust](trust.md#settings-changes)). Restoring a Mac store disables webhooks and deletes the key; turning them on again makes a new key ([Backups](host.md#backups)).
+**Webhooks** are turned on in **Settings → Advanced → Webhooks**, after you authenticate, where the administrator made them available. The server has one listener, on `127.0.0.1` only (there is no public endpoint), on the port the administrator chose. It hands a request to the space its address names, which checks the signature with a key of its own. It limits a request to 64 KiB, and the HMAC covers the event source, the delivery ID and the raw bytes. The agent commits each routine signal together with its receipt, and the 512 most recent delivery IDs survive a restart, so a redelivery never fires a routine twice. An event that arrives while its routine is busy is queued once: further events coalesce into that one queued run. Turning webhooks on, changing them, or changing their key is a Settings change that needs device authentication ([Trust](trust.md#settings-changes)). While the space is locked the listener answers 503, so the sender can retry. Restoring a backup disables webhooks and deletes the key; turning them on again makes a new key ([Backups](server.md#backups)).
 
 ## Delivery
 
@@ -96,20 +97,20 @@ Event payloads are **untrusted** ([Trust](trust.md#untrusted-content)).
 | `direct` | The output is posted to the Thread as a card without waking the orchestrator, which later sees it as context marked "already delivered" |
 | `assistant` | The output goes to the orchestrator as an `origin: routine` input, or `origin: event` when an event fired the routine. Only `routine` writes can pass away-mode review; event-origin writes ask. It decides what to say ("your flight moved; want me to rebook the taxi?"). |
 
-Either may end with `NO_REPLY`: nothing is posted and nothing is notified. The routine role prompt covers both: with `direct` its output is shown as written; with `assistant` the orchestrator relays it. Deliveries reach you as a local notification when the Thread isn't on screen ([Notifications](host.md#notifications)). Unattended runs never stream narration.
+Either may end with `NO_REPLY`: nothing is posted and nothing is notified. The routine role prompt covers both: with `direct` its output is shown as written; with `assistant` the orchestrator relays it. Deliveries reach you as a notification when the Thread isn't on screen ([Notifications](server.md#notifications)). Unattended runs never stream narration.
 
 ## Reminders and todos
 
-- "Remind me at 5 pm to call mum" → `at` + `action: notify`. The agent fires it at 5 pm with no model; on iOS the app also schedules it as a **local notification** right away (the first 48 alerts due within seven days are scheduled), so it fires even while the app is suspended. You get it once ([Reminders](host.md#reminders)).
-- Todos live in the device's **Tasks provider**: Apple Reminders through EventKit, Google Tasks, or CalDAV, chosen per device ([below](#tasks-providers)). All of them sit behind the same `reminders_*` tools. A morning brief routine can summarize them. We don't build a todo database: a todo [artifact](artifacts.md#owned-data-and-views-over-connectors) is a view over the Tasks provider, which stays the truth.
+- "Remind me at 5 pm to call mum" → `at` + `action: notify`. The space fires it at 5 pm with no model; phones and tablets also schedule it themselves right away, so it fires even without a connection. You get it once ([Reminders](server.md#reminders)).
+- Todos live in the person's **Tasks provider**: Apple Reminders through one of their devices, Google Tasks, or CalDAV ([below](#tasks-providers)). All of them sit behind the same `reminders_*` tools. A morning brief routine can summarize them. We don't build a todo database: a todo [artifact](artifacts.md#owned-data-and-views-over-connectors) is a view over the Tasks provider, which stays the truth.
 
 ### Tasks providers
 
-**Settings → Advanced → Where To-Dos Live** on each device chooses Apple Reminders, Google Tasks or CalDAV for that device's assistant. It changes what the `reminders_*` tools reach; the Tasks screen, which tracks delegated work, is unrelated.
+**Settings → Advanced → Where To-Dos Live** chooses Apple Reminders, Google Tasks or CalDAV for the person's bots. Apple Reminders needs a Mac, iPhone or iPad that is connected or shares its to-dos ahead of time; the other two work from the space at any time. It changes what the `reminders_*` tools reach; the Tasks screen, which tracks delegated work, is unrelated.
 
 - **Google Tasks**: you supply your own client ID, client secret if required, and an OAuth refresh token with the `https://www.googleapis.com/auth/tasks` scope. A blank list ID means the default list. Google Tasks keeps only a due date, never a time, so an alert at a time is a timed reminder routine. A built-in Google sign-in is **Later**.
-- **CalDAV**: the full HTTPS collection URL, account name, app password and a display name. The collection holds individual VTODO resources. Redirects and complex recurring series are not supported. CalDAV uses the system's trust settings, including private certificate authorities trusted on the device.
-- **Saving** verifies the account first: the previous Keychain entry is replaced only when verification succeeds. The password, secret and token go into the Keychain through the native secure field. Choosing Apple Reminders removes the external account from the device.
+- **CalDAV**: the full HTTPS collection URL, account name, app password and a display name. The collection holds individual VTODO resources. Redirects and complex recurring series are not supported. CalDAV uses the server's trust settings, including private certificate authorities trusted there; a collection on the home network needs its address opened ([Administration](administration.md#tools)).
+- **Saving** verifies the account first: the previous entry is replaced only when verification succeeds. The password, secret and token go into the space's secret store through the native secure field. Choosing Apple Reminders removes the external account.
 - **Preview** checks the saved account only when you ask and shows up to three titles. Neither provider sends a preview to the assistant.
 - **IDs and ETags**: a task ID binds the private account and the item's revision. Completing rechecks that the item is still in the list and sends a conditional write with the same strong ETag; an item with a missing or weak tag is read-only. An ID from before a change needs a fresh listing.
 - **Limits**: a list shows up to 100 open tasks, and a provider response is at most 4 MiB.
@@ -128,5 +129,5 @@ Either may end with `NO_REPLY`: nothing is posted and nothing is notified. The r
 ## Hygiene
 
 - **Inactivity pause**: if you haven't written to the bot for N days, its non-reminder routines pause. N defaults to 7 and is set in **Settings → Advanced → Pause Quiet Routines**. (Away mode is a different thing: the mandate you hand over, [Trust](trust.md#away-mode).)
-- Each routine has a monthly cost cap; crossing it pauses the routine with a card, until you resume it. The device's daily cap skips new routine runs once it is reached ([Cost controls](runtime.md#cost-controls)).
+- Each routine has a monthly cost cap; crossing it pauses the routine with a card, until you resume it. The person's daily cap skips new routine runs once it is reached ([Cost controls](runtime.md#cost-controls)).
 - The Routines screen shows each routine's next run, last outcome, and cost, with **Pause** and **Test Now**.

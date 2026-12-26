@@ -1,6 +1,6 @@
 # App
 
-One NSH app, packaged for iPhone, iPad, Mac, and Android. On every device it runs its own agent in process ([Host](host.md)) and is that agent's UI: it renders the Thread, sends what you say, serves the device's tools, and is where you answer approvals. Paired to a Mac hub, it is also a client of the Mac's bots ([Devices](devices.md)). Nothing syncs between devices. Platform specifics are in [Platforms](platforms.md); visual and motion rules are in [DESIGN](../DESIGN.md).
+One NSH app, packaged for iPhone, iPad, Mac, and Android. On every device it is a client of its person's [space](server.md): it renders the Thread, sends what you say, keeps an encrypted copy for reading offline, serves the device's tools, and is where you answer approvals ([Devices](devices.md)). It runs no agent. Platform specifics are in [Platforms](platforms.md); visual and motion rules are in [DESIGN](../DESIGN.md).
 
 ## Surfaces
 
@@ -15,12 +15,12 @@ The same screens on every device, written once in TSX:
 | **Board** | A place, like Library: pinned artifacts as a grid of live tiles, then the pages that aren't pinned ([The Board](../DESIGN.md#the-board)). Each opens its page: the full view and its More menu ([Artifacts](artifacts.md#where-artifacts-appear)). |
 | **Tasks** | In-flight and recent tasks in four groups ([Tasks screen](#tasks-screen)). Opens a worker transcript read-only. |
 | **Routines** | Next run, last outcome, cost, a switch that pauses and resumes, and **Test Now** / **Edit** / **Delete…** in each one's menu |
-| **Notes** | A place, like Board, Tasks and Routines: the bot's [notes](memory.md#notes), searchable by title, text or tag, with **New Note**. A note opens as it reads, its Markdown drawn as an answer's is; **Edit Note** shows its source, and **Read Note** draws the edit before it is saved. A new note, and one with unsaved edits, opens in the editor. A paired Mac's notes are [only read](devices.md#using-a-hubs-bots). |
-| **Settings** | What belongs to the device and all its bots. What each category holds and where it appears is in [DESIGN](../DESIGN.md#navigation-and-settings); how changes are made is in [Changes in Settings](#changes-in-settings). |
+| **Notes** | A place, like Board, Tasks and Routines: the bot's [notes](memory.md#notes), searchable by title, text or tag, with **New Note**. A note opens as it reads, its Markdown drawn as an answer's is; **Edit Note** shows its source, and **Read Note** draws the edit before it is saved. A new note, and one with unsaved edits, opens in the editor. **New Device Note** makes one that [stays on this device](devices.md#device-notes). |
+| **Settings** | What belongs to the person and all their bots, and what belongs to this device. What each category holds and where it appears is in [DESIGN](../DESIGN.md#navigation-and-settings); how changes are made is in [Changes in Settings](#changes-in-settings). |
 
 **The transcript is the demanding screen.** Rows are keyed by row ID and updated in place, so a streamed token touches only the live row and finished rows never re-render. The composer sits on the keyboard, with the transcript rising and falling on the keyboard's curve, following the end while it grows (unless you scroll or open a row), starting at the top while short, and centring a found message. In NSH that means keyed list rows, fine-grained signals per row, and NSH's keyboard APIs.
 
-The UI holds no state of its own beyond view state. It talks to the agent in process through the `divergent-native` module ([Client protocol](host.md#client-protocol), [Platforms](platforms.md#layers)).
+The UI holds no state of its own beyond view state. It talks to the `divergent-native` module, which keeps the connection, the cache and the queue ([Client protocol](server.md#client-protocol), [Platforms](platforms.md#layers)). A screen draws from the cache at once and changes as the space's changes arrive.
 
 ### Answer steps
 
@@ -40,7 +40,7 @@ A citation names the answer's entry, so it stays valid however far back the answ
 
 ### Live progress
 
-While a run is going the view carries `progress`: the steps its entries hold so far, those whose tool call still works marked `running` (labelled with the nested call a script is making, such as **Searching the web** inside **Looking things up**), when the run started as the host saw it, and the tail of the model's thinking, or its narration while it calls tools: at least the last 600 characters, cut at the start of a line so what is shown never wraps anew as more arrives (a line over 4,000 characters is cut inside, in large steps). While the model isn't thinking, the tail is of what it last thought. The Thread shows it above the composer: a breathing dot, what it is doing and how long it has been going, then the newest three rows and a box of fixed height with the thinking ([Motion](../DESIGN.md#motion-inventory)). A **Thought process** row shows only its name here until **Show All**, since the box has the words. Older rows fold into **N more steps · Show All**. The header closes and opens the rest. A preamble the model wrote before its first tool call stays where it was written, under your message, above any card the run makes and the trace ([Narration and answers](orchestration.md#narration-and-answers)). When the answer starts streaming, only **N steps** stays above it; when it lands, the trace goes and the answer's folded steps keep the record. Entries carry no times, so a finished answer shows no duration, and a run already going when the host started counts from then.
+While a run is going the view carries `progress`: the steps its entries hold so far, those whose tool call still works marked `running` (labelled with the nested call a script is making, such as **Searching the web** inside **Looking things up**), when the run started as the host saw it, and the tail of the model's thinking, or its narration while it calls tools: at least the last 600 characters, cut at the start of a line so what is shown never wraps anew as more arrives (a line over 4,000 characters is cut inside, in large steps). While the model isn't thinking, the tail is of what it last thought. The Thread shows it above the composer: a breathing dot, what it is doing and how long it has been going, then the newest three rows and a box of fixed height with the thinking ([Motion](../DESIGN.md#motion-inventory)). A **Thought process** row shows only its name here until **Show All**, since the box has the words. Older rows fold into **N more steps · Show All**. The header closes and opens the rest. A preamble the model wrote before its first tool call stays where it was written, under your message, above any card the run makes and the trace ([Narration and answers](orchestration.md#narration-and-answers)). When the answer starts streaming, only **N steps** stays above it; when it lands, the trace goes and the answer's folded steps keep the record. Entries carry no times, so a finished answer shows no duration, and a run already going when the space started counts from then.
 
 While a run works the composer reads **Add or redirect…**: a message sent then steers the run (it joins after the current tool round) instead of waiting for a new one. The exception is a run that began with `origin: bot` input: your message waits and starts its own turn.
 
@@ -58,7 +58,15 @@ Choosing a match centers its text in a separate view. This leaves the live list 
 
 ### Offline
 
-Without a network the app stays useful but honest: the Thread, Board, history, and search read the local store. A message you send is stored at once; its run waits for the model and says so. Local notifications and mirrored reminders still fire ([Offline](host.md#offline)).
+Without a connection the app stays useful but honest: the Thread, Board, tasks, routines, notes and search show this device's copy, with when it was last up to date. A message you send waits as **Waiting to Send** and goes by itself ([The cache](devices.md#the-cache), [The queue](devices.md#the-queue)). Your bots go on working on the server. Mirrored reminders still fire ([Offline](server.md#offline)).
+
+### When the space is locked
+
+After the server restarted, the app unlocks the space as soon as it connects, and says **Unlocking…** in the meantime. Nobody has to press anything; opening the app from the **Tap to unlock your bots** notification is enough ([Locked and unlocked](server.md#locked-and-unlocked)).
+
+### When a limit is reached
+
+At 80% of the month's budget a notice shows once. At the limit the Thread says which: that answers come from a cheaper model for now, or that nothing more runs until a date, with **Ask for More…** ([Budgets](administration.md#budgets)). Everything stays readable, and a message sent then waits in the composer, not in the Thread.
 
 ### Changes in Settings
 
@@ -66,11 +74,11 @@ Connectors are added only in Settings, never by a tool, and adding one is its fi
 
 Every connector's page (each MCP server, each SSH host, and each group of the device's tools) has a write policy; the policies, what Settings calls them and their defaults are in [Trust](trust.md#policy-matrix). Grants made from an approval card are per tool and listed in **Settings → Advanced → Always Allowed**.
 
-A model key is added step by step in **Settings → AI Service**; every key is listed in **Settings → Advanced → Keys**. What each unlocks is in [Providers and keys](runtime.md#providers-and-keys). Keys go to this device's Keychain and are never readable back.
+A model key is added step by step in **Settings → AI Service**; every key is listed in **Settings → Advanced → Keys**. What each unlocks is in [Providers and keys](runtime.md#providers-and-keys). Keys go to your space on the server, never stay on the device and are never readable back. Where your administrator provides the AI service, no key is needed, and AI Service says so.
 
 ### Vault settings
 
-**Settings → Advanced → Vault** shows where this device's [vault](vault.md) is and how big it is, **Show in Finder** on the Mac, **Rebuild Index**, files the vault layer couldn't read, and assets nothing links to (the app never deletes them on its own). **Datasets** lists each [dataset](vault.md#datasets) with its size, row counts and any mismatch with its declaration, with **Export Copy…** and **Replace from File…** (device authentication) for each, and the collectors, each with a switch that needs device authentication and says what it collects. On the Mac, **Move Vault…** moves the folder and its index together ([Vault](vault.md#settings)).
+**Settings → Vault** has the [vault](vault.md)'s size, **Export My Data…**, **Rebuild Index**, files the vault layer couldn't read, assets nothing links to (the app never deletes them on its own), Recently Deleted and **Datasets**; on a Mac also the [folder kept in step](vault.md#the-mac-mirror). What each does is in [Vault](vault.md#settings).
 
 ## Cards
 
@@ -89,10 +97,10 @@ The one list of card types. Each has one component, the same on every device; ot
 | **Weather** | The place and its local time, current conditions, then each day's date, temperature range and conditions, with the provider's source link. Only attended weather reads add a card. |
 | **Music** | A past playback action and the track details there are (an anonymous result still shows the action). Playback runs in a worker and the card lands in the bot that asked. Only attended Threads get one: denied requests, device errors, mismatched acknowledgements, Board taps and routines show none. The text is plain and searchable. |
 | **Suggested for Persona** | A standing rule the bot proposes, with **Add** and **Dismiss** ([Memory](memory.md)). |
-| **Budget / stuck notices** | A budget reached, a routine paused by its monthly cap, or a task that became `blocked` with its reason, with the options to go on ([Runtime](runtime.md#cost-controls)). |
+| **Budget / stuck notices** | A budget nearly or fully used, with **Ask for More…**, a personal limit reached, a routine paused by its monthly cap, or a task that became `blocked` with its reason, with the options to go on ([Runtime](runtime.md#cost-controls)). |
 | **Handoff items** | A request from or an answer to another of your bots, collapsed to its label; expanding shows plain text with no links or action buttons. An item from a room also opens that room ([Bots](bots.md)). |
 | **Vault conflict** | A file changed on disk underneath an app write or a Settings edit: names the file and its conflict copy, which you compare and merge in any editor; **Show in Finder** on the Mac reveals both. Nothing was overwritten ([Vault](vault.md#the-vault-layer)). |
-| **Setup kit** | A [setup kit](setup-kits.md#applying-a-kit) was applied: what it set up, and what is waiting (paused routines to resume, MCP servers to review, Tasks provider accounts to sign in to). |
+| **Welcome** | What came with the [invitation](invitations.md#joining), and what is waiting (paused routines to resume, MCP servers to review). |
 | **Vault secret** | A file adopted from outside the app matches a credential pattern: it is indexed by name only and withheld from the model until you remove the secret ([Trust](trust.md#secrets)). |
 
 ## Library
@@ -100,7 +108,7 @@ The one list of card types. Each has one component, the same on every device; ot
 The Library keeps nothing of its own but the stars: its photos and files are the bot's [assets](vault.md#layout) in the vault, and its links are read from the Thread each time ([DESIGN](../DESIGN.md#the-library)).
 
 - **Links** are the `http` and `https` addresses in your messages and the bot's answers, written alone or as Markdown links, found in the full-text index of the Thread's originals ([Memory](memory.md#context-assembly)), so ones from before a compaction are there too. Each address is there once, by its last mention, with the latest words it was linked with that say more than the address or a footnote's number. What another bot asked is left out, and so are addresses in code, ones that carry a password, and ones that hold something that looks like a key. The latest 500 show.
-- **Media** are the photos in the bot's `assets/` folder and **Files** everything else there, by the name and date in each one's sidecar, else the file's own. The latest 500 show. A photo's small picture is made from the file when its row is drawn, away from the agent's thread, and kept in memory only, until the file changes or the app quits.
+- **Media** are the photos in the bot's `assets/` folder and **Files** everything else there, by the name and date in each one's sidecar, else the file's own. The latest 500 show. A photo's small picture is made in the space when a device first draws its row, away from the agent's thread, and kept in that device's [cache](devices.md#the-cache).
 - **Stars** are kept in the runtime store, per bot, by what they are on: a photo's or a file's ID, or a link's address. Removing the bot removes them.
 - Reading the Library calls no model and loads nothing from the web.
 
@@ -117,7 +125,7 @@ The list holds running work and open decisions alongside the 50 most recently up
 
 ## Entry points
 
-Every entry point sends to the agent on this device with a **request ID**. The agent admits the input with an **origin** (`app.input` entries), and the transcript shows its **source** (the values are listed with the [client protocol](host.md#client-protocol)):
+Every entry point sends to the space with a **request ID**, or waits in the queue. The space admits the input with an **origin** (`app.input` entries), and the transcript shows its **source** (the values are listed with the [client protocol](server.md#client-protocol)):
 
 | Entry | iPhone, iPad | Mac |
 | --- | --- | --- |
@@ -134,7 +142,7 @@ Voice mode, widgets and Spotlight (iPhone and iPad) belong to the [primary bot](
 
 ### Inbox and Share
 
-The extensions never run the agent and hold no keys: they write a local draft, and nothing is sent until you review it in the app. Saving a draft needs no key and calls no model.
+The extensions reach neither the space nor a key to it: they write a local draft, and nothing is sent until you review it in the app. Saving a draft needs no key and calls no model.
 
 - A private App Group holds at most 20 pending drafts. The Thread offers them oldest first. The app shows the attachment before sending and gives the message a stable request ID.
 - Shared links and third-party text always travel inside an untrusted attachment ([Trust](trust.md#untrusted-content)). Only a note you type goes into the message field.
@@ -144,7 +152,7 @@ The extensions never run the agent and hold no keys: they write a local draft, a
 
 ### Attachments
 
-A message carries up to four photos and documents, with or without words of its own. They travel to the agent ahead of it, in parts ([Client protocol](host.md#client-protocol)), so a paired device can send a photo through the tunnel.
+A message carries up to four photos and documents, with or without words of its own. They travel to the space ahead of it, in parts ([Client protocol](server.md#client-protocol)).
 
 Every attachment is reviewed per message, the same on iPhone, iPad and Mac, and its contents are untrusted: the agent fences text and filenames and the run counts as using untrusted data ([Trust](trust.md#untrusted-content)). Only the filename shows in the Thread; the contents are model input.
 
@@ -154,59 +162,52 @@ Every attachment is reviewed per message, the same on iPhone, iPad and Mac, and 
 - **Office documents** (DOCX, XLSX, PPTX), in the composer and the Share extension: DOCX body text, XLSX cell addresses and stored values, PPTX slide text, read in memory on the device. Embedded files, external relationships, comments, speaker notes and explicitly hidden sheets, rows, columns and slides are skipped; formulas are never evaluated and number formats never applied, so a stored result can be stale or missing. Limits: 8 MiB per file, 2,048 ZIP entries, 4 MiB per XML part, 12 MiB of XML read, 512 KiB of extracted text. The review offers up to 100 parts; sections over 24 KiB split at a line or UTF-8 boundary.
 - Every attachment ends at the 32 KiB untrusted-text limit, counted after labels and separators. Original binaries, form fields and page layout are never sent; legacy DOC, XLS and PPT, encrypted and macro-enabled files are refused.
 - **On the Mac**, a file dropped on the window is checked for type and size; symbolic links are refused and only regular files open. Clipboard and deep-link URLs cannot trigger it.
-- **Saved as assets.** When the message is sent, each attachment is saved in the bot's vault folder under `assets/<year>/<month>/` in its original format, with a sidecar beside it (`<file>.md`: its ID, caption, source, capture metadata and extracted text), so search reads the sidecar and never the media ([Vault](vault.md#layout)). A photo is saved as it was sent, after resizing. A document that holds something that looks like a key is refused. A PDF is saved whole, its sidecar holding the text of the chosen pages; for a hub's bot it stays on the paired device, and the hub saves that text as a text file. Its content stays untrusted: a later `vault_read` fences it again.
+- **Saved as assets.** When the message is sent, each attachment is saved in the bot's vault folder under `assets/<year>/<month>/` in its original format, with a sidecar beside it (`<file>.md`: its ID, caption, source, capture metadata and extracted text), so search reads the sidecar and never the media ([Vault](vault.md#layout)). A photo is saved as it was sent, after resizing. A document that holds something that looks like a key is refused. A PDF is saved whole, its sidecar holding the text of the chosen pages. Its content stays untrusted: a later `vault_read` fences it again.
 
 ## Voice
 
 | Mode | How |
 | --- | --- |
 | **Dictation** | NSH `Speech` (on-device recognition where available) into the composer, on every device. |
-| **Read Aloud** | On every answer, on every device: spoken with OpenAI TTS, synthesized by the agent and played as a short-lived clip, or in the system voice when there is no OpenAI key or network. Auto-play when the input was spoken. |
+| **Read Aloud** | On every answer, on every device: spoken with OpenAI TTS, synthesized through the space and played as a short-lived clip, or in the system voice when there is no OpenAI key or network. Auto-play when the input was spoken. |
 | **Talk** (voice mode) | Hands-free conversation with the primary bot, on iPhone only, in one of the two modes below. |
 
 Talk has two modes:
 
 - **Take Turns** (the default): on-device Apple speech recognition listens, and the finalized transcript is submitted to the primary bot's **Thread** like a typed message (`submit`) as `origin: user`, `source: voice`. The answer is spoken with Read Aloud. It needs no OpenAI key, and it stops listening when the app leaves the foreground.
-- **Live Conversation** (opt-in in **Settings → Voice**; it needs an OpenAI key): streaming voice through OpenAI Realtime. The agent mints a short-lived Realtime session secret in reply to a `voice-session` request on the [client protocol](host.md#client-protocol), so the provider key never enters JavaScript, and the phone streams mono PCM audio **directly** to OpenAI for low latency. The voice model has one tool, `ask_pi`; the app sends the finalized input transcript to the primary bot's agent as a `voice-ask` into its Thread as `origin: user`, `source: voice`, and ignores model-generated arguments to `ask_pi`. The orchestrator does the work, and the voice model speaks the answer. Each spoken line is written into the Thread as it is said; the Thread stores the answer and, if playback completes with different wording, a separate display-only transcript. With **Keep Going When Locked** on (**Settings → Voice**, off at first), it keeps running in the background behind a Live Activity of its own, whether or not [Live Activities](#live-activities) are on for runs and approvals; with it off, the phone ends the conversation when the app goes into the background. The session closes after two minutes of inactivity. The runtime's `voice` tier applies only to this mode ([Models and tiers](runtime.md#models-and-tiers)).
+- **Live Conversation** (opt-in in **Settings → Voice**; it needs an OpenAI key): streaming voice through OpenAI Realtime. The space mints a short-lived Realtime session secret in reply to a `voice-session` request on the [client protocol](server.md#client-protocol), so the provider key never enters JavaScript, and the phone streams mono PCM audio **directly** to OpenAI for low latency. The voice model has one tool, `ask_pi`; the app sends the finalized input transcript to the primary bot as a `voice-ask` into its Thread as `origin: user`, `source: voice`, and ignores model-generated arguments to `ask_pi`. The orchestrator does the work, and the voice model speaks the answer. Each spoken line is written into the Thread as it is said; the Thread stores the answer and, if playback completes with different wording, a separate display-only transcript. With **Keep Going When Locked** on (**Settings → Voice**, off at first), it keeps running in the background behind a Live Activity of its own, whether or not [Live Activities](#live-activities) are on for runs and approvals; with it off, the phone ends the conversation when the app goes into the background. The session closes after two minutes of inactivity. On a shared key it needs the administrator to allow it, since the audio doesn't pass through the server: the space reserves the cost of 15 minutes before it mints a secret, mints another as the conversation goes on, and counts the reserved amount unless the provider reports less ([Budgets](administration.md#budgets)). The runtime's `voice` tier applies only to this mode ([Models and tiers](runtime.md#models-and-tiers)).
 
 In both modes the assistant applies its usual approvals. Interrupting an answer cuts off playback and leaves work already submitted in the Thread. Ending Talk stops listening or closes the stream.
 
 ## In the background
 
-On the Mac the app keeps running (Keep Running), so the agent does too. On iPhone and iPad the agent stops when iOS suspends the app, and on Android when the system freezes or ends it soon after you leave. Nothing is lost: the agent picks up where it stopped when the app runs again.
-
-| Need | iPhone, iPad | Android |
-| --- | --- | --- |
-| Finish a run you left | A background task while a run or a task is busy (about 30 s) | A foreground service while a run or a task is busy (about three minutes) |
-| Routines that came due | Background App Refresh (asked for no sooner than 30 minutes ahead), then the next launch | When the app opens |
-| Reminders on time | Mirrored as local notifications ([Reminders](host.md#reminders)) | Mirrored as exact alarms ([Reminders](host.md#reminders)) |
-| Keep a Live Conversation going (iPhone, with **Keep Going When Locked**) | Live Activity + audio background mode | — |
+The bots run on the server, so leaving the app stops nothing: a long answer, a worker and every routine go on, and you are notified. What the app itself does in the background is in [Platforms](platforms.md#background).
 
 ## Notifications
 
-- **Permission on iOS** comes from a deliberate tap. Sending a message, or a reminder due within seven days, offers setup in the Thread; only **Turn On** asks iOS. Dismissing the offer leaves setup available in **Settings → Notifications**. The app checks access when it returns to the foreground and reschedules reminders after a grant. Settings and Routines show how many upcoming alerts iOS has scheduled. If scheduling fails, they offer **Retry Offline Reminders**.
+- **Permission on iOS** comes from a deliberate tap. Sending a message, or a reminder due within seven days, offers setup in the Thread; only **Turn On** asks iOS. Notifications also tell you after a restart that your bots wait to be unlocked, which the offer says. Dismissing the offer leaves setup available in **Settings → Notifications**. The app checks access when it returns to the foreground and reschedules reminders after a grant. Settings and Routines show how many upcoming alerts iOS has scheduled. If scheduling fails, they offer **Retry Offline Reminders**.
 - **Permission on Android** (13 and later) comes the same way: a reminder set while notifications are off says in its card that it shows only in the Thread, with **Turn On**. The system asks once; after a no, **Turn On** and **Settings → Notifications** open the system's settings for the app.
-- **Local**, posted by the app: answers you didn't wait for (or, when a run fails, what happened in plain words, without the provider's message), approvals, decision cards, and routine results, while no window shows the Thread ([Notifications](host.md#notifications)). Long answers can use the [`local` tier](platforms.md#the-local-model-tier) for the alert; generated previews start with "Summary · ". The complete text remains in the Thread.
+- **From the space**: answers you didn't wait for (or, when a run fails, what happened in plain words, without the provider's message), approvals, decision cards, and routine results, on every device, while none shows the Thread ([Notifications](server.md#notifications)). A long answer comes as a summary that starts with "Summary · ". The complete text remains in the Thread.
 - **Mirrored reminders** on iOS and Android, keyed by reminder ID so a reschedule replaces rather than doubles.
-- **Opening** a notification finds its bot's Thread from the assistant's alert history.
+- **Opening** a notification opens its bot's Thread, from the cache at once.
 - **Reply** on an answer sends your text to that answer's Thread only, after the device owner authenticates.
 - **Approvals** open the review in the app. A notification, Lock Screen or widget link never Allows or Denies by itself. The app shows the exact action, checks the bot and the pending call again, and then: **Allow** re-authenticates (Face ID, Touch ID or the passcode; a fingerprint, face or the screen lock on Android); **Deny** needs no authentication; cancelling authentication leaves the request pending.
 - **Decisions** alert with the question. Tapping opens the Thread to review the options; only choosing an option in the app answers it.
-- **Priority**: approvals and reminders use time-sensitive delivery on iOS and high-importance channels on Android. Answers and decision questions use normal priority. On Android each kind has a channel of its own in the system's settings: Answers and Questions, Approvals, Reminders, Routine Results and Work in Progress. Informational routine results arrive quietly (passive on iOS, a silent channel on Android). A preamble, narration and thinking are never sent.
-- **Read**: no notification while the Thread is on screen. An answer, decision, reminder or routine result in the Thread is marked read once it has been in the foreground viewport for 650 ms; leaving the Thread or scrolling it away cancels the timer. A read retires that item's notification (on Android, opening a bot's Thread retires all of that bot's) and nothing else: it never answers an approval or a decision. Answering or expiring a decision also retires its alert. Each Thread keeps up to 96 outstanding and 96 recently read notification IDs.
+- **Priority**: approvals and reminders use time-sensitive delivery on iOS and high-importance channels on Android. Answers and decision questions use normal priority. On Android each kind has a channel of its own in the system's settings: Answers and Questions, Approvals, Reminders, Routine Results and Connected. Informational routine results arrive quietly (passive on iOS, a silent channel on Android). A preamble, narration and thinking are never sent.
+- **Read**: no notification while the Thread is on screen. An answer, decision, reminder or routine result in the Thread is marked read once it has been in the foreground viewport for 650 ms; leaving the Thread or scrolling it away cancels the timer. A read on any device retires that item's notification on all of them (on Android, opening a bot's Thread retires all of that bot's) and nothing else: it never answers an approval or a decision. Answering or expiring a decision also retires its alert. Each Thread keeps up to 96 outstanding and 96 recently read notification IDs.
 
 ### Live Activities
 
-Opt-in, on iPhone. Two settings start one: **Settings → Home Screen and Search → Live Activities** for a run or an approval, and **Keep Going When Locked** in **Settings → Voice** for a Live Conversation. Neither changes the other. The phone starts it while in the foreground and updates it from the app; nothing pushes it from elsewhere. It carries a phase, counts, a start time for its timer and, for exactly one pending request, a review link bound to the bot and that approval. No action text, titles or messages go to ActivityKit. It ends on idle or opt-out, and may show as stale after five minutes without an update. Talk keeps background audio only in a Live Conversation with Keep Going When Locked on.
+Opt-in, on iPhone. Two settings start one: **Settings → Home Screen and Search → Live Activities** for a run or an approval, and **Keep Going When Locked** in **Settings → Voice** for a Live Conversation. Neither changes the other. The phone starts it while in the foreground and updates it while the app runs; updating it by push is **Later**. It carries a phase, counts, a start time for its timer and, for exactly one pending request, a review link bound to the bot and that approval. No action text, titles or messages go to ActivityKit. It ends on idle or opt-out, and may show as stale after five minutes without an update. Talk keeps background audio only in a Live Conversation with Keep Going When Locked on.
 
 ### Widgets
 
 On iPhone and iPad, for the primary bot. Widgets are read-only: a tap opens the app, and a single pending approval opens its review.
 
 - **Status**: counts of running tasks and pending approvals, with an opaque link to the approval when there is exactly one.
-- **Board**: one artifact chosen in **Settings → Home Screen and Search**. It shows the artifact's `widget` view when it has one (from the widget vocabulary: Stack, Row, List, Text, Badge, Metric, Progress; [Artifacts](artifacts.md#where-artifacts-appear)); otherwise a fixed projection of the title, summary, up to three detail lines and optional progress. The agent also derives the next local day's projection, so the widget turns over at midnight while the app is suspended. Only the chosen artifact reaches the App Group; clearing the choice removes it.
+- **Board**: one artifact chosen in **Settings → Home Screen and Search**. It shows the artifact's `widget` view when it has one (from the widget vocabulary: Stack, Row, List, Text, Badge, Metric, Progress; [Artifacts](artifacts.md#where-artifacts-appear)); otherwise a fixed projection of the title, summary, up to three detail lines and optional progress. The space also derives the next local day's projection, so the widget turns over at midnight while the app is suspended. Only the chosen artifact reaches the App Group; clearing the choice removes it.
 - The widget gallery shows sample content; the Board widget stays empty until an artifact is chosen.
-- A clock warns when task counts are older than 15 minutes or Board data older than six hours.
+- Widgets draw from the last the app received; notifications that arrive refresh the counts. A clock warns when task counts are older than 15 minutes or Board data older than six hours.
 
 ## Native touches
 
@@ -215,18 +216,19 @@ On iPhone and iPad, for the primary bot. Widgets are read-only: a tap opens the 
 
 ## On the Mac
 
-The Mac app runs its own agent like every device, and adds:
+The Mac app is a client like every other, also on the Mac that is the server, and adds:
 
-- **A window** with a sidebar (the [list of bots](../DESIGN.md#the-list-of-bots), then the shown bot's Search, Board, Tasks, Routines, Notes, Library and up to eight pinned pages, and Settings) and a separate Settings window. Approvals there need Touch ID or the account password. Closing the window leaves the app running, so routines and tasks keep working; **Open Divergent** or the Dock brings it back. All windows share one client connection to the agent and one attendance flag, and each keeps its own view state.
+- **A window** with a sidebar (the [list of bots](../DESIGN.md#the-list-of-bots), then the shown bot's Search, Board, Tasks, Routines, Notes, Library and up to eight pinned pages, and Settings) and a separate Settings window. Approvals there need Touch ID or the account password. Closing the window leaves the app running, so the Mac's tools stay available to your bots; **Open Divergent** or the Dock brings it back. All windows share one connection to the space and one attendance flag, and each keeps its own view state.
 - **The message rail**: ticks beside the Thread, one per message of yours, that preview it and jump to it, with ⌥⌘↑ and ⌥⌘↓ for the keyboard ([DESIGN](../DESIGN.md#message-rail)).
-- **The menu bar item**: the app's [mark](../DESIGN.md#visual-language) with the number of running tasks beside it. Its menu shows the agent's state, running tasks, pending approvals and today's cost, and opens the [primary bot's](bots.md#the-primary-bot) Board, Tasks and Routines, Settings and Quick Ask. The Dock icon's menu has Quick Ask, the Board, Tasks and Routines, and any approvals waiting on you.
+- **The menu bar item**: the app's [mark](../DESIGN.md#visual-language) with the number of running tasks beside it. Its menu shows whether the space is connected, running tasks, pending approvals and today's cost, and opens the [primary bot's](bots.md#the-primary-bot) Board, Tasks and Routines, Settings and Quick Ask. The Dock icon's menu has Quick Ask, the Board, Tasks and Routines, and any approvals waiting on you.
 - **Quick Ask**: its own window, which asks the [primary bot](bots.md#the-primary-bot) whichever bot the main window shows, with a draft of its own. Its global shortcut, ⌥⌘J, is optional and registers only when you turn it on.
 - **Mac Status and Activity**: a local activity log (status changes and counts only, no message text or error details; it clears when the bot changes), then this Mac's connector permissions: Calendar, Reminders, Full Disk Access, Automation.
-- **Keep Running**, Backups, webhooks, the local shell, stdio MCP servers, SSH, and the Mac services ([Host](host.md#the-mac)).
+- **Keep Running**, the local shell, SSH, local MCP programs, the Mac services and the vault folder ([The Mac app](server.md#the-mac-app)).
+- **Set Up a Server on This Mac**, and the server's state in the menu for its administrator ([On a Mac](server.md#on-a-mac)).
 
 ## iPad
 
-The iPad runs its own agent, as the iPhone does, and serves the same device tools (Health, photos and alarms included). A compact window uses the iPhone layout. A window of at least 760 × 540 points in the regular horizontal size class uses the sidebar, with the places and pinned Board pages. The device is called This iPad whatever the window size. The navigation stack keeps the conversation and draft mounted as the window changes size. The keyboard reduces the available height so the top of a short Thread remains visible. Settings and connection editors keep the controls in a centered column.
+The iPad serves the same device tools as the iPhone (Health, photos and alarms included). A compact window uses the iPhone layout. A window of at least 760 × 540 points in the regular horizontal size class uses the sidebar, with the places and pinned Board pages. The device is called This iPad whatever the window size. The navigation stack keeps the conversation and draft mounted as the window changes size. The keyboard reduces the available height so the top of a short Thread remains visible. Settings and connection editors keep the controls in a centered column.
 
 ## Later
 

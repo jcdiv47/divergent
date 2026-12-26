@@ -1,13 +1,13 @@
 # Divergent app: design standards
 
-The bots on a device are equal, and each has a private Thread. Rooms show what members say
+A person's bots are equal, and each has a private Thread. Rooms show what members say
 to the group. Keep [answers](architecture/orchestration.md#narration-and-answers)
 visible, with supporting details available on demand. Review each request in the Thread where it started.
 
 ## Targets
 
-Every device (Mac, iPhone, iPad, Android) runs its own bots, in the app: each device has its own Threads, keys, memory
-and routines. A phone or tablet paired to a Mac also opens the Mac's bots ([Devices](architecture/devices.md)). Nothing syncs, and one person's assistant never connects to another's.
+Every device (Mac, iPhone, iPad, Android) shows the same bots, which live in the person's space on the server
+([Server](architecture/server.md)). A device draws from its own copy at once and says when that copy isn't current.
 
 - **Android**: the iPhone's layout in the same TSX, with Material system controls where NSH maps them and the system's
   Back. A wider layout for tablets is Later.
@@ -153,8 +153,11 @@ English, until you choose one in **Settings → Look and Language**. Traditional
   | Take Turns, Live Conversation | 轮流对话、实时对话 | While You're Away | 离开时 |
   | Model tier | 模型档位 | Fast, Smart, Cheap, Classifier | 快速、智能、经济、分类 |
   | Model provider | 模型提供商 | Key, token (to sign in) | 密钥、令牌 |
-  | Relay | 中继服务器 | Pair | 配对 |
-  | Setup kit | 配置包 | Setup link | 配置链接 |
+  | Server | 服务器 | Space | 空间 |
+  | Administrator, Administration | 管理员、管理 | Budget, Allowance | 预算、额外额度 |
+  | Lock, Unlock (a space) | 锁定、解锁 | Device note | 仅限本机的笔记 |
+  | Relay | 中继服务器 | Add a device | 添加设备 |
+  | Invitation | 邀请 | Starter setup | 初始配置 |
   | Recovery code | 恢复码 | Dataset | 数据集 |
   | Location | 定位 | Keep Running | 保持运行 |
   | Quick Ask | 快速提问 | Local shell | 本地 Shell |
@@ -171,8 +174,8 @@ English, until you choose one in **Settings → Look and Language**. Traditional
   tests fail on one that has no text. The system's own words in them stay as they are.
 - **Bots** answer in the language you write in, whatever the app shows.
 - **What the agent says itself** (answer steps, approval titles, schedules, notices, refusals, tool groups) is a text's
-  key and its values, times and weekdays among them, which the UI writes in its own language, so a paired device reads its
-  own whatever its hub's. The model and the logs read the same text in English. What a person or a model wrote, and what
+  key and its values, times and weekdays among them, which the UI writes in its own language, so each device reads its
+  own. The model and the logs read the same text in English. What a person or a model wrote, and what
   another program answered, shows as it is.
 
 ## The `ui` layer
@@ -194,7 +197,7 @@ system's menu on phones, a popup anchored under the trigger on the desktops), `S
 `ContentSheet` (on phones, a
 few things about what was pressed, in a sheet as tall as they are), `Arrive`, `Appear` and `Reflow` (a card that
 comes, a button that takes its place, a view that changes height),
-`CodeScanner` (a square of the camera's picture that reads a pairing code, or why there is none, with **Open Settings**
+`CodeScanner` (a square of the camera's picture that reads a pairing code or an invitation, or why there is none, with **Open Settings**
 when the camera is off for the app),
 `SearchTrigger` (what looks like a field on glass and opens a search page, at the foot of the phone's list), `Filters` (a row of
 capsules, the chosen one in ink: which kind of thing a list shows), `Chip` (an artifact reference: icon
@@ -265,11 +268,10 @@ finding what you half remember.
   never asks a website for its icon: opening the Library would tell every site in it. A small picture stands for a photo.
 - **A press** opens a photo or a file in [its sheet](#attachments) and a link in the browser. **A long press**, or a right click, on a link offers **Show
   in Thread**, which opens the message it was said in, and **Copy Link**.
-- **The star** at a row's end keeps it at hand under **Starred**. Stars are the bot's, so a paired device shows and sets the
-  Mac's.
+- **The star** at a row's end keeps it at hand under **Starred**. Stars are the bot's, the same on every device.
 - **All, Media, Links, Files, Starred** (`Filters`) choose what shows, Media being the photos and Files the documents, and the
   search field above them narrows it by name, words and address.
-- A Library that didn't load says why, with **Try Again**; a paired Mac's loads by itself once the Mac is back.
+- A Library that didn't load says why, with **Try Again**, and loads by itself once the server is back.
 
 ### Attachments
 
@@ -285,8 +287,7 @@ finding what you half remember.
 
 ## Navigation and Settings
 
-- **The app opens in a Thread**: on a phone (and in a compact iPad window) that of the bot it last showed, this
-  device's or a paired Mac's, and the first time that of the
+- **The app opens in a Thread**: on a phone (and in a compact iPad window) that of the bot it last showed, and the first time that of the
   [primary bot](architecture/bots.md#the-primary-bot). An app the system closed in the background never comes back as
   another bot.
 - **A phone has one line of pages, each about more of one thing.** [The list](#the-list-of-bots) of bots and rooms is the
@@ -302,25 +303,29 @@ finding what you half remember.
 - **Returning to the Thread** from a page above it keeps the Thread where you left it: at the latest message if you were there,
   at your reading position if you had scrolled up. Choosing a bot in the list opens its Thread at the latest message. What you
   wrote and didn't send waits in its bot's composer until the app quits. A tap on the status bar never scrolls the Thread to its top.
-- **Settings** holds what belongs to the device and all its bots; what belongs to one bot is on its page
-  ([Managing bots](#managing-bots)). It is written for someone who has never heard of an API key: a category is named for
-  what it does, a choice says what happens, and what needs a technical word waits in **Advanced**. It is one catalog on
-  every device, in three clusters without titles:
+- **Settings** holds what belongs to the person and all their bots, and what belongs to this device; what belongs to one bot is
+  on its page ([Managing bots](#managing-bots)). It is written for someone who has never heard of an API key: a category is
+  named for what it does, a choice says what happens, and what needs a technical word waits in **Advanced**. It is one
+  catalog on every device, in clusters without titles:
   - **The assistant**: **AI Service**, **Answer Quality**, **What Bots Can Do** and **Spending**. Each has a line under its
-    name with how it stands ("OpenRouter is working", "Balanced", "$0.84 today").
-  - **The app**: **Notifications**, **Voice** (iPhone), **While You're Away** (away mode), **Look and Language**, **Home
-    Screen and Search** (iPhone, iPad: the Board widget, Live Activities on iPhone, Spotlight), **Quick Ask and Shortcuts** (Mac)
-    and **Other Devices** (on the Mac **Pair a Device** and the paired devices; elsewhere **Connect to a Mac** and the hub;
-    everywhere **Use a Setup Link**) ([Devices](architecture/devices.md)). A row shows its state as a value where it has
-    one (On, Off).
+    name with how it stands ("Provided by Sam's server", "Balanced", "$3.10 of $10 this month").
+  - **You and your data**: **[Devices](#devices)**, **[Vault](#vault)** and **[Privacy](#privacy)**.
+  - **The app, on this device**: **Notifications**, **Voice** (iPhone), **While You're Away** (away mode, for all devices),
+    **Look and Language**, **Home Screen and Search** (iPhone, iPad: the Board widget, Live Activities on iPhone, Spotlight)
+    and **Quick Ask and Shortcuts** (Mac). A row shows its state as a value where it has one (On, Off).
+  - **[Administration](#administration)**, for the administrator only.
   - **[Advanced](#advanced)**, alone.
 
-  A category is visible only where it applies. Phones push each category. Paths are written **Settings → Category → Item**, as **Settings → What Bots Can Do →
-  Health**.
-- **What needs you comes first in Settings.** Until setup is done, **Finish Setting Up** leads the page: **Connect an AI
-  Service**, **Choose What Bots Can Do**, **Turn On Notifications**, with one primary button on the step that matters now and
+  A category is visible only where it applies. What is kept on this device alone says so in its group's note; everything else is
+  the same on all of a person's devices. Phones push each category. Paths are written **Settings → Category → Item**, as
+  **Settings → What Bots Can Do → Health**.
+- **Set by your administrator.** A setting someone's administrator decided shows its value and those words, without a control
+  that does nothing. A choice they no longer allow stays listed, dimmed, with the reason.
+- **Without a connection** a page of Settings shows what it last knew, and its controls wait, with one line on top that says so.
+- **What needs you comes first in Settings.** Until setup is done, **Finish Setting Up** leads the page: **Save Your Recovery Code**, **Connect an AI
+  Service** (where the administrator provides none), **Choose What Bots Can Do**, **Turn On Notifications**, with one primary button on the step that matters now and
   a check on each finished one. It can be left and taken up again, and goes once all are done. Later, a line shows in the same place only
-  while something is wrong (a refused key, notifications off, a server offline, a limit reached), with the
+  while something is wrong (a refused key, notifications off, an MCP server offline, a limit reached), with the
   button that fixes it; it leaves when it is fixed.
 - **Search Settings** finds the setting itself, by its name, by what is in it or by its technical name ("API key" finds AI
   Service, "MCP" finds MCP Servers). A result has its category under its name, and opens the page at that setting.
@@ -348,14 +353,44 @@ finding what you half remember.
   Divergent**, the app's own keystrokes (⌘1–⌘6, ⌘F, ⌥⌘↑ ⌥⌘↓, ⌃1–⌃9, ⌘,) for reference.
 - The other categories have their own sections: [AI Service](#ai-service), [Answer Quality](#answer-quality),
   [What Bots Can Do](#what-bots-can-do), [Spending](#spending), [Voice](#voice) and [Advanced](#advanced).
-- **The welcome screen (every device)**: before the device has a model key, the Thread shows **Set Up Jarvis**: the
-  mark, one line saying it runs on this device, the model provider (OpenAI, OpenRouter or DeepSeek, in a
-  segmented control), the key field, where the key stays, on the Mac the vault folder (by default Divergent's own,
-  with Choose…, [Vault](architecture/vault.md#where-the-vault-lives)), then **Start Jarvis** (primary) and **Open
-  Settings** (ghost), which opens Running and Keys above it, with Back to it. Under the key field a link opens the provider's own page where a key is made. Below them, two plain links: **Use a Setup Link** (scan or paste, then the kit's preview,
-  [Setup kits](architecture/setup-kits.md#applying-a-kit)) and **Connect to a Mac** (scan the hub's pairing code,
-  [Pairing](architecture/devices.md#pairing)). A scanned or opened link skips the welcome screen and goes straight to
-  its sheet.
+- **The welcome screen (every device)**: before the device belongs to a space, it shows the mark, one line saying what
+  Divergent is, and what to do, each a `ChoiceCard`:
+  - **I Have an Invitation**: scan or paste the link, then the PIN, then [the joining sheet](#joining)
+    ([Invitations](architecture/invitations.md#joining)).
+  - **I Have Divergent on Another Device**: scan or paste its code; a link there leads to **Use My Recovery Code**
+    ([Adding a device](architecture/devices.md#adding-a-device)).
+  - **Set Up a Server** (Mac: on this Mac; elsewhere, what a server is and what it takes)
+    ([Setting up a server](architecture/server.md#setting-up-a-server)).
+
+  A scanned or opened link skips the welcome screen and goes straight to its sheet. No key is ever asked for here.
+
+### Connection
+
+The app is quiet while all is well, and never blocks what can be read.
+
+- **Connected** shows nothing. **Connecting** shows nothing for two seconds, since the copy is there already.
+- **Not connected**: one line under the Thread's header and on top of each place, **Offline · Updated 14:05**, muted, in words for
+  the reason where it is known ("No internet on this iPhone", "Can't reach Sam's server"). It is never a dialog or a toast.
+- **Unlocking…** takes that line after the server restarted, and goes by itself.
+- **A message waiting to be sent** is a bubble at reduced strength with a clock and **Waiting to Send**. A press offers **Edit**, **Copy** and
+  **Remove**. It takes full strength in place when the server has it.
+- **An action that needs a connection** is dimmed and says so when pressed. Allow and Deny on a card do too.
+- **Update needed**: when the app and the server can't speak to each other, the line says which of the two to update, with
+  **Update** where this device can.
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| The connection is lost or back | The line's height eases in or out with the layout, `base` | At once |
+| A waiting message is taken | The bubble comes to full strength and the clock goes, `fast` | At once |
+| Changes arrive after a while away | The Thread takes them at once, at the reading position if you had scrolled up | Same |
+
+### Joining
+
+A sheet of three steps that reads as a letter, not a form: **Who runs this server** (its name, the administrator's, and the
+table of [who can see what](architecture/trust.md#who-can-see-what), whole and in plain words), **What you get** (the monthly
+budget, and the starter setup in full), and **Join** (primary, which authenticates). Then **Save Your Recovery Code**: the code in
+four large groups, **Copy**, **Save to a File…**, what it is for and that nobody can replace it, and a check of two groups.
+**Later** is offered once.
 
 ### Whose page it is
 
@@ -367,19 +402,14 @@ its title.
   title, with Back to the place that says it.
 - **On a phone** the Thread's title leads to [the bot's page](#managing-bots), as a chevron says. A place's title is no button:
   Back leads to that page.
-- **On a paired device** the Thread's title says under the bot's name where it runs, for this device's bots as for the
-  Mac's: **On This iPhone**, **On Studio**, or **Can't reach Studio**. A Mac's bot has a small display at the corner
-  of its [avatar](#bot-avatars) wherever it shows, which a phone's place title relies on, for the bar's buttons take the
-  room of the Mac's name.
 - **On the Mac and a wide iPad** a place's title opens a menu (a chevron says so): the bots as [the list](#the-list-of-bots)
-  has them, this device's and the Mac's under their titles (the Mac's says when it can't be reached), the one shown checked,
+  has them, the one shown checked,
   then **About <name>**. **Choosing a bot stays in the place**: from Notes its Notes. The place starts anew, so nothing typed
   or opened in one bot's shows in another's. A press on a bot in the list goes to its Thread instead. The Thread's title opens
   and closes the bot's [details](#managing-bots), for the sidebar has every bot one click away.
 - **With one bot** nothing needs telling apart: places have plain titles.
-- **While the Mac can't be reached**, a page of its bot that the Mac has sent since the app opened stays readable. One it
-  hasn't sent, a place or the bot's own page too, says that the Mac can't be reached instead of looking empty, with **Go to <name> on This
-  iPhone**, this device's primary bot, when that one has a model key. The app never turns to another bot by itself.
+- **Without a connection** a page this device has a copy of stays readable. One it hasn't says **Not on this device yet** and that
+  it opens once the server is reached, instead of looking empty.
 - The title keeps to the bar's height: its text grows no further than the system's own bar titles do.
 
 | Change | Motion | Reduced motion |
@@ -574,8 +604,8 @@ moves between fields, arrows move through the policy's rows, and Enter or Space 
 | Choose a write policy, toggle a tool group | The check moves at once; the switch thumb moves, fast | Instant |
 | Add, update or remove | Native confirmation for removal, updated row visible on return | System setting |
 | Rows and buttons | Shared hover wash, pressed wash and scale, fast | Wash only |
-| First key added | The welcome screen gives way to the Thread when the assistant's first view arrives | Instant |
-| Connect to a Mac: the camera starts | Its picture fades in over the `well` it fills, `base` | Instant |
+| Joined, or a device added | The sheet gives way to the Thread when its first view arrives | Instant |
+| Scan a code: the camera starts | Its picture fades in over the `well` it fills, `base` | Instant |
 | The camera is off or missing | Words and **Open Settings** take the square's place at once | Same |
 | Open or close a key in Settings → Advanced → Keys | Its field opens under the row with the layout eased (`LayoutAnimation`) | Instant |
 
@@ -625,7 +655,7 @@ the iPhone keyboard interactively to reveal more of the card.
 
 ### Live Activities
 
-Live Activities are opt-in and updated by the app on this iPhone; nothing pushes them from elsewhere. The switch in **Settings →
+Live Activities are opt-in and updated by the app on this iPhone while it runs. The switch in **Settings →
 Home Screen and Search** covers runs and approvals; a Live Conversation shows its own while **Keep Going When Locked** is on
 ([Voice](#voice)). They carry only
 counts and a review link. Leave titles, messages and tool details inside the app. A single approval opens review. Two
@@ -649,7 +679,7 @@ said nor unread.
 
 - **On a phone** the page has Settings and **+** in its header and Search at its foot, on glass where a thumb is.
 - **Pinned bots** stand above the rest, large, each its avatar over its name, with only what it is doing under it; the row they had is
-  gone from the list. **Pin to Top** is in a bot's menu and in its page's header, for a paired Mac's bots too. Pins are the
+  gone from the list. **Pin to Top** is in a bot's menu and in its page's header. Pins are the
   phone's own, in the order they were made. The sidebar, which has every bot in view, shows none.
 - **Order.** The [primary bot](architecture/bots.md#the-primary-bot) first, with a star on its avatar once there is another, then the others by
   when their Threads last moved.
@@ -659,31 +689,24 @@ said nor unread.
 - **A press** opens the bot's Thread. **A long press**, or a right click, offers **About <name>**, **Pin to Top** (phones), **Make Primary** (on any
   bot but the primary one, whose place it takes at once) and **Edit…**.
 - **Seen.** Opening a Thread clears its dot, and what arrives while it is on screen never has one. A Thread under
-  another page isn't on screen. Seen on a paired device
-  is seen on the Mac.
+  another page isn't on screen. Seen on one device
+  is seen on all.
 - **+**, in the sidebar's title bar and the phone list's header, offers **New Bot…** and **New Room…**. The rooms follow the bots under **Rooms**, each with its members, or
   **Discussing…**.
-- **On a paired device** this device's bots are under **On This iPhone** (or iPad, or Android Device),
-  and the hub's follow under **On <Mac name>**, beside the display their avatars carry, in the hub's order, its primary bot first but with no star, which is for the one that
-  answers this device's Talk and widgets;
-  an unreachable hub's title says so in words with when it was last seen, and its rows are dimmed. A hub bot's menu offers only its page and the pin.
-- **Search**, from the phone's list, looks at every bot at once: first the bots whose names match, then under each bot's name, the Mac's
-  too, what was said in its Thread, three matches at first. A match opens in its own Thread's context. What couldn't be
-  searched (a Mac that is away) is named under the results.
+- **Search**, from the phone's list, looks at every bot at once: first the bots whose names match, then under each bot's name what was said in its Thread, three matches at first. A match opens in its own Thread's context. Without a
+  connection it searches this device's copy, and says so under the results.
 - In the sidebar a room shown is selected in the bot's stead, for it is no one bot's; the places in view stay the shown bot's.
 
 The Thread's title has no running or working state: what the bot is doing shows in the
-Thread itself (live progress, the composer, and the line below). A hub bot's composer carries the Mac's name too
-("Jarvis · On Studio"), so two Jarvises never look alike.
-When another bot waits on your approval, on this device or on a paired Mac, one line above the composer shows its avatar and names it with **Review**,
-which opens that bot's Thread and never answers anything itself. Between the two devices it also says where ("Jarvis on Studio is waiting on you"). Voice mode, widgets and Spotlight are the primary bot's
+Thread itself (live progress, the composer, and the line below).
+When another bot waits on your approval, one line above the composer shows its avatar and names it with **Review**,
+which opens that bot's Thread and never answers anything itself. Voice mode, widgets and Spotlight are the primary bot's
 ([Bots](architecture/bots.md#the-primary-bot)). A handoff expands to plain text, with no links or action buttons.
 
 | Change | Motion | Reduced motion |
 |---|---|---|
 | Open a bot or a room | Phones: the system's push; the sidebar's selection fill moves and the Thread swaps at once | The page is there at once |
 | A bot moves in the list (a message, made primary) | The rows take their new places at once | Same |
-| The Mac is reached, or no longer | The titles' words, the rows' dimming and what stands in a page's place change at once | Same |
 | A bot pinned or unpinned | It is in its new place when the list shows again; from its own menu it moves at once | Same |
 | Something new arrives, or is seen | The dot appears or goes at once, with the line's text | Same |
 | A long press on a bot (phones) | The system lifts the row and shows its menu; a right click opens the app's menu | The system's |
@@ -697,8 +720,7 @@ which opens that bot's Thread and never answers anything itself. Between the two
 A bot is recognized by its avatar before its name is read: a disc in one of the eight tile colors with the first letter of
 its name, or one of fifteen symbols from the app's icons in the letter's place, in white. It stands beside the bot's name in
 the list of bots, [the title of its pages](#whose-page-it-is) and their menu, the bot's page, Always Allowed and a room's messages. The colors identify and never signal a
-state. A bot of a paired Mac carries a small display at the disc's corner, `background` on `foreground`: Jarvis on the phone and
-Jarvis on the Mac may share a color and a letter. The primary bot carries a star there instead, in the list and on its page. Until a look is chosen, the bot a device starts with is blue and another's color follows from its ID, so it stays the
+state. The primary bot carries a star at the disc's corner, `background` on `foreground`, in the list and on its page. Until a look is chosen, the bot a space starts with is blue and another's color follows from its ID, so it stays the
 same.
 Screen readers skip the avatar; the name beside it says who it is.
 
@@ -729,13 +751,13 @@ one step back), which shows its Thread, and **Edit…**. The name stands under t
 
 - **Persona**, how it speaks and your standing rules, whose **Save** (which authenticates) and **Cancel** show once the text differs: a page of its own on a phone, a field in the panel.
 - **Memory**, with what is there (**None**, **3 facts**).
-- **Tools and Skills**, one line, for they are the device's and set in Settings: the same for every bot, or that but for the
+- **Tools and Skills**, one line, for they are the same for the whole space and set in Settings: the same for every bot, or that but for the
   servers and hosts limited to others, by name.
 - **Other Bots**: **Ask and Answer Other Bots**.
 - **Primary Bot**, with what being primary means and **Make Primary**, or on the primary bot itself **Replace…**, a menu of the others.
 - Apart at the end **Remove Bot…** (`danger`), which the primary bot doesn't have.
 
-A paired Mac's bot has the same page with its places and where it runs, and nothing to change. A Persona typed and not saved
+A Persona typed and not saved
 is kept, for that bot, until it is saved, canceled or the app quits. What a bot remembers while you talk shows on its page once
 it has answered.
 
@@ -745,8 +767,8 @@ already taken) shows under the field and keeps the draft. With nine bots, **New 
 opening. **Create Bot** opens the new bot's Thread, where it can be written to at once.
 
 **Before its first message** a bot's Thread shows its avatar, its name and its purpose, or an invitation to say what you
-want help with. The only bot on
-a device also offers four things to ask, for someone new to the app.
+want help with. The only bot in
+a space also offers four things to ask, for someone new to the app.
 
 **New Room** is a sheet with its name and a switch per bot; one with **Ask and Answer Other Bots** off says so and can't be
 chosen. **Create Room** opens it.
@@ -764,7 +786,7 @@ chosen. **Create Room** opens it.
 | Memory or Back in the panel; another bot's details | The panel's content is replaced at once, as the Thread is | Same |
 | Persona differs from what is saved | **Save** and **Cancel** appear under the field at once; Save shows its spinner until saved | Static spinner icon |
 | Change access | Shared switch feedback | System switch behavior |
-| Remove a bot | `AlertDialog` says what ends and that the folder goes to the Trash, then device authentication; the button shows its spinner until the assistant answers, then the list shows again and a toast says where the folder went. A window that showed the bot shows the primary one | System dialog; static spinner icon |
+| Remove a bot | `AlertDialog` says what ends and that its notes and files stay in Recently Deleted for 30 days, then device authentication; the button shows its spinner until the assistant answers, then the list shows again and a toast says where they went. A window that showed the bot shows the primary one | System dialog; static spinner icon |
 
 ### Bot rooms
 
@@ -805,7 +827,7 @@ Keep the room name above every preview. The publisher and recipient see the same
 
 ### Mac utility windows
 
-Quick Ask keeps the primary bot’s name and a single focused question field together. Its draft is separate from the main composer. Mac Status and Activity puts the local activity log first, then this Mac's permissions. The activity log contains status changes and counts, with no message text or error details.
+Quick Ask keeps the primary bot’s name and a single focused question field together. Its draft is separate from the main composer. Mac Status and Activity puts the local activity log first, then whether this Mac's tools are offered, and its permissions. The activity log contains status changes and counts, with no message text or error details.
 
 | Interaction | Motion | Reduce Motion |
 | --- | --- | --- |
@@ -815,15 +837,18 @@ Quick Ask keeps the primary bot’s name and a single focused question field tog
 
 ### AI Service
 
-**Settings → AI Service** (every device). With none connected it opens on **Choose an AI service**: one sentence on what a
-service does and that you pay it for what you use, then the model providers, each with what it is good for, one marked
-**Recommended**. A note says that a ChatGPT subscription doesn't cover this. Below, **Use a Setup Link** and **Connect to a
-Mac**, for someone who was given one. With one connected, the page shows each service and whether it works, and adds another.
+**Settings → AI Service**. Where the administrator provides the models, it says so on top: whose server, which services, and that
+there is nothing to set up. Where people may use their own key, **Use My Own Key…** follows, with what that changes: you pay the
+provider, and it doesn't count toward your budget here.
+
+With none connected it opens on **Choose an AI service**: one sentence on what a service does and that you pay it for what you use,
+then the model providers, each with what it is good for, one marked **Recommended**. A note says that a ChatGPT subscription
+doesn't cover this. Someone who may not add one reads **Your administrator hasn't connected an AI service yet**.
 
 **Connecting a service** is one page of three numbered steps: make an account (**Open Website**), copy a key (**Open Keys**,
 the provider's own page for keys), and paste it into the native secure field, then **Check and Save**. The page keeps its place
-while you are away from the app. Below, **What's a Key?** in three sentences. Check and Save authenticates, writes the key to
-the Keychain (on Android, the Keystore) and tries it with a small request. A key that fails says why under the field, and what to do ("OpenRouter didn't
+while you are away from the app. Below, **What's a Key?** in three sentences. Check and Save authenticates, sends the key to
+your space on the server, where it stays, and tries it with a small request. A key that fails says why under the field, and what to do ("OpenRouter didn't
 accept this key. Copy it again and paste the whole thing.").
 
 A saved key has its own page with **Replace…** and **Remove…**, so nothing destructive sits in a list.
@@ -842,24 +867,24 @@ check and a sentence each. One choice sets every chat tier
 
 ### What Bots Can Do
 
-**Settings → What Bots Can Do** has two groups: the device's tools (**On This Mac**, **On This iPhone**, **On This iPad** or **On This Android Device**), and
-**Online and at Home** (web search, then the connected MCP servers by name, and **Connect Something Else**, which adds an MCP
-server). Each row has the tool's name, a plain sentence on what it lets a bot do, and On or Off; a tool that always asks says so
-in that sentence. On the Mac, the first group also has Shortcuts, Messages and Local Shell.
+**Settings → What Bots Can Do** has two groups: **On Your Devices** (calendar, reminders, location, music, Health, and with a Mac
+Shortcuts, Messages and Local Shell), and **Online and at Home** (web search, then the connected MCP servers by name, and
+**Connect Something Else**, which adds an MCP server). Each row has the tool's name, a plain sentence on what it lets a bot do, and
+On or Off; a tool that always asks says so in that sentence. A tool of a device says which has it (**On Sam's iPhone**), and when that one was last there if it isn't now.
 
 A tool's page is the same for each: its switch (**Let Bots Use Reminders**), **Before Changing Anything** where there is a
-choice, and **Try It**, two things to ask. Choosing one opens the Thread with it written in the composer; nothing is sent until
+choice, **Use This Device** where more than one has the tool, **Share for Routines** for calendar, reminders and location (off at first, with what is kept on the server and until when), and **Try It**, two things to ask. Choosing one opens the Thread with it written in the composer; nothing is sent until
 you send it.
 
 ### Spending
 
-**Settings → Spending** (every device) leads with the month's amount in large type and today's beside it, then each bot's share.
-**Limits** has **Daily Limit** and **Limit for Each Routine**, with a note that limits pause routines and never stop your own
-messages. **See Your <service> Bill** opens the provider's billing page, one row per connected service; its note says that
+**Settings → Spending** leads with the month's amount in large type against the budget (`Progress`, `warning` from 80%, `destructive` at the limit) and today's beside it, then each bot's share. At the limit it says what happens now and when the month starts again. **Ask for More…** takes an amount and a note, and shows the administrator's answer. What an own key cost stands apart.
+**Your Own Limits**, below the budget, has **Daily Limit for Routines** and **Limit for Each Routine**, with a note that limits pause routines and never stop your own
+messages. **See Your <service> Bill** opens the provider's billing page, one row per own key; its note says that
 Divergent doesn't charge you, and that the provider's bill has the final word. There are no tokens or model names here: cost by
 model is in **Advanced → Models**.
 
-- **Daily Limit** is a switch, then amounts to choose from ($1, $2, $5, **Other Amount…**), $2 at first. **When It's Reached** says
+- **Daily Limit for Routines** is a switch, then amounts to choose from ($1, $2, $5, **Other Amount…**), $2 at first. **When It's Reached** says
   that you can keep chatting, which still costs money, that routines are skipped until the next day, and that something already under way
   finishes, so a day can end slightly over.
 - **At the daily limit**, a notice leads the page: what was reached, that routines are skipped until tomorrow, and **Change Limit**. The same
@@ -892,26 +917,64 @@ The rules behind the limits are in [Cost controls](architecture/runtime.md#cost-
 | Choose how you talk | the check moves at once; Keep Going When Locked comes or goes with the layout eased, `base` | instant |
 | The microphone is refused or allowed again | the notice and the row swap in place | same |
 
+### Devices
+
+**Settings → Devices** lists the person's devices, this one first: name, icon, **Connected** or when it was last seen, and which tools it
+lends. **Add a Device…** shows the code. A device's page has its name, what bots may use on it, and **Remove…**. Then **Recovery Code**
+(whether it is saved, **New Recovery Code…**), **Clear This Device's Copy**, **Lock Now**, and apart at the end **Leave This Server…**
+(`danger`) ([Devices](architecture/devices.md)).
+
+### Privacy
+
+**Settings → Privacy** says who can see what as the table people read when they joined, in the same words
+([Trust](architecture/trust.md#who-can-see-what)), then what the administrator changed for you, newest first. It has no switches: what can
+be changed links to where it is.
+
+### Administration
+
+**Settings → Administration** (the administrator's devices) is about the server, never about what anyone does with it. It leads with how the
+server stands: its name, **All Good** or what needs attention with the button that fixes it (a failed backup, sleep not
+prevented, the disk nearly full, an update waiting), and the month's cost for everyone.
+
+- **People**: one row each with an initial, the month's cost as a thin bar against the limit, and a word where something needs care
+  (**Locked**, **Asks for $5 more**, **Suspended**). **Invite…** is the page's one primary button. A person's page has **Limits**, **Models**,
+  **Tools** and **Storage**, each row showing **Server default** or the override, with **Use Server Default** to go back; then devices by count
+  and last seen; then **Suspend**, **Reset Devices…** and **Remove…** apart. A note says that you can't see their conversations.
+- **Defaults for Everyone**: the same four pages, which the rows above refer to.
+- **Models and Keys**: shared keys, the models allowed (switches grouped by provider, with prices), each tier's default, the economy model,
+  and whether people may use their own key.
+- **Budget**: the monthly and daily limit, and **When It's Used Up**: **Switch to a Cheaper Model** with the allowance, or **Stop**.
+- **Services at Home**: the addresses opened, and for whom. It says why the rest is closed.
+- **Backups**, **Relay**, **Updates**, **Name and Machine** (sleep, disk, **Move Server…**) and **Log**.
+
+A request for more is a notification and a line on top of People: the person, the amount, their note, and **Raise This Month**, **Raise Every
+Month** and **Not Now**.
+
+| Interaction | Motion | Reduce Motion |
+| --- | --- | --- |
+| A limit or a switch changes | It shows at once and the row's words follow when the server has it | Same |
+| An override is made or removed | The row's value crossfades, `fast` | At once |
+| A person joins | Their row takes the invitation's place in the list | Same |
+
 ### Advanced
 
 **Settings → Advanced** says that everything works without changing anything here. Its rows keep their technical names, which
 match the guide and what others write, with plain outline icons rather than colored tiles:
 
-- **Models** ([Model tiers](#model-tiers), and what each model cost this month), **Keys**, **MCP Servers**, **SSH Hosts** (Mac), **Webhooks** (Mac), **Skills**
-  and **Always Allowed** (the grants made with **Always Allow This for …** on an approval card, per bot and per tool, each
-  revocable).
-- **Vault** ([Vault](#vault)), **Backups** (Mac), **Weather** (Open-Meteo or Apple Weather, where the device has it), **Where To-Dos Live** (the [Tasks
+- **Models** ([Model tiers](#model-tiers), and what each model cost this month), **Keys** (where own keys are allowed), **MCP Servers**,
+  **SSH Hosts** (with a Mac, where allowed), **Webhooks** (where available), **Skills** and **Always Allowed** (the grants made with **Always
+  Allow This for …** on an approval card, per bot and per tool, each revocable).
+- **Weather** (Open-Meteo or Apple Weather, where a device has it), **Where To-Dos Live** (the [Tasks
   provider](architecture/routines.md#tasks-providers)), **Pause Quiet Routines** (the [Inactivity
-  pause](architecture/routines.md#hygiene)), **Relay and Setup Kits** (the relay, **Make Setup Kit…** and **Setup Kits**,
-  [Setup kits](architecture/setup-kits.md)), **Running** (Mac) and **Updates** ([Updates](#updates)).
+  pause](architecture/routines.md#hygiene)), **Running** (Mac) and **Updates** ([Updates](#updates)).
 
 **Keys** has **Model Keys** (OpenAI, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP
-server): each key's state and what it unlocks. A saved one opens its page; Add… opens a native secure field under the row, which
-writes the key to the Keychain after device authentication. Where keys stay is the groups' note.
+server): each key's state and what it unlocks, and which are provided by the administrator. A saved one opens its page; Add… opens a native secure field under the row, which
+sends the key to the space after device authentication. Where keys stay is the groups' note.
 
 **Running** (Mac) has the **Keep Running** and **Open at Login** switches (Open at Login is dimmed while Keep Running is on, which
-already starts the app at login; turning Keep Running on first confirms that the app restarts), then **Mac Status and
-Activity** with Open….
+already starts the app at login; turning Keep Running on first confirms that the app restarts), with a note that they keep this Mac's
+tools available and that bots run on the server either way; then **Mac Status and Activity** with Open….
 
 ### Location
 
@@ -929,7 +992,7 @@ level (unless off) and the OpenRouter providers it is limited to ("via …"). Th
 mark and is selected for screen readers. A choice saves at once, as in iOS Settings' list pickers, and the page stays
 open. Search matches every word against name, id, maker and providers, within the shown provider only; changing the
 provider clears it. With no match, **No matching models**. A saved model the tier no longer offers heads its
-provider's list, checked, saying so. Without a model key, the page says to connect a service in AI Service. Below the tiers, each
+provider's list, checked, saying so. Models the administrator doesn't allow aren't listed. Without a model key, the page says to connect a service in AI Service, or that the administrator has to. Below the tiers, each
 model used this month with its tokens and cost.
 
 | Interaction | Motion | Reduce Motion |
@@ -941,18 +1004,17 @@ model used this month with its tokens and cost.
 
 ### Saved facts
 
-A bot's **Memory** page has its facts and Add Fact under its name. Show the retention choice or last applicable date on each fact. Use a native push for the editor, the existing segmented control for retention and an inline date field only for temporary facts. The assistant’s day governs expiry.
+A bot's **Memory** page has its facts and Add Fact under its name. Show the retention choice or last applicable date on each fact. Use a native push for the editor, the existing segmented control for retention and an inline date field only for temporary facts. The person’s day governs expiry.
 
-Keep drafts visible on validation errors, an agent restart or a conflicting edit. Show a changed value alongside the draft and let the person load it explicitly. Confirm removal and explain what happens to the original conversation. Changes to status and errors appear immediately with no additional motion.
+Keep drafts visible on validation errors, a lost connection or a conflicting edit. Show a changed value alongside the draft and let the person load it explicitly. Confirm removal and explain what happens to the original conversation. Changes to status and errors appear immediately with no additional motion.
 
 ### Updates
 
 **Settings → Advanced → Updates** (every device; on the Mac also **Check for Updates…** in the app menu) shows the version that runs,
 then one row for where an update stands, with **Check for Updates**, or **Restart** on the Mac once one is ready. A phone
 or tablet can't restart an app, so the row says it starts the next time Divergent opens. On the Mac a toast says once that
-an update is ready, with **Restart**. Restarting asks first only while the assistant works. A check nobody asked for fails
-silently. Before Jarvis is set up nothing is said, since a toast would cover the welcome screen's buttons; it comes once he is. A new Android app has **Install** in the row and in a toast, which opens the system's installer and asks first in
-the same way; when Android isn't allowed to install it, a toast says where to allow it.
+an update is ready, with **Restart**. Restarting stops nothing on the server. A check nobody asked for fails
+silently. On the welcome screen nothing is said, since a toast would cover its buttons. A new Android app has **Install** in the row and in a toast, which opens the system's installer; when Android isn't allowed to install it, a toast says where to allow it.
 
 | Interaction | Motion | Reduce Motion |
 | --- | --- | --- |
@@ -961,15 +1023,15 @@ the same way; when Android isn't allowed to install it, a toast says where to al
 
 ### Vault
 
-**Settings → Advanced → Vault** (every device) leads with where the vault is: the
-path on the Mac with **Show in Finder** and **Move Vault…**, or **On My iPhone → Divergent** (**On My iPad** on iPad) in the Files app,
-or on Android Divergent's private storage, which other apps can't open, then its size. **Rebuild Index** is a plain button that shows progress in place; the vault stays usable meanwhile.
-Below, files the vault layer couldn't read and assets nothing links to, each with its path, never a delete button: the
-person removes files in Finder or the Files app. On the Mac, warn in the group note when the folder is in iCloud Drive
-or another synced folder. A **Datasets** group lists each dataset (title, size, row count; a mismatch with its
-declaration in `warning`), each with **Export Copy…** and **Replace from File…** (which authenticates), then the
-collectors as switches; turning one on authenticates and says in the group note what it collects. The group note says
-datasets are kept in private storage, and on iPhone and iPad that deleting the app deletes them.
+**Settings → Vault** leads with its size and one sentence: your notes, facts and files, encrypted on the server. **Export My Data…**
+(which authenticates) says that the copy isn't encrypted. On a Mac **Keep a Folder on This Mac** is a switch; on, it shows the path with
+**Show in Finder** and **Move Folder…**, whether it is in step, and a warning when the folder is in iCloud Drive or another synced folder.
+**Rebuild Index** is a plain button that shows progress in place; the vault stays usable meanwhile.
+
+Below, files the vault layer couldn't read, and assets nothing links to, each with its path and **Delete…**, and **Recently Deleted** with
+**Put Back**. A **Datasets** group lists each dataset (title, size, row count; a mismatch with its declaration in `warning`), each with **Export
+Copy…** and **Replace from File…** (which authenticates), then the collectors as switches; turning one on authenticates and says in the
+group note what it collects and from which device.
 
 The vault conflict card follows the card rules ([App](architecture/app.md#cards)). Status, progress and the index count update in place without extra motion, including
 with Reduce Motion.

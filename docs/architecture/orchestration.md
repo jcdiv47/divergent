@@ -31,7 +31,7 @@ The orchestrator's prompt (`agent/roles/orchestrator.md`) names each of these to
 
 Writes and shell are simply not callable from the orchestrator's codemode. A worker has to do them. Delegation exists for **cost and context size**, and so that every side effect passes through a task with a visible card. It is not a safety boundary; [web taint](trust.md#web-taint) is.
 
-**Steer-only input:** a message sent while a run is working is submitted with `whenBusy: "steer"` and joins after the current tool round. The exception is a run that began with `origin: bot` input (a room reply or a handoff): your message is queued as a follow-up and starts its own turn, so private input never enters a shared reply. Your message is never an abort. The app's Stop button is a separate control: the `stop` message ([Client protocol](host.md#client-protocol)).
+**Steer-only input:** a message sent while a run is working is submitted with `whenBusy: "steer"` and joins after the current tool round. The exception is a run that began with `origin: bot` input (a room reply or a handoff): your message is queued as a follow-up and starts its own turn, so private input never enters a shared reply. Your message is never an abort. The app's Stop button is a separate control: the `stop` message ([Client protocol](server.md#client-protocol)).
 
 ## Roles
 
@@ -49,17 +49,17 @@ A role is a preset applied to a conversation through `configure()`: tier, extens
 
 MCP tools are found with `api(...)` in a script or with `tool_search` ([Capabilities](capabilities.md#how-tools-reach-each-role)); device tools need no search. Vault tools reach only the bot's own vault folder and the `data/` files its access allows; the coder and reader never get them ([Vault](vault.md#agent-access)).
 
-A `coder` without a host works in the local Mac shell, so where that shell is off, and always on a phone or tablet, `delegate` refuses it before there is a task card and says who does the work instead. Artifacts, HTML pages included, always go to a `worker`.
+A `coder` without a host works in the local Mac shell, so where no Mac of the person's serves that shell, `delegate` refuses it before there is a task card and says who does the work instead. Artifacts, HTML pages included, always go to a `worker`.
 
 Workers cannot delegate further: there is one level of delegation. Fan-out inside a worker uses codemode scripts, which call tools in parallel and survive restarts.
 
 ## Where tools run
 
-Every task runs in the agent on the device, in its own worker conversation next to the Thread. There is no runner to choose, so the orchestrator never reasons about infrastructure.
+Every task runs in the person's space, in its own worker conversation next to the Thread. There is no runner to choose, so the orchestrator never reasons about infrastructure.
 
-**Device tools** (location, calendar, reminders, music, Health, `maps_open`, photos, alarms) are served in process by the same device ([Device tools](host.md#device-tools)). A device offers only the tools it has; a call whose OS permission is missing returns `unavailable`, and the run carries on without it ([decision 15](../ARCHITECTURE.md#decisions)).
+**Device tools** (location, calendar, reminders, music, Health, `maps_open`, photos, alarms, and a Mac's own) go to one of the person's devices, chosen by code ([Device tools](server.md#device-tools)). A call no device can answer returns `unavailable`, and the run carries on without it ([decision 15](../ARCHITECTURE.md#decisions)).
 
-Long work on the Mac needs no special handling: with Keep Running the app stays up, so a worker that takes an hour just takes an hour. On iOS a run continues for about 30 s after you leave the app, then pauses until iOS runs the app again.
+Long work needs no special handling: a worker that takes an hour just takes an hour, whatever the devices do meanwhile.
 
 ## Tasks
 
