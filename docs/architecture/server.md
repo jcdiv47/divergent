@@ -127,7 +127,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room`, `vault` | Settings, bots, rooms and the vault |
 | `pair`, `pair-answer { entry?, sealed? }` | Opens the one-time tunnel of a [pairing code](devices.md#adding-a-device); answers for the device that came with the signed entry and the sealed space key, or with neither to refuse it or close the code |
 | `devices`, `device-change { entry }`, `roster { entries }` | Asks for the [roster](devices.md#the-roster); adds one signed entry to it; gives a space that was restored the entries it lacks. All work while the space is locked |
-| `secret { service, value }` | A key or token typed in the native secure field, from Rust to Rust: JavaScript never has it on either side ([Secrets](trust.md#secrets)) |
+| `secret { service, value? }` | A key or token typed in the native secure field, from Rust to Rust: JavaScript never has it on either side ([Secrets](trust.md#secrets)). Without `value` the one there is is removed. Signed either way, and answered once a model key was [tried](runtime.md#providers-and-keys) |
 | `mirror { … }` | File changes from a Mac that [mirrors the vault](vault.md#the-mac-mirror) |
 | `tool-result { callId, … }`, `tool-data { … }` | The answer to a device tool; data a device shares ahead of time ([Device tools](#device-tools)) |
 | `limit-request { amount, note? }` | Asks the administrator for more budget ([Budgets](administration.md#budgets)) |

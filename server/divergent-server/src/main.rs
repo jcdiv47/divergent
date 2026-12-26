@@ -26,6 +26,7 @@ mod manage;
 #[cfg(feature = "tunnel")]
 mod pairing;
 mod roster;
+mod secret;
 #[cfg(feature = "tunnel")]
 mod tunnel;
 
@@ -225,6 +226,8 @@ pub enum Event {
     /// A device's connection ended.
     #[cfg_attr(not(feature = "tunnel"), allow(dead_code))]
     Gone(Arc<Session>),
+    /// A key was tried with its provider: who sent it, their request, the service, the key, and what the provider said.
+    Tried(From, Value, String, Zeroizing<String>, Result<(), String>),
     #[cfg(feature = "tunnel")]
     Pairing(u64, pairing::Step),
     #[cfg(feature = "tunnel")]
@@ -697,6 +700,13 @@ struct Unlocked {
     host: Host,
 }
 
+impl Unlocked {
+    /// Once the keys were changed, has the agent look again at which services have one.
+    fn keep(&self, changed: Result<(), String>) -> Result<(), String> {
+        changed.inspect(|()| self.host.client(json!({ "type": "keys-changed" }).to_string()))
+    }
+}
+
 fn run(data: &Path, reach: Reach) {
     #[cfg(feature = "tunnel")]
     if matches!(reach, Reach::Manager(..)) {
@@ -770,6 +780,14 @@ fn run(data: &Path, reach: Reach) {
                 #[cfg(feature = "tunnel")]
                 if devices.pairing.as_ref().is_some_and(|pairing| pairing.is_left_by(&session)) {
                     devices.end_pairing(false);
+                }
+                continue;
+            }
+            Event::Tried(from, message, service, key, result) => {
+                // Not from a device that was removed meanwhile.
+                let counts = !matches!(&from, From::Device(session) if !devices.members.has(session.device()));
+                if let (true, Some(open)) = (counts, &unlocked) {
+                    clients.reply(&from, &message, open.keep(result.and_then(|()| secrets::set(&service, &key))));
                 }
                 continue;
             }
@@ -874,6 +892,27 @@ fn run(data: &Path, reach: Reach) {
                 clients.answer(&from, &json!({ "type": "locked" }));
             }
             (_, None) => clients.reply(&from, &message, Err("The space is locked.".into())),
+            // Stays on this side: the agent never has a key.
+            ("secret", Some(open)) => {
+                let signed = match &from {
+                    From::Local => Ok(()),
+                    From::Device(session) => devices.gate.signed(session.device(), &message, &devices.members.now(), now()),
+                };
+                match signed.map_err(str::to_owned).and_then(|()| secret::read(&mut message)) {
+                    Ok((service, Some(key))) => {
+                        // The provider may take its time, and the bots go on meanwhile.
+                        let events = events.clone();
+                        std::thread::spawn(move || {
+                            let result = secret::try_key(&service, &key);
+                            let _ = events.send(Event::Tried(from, message, service, key, result));
+                        });
+                    }
+                    Ok((service, None)) => {
+                        clients.reply(&from, &message, open.keep(secrets::delete(&service)));
+                    }
+                    Err(refused) => clients.reply(&from, &message, Err(refused)),
+                }
+            }
             (kind, Some(open)) => match &from {
                 From::Local => open.host.client(String::from_utf8_lossy(&line).into_owned()),
                 From::Device(session) => {

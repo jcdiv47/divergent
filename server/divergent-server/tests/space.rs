@@ -207,6 +207,59 @@ fn a_backup_needs_no_key_and_opens_with_it() {
     clean(&other);
 }
 
+/// A model provider that takes only `sk-good`.
+fn provider() -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/key", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let asked: Vec<String> = BufReader::new(stream.try_clone().unwrap()).lines().map_while(Result::ok).take_while(|line| !line.is_empty()).collect();
+            let status = if asked.iter().any(|line| line.to_lowercase() == "authorization: bearer sk-good") { "200 OK" } else { "401 Unauthorized" };
+            let _ = write!(stream, "HTTP/1.1 {status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+        }
+    });
+    address
+}
+
+#[test]
+fn a_model_key_is_tried_kept_sealed_and_removed() {
+    let data = folder("model-key");
+    let start = |provider: &str| {
+        let mut command = command(&data);
+        command.env("DIVERGENT_TEST_PROVIDER", provider);
+        Server::start(command, &data.with_extension("log"))
+    };
+    let keyed = |server: &Server, keyed: serde_json::Value| drop(server.next(|message| message["type"] == "state" && message["keyed"] == keyed));
+    let secret = |value: &str| json!({ "type": "secret", "service": "deepseek", "value": value });
+    let there = provider();
+    let mut server = start(&there);
+    assert_eq!(server.ask(secret("sk-good"))["error"], "The space is locked.");
+    assert_eq!(server.unlock(KEY)["ok"], true);
+    assert!(server.is_open());
+    assert!(server.ask(secret("sk-wrong"))["error"].as_str().unwrap().starts_with("DeepSeek didn't accept this key."));
+    assert_eq!(server.ask(secret("sk-good"))["ok"], true);
+    keyed(&server, json!(["deepseek"]));
+    // A wrong one doesn't take its place.
+    assert_eq!(server.ask(secret("sk-wrong"))["ok"], false);
+    for file in files(&data).into_iter().chain([data.with_extension("log")]) {
+        let bytes = std::fs::read(&file).unwrap();
+        assert!(!bytes.windows(7).any(|part| part == b"sk-good" || part == b"sk-wron"), "{}", file.display());
+    }
+    drop(server);
+
+    // It is there after a restart, also with no provider to be reached, and until it is removed.
+    let mut server = start("http://127.0.0.1:1/key");
+    assert_eq!(server.unlock(KEY)["ok"], true);
+    server.send(json!({ "type": "hello" }));
+    keyed(&server, json!(["deepseek"]));
+    assert!(server.ask(secret("sk-good"))["error"].as_str().unwrap().starts_with("Your server can't reach DeepSeek"));
+    assert_eq!(server.ask(json!({ "type": "secret", "service": "deepseek" }))["ok"], true);
+    keyed(&server, json!([]));
+    drop(server);
+    clean(&data);
+}
+
 #[test]
 fn a_space_has_one_writer() {
     let data = folder("writer");
@@ -362,6 +415,12 @@ mod tunnel {
         let allow = format!(r#"sign {{"type":"approval","id":"x","key":"k","allow":true,"always":false,"requestId":"{now}-1"}}"#);
         let answers: Vec<String> = (0..2).map(|_| phone.line(&allow).to_string()).collect();
         assert!(answers[0].contains("notWaiting") && answers[1].contains("already sent"), "{answers:?}");
+
+        // As does a key, which the agent never sees, and only by itself.
+        let key = json!({ "type": "secret", "service": "brave", "value": "BSA-to-look-for" });
+        assert!(phone.ask(key.clone())["error"].as_str().unwrap().contains("needs Face ID"));
+        assert_eq!(phone.ask(json!({ "type": "bot-request", "botId": "jarvis", "command": key }))["error"], "That isn't available from a device.");
+        assert_eq!(phone.line(&format!("sign {key}"))["ok"], true);
 
         // The phone signs the tablet in, and from then on it gets through.
         assert_eq!(phone.line(&format!("add {tablet_keys}"))["ok"], true);

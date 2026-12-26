@@ -99,7 +99,7 @@ The rules:
 
 ### Providers and keys
 
-Keys are of two kinds. **Shared keys** are the administrator's, entered in **Administration → Models and Keys** and used by every space within its [budget](administration.md#budgets). **Own keys** are a person's, where the administrator allows them, entered in **Settings → AI Service** or **Settings → Advanced → Keys**, kept in their space and used by it alone. Either is typed on a device and goes straight to where it is stored ([Secrets](trust.md#secrets)). A model key is tried at once with a small request to its provider, and Settings says why one is refused.
+Keys are of two kinds. **Shared keys** are the administrator's, entered in **Administration → Models and Keys** and used by every space within its [budget](administration.md#budgets). **Own keys** are a person's, where the administrator allows them, entered in **Settings → AI Service** or **Settings → Advanced → Keys**, kept in their space and used by it alone. Either is typed on a device and goes straight to where it is stored ([Secrets](trust.md#secrets)). A model key is tried at once with a small request to its provider, from the server and at no cost. Only one the provider knows is kept: when it is refused, or the provider can't be asked, Settings says why and the key before it stays. A key whose account has no money left, or reached a limit, counts as known.
 
 | Provider | Group | Unlocks |
 | --- | --- | --- |

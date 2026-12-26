@@ -18,7 +18,7 @@ use divergent_roster::Roster;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// What a device may send, besides `unlock`, `lock`, `ping`, and what changes the roster (`devices`, `device-change`, `roster`, `pair`, `pair-answer`), which never reach the agent.
+/// What a device may send, besides `unlock`, `lock`, `ping`, `secret`, and what changes the roster (`devices`, `device-change`, `roster`, `pair`, `pair-answer`), which never reach the agent.
 const ALLOWED: &[&str] = &[
     "hello",
     "bye",
@@ -314,6 +314,14 @@ impl Gate {
             submit["pairedDevice"] = json!(device);
         }
         Ok(message)
+    }
+
+    /// Whether a message that never reaches the agent, and always needs the person's authentication, has it.
+    pub fn signed(&mut self, device: &str, message: &Value, roster: &Roster, now: u64) -> Result<(), &'static str> {
+        if roster.device(device).is_none() {
+            return Err("This device was removed.");
+        }
+        self.check(device, message, message, roster, now)
     }
 
     /// A signed request's ID begins with the time it was made, in ms, and a dash. It counts for ten minutes, and once.
