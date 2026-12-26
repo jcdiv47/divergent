@@ -16,11 +16,13 @@
 //! - **Marked input.** Every message carries the session's client address, and `submit` the paired device's ID.
 
 use std::collections::{BTreeSet, HashMap};
+use std::fmt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use serde::de::{self, Deserialize, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::{Value, json};
 
 /// The client protocol's one version: a paired device must speak exactly this (decision 9).
@@ -438,12 +440,147 @@ pub enum Route {
 /// A reply goes only to the client that asked; a message addressed to the app or to nobody in particular goes to the
 /// app, and the views and state every client shows go to all of them.
 pub fn route(message: &str) -> Route {
+    match serde_json::from_str::<Header>(message) {
+        Ok(header) => route_for(header.kind.as_deref(), header.client.as_deref()),
+        // Not a message, or one whose header can't be told without building all of it.
+        Err(_) => route_whole(message),
+    }
+}
+
+/// [`route`] from the whole message, which it always agrees with.
+fn route_whole(message: &str) -> Route {
     let Ok(value) = serde_json::from_str::<Value>(message) else { return Route::App };
-    let client = value.get("client").and_then(Value::as_str);
-    match (value["type"].as_str().unwrap_or_default(), client) {
+    route_for(value["type"].as_str(), value.get("client").and_then(Value::as_str))
+}
+
+fn route_for(kind: Option<&str>, client: Option<&str>) -> Route {
+    match (kind.unwrap_or_default(), client) {
         (_, Some(c)) if c.starts_with("device:") => Route::Device(c["device:".len()..].to_owned()),
         ("thread" | "live" | "state" | "stream" | "artifacts" | "memory-changed", None) => Route::Everyone,
         _ => Route::App,
+    }
+}
+
+/// The fields of an agent message that say where it goes, when they are text.
+#[derive(Default)]
+struct Header {
+    kind: Option<String>,
+    client: Option<String>,
+}
+
+impl<'de> Deserialize<'de> for Header {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Header, D::Error> {
+        struct Fields;
+        impl<'de> Visitor<'de> for Fields {
+            type Value = Header;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a message")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Header, A::Error> {
+                let mut header = Header::default();
+                // Of a field that comes twice the last counts, whatever it holds.
+                while let Some(name) = map.next_key::<Name>()? {
+                    match name {
+                        Name::Type => header.kind = map.next_value_seed(Field { keep: true })?,
+                        Name::Client => header.client = map.next_value_seed(Field { keep: true })?,
+                        Name::Other => drop(map.next_value_seed(Field { keep: false })?),
+                    }
+                }
+                Ok(header)
+            }
+        }
+        deserializer.deserialize_map(Fields)
+    }
+}
+
+enum Name {
+    Type,
+    Client,
+    Other,
+}
+
+impl<'de> Deserialize<'de> for Name {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Name, D::Error> {
+        struct Text;
+        impl Visitor<'_> for Text {
+            type Value = Name;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a field's name")
+            }
+
+            fn visit_str<E: de::Error>(self, name: &str) -> Result<Name, E> {
+                match name {
+                    "type" => Ok(Name::Type),
+                    "client" => Ok(Name::Client),
+                    // serde_json gives such a name a meaning of its own when it builds a `Value`.
+                    _ if name.starts_with("$serde_json::") => Err(E::custom("a reserved name")),
+                    _ => Ok(Name::Other),
+                }
+            }
+        }
+        deserializer.deserialize_str(Text)
+    }
+}
+
+/// Any value: its text if it is one and is to be kept. It is read the way `Value` reads it, only without building it, so
+/// both refuse the same messages: `IgnoredAny` lets half a surrogate pair, a number out of range and any depth pass.
+#[derive(Clone, Copy)]
+struct Field {
+    keep: bool,
+}
+
+impl<'de> DeserializeSeed<'de> for Field {
+    type Value = Option<String>;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Option<String>, D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Field {
+    type Value = Option<String>;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("any JSON value")
+    }
+
+    fn visit_str<E>(self, text: &str) -> Result<Option<String>, E> {
+        Ok(self.keep.then(|| text.to_owned()))
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<Option<String>, E> {
+        Ok(None)
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<Option<String>, E> {
+        Ok(None)
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<Option<String>, E> {
+        Ok(None)
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<Option<String>, E> {
+        Ok(None)
+    }
+
+    fn visit_unit<E>(self) -> Result<Option<String>, E> {
+        Ok(None)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Option<String>, A::Error> {
+        while items.next_element_seed(Field { keep: false })?.is_some() {}
+        Ok(None)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Option<String>, A::Error> {
+        while map.next_key::<Name>()?.is_some() {
+            map.next_value_seed(Field { keep: false })?;
+        }
+        Ok(None)
     }
 }
 
@@ -557,8 +694,10 @@ impl Hub {
 
     /// Sends an agent message to the devices it is for. Resolves whether the app gets it too.
     pub fn dispatch(&self, message: &str) -> bool {
+        // Before the lock: a long message must not hold up what a device sends meanwhile.
+        let route = route(message);
         let sessions = self.sessions.lock().unwrap();
-        match route(message) {
+        match route {
             Route::App => true,
             Route::Device(id) => {
                 if let Some((_, transport)) = sessions.get(&id).filter(|(s, _)| s.greeted) {
@@ -905,6 +1044,81 @@ mod tests {
         // A local notification is the app's; push to a device is decided by the agent per client.
         assert_eq!(route(&json!({ "type": "notify", "title": "x" }).to_string()), Route::App);
         assert_eq!(route("not json"), Route::App);
+    }
+
+    #[test]
+    fn a_message_goes_where_its_whole_text_says() {
+        let everyone = |m: &str| assert_eq!(route(m), Route::Everyone, "{m}");
+        let app = |m: &str| assert_eq!(route(m), Route::App, "{m}");
+        let device = |m: &str| assert_eq!(route(m), Route::Device("d1".into()), "{m}");
+        for kind in ["thread", "live", "state", "stream", "artifacts", "memory-changed"] {
+            everyone(&json!({ "type": kind }).to_string());
+            app(&json!({ "type": kind, "client": "app" }).to_string());
+            device(&json!({ "type": kind, "client": "device:d1" }).to_string());
+        }
+        // The client counts wherever it stands, however it is written, and without a type.
+        device(r#" { "items": [{ "a": [1, null] }], "client": "device:d1", "type": "reply" } "#);
+        device(r#"{"\u0063lient":"\u0064evice:d1"}"#);
+        assert_eq!(route(r#"{"client":"device:"}"#), Route::Device(String::new()));
+        // Text that looks like a header, and a client that isn't the message's own.
+        everyone(r#"{"type":"thread","text":"\"client\":\"device:d1\""}"#);
+        everyone(r#"{"type":"thread","item":{"client":"device:d1","type":"reply"},"items":[{"client":"device:d1"}]}"#);
+        // Fields that aren't text don't count, and of two the last one does.
+        everyone(r#"{"type":"thread","client":null}"#);
+        everyone(r#"{"type":"thread","client":{"client":"device:d1"}}"#);
+        app(r#"{"type":["thread"]}"#);
+        everyone(r#"{"type":"reply","client":"device:d1","type":"thread","client":7}"#);
+        device(r#"{"client":7,"client":"device:d1"}"#);
+        app(r#"["type","thread"]"#);
+        app(r#""thread""#);
+    }
+
+    #[test]
+    fn a_header_routes_as_the_whole_message_does() {
+        let deep = |n: usize| format!("{}{}", "[".repeat(n), "]".repeat(n));
+        let nested = |n: usize| format!("{}1{}", r#"{"a":"#.repeat(n), "}".repeat(n));
+        let raw = "$serde_json::private::RawValue";
+        let mut values: Vec<String> = [
+            "1", "-0", "1.5e3", "1e999", "-1e999", "01", "1.", "18446744073709551616", "true", "tru", "null", "nul", "\"\"", "\"a", "\"\\ud800\"", "\"\\ud83d\\ude00\"",
+            "\"\\udc00\"", "\"\\ud800x\"", "\"\\x\"", "\"\\u12\"", "\"\n\"", "\"\u{0}\"", "\"thread\"", "\"device:d1\"", "[1,]", "[1 2]", "[,]", "{\"a\":1,}", "{\"a\"}", "{a:1}", "{1:1}",
+            "{\"\\ud800\":1}", "{\"type\":\"thread\"}", "[]", "{}", "", "/**/1", "NaN",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        values.extend([deep(126), deep(127), deep(128), deep(5000), nested(126), nested(127), nested(128)]);
+        values.extend([format!(r#"{{"{raw}":5}}"#), format!(r#"{{"{raw}":"[1]"}}"#), format!(r#"{{"{raw}":"["}}"#), format!(r#"{{"a":1,"{raw}":5}}"#)]);
+        let mut messages = values.clone();
+        messages.push(format!(r#"{{"{raw}":"{{\"type\":\"thread\"}}"}}"#));
+        for value in &values {
+            for head in [r#""type":"thread""#, r#""client":"device:d1""#, r#""type":"thread","client":"device:d1""#, r#""type":"reply""#] {
+                for name in ["x", "type", "client"] {
+                    messages.push(format!(r#"{{{head},"{name}":{value}}}"#));
+                    messages.push(format!(r#"{{"{name}":{value},{head}}}"#));
+                }
+                messages.push(format!(r#"{{{head},"items":[{value}]}}"#));
+                messages.push(format!("{{{head}}}{value}"));
+            }
+        }
+        // Every message cut short.
+        let whole = r#"{"type":"thread","n":-1.5e2,"client":"device:d1","t":"\u00e9\n"}"#;
+        messages.extend((0..=whole.len()).map(|end| whole[..end].to_owned()));
+        for message in &messages {
+            let expected = route_whole(message);
+            assert_eq!(route(message), expected, "{message}");
+        }
+        for routed in [Route::App, Route::Everyone, Route::Device("d1".into())] {
+            assert!(messages.iter().any(|m| route(m) == routed), "{routed:?} is among them");
+        }
+    }
+
+    #[test]
+    fn a_message_for_a_device_that_isnt_connected_never_reaches_the_app() {
+        let hub = Hub::new(Paired::in_memory());
+        assert!(!hub.dispatch(r#"{"type":"reply","ok":true,"client":"device:gone"}"#));
+        assert!(!hub.dispatch(r#"{"type":"thread","client":"device:gone"}"#));
+        for message in [r#"{"type":"thread"}"#, r#"{"type":"reply","client":"app"}"#, "not json", "", r#"{"client":"device:gone""#] {
+            assert!(hub.dispatch(message), "{message}");
+        }
     }
 
     #[test]
