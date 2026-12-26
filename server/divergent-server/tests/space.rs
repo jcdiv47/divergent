@@ -416,6 +416,16 @@ mod tunnel {
         let answers: Vec<String> = (0..2).map(|_| phone.line(&allow).to_string()).collect();
         assert!(answers[0].contains("notWaiting") && answers[1].contains("already sent"), "{answers:?}");
 
+        // A persona too, while a bot's name, what the space used and its other settings need no signature.
+        let persona = json!({ "type": "bot-save", "op": "edit", "botId": "jarvis", "persona": "Use metric units" });
+        assert!(phone.ask(persona.clone())["error"].as_str().unwrap().contains("needs Face ID"));
+        assert_eq!(phone.line(&format!("sign {persona}"))["ok"], true);
+        for plain in [json!({ "type": "bot-save", "op": "edit", "botId": "jarvis", "name": "Friday" }), json!({ "type": "preferences", "tiers": { "fast": null } }), json!({ "type": "usage" }), json!({ "type": "skills" }), json!({ "type": "vault" })] {
+            assert_eq!(phone.ask(plain.clone())["ok"], true, "{plain}");
+        }
+        let unknown = json!({ "type": "preferences", "tiers": { "fast": { "provider": "openai", "modelId": "nothing" } } });
+        assert!(phone.ask(unknown).to_string().contains("noModel"));
+
         // As does a key, which the agent never sees, and only by itself.
         let key = json!({ "type": "secret", "service": "brave", "value": "BSA-to-look-for" });
         assert!(phone.ask(key.clone())["error"].as_str().unwrap().contains("needs Face ID"));

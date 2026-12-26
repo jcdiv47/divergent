@@ -83243,6 +83243,7 @@ ${loaded.map((name) => {
       botTaken: "There is already a bot named %{name}",
       botGone: "That bot is gone",
       noBot: "There is no such bot",
+      noModel: "That model isn't offered any more. Choose another.",
       nothingToSend: "Nothing to send",
       needsKey: "Connect an AI service in Settings \u2192 AI Service to start.",
       notWaiting: "That request is no longer waiting",
@@ -93833,20 +93834,14 @@ ${error.stack}` : ""}`);
           return buildThread(page2.items, void 0, false, void 0).items;
         }
         case "preferences": {
+          const tiers = this.tierChoices(m2.tiers);
           await this.harness.commit(async (tx) => {
             const prefs = await tx.doc(PrefsDoc);
-            if (m2.tiers && typeof m2.tiers === "object") {
-              for (const [tier, ref] of Object.entries(m2.tiers)) {
-                if (ref === null) delete prefs.tiers[tier];
-                else prefs.tiers[tier] = ref;
-              }
+            for (const [tier, ref] of tiers) {
+              if (ref === null) delete prefs.tiers[tier];
+              else prefs.tiers[tier] = ref;
             }
             if (typeof m2.inactivityDays === "number") prefs.inactivityDays = Math.max(1, Math.round(m2.inactivityDays));
-            if (typeof m2.name === "string") {
-              const bot = prefs.bots.find((b2) => b2.id === botId);
-              if (bot === void 0) throw refuse("error.botGone");
-              if (m2.name.trim()) bot.name = m2.name.trim();
-            }
             if (typeof m2.revokeGrant === "string") prefs.grants = prefs.grants.filter((g4) => g4.botId !== botId || g4.tool !== m2.revokeGrant);
           }, context);
           this.configs.clear();
@@ -94103,6 +94098,20 @@ ${error.stack}` : ""}`);
       let folder = base;
       for (let n2 = 2; native.vaultStat("vault", folder) !== "" || taken.includes(folder) || VAULT_FOLDERS.includes(folder.toLowerCase()); n2++) folder = `${base} ${n2}`;
       return folder;
+    }
+    /** The tiers' models a client chose, each one its tier offers now (runtime.md "The model catalog"), or null for the
+     * default. */
+    tierChoices(chosen) {
+      if (typeof chosen !== "object" || chosen === null) return [];
+      const offered = this.models.available();
+      return Object.entries(chosen).map(([tier, ref]) => {
+        const list = Object.hasOwn(offered, tier) ? offered[tier] : [];
+        if (ref === null && Object.hasOwn(offered, tier)) return [tier, null];
+        const { provider: provider2, modelId } = ref ?? {};
+        const found = list.find((m2) => m2.provider === provider2 && m2.id === modelId);
+        if (found === void 0) throw refuse("error.noModel");
+        return [tier, { provider: found.provider, modelId: found.id }];
+      });
     }
     /** `bot-save`: a new bot, a change to a bot (its name, look, description, persona or handoffs), making one primary, or
      * removing one (bots.md). */

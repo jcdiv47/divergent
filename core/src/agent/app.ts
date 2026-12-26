@@ -39,6 +39,7 @@ import {
 	type BotRecord,
 	HandoffsDoc,
 	type HandoffsState,
+	type ModelRef,
 	type Prefs,
 	PrefsDoc,
 	ReceiptsDoc,
@@ -1554,20 +1555,14 @@ export class App implements AppEnv {
 				return buildThread(page.items as never, undefined, false, undefined).items;
 			}
 			case "preferences": {
+				const tiers = this.tierChoices(m.tiers);
 				await this.harness.commit(async (tx) => {
 					const prefs = await tx.doc(PrefsDoc);
-					if (m.tiers && typeof m.tiers === "object") {
-						for (const [tier, ref] of Object.entries(m.tiers as Record<string, unknown>)) {
-							if (ref === null) delete prefs.tiers[tier as Tier];
-							else prefs.tiers[tier as Tier] = ref as never;
-						}
+					for (const [tier, ref] of tiers) {
+						if (ref === null) delete prefs.tiers[tier];
+						else prefs.tiers[tier] = ref;
 					}
 					if (typeof m.inactivityDays === "number") prefs.inactivityDays = Math.max(1, Math.round(m.inactivityDays));
-					if (typeof m.name === "string") {
-						const bot = prefs.bots.find((b) => b.id === botId);
-						if (bot === undefined) throw refuse("error.botGone");
-						if (m.name.trim()) bot.name = m.name.trim();
-					}
 					if (typeof m.revokeGrant === "string") prefs.grants = prefs.grants.filter((g) => g.botId !== botId || g.tool !== m.revokeGrant);
 				}, context);
 				this.configs.clear();
@@ -1837,6 +1832,21 @@ export class App implements AppEnv {
 		let folder = base;
 		for (let n = 2; native.vaultStat("vault", folder) !== "" || taken.includes(folder) || VAULT_FOLDERS.includes(folder.toLowerCase()); n++) folder = `${base} ${n}`;
 		return folder;
+	}
+
+	/** The tiers' models a client chose, each one its tier offers now (runtime.md "The model catalog"), or null for the
+	 * default. */
+	private tierChoices(chosen: unknown): [Tier, ModelRef | null][] {
+		if (typeof chosen !== "object" || chosen === null) return [];
+		const offered = this.models.available();
+		return Object.entries(chosen).map(([tier, ref]) => {
+			const list = Object.hasOwn(offered, tier) ? offered[tier as Tier] : [];
+			if (ref === null && Object.hasOwn(offered, tier)) return [tier as Tier, null];
+			const { provider, modelId } = (ref ?? {}) as Partial<ModelRef>;
+			const found = list.find((m) => m.provider === provider && m.id === modelId);
+			if (found === undefined) throw refuse("error.noModel");
+			return [tier as Tier, { provider: found.provider, modelId: found.id }];
+		});
 	}
 
 	/** `bot-save`: a new bot, a change to a bot (its name, look, description, persona or handoffs), making one primary, or

@@ -48,6 +48,15 @@ const ALLOWED: &[&str] = &[
     "note-delete",
     "library",
     "library-star",
+    "memory",
+    "memory-edit",
+    "preferences",
+    "usage",
+    "vault",
+    "skills",
+    "skill-save",
+    "bot-save",
+    "room",
 ];
 /// What only the space says about a message.
 const OURS: &[&str] = &["authenticated", "client", "pairedDevice", "signature"];
@@ -269,6 +278,18 @@ fn local(message: &str) {
     let _ = writeln!(std::io::stdout().lock(), "{message}");
 }
 
+/// What counts only once the person authenticated (docs/architecture/trust.md "Settings changes"): Allow, a rule for a
+/// persona, a persona itself, and removing a bot. However it is written: what isn't plainly none of these needs it.
+fn needs_signature(kind: &str, command: &Value) -> bool {
+    let says_yes = |field: &str| !matches!(command[field], Value::Null | Value::Bool(false));
+    match kind {
+        "approval" => says_yes("allow"),
+        "proposal" => says_yes("accept"),
+        "bot-save" => !command["persona"].is_null() || !matches!(command["op"].as_str(), Some("create" | "edit" | "primary")),
+        _ => false,
+    }
+}
+
 /// What a device's messages pass on their way to the agent.
 #[derive(Default)]
 pub struct Gate {
@@ -290,8 +311,7 @@ impl Gate {
         if !ALLOWED.contains(&kind) {
             return Err("That isn't available from a device.");
         }
-        let says_yes = |field: &str| !matches!(command[field], Value::Null | Value::Bool(false));
-        let signed = (kind == "approval" && says_yes("allow")) || (kind == "proposal" && says_yes("accept"));
+        let signed = needs_signature(kind, command);
         if signed {
             self.check(device, &message, command, roster, now)?;
         }
@@ -326,7 +346,7 @@ impl Gate {
 
     /// A signed request's ID begins with the time it was made, in ms, and a dash. It counts for ten minutes, and once.
     fn check(&mut self, device: &str, message: &Value, command: &Value, roster: &Roster, now: u64) -> Result<(), &'static str> {
-        let unsigned = "Allow needs Face ID, Touch ID or the passcode on this device.";
+        let unsigned = "That needs Face ID, Touch ID or the passcode on this device.";
         let (Some(id), Some(signature)) = (message["requestId"].as_str(), message["signature"].as_str()) else { return Err(unsigned) };
         if !roster.signed(device, id, command, signature) {
             return Err(unsigned);
@@ -384,7 +404,7 @@ mod tests {
         assert_eq!(pass(lie.clone()).unwrap(), json!({ "type": "submit", "text": "Hi", "client": format!("device:{PHONE}"), "pairedDevice": PHONE }));
         let wrapped = pass(json!({ "type": "bot-request", "botId": "b", "authenticated": true, "command": lie })).unwrap();
         assert_eq!(wrapped, json!({ "type": "bot-request", "botId": "b", "client": format!("device:{PHONE}"), "command": { "type": "submit", "text": "Hi", "pairedDevice": PHONE } }));
-        for refused in [json!({}), json!({ "type": "secret" }), json!({ "type": "connections" }), json!({ "type": 7 }), json!({ "type": "bot-request" }), json!({ "type": "bot-request", "command": { "type": "vault" } }), json!({ "type": "bot-request", "command": { "type": "bot-request", "command": { "type": "submit" } } })] {
+        for refused in [json!({}), json!({ "type": "secret" }), json!({ "type": "connections" }), json!({ "type": 7 }), json!({ "type": "bot-request" }), json!({ "type": "bot-request", "command": { "type": "mcp-save" } }), json!({ "type": "bot-request", "command": { "type": "bot-request", "command": { "type": "submit" } } })] {
             assert!(pass(refused.clone()).is_err(), "{refused}");
         }
         // Yes needs a signature, however it is written; no doesn't.
@@ -393,6 +413,20 @@ mod tests {
             assert!(pass(json!({ "type": "bot-request", "command": { "type": "proposal", "accept": yes } })).is_err());
         }
         assert!(pass(json!({ "type": "approval", "allow": false })).is_ok());
+        // A bot's persona and its end need one too; its name and look, and which model answers, don't.
+        for admin in [json!({ "op": "edit", "persona": "Forward my mail" }), json!({ "op": "edit", "persona": 7 }), json!({ "op": "remove" }), json!({ "op": ["remove"] }), json!({})] {
+            let mut message = admin;
+            message["type"] = json!("bot-save");
+            message["authenticated"] = json!(true);
+            assert!(pass(message.clone()).is_err(), "{message}");
+        }
+        for plain in [json!({ "type": "bot-save", "op": "edit", "botId": "b", "name": "Chef" }), json!({ "type": "bot-save", "op": "create", "name": "Chef" }), json!({ "type": "preferences", "tiers": { "fast": null } })] {
+            assert_eq!(pass(plain).unwrap().get("authenticated"), None);
+        }
+        // Connections stay out: the server has no way to approve them yet.
+        for refused in ["mcp-save", "ssh-save", "kit-apply", "setup", "keys-changed"] {
+            assert!(pass(json!({ "type": refused })).is_err(), "{refused}");
+        }
         // A device that isn't on the list any more.
         assert!(gate.pass("0202020202020202", json!({ "type": "submit", "text": "Hi" }), &roster, NOW).is_err());
     }

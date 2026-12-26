@@ -1356,6 +1356,7 @@
       "botTaken": "已有名为 %{name} 的机器人",
       "botGone": "该机器人已不存在",
       "noBot": "没有这个机器人",
+      "noModel": "该模型已不再提供，请选择其他模型。",
       "nothingToSend": "没有可发送的内容",
       "needsKey": "请先在“设置 → AI 服务”中连接一个 AI 服务。",
       "notWaiting": "该请求已不再等待处理",
@@ -1572,7 +1573,7 @@
       "answered": "中继服务器返回 %{status}。"
     },
     "hub": {
-      "unsigned": "“允许”需要使用本设备的面容 ID、触控 ID 或密码。",
+      "unsigned": "这需要使用本设备的面容 ID、触控 ID 或密码。",
       "replayed": "该回答已发送过。"
     },
     "link": {

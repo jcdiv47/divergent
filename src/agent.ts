@@ -714,7 +714,7 @@ export const awayTitle = () => {
 /** What a server takes from a device beside the bots' Threads and places (server.md "Client protocol"). A page for
  * something it refuses isn't shown. */
 export type Offer = "bots" | "rooms" | "memory" | "models" | "usage" | "vault" | "skills" | "mcp" | "ssh" | "tools" | "always";
-export const offered = signal<readonly Offer[]>([]);
+export const offered = signal<readonly Offer[]>(["bots", "rooms", "memory", "models", "usage", "vault", "skills", "always"]);
 export const offers = (what: Offer) => offered().includes(what);
 
 /** The keys, the space's address and what is signed stay on the native side; the recovery code comes here only to be

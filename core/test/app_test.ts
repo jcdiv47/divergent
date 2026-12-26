@@ -350,6 +350,30 @@ const mcpServer = { id: "house0001", name: "House", kind: "http", url: "https://
 const sshHost = { id: "studio001", alias: "studio", policy: "ask" };
 type Connections = { mcp: { id: string; bots: string[] | null }[]; ssh: { id: string; bots: string[] | null }[] };
 
+test("a device chooses a model among those its tier offers, or goes back to the default, and nothing else is saved", async () => {
+	clean();
+	keyed.clear();
+	keyed.add("deepseek");
+	const a = await agent("tiers");
+	await until("the state", () => a.bot("jarvis"));
+	const fast = () => a.state().tiers.fast as { provider: string; modelId: string; saved: boolean };
+	const offered = a.state().models.fast as { provider: string; id: string }[];
+	const last = offered.at(-1)!;
+	const choose = (tiers: unknown) => a.ask({ type: "preferences", tiers });
+	expect((await choose({ fast: { provider: last.provider, modelId: last.id, extra: "x" } })).ok).toBe(true);
+	await until("the choice", () => fast().saved);
+	expect(fast().modelId).toBe(last.id);
+	for (const wrong of [{ fast: { provider: "openai", modelId: last.id } }, { fast: { provider: "deepseek", modelId: "nothing" } }, { fast: "deepseek" }, { best: null }, { constructor: null }]) {
+		const refused = await choose(wrong);
+		expect(refused.ok).toBe(false);
+		expect(english(refused.error)).toBe("That model isn't offered any more. Choose another.");
+	}
+	expect(fast().modelId).toBe(last.id);
+	expect((await choose({ fast: null })).ok).toBe(true);
+	await until("the default", () => !fast().saved);
+	keyed.clear();
+});
+
 test("every bot has the same tools; a server or a host can be limited to some bots in its own settings", async () => {
 	clean();
 	const a = await agent("g");

@@ -1356,6 +1356,7 @@
       "botTaken": "There is already a bot named %{name}",
       "botGone": "That bot is gone",
       "noBot": "There is no such bot",
+      "noModel": "That model isn't offered any more. Choose another.",
       "nothingToSend": "Nothing to send",
       "needsKey": "Connect an AI service in Settings → AI Service to start.",
       "notWaiting": "That request is no longer waiting",
@@ -1572,7 +1573,7 @@
       "answered": "The relay answered %{status}."
     },
     "hub": {
-      "unsigned": "Allow needs Face ID, Touch ID or the passcode on this device.",
+      "unsigned": "That needs Face ID, Touch ID or the passcode on this device.",
       "replayed": "That answer was already sent."
     },
     "link": {
