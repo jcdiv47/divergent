@@ -3,6 +3,7 @@
 // that changed underneath an edit is never overwritten: the app's version is saved beside it as a conflict copy.
 
 import { defineDoc, type Tx } from "@earendil-works/pi-durable";
+import { fromHost } from "../host/hostcall.ts";
 import { native as host } from "../host/native.ts";
 import type { DatasetWrite } from "./datasets.ts";
 import { refuse } from "./said.ts";
@@ -158,7 +159,12 @@ const SKILLS = "skills";
 /** The vault's own folders at its top, which no bot's folder may take the name of. */
 export const VAULT_FOLDERS = [SKILLS, "import"];
 
+type Entry = { path: string; dir: boolean; size: number; mtime: number; link: boolean };
+
 export class Vault {
+	/** Where the last look through a bot's `assets/` found each file, by ID: only where to look first for one of them. */
+	private readonly assetPaths = new Map<string, Map<string, string>>();
+
 	constructor(private readonly folderOf: (botId: string) => string) {}
 
 	location(): string {
@@ -253,23 +259,29 @@ export class Vault {
 	}
 
 	notes(botId: string, pending: OutboxEntry[] = []): Note[] {
+		return this.noteFiles(botId, pending).map(({ note }) => note);
+	}
+
+	/** The bot's notes, each with the text of its file it was read from, whose hash is the note's version. */
+	noteFiles(botId: string, pending: OutboxEntry[] = []): { note: Note; text: string }[] {
 		const folder = `${this.folderOf(botId)}/notes`;
 		const listing = JSON.parse(native.vaultList("vault", folder, true) || "[]") as { path: string; dir: boolean; mtime: number }[];
-		const notes: Note[] = [];
+		const notes: { note: Note; text: string }[] = [];
 		const seen = new Set<string>();
 		for (const entry of listing) {
 			if (entry.dir || !entry.path.endsWith(".md") || /\(conflict /.test(entry.path)) continue;
 			const text = this.read(entry.path, pending);
-			if (text === null) continue;
 			seen.add(entry.path);
-			notes.push(this.parseNote(entry.path, text, entry.mtime));
+			if (text === null) continue;
+			notes.push({ note: this.parseNote(entry.path, text, entry.mtime), text });
 		}
-		for (const entry of pending) {
-			if (entry.botId === botId && entry.path.startsWith(`${folder}/`) && !seen.has(entry.path) && entry.content !== null) {
-				notes.push(this.parseNote(entry.path, entry.content, entry.at));
-			}
+		// Not written yet: the last thing said of each counts.
+		for (const { botId: of, path, content, at } of [...pending].reverse()) {
+			if (of !== botId || !path.startsWith(`${folder}/`) || seen.has(path)) continue;
+			seen.add(path);
+			if (content !== null) notes.push({ note: this.parseNote(path, content, at), text: content });
 		}
-		return notes.sort((a, b) => b.mtime - a.mtime);
+		return notes.sort((a, b) => b.note.mtime - a.note.mtime);
 	}
 
 	parseNote(path: string, text: string, mtime: number): Note {
@@ -302,29 +314,67 @@ export class Vault {
 
 	/** The bot's files, the latest first. One without a sidecar, put there by hand, goes by its path. */
 	assets(botId: string): Asset[] {
-		const listing = JSON.parse(native.vaultList("vault", `${this.folderOf(botId)}/assets`, true) || "[]") as { path: string; dir: boolean; size: number; mtime: number; link: boolean }[];
+		const listing = JSON.parse(native.vaultList("vault", `${this.folderOf(botId)}/assets`, true) || "[]") as Entry[];
 		const files = listing.filter((e) => !e.dir && !e.link && !e.path.split("/").pop()!.startsWith("."));
 		const paths = new Set(files.map((e) => e.path));
-		return files
+		const assets = files
 			.filter((e) => !(e.path.endsWith(".md") && paths.has(e.path.slice(0, -3))))
-			.map((e): Asset => {
-				const sidecar = paths.has(`${e.path}.md`) ? native.vaultRead("vault", `${e.path}.md`) : null;
-				const { meta, body } = parseFrontmatter(sidecar ?? "");
-				const file = e.path.split("/").pop()!;
-				// What the sidecar says it is counts: a text may be named like a picture.
-				const type = meta.type ?? (/\.png$/i.test(file) ? "image/png" : /\.jpe?g$/i.test(file) ? "image/jpeg" : "application/octet-stream");
-				return {
-					id: meta.id ?? `p:${e.path}`,
-					path: e.path,
-					name: meta.name || file,
-					type,
-					kind: type.startsWith("image/") ? "photo" : "document",
-					size: e.size,
-					at: Date.parse(meta.added ?? "") || e.mtime,
-					text: body.trim(),
-				};
-			})
+			.map((e) => this.readAsset(e, paths.has(`${e.path}.md`)))
 			.sort((a, b) => b.at - a.at);
+		const found = new Map<string, string>();
+		for (const { id, path } of assets) if (!found.has(id)) found.set(id, path);
+		this.assetPaths.set(botId, found);
+		return assets;
+	}
+
+	/** One of the bot's files. It is looked for where it was last seen, and read again there; when it isn't there any more,
+	 * all of them are looked through. */
+	asset(botId: string, id: string): Asset | undefined {
+		const path = this.assetPaths.get(botId)?.get(id);
+		const asset = path === undefined ? undefined : this.assetAt(botId, path);
+		return asset?.id === id ? asset : this.assets(botId).find((a) => a.id === id);
+	}
+
+	/** The file at `path`, by the rules of `assets()`: in the bot's own folder, with nothing hidden and no link on the way. */
+	private assetAt(botId: string, path: string): Asset | undefined {
+		const folder = `${this.folderOf(botId)}/assets`;
+		if (!path.startsWith(`${folder}/`)) return undefined;
+		const entry = (at: string): Entry | undefined => {
+			const stat = native.vaultStat("vault", at);
+			return stat === "" ? undefined : (JSON.parse(stat) as Entry);
+		};
+		const isFile = (e: Entry | undefined) => e !== undefined && !e.dir && !e.link;
+		const names = path.slice(folder.length + 1).split("/");
+		if (names.some((name) => name.startsWith("."))) return undefined;
+		let at = folder;
+		for (const name of names.slice(0, -1)) {
+			at += `/${name}`;
+			const e = entry(at);
+			if (e === undefined || !e.dir || e.link) return undefined;
+		}
+		const file = entry(path);
+		if (file === undefined || !isFile(file)) return undefined;
+		// The sidecar of another file is no file of its own.
+		if (path.endsWith(".md") && isFile(entry(path.slice(0, -3)))) return undefined;
+		return this.readAsset(file, isFile(entry(`${path}.md`)));
+	}
+
+	private readAsset(e: Entry, hasSidecar: boolean): Asset {
+		const sidecar = hasSidecar ? native.vaultRead("vault", `${e.path}.md`) : null;
+		const { meta, body } = parseFrontmatter(sidecar ?? "");
+		const file = e.path.split("/").pop()!;
+		// What the sidecar says it is counts: a text may be named like a picture.
+		const type = meta.type ?? (/\.png$/i.test(file) ? "image/png" : /\.jpe?g$/i.test(file) ? "image/jpeg" : "application/octet-stream");
+		return {
+			id: meta.id ?? `p:${e.path}`,
+			path: e.path,
+			name: meta.name || file,
+			type,
+			kind: type.startsWith("image/") ? "photo" : "document",
+			size: e.size,
+			at: Date.parse(meta.added ?? "") || e.mtime,
+			text: body.trim(),
+		};
 	}
 
 	/** Saves a file you sent as it is, with its sidecar beside it. A name that is taken gets a number. */
@@ -365,8 +415,8 @@ export class Vault {
 	assetData(asset: Asset): string | null {
 		return native.vaultReadBase64(asset.path) ?? null;
 	}
-	assetThumb(asset: Asset, side: number): string | null {
-		return native.vaultThumb(asset.path, side) ?? null;
+	assetThumb(asset: Asset, side: number): Promise<string | null> {
+		return fromHost((id) => native.vaultThumb(id, asset.path, side));
 	}
 
 	/** The files whose name or text has any of the words. */

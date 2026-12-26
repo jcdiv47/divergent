@@ -2,7 +2,7 @@
 // divergent-host. `bunfig.toml` preloads it, since the core reads the bindings when it loads.
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -25,7 +25,7 @@ const at = (root: Root, path: string) => join(roots[root], path);
 function stat(root: Root, path: string): string {
 	if (!existsSync(at(root, path))) return "";
 	const s = statSync(at(root, path));
-	return JSON.stringify({ path, dir: s.isDirectory(), size: s.size, mtime: s.mtimeMs, link: false });
+	return JSON.stringify({ path, dir: s.isDirectory(), size: s.size, mtime: s.mtimeMs, link: lstatSync(at(root, path)).isSymbolicLink() });
 }
 
 function list(root: Root, path: string, recursive: boolean): unknown[] {
@@ -33,8 +33,8 @@ function list(root: Root, path: string, recursive: boolean): unknown[] {
 	if (!existsSync(dir)) return [];
 	return readdirSync(dir).flatMap((name) => {
 		const child = path === "." ? name : `${path}/${name}`;
-		const entry = JSON.parse(stat(root, child)) as { dir: boolean };
-		return recursive && entry.dir ? [entry, ...list(root, child, true)] : [entry];
+		const entry = JSON.parse(stat(root, child)) as { dir: boolean; link: boolean };
+		return recursive && entry.dir && !entry.link && !name.startsWith(".") ? [entry, ...list(root, child, true)] : [entry];
 	});
 }
 
@@ -52,6 +52,9 @@ export function file(root: Root, path: string): string | null {
 export const emitted: { type: string; [key: string]: any }[] = [];
 export const keyed = new Set<string>();
 
+/** How often the vault layer looked through a folder, and read a file. */
+export const asked = { lists: 0, reads: 0 };
+
 const open = new Map<number, Database>();
 let next = 1;
 
@@ -68,7 +71,10 @@ globalThis.__native = {
 	localTimeZone: () => "UTC",
 	zoneOffset: () => 0,
 	sha256Hex: (text: string) => createHash("sha256").update(text).digest("hex"),
-	vaultRead: file,
+	vaultRead: (root: Root, path: string) => {
+		asked.reads++;
+		return file(root, path);
+	},
 	vaultWrite: (root: Root, path: string, text: string) => {
 		outside(root, path, text);
 		return stat(root, path);
@@ -78,7 +84,8 @@ globalThis.__native = {
 		mkdirSync(dirname(at("vault", path)), { recursive: true });
 		writeFileSync(at("vault", path), Buffer.from(data, "base64"));
 	},
-	vaultThumb: (path: string) => (existsSync(at("vault", path)) ? "dGh1bWI=" : null),
+	// Imported when it is called: it reads these bindings when it loads.
+	vaultThumb: (id: number, path: string) => void import("../../src/host/hostcall.ts").then(({ settleHostCall }) => settleHostCall(id, true, JSON.stringify(existsSync(at("vault", path)) ? "dGh1bWI=" : null))),
 	utf8Decode: (bytes: Uint8Array, fatal = false) => {
 		try {
 			return new TextDecoder("utf-8", { fatal, ignoreBOM: true }).decode(bytes);
@@ -87,7 +94,10 @@ globalThis.__native = {
 		}
 	},
 	vaultStat: stat,
-	vaultList: (root: Root, path: string, recursive: boolean) => JSON.stringify(list(root, path, recursive)),
+	vaultList: (root: Root, path: string, recursive: boolean) => {
+		asked.lists++;
+		return JSON.stringify(list(root, path, recursive));
+	},
 	vaultRemove: (root: Root, path: string) => rmSync(at(root, path), { force: true }),
 	vaultLocation: (root: Root) => roots[root],
 	sqliteOpen: (path: string, readOnly = false) => {

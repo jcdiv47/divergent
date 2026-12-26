@@ -394,12 +394,12 @@ export class App implements AppEnv {
 	}
 
 	/** A photo or a document for the screen, in parts a line of the tunnel holds; or a photo's small picture. */
-	private assetPart(botId: string, id: string, part: number, thumb: boolean) {
+	private async assetPart(botId: string, id: string, part: number, thumb: boolean) {
 		let read = this.lastRead;
 		if (thumb || part === 0 || read?.key !== `${botId}/${id}`) {
-			const asset = this.vault.assets(botId).find((a) => a.id === id);
+			const asset = this.vault.asset(botId, id);
 			if (asset === undefined) throw refuse("error.fileGone");
-			if (thumb) return { data: asset.kind === "photo" ? this.vault.assetThumb(asset, 120) : null };
+			if (thumb) return { data: asset.kind === "photo" ? await this.vault.assetThumb(asset, 120) : null };
 			if (asset.kind === "document") return { name: asset.name, kind: asset.kind, type: asset.type, parts: 1, text: asset.text.slice(0, PART_CHARS) };
 			// One put in the folder by hand may be any size.
 			const data = asset.size <= 8 * 1024 * 1024 ? this.vault.assetData(asset) : null;
@@ -1576,13 +1576,13 @@ export class App implements AppEnv {
 			}
 			case "notes": {
 				const pending = await this.pendingOutbox();
-				return this.vault.notes(botId, pending).map((n) => ({ id: n.id, title: n.title, tags: n.tags, mtime: n.mtime, excerpt: n.body.slice(0, 640), version: hash(this.vault.read(n.path, pending)) }));
+				return this.vault.noteFiles(botId, pending).map(({ note: n, text }) => ({ id: n.id, title: n.title, tags: n.tags, mtime: n.mtime, excerpt: n.body.slice(0, 640), version: hash(text) }));
 			}
 			case "note": {
 				const pending = await this.pendingOutbox();
-				const note = this.vault.notes(botId, pending).find((n) => n.id === m.id);
-				if (note === undefined) throw refuse("error.noteGone");
-				return { ...note, version: hash(this.vault.read(note.path, pending)) };
+				const found = this.vault.noteFiles(botId, pending).find(({ note }) => note.id === m.id);
+				if (found === undefined) throw refuse("error.noteGone");
+				return { ...found.note, version: hash(found.text) };
 			}
 			case "note-save": {
 				const title = String(m.title ?? "").trim() || "Untitled";
