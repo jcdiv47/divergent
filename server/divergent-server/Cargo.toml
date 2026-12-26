@@ -1,0 +1,11 @@
+[package]
+name = "divergent-server"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Runs a space without an app: divergent-host on a data folder."
+
+[dependencies]
+divergent-host = { path = "../divergent-host" }
+log = "0.4"
+serde_json = "1"
