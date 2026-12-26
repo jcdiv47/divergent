@@ -46,7 +46,8 @@ export interface NativeBindings {
 	/** Entries as JSON: `{ path, dir, size, mtime, link }[]`. */
 	vaultList(root: "vault" | "data", path: string, recursive: boolean): string;
 	vaultRemove(root: "vault" | "data", path: string): void;
-	/** Moves a vault folder or file to the system Trash: `trash`, `kept` (no usable Trash) or `gone` (missing). */
+	/** Moves a vault folder or file to the system Trash, or on a server to Recently Deleted: `trash`, `kept` (no usable
+	 * Trash) or `gone` (missing). */
 	vaultTrash(path: string): "trash" | "kept" | "gone";
 	/** Where the root is on disk, for Settings only. */
 	vaultLocation(root: "vault" | "data"): string;

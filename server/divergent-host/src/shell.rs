@@ -8,37 +8,32 @@
 //! answered through `__piHost.shellResult(handle, json)`. Setting up and enabling happen in the app (`setup`,
 //! `enable`, `disable`).
 
-use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
 use rquickjs::{Ctx, Function, Object};
 use serde_json::{Value as JsonValue, json};
 
+use super::files::{self, Files};
 use super::{Job, call_js};
 
-static DIR: OnceLock<PathBuf> = OnceLock::new();
+static FILES: OnceLock<Arc<dyn Files>> = OnceLock::new();
 static LOCK: Mutex<()> = Mutex::new(());
 
 /// Where helpers listen: `<dir>/<short name>.sock`.
 pub const SOCKET_DIR: &str = "/Users/Shared/divergent-shell";
 
-pub fn set_dir(dir: PathBuf) {
-    let _ = DIR.set(dir);
-}
+const RECORD: &str = "local-shell.json";
 
-fn file() -> Option<PathBuf> {
-    Some(DIR.get()?.join("local-shell.json"))
+pub fn use_files(files: Arc<dyn Files>) {
+    let _ = FILES.set(files);
 }
 
 pub fn load() -> JsonValue {
-    file().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(JsonValue::Null)
+    files::json_record(FILES.get(), RECORD).unwrap_or(JsonValue::Null)
 }
 
 fn store(value: &JsonValue) -> Result<(), String> {
-    let path = file().ok_or("The agent is not running")?;
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, value.to_string()).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    files::set_json_record(FILES.get(), RECORD, value)
 }
 
 /// What the agent and Settings may know: the account, whether it is on, and the revision approvals are bound to.

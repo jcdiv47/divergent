@@ -1,5 +1,5 @@
 //! Local MCP programs on the Mac (docs/architecture/capabilities.md "MCP servers"): stdio servers you approve in
-//! Settings → MCP Servers. The approval list lives in the tenant's folder, written only by the app after device
+//! Settings → MCP Servers. The approval list is a record of the host's own, written only by the app after device
 //! authentication ([`approve`]); the agent can start an approved program by its server ID and remove an approval,
 //! never add one or choose what runs. A program runs with the Mac account's permissions, with a small environment
 //! and the key references you set (`NAME=pi-host-key:service`) resolved here.
@@ -9,37 +9,29 @@
 //! `stdout` and `stderr` with bytes, `exit` with the exit code (or null), `error` with a message.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
 use rquickjs::{Ctx, Function, Object, TypedArray};
 use serde_json::Value as JsonValue;
 
+use super::files::{self, Files};
 use super::{Job, call_js, throw};
 
-static DIR: OnceLock<PathBuf> = OnceLock::new();
+static FILES: OnceLock<Arc<dyn Files>> = OnceLock::new();
 static LOCK: Mutex<()> = Mutex::new(());
 
-pub fn set_dir(dir: PathBuf) {
-    let _ = DIR.set(dir);
-}
+const RECORD: &str = "approved-programs.json";
 
-fn file() -> Option<PathBuf> {
-    Some(DIR.get()?.join("approved-programs.json"))
+pub fn use_files(files: Arc<dyn Files>) {
+    let _ = FILES.set(files);
 }
 
 fn load() -> serde_json::Map<String, JsonValue> {
-    file()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .and_then(|text| serde_json::from_str::<JsonValue>(&text).ok())
-        .and_then(|value| value.as_object().cloned())
-        .unwrap_or_default()
+    files::json_record(FILES.get(), RECORD).and_then(|value| value.as_object().cloned()).unwrap_or_default()
 }
 
 fn store(map: &serde_json::Map<String, JsonValue>) -> Result<(), String> {
-    let path = file().ok_or("The agent is not running")?;
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, JsonValue::Object(map.clone()).to_string()).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    files::set_json_record(FILES.get(), RECORD, &JsonValue::Object(map.clone()))
 }
 
 /// A program as approved: its absolute path, literal arguments and key references.

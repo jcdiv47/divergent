@@ -8,8 +8,7 @@
 //! `__piHost.webhookEvent(handle, json)`.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use rquickjs::{Ctx, Function, Object};
@@ -17,30 +16,28 @@ use serde_json::{Value as JsonValue, json};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+use super::files::{self, Files};
 use super::{Host, call_js};
 
 const KEY: &str = "private-webhook-key";
 const BODY_LIMIT: usize = 64 * 1024;
 const HEAD_LIMIT: usize = 8 * 1024;
 
-static DIR: OnceLock<PathBuf> = OnceLock::new();
+static FILES: OnceLock<Arc<dyn Files>> = OnceLock::new();
 static HOST: OnceLock<Host> = OnceLock::new();
 static LISTENER: Mutex<Option<(u16, tokio::task::AbortHandle)>> = Mutex::new(None);
 static LAST_ERROR: Mutex<Option<String>> = Mutex::new(None);
 static PENDING: Mutex<Option<HashMap<u32, tokio::sync::oneshot::Sender<String>>>> = Mutex::new(None);
 static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 
-fn file() -> Option<PathBuf> {
-    Some(DIR.get()?.join("webhooks.json"))
-}
+const RECORD: &str = "webhooks.json";
 
 fn config() -> JsonValue {
-    file().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(JsonValue::Null)
+    files::json_record(FILES.get(), RECORD).unwrap_or(JsonValue::Null)
 }
 
 fn store(value: &JsonValue) -> Result<(), String> {
-    let path = file().ok_or("The agent is not running")?;
-    std::fs::write(&path, value.to_string()).map_err(|e| e.to_string())
+    files::set_json_record(FILES.get(), RECORD, value)
 }
 
 /// HMAC-SHA256 (RFC 2104).
@@ -68,9 +65,9 @@ fn constant_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// Called at start: remembers the tenant folder and the host, and listens again when webhooks are on.
-pub fn start(dir: PathBuf, host: Host) {
-    let _ = DIR.set(dir);
+/// Called at start: remembers the space's files and the host, and listens again when webhooks are on.
+pub fn start(files: Arc<dyn Files>, host: Host) {
+    let _ = FILES.set(files);
     let _ = HOST.set(host);
     let saved = config();
     if saved.get("enabled").and_then(|v| v.as_bool()) == Some(true) {

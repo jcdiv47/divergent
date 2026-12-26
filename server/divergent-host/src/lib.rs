@@ -4,8 +4,8 @@
 //! with secret substitution, SQLite, scoped vault files, `emit`, `hasSecret`,
 //! time zones, and `hostCall` for the device's own services.
 //!
-//! It knows no app and no UI. What differs with who runs it comes from outside: a key store ([`secrets::use_store`])
-//! and what the device offers ([`services::use_device`]).
+//! It knows no app and no UI. What differs with who runs it comes from outside: how its files and databases are kept
+//! ([`files::Files`]), a key store ([`secrets::use_store`]) and what the device offers ([`services::use_device`]).
 //!
 //! The VM is bound to one tenant, `me`; every path the core passes is
 //! resolved inside that tenant's directories, never taken as given.
@@ -13,6 +13,7 @@
 mod bundle;
 mod codemode;
 mod fetch;
+pub mod files;
 pub mod backup;
 pub mod photo;
 // This and `ssh` run on the Mac; elsewhere they only refuse.
@@ -31,12 +32,12 @@ mod zones;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::OnceLock;
 use std::sync::mpsc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 pub use bundle::Bundle;
+use files::Files;
 use rquickjs::prelude::Opt;
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Function, Object, Runtime, TypedArray, Value};
 
@@ -46,17 +47,13 @@ pub type Job = Box<dyn for<'js> FnOnce(Ctx<'js>) + Send>;
 /// Where the host keeps things, and what it tells the core about the device.
 #[derive(Clone)]
 pub struct HostConfig {
-    /// The tenant's private directory: the runtime store lives here.
-    pub data_dir: PathBuf,
-    /// The vault folder (knowledge as plain files).
-    pub vault_dir: PathBuf,
-    /// The private dataset folder (`data/*.sqlite`), apart from the vault.
-    pub datasets_dir: PathBuf,
+    /// The runtime store, the vault and the datasets, as whoever runs the host keeps them.
+    pub files: Arc<dyn Files>,
     /// The agent's code.
     pub bundle: Bundle,
     /// What the core is told at boot: device kind, platform, names.
     pub boot: serde_json::Value,
-    /// Whether the agent may use what was approved on this Mac in the data folder: local MCP programs, SSH hosts and the
+    /// Whether the agent may use what was approved on this Mac and recorded in its files: local MCP programs, SSH hosts and the
     /// local shell. Without it there are none, whatever the folder holds: a server runs nothing on its machine.
     pub mac_tools: bool,
 }
@@ -411,16 +408,16 @@ fn install<'js>(
     native.set("localTimeZone", Function::new(ctx.clone(), services::local_time_zone)?)?;
 
     fetch::install(ctx, &native, sender.clone())?;
-    sqlite::install(ctx, &native, config.data_dir.clone(), config.datasets_dir.clone(), config.vault_dir.clone())?;
-    vault::install(ctx, &native, config.vault_dir.clone(), config.datasets_dir.clone(), sender.clone())?;
+    sqlite::install(ctx, &native, config.files.clone())?;
+    vault::install(ctx, &native, config.files.clone(), sender.clone())?;
     services::install(ctx, &native, sender.clone())?;
     sandbox::install(ctx, &native)?;
     codemode::install(ctx, &native, sender.clone())?;
-    // Each reads its approvals from the folder it is given, and has none without one.
+    // Each reads its approvals from the files it is given, and has none without them.
     if config.mac_tools {
-        program::set_dir(config.data_dir.clone());
-        ssh::set_dir(config.data_dir.clone());
-        shell::set_dir(config.data_dir.clone());
+        program::use_files(config.files.clone());
+        ssh::use_files(config.files.clone());
+        shell::use_files(config.files.clone());
     }
     program::install(ctx, &native, sender.clone())?;
     ssh::install(ctx, &native, sender.clone())?;
@@ -434,6 +431,10 @@ fn install<'js>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn plain(dir: &std::path::Path) -> Arc<dyn Files> {
+        Arc::new(files::PlainFiles::new(dir.join("tenant"), dir.join("vault"), dir.join("datasets")))
+    }
 
     /// Runs `script` on a VM with the host's timers and the core's timer table in short, and resolves what it emitted
     /// until `"end"`.
@@ -450,7 +451,7 @@ mod tests {
             "#
         );
         let (sender, receiver) = mpsc::channel();
-        let config = HostConfig { data_dir: dir.join("tenant"), vault_dir: dir.join("vault"), datasets_dir: dir.join("datasets"), bundle: Bundle::Source(bundle), boot: serde_json::json!({}), mac_tools: false };
+        let config = HostConfig { files: plain(&dir), bundle: Bundle::Source(bundle), boot: serde_json::json!({}), mac_tools: false };
         let _host = start(config, move |message| {
             let _ = sender.send(message);
         });
@@ -564,7 +565,7 @@ mod tests {
             __native.emit("ready");
         "#;
         let (sender, receiver) = mpsc::channel();
-        let config = HostConfig { data_dir: dir.join("tenant"), vault_dir: dir.join("vault"), datasets_dir: dir.join("datasets"), bundle: Bundle::Source(bundle.into()), boot: serde_json::json!({}), mac_tools: false };
+        let config = HostConfig { files: plain(&dir), bundle: Bundle::Source(bundle.into()), boot: serde_json::json!({}), mac_tools: false };
         let host = start(config, move |message| {
             let _ = sender.send(message);
         });

@@ -1,98 +1,16 @@
-//! Vault files for the vault layer: read, atomic write (a temporary file in
-//! the same folder, flushed, then renamed), list, stat, remove, and moving a
-//! top-level folder to the Trash. Every path is relative to the vault folder
-//! (`vault`) or the private dataset folder (`data`): no absolute paths, no
-//! `..`, and no symbolic links out.
+//! The bindings for vault files: read, write, list, stat, remove, and taking a top-level folder away. Every path is
+//! relative to the vault (`vault`) or the private dataset folder (`data`). Where and how the files are kept is up to the
+//! space's [`Files`].
 
 use std::collections::HashMap;
-use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::UNIX_EPOCH;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use rquickjs::{Ctx, Function, Object};
 
-use super::sqlite::resolve;
+use super::files::{Files, Root, Version};
 use super::{Job, call_js, runtime, throw};
-
-fn root<'a>(name: &str, vault: &'a Path, data: &'a Path) -> Result<&'a Path, String> {
-    match name {
-        "vault" => Ok(vault),
-        "data" => Ok(data),
-        _ => Err(format!("Unknown vault root {name}")),
-    }
-}
-
-/// Resolves `relative` and refuses a path whose existing part leaves the root
-/// through a symbolic link.
-pub fn checked(root: &Path, relative: &str) -> Result<PathBuf, String> {
-    let path = if relative.is_empty() || relative == "." { root.to_path_buf() } else { resolve(root, relative)? };
-    let canonical_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-    let mut probe = path.clone();
-    loop {
-        if let Ok(real) = probe.canonicalize() {
-            if !real.starts_with(&canonical_root) {
-                return Err(format!("Path leaves the vault: {relative}"));
-            }
-            break;
-        }
-        if !probe.pop() {
-            break;
-        }
-    }
-    Ok(path)
-}
-
-fn stat_json(path: &Path, relative: &str) -> Option<serde_json::Value> {
-    let meta = std::fs::symlink_metadata(path).ok()?;
-    let modified = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_millis() as f64)
-        .unwrap_or(0.0);
-    Some(serde_json::json!({
-        "path": relative,
-        "dir": meta.is_dir(),
-        "size": meta.len(),
-        "mtime": modified,
-        "link": meta.file_type().is_symlink(),
-    }))
-}
-
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let parent = path.parent().ok_or("No parent folder")?;
-    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
-    let temp = parent.join(format!(".{name}.divergent-tmp"));
-    {
-        let mut file = std::fs::File::create(&temp).map_err(|e| e.to_string())?;
-        file.write_all(bytes).map_err(|e| e.to_string())?;
-        file.sync_all().map_err(|e| e.to_string())?;
-    }
-    std::fs::rename(&temp, path).map_err(|e| e.to_string())
-}
-
-fn list(root: &Path, dir: &Path, prefix: &str, recursive: bool, out: &mut Vec<serde_json::Value>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with(".divergent-tmp") || name.ends_with(".divergent-tmp") {
-            continue;
-        }
-        let relative = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
-        let path = entry.path();
-        if let Some(stat) = stat_json(&path, &relative) {
-            let is_dir = stat["dir"].as_bool().unwrap_or(false) && !stat["link"].as_bool().unwrap_or(false);
-            out.push(stat);
-            if recursive && is_dir && !name.starts_with('.') && out.len() < 20_000 {
-                list(root, &path, &relative, true, out);
-            }
-        }
-    }
-}
 
 /// How many small pictures are made at once: a large photo takes a lot of memory while it is decoded.
 const THUMBS_AT_ONCE: usize = 2;
@@ -100,30 +18,12 @@ const THUMBS_AT_ONCE: usize = 2;
 const THUMBS_KEPT: usize = 512;
 const THUMB_BYTES_KEPT: usize = 4 << 20;
 
-/// The file a small picture was made from. One replaced or changed is another, also when its size and modification time
-/// were kept: its inode or its change time isn't.
+/// The file a small picture was made from, and the version of it.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct ThumbKey {
-    path: PathBuf,
+    path: String,
     side: u32,
-    size: u64,
-    modified: (i64, i64),
-    changed: (i64, i64),
-    inode: (u64, u64),
-}
-
-impl ThumbKey {
-    fn of(path: &Path, side: u32, meta: &std::fs::Metadata) -> Self {
-        use std::os::unix::fs::MetadataExt;
-        Self {
-            path: path.to_path_buf(),
-            side,
-            size: meta.len(),
-            modified: (meta.mtime(), meta.mtime_nsec()),
-            changed: (meta.ctime(), meta.ctime_nsec()),
-            inode: (meta.dev(), meta.ino()),
-        }
-    }
+    version: Version,
 }
 
 /// The small pictures made since the app started, those used last. In memory only: they are derived, and the vault,
@@ -173,107 +73,84 @@ impl Thumbs {
         Self { turns: tokio::sync::Semaphore::new(THUMBS_AT_ONCE), cache: Mutex::default() }
     }
 
-    async fn thumb(self: Arc<Self>, root: PathBuf, relative: String, side: u32) -> Result<Option<String>, String> {
+    async fn thumb(self: Arc<Self>, files: Arc<dyn Files>, path: String, side: u32) -> Result<Option<String>, String> {
         let _turn = self.turns.acquire().await.map_err(|e| e.to_string())?;
         let thumbs = self.clone();
         // A picture its decoder fails on is one that can't be read.
-        runtime().spawn_blocking(move || thumbs.make(&root, &relative, side)).await.unwrap_or(Ok(None))
+        runtime().spawn_blocking(move || thumbs.make(&*files, &path, side)).await.unwrap_or(Ok(None))
     }
 
     /// The path is checked here, right before the file is read, and not when the picture was asked for.
-    fn make(&self, root: &Path, relative: &str, side: u32) -> Result<Option<String>, String> {
-        let path = checked(root, relative)?;
-        // A pipe would never end.
-        if !std::fs::metadata(&path).is_ok_and(|meta| meta.is_file()) {
-            return Ok(None);
-        }
-        let Ok(mut file) = std::fs::File::open(&path) else { return Ok(None) };
-        let Ok(meta) = file.metadata() else { return Ok(None) };
-        let key = ThumbKey::of(&path, side, &meta);
+    fn make(&self, files: &dyn Files, path: &str, side: u32) -> Result<Option<String>, String> {
+        let Some(version) = files.version(path)? else { return Ok(None) };
+        let key = ThumbKey { path: path.to_owned(), side, version };
         if let Some(thumb) = self.cache.lock().unwrap().get(&key) {
             return Ok(thumb);
         }
-        let mut bytes = Vec::new();
-        if file.read_to_end(&mut bytes).is_err() {
-            return Ok(None);
-        }
+        let Ok(Some(bytes)) = files.read(Root::Vault, path) else { return Ok(None) };
         let thumb = crate::photo::thumb(&bytes, side);
         // Not kept when the file was written while it was read.
-        if file.metadata().is_ok_and(|meta| ThumbKey::of(&path, side, &meta) == key) {
+        if files.version(path)?.is_some_and(|version| version == key.version) {
             self.cache.lock().unwrap().insert(key, thumb.clone());
         }
         Ok(thumb)
     }
 }
 
-pub fn install<'js>(ctx: &Ctx<'js>, native: &Object<'js>, vault: PathBuf, data: PathBuf, sender: mpsc::Sender<Job>) -> rquickjs::Result<()> {
-    let _ = std::fs::create_dir_all(&vault);
-    let _ = std::fs::create_dir_all(&data);
-    let roots = std::rc::Rc::new((vault, data));
-
+pub fn install<'js>(ctx: &Ctx<'js>, native: &Object<'js>, files: Arc<dyn Files>, sender: mpsc::Sender<Job>) -> rquickjs::Result<()> {
     {
-        let roots = roots.clone();
+        let files = files.clone();
         native.set(
             "vaultRead",
-            Function::new(ctx.clone(), move |ctx: Ctx<'js>, base: String, relative: String| -> rquickjs::Result<Option<String>> {
-                let root = root(&base, &roots.0, &roots.1).map_err(|e| throw(&ctx, e))?;
-                let path = checked(root, &relative).map_err(|e| throw(&ctx, e))?;
-                match std::fs::read(&path) {
-                    Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-                    Err(error) => Err(throw(&ctx, error)),
-                }
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, base: String, path: String| -> rquickjs::Result<Option<String>> {
+                let bytes = Root::named(&base).and_then(|root| files.read(root, &path)).map_err(|e| throw(&ctx, e))?;
+                Ok(bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
             })?,
         )?;
     }
     {
-        let roots = roots.clone();
+        let files = files.clone();
         native.set(
             "vaultWrite",
-            Function::new(ctx.clone(), move |ctx: Ctx<'js>, base: String, relative: String, text: String| -> rquickjs::Result<String> {
-                let root = root(&base, &roots.0, &roots.1).map_err(|e| throw(&ctx, e))?;
-                let path = checked(root, &relative).map_err(|e| throw(&ctx, e))?;
-                write_atomic(&path, text.as_bytes()).map_err(|e| throw(&ctx, e))?;
-                Ok(stat_json(&path, &relative).map(|s| s.to_string()).unwrap_or_default())
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, base: String, path: String, text: String| -> rquickjs::Result<String> {
+                let stat = Root::named(&base).and_then(|root| {
+                    files.write(root, &path, text.as_bytes())?;
+                    files.stat(root, &path)
+                });
+                Ok(stat.map_err(|e| throw(&ctx, e))?.map(|s| s.to_string()).unwrap_or_default())
             })?,
         )?;
     }
     // Files that aren't text (a photo you attached), in the vault folder only, as base64: the agent passes them on and never
     // looks inside.
     {
-        let roots = roots.clone();
+        let files = files.clone();
         native.set(
             "vaultReadBase64",
-            Function::new(ctx.clone(), move |ctx: Ctx<'js>, relative: String| -> rquickjs::Result<Option<String>> {
-                let path = checked(&roots.0, &relative).map_err(|e| throw(&ctx, e))?;
-                match std::fs::read(&path) {
-                    Ok(bytes) => Ok(Some(STANDARD.encode(bytes))),
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-                    Err(error) => Err(throw(&ctx, error)),
-                }
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, path: String| -> rquickjs::Result<Option<String>> {
+                Ok(files.read(Root::Vault, &path).map_err(|e| throw(&ctx, e))?.map(|bytes| STANDARD.encode(bytes)))
             })?,
         )?;
     }
     {
-        let roots = roots.clone();
+        let files = files.clone();
         native.set(
             "vaultWriteBase64",
-            Function::new(ctx.clone(), move |ctx: Ctx<'js>, relative: String, data: String| -> rquickjs::Result<()> {
-                let path = checked(&roots.0, &relative).map_err(|e| throw(&ctx, e))?;
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, path: String, data: String| -> rquickjs::Result<()> {
                 let bytes = STANDARD.decode(data).map_err(|e| throw(&ctx, e))?;
-                write_atomic(&path, &bytes).map_err(|e| throw(&ctx, e))
+                files.write(Root::Vault, &path, &bytes).map_err(|e| throw(&ctx, e))
             })?,
         )?;
     }
     {
-        let roots = roots.clone();
+        let files = files.clone();
         let thumbs = Arc::new(Thumbs::new());
         native.set(
             "vaultThumb",
-            Function::new(ctx.clone(), move |id: u32, relative: String, side: u32| {
-                let (sender, thumbs, root) = (sender.clone(), thumbs.clone(), roots.0.clone());
+            Function::new(ctx.clone(), move |id: u32, path: String, side: u32| {
+                let (sender, thumbs, files) = (sender.clone(), thumbs.clone(), files.clone());
                 runtime().spawn(async move {
-                    let result = thumbs.thumb(root, relative, side).await;
+                    let result = thumbs.thumb(files, path, side).await;
                     let _ = sender.send(Box::new(move |ctx| match result {
                         Ok(thumb) => call_js(&ctx, "__piHost", "hostResult", (id, true, serde_json::json!(thumb).to_string())),
                         Err(message) => call_js(&ctx, "__piHost", "hostResult", (id, false, message)),
@@ -283,81 +160,59 @@ pub fn install<'js>(ctx: &Ctx<'js>, native: &Object<'js>, vault: PathBuf, data: 
         )?;
     }
     {
-        let roots = roots.clone();
+        let files = files.clone();
         native.set(
             "vaultStat",
-            Function::new(ctx.clone(), move |ctx: Ctx<'js>, base: String, relative: String| -> rquickjs::Result<String> {
-                let root = root(&base, &roots.0, &roots.1).map_err(|e| throw(&ctx, e))?;
-                let path = checked(root, &relative).map_err(|e| throw(&ctx, e))?;
-                Ok(stat_json(&path, &relative).map(|s| s.to_string()).unwrap_or_default())
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, base: String, path: String| -> rquickjs::Result<String> {
+                let stat = Root::named(&base).and_then(|root| files.stat(root, &path)).map_err(|e| throw(&ctx, e))?;
+                Ok(stat.map(|s| s.to_string()).unwrap_or_default())
             })?,
         )?;
     }
     {
-        let roots = roots.clone();
+        let files = files.clone();
         native.set(
             "vaultList",
-            Function::new(ctx.clone(), move |ctx: Ctx<'js>, base: String, relative: String, recursive: bool| -> rquickjs::Result<String> {
-                let root = root(&base, &roots.0, &roots.1).map_err(|e| throw(&ctx, e))?;
-                let path = checked(root, &relative).map_err(|e| throw(&ctx, e))?;
-                let mut out = Vec::new();
-                let prefix = if relative == "." { "" } else { relative.as_str() };
-                list(root, &path, prefix, recursive, &mut out);
-                Ok(serde_json::Value::Array(out).to_string())
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, base: String, path: String, recursive: bool| -> rquickjs::Result<String> {
+                let entries = Root::named(&base).and_then(|root| files.list(root, &path, recursive)).map_err(|e| throw(&ctx, e))?;
+                Ok(serde_json::Value::Array(entries).to_string())
             })?,
         )?;
     }
     {
-        let roots = roots.clone();
+        let files = files.clone();
         native.set(
             "vaultRemove",
-            Function::new(ctx.clone(), move |ctx: Ctx<'js>, base: String, relative: String| -> rquickjs::Result<()> {
-                let root = root(&base, &roots.0, &roots.1).map_err(|e| throw(&ctx, e))?;
-                let path = checked(root, &relative).map_err(|e| throw(&ctx, e))?;
-                match std::fs::remove_file(&path) {
-                    Ok(()) => Ok(()),
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                    Err(error) => Err(throw(&ctx, error)),
-                }
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, base: String, path: String| -> rquickjs::Result<()> {
+                Root::named(&base).and_then(|root| files.remove(root, &path)).map_err(|e| throw(&ctx, e))
             })?,
         )?;
     }
     {
-        let roots = roots.clone();
+        let files = files.clone();
         native.set(
             "vaultTrash",
-            Function::new(ctx.clone(), move |ctx: Ctx<'js>, relative: String| -> rquickjs::Result<String> {
-                let path = checked(&roots.0, &relative).map_err(|e| throw(&ctx, e))?;
-                if relative.trim_matches('/').is_empty() {
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, path: String| -> rquickjs::Result<String> {
+                if path.split('/').all(|part| part.is_empty() || part == ".") {
                     return Err(throw(&ctx, "Refusing to trash the whole vault"));
                 }
-                if !path.exists() {
-                    return Ok("gone".into());
-                }
-                // `"kept"`: the device has no Trash the app can use, and the folder stays put.
-                Ok(if super::services::device().trash(&path) { "trash" } else { "kept" }.into())
+                Ok(files.trash(&path).map_err(|e| throw(&ctx, e))?.into())
             })?,
         )?;
     }
-    {
-        let roots = roots.clone();
-        native.set(
-            "vaultLocation",
-            Function::new(ctx.clone(), move |base: String| -> String {
-                match base.as_str() {
-                    "data" => roots.1.display().to_string(),
-                    _ => roots.0.display().to_string(),
-                }
-            })?,
-        )?;
-    }
+    native.set(
+        "vaultLocation",
+        Function::new(ctx.clone(), move |base: String| files.location(Root::named(&base).unwrap_or(Root::Vault)))?,
+    )?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::files::{PlainFiles, checked};
     use super::*;
     use std::os::unix::fs::symlink;
+    use std::path::{Path, PathBuf};
     use std::time::Duration;
 
     /// An empty folder of the test's own, with a `vault` in it.
@@ -366,6 +221,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("vault")).unwrap();
         dir
+    }
+
+    fn plain(vault: &Path) -> PlainFiles {
+        PlainFiles::new(vault.with_file_name("tenant"), vault.to_path_buf(), vault.with_file_name("data"))
     }
 
     /// A PNG of one colour.
@@ -391,7 +250,7 @@ mod tests {
         symlink(dir.join("outside/secret.png"), vault.join("file.png")).unwrap();
         for path in ["folder/secret.png", "file.png", "folder/new.md", "../outside/secret.png", "/etc/passwd"] {
             assert!(checked(&vault, path).is_err(), "{path}");
-            assert!(Thumbs::new().make(&vault, path, 32).is_err(), "{path}");
+            assert!(Thumbs::new().make(&plain(&vault), path, 32).is_err(), "{path}");
         }
         assert!(checked(&vault, "notes/new.md").is_ok());
     }
@@ -403,11 +262,11 @@ mod tests {
         std::fs::create_dir_all(vault.join("assets")).unwrap();
         std::fs::write(vault.join("assets/a.png"), picture(40, [255, 0, 0])).unwrap();
         let thumbs = Thumbs::new();
-        assert!(thumbs.make(&vault, "assets/a.png", 32).unwrap().is_some());
+        assert!(thumbs.make(&plain(&vault), "assets/a.png", 32).unwrap().is_some());
         // The same file, now outside.
         std::fs::rename(vault.join("assets"), dir.join("moved")).unwrap();
         symlink(dir.join("moved"), vault.join("assets")).unwrap();
-        assert!(thumbs.make(&vault, "assets/a.png", 32).is_err());
+        assert!(thumbs.make(&plain(&vault), "assets/a.png", 32).is_err());
     }
 
     /// Why the root is resolved every time: a link to the vault that points elsewhere now is another vault, and the one
@@ -440,22 +299,22 @@ mod tests {
         std::fs::write(&file, &red).unwrap();
         let modified = std::fs::metadata(&file).unwrap().modified().unwrap();
         let thumbs = Thumbs::new();
-        let first = thumbs.make(&vault, "a.png", 32).unwrap().unwrap();
+        let first = thumbs.make(&plain(&vault), "a.png", 32).unwrap().unwrap();
         assert!(colour(&first)[0] > 200);
-        assert_eq!(thumbs.make(&vault, "a.png", 32).unwrap().unwrap(), first);
+        assert_eq!(thumbs.make(&plain(&vault), "a.png", 32).unwrap().unwrap(), first);
         assert_eq!(thumbs.cache.lock().unwrap().made.len(), 1);
         // Another side is another picture.
-        assert_ne!(thumbs.make(&vault, "a.png", 16).unwrap().unwrap(), first);
+        assert_ne!(thumbs.make(&plain(&vault), "a.png", 16).unwrap().unwrap(), first);
         // As a copy that keeps the date leaves it: the same size and modification time.
         std::fs::write(dir.join("b.png"), &blue).unwrap();
         std::fs::File::options().write(true).open(dir.join("b.png")).unwrap().set_modified(modified).unwrap();
         std::fs::rename(dir.join("b.png"), &file).unwrap();
-        assert!(colour(&thumbs.make(&vault, "a.png", 32).unwrap().unwrap())[2] > 200);
+        assert!(colour(&thumbs.make(&plain(&vault), "a.png", 32).unwrap().unwrap())[2] > 200);
         // Written in place.
         std::fs::write(&file, picture(100, [0, 255, 0])).unwrap();
-        assert!(colour(&thumbs.make(&vault, "a.png", 32).unwrap().unwrap())[1] > 200);
+        assert!(colour(&thumbs.make(&plain(&vault), "a.png", 32).unwrap().unwrap())[1] > 200);
         std::fs::remove_file(&file).unwrap();
-        assert_eq!(thumbs.make(&vault, "a.png", 32).unwrap(), None);
+        assert_eq!(thumbs.make(&plain(&vault), "a.png", 32).unwrap(), None);
     }
 
     #[test]
@@ -469,18 +328,15 @@ mod tests {
         std::fs::create_dir(vault.join("d.jpg")).unwrap();
         let thumbs = Thumbs::new();
         for path in ["a.png", "b.jpg", "c.jpg", "d.jpg", "none.jpg", "a.png"] {
-            assert_eq!(thumbs.make(&vault, path, 32), Ok(None), "{path}");
+            assert_eq!(thumbs.make(&plain(&vault), path, 32), Ok(None), "{path}");
         }
         std::fs::write(vault.join("a.png"), &whole).unwrap();
-        assert!(thumbs.make(&vault, "a.png", 32).unwrap().is_some());
+        assert!(thumbs.make(&plain(&vault), "a.png", 32).unwrap().is_some());
     }
 
     #[test]
     fn what_is_kept_is_bounded_and_the_oldest_goes_first() {
-        let dir = folder("bounded");
-        std::fs::write(dir.join("a"), "x").unwrap();
-        let meta = std::fs::metadata(dir.join("a")).unwrap();
-        let key = |side: u32| ThumbKey::of(Path::new("a"), side, &meta);
+        let key = |side: u32| ThumbKey { path: "a".into(), side, version: Version::new() };
         let mut cache = ThumbCache::default();
         for side in 0..THUMBS_KEPT as u32 {
             cache.insert(key(side), Some("x".into()));
@@ -503,11 +359,12 @@ mod tests {
             std::fs::write(vault.join(format!("{n}.png")), picture(200, [n * 20, 0, 0])).unwrap();
         }
         let thumbs = Arc::new(Thumbs::new());
+        let files: Arc<dyn Files> = Arc::new(plain(&vault));
         runtime().block_on(async {
             let held = thumbs.turns.acquire_many(THUMBS_AT_ONCE as u32).await.unwrap();
             // Each picture twice.
             let asked: Vec<_> = (0..24u8)
-                .map(|n| runtime().spawn(thumbs.clone().thumb(vault.clone(), format!("{}.png", n % 12), 32)))
+                .map(|n| runtime().spawn(thumbs.clone().thumb(files.clone(), format!("{}.png", n % 12), 32)))
                 .collect();
             tokio::time::sleep(Duration::from_millis(50)).await;
             assert!(asked.iter().all(|one| !one.is_finished()));
@@ -530,9 +387,7 @@ mod tests {
         symlink(dir.join("c.png"), dir.join("vault/c.png")).unwrap();
         let (sender, said) = mpsc::channel();
         let config = super::super::HostConfig {
-            data_dir: dir.join("tenant"),
-            vault_dir: dir.join("vault"),
-            datasets_dir: dir.join("data"),
+            files: Arc::new(plain(&dir.join("vault"))),
             bundle: super::super::Bundle::Source(r#"
                 const emit = (value) => __native.emit(JSON.stringify(value));
                 globalThis.__piHost = { hostResult: (id, ok, json) => emit([id, ok, ok ? JSON.parse(json) : json]) };

@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
+use divergent_host::files::PlainFiles;
 use divergent_host::{Bundle, Host, HostConfig, start};
 use serde_json::{Value, json};
 
@@ -13,9 +14,7 @@ fn boot(dir: &Path, bundle: Bundle) -> (Host, Receiver<Value>) {
     let tenant = dir.join("tenant");
     std::fs::create_dir_all(&tenant).unwrap();
     let config = HostConfig {
-        datasets_dir: tenant.join("datasets"),
-        vault_dir: dir.join("vault"),
-        data_dir: tenant,
+        files: std::sync::Arc::new(PlainFiles::new(tenant.clone(), dir.join("vault"), tenant.join("datasets"))),
         bundle,
         boot: json!({ "device": { "kind": "mac", "platform": "macos" }, "options": {}, "restored": false }),
         mac_tools: false,

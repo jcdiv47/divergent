@@ -151,10 +151,10 @@ fn start_agent(data_dir: &std::path::Path, options: JsonValue) -> Result<JsonVal
         "defaultVault": default_vault(data_dir).display().to_string(),
     });
     let tenant_dir = tenant.clone();
+    // On a device the vault, the datasets and the store are ordinary files; sealing them is the server's.
+    let files: std::sync::Arc<dyn host::files::Files> = std::sync::Arc::new(host::files::PlainFiles::new(tenant, vault_dir, datasets_dir));
     let config = host::HostConfig {
-        data_dir: tenant,
-        vault_dir,
-        datasets_dir,
+        files: files.clone(),
         bundle: host::Bundle::Embedded,
         boot: serde_json::json!({ "device": device.clone(), "options": options, "restored": restored }),
         mac_tools: true,
@@ -173,7 +173,7 @@ fn start_agent(data_dir: &std::path::Path, options: JsonValue) -> Result<JsonVal
         }
     });
     if cfg!(target_os = "macos") {
-        host::webhook::start(tenant_dir.clone(), host.clone());
+        host::webhook::start(files, host.clone());
         host::backup::start(host::backup::Paths { tenant: tenant_dir.clone(), vault: PathBuf::from(device["vaultDir"].as_str().unwrap_or_default()), datasets: PathBuf::from(device["datasetsDir"].as_str().unwrap_or_default()) });
     }
     #[cfg(all(tailcat, target_os = "macos"))]

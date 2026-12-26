@@ -7,40 +7,31 @@
 //! `__piHost.sshResult(handle, json)`: `{ code, stdout, stderr, timedOut }` (each stream's last 64 KiB), or
 //! `{ error }`.
 
-use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Duration;
 
 use rquickjs::{Ctx, Function, Object};
 use serde_json::Value as JsonValue;
 
+use super::files::{self, Files};
 use super::{Job, call_js, throw};
 
-static DIR: OnceLock<PathBuf> = OnceLock::new();
+static FILES: OnceLock<Arc<dyn Files>> = OnceLock::new();
 static LOCK: Mutex<()> = Mutex::new(());
 const KEEP: usize = 64 * 1024;
 
-pub fn set_dir(dir: PathBuf) {
-    let _ = DIR.set(dir);
-}
+const RECORD: &str = "approved-ssh-hosts.json";
 
-fn file() -> Option<PathBuf> {
-    Some(DIR.get()?.join("approved-ssh-hosts.json"))
+pub fn use_files(files: Arc<dyn Files>) {
+    let _ = FILES.set(files);
 }
 
 fn load() -> serde_json::Map<String, JsonValue> {
-    file()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .and_then(|text| serde_json::from_str::<JsonValue>(&text).ok())
-        .and_then(|value| value.as_object().cloned())
-        .unwrap_or_default()
+    files::json_record(FILES.get(), RECORD).and_then(|value| value.as_object().cloned()).unwrap_or_default()
 }
 
 fn store(map: &serde_json::Map<String, JsonValue>) -> Result<(), String> {
-    let path = file().ok_or("The agent is not running")?;
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, JsonValue::Object(map.clone()).to_string()).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    files::set_json_record(FILES.get(), RECORD, &JsonValue::Object(map.clone()))
 }
 
 /// A host as approved: the alias or address, and the optional user and port.

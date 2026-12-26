@@ -31,7 +31,6 @@ fn main() {
     // EXAMPLE_TENANT runs on an app's own tenant folder (while that app is stopped); EXAMPLE_VAULT names its vault.
     let tenant = std::env::var("EXAMPLE_TENANT").map(std::path::PathBuf::from).unwrap_or_else(|_| dir.join("tenant"));
     let vault = std::env::var("EXAMPLE_VAULT").map(std::path::PathBuf::from).unwrap_or_else(|_| dir.join("vault"));
-    let program_dir = tenant.clone();
     // As the app's launch: a staged restore applies first, and the store learns it was restored.
     std::fs::create_dir_all(&tenant).unwrap();
     // What the run saves (the webhook and backup keys) goes to files here, and the app's own keys are never read.
@@ -45,11 +44,10 @@ fn main() {
         Err(_) => divergent_host::Bundle::Embedded,
     };
     let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let files: std::sync::Arc<dyn divergent_host::files::Files> = std::sync::Arc::new(divergent_host::files::PlainFiles::new(tenant.clone(), vault.clone(), tenant.join("datasets")));
     let host = divergent_host::start(
         divergent_host::HostConfig {
-            datasets_dir: tenant.join("datasets"),
-            data_dir: tenant.clone(),
-            vault_dir: vault.clone(),
+            files: files.clone(),
             bundle,
             boot: serde_json::json!({ "device": { "kind": "mac", "platform": "macos" }, "options": {}, "restored": restored }),
             mac_tools: true,
@@ -61,14 +59,12 @@ fn main() {
     // A local program approved for this run (as Settings does after authentication): EXAMPLE_PROGRAM_ID and
     // EXAMPLE_PROGRAM (`{ command, args, env }`).
     if let (Ok(id), Ok(program)) = (std::env::var("EXAMPLE_PROGRAM_ID"), std::env::var("EXAMPLE_PROGRAM")) {
-        std::fs::create_dir_all(&program_dir).unwrap();
-        divergent_host::program::set_dir(program_dir.clone());
+        divergent_host::program::use_files(files.clone());
         divergent_host::program::approve(&id, &serde_json::from_str(&program).unwrap()).unwrap();
     }
     // SSH hosts approved for this run: EXAMPLE_SSH as `{ "<id>": { alias, user?, port? }, … }`.
     if let Ok(hosts) = std::env::var("EXAMPLE_SSH") {
-        std::fs::create_dir_all(&program_dir).unwrap();
-        divergent_host::ssh::set_dir(program_dir.clone());
+        divergent_host::ssh::use_files(files.clone());
         let hosts: serde_json::Value = serde_json::from_str(&hosts).unwrap();
         for (id, host) in hosts.as_object().unwrap() {
             divergent_host::ssh::approve(id, host).unwrap();
@@ -76,8 +72,7 @@ fn main() {
     }
     // The local shell for this run (its helper must be running): EXAMPLE_SHELL_USER.
     if let Ok(user) = std::env::var("EXAMPLE_SHELL_USER") {
-        std::fs::create_dir_all(&program_dir).unwrap();
-        divergent_host::shell::set_dir(program_dir.clone());
+        divergent_host::shell::use_files(files.clone());
         let status = divergent_host::shell::status();
         // Enabling again makes a new permission revision, which would void approvals still waiting.
         if status["enabled"] != serde_json::Value::Bool(true) || status["user"].as_str() != Some(user.as_str()) {
@@ -87,7 +82,7 @@ fn main() {
     }
     // Webhooks for this run: EXAMPLE_WEBHOOK_PORT listens there; the new signing key goes to EXAMPLE_WEBHOOK_KEY_FILE.
     if let Ok(port) = std::env::var("EXAMPLE_WEBHOOK_PORT") {
-        divergent_host::webhook::start(program_dir.clone(), host.clone());
+        divergent_host::webhook::start(files.clone(), host.clone());
         let enabled = divergent_host::webhook::enable(port.parse().unwrap()).unwrap();
         if let Ok(path) = std::env::var("EXAMPLE_WEBHOOK_KEY_FILE") {
             std::fs::write(path, enabled["key"].as_str().unwrap()).unwrap();
