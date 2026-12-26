@@ -6,6 +6,10 @@
 //! goes. The host's fetch substitutes it, and only for that service's
 //! allow-listed hosts ([`allowed_hosts`]).
 
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
 /// The Keychain service name every key is stored under; the account is the
 /// key's service (`openai`, `deepseek`, …).
 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -61,7 +65,7 @@ pub fn set_mcp_token(service: &str, origin: &str, header: &str) -> Result<(), St
         return Err("The token has invalid characters".into());
     }
     let stored = serde_json::json!({ "origin": origin, "value": header }).to_string();
-    store::set(service, &stored)
+    write(service, &stored)
 }
 
 /// The saved header value of an MCP token, when `url` has its origin.
@@ -80,18 +84,21 @@ mod store {
     use super::KEYCHAIN_SERVICE;
     use security_framework::passwords;
 
-    pub fn get(service: &str) -> Option<String> {
+    /// `errSecItemNotFound`.
+    const NOT_FOUND: i32 = -25300;
+
+    pub fn read(service: &str) -> Result<Option<String>, super::Unreadable> {
         if super::fallback::enabled() {
-            if let Some(value) = super::fallback::get(service) {
-                return Some(value);
+            let kept = super::fallback::read(service);
+            if !cfg!(target_os = "ios") || matches!(kept, Ok(Some(_))) {
+                return kept;
             }
         }
-        if super::fallback::enabled() && !cfg!(target_os = "ios") {
-            return None;
+        match passwords::get_generic_password(KEYCHAIN_SERVICE, service) {
+            Ok(bytes) => Ok(String::from_utf8(bytes).ok()),
+            Err(error) if error.code() == NOT_FOUND => Ok(None),
+            Err(_) => Err(super::Unreadable),
         }
-        passwords::get_generic_password(KEYCHAIN_SERVICE, service)
-            .ok()
-            .and_then(|bytes| String::from_utf8(bytes).ok())
     }
 
     pub fn set(service: &str, value: &str) -> Result<(), String> {
@@ -119,7 +126,7 @@ mod store {
         }
         match passwords::delete_generic_password(KEYCHAIN_SERVICE, service) {
             Ok(()) => Ok(()),
-            Err(error) if error.code() == -25300 => Ok(()), // errSecItemNotFound
+            Err(error) if error.code() == NOT_FOUND => Ok(()),
             Err(error) => Err(format!("The Keychain refused to remove the key: {error}")),
         }
     }
@@ -147,8 +154,8 @@ mod store {
             let change = NSDictionary::from_slices(&[kSecAttrAccessible], &[kSecAttrAccessibleAfterFirstUnlock.as_ref()]);
             SecItemUpdate(&query, &change)
         };
-        // errSecItemNotFound: there is no key yet.
-        if status != 0 && status != -25300 {
+        // Not found: there is no key yet.
+        if status != 0 && status != NOT_FOUND {
             log::warn!("Keychain: the keys can't be read while the device is locked ({status})");
         }
     }
@@ -276,14 +283,20 @@ mod store {
         })
     }
 
-    pub fn get(service: &str) -> Option<String> {
-        let text = std::fs::read_to_string(path(service)?).ok()?;
-        let (nonce, sealed) = text.trim().split_once('.')?;
-        match open(service, &STANDARD.decode(nonce).ok()?, &STANDARD.decode(sealed).ok()?) {
-            Ok(value) => String::from_utf8(value).ok(),
+    pub fn read(service: &str) -> Result<Option<String>, super::Unreadable> {
+        let text = match std::fs::read_to_string(path(service).ok_or(super::Unreadable)?) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err(super::Unreadable),
+        };
+        let parts = text.trim().split_once('.').and_then(|(nonce, sealed)| Some((STANDARD.decode(nonce).ok()?, STANDARD.decode(sealed).ok()?)));
+        // A damaged file holds no key.
+        let Some((nonce, sealed)) = parts else { return Ok(None) };
+        match open(service, &nonce, &sealed) {
+            Ok(value) => Ok(String::from_utf8(value).ok()),
             Err(error) => {
                 log::warn!("the Keystore couldn't open the {service} key: {error}");
-                None
+                Err(super::Unreadable)
             }
         }
     }
@@ -310,8 +323,8 @@ mod store {
 
 #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
 mod store {
-    pub fn get(service: &str) -> Option<String> {
-        super::fallback::get(service)
+    pub fn read(service: &str) -> Result<Option<String>, super::Unreadable> {
+        super::fallback::read(service)
     }
     pub fn set(service: &str, value: &str) -> Result<(), String> {
         super::fallback::set(service, value)
@@ -355,8 +368,12 @@ mod fallback {
         Some(dir()?.join("sim-keys").join(service))
     }
 
-    pub fn get(service: &str) -> Option<String> {
-        std::fs::read_to_string(path(service)?).ok()
+    pub fn read(service: &str) -> Result<Option<String>, super::Unreadable> {
+        match std::fs::read_to_string(path(service).ok_or(super::Unreadable)?) {
+            Ok(value) => Ok(Some(value)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(super::Unreadable),
+        }
     }
 
     pub fn set(service: &str, value: &str) -> Result<(), String> {
@@ -393,11 +410,95 @@ pub fn get(service: &str) -> Option<String> {
     if let Some(value) = OVERRIDES.lock().unwrap().as_ref().and_then(|map| map.get(service).cloned()) {
         return Some(value);
     }
-    store::get(service).filter(|value| !value.is_empty())
+    stored(service).ok().flatten()
 }
 
+/// The store couldn't tell whether it holds a key, as on a locked device. Nobody is shown why.
+struct Unreadable;
+
+/// The value in the store: `Ok(None)` when it holds none, an error when it couldn't tell (a locked device).
+fn stored(name: &str) -> Result<Option<String>, Unreadable> {
+    Ok(store::read(name)?.filter(|value| !value.is_empty()))
+}
+
+/// Every write to the store goes through here or [`remove`], so what [`has_recent`] remembers never outlives one.
+fn write(name: &str, value: &str) -> Result<(), String> {
+    let written = store::set(name, value);
+    PRESENCE.changed(name);
+    written
+}
+
+fn remove(name: &str) -> Result<(), String> {
+    let removed = store::delete(name);
+    PRESENCE.changed(name);
+    removed
+}
+
+/// Whether the service has a key, read from the store: for what decides on it, such as whether saving a key needs
+/// authentication.
 pub fn has(service: &str) -> bool {
     get(service).is_some()
+}
+
+/// Whether the service has a key, for the agent and the UI, which ask again for every view: read from the store at most
+/// once in [`Presence::KEPT`], and again after any write of this process.
+pub fn has_recent(service: &str) -> bool {
+    if !is_service(service) {
+        return false;
+    }
+    if OVERRIDES.lock().unwrap().as_ref().is_some_and(|map| map.contains_key(service)) {
+        return true;
+    }
+    PRESENCE.has(service, Instant::now(), || stored(service).map(|value| value.is_some()))
+}
+
+static PRESENCE: Presence = Presence::new();
+
+/// Which services had a key a moment ago: only whether, never the key.
+struct Presence(Mutex<Known>);
+
+struct Known {
+    /// Whether the service had a key, and when that was asked.
+    services: BTreeMap<String, (bool, Instant)>,
+    /// How many writes there were: a read that one of them overtook isn't kept.
+    writes: u64,
+}
+
+impl Presence {
+    /// Nothing tells when another process changes the store (a second copy of the app, Keychain Access), so an answer
+    /// counts only this long.
+    const KEPT: Duration = Duration::from_secs(1);
+
+    const fn new() -> Presence {
+        Presence(Mutex::new(Known { services: BTreeMap::new(), writes: 0 }))
+    }
+
+    /// `read` is asked without the lock: it may take long, and a write must not wait for it.
+    fn has(&self, service: &str, now: Instant, read: impl FnOnce() -> Result<bool, Unreadable>) -> bool {
+        let writes = {
+            let known = self.0.lock().unwrap();
+            if let Some((has, at)) = known.services.get(service) {
+                if now.saturating_duration_since(*at) < Self::KEPT {
+                    return *has;
+                }
+            }
+            known.writes
+        };
+        // A store that can't be read now may hold the key: it is asked again the next time.
+        let Ok(has) = read() else { return false };
+        let mut known = self.0.lock().unwrap();
+        if known.writes == writes {
+            known.services.insert(service.to_owned(), (has, now));
+        }
+        has
+    }
+
+    /// Called after a write, also one that failed: it may have changed something.
+    fn changed(&self, service: &str) {
+        let mut known = self.0.lock().unwrap();
+        known.writes += 1;
+        known.services.remove(service);
+    }
 }
 
 pub fn set(service: &str, value: &str) -> Result<(), String> {
@@ -411,28 +512,28 @@ pub fn set(service: &str, value: &str) -> Result<(), String> {
     if value.chars().any(|c| c.is_control()) {
         return Err("The key has invalid characters".into());
     }
-    store::set(service, value)
+    write(service, value)
 }
 
 pub fn delete(service: &str) -> Result<(), String> {
-    store::delete(service)
+    remove(service)
 }
 
 /// The app's own secrets (`private-…`: the webhook signing key, the backup key), kept in the Keychain beside the keys.
 /// They are never services: no placeholder reaches them and `hasSecret` never reports them.
 pub fn private_get(name: &str) -> Option<String> {
-    name.starts_with("private-").then(|| store::get(name)).flatten().filter(|v| !v.is_empty())
+    name.starts_with("private-").then(|| stored(name).ok().flatten()).flatten()
 }
 
 pub fn private_set(name: &str, value: &str) -> Result<(), String> {
     if !name.starts_with("private-") {
         return Err("Not a private secret".into());
     }
-    store::set(name, value)
+    write(name, value)
 }
 
 pub fn private_delete(name: &str) -> Result<(), String> {
-    store::delete(name)
+    remove(name)
 }
 
 /// The placeholder prefix the agent writes where a key goes.
@@ -523,5 +624,70 @@ mod tests {
         assert!(substitute("pi-host-key:mcp-test01", &url("http://10.0.0.2:5231/mcp")).is_err());
         set_mcp_token("mcp-test02", "https://mcp.amap.com:443", "Bearer pi-host-key:mcp-test01").unwrap();
         assert!(substitute("pi-host-key:mcp-test02", &url("https://mcp.amap.com/mcp")).is_err());
+    }
+
+    #[test]
+    fn presence_is_read_once_and_again_after_a_while() {
+        let (presence, start) = (Presence::new(), Instant::now());
+        assert!(!presence.has("openai", start, || Ok(false)));
+        assert!(!presence.has("openai", start + Presence::KEPT / 2, || panic!("still known")));
+        // Another process saved a key, which nothing here tells.
+        assert!(presence.has("openai", start + Presence::KEPT, || Ok(true)));
+        assert!(presence.has("openai", start + Presence::KEPT, || panic!("still known")));
+        // One service says nothing about another.
+        assert!(!presence.has("brave", start + Presence::KEPT, || Ok(false)));
+    }
+
+    #[test]
+    fn a_store_that_cant_be_read_is_asked_again() {
+        let (presence, now) = (Presence::new(), Instant::now());
+        assert!(!presence.has("openai", now, || Err(Unreadable)));
+        assert!(presence.has("openai", now, || Ok(true)));
+    }
+
+    #[test]
+    fn a_read_that_a_write_overtook_isnt_kept() {
+        let (presence, now) = (Presence::new(), Instant::now());
+        // The read found no key; one is saved before it returns.
+        assert!(!presence.has("openai", now, || {
+            presence.changed("openai");
+            Ok(false)
+        }));
+        assert!(presence.has("openai", now, || Ok(true)));
+        // The other way round: the key is removed under a read that still found it.
+        presence.changed("openai");
+        assert!(presence.has("openai", now, || {
+            presence.changed("openai");
+            Ok(true)
+        }));
+        assert!(!presence.has("openai", now, || Ok(false)));
+    }
+
+    /// Debug builds only: others have no key file, and would write to the Keychain.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn every_write_shows_at_once() {
+        // SAFETY: as in `server_tokens_stay_on_their_origin`: the same value, set before this test reads a key.
+        unsafe { std::env::set_var("DIVERGENT_DEV_KEYFILE", "1") };
+        set_fallback_dir(std::env::temp_dir().join(format!("divergent-secrets-{}", std::process::id())));
+        assert!(fallback::enabled());
+        for _ in 0..2 {
+            assert!(!has_recent("brave"));
+            set("brave", "k").unwrap();
+            assert!(has_recent("brave") && has("brave"));
+            delete("brave").unwrap();
+        }
+        assert!(!has_recent("mcp-test03"));
+        set_mcp_token("mcp-test03", "https://example.com:443", "Bearer t").unwrap();
+        assert!(has_recent("mcp-test03"));
+        delete("mcp-test03").unwrap();
+        assert!(!has_recent("mcp-test03"));
+        // A process key counts whatever is remembered; the app's own secrets and unknown names never do.
+        assert!(!has_recent("mcp-test04"));
+        set_process_key("mcp-test04", "t");
+        assert!(has_recent("mcp-test04"));
+        private_set("private-presence", "x").unwrap();
+        assert!(!has_recent("private-presence") && !has_recent("unknown"));
+        private_delete("private-presence").unwrap();
     }
 }

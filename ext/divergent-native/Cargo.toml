@@ -90,6 +90,11 @@ opt-level = 3
 [profile.dev.package.zune-jpeg]
 opt-level = 3
 
+# Compiles the agent's bytecode (build.rs): the same line as in [dependencies], since bytecode only runs on the QuickJS
+# that wrote it.
+[build-dependencies]
+rquickjs = { package = "quickjs-jit", version = "=0.15.3", default-features = false, features = ["std"] }
+
 [dev-dependencies]
 axum = "0.8"
 divergent-relay = { path = "../../relay/divergent-relay" }

@@ -38,8 +38,9 @@ export interface NativeBindings {
 	/** A vault file that isn't text, as base64. */
 	vaultReadBase64(path: string): string | null;
 	vaultWriteBase64(path: string, data: string): void;
-	/** A picture in the vault as a small JPEG in base64, its longest side `side` pixels; nothing when it can't be read. */
-	vaultThumb(path: string, side: number): string | null;
+	/** Makes a small JPEG of a picture in the vault, its longest side `side` pixels, away from this thread. It arrives
+	 * through `__piHost.hostResult(id, ...)` in base64; `null` when the picture can't be read. */
+	vaultThumb(id: number, path: string, side: number): void;
 	/** The stat as JSON, or "" when missing. */
 	vaultStat(root: "vault" | "data", path: string): string;
 	/** Entries as JSON: `{ path, dir, size, mtime, link }[]`. */
@@ -99,7 +100,7 @@ export interface NativeBindings {
 export interface HostCallbacks {
 	fireTimer(id: number): void;
 	fetchEvent(id: number, type: "response" | "chunk" | "end" | "error", payload: unknown): void;
-	/** Settles a `hostCall`: `json` is the handler's JSON result, or its error message when `ok` is false. */
+	/** Settles a `hostCall` or a `vaultThumb`: `json` is the handler's JSON result, or its error message when `ok` is false. */
 	hostResult(id: number, ok: boolean, json: string): void;
 	sandboxEvent(id: number, json: string): void;
 	programEvent(handle: number, type: "stdout" | "stderr" | "exit" | "error", payload: unknown): void;

@@ -8,19 +8,33 @@ const app = new App();
 const queue: string[] = [];
 let ready = false;
 
+type Message = Parameters<App["client"]>[0];
+
 async function drain(): Promise<void> {
 	while (ready && queue.length > 0) {
-		const json = queue.shift()!;
-		const started = Date.now();
-		const type = (JSON.parse(json) as { type: string }).type;
-		const slow = setTimeout(() => native.log("warn", `client ${type} still running after 10 s`), 10_000);
-		try {
-			await app.client(JSON.parse(json));
-			clearTimeout(slow);
-			if (Date.now() - started > 2000) native.log("warn", `client ${type} took ${Date.now() - started} ms`);
-		} catch (error) {
-			native.log("error", `client message failed: ${String(error)}`);
-		}
+		const message = JSON.parse(queue.shift()!) as Message;
+		const done = answer(message);
+		if (!isThumb(message)) await done;
+	}
+}
+
+/** Whether a message asks for a small picture. The host makes it on another thread, and it changes nothing, so what
+ * was sent after it doesn't wait for it. */
+function isThumb(message: Message): boolean {
+	const asked = message.type === "bot-request" ? (message.command as Message | undefined) : message;
+	return asked?.type === "asset" && asked.thumb === true;
+}
+
+async function answer(message: Message): Promise<void> {
+	const started = Date.now();
+	const type = message.type;
+	const slow = setTimeout(() => native.log("warn", `client ${type} still running after 10 s`), 10_000);
+	try {
+		await app.client(message);
+		clearTimeout(slow);
+		if (Date.now() - started > 2000) native.log("warn", `client ${type} took ${Date.now() - started} ms`);
+	} catch (error) {
+		native.log("error", `client message failed: ${String(error)}`);
 	}
 }
 

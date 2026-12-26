@@ -1,6 +1,6 @@
 // The vault layer's one promise about files: nothing it writes replaces something it hasn't seen.
 import { expect, test } from "bun:test";
-import { file, outside } from "./support/host.ts";
+import { asked, clean, file, outside } from "./support/host.ts";
 import { hash, type OutboxEntry, Vault } from "../src/agent/vault.ts";
 
 const vault = new Vault(() => "Jarvis");
@@ -52,6 +52,27 @@ test("a new note with a title already taken gets its own file, and a retry keeps
 	expect(second).toBe(first.replace(/\.md$/, " 2.md"));
 	// One still waiting in the outbox counts too.
 	expect(vault.notePath("jarvis", "Trip", "n3", [entry(second, text("n2"), null)])).toBe(first.replace(/\.md$/, " 3.md"));
+});
+
+test("each note is read once, with the text its version describes", () => {
+	clean();
+	const text = (id: string, body: string) => vault.noteText({ id, title: id, tags: [], created: "2026-12-01", body });
+	const path = (id: string) => `Jarvis/notes/${id}.md`;
+	outside("vault", path("n1"), text("n1", "one"));
+	outside("vault", path("n2"), text("n2", "two"));
+	// The line ending and the spaces that the body leaves out are part of the file.
+	outside("vault", path("n3"), "\r\n  Written by hand \n\n");
+	const before = asked.reads;
+	const files = vault.noteFiles("jarvis");
+	expect(asked.reads - before).toBe(3);
+	expect(files.map((f) => f.note)).toEqual(vault.notes("jarvis"));
+	for (const f of files) expect(f.text).toBe(file("vault", f.note.path)!);
+	// What waits to be written counts, the last of it: changed, deleted, new and changed again, new and deleted.
+	const pending = [entry(path("n1"), text("n1", "later"), null), entry(path("n2"), null, null), entry(path("n4"), text("n4", "first"), null), entry(path("n4"), text("n4", "second"), null), entry(path("n5"), "x", null), entry(path("n5"), null, null)];
+	const now = vault.noteFiles("jarvis", pending);
+	expect(now.map((f) => [f.note.path, f.note.body]).sort()).toEqual([[path("n1"), "later"], [path("n3"), "Written by hand"], [path("n4"), "second"]]);
+	for (const f of now) expect(f.text).toBe(vault.read(f.note.path, pending)!);
+	clean();
 });
 
 test("a note's tags are read however the file lists them, and are saved as a list that reads back the same", () => {

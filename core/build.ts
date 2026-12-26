@@ -1,5 +1,5 @@
 // Bundles the agent core for divergent-host's QuickJS VM:
-//   src/main.ts → ../ext/divergent-native/assets/agent.js   (the app embeds it)
+//   src/main.ts → ../ext/divergent-native/assets/agent.js   (build.rs compiles it to the bytecode the app embeds)
 // The prompts in ../agent/ are bundled as text, the blueprints as JSON.
 // Usage: bun build.ts [--watch]
 
@@ -33,6 +33,7 @@ const result = await esbuild.build({
 	platform: "browser",
 	// QuickJS-ng runs ES2023; esbuild lowers anything newer.
 	target: "es2022",
+	// Bytecode has no use for minifying, which takes the names out of stacks.
 	minify: false,
 	keepNames: true,
 	legalComments: "none",

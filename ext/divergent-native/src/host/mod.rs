@@ -7,6 +7,7 @@
 //! The VM is bound to one tenant, `me`; every path the core passes is
 //! resolved inside that tenant's directories, never taken as given.
 
+mod bundle;
 mod codemode;
 mod fetch;
 pub mod program;
@@ -26,6 +27,7 @@ use std::sync::OnceLock;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+pub use bundle::Bundle;
 use rquickjs::prelude::Opt;
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Function, Object, Runtime, TypedArray, Value};
 
@@ -41,8 +43,8 @@ pub struct HostConfig {
     pub vault_dir: PathBuf,
     /// The private dataset folder (`data/*.sqlite`), apart from the vault.
     pub datasets_dir: PathBuf,
-    /// The agent bundle's JavaScript source.
-    pub bundle: String,
+    /// The agent's code.
+    pub bundle: Bundle,
     /// What the core is told at boot: device kind, platform, names.
     pub boot: serde_json::Value,
 }
@@ -81,7 +83,74 @@ pub fn runtime() -> &'static tokio::runtime::Runtime {
 }
 
 thread_local! {
-    static TIMERS: RefCell<HashMap<u32, tokio::task::AbortHandle>> = RefCell::new(HashMap::new());
+    static TIMERS: RefCell<Timers> = RefCell::new(Timers::default());
+}
+
+/// The timers of this thread's VM.
+#[derive(Default)]
+struct Timers {
+    set: HashMap<u32, Timer>,
+    /// How many were set, which tells one from an earlier one with its ID.
+    count: u64,
+    /// The one whose callback runs now.
+    firing: Option<u32>,
+}
+
+struct Timer {
+    number: u64,
+    /// What sleeps until it is due; none when its job was posted at once.
+    sleep: Option<tokio::task::AbortHandle>,
+}
+
+impl Drop for Timer {
+    fn drop(&mut self) {
+        if let Some(sleep) = &self.sleep {
+            sleep.abort();
+        }
+    }
+}
+
+/// Fires timer `id` after `delay`. One without a delay is posted at once, behind the jobs already waiting: the core
+/// hops to a new job this way, and a sleep takes a millisecond at least. One set again by its own callback repeats, and
+/// always sleeps, so an interval without a delay doesn't keep the VM busy.
+fn set_timer(sender: &mpsc::Sender<Job>, id: u32, delay: Duration) {
+    TIMERS.with(|timers| {
+        let mut timers = timers.borrow_mut();
+        timers.count += 1;
+        let number = timers.count;
+        let job: Job = Box::new(move |ctx| fire_timer(&ctx, id, number));
+        let repeats = timers.firing == Some(id);
+        let sleep = if delay.is_zero() && !repeats {
+            let _ = sender.send(job);
+            None
+        } else {
+            let sender = sender.clone();
+            let delay = delay.max(Duration::from_millis(1));
+            let task = runtime().spawn(async move {
+                tokio::time::sleep(delay).await;
+                let _ = sender.send(job);
+            });
+            Some(task.abort_handle())
+        };
+        timers.set.insert(id, Timer { number, sleep });
+    });
+}
+
+/// Runs a timer's callback, unless it was cleared or set again after its job was posted.
+fn fire_timer(ctx: &Ctx<'_>, id: u32, number: u64) {
+    let due = TIMERS.with(|timers| {
+        let mut timers = timers.borrow_mut();
+        let due = timers.set.get(&id).is_some_and(|timer| timer.number == number);
+        if due {
+            timers.set.remove(&id);
+            timers.firing = Some(id);
+        }
+        due
+    });
+    if due {
+        call_js(ctx, "__piHost", "fireTimer", (id,));
+        TIMERS.with(|timers| timers.borrow_mut().firing = None);
+    }
 }
 
 /// Starts the agent's VM on its own thread. `emit` receives every server
@@ -132,13 +201,7 @@ fn run_vm(
         if let Err(error) = install(&ctx, &config, &sender, emit.clone(), started).catch(&ctx) {
             log::error!("installing host bindings failed: {error}");
         }
-        let options = {
-            let mut options = rquickjs::context::EvalOptions::default();
-            options.strict = false;
-            options.filename = Some("agent.js".into());
-            options
-        };
-        if let Err(error) = ctx.eval_with_options::<(), _>(config.bundle.as_str(), options).catch(&ctx) {
+        if let Err(error) = config.bundle.run(&ctx).catch(&ctx) {
             log::error!("the agent bundle failed to load: {error}");
             emit(serde_json::json!({ "type": "fatal", "message": error.to_string() }).to_string());
         }
@@ -269,31 +332,14 @@ fn install<'js>(
         native.set(
             "setTimer",
             Function::new(ctx.clone(), move |id: u32, ms: f64| {
-                let sender = sender.clone();
-                let delay = Duration::from_micros((ms.max(0.0) * 1000.0) as u64);
-                let task = runtime().spawn(async move {
-                    tokio::time::sleep(delay).await;
-                    let _ = sender.send(Box::new(move |ctx| {
-                        TIMERS.with(|timers| timers.borrow_mut().remove(&id));
-                        call_js(&ctx, "__piHost", "fireTimer", (id,));
-                    }));
-                });
-                TIMERS.with(|timers| {
-                    if let Some(old) = timers.borrow_mut().insert(id, task.abort_handle()) {
-                        old.abort();
-                    }
-                });
+                set_timer(&sender, id, Duration::from_micros((ms.max(0.0) * 1000.0) as u64));
             })?,
         )?;
     }
     native.set(
         "clearTimer",
         Function::new(ctx.clone(), |id: u32| {
-            TIMERS.with(|timers| {
-                if let Some(handle) = timers.borrow_mut().remove(&id) {
-                    handle.abort();
-                }
-            });
+            TIMERS.with(|timers| timers.borrow_mut().set.remove(&id));
         })?,
     )?;
 
@@ -327,7 +373,7 @@ fn install<'js>(
         native.set("emit", Function::new(ctx.clone(), move |json: String| emit(json))?)?;
     }
 
-    native.set("hasSecret", Function::new(ctx.clone(), |service: String| crate::secrets::has(&service))?)?;
+    native.set("hasSecret", Function::new(ctx.clone(), |service: String| crate::secrets::has_recent(&service))?)?;
     // The agent may drop an MCP server's token (the server was removed or its address changed), never read or set one.
     native.set(
         "forgetSecret",
@@ -354,7 +400,7 @@ fn install<'js>(
 
     fetch::install(ctx, &native, sender.clone())?;
     sqlite::install(ctx, &native, config.data_dir.clone(), config.datasets_dir.clone(), config.vault_dir.clone())?;
-    vault::install(ctx, &native, config.vault_dir.clone(), config.datasets_dir.clone())?;
+    vault::install(ctx, &native, config.vault_dir.clone(), config.datasets_dir.clone(), sender.clone())?;
     services::install(ctx, &native, sender.clone())?;
     sandbox::install(ctx, &native)?;
     codemode::install(ctx, &native, sender.clone())?;
@@ -368,4 +414,125 @@ fn install<'js>(
 
     globals.set("__native", native)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs `script` on a VM with the host's timers and the core's timer table in short, and resolves what it emitted
+    /// until `"end"`.
+    fn run(name: &str, script: &str) -> Vec<String> {
+        let dir = std::env::temp_dir().join(format!("divergent-timers-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("tenant")).unwrap();
+        let bundle = format!(
+            r#"
+            const {{ setTimer, clearTimer, emit, now }} = __native;
+            const callbacks = new Map();
+            globalThis.__piHost = {{ fireTimer: (id) => callbacks.get(id)?.() }};
+            const timer = (id, ms, callback) => {{ callbacks.set(id, callback); setTimer(id, ms); }};
+            {script}
+            "#
+        );
+        let (sender, receiver) = mpsc::channel();
+        let config = HostConfig { data_dir: dir.join("tenant"), vault_dir: dir.join("vault"), datasets_dir: dir.join("datasets"), bundle: Bundle::Source(bundle), boot: serde_json::json!({}) };
+        let _host = start(config, move |message| {
+            let _ = sender.send(message);
+        });
+        let mut said = Vec::new();
+        loop {
+            let message = receiver.recv_timeout(Duration::from_secs(20)).unwrap_or_else(|_| panic!("no end after {said:?}"));
+            if message == "end" {
+                break;
+            }
+            said.push(message);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        said
+    }
+
+    #[test]
+    fn timers_without_a_delay_fire_in_order_and_never_inside_the_call_that_set_them() {
+        let said = run(
+            "order",
+            r#"
+            timer(1, 0, () => { emit("1"); timer(4, 0, () => { emit("4"); emit("end"); }); });
+            timer(2, -5, () => emit("2"));
+            timer(3, NaN, () => emit("3"));
+            Promise.resolve().then(() => emit("microtask"));
+            emit("set");
+            "#,
+        );
+        assert_eq!(said, ["set", "microtask", "1", "2", "3", "4"]);
+    }
+
+    #[test]
+    fn a_timer_cleared_or_set_again_after_its_job_was_posted_doesnt_fire_for_it() {
+        let said = run(
+            "clear",
+            r#"
+            timer(1, 0, () => emit("cleared"));
+            clearTimer(1);
+            timer(2, 0, () => emit("cleared by an earlier one"));
+            timer(3, 0, () => emit("once, in the second place"));
+            timer(4, 0, () => emit("4"));
+            timer(3, 0, () => emit("3"));
+            // Set again with a delay: the job posted before must not fire it early.
+            const start = now();
+            timer(5, 0, () => {});
+            timer(5, 60, () => { emit(now() - start >= 59 ? "5 on time" : "5 early"); emit("end"); });
+            // The other way round: its sleep ends with the timer it was for.
+            timer(6, 20, () => emit("6"));
+            timer(6, 0, () => emit("6"));
+            clearTimer(2);
+            clearTimer(99);
+            "#,
+        );
+        assert_eq!(said, ["4", "3", "6", "5 on time"]);
+    }
+
+    #[test]
+    fn a_repeating_timer_without_a_delay_sleeps_in_between() {
+        // As the core's `fireTimer` does for an interval: it sets the same timer again before the callback runs.
+        let said = run(
+            "interval",
+            r#"
+            const start = now();
+            let ticks = 0;
+            let others = 0;
+            timer(1, 0, () => {
+                if (ticks === 20) return;
+                setTimer(1, 0);
+                ticks++;
+                timer(100 + ticks, 0, () => others++);
+                if (ticks === 20) { clearTimer(1); emit(String(now() - start >= 18)); timer(2, 5, () => { emit(`${ticks} ${others}`); emit("end"); }); }
+            });
+            "#,
+        );
+        assert_eq!(said, ["true", "20 20"]);
+    }
+
+    #[test]
+    fn a_chain_of_hops_lets_other_jobs_in() {
+        let dir = std::env::temp_dir().join(format!("divergent-timers-fair-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("tenant")).unwrap();
+        // Hops for as long as nothing else gets a turn.
+        let bundle = r#"
+            let asked = false;
+            let id = 0;
+            globalThis.__piHost = { fireTimer: () => (asked ? __native.emit("end") : __native.setTimer(++id, 0)) };
+            globalThis.__divergent = { client: () => { asked = true; } };
+            __native.setTimer(++id, 0);
+            __native.emit("ready");
+        "#;
+        let (sender, receiver) = mpsc::channel();
+        let config = HostConfig { data_dir: dir.join("tenant"), vault_dir: dir.join("vault"), datasets_dir: dir.join("datasets"), bundle: Bundle::Source(bundle.into()), boot: serde_json::json!({}) };
+        let host = start(config, move |message| {
+            let _ = sender.send(message);
+        });
+        assert_eq!(receiver.recv_timeout(Duration::from_secs(20)).unwrap(), "ready");
+        host.client("{}".into());
+        assert_eq!(receiver.recv_timeout(Duration::from_secs(20)).unwrap(), "end");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

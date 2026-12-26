@@ -36906,46 +36906,46 @@ ${meanings.join("\n")}` : question.instructions;
       return [entry2.value, requiredNumber(LABEL, entry2.probability, `probability for ${id}.${entry2.value}`)];
     }));
   }
-  function parseAnswer(id, question, answer2) {
-    if (answer2.type === "refusal")
+  function parseAnswer(id, question, answer3) {
+    if (answer3.type === "refusal")
       throw new Error(`${LABEL} refused to answer ${id}`);
     if (question.type === "choice") {
-      if (answer2.type !== "choice" || typeof answer2.choice !== "string") {
+      if (answer3.type !== "choice" || typeof answer3.choice !== "string") {
         throw new Error(`${LABEL} did not return a choice answer for ${id}`);
       }
       return {
         type: "choice",
-        choice: answer2.choice,
-        probabilities: choiceProbabilities(answer2.probabilities, id),
-        confidence: requiredNumber(LABEL, answer2.confidence, `confidence for ${id}`)
+        choice: answer3.choice,
+        probabilities: choiceProbabilities(answer3.probabilities, id),
+        confidence: requiredNumber(LABEL, answer3.confidence, `confidence for ${id}`)
       };
     }
     if (question.type === "score") {
-      if (answer2.type !== "score")
+      if (answer3.type !== "score")
         throw new Error(`${LABEL} did not return a score answer for ${id}`);
       return {
         type: "score",
-        score: requiredNumber(LABEL, answer2.score, `score for ${id}`),
-        confidence: requiredNumber(LABEL, answer2.confidence, `confidence for ${id}`)
+        score: requiredNumber(LABEL, answer3.score, `score for ${id}`),
+        confidence: requiredNumber(LABEL, answer3.confidence, `confidence for ${id}`)
       };
     }
-    if (answer2.type !== "predicate")
+    if (answer3.type !== "predicate")
       throw new Error(`${LABEL} did not return a predicate answer for ${id}`);
-    return { type: "bool", probability: requiredNumber(LABEL, answer2.probability, `probability for ${id}`) };
+    return { type: "bool", probability: requiredNumber(LABEL, answer3.probability, `probability for ${id}`) };
   }
   function parseAnswers(value2, context2) {
     if (!Array.isArray(value2))
       throw new Error(`${LABEL} returned an unexpected response`);
     const byName = /* @__PURE__ */ new Map();
-    for (const answer2 of value2) {
-      if (isRecord5(answer2) && typeof answer2.name === "string")
-        byName.set(answer2.name, answer2);
+    for (const answer3 of value2) {
+      if (isRecord5(answer3) && typeof answer3.name === "string")
+        byName.set(answer3.name, answer3);
     }
     return Object.fromEntries(Object.entries(context2.questions).map(([id, question]) => {
-      const answer2 = byName.get(id);
-      if (!answer2)
+      const answer3 = byName.get(id);
+      if (!answer3)
         throw new Error(`${LABEL} did not return an answer for ${id}`);
-      return [id, parseAnswer(id, question, answer2)];
+      return [id, parseAnswer(id, question, answer3)];
     }));
   }
   function errorMessage3(error) {
@@ -55372,41 +55372,41 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
       throw new Error(`${label} returned an unexpected response`);
     const answers = [];
     for (const [id, question] of Object.entries(context2.questions)) {
-      const answer2 = value2[id];
-      if (!isRecord5(answer2))
+      const answer3 = value2[id];
+      if (!isRecord5(answer3))
         throw new Error(`${label} did not return an answer for ${id}`);
       if (question.type === "choice") {
-        if (answer2.type !== "choice" || typeof answer2.choice !== "string") {
+        if (answer3.type !== "choice" || typeof answer3.choice !== "string") {
           throw new Error(`${label} did not return a choice answer for ${id}`);
         }
         answers.push([
           id,
           {
             type: "choice",
-            choice: answer2.choice,
-            probabilities: probabilities(label, answer2.probabilities, id),
-            confidence: requiredNumber(label, answer2.confidence, `confidence for ${id}`)
+            choice: answer3.choice,
+            probabilities: probabilities(label, answer3.probabilities, id),
+            confidence: requiredNumber(label, answer3.confidence, `confidence for ${id}`)
           }
         ]);
       } else if (question.type === "score") {
-        if (answer2.type !== "score")
+        if (answer3.type !== "score")
           throw new Error(`${label} did not return a score answer for ${id}`);
         answers.push([
           id,
           {
             type: "score",
-            score: requiredNumber(label, answer2.score, `score for ${id}`),
-            confidence: requiredNumber(label, answer2.confidence, `confidence for ${id}`)
+            score: requiredNumber(label, answer3.score, `score for ${id}`),
+            confidence: requiredNumber(label, answer3.confidence, `confidence for ${id}`)
           }
         ]);
       } else {
-        if (answer2.type !== "noul")
+        if (answer3.type !== "noul")
           throw new Error(`${label} did not return a bool answer for ${id}`);
         answers.push([
           id,
           {
             type: "bool",
-            probability: requiredNumber(label, answer2.noul, `probability for ${id}`)
+            probability: requiredNumber(label, answer3.noul, `probability for ${id}`)
           }
         ]);
       }
@@ -58383,6 +58383,10 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
   var pending = /* @__PURE__ */ new Map();
   var nextId = 1;
   function hostCall(name, args, signal) {
+    return fromHost((id) => native.hostCall(id, name, JSON.stringify(args ?? null)), signal);
+  }
+  __name(hostCall, "hostCall");
+  function fromHost(start, signal) {
     return new Promise((resolve2, reject2) => {
       if (signal?.aborted) return reject2(signal.reason);
       const id = nextId++;
@@ -58401,10 +58405,10 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
         }, "reject")
       });
       signal?.addEventListener("abort", onAbort, { once: true });
-      native.hostCall(id, name, JSON.stringify(args ?? null));
+      start(id);
     });
   }
-  __name(hostCall, "hostCall");
+  __name(fromHost, "fromHost");
   function settleHostCall(id, ok, json) {
     const call = pending.get(id);
     if (call === void 0) return;
@@ -75660,10 +75664,10 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       }, "finish"),
       /** The after-run tasks are terminal, whatever their outcomes: end the run. */
       drain: /* @__PURE__ */ __name(async (task, runtime, context2) => {
-        const { answer: answer2 } = task.state.checkpoint;
+        const { answer: answer3 } = task.state.checkpoint;
         if (cutOffTooOften(task, runtime))
-          return endAnsweredCutOff(runtime, task, answer2, context2);
-        return endAnsweredRun(runtime, answer2, context2);
+          return endAnsweredCutOff(runtime, task, answer3, context2);
+        return endAnsweredRun(runtime, answer3, context2);
       }, "drain"),
       /** The `afterTools` tasks are terminal: end the round, the run too when one asked to terminate. */
       afterTools: /* @__PURE__ */ __name(async (task, runtime, context2) => {
@@ -75692,9 +75696,9 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
        * run, as a hook's `continue` does; otherwise the answer stands and the run ends with it.
        */
       yield: /* @__PURE__ */ __name(async (task, runtime, context2) => {
-        const { answer: answer2, tasks } = task.state.checkpoint;
+        const { answer: answer3, tasks } = task.state.checkpoint;
         if (cutOffTooOften(task, runtime))
-          return endAnsweredCutOff(runtime, task, answer2, context2);
+          return endAnsweredCutOff(runtime, task, answer3, context2);
         const outcomes = await runtime.outcomes(tasks, context2);
         const continuation = outcomes.map(yieldContinuation).find((input) => input !== void 0);
         const afterRun = await asksAfterRun(runtime, context2);
@@ -75703,7 +75707,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
           const live = await tx.doc(LiveDoc, runtime.conversationId);
           if (live.run?.taskId === runtime.taskId)
             delete live.run.yield;
-          return concludeAnswer(tx, runtime, live, boundary, answer2, continuation, afterRun);
+          return concludeAnswer(tx, runtime, live, boundary, answer3, continuation, afterRun);
         }, context2);
       }, "yield")
     },
@@ -76083,12 +76087,12 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     }, context2);
   }
   __name(answer, "answer");
-  async function concludeAnswer(tx, runtime, live, boundary, answer2, continuation, afterRun) {
+  async function concludeAnswer(tx, runtime, live, boundary, answer3, continuation, afterRun) {
     const conversationId = runtime.conversationId;
-    const result = { status: "terminal", outcome: { status: "completed", result: { entryId: answer2 } } };
+    const result = { status: "terminal", outcome: { status: "completed", result: { entryId: answer3 } } };
     const continues = takesContinuation(continuation, boundary) ? continuation : void 0;
     if (continues === void 0 && afterRun) {
-      const held = holdRun(tx, live, runtime, { reason: "answer", answer: answer2, last: answer2 });
+      const held = holdRun(tx, live, runtime, { reason: "answer", answer: answer3, last: answer3 });
       if (held !== void 0)
         return held;
     }
@@ -76102,7 +76106,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       delete live.generation;
       return result;
     }
-    endRun(tx, live, runtime.taskId, { status: "done", answer: answer2 });
+    endRun(tx, live, runtime.taskId, { status: "done", answer: answer3 });
     if (users.length > 0)
       await startRun(tx, conversationId, live, { inputs: users, first });
     return result;
@@ -76195,25 +76199,25 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     return tasks;
   }
   __name(createHookTasks, "createHookTasks");
-  async function endAnsweredRun(runtime, answer2, context2) {
+  async function endAnsweredRun(runtime, answer3, context2) {
     const conversationId = runtime.conversationId;
     await runtime.commit(async (tx) => {
       const boundary = await prepareBoundary(tx, conversationId, runtime.settings);
       const live = await tx.doc(LiveDoc, conversationId);
       const { users, first } = await applyBoundary(tx, boundary, "final", runtime.now());
-      endRun(tx, live, runtime.taskId, { status: "done", answer: answer2 });
+      endRun(tx, live, runtime.taskId, { status: "done", answer: answer3 });
       if (users.length > 0)
         await startRun(tx, conversationId, live, { inputs: users, first });
-      return { status: "terminal", outcome: { status: "completed", result: { entryId: answer2 } } };
+      return { status: "terminal", outcome: { status: "completed", result: { entryId: answer3 } } };
     }, context2);
   }
   __name(endAnsweredRun, "endAnsweredRun");
-  async function endAnsweredCutOff(runtime, task, answer2, context2) {
+  async function endAnsweredCutOff(runtime, task, answer3, context2) {
     const text4 = `The generation was interrupted ${cutOffCount(task)} in its ${task.state.checkpoint.phase} phase`;
     await runtime.commit(async (tx) => {
       const live = await tx.doc(LiveDoc, runtime.conversationId);
-      endRun(tx, live, runtime.taskId, { status: "done", answer: answer2 });
-      const completed = { status: "terminal", outcome: { status: "completed", result: { entryId: answer2 } } };
+      endRun(tx, live, runtime.taskId, { status: "done", answer: answer3 });
+      const completed = { status: "terminal", outcome: { status: "completed", result: { entryId: answer3 } } };
       return endedByCrashes(completed, text4);
     }, context2);
   }
@@ -80020,36 +80024,36 @@ ${text4}
   var NAMESPACE_BUDGET = 6e3;
   var INSTRUCTIONS_CHARS = 400;
   function answerApi(catalog2, args) {
-    const answer2 = new Answer(catalog2);
+    const answer3 = new Answer(catalog2);
     for (const arg of args) {
       if (isObject3(arg)) {
         const query = typeof arg.query === "string" ? arg.query.trim() : "";
         const namespace = typeof arg.namespace === "string" ? arg.namespace : void 0;
         const limit3 = typeof arg.limit === "number" && arg.limit > 0 ? Math.ceil(arg.limit) : API_SEARCH_LIMIT;
         if (query !== "")
-          answer2.search(query, namespace, limit3);
+          answer3.search(query, namespace, limit3);
         else if (namespace !== void 0)
-          answer2.namespace(namespace);
+          answer3.namespace(namespace);
         else
-          answer2.line("// api() takes tool and namespace names, { query, namespace?, limit? } and { namespace }");
+          answer3.line("// api() takes tool and namespace names, { query, namespace?, limit? } and { namespace }");
         continue;
       }
       const name = String(arg);
       const namespaces = findNamespaces(catalog2, name);
       if (namespaces.length > 0) {
         for (const namespace of namespaces)
-          answer2.namespaceView(namespace);
+          answer3.namespaceView(namespace);
         continue;
       }
       const tools = findTools(catalog2, name);
       if (tools.length > 0)
-        answer2.tools(tools);
+        answer3.tools(tools);
       else {
-        answer2.line(`// no namespace or tool named "${name}"; searching instead`);
-        answer2.search(name, void 0, API_SEARCH_LIMIT);
+        answer3.line(`// no namespace or tool named "${name}"; searching instead`);
+        answer3.search(name, void 0, API_SEARCH_LIMIT);
       }
     }
-    return answer2.text();
+    return answer3.text();
   }
   __name(answerApi, "answerApi");
   var HIT_DESCRIPTION_CHARS = 600;
@@ -80117,8 +80121,8 @@ ${text4}
     search(query, namespace, limit3) {
       const within = namespace === void 0 ? void 0 : findNamespaces(this.catalog, namespace);
       if (within !== void 0 && within.length > 0) {
-        const answer2 = new _Answer(this.catalog);
-        if (within.every((candidate) => answer2.fitting(candidate, "full"))) {
+        const answer3 = new _Answer(this.catalog);
+        if (within.every((candidate) => answer3.fitting(candidate, "full"))) {
           for (const candidate of within)
             this.fitting(candidate, "full");
           return;
@@ -82867,12 +82871,17 @@ ${loaded.map((name) => {
     return out;
   }
   __name(bytesToBase64, "bytesToBase64");
+  var SIX_BITS = new Int8Array(128).fill(-1);
+  for (let i2 = 0; i2 < B642.length; i2++) SIX_BITS[B642.charCodeAt(i2)] = i2;
   function base64ToBytes(text4) {
-    const clean2 = text4.replace(/=+$/, "");
-    const out = new Uint8Array(Math.floor(clean2.length * 3 / 4));
+    let end = text4.length;
+    while (end > 0 && text4.charCodeAt(end - 1) === 61) end--;
+    const out = new Uint8Array(Math.floor(end * 3 / 4));
     let bits = 0, value2 = 0, index = 0;
-    for (const ch of clean2) {
-      value2 = value2 << 6 | B642.indexOf(ch);
+    for (let i2 = 0; i2 < end; i2++) {
+      const code = text4.charCodeAt(i2);
+      if (code >= 55296 && code < 56320 && i2 + 1 < end && (text4.charCodeAt(i2 + 1) & 64512) === 56320) i2++;
+      value2 = value2 << 6 | (code < 128 ? SIX_BITS[code] : -1);
       bits += 6;
       if (bits >= 8) {
         bits -= 8;
@@ -83532,6 +83541,8 @@ ${lines2.join("\n")}
     static {
       __name(this, "Vault");
     }
+    /** Where the last look through a bot's `assets/` found each file, by ID: only where to look first for one of them. */
+    assetPaths = /* @__PURE__ */ new Map();
     location() {
       return native2.vaultLocation("vault");
     }
@@ -83612,6 +83623,10 @@ ${lines2.join("\n")}
       return parseFacts(text4).filter((f2) => f2.tag !== "perishable" || (f2.until ?? now) >= now);
     }
     notes(botId, pending3 = []) {
+      return this.noteFiles(botId, pending3).map(({ note: note2 }) => note2);
+    }
+    /** The bot's notes, each with the text of its file it was read from, whose hash is the note's version. */
+    noteFiles(botId, pending3 = []) {
       const folder = `${this.folderOf(botId)}/notes`;
       const listing = JSON.parse(native2.vaultList("vault", folder, true) || "[]");
       const notes = [];
@@ -83619,16 +83634,16 @@ ${lines2.join("\n")}
       for (const entry2 of listing) {
         if (entry2.dir || !entry2.path.endsWith(".md") || /\(conflict /.test(entry2.path)) continue;
         const text4 = this.read(entry2.path, pending3);
-        if (text4 === null) continue;
         seen.add(entry2.path);
-        notes.push(this.parseNote(entry2.path, text4, entry2.mtime));
+        if (text4 === null) continue;
+        notes.push({ note: this.parseNote(entry2.path, text4, entry2.mtime), text: text4 });
       }
-      for (const entry2 of pending3) {
-        if (entry2.botId === botId && entry2.path.startsWith(`${folder}/`) && !seen.has(entry2.path) && entry2.content !== null) {
-          notes.push(this.parseNote(entry2.path, entry2.content, entry2.at));
-        }
+      for (const { botId: of, path: path4, content, at: at2 } of [...pending3].reverse()) {
+        if (of !== botId || !path4.startsWith(`${folder}/`) || seen.has(path4)) continue;
+        seen.add(path4);
+        if (content !== null) notes.push({ note: this.parseNote(path4, content, at2), text: content });
       }
-      return notes.sort((a2, b2) => b2.mtime - a2.mtime);
+      return notes.sort((a2, b2) => b2.note.mtime - a2.note.mtime);
     }
     parseNote(path4, text4, mtime) {
       const { meta, lists, body } = parseFrontmatter(text4);
@@ -83661,22 +83676,60 @@ ${lines2.join("\n")}
       const listing = JSON.parse(native2.vaultList("vault", `${this.folderOf(botId)}/assets`, true) || "[]");
       const files = listing.filter((e2) => !e2.dir && !e2.link && !e2.path.split("/").pop().startsWith("."));
       const paths = new Set(files.map((e2) => e2.path));
-      return files.filter((e2) => !(e2.path.endsWith(".md") && paths.has(e2.path.slice(0, -3)))).map((e2) => {
-        const sidecar = paths.has(`${e2.path}.md`) ? native2.vaultRead("vault", `${e2.path}.md`) : null;
-        const { meta, body } = parseFrontmatter(sidecar ?? "");
-        const file = e2.path.split("/").pop();
-        const type = meta.type ?? (/\.png$/i.test(file) ? "image/png" : /\.jpe?g$/i.test(file) ? "image/jpeg" : "application/octet-stream");
-        return {
-          id: meta.id ?? `p:${e2.path}`,
-          path: e2.path,
-          name: meta.name || file,
-          type,
-          kind: type.startsWith("image/") ? "photo" : "document",
-          size: e2.size,
-          at: Date.parse(meta.added ?? "") || e2.mtime,
-          text: body.trim()
-        };
-      }).sort((a2, b2) => b2.at - a2.at);
+      const assets = files.filter((e2) => !(e2.path.endsWith(".md") && paths.has(e2.path.slice(0, -3)))).map((e2) => this.readAsset(e2, paths.has(`${e2.path}.md`))).sort((a2, b2) => b2.at - a2.at);
+      const found = /* @__PURE__ */ new Map();
+      for (const { id, path: path4 } of assets) if (!found.has(id)) found.set(id, path4);
+      this.assetPaths.set(botId, found);
+      return assets;
+    }
+    /** One of the bot's files. It is looked for where it was last seen, and read again there; when it isn't there any more,
+     * all of them are looked through. */
+    asset(botId, id) {
+      const path4 = this.assetPaths.get(botId)?.get(id);
+      const asset = path4 === void 0 ? void 0 : this.assetAt(botId, path4);
+      return asset?.id === id ? asset : this.assets(botId).find((a2) => a2.id === id);
+    }
+    /** The file at `path`, by the rules of `assets()`: in the bot's own folder, with nothing hidden and no link on the way. */
+    assetAt(botId, path4) {
+      const folder = `${this.folderOf(botId)}/assets`;
+      if (!path4.startsWith(`${folder}/`)) return void 0;
+      const entry2 = /* @__PURE__ */ __name((at3) => {
+        try {
+          const stat = native2.vaultStat("vault", at3);
+          return stat === "" ? void 0 : JSON.parse(stat);
+        } catch {
+          return void 0;
+        }
+      }, "entry");
+      const isFile = /* @__PURE__ */ __name((e2) => e2 !== void 0 && !e2.dir && !e2.link, "isFile");
+      const names3 = path4.slice(folder.length + 1).split("/");
+      if (names3.some((name) => name.startsWith("."))) return void 0;
+      let at2 = folder;
+      for (const name of names3.slice(0, -1)) {
+        at2 += `/${name}`;
+        const e2 = entry2(at2);
+        if (e2 === void 0 || !e2.dir || e2.link) return void 0;
+      }
+      const file = entry2(path4);
+      if (file === void 0 || !isFile(file)) return void 0;
+      if (path4.endsWith(".md") && isFile(entry2(path4.slice(0, -3)))) return void 0;
+      return this.readAsset(file, isFile(entry2(`${path4}.md`)));
+    }
+    readAsset(e2, hasSidecar) {
+      const sidecar = hasSidecar ? native2.vaultRead("vault", `${e2.path}.md`) : null;
+      const { meta, body } = parseFrontmatter(sidecar ?? "");
+      const file = e2.path.split("/").pop();
+      const type = meta.type ?? (/\.png$/i.test(file) ? "image/png" : /\.jpe?g$/i.test(file) ? "image/jpeg" : "application/octet-stream");
+      return {
+        id: meta.id ?? `p:${e2.path}`,
+        path: e2.path,
+        name: meta.name || file,
+        type,
+        kind: type.startsWith("image/") ? "photo" : "document",
+        size: e2.size,
+        at: Date.parse(meta.added ?? "") || e2.mtime,
+        text: body.trim()
+      };
     }
     /** Saves a file you sent as it is, with its sidecar beside it. A name that is taken gets a number. */
     saveAsset(botId, file) {
@@ -83712,7 +83765,7 @@ ${lines2.join("\n")}
       return native2.vaultReadBase64(asset.path) ?? null;
     }
     assetThumb(asset, side) {
-      return native2.vaultThumb(asset.path, side) ?? null;
+      return fromHost((id) => native2.vaultThumb(id, asset.path, side));
     }
     /** The files whose name or text has any of the words. */
     searchAssets(botId, query, limit3 = 20) {
@@ -87109,7 +87162,24 @@ const std = Object.freeze({
     const seed = ctx.now % 2147483647;
     const program = `
 const __ctx = ${JSON.stringify(ctx)};
-(() => { let s = ${seed} || 1; Math.random = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; const N = __ctx.now; Date.now = () => N; })();
+const __clock = { read: false };
+(() => {
+  let s = ${seed} || 1;
+  const N = __ctx.now;
+  const now = () => { __clock.read = true; return N; };
+  const keep = (value) => Object.defineProperty(__ctx, "now", { value, writable: true, enumerable: true, configurable: true });
+  Object.defineProperty(__ctx, "now", { get: now, set: keep, enumerable: true, configurable: true });
+  Math.random = () => { __clock.read = true; s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  const Clock = Date;
+  Clock.now = now;
+  globalThis.Date = new Proxy(Clock, {
+    construct: (target, args, as) => Reflect.construct(target, args.length === 0 ? [now()] : args, as),
+    apply: () => new Clock(now()).toString(),
+  });
+  Clock.prototype.constructor = globalThis.Date;
+  const timer = globalThis.performance;
+  if (timer !== undefined) Object.defineProperty(globalThis, "performance", { get: () => { __clock.read = true; return timer; }, configurable: true });
+})();
 ${STD_SOURCE}
 ${moduleBody(logic)}
 ;(() => {
@@ -87124,28 +87194,33 @@ ${moduleBody(logic)}
     if (typeof action !== "function") throw new Error("No action " + call.name);
     value = action(call.data, call.args ?? {}, __ctx);
   }
-  return JSON.stringify(value === undefined ? null : value);
+  const json = JSON.stringify(value === undefined ? null : value);
+  return '{"timed":' + __clock.read + ',"value":' + json + "}";
 })()`;
     return JSON.parse(native.logicRun(program));
   }
   __name(runLogic, "runLogic");
   function derive(artifact, ctx = logicContext()) {
-    if (artifact.logic === void 0 || artifact.logic.trim() === "") {
-      const data = artifact.data;
-      return { summary: typeof data?.summary === "string" ? data.summary : "", ...data ?? {} };
-    }
-    const value2 = runLogic(artifact.logic, { kind: "derive", data: artifact.data }, ctx);
-    return { ...value2, summary: typeof value2?.summary === "string" ? value2.summary : "" };
+    return derived(artifact, ctx).model;
   }
   __name(derive, "derive");
+  function derived(artifact, ctx) {
+    if (artifact.logic === void 0 || artifact.logic.trim() === "") {
+      const data = artifact.data;
+      return { model: { summary: typeof data?.summary === "string" ? data.summary : "", ...data ?? {} }, lasts: false };
+    }
+    const { value: value2, timed } = runLogic(artifact.logic, { kind: "derive", data: artifact.data }, ctx);
+    return { model: { ...value2, summary: typeof value2?.summary === "string" ? value2.summary : "" }, lasts: !timed };
+  }
+  __name(derived, "derived");
   function actionNames(artifact) {
     if (artifact.logic === void 0 || artifact.logic.trim() === "") return [];
-    return runLogic(artifact.logic, { kind: "actions", data: null }, logicContext());
+    return runLogic(artifact.logic, { kind: "actions", data: null }, logicContext()).value;
   }
   __name(actionNames, "actionNames");
   function act(artifact, action, args, ctx = logicContext()) {
     if (artifact.logic === void 0) throw refuse("artifact.noActions");
-    const next3 = runLogic(artifact.logic, { kind: "action", name: action, data: artifact.data, args }, ctx);
+    const next3 = runLogic(artifact.logic, { kind: "action", name: action, data: artifact.data, args }, ctx).value;
     const error = firstError(artifact.schema, next3);
     if (error !== void 0) throw new Error(`The result doesn't fit the artifact's schema: ${error}`);
     return next3;
@@ -87301,16 +87376,23 @@ ${moduleBody(logic)}
     }
   }
   __name(validate2, "validate");
+  function trees({ views }) {
+    return { card: expand(views.card, views.components), page: views.page === void 0 ? void 0 : expand(views.page, views.components) };
+  }
+  __name(trees, "trees");
   function artifactView(artifact, ctx = logicContext()) {
+    return assemble(artifact, () => derive(artifact, ctx), trees(artifact));
+  }
+  __name(artifactView, "artifactView");
+  function assemble(artifact, modelOf, views) {
     let model2;
     let error;
     try {
-      model2 = derive(artifact, ctx);
+      model2 = modelOf();
     } catch (e2) {
       model2 = { summary: "" };
       error = e2 instanceof Error ? e2.message : String(e2);
     }
-    const components = artifact.views.components;
     return {
       id: artifact.id,
       botId: artifact.botId,
@@ -87327,13 +87409,44 @@ ${moduleBody(logic)}
       summary: model2.summary,
       model: model2,
       error,
-      views: {
-        card: expand(artifact.views.card, components),
-        page: artifact.views.page === void 0 ? void 0 : expand(artifact.views.page, components)
-      }
+      views
     };
   }
-  __name(artifactView, "artifactView");
+  __name(assemble, "assemble");
+  function frozen(value2) {
+    if (value2 === null || typeof value2 !== "object" || Object.isFrozen(value2)) return value2;
+    Object.freeze(value2);
+    for (const child of Object.values(value2)) frozen(child);
+    return value2;
+  }
+  __name(frozen, "frozen");
+  var ArtifactViews = class {
+    static {
+      __name(this, "ArtifactViews");
+    }
+    kept = /* @__PURE__ */ new Map();
+    view(artifact, ctx = logicContext()) {
+      const { id, rev, data, logic, views } = artifact;
+      let kept = this.kept.get(id);
+      if (kept === void 0 || kept.rev !== rev || kept.data !== data || kept.logic !== logic || kept.views !== views) {
+        kept = { rev, data, logic, views, trees: frozen(JSON.parse(JSON.stringify(trees(artifact)))) };
+        this.kept.set(id, kept);
+      }
+      const entry2 = kept;
+      const at2 = JSON.stringify([ctx.today, ctx.tz, ctx.locale]);
+      const modelOf = /* @__PURE__ */ __name(() => {
+        if (entry2.model?.at === at2) return entry2.model.value;
+        const { model: model2, lasts } = derived(artifact, ctx);
+        entry2.model = lasts ? { at: at2, value: frozen(model2) } : void 0;
+        return model2;
+      }, "modelOf");
+      return assemble(artifact, modelOf, entry2.trees);
+    }
+    /** Forgets the artifacts that are gone. */
+    retain(artifacts) {
+      for (const id of this.kept.keys()) if (!Object.hasOwn(artifacts, id)) this.kept.delete(id);
+    }
+  };
 
   // src/agent/memory.ts
   var MemoryDoc = defineDoc({
@@ -88688,26 +88801,26 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
           return;
         }
         const { entries: entries2 } = await runtime.context(conversationId, context2);
-        let answer2 = "";
+        let answer3 = "";
         for (let i2 = entries2.length - 1; i2 >= 0; i2--) {
           const entry2 = entries2[i2];
           if (entry2.kind !== "pi.assistant") continue;
           const message2 = entry2.model?.[0];
-          answer2 = (message2?.content ?? []).filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("").trim();
-          if (answer2) break;
+          answer3 = (message2?.content ?? []).filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("").trim();
+          if (answer3) break;
         }
         const e2 = env();
-        if (answer2 && answer2 !== "NO_REPLY" && routine2.delivery !== "silent") {
+        if (answer3 && answer3 !== "NO_REPLY" && routine2.delivery !== "silent") {
           if (routine2.delivery === "assistant") {
             const thread = await runtime.conversation(e2.threadOf(routine2.botId), context2);
-            const content = `[routine "${routine2.name}" finished] ${answer2}`;
+            const content = `[routine "${routine2.name}" finished] ${answer3}`;
             await thread?.submit({ type: "input", content, whenBusy: "steer", requestId: `routine-result:${routine2.id}:${at2}`, entry: { kind: "app.input", data: { origin: event ? "event" : "routine", source: "routine", text: content } } }, context2);
           } else {
-            await e2.postCard(routine2.botId, { type: "routine-result", routineId: routine2.id, name: routine2.name, text: answer2, at: at2 }, `routine-result:${routine2.id}:${at2}`);
-            e2.notify(routine2.botId, routine2.name, answer2.slice(0, 180), "routine");
+            await e2.postCard(routine2.botId, { type: "routine-result", routineId: routine2.id, name: routine2.name, text: answer3, at: at2 }, `routine-result:${routine2.id}:${at2}`);
+            e2.notify(routine2.botId, routine2.name, answer3.slice(0, 180), "routine");
           }
         }
-        await finishRun(task, runtime, context2, at2, answer2 === "NO_REPLY" || !answer2 ? said2("outcome.nothing") : said2("outcome.delivered"));
+        await finishRun(task, runtime, context2, at2, answer3 === "NO_REPLY" || !answer3 ? said2("outcome.nothing") : said2("outcome.delivered"));
       }, "deliver")
     },
     abort: /* @__PURE__ */ __name(async (_task, runtime, context2) => {
@@ -89845,14 +89958,14 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
   var HOP_CAP = 8;
   async function handoffAnswer(conversation, handoffId, context2) {
     const page2 = (await conversation.entries({ order: "descending" }, 120, void 0, context2)).items;
-    let answer2 = "";
+    let answer3 = "";
     for (const entry2 of page2) {
       if (entry2.kind === "app.input" && entry2.data?.handoffId === handoffId) break;
-      if (entry2.kind !== "pi.assistant" || answer2) continue;
+      if (entry2.kind !== "pi.assistant" || answer3) continue;
       const content = entry2.model?.[0]?.content;
-      answer2 = (Array.isArray(content) ? content.filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("") : String(content ?? "")).trim();
+      answer3 = (Array.isArray(content) ? content.filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("") : String(content ?? "")).trim();
     }
-    return answer2;
+    return answer3;
   }
   __name(handoffAnswer, "handoffAnswer");
   var messageBot = defineTool({
@@ -89927,19 +90040,19 @@ ${fence(`bot:${from?.name ?? role.botId}`, body)}`,
       const record = (await api.snapshot(HandoffsDoc, context2))?.handoffs[handoffId];
       const to2 = bots.find((b2) => b2.id === record?.to);
       const conversation = record ? await e2.harness.conversation(e2.threadOf(record.to), context2) : void 0;
-      const answer2 = conversation ? await handoffAnswer(conversation, handoffId, context2) : "";
+      const answer3 = conversation ? await handoffAnswer(conversation, handoffId, context2) : "";
       await api.commit(async (tx) => {
         const h2 = (await tx.doc(HandoffsDoc)).handoffs[handoffId];
         if (h2 === void 0 || h2.status !== "waiting") return;
-        h2.status = answer2 ? "answered" : "unanswered";
-        h2.answer = answer2.slice(0, 8e3);
+        h2.status = answer3 ? "answered" : "unanswered";
+        h2.answer = answer3.slice(0, 8e3);
         h2.answeredAt = Date.now();
       }, context2);
       await e2.postCard(role.botId, { type: "handoff", handoffId, direction: "reply" }, `handoff:${handoffId}:reply`);
       e2.changed();
-      if (!answer2) return text3(`${to2?.name ?? "The other bot"} ended without a reply.`, true);
+      if (!answer3) return text3(`${to2?.name ?? "The other bot"} ended without a reply.`, true);
       return text3(`Reply from ${to2?.name ?? "the other bot"}:
-${fence(`bot:${to2?.name ?? "bot"}`, answer2.slice(0, 8e3))}`);
+${fence(`bot:${to2?.name ?? "bot"}`, answer3.slice(0, 8e3))}`);
     }
   });
   var skillRead = defineTool({
@@ -91298,9 +91411,9 @@ ${passages.join("\n\n")}`;
       return MODEL_PROVIDERS.filter((provider2) => native.hasSecret(provider2));
     }
     /** The provider a tier's default comes from: the welcome screen's choice while it has a key, then the other keyed
-     * providers in order, the first that offers the tier anything. */
-    defaultSetup(prefs, tier) {
-      const keyed = this.keyed();
+     * providers in order, the first that offers the tier anything. Here and below, `keyed` is `keyed()` for a caller that
+     * asks several things at once: each look reaches the device's key store. */
+    defaultSetup(prefs, tier, keyed) {
       const preferred = prefs.primaryProvider;
       const order = preferred !== void 0 && keyed.includes(preferred) ? [preferred, ...keyed.filter((p2) => p2 !== preferred)] : keyed;
       for (const provider2 of order) {
@@ -91311,15 +91424,15 @@ ${passages.join("\n\n")}`;
     }
     /** A tier's choice as Settings shows it: the saved one while its provider has a key, else the default. The model id
      * is the setup's model, never a routed setup's own id. */
-    choice(prefs, tier) {
+    choice(prefs, tier, keyed = this.keyed()) {
       const saved = prefs.tiers[tier];
-      if (saved !== void 0 && this.keyed().includes(saved.provider)) return { ...saved, saved: true };
-      const d2 = this.defaultSetup(prefs, tier);
+      if (saved !== void 0 && keyed.includes(saved.provider)) return { ...saved, saved: true };
+      const d2 = this.defaultSetup(prefs, tier, keyed);
       return d2 === void 0 ? void 0 : { provider: d2.provider, modelId: d2.setup.model, saved: false };
     }
     /** The model a tier runs on, as the harness calls it: a routed setup under its own id. */
-    resolve(prefs, tier) {
-      const c2 = this.choice(prefs, tier);
+    resolve(prefs, tier, keyed = this.keyed()) {
+      const c2 = this.choice(prefs, tier, keyed);
       if (c2 === void 0) return void 0;
       const setup = tierSetup(tier, c2.provider, c2.modelId);
       return { provider: c2.provider, modelId: setup === void 0 ? c2.modelId : setupModelId(tier, setup) };
@@ -91333,8 +91446,8 @@ ${passages.join("\n\n")}`;
       return resolved === void 0 ? level : clampThinkingLevel(resolved, level);
     }
     /** What each tier offers the keyed providers, in catalog order, for its model page. */
-    available() {
-      const offers = /* @__PURE__ */ __name((tier) => this.keyed().flatMap(
+    available(keyed = this.keyed()) {
+      const offers = /* @__PURE__ */ __name((tier) => keyed.flatMap(
         (provider2) => tierSetups(tier, provider2).flatMap((setup) => {
           const ref = { provider: provider2, modelId: setupModelId(tier, setup) };
           const model2 = this.models.getModel(provider2, ref.modelId);
@@ -91983,6 +92096,30 @@ ${body}`)}`
   }
   __name(thinkingTail, "thinkingTail");
   function buildThread(entries2, live, hasEarlier, runStartedAt, botName = () => said2("bot.another")) {
+    return withLive(threadRows(entries2, live?.run !== void 0, botName), live, hasEarlier, runStartedAt);
+  }
+  __name(buildThread, "buildThread");
+  var ThreadBuilder = class {
+    static {
+      __name(this, "ThreadBuilder");
+    }
+    last;
+    build(entries2, live, hasEarlier, runStartedAt, botName) {
+      const running2 = live?.run !== void 0;
+      let last = this.last;
+      if (last === void 0 || last.entries !== entries2 || last.running !== running2 || [...last.names].some(([id, name]) => JSON.stringify(botName(id)) !== name)) {
+        const names3 = /* @__PURE__ */ new Map();
+        const rows = threadRows(entries2, running2, (id) => {
+          const name = botName(id);
+          names3.set(id, JSON.stringify(name));
+          return name;
+        });
+        last = this.last = { entries: entries2, running: running2, names: names3, rows };
+      }
+      return withLive(last.rows, live, hasEarlier, runStartedAt);
+    }
+  };
+  function threadRows(entries2, running2, botName) {
     const items = [];
     let group;
     const stepsByCall = /* @__PURE__ */ new Map();
@@ -92064,18 +92201,25 @@ ${body}`)}`
         }
       }
     }
+    if (running2) return { items, going: group };
+    flush();
+    return { items };
+  }
+  __name(threadRows, "threadRows");
+  function withLive({ items, going: g4 }, live, hasEarlier, runStartedAt) {
     let liveView;
-    if (live?.run !== void 0 && group !== void 0) {
-      const g4 = group;
+    if (live?.run !== void 0 && g4 !== void 0) {
       const running2 = new Set((live.tools ?? []).filter((slot) => slot.status !== "done").map((slot) => slot.callId));
-      for (const step of g4.steps) if (step.kind === "tool" && running2.has(step.id)) step.status = "running";
-      for (const step of g4.steps) if (step.kind === "tool" && step.status === "running" && !running2.has(step.id)) step.status = "done";
+      const steps = g4.steps.map((step) => {
+        if (step.kind !== "tool") return step;
+        return running2.has(step.id) ? { ...step, status: "running" } : step.status === "running" ? { ...step, status: "done" } : step;
+      });
       const message2 = live.generation?.message;
       const blocks = message2?.content ?? [];
       const thinking = blocks.filter((b2) => b2.type === "thinking").map((b2) => b2.thinking ?? "").join("");
       const streamText = blocks.filter((b2) => b2.type === "text").map((b2) => b2.text ?? "").join("");
       const streamingCalls = blocks.some((b2) => b2.type === "toolCall");
-      const runningStep = [...g4.steps].reverse().find((s2) => s2.status === "running");
+      const runningStep = steps.findLast((s2) => s2.status === "running");
       let preamble = g4.preamble;
       let text4;
       if (streamText.trim()) {
@@ -92084,19 +92228,16 @@ ${body}`)}`
         else if (!streamingCalls) text4 = streamText;
       }
       const retry = live.generation?.retry;
-      const shownThinking = thinkingTail(thinking) || thinkingTail(g4.steps.findLast((s2) => s2.kind === "thinking")?.detail ?? "");
+      const shownThinking = thinkingTail(thinking) || thinkingTail(steps.findLast((s2) => s2.kind === "thinking")?.detail ?? "");
       liveView = {
         startedAt: runStartedAt ?? Date.now(),
         label: retry ? said2("live.waiting") : runningStep ? runningStep.label : thinking && !text4 ? said2("live.thinking") : text4 ? said2("live.answering") : said2("live.working"),
-        steps: mergeSteps(g4.steps),
+        steps: mergeSteps(steps),
         thinking: shownThinking || void 0,
         text: text4 === "NO_REPLY" ? void 0 : text4,
         preamble,
         waiting: retry ? retry.error : void 0
       };
-      group = void 0;
-    } else {
-      flush();
     }
     let failure;
     if (live?.run === void 0 && live?.runFailure !== void 0 && live.runFailure.reason !== "aborted") {
@@ -92104,7 +92245,7 @@ ${body}`)}`
     }
     return { items, live: liveView, busy: live?.run !== void 0, failure, hasEarlier };
   }
-  __name(buildThread, "buildThread");
+  __name(withLive, "withLive");
   function lastSaid(items, entries2, cardText) {
     const written = /* @__PURE__ */ new Map();
     let at2 = 0;
@@ -92288,14 +92429,14 @@ ${recent.join("\n")}`
         const { roomId, discussionId, rootId } = task.input;
         const { member, key, conversationId } = task.state.checkpoint;
         const conversation = await e2.harness.conversation(conversationId, context2);
-        let answer2 = "";
+        let answer3 = "";
         if (conversation) {
           const page2 = (await conversation.entries({ order: "descending" }, 120, void 0, context2)).items;
           for (const entry2 of page2) {
             if (entry2.kind === "app.input" && entry2.data?.turnKey === key) break;
-            if (entry2.kind !== "pi.assistant" || answer2) continue;
+            if (entry2.kind !== "pi.assistant" || answer3) continue;
             const content = entry2.model?.[0]?.content;
-            answer2 = (Array.isArray(content) ? content.filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("") : String(content ?? "")).trim();
+            answer3 = (Array.isArray(content) ? content.filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("") : String(content ?? "")).trim();
           }
         }
         const names3 = e2.prefs().bots.map((b2) => ({ id: b2.id, name: b2.name }));
@@ -92304,14 +92445,14 @@ ${recent.join("\n")}`
           const d2 = room?.discussion;
           if (room === void 0 || d2 === void 0 || d2.id !== discussionId || d2.status !== "running") return { status: "terminal", outcome: { status: "completed", result: null } };
           d2.current = void 0;
-          const pass = !answer2 || /^PASS\.?$/i.test(answer2);
+          const pass = !answer3 || /^PASS\.?$/i.test(answer3);
           if (!pass) {
             const log2 = await tx.doc(RoomLogDoc, roomId, null);
-            log2.messages.push({ id: `m${log2.next++}`, author: member, text: answer2.slice(0, REPLY_LIMIT), at: Date.now(), discussionId });
+            log2.messages.push({ id: `m${log2.next++}`, author: member, text: answer3.slice(0, REPLY_LIMIT), at: Date.now(), discussionId });
             if (log2.messages.length > 400) log2.messages.splice(0, log2.messages.length - 400);
             d2.spoke = true;
             room.rev = (room.rev ?? 0) + 1;
-            for (const id of mentions(answer2, names3)) if (id !== member && room.members.includes(id) && !d2.invited.includes(id)) d2.invited.push(id);
+            for (const id of mentions(answer3, names3)) if (id !== member && room.members.includes(id) && !d2.invited.includes(id)) d2.invited.push(id);
           }
           return { status: "running", checkpoint: { phase: "next" } };
         }, context2);
@@ -92362,6 +92503,7 @@ ${recent.join("\n")}`
     tasks = { next: 1, tasks: {} };
     routines = { next: 1, routines: {} };
     artifacts = { next: 1, artifacts: {} };
+    artifactViews = new ArtifactViews();
     handoffs = { next: 1, hops: 0, handoffs: {} };
     rooms = { next: 1, rooms: {} };
     memory = MemoryDoc.definition.initial();
@@ -92591,16 +92733,16 @@ ${recent.join("\n")}`
       return linksSaid(this.recall.holding(conversationId, "://", 4e3));
     }
     /** Whether the model that answers in a Thread takes photos. */
-    seesImages() {
-      return this.models.acceptsImages(this.models.resolve(this.prefsCache, "fast"));
+    seesImages(keyed = this.models.keyed()) {
+      return this.models.acceptsImages(this.models.resolve(this.prefsCache, "fast", keyed));
     }
     /** A photo or a document for the screen, in parts a line of the tunnel holds; or a photo's small picture. */
-    assetPart(botId, id, part, thumb) {
+    async assetPart(botId, id, part, thumb) {
       let read2 = this.lastRead;
       if (thumb || part === 0 || read2?.key !== `${botId}/${id}`) {
-        const asset = this.vault.assets(botId).find((a2) => a2.id === id);
+        const asset = this.vault.asset(botId, id);
         if (asset === void 0) throw refuse("error.fileGone");
-        if (thumb) return { data: asset.kind === "photo" ? this.vault.assetThumb(asset, 120) : null };
+        if (thumb) return { data: asset.kind === "photo" ? await this.vault.assetThumb(asset, 120) : null };
         if (asset.kind === "document") return { name: asset.name, kind: asset.kind, type: asset.type, parts: 1, text: asset.text.slice(0, PART_CHARS) };
         const data2 = asset.size <= 8 * 1024 * 1024 ? this.vault.assetData(asset) : null;
         if (data2 === null) throw refuse("error.fileGone");
@@ -92758,7 +92900,13 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
         [PrefsDoc, (v2) => this.prefsCache = v2],
         [TasksDoc, (v2) => this.tasks = v2],
         [RoutinesDoc, (v2) => this.routines = v2],
-        [ArtifactsDoc, (v2) => this.artifacts = v2],
+        [
+          ArtifactsDoc,
+          (v2) => {
+            this.artifacts = v2;
+            this.artifactViews.retain(v2.artifacts);
+          }
+        ],
         [HandoffsDoc, (v2) => this.handoffs = v2],
         [MemoryDoc, (v2) => this.memory = v2],
         [McpDoc, (v2) => mcpHub.state = v2],
@@ -92809,7 +92957,7 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
           if (this.threads.has(bot.id)) continue;
           const conversation = bot.conversationId === this.rootId ? await this.harness.root(context) : await this.harness.conversation(bot.conversationId, context);
           if (conversation === void 0) continue;
-          const thread = { conversation, lastItemsJson: "", dirty: true, busy: false, arrived: 0 };
+          const thread = { conversation, builder: new ThreadBuilder(), lastItemsJson: "", lastLiveJson: "", dirty: true, busy: false, arrived: 0 };
           this.threads.set(bot.id, thread);
           const watch = await conversation.watch(context, { min: 120, max: 240 });
           thread.watch = watch;
@@ -93046,9 +93194,10 @@ ${blueprints}${pages}`;
         if (recalled.length) lines2.push(`recall (older messages matching this input; recall_zoom opens one):
 ${recalled.map((r2) => `- ${r2.id} \xB7 ${r2.date} \xB7 ${r2.who}: ${r2.text}`).join("\n")}`);
         const pinned = Object.values(this.artifacts.artifacts).filter((a2) => a2.botId === role.botId && a2.pin && a2.status === "active");
+        const ctx = logicContext(now);
         for (const artifact of pinned.slice(0, 8)) {
           try {
-            lines2.push(`${artifact.id} ${artifact.title}: ${artifact.tainted ? "(from the web; read it with artifacts_get)" : artifactView(artifact).summary}`);
+            lines2.push(`${artifact.id} ${artifact.title}: ${artifact.tainted ? "(from the web; read it with artifacts_get)" : this.artifactViews.view(artifact, ctx).summary}`);
           } catch {
           }
         }
@@ -93216,7 +93365,8 @@ ${event.id}`;
       }
     }
     // ---- views --------------------------------------------------------------
-    schedule() {
+    /** Sends what changed in a moment, so a burst of commits makes one view. */
+    schedule(ms = 60) {
       if (!this.hello || this.emitTimer !== void 0) return;
       this.emitTimer = setTimeout(() => {
         this.emitTimer = void 0;
@@ -93226,7 +93376,7 @@ ${event.id}`;
           native.log("error", `view: ${error instanceof Error ? `${error.message}
 ${error.stack}` : String(error)}`);
         }
-      }, 60);
+      }, ms);
     }
     flush() {
       for (const [botId, state2] of this.threads) {
@@ -93235,13 +93385,14 @@ ${error.stack}` : String(error)}`);
         const value2 = state2.value;
         const live = value2?.docs["pi.live"];
         const busy = live?.run !== void 0;
-        if (busy && !state2.busy) state2.runStartedAt = Date.now();
-        const thread = buildThread(value2?.entries ?? [], live, value2?.before !== void 0, state2.runStartedAt, (id) => this.bot(id)?.name ?? said2("bot.another"));
+        if (busy && (!state2.busy || state2.runStartedAt === void 0)) state2.runStartedAt = Date.now();
+        const thread = state2.builder.build(value2?.entries ?? [], live, value2?.before !== void 0, state2.runStartedAt, (id) => this.bot(id)?.name ?? said2("bot.another"));
         const ended = !busy && state2.busy;
         if (busy !== state2.busy) this.stateDirty = true;
         state2.busy = busy;
         if (ended) void this.onRunEnded(botId, thread.items, thread.failure?.reason).catch((error) => native.log("warn", `run end: ${String(error)}`));
-        const itemsJson = JSON.stringify(thread.items);
+        const itemsJson = thread.items === state2.sentItems ? state2.lastItemsJson : JSON.stringify(thread.items);
+        state2.sentItems = thread.items;
         if (itemsJson !== state2.lastItemsJson) {
           state2.lastItemsJson = itemsJson;
           emit({ type: "thread", botId, items: thread.items, hasEarlier: thread.hasEarlier });
@@ -93251,13 +93402,17 @@ ${error.stack}` : String(error)}`);
           this.stateDirty = true;
           if (this.seen[botId] === void 0 || this.reads(botId)) this.markSeen(botId);
         }
-        emit({
+        const liveJson = JSON.stringify({
           type: "live",
           botId,
           live: thread.live ?? null,
           busy: thread.busy,
           failure: thread.failure ? { ...thread.failure, text: failureText(thread.failure.reason) } : null
         });
+        if (liveJson !== state2.lastLiveJson) {
+          state2.lastLiveJson = liveJson;
+          native.emit(liveJson);
+        }
       }
       if (this.stateDirty) {
         this.stateDirty = false;
@@ -93303,13 +93458,14 @@ ${error.stack}` : String(error)}`);
     }
     stateView() {
       const prefs = this.prefsCache;
+      const keyed = this.models.keyed();
       const ctx = logicContext();
       const tiers = Object.fromEntries(["fast", "smart", "cheap", "classifier"].map((t2) => {
-        const choice = this.models.choice(prefs, t2);
-        const fallback = this.models.choice({ ...prefs, tiers: { ...prefs.tiers, [t2]: void 0 } }, t2);
+        const choice = this.models.choice(prefs, t2, keyed);
+        const fallback = this.models.choice({ ...prefs, tiers: { ...prefs.tiers, [t2]: void 0 } }, t2, keyed);
         return [t2, choice ? { provider: choice.provider, modelId: choice.modelId, name: this.models.modelName(choice), saved: choice.saved, defaultName: fallback ? this.models.modelName(fallback) : null } : null];
       }));
-      const artifacts = Object.values(this.artifacts.artifacts).sort((a2, b2) => (a2.pin?.order ?? 999) - (b2.pin?.order ?? 999) || b2.updatedAt - a2.updatedAt).map((a2) => artifactView(a2, ctx));
+      const artifacts = Object.values(this.artifacts.artifacts).sort((a2, b2) => (a2.pin?.order ?? 999) - (b2.pin?.order ?? 999) || b2.updatedAt - a2.updatedAt).map((a2) => this.artifactViews.view(a2, ctx));
       const now = Date.now();
       const reminders = [];
       for (const r2 of Object.values(this.routines.routines)) {
@@ -93323,7 +93479,7 @@ ${error.stack}` : String(error)}`);
         }
       }
       return {
-        status: this.status === "running" && this.models.keyed().length === 0 ? "needs-key" : this.models.keyed().length > 0 && this.status === "needs-key" ? "running" : this.status,
+        status: this.status === "running" && keyed.length === 0 ? "needs-key" : keyed.length > 0 && this.status === "needs-key" ? "running" : this.status,
         failure: this.failure,
         bots: prefs.bots.map((b2) => ({
           id: b2.id,
@@ -93359,10 +93515,10 @@ ${error.stack}` : String(error)}`);
         handoffs: Object.fromEntries(
           Object.values(this.handoffs.handoffs).sort((a2, b2) => b2.at - a2.at).slice(0, 60).map((h2) => [h2.id, { id: h2.id, from: h2.from, to: h2.to, fromName: this.bot(h2.from)?.name ?? said2("bot.removed"), toName: this.bot(h2.to)?.name ?? said2("bot.removed"), request: h2.request, answer: h2.answer ?? null, status: h2.status, at: h2.at }])
         ),
-        keyed: this.models.keyed(),
+        keyed,
         tiers,
-        models: this.models.available(),
-        seesImages: this.seesImages(),
+        models: this.models.available(keyed),
+        seesImages: this.seesImages(keyed),
         primaryProvider: prefs.primaryProvider ?? null,
         toolGroups: prefs.toolGroups,
         toolPolicies: prefs.toolPolicies,
@@ -93434,11 +93590,15 @@ ${error.stack}` : ""}`);
         case "hello": {
           this.hello = true;
           for (const t2 of this.threads.values()) {
+            t2.sentItems = void 0;
             t2.lastItemsJson = "";
+            t2.lastLiveJson = "";
             t2.dirty = true;
           }
           this.stateDirty = true;
-          this.schedule();
+          clearTimeout(this.emitTimer);
+          this.emitTimer = void 0;
+          this.schedule(0);
           return { device: JSON.parse(globalThis.__hostBoot).device };
         }
         case "catch-up":
@@ -93690,13 +93850,13 @@ ${error.stack}` : ""}`);
         }
         case "notes": {
           const pending3 = await this.pendingOutbox();
-          return this.vault.notes(botId, pending3).map((n2) => ({ id: n2.id, title: n2.title, tags: n2.tags, mtime: n2.mtime, excerpt: n2.body.slice(0, 640), version: hash(this.vault.read(n2.path, pending3)) }));
+          return this.vault.noteFiles(botId, pending3).map(({ note: n2, text: text4 }) => ({ id: n2.id, title: n2.title, tags: n2.tags, mtime: n2.mtime, excerpt: n2.body.slice(0, 640), version: hash(text4) }));
         }
         case "note": {
           const pending3 = await this.pendingOutbox();
-          const note2 = this.vault.notes(botId, pending3).find((n2) => n2.id === m2.id);
-          if (note2 === void 0) throw refuse("error.noteGone");
-          return { ...note2, version: hash(this.vault.read(note2.path, pending3)) };
+          const found = this.vault.noteFiles(botId, pending3).find(({ note: note2 }) => note2.id === m2.id);
+          if (found === void 0) throw refuse("error.noteGone");
+          return { ...found.note, version: hash(found.text) };
         }
         case "note-save": {
           const title = String(m2.title ?? "").trim() || "Untitled";
@@ -94152,20 +94312,30 @@ ${error.stack}` : ""}`);
   var ready = false;
   async function drain() {
     while (ready && queue.length > 0) {
-      const json = queue.shift();
-      const started = Date.now();
-      const type = JSON.parse(json).type;
-      const slow = setTimeout(() => native.log("warn", `client ${type} still running after 10 s`), 1e4);
-      try {
-        await app.client(JSON.parse(json));
-        clearTimeout(slow);
-        if (Date.now() - started > 2e3) native.log("warn", `client ${type} took ${Date.now() - started} ms`);
-      } catch (error) {
-        native.log("error", `client message failed: ${String(error)}`);
-      }
+      const message2 = JSON.parse(queue.shift());
+      const done = answer2(message2);
+      if (!isThumb(message2)) await done;
     }
   }
   __name(drain, "drain");
+  function isThumb(message2) {
+    const asked = message2.type === "bot-request" ? message2.command : message2;
+    return asked?.type === "asset" && asked.thumb === true;
+  }
+  __name(isThumb, "isThumb");
+  async function answer2(message2) {
+    const started = Date.now();
+    const type = message2.type;
+    const slow = setTimeout(() => native.log("warn", `client ${type} still running after 10 s`), 1e4);
+    try {
+      await app.client(message2);
+      clearTimeout(slow);
+      if (Date.now() - started > 2e3) native.log("warn", `client ${type} took ${Date.now() - started} ms`);
+    } catch (error) {
+      native.log("error", `client message failed: ${String(error)}`);
+    }
+  }
+  __name(answer2, "answer");
   globalThis.__divergent = {
     client(json) {
       queue.push(json);

@@ -209,7 +209,9 @@ const hubStore: Store = { itemsByBot: signal({}), earlierByBot: signal({}), live
 /** The hub whose bot this window shows, or null for this device's own. */
 const selectedHub = signal<string | null>(null);
 const store = () => (selectedHub() ? hubStore : localStore);
-const keys = signal<Record<string, boolean>>({});
+/** Read again with every state: the agent's `keyed` names only the model providers, and nothing else says that another
+ * service's key came or went. The same keys are no change. */
+const keys = signal<Record<string, boolean>>({}, { equals: (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([service, there]) => b[service] === there) });
 const fatal = signal<string | null>(null);
 const ready = signal(false);
 
@@ -306,8 +308,10 @@ export async function loadEarlier(): Promise<void> {
 	}
 	if (around <= 0) loadedEarlier.update((all) => ({ ...all, [key]: { items: all[key]?.items ?? [], done: true } }));
 }
+/** Another bot's run leaves it the same object. */
+const shownLive = computed(() => store().liveByBot()[selectedBot()] ?? IDLE);
 /** The live run: progress, streaming text, a failure. */
-export const liveState = () => store().liveByBot()[selectedBot()] ?? IDLE;
+export const liveState = () => shownLive();
 /** Every bot's state on this device (the list, the menu bar). */
 export const deviceState = () => state();
 /** A device's state with the per-bot lists narrowed to one bot. */
@@ -445,14 +449,21 @@ export async function confirmedFor<T = unknown>(botId: string | null, type: stri
 	return { result: await reply };
 }
 
+/** Each item's JSON, for as long as the item is held: a Thread's history is compared with every message about it. */
+const itemJson = new WeakMap<Item, string>();
+function jsonOf(item: Item): string {
+	let json = itemJson.get(item);
+	if (json === undefined) itemJson.set(item, (json = JSON.stringify(item)));
+	return json;
+}
+
 /** Reuses each row object whose JSON didn't change, so list cells keep their bindings quiet. */
 function share(s: Store, botId: string, next: Item[]): Item[] {
 	const current = untracked(s.itemsByBot)[botId] ?? NO_ITEMS;
 	const before = new Map(current.map((item) => [item.id, item]));
-	const json = new Map(current.map((item) => [item.id, JSON.stringify(item)]));
 	return next.map((item) => {
 		const prev = before.get(item.id);
-		return prev && json.get(item.id) === JSON.stringify(item) ? prev : item;
+		return prev && jsonOf(prev) === jsonOf(item) ? prev : item;
 	});
 }
 
@@ -493,6 +504,8 @@ function mirror(reminders: AppState["reminders"]) {
 	}
 }
 
+/** Applies one message. `deliver` batches what it writes: a batch of its own here would keep its error from the message's
+ * own catch until the outer one ends. */
 function handle(message: { type: string; [key: string]: unknown }, s: Store = localStore) {
 	const fromHub = s === hubStore;
 	switch (message.type) {
@@ -514,11 +527,9 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 			return;
 		case "thread": {
 			const botId = String(message.botId);
-			batch(() => {
-				keepPassed(s, botId, message.items as Item[]);
-				s.itemsByBot.update((all) => ({ ...all, [botId]: share(s, botId, message.items as Item[]) }));
-				s.earlierByBot.update((all) => ({ ...all, [botId]: message.hasEarlier === true }));
-			});
+			keepPassed(s, botId, message.items as Item[]);
+			s.itemsByBot.update((all) => ({ ...all, [botId]: share(s, botId, message.items as Item[]) }));
+			s.earlierByBot.update((all) => ({ ...all, [botId]: message.hasEarlier === true }));
 			return;
 		}
 		case "live": {
@@ -594,6 +605,25 @@ export function refreshKeys() {
 	keys.set(Agent.keys() as Record<string, boolean>);
 }
 
+/** Handles what came together as one change, so what depends on several of the messages runs once. Each is applied, in
+ * order: a later one can build on an earlier one of its kind. One that fails stops no other. */
+function deliver(messages: string[]) {
+	try {
+		batch(() => {
+			for (const json of messages) {
+				try {
+					handle(JSON.parse(json));
+				} catch (error) {
+					console.error("agent message", error);
+				}
+			}
+		});
+	} catch (error) {
+		// Something that follows the state threw as the batch ended: the next messages still come.
+		console.error("agent messages", error);
+	}
+}
+
 async function pump() {
 	for (;;) {
 		let batchOf: string[];
@@ -607,13 +637,7 @@ async function pump() {
 			await new Promise((r) => setTimeout(r, 500));
 			continue;
 		}
-		for (const json of batchOf) {
-			try {
-				handle(JSON.parse(json));
-			} catch (error) {
-				console.error("agent message", error);
-			}
-		}
+		deliver(batchOf);
 	}
 }
 
@@ -622,7 +646,8 @@ async function pump() {
 async function recallBot() {
 	try {
 		const last = JSON.parse((await Storage.getItem("last-bot")) ?? "null") as LastBot | null;
-		if (last && !chosen) {
+		// A Mac's bot can't show where nothing pairs: the window starts on this device's own.
+		if (last && !chosen && (!last.hub || canPair())) {
 			lastBot.set(last);
 			if (last.hub) selectBot(last.id, last.hub);
 		}
@@ -689,8 +714,8 @@ export function startAgent() {
 			mirror(state()?.reminders ?? []);
 		});
 	});
-	// A Mac pairs to no other; its link always reports none, so its menus never change.
-	watchHub();
+	// A Mac pairs to no other, and a build without the tunnel to none: there is no link to watch.
+	if (canPair()) watchHub();
 }
 
 /** What is on screen now: `on`, a Thread or the list of bots, and whether it is a Thread, the shown bot's. The agent

@@ -8,6 +8,11 @@ let nextId = 1;
 
 /** Calls Swift handler `name` with JSON `args`; resolves with its JSON result. Abort only stops the wait. */
 export function hostCall<T = unknown>(name: string, args: unknown, signal?: AbortSignal): Promise<T> {
+	return fromHost((id) => native.hostCall(id, name, JSON.stringify(args ?? null)), signal);
+}
+
+/** Starts a host binding that answers through `__piHost.hostResult`, and resolves with its JSON result. */
+export function fromHost<T = unknown>(start: (id: number) => void, signal?: AbortSignal): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
 		if (signal?.aborted) return reject(signal.reason);
 		const id = nextId++;
@@ -26,7 +31,7 @@ export function hostCall<T = unknown>(name: string, args: unknown, signal?: Abor
 			},
 		});
 		signal?.addEventListener("abort", onAbort, { once: true });
-		native.hostCall(id, name, JSON.stringify(args ?? null));
+		start(id);
 	});
 }
 
