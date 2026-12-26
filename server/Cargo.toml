@@ -2,7 +2,7 @@
 # divergent-host too, from its own crate and with its own lock file.
 [workspace]
 resolver = "3"
-members = ["divergent-host", "divergent-server"]
+members = ["divergent-host", "divergent-key", "divergent-server"]
 
 # Photos are decoded and scaled at release speed in tests and debug runs too.
 [profile.dev.package.image]

@@ -107,7 +107,7 @@ A device that isn't connected gets its notifications through the relay.
 **Settings → Devices**, choose the device, **Remove…**, with authentication, on any device of the person.
 
 - **At once** it leaves the roster: its tunnel closes, its signatures no longer count, no push goes to it, and the relay stops admitting its key.
-- **The space key is replaced.** A removed device knew the old one, so the space makes a new one, seals it to each remaining device, and re-encrypts what the old one protected. Only the keys of files and databases are wrapped again, so it takes moments. The app asks to save a new recovery code. Backups made before stay under the old key.
+- **The space key is replaced.** A removed device knew the old one, so the space makes a new one, seals it to each remaining device, and re-encrypts what the old one protected. Only the keys of files and databases are wrapped again, so it takes moments. The remaining devices have the new key before this begins, since from then on only that one opens the space; interrupted, it goes on at the next unlocking. The app asks to save a new recovery code. Backups made before stay under the old key.
 - **On the removed device**, the app deletes its keys, cache and queue when it next hears that it was removed, and shows the welcome screen. A device that never connects again keeps its encrypted cache, behind its own lock: the app asks for the passcode or biometrics before showing a cache that hasn't reached the space for 30 days.
 - **The last device** can't be removed this way; leave the server instead ([People](administration.md#people)).
 - **A lost phone**: remove it from another device, or ask the administrator to reset your devices and use your recovery code.

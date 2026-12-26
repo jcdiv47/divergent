@@ -63,7 +63,7 @@ On the server, in the space. Bots, and every device's screens, use that one. It 
 ### How the vault is stored
 
 - **Each file is sealed on its own**, with XChaCha20-Poly1305 under a key for that file, which is wrapped by the space key. Its path, times and content are inside the seal. On disk it has a random name in one flat folder, so names, titles and dates show nowhere.
-- **Datasets and the index** are SQLite databases encrypted page by page under keys wrapped the same way.
+- **Datasets and the index** are SQLite databases encrypted page by page under keys wrapped the same way. So are the runtime store and, as sealed files, the person's own keys and the host's settings: a space is one folder in which nothing says what is what.
 - **The host does it, beneath the vault layer**, which works with the paths and plain contents described here. A sealed file that was changed or swapped on disk doesn't open and is reported as unreadable.
 - **It rebuilds from itself.** Opening every sealed file gives back the whole tree, so a lost index costs time and nothing else.
 

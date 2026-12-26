@@ -20,6 +20,9 @@ pub mod photo;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code, unused_imports))]
 pub mod program;
 mod sandbox;
+// Needs SQLCipher: the app, which keeps plain files, is built without it.
+#[cfg(feature = "sealed")]
+pub mod sealed;
 pub mod secrets;
 pub mod services;
 pub mod shell;
