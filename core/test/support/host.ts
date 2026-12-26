@@ -78,7 +78,8 @@ globalThis.__native = {
 		mkdirSync(dirname(at("vault", path)), { recursive: true });
 		writeFileSync(at("vault", path), Buffer.from(data, "base64"));
 	},
-	vaultThumb: (path: string) => (existsSync(at("vault", path)) ? "dGh1bWI=" : null),
+	// Imported when it is called: it reads these bindings when it loads.
+	vaultThumb: (id: number, path: string) => void import("../../src/host/hostcall.ts").then(({ settleHostCall }) => settleHostCall(id, true, JSON.stringify(existsSync(at("vault", path)) ? "dGh1bWI=" : null))),
 	utf8Decode: (bytes: Uint8Array, fatal = false) => {
 		try {
 			return new TextDecoder("utf-8", { fatal, ignoreBOM: true }).decode(bytes);

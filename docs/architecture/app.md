@@ -100,7 +100,7 @@ The one list of card types. Each has one component, the same on every device; ot
 The Library keeps nothing of its own but the stars: its photos and files are the bot's [assets](vault.md#layout) in the vault, and its links are read from the Thread each time ([DESIGN](../DESIGN.md#the-library)).
 
 - **Links** are the `http` and `https` addresses in your messages and the bot's answers, written alone or as Markdown links, found in the full-text index of the Thread's originals ([Memory](memory.md#context-assembly)), so ones from before a compaction are there too. Each address is there once, by its last mention, with the latest words it was linked with that say more than the address or a footnote's number. What another bot asked is left out, and so are addresses in code, ones that carry a password, and ones that hold something that looks like a key. The latest 500 show.
-- **Media** are the photos in the bot's `assets/` folder and **Files** everything else there, by the name and date in each one's sidecar, else the file's own. The latest 500 show. A photo's small picture is made from the file when its row is drawn.
+- **Media** are the photos in the bot's `assets/` folder and **Files** everything else there, by the name and date in each one's sidecar, else the file's own. The latest 500 show. A photo's small picture is made from the file when its row is drawn, away from the agent's thread, and kept in memory only, until the file changes or the app quits.
 - **Stars** are kept in the runtime store, per bot, by what they are on: a photo's or a file's ID, or a link's address. Removing the bot removes them.
 - Reading the Library calls no model and loads nothing from the web.
 

@@ -354,7 +354,7 @@ fn install<'js>(
 
     fetch::install(ctx, &native, sender.clone())?;
     sqlite::install(ctx, &native, config.data_dir.clone(), config.datasets_dir.clone(), config.vault_dir.clone())?;
-    vault::install(ctx, &native, config.vault_dir.clone(), config.datasets_dir.clone())?;
+    vault::install(ctx, &native, config.vault_dir.clone(), config.datasets_dir.clone(), sender.clone())?;
     services::install(ctx, &native, sender.clone())?;
     sandbox::install(ctx, &native)?;
     codemode::install(ctx, &native, sender.clone())?;

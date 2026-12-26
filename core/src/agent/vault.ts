@@ -3,6 +3,7 @@
 // that changed underneath an edit is never overwritten: the app's version is saved beside it as a conflict copy.
 
 import { defineDoc, type Tx } from "@earendil-works/pi-durable";
+import { fromHost } from "../host/hostcall.ts";
 import { native as host } from "../host/native.ts";
 import type { DatasetWrite } from "./datasets.ts";
 import { refuse } from "./said.ts";
@@ -365,8 +366,8 @@ export class Vault {
 	assetData(asset: Asset): string | null {
 		return native.vaultReadBase64(asset.path) ?? null;
 	}
-	assetThumb(asset: Asset, side: number): string | null {
-		return native.vaultThumb(asset.path, side) ?? null;
+	assetThumb(asset: Asset, side: number): Promise<string | null> {
+		return fromHost((id) => native.vaultThumb(id, asset.path, side));
 	}
 
 	/** The files whose name or text has any of the words. */

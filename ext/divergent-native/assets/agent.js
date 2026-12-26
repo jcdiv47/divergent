@@ -36906,46 +36906,46 @@ ${meanings.join("\n")}` : question.instructions;
       return [entry2.value, requiredNumber(LABEL, entry2.probability, `probability for ${id}.${entry2.value}`)];
     }));
   }
-  function parseAnswer(id, question, answer2) {
-    if (answer2.type === "refusal")
+  function parseAnswer(id, question, answer3) {
+    if (answer3.type === "refusal")
       throw new Error(`${LABEL} refused to answer ${id}`);
     if (question.type === "choice") {
-      if (answer2.type !== "choice" || typeof answer2.choice !== "string") {
+      if (answer3.type !== "choice" || typeof answer3.choice !== "string") {
         throw new Error(`${LABEL} did not return a choice answer for ${id}`);
       }
       return {
         type: "choice",
-        choice: answer2.choice,
-        probabilities: choiceProbabilities(answer2.probabilities, id),
-        confidence: requiredNumber(LABEL, answer2.confidence, `confidence for ${id}`)
+        choice: answer3.choice,
+        probabilities: choiceProbabilities(answer3.probabilities, id),
+        confidence: requiredNumber(LABEL, answer3.confidence, `confidence for ${id}`)
       };
     }
     if (question.type === "score") {
-      if (answer2.type !== "score")
+      if (answer3.type !== "score")
         throw new Error(`${LABEL} did not return a score answer for ${id}`);
       return {
         type: "score",
-        score: requiredNumber(LABEL, answer2.score, `score for ${id}`),
-        confidence: requiredNumber(LABEL, answer2.confidence, `confidence for ${id}`)
+        score: requiredNumber(LABEL, answer3.score, `score for ${id}`),
+        confidence: requiredNumber(LABEL, answer3.confidence, `confidence for ${id}`)
       };
     }
-    if (answer2.type !== "predicate")
+    if (answer3.type !== "predicate")
       throw new Error(`${LABEL} did not return a predicate answer for ${id}`);
-    return { type: "bool", probability: requiredNumber(LABEL, answer2.probability, `probability for ${id}`) };
+    return { type: "bool", probability: requiredNumber(LABEL, answer3.probability, `probability for ${id}`) };
   }
   function parseAnswers(value2, context2) {
     if (!Array.isArray(value2))
       throw new Error(`${LABEL} returned an unexpected response`);
     const byName = /* @__PURE__ */ new Map();
-    for (const answer2 of value2) {
-      if (isRecord5(answer2) && typeof answer2.name === "string")
-        byName.set(answer2.name, answer2);
+    for (const answer3 of value2) {
+      if (isRecord5(answer3) && typeof answer3.name === "string")
+        byName.set(answer3.name, answer3);
     }
     return Object.fromEntries(Object.entries(context2.questions).map(([id, question]) => {
-      const answer2 = byName.get(id);
-      if (!answer2)
+      const answer3 = byName.get(id);
+      if (!answer3)
         throw new Error(`${LABEL} did not return an answer for ${id}`);
-      return [id, parseAnswer(id, question, answer2)];
+      return [id, parseAnswer(id, question, answer3)];
     }));
   }
   function errorMessage3(error) {
@@ -55372,41 +55372,41 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
       throw new Error(`${label} returned an unexpected response`);
     const answers = [];
     for (const [id, question] of Object.entries(context2.questions)) {
-      const answer2 = value2[id];
-      if (!isRecord5(answer2))
+      const answer3 = value2[id];
+      if (!isRecord5(answer3))
         throw new Error(`${label} did not return an answer for ${id}`);
       if (question.type === "choice") {
-        if (answer2.type !== "choice" || typeof answer2.choice !== "string") {
+        if (answer3.type !== "choice" || typeof answer3.choice !== "string") {
           throw new Error(`${label} did not return a choice answer for ${id}`);
         }
         answers.push([
           id,
           {
             type: "choice",
-            choice: answer2.choice,
-            probabilities: probabilities(label, answer2.probabilities, id),
-            confidence: requiredNumber(label, answer2.confidence, `confidence for ${id}`)
+            choice: answer3.choice,
+            probabilities: probabilities(label, answer3.probabilities, id),
+            confidence: requiredNumber(label, answer3.confidence, `confidence for ${id}`)
           }
         ]);
       } else if (question.type === "score") {
-        if (answer2.type !== "score")
+        if (answer3.type !== "score")
           throw new Error(`${label} did not return a score answer for ${id}`);
         answers.push([
           id,
           {
             type: "score",
-            score: requiredNumber(label, answer2.score, `score for ${id}`),
-            confidence: requiredNumber(label, answer2.confidence, `confidence for ${id}`)
+            score: requiredNumber(label, answer3.score, `score for ${id}`),
+            confidence: requiredNumber(label, answer3.confidence, `confidence for ${id}`)
           }
         ]);
       } else {
-        if (answer2.type !== "noul")
+        if (answer3.type !== "noul")
           throw new Error(`${label} did not return a bool answer for ${id}`);
         answers.push([
           id,
           {
             type: "bool",
-            probability: requiredNumber(label, answer2.noul, `probability for ${id}`)
+            probability: requiredNumber(label, answer3.noul, `probability for ${id}`)
           }
         ]);
       }
@@ -58383,6 +58383,10 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
   var pending = /* @__PURE__ */ new Map();
   var nextId = 1;
   function hostCall(name, args, signal) {
+    return fromHost((id) => native.hostCall(id, name, JSON.stringify(args ?? null)), signal);
+  }
+  __name(hostCall, "hostCall");
+  function fromHost(start, signal) {
     return new Promise((resolve2, reject2) => {
       if (signal?.aborted) return reject2(signal.reason);
       const id = nextId++;
@@ -58401,10 +58405,10 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
         }, "reject")
       });
       signal?.addEventListener("abort", onAbort, { once: true });
-      native.hostCall(id, name, JSON.stringify(args ?? null));
+      start(id);
     });
   }
-  __name(hostCall, "hostCall");
+  __name(fromHost, "fromHost");
   function settleHostCall(id, ok, json) {
     const call = pending.get(id);
     if (call === void 0) return;
@@ -75660,10 +75664,10 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       }, "finish"),
       /** The after-run tasks are terminal, whatever their outcomes: end the run. */
       drain: /* @__PURE__ */ __name(async (task, runtime, context2) => {
-        const { answer: answer2 } = task.state.checkpoint;
+        const { answer: answer3 } = task.state.checkpoint;
         if (cutOffTooOften(task, runtime))
-          return endAnsweredCutOff(runtime, task, answer2, context2);
-        return endAnsweredRun(runtime, answer2, context2);
+          return endAnsweredCutOff(runtime, task, answer3, context2);
+        return endAnsweredRun(runtime, answer3, context2);
       }, "drain"),
       /** The `afterTools` tasks are terminal: end the round, the run too when one asked to terminate. */
       afterTools: /* @__PURE__ */ __name(async (task, runtime, context2) => {
@@ -75692,9 +75696,9 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
        * run, as a hook's `continue` does; otherwise the answer stands and the run ends with it.
        */
       yield: /* @__PURE__ */ __name(async (task, runtime, context2) => {
-        const { answer: answer2, tasks } = task.state.checkpoint;
+        const { answer: answer3, tasks } = task.state.checkpoint;
         if (cutOffTooOften(task, runtime))
-          return endAnsweredCutOff(runtime, task, answer2, context2);
+          return endAnsweredCutOff(runtime, task, answer3, context2);
         const outcomes = await runtime.outcomes(tasks, context2);
         const continuation = outcomes.map(yieldContinuation).find((input) => input !== void 0);
         const afterRun = await asksAfterRun(runtime, context2);
@@ -75703,7 +75707,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
           const live = await tx.doc(LiveDoc, runtime.conversationId);
           if (live.run?.taskId === runtime.taskId)
             delete live.run.yield;
-          return concludeAnswer(tx, runtime, live, boundary, answer2, continuation, afterRun);
+          return concludeAnswer(tx, runtime, live, boundary, answer3, continuation, afterRun);
         }, context2);
       }, "yield")
     },
@@ -76083,12 +76087,12 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     }, context2);
   }
   __name(answer, "answer");
-  async function concludeAnswer(tx, runtime, live, boundary, answer2, continuation, afterRun) {
+  async function concludeAnswer(tx, runtime, live, boundary, answer3, continuation, afterRun) {
     const conversationId = runtime.conversationId;
-    const result = { status: "terminal", outcome: { status: "completed", result: { entryId: answer2 } } };
+    const result = { status: "terminal", outcome: { status: "completed", result: { entryId: answer3 } } };
     const continues = takesContinuation(continuation, boundary) ? continuation : void 0;
     if (continues === void 0 && afterRun) {
-      const held = holdRun(tx, live, runtime, { reason: "answer", answer: answer2, last: answer2 });
+      const held = holdRun(tx, live, runtime, { reason: "answer", answer: answer3, last: answer3 });
       if (held !== void 0)
         return held;
     }
@@ -76102,7 +76106,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       delete live.generation;
       return result;
     }
-    endRun(tx, live, runtime.taskId, { status: "done", answer: answer2 });
+    endRun(tx, live, runtime.taskId, { status: "done", answer: answer3 });
     if (users.length > 0)
       await startRun(tx, conversationId, live, { inputs: users, first });
     return result;
@@ -76195,25 +76199,25 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     return tasks;
   }
   __name(createHookTasks, "createHookTasks");
-  async function endAnsweredRun(runtime, answer2, context2) {
+  async function endAnsweredRun(runtime, answer3, context2) {
     const conversationId = runtime.conversationId;
     await runtime.commit(async (tx) => {
       const boundary = await prepareBoundary(tx, conversationId, runtime.settings);
       const live = await tx.doc(LiveDoc, conversationId);
       const { users, first } = await applyBoundary(tx, boundary, "final", runtime.now());
-      endRun(tx, live, runtime.taskId, { status: "done", answer: answer2 });
+      endRun(tx, live, runtime.taskId, { status: "done", answer: answer3 });
       if (users.length > 0)
         await startRun(tx, conversationId, live, { inputs: users, first });
-      return { status: "terminal", outcome: { status: "completed", result: { entryId: answer2 } } };
+      return { status: "terminal", outcome: { status: "completed", result: { entryId: answer3 } } };
     }, context2);
   }
   __name(endAnsweredRun, "endAnsweredRun");
-  async function endAnsweredCutOff(runtime, task, answer2, context2) {
+  async function endAnsweredCutOff(runtime, task, answer3, context2) {
     const text4 = `The generation was interrupted ${cutOffCount(task)} in its ${task.state.checkpoint.phase} phase`;
     await runtime.commit(async (tx) => {
       const live = await tx.doc(LiveDoc, runtime.conversationId);
-      endRun(tx, live, runtime.taskId, { status: "done", answer: answer2 });
-      const completed = { status: "terminal", outcome: { status: "completed", result: { entryId: answer2 } } };
+      endRun(tx, live, runtime.taskId, { status: "done", answer: answer3 });
+      const completed = { status: "terminal", outcome: { status: "completed", result: { entryId: answer3 } } };
       return endedByCrashes(completed, text4);
     }, context2);
   }
@@ -80020,36 +80024,36 @@ ${text4}
   var NAMESPACE_BUDGET = 6e3;
   var INSTRUCTIONS_CHARS = 400;
   function answerApi(catalog2, args) {
-    const answer2 = new Answer(catalog2);
+    const answer3 = new Answer(catalog2);
     for (const arg of args) {
       if (isObject3(arg)) {
         const query = typeof arg.query === "string" ? arg.query.trim() : "";
         const namespace = typeof arg.namespace === "string" ? arg.namespace : void 0;
         const limit3 = typeof arg.limit === "number" && arg.limit > 0 ? Math.ceil(arg.limit) : API_SEARCH_LIMIT;
         if (query !== "")
-          answer2.search(query, namespace, limit3);
+          answer3.search(query, namespace, limit3);
         else if (namespace !== void 0)
-          answer2.namespace(namespace);
+          answer3.namespace(namespace);
         else
-          answer2.line("// api() takes tool and namespace names, { query, namespace?, limit? } and { namespace }");
+          answer3.line("// api() takes tool and namespace names, { query, namespace?, limit? } and { namespace }");
         continue;
       }
       const name = String(arg);
       const namespaces = findNamespaces(catalog2, name);
       if (namespaces.length > 0) {
         for (const namespace of namespaces)
-          answer2.namespaceView(namespace);
+          answer3.namespaceView(namespace);
         continue;
       }
       const tools = findTools(catalog2, name);
       if (tools.length > 0)
-        answer2.tools(tools);
+        answer3.tools(tools);
       else {
-        answer2.line(`// no namespace or tool named "${name}"; searching instead`);
-        answer2.search(name, void 0, API_SEARCH_LIMIT);
+        answer3.line(`// no namespace or tool named "${name}"; searching instead`);
+        answer3.search(name, void 0, API_SEARCH_LIMIT);
       }
     }
-    return answer2.text();
+    return answer3.text();
   }
   __name(answerApi, "answerApi");
   var HIT_DESCRIPTION_CHARS = 600;
@@ -80117,8 +80121,8 @@ ${text4}
     search(query, namespace, limit3) {
       const within = namespace === void 0 ? void 0 : findNamespaces(this.catalog, namespace);
       if (within !== void 0 && within.length > 0) {
-        const answer2 = new _Answer(this.catalog);
-        if (within.every((candidate) => answer2.fitting(candidate, "full"))) {
+        const answer3 = new _Answer(this.catalog);
+        if (within.every((candidate) => answer3.fitting(candidate, "full"))) {
           for (const candidate of within)
             this.fitting(candidate, "full");
           return;
@@ -83712,7 +83716,7 @@ ${lines2.join("\n")}
       return native2.vaultReadBase64(asset.path) ?? null;
     }
     assetThumb(asset, side) {
-      return native2.vaultThumb(asset.path, side) ?? null;
+      return fromHost((id) => native2.vaultThumb(id, asset.path, side));
     }
     /** The files whose name or text has any of the words. */
     searchAssets(botId, query, limit3 = 20) {
@@ -88688,26 +88692,26 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
           return;
         }
         const { entries: entries2 } = await runtime.context(conversationId, context2);
-        let answer2 = "";
+        let answer3 = "";
         for (let i2 = entries2.length - 1; i2 >= 0; i2--) {
           const entry2 = entries2[i2];
           if (entry2.kind !== "pi.assistant") continue;
           const message2 = entry2.model?.[0];
-          answer2 = (message2?.content ?? []).filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("").trim();
-          if (answer2) break;
+          answer3 = (message2?.content ?? []).filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("").trim();
+          if (answer3) break;
         }
         const e2 = env();
-        if (answer2 && answer2 !== "NO_REPLY" && routine2.delivery !== "silent") {
+        if (answer3 && answer3 !== "NO_REPLY" && routine2.delivery !== "silent") {
           if (routine2.delivery === "assistant") {
             const thread = await runtime.conversation(e2.threadOf(routine2.botId), context2);
-            const content = `[routine "${routine2.name}" finished] ${answer2}`;
+            const content = `[routine "${routine2.name}" finished] ${answer3}`;
             await thread?.submit({ type: "input", content, whenBusy: "steer", requestId: `routine-result:${routine2.id}:${at2}`, entry: { kind: "app.input", data: { origin: event ? "event" : "routine", source: "routine", text: content } } }, context2);
           } else {
-            await e2.postCard(routine2.botId, { type: "routine-result", routineId: routine2.id, name: routine2.name, text: answer2, at: at2 }, `routine-result:${routine2.id}:${at2}`);
-            e2.notify(routine2.botId, routine2.name, answer2.slice(0, 180), "routine");
+            await e2.postCard(routine2.botId, { type: "routine-result", routineId: routine2.id, name: routine2.name, text: answer3, at: at2 }, `routine-result:${routine2.id}:${at2}`);
+            e2.notify(routine2.botId, routine2.name, answer3.slice(0, 180), "routine");
           }
         }
-        await finishRun(task, runtime, context2, at2, answer2 === "NO_REPLY" || !answer2 ? said2("outcome.nothing") : said2("outcome.delivered"));
+        await finishRun(task, runtime, context2, at2, answer3 === "NO_REPLY" || !answer3 ? said2("outcome.nothing") : said2("outcome.delivered"));
       }, "deliver")
     },
     abort: /* @__PURE__ */ __name(async (_task, runtime, context2) => {
@@ -89845,14 +89849,14 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
   var HOP_CAP = 8;
   async function handoffAnswer(conversation, handoffId, context2) {
     const page2 = (await conversation.entries({ order: "descending" }, 120, void 0, context2)).items;
-    let answer2 = "";
+    let answer3 = "";
     for (const entry2 of page2) {
       if (entry2.kind === "app.input" && entry2.data?.handoffId === handoffId) break;
-      if (entry2.kind !== "pi.assistant" || answer2) continue;
+      if (entry2.kind !== "pi.assistant" || answer3) continue;
       const content = entry2.model?.[0]?.content;
-      answer2 = (Array.isArray(content) ? content.filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("") : String(content ?? "")).trim();
+      answer3 = (Array.isArray(content) ? content.filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("") : String(content ?? "")).trim();
     }
-    return answer2;
+    return answer3;
   }
   __name(handoffAnswer, "handoffAnswer");
   var messageBot = defineTool({
@@ -89927,19 +89931,19 @@ ${fence(`bot:${from?.name ?? role.botId}`, body)}`,
       const record = (await api.snapshot(HandoffsDoc, context2))?.handoffs[handoffId];
       const to2 = bots.find((b2) => b2.id === record?.to);
       const conversation = record ? await e2.harness.conversation(e2.threadOf(record.to), context2) : void 0;
-      const answer2 = conversation ? await handoffAnswer(conversation, handoffId, context2) : "";
+      const answer3 = conversation ? await handoffAnswer(conversation, handoffId, context2) : "";
       await api.commit(async (tx) => {
         const h2 = (await tx.doc(HandoffsDoc)).handoffs[handoffId];
         if (h2 === void 0 || h2.status !== "waiting") return;
-        h2.status = answer2 ? "answered" : "unanswered";
-        h2.answer = answer2.slice(0, 8e3);
+        h2.status = answer3 ? "answered" : "unanswered";
+        h2.answer = answer3.slice(0, 8e3);
         h2.answeredAt = Date.now();
       }, context2);
       await e2.postCard(role.botId, { type: "handoff", handoffId, direction: "reply" }, `handoff:${handoffId}:reply`);
       e2.changed();
-      if (!answer2) return text3(`${to2?.name ?? "The other bot"} ended without a reply.`, true);
+      if (!answer3) return text3(`${to2?.name ?? "The other bot"} ended without a reply.`, true);
       return text3(`Reply from ${to2?.name ?? "the other bot"}:
-${fence(`bot:${to2?.name ?? "bot"}`, answer2.slice(0, 8e3))}`);
+${fence(`bot:${to2?.name ?? "bot"}`, answer3.slice(0, 8e3))}`);
     }
   });
   var skillRead = defineTool({
@@ -92288,14 +92292,14 @@ ${recent.join("\n")}`
         const { roomId, discussionId, rootId } = task.input;
         const { member, key, conversationId } = task.state.checkpoint;
         const conversation = await e2.harness.conversation(conversationId, context2);
-        let answer2 = "";
+        let answer3 = "";
         if (conversation) {
           const page2 = (await conversation.entries({ order: "descending" }, 120, void 0, context2)).items;
           for (const entry2 of page2) {
             if (entry2.kind === "app.input" && entry2.data?.turnKey === key) break;
-            if (entry2.kind !== "pi.assistant" || answer2) continue;
+            if (entry2.kind !== "pi.assistant" || answer3) continue;
             const content = entry2.model?.[0]?.content;
-            answer2 = (Array.isArray(content) ? content.filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("") : String(content ?? "")).trim();
+            answer3 = (Array.isArray(content) ? content.filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("") : String(content ?? "")).trim();
           }
         }
         const names3 = e2.prefs().bots.map((b2) => ({ id: b2.id, name: b2.name }));
@@ -92304,14 +92308,14 @@ ${recent.join("\n")}`
           const d2 = room?.discussion;
           if (room === void 0 || d2 === void 0 || d2.id !== discussionId || d2.status !== "running") return { status: "terminal", outcome: { status: "completed", result: null } };
           d2.current = void 0;
-          const pass = !answer2 || /^PASS\.?$/i.test(answer2);
+          const pass = !answer3 || /^PASS\.?$/i.test(answer3);
           if (!pass) {
             const log2 = await tx.doc(RoomLogDoc, roomId, null);
-            log2.messages.push({ id: `m${log2.next++}`, author: member, text: answer2.slice(0, REPLY_LIMIT), at: Date.now(), discussionId });
+            log2.messages.push({ id: `m${log2.next++}`, author: member, text: answer3.slice(0, REPLY_LIMIT), at: Date.now(), discussionId });
             if (log2.messages.length > 400) log2.messages.splice(0, log2.messages.length - 400);
             d2.spoke = true;
             room.rev = (room.rev ?? 0) + 1;
-            for (const id of mentions(answer2, names3)) if (id !== member && room.members.includes(id) && !d2.invited.includes(id)) d2.invited.push(id);
+            for (const id of mentions(answer3, names3)) if (id !== member && room.members.includes(id) && !d2.invited.includes(id)) d2.invited.push(id);
           }
           return { status: "running", checkpoint: { phase: "next" } };
         }, context2);
@@ -92595,12 +92599,12 @@ ${recent.join("\n")}`
       return this.models.acceptsImages(this.models.resolve(this.prefsCache, "fast"));
     }
     /** A photo or a document for the screen, in parts a line of the tunnel holds; or a photo's small picture. */
-    assetPart(botId, id, part, thumb) {
+    async assetPart(botId, id, part, thumb) {
       let read2 = this.lastRead;
       if (thumb || part === 0 || read2?.key !== `${botId}/${id}`) {
         const asset = this.vault.assets(botId).find((a2) => a2.id === id);
         if (asset === void 0) throw refuse("error.fileGone");
-        if (thumb) return { data: asset.kind === "photo" ? this.vault.assetThumb(asset, 120) : null };
+        if (thumb) return { data: asset.kind === "photo" ? await this.vault.assetThumb(asset, 120) : null };
         if (asset.kind === "document") return { name: asset.name, kind: asset.kind, type: asset.type, parts: 1, text: asset.text.slice(0, PART_CHARS) };
         const data2 = asset.size <= 8 * 1024 * 1024 ? this.vault.assetData(asset) : null;
         if (data2 === null) throw refuse("error.fileGone");
@@ -94152,20 +94156,30 @@ ${error.stack}` : ""}`);
   var ready = false;
   async function drain() {
     while (ready && queue.length > 0) {
-      const json = queue.shift();
-      const started = Date.now();
-      const type = JSON.parse(json).type;
-      const slow = setTimeout(() => native.log("warn", `client ${type} still running after 10 s`), 1e4);
-      try {
-        await app.client(JSON.parse(json));
-        clearTimeout(slow);
-        if (Date.now() - started > 2e3) native.log("warn", `client ${type} took ${Date.now() - started} ms`);
-      } catch (error) {
-        native.log("error", `client message failed: ${String(error)}`);
-      }
+      const message2 = JSON.parse(queue.shift());
+      const done = answer2(message2);
+      if (!isThumb(message2)) await done;
     }
   }
   __name(drain, "drain");
+  function isThumb(message2) {
+    const asked = message2.type === "bot-request" ? message2.command : message2;
+    return asked?.type === "asset" && asked.thumb === true;
+  }
+  __name(isThumb, "isThumb");
+  async function answer2(message2) {
+    const started = Date.now();
+    const type = message2.type;
+    const slow = setTimeout(() => native.log("warn", `client ${type} still running after 10 s`), 1e4);
+    try {
+      await app.client(message2);
+      clearTimeout(slow);
+      if (Date.now() - started > 2e3) native.log("warn", `client ${type} took ${Date.now() - started} ms`);
+    } catch (error) {
+      native.log("error", `client message failed: ${String(error)}`);
+    }
+  }
+  __name(answer2, "answer");
   globalThis.__divergent = {
     client(json) {
       queue.push(json);
