@@ -37,6 +37,8 @@ pub const SOCKET: &str = "/run/divergent/manager.sock";
 const MOST_KEYS: usize = 32;
 /// How often it is looked whether a backup is due.
 const LOOK: Duration = Duration::from_secs(10);
+/// How long spaces have to connect after the manager started, before a backup goes on without them.
+const GATHER: Duration = Duration::from_secs(15);
 /// What gives the manager's unit the backup folder, which it wouldn't see otherwise.
 const DROP_IN: &str = "/etc/systemd/system/divergent-manager.service.d/backups.conf";
 /// Where it is then. The unit names the same.
@@ -137,6 +139,9 @@ struct Manager {
     transfers: Transfers,
     /// Backups are being made, and for whom.
     backing_up: Option<Vec<Arc<Connection>>>,
+    /// Who asked for a backup that hasn't begun: the manager has just started, and its spaces aren't all there yet.
+    asked_early: Vec<Arc<Connection>>,
+    started: Instant,
     /// When a backup was last begun by itself.
     tried: Option<Instant>,
     /// What went wrong with the spaces that are to get their backup.
@@ -180,6 +185,8 @@ pub fn run(options: &Options) -> Result<(), String> {
         backups: options.backups.map(Path::to_owned),
         transfers,
         backing_up: None,
+        asked_early: Vec::new(),
+        started: Instant::now(),
         tried: None,
         not_restored: HashMap::new(),
         service: others,
@@ -192,6 +199,13 @@ pub fn run(options: &Options) -> Result<(), String> {
     log::info!("the manager runs {} spaces", manager.spaces.len());
     let mut looked = Instant::now();
     loop {
+        if !manager.asked_early.is_empty() && manager.is_gathered() {
+            for asked in std::mem::take(&mut manager.asked_early) {
+                if let Err(error) = manager.back_up_for(&asked) {
+                    asked.fail(&error);
+                }
+            }
+        }
         // Not at once: the spaces have just been started.
         if looked.elapsed() > LOOK {
             looked = Instant::now();
@@ -556,7 +570,16 @@ impl Manager {
         Ok(())
     }
 
+    /// Whether every space is there, or had its time to come.
+    fn is_gathered(&self) -> bool {
+        self.started.elapsed() > GATHER || self.store.spaces().iter().all(|id| self.spaces.get(id).is_some_and(|space| space.connection.is_some()))
+    }
+
     fn back_up_for(&mut self, asked: &Arc<Connection>) -> Result<(), String> {
+        if !self.is_gathered() {
+            self.asked_early.push(asked.clone());
+            return Ok(());
+        }
         if self.backing_up.is_none() {
             self.back_up(|_| true)?;
         }

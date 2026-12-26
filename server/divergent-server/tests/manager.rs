@@ -398,6 +398,11 @@ fn a_server_is_backed_up_every_night_and_comes_back_on_another_machine() {
     wait_for(|| (std::fs::read(&copies(&id)[0]).unwrap() != old).then_some(()));
     // By hand too; and without the folder it says so and makes no other.
     assert!(server.ask(&["backup"], "").1.wait().unwrap().success());
+    // Also when the manager has just started and the space isn't there yet, as after choosing a folder.
+    server.kill();
+    server.start();
+    let (lines, mut asked) = server.ask(&["backup"], "");
+    assert!(asked.wait().unwrap().success(), "{:?}", lines.iter().collect::<Vec<_>>());
     let away = server.beside.join("away");
     std::fs::rename(&folder, &away).unwrap();
     std::fs::create_dir(&folder).unwrap();
