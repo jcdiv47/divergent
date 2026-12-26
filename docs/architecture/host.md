@@ -43,8 +43,8 @@ tenancy model and runs a single tenant, `"me"` ([Platforms](platforms.md#the-hos
   copies never share the store. While it is on,
   it replaces Open at Login, since a login item too would start a second copy. Turning it off removes the LaunchAgent
   and leaves the running app running: unloading the job would stop the app with it, so launchd forgets the job at
-  logout, and nothing starts the app at the next login. Both live in **Settings → Running and Keys** under **On This
-  Mac**; in a development host, which isn't the packaged app, they are unavailable.
+  logout, and nothing starts the app at the next login. Both live in **Settings → Advanced →
+  Running**; in a development host, which isn't the packaged app, they are unavailable.
 - A Mac that stays awake (a Mac mini, "Prevent automatic sleeping", "Start up automatically after a power failure") runs
   routines on time. A MacBook runs them while it's awake.
 - **Status** is visible: the menu bar and the **Mac Status and Activity** window show running tasks, pending approvals, enabled routines, today's
@@ -80,7 +80,7 @@ Grouped:
 | `submit { text, source, requestId, citations?, attachments? }` | Typed or app input to the Thread (the composer, Talk's on-device transcript, Quick Ask, a reviewed share draft, a notification reply). Admits it as `origin: user`, with the paired device's ID when it came over the tunnel. A retry with the same request ID finds the same input. `citations` are passages of earlier answers, each `{ entry, text, comment? }`; `[^1]` in the text marks where the first one sits. One that names no answer of this Thread is refused ([Citing an answer](app.md#citing-an-answer)). `attachments` are the IDs of files sent before it with `attach`; with one, `text` may be empty. |
 | `attach { id, name, part, parts, data, original? }` | One part of a photo or a document for the next `submit`, or with `original` of the PDF its text is from, at most 256 KiB of base64, in order. The agent holds the latest eight files until a message names them; one that didn't come whole is refused with its message ([Attachments](app.md#attachments)) |
 | `asset { id, part, thumb? }` | A photo from the vault in parts of the same size, a document's text, or with `thumb` a photo's small picture |
-| `voice-ask { text, requestId }` | A spoken Talk request from the Realtime model's `ask_pi` (Talk's **Use OpenAI Realtime** mode). Admits it as `origin: user`, `source: voice`; the answer goes back to the voice session. |
+| `voice-ask { text, requestId }` | A spoken Talk request from the Realtime model's `ask_pi` (Talk's **Live Conversation** mode). Admits it as `origin: user`, `source: voice`; the answer goes back to the voice session. |
 | `attend { on, botId? }` | Whether a Thread or the list of bots is on screen now, and the bot whose Thread it is. The agent notifies only while `on` is false |
 | `stop`, `retry`, `approval`, `decision`, `proposal` | Stop the run (the app's Stop button); try the last run again after it ended without an answer; answer an approval, a decision card, or a rule suggested for the persona. From a paired device, an Allow or a confirmation carries its approval-key signature ([Devices](devices.md#approvals-from-a-paired-device)) |
 | `act`, `artifact-ask`, `artifact`, `artifact-reorder`, … | Artifact taps and Board operations, with request IDs ([Artifacts](artifacts.md)) |
@@ -91,7 +91,7 @@ Grouped:
 | `library`, `library-star { item, on }` | The links said in the bot's Thread, the photos and files in its vault folder, and what is starred; stars `file:<id>` or `link:<address>`, or removes the star ([Library](app.md#library)) |
 | `note-save`, `note-delete` | Saves a note, checked against the version that was read, or deletes it |
 | `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room` | Settings, bots, and rooms |
-| `vault` | **Settings → Vault** (location, size, unreadable files, unlinked assets, **Rebuild Index**, **Move Vault…** on the Mac) ([Vault](vault.md)) |
+| `vault` | **Settings → Advanced → Vault** (location, size, unreadable files, unlinked assets, **Rebuild Index**, **Move Vault…** on the Mac) ([Vault](vault.md)) |
 | `voice-session` | Mints a short-lived OpenAI Realtime session secret for Talk on the iPhone; the stored key never leaves the Keychain |
 | `speak { text }` | Synthesizes an OpenAI TTS clip for Read aloud; without an OpenAI key or network the app uses the system voice |
 | `kit-preview { kit }`, `kit-apply` | What a [setup kit](setup-kits.md#applying-a-kit) would do on this device, row by row, from the kit with its keys replaced by provider names; and applying it in one commit. `kit-apply` comes only from the native side, after device authentication and its digest check: the UI can't send it |
@@ -126,8 +126,7 @@ Some tools come from the device itself: `location_current`, `calendar_*` and `re
 The agent calls them like any tool. The core sends them to the app's native services as a `hostCall`; the device runs
 them under its own OS permissions and returns a typed result.
 
-- A device offers a tool only while its group is on under **Settings → This Mac's Tools** (**This iPhone's Tools**,
-  **This iPad's Tools**) and the app declares the usage text the system asks with. A tool this device doesn't have is
+- A device offers a tool only while its group is on in **Settings → What Bots Can Do** and the app declares the usage text the system asks with. A tool this device doesn't have is
   not offered. The iPad has the same device tools as the iPhone; `maps_open` is on every device, the Mac included.
 - Turning a group off removes its tools from the next call on, and the native side refuses any call to them that still
   arrives. OS privacy permissions apply separately.
@@ -181,7 +180,7 @@ is working. A run that takes longer stops where it is and goes on when the app o
 
 ## Backups
 
-The Mac backs up its own vault and runtime store nightly (**Settings → Backups**, Mac only).
+The Mac backs up its own vault and runtime store nightly (**Settings → Advanced → Backups**, Mac only).
 
 - **When**: the Mac checks every ten minutes and backs up once a night, after 03:00 local time. A missed night runs at
   the first check after the Mac wakes.
@@ -197,7 +196,7 @@ The Mac backs up its own vault and runtime store nightly (**Settings → Backups
   restored vault; the app checks the snapshot and stages it for the next launch, writes the vault there and rebuilds
   its index; the previous store and its SQLite side files move to a private recovery folder. When the
   restored store opens, the agent resets what should not carry over unreviewed: it clears tool grants and away mode,
-  sets every SSH host to Ask, disables MCP servers (local programs need review again), clears the saved MCP tool index,
+  sets every SSH host to `ask`, disables MCP servers (local programs need review again), clears the saved MCP tool index,
   and disables webhooks and deletes their key (turning webhooks on again makes a new key). Keys stay in the Keychain, so add them
   again on a new Mac.
 

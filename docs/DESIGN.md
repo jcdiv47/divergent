@@ -61,7 +61,7 @@ rare action never takes a frequent one's place. Any change to where something li
   `destructive` (errors, a failed task), `warning` (`warning-surface`) for what waits on you or is blocked,
   `success` for what is done, allowed or connected. Their words on a tint take `danger-foreground`,
   `warning-foreground` and `success-foreground`, which read in light and dark.
-- One place names things by color: the Mac Settings categories, as in macOS System Settings. Each category has a
+- One place names things by color: the Settings categories, as in the system's own Settings. Each category has a
   filled tile in an Apple system color (blue, orange, pink, green, indigo, gray, cyan, purple) with a white glyph,
   fixed per category so it can be found by color. These colors identify; they never signal state, and they appear
   nowhere else.
@@ -87,7 +87,7 @@ rare action never takes a frequent one's place. Any change to where something li
   `text-lg font-semibold` page titles on phones. The Mac is denser, as System Settings: `text-base font-semibold`
   titles, `text-sm` row titles and section titles (in the foreground color), `text-xs` row details and group notes.
 - Copy: titles, buttons, menu items, section and category titles, segment labels and alert actions take title case,
-  as Apple writes them (Start Jarvis, Save Key, Running and Keys, Always Allowed): every word capitalized except
+  as Apple writes them (Start Jarvis, Save Key, Look and Language, Always Allowed): every word capitalized except
   articles, coordinating conjunctions and short prepositions, unless first or last ("Set Up", "Turn On" keep their
   particle). Sentences take sentence case: descriptions, notes, errors, status badges and labels ("Asks first",
   "Needs a model key"), input field labels and checklist statements.
@@ -99,7 +99,7 @@ rare action never takes a frequent one's place. Any change to where something li
 - Let status messages wrap beside the dot at accessibility sizes. Keep the full message
   in the card even when the Thread header uses a compact label.
 - At the largest accessibility text size every screen still works: the welcome screen scrolls to the key field,
-  **Start Jarvis** and **Open Settings**; labels and icons fit their controls; the Running and Keys status card wraps;
+  **Start Jarvis** and **Open Settings**; labels and icons fit their controls; the notices at the top of Settings wrap;
   with the software keyboard up, Send stays above the input; expanded answer steps fit above the composer; during a
   live answer Stop and Send stay separate, and stopping leaves the draft editable. On phones, from one and a half times the usual text size, a row's
   `value` goes under its words, which keep the row's width.
@@ -119,7 +119,7 @@ rare action never takes a frequent one's place. Any change to where something li
 ## Language
 
 The app speaks **English** and **Simplified Chinese**. It shows the first of the device's preferred languages it has, else
-English, until you choose one in **Settings → Appearance**. Traditional Chinese devices show Simplified Chinese
+English, until you choose one in **Settings → Look and Language**. Traditional Chinese devices show Simplified Chinese
 (Traditional is **Later**).
 
 - **One file per language** holds every text the UI shows; no screen holds text of its own. A language that lacks a text,
@@ -145,7 +145,12 @@ English, until you choose one in **Settings → Appearance**. Traditional Chines
   | Fact | 记忆条目 | Skill | 技能 |
   | Room | 讨论组 | Handoff | 转交 |
   | Approval | 审批 | Grant | 授权 |
-  | Allow, Ask, Review, Read Only | 允许、询问、自动审核、只读 | Always Allowed | 始终允许 |
+  | Allow, Deny (an approval) | 允许、拒绝 | Always Allowed | 始终允许 |
+  | Go Ahead, Ask If Unsure, Always Ask Me, Read Only | 直接执行、不确定时询问、始终询问我、只读 | Advanced | 高级 |
+  | AI Service | AI 服务 | Answer Quality | 回答质量 |
+  | Best Answers, Balanced, Lowest Cost | 最佳回答、均衡、最低费用 | What Bots Can Do | 机器人能做什么 |
+  | Spending | 花费 | Daily Limit | 每日限额 |
+  | Take Turns, Live Conversation | 轮流对话、实时对话 | While You're Away | 离开时 |
   | Model tier | 模型档位 | Fast, Smart, Cheap, Classifier | 快速、智能、经济、分类 |
   | Model provider | 模型提供商 | Key, token (to sign in) | 密钥、令牌 |
   | Relay | 中继服务器 | Pair | 配对 |
@@ -178,7 +183,7 @@ success, warning, danger), `Row` (pressable list row: icon tile, title and detai
 lanes; a found phrase marked in its title, a spinner for its icon while its work goes on), `Pressable` (content that is itself the button:
 a card, a tile's head, a suggestion), `ActionRow` (one centered action alone in a `Group`, as Sign Out), `ChoiceCard` (a large choice among a few:
 icon tile, title with a badge, one line), `Group` (an inset grouped section: title, one card of rows divided by inset hairlines, note), `Spinner`,
-`Empty`, `SectionTitle`, `IconTile` (a Mac Settings category's colored tile), `SearchField` (a sidebar's search),
+`Empty`, `SectionTitle`, `IconTile` (a Settings category's colored tile), `SearchField` (a sidebar's search),
 `Page` (every pushed page: the system header on the page's ground, `PageHeader` on the
 desktops; `grouped` for settings and lists; inside a `Pane` only its content), `PageHeader` (the Mac's title bar: it
 drags the window), `Pane` (hosts a page without its header, for the Mac's Settings window), `Segmented` (one of a few
@@ -298,64 +303,51 @@ finding what you half remember.
   at your reading position if you had scrolled up. Choosing a bot in the list opens its Thread at the latest message. What you
   wrote and didn't send waits in its bot's composer until the app quits. A tap on the status bar never scrolls the Thread to its top.
 - **Settings** holds what belongs to the device and all its bots; what belongs to one bot is on its page
-  ([Managing bots](#managing-bots)). It is one catalog in four groups under the device's card (This Mac, This iPhone, This
-  iPad or This Android Device, with how many bots run on it, or what keeps them from running). The card opens
-  **Running and Keys** (every device), as an Apple Account opens from the top of iOS Settings, so the index doesn't list
-  it again. The groups and their categories, with these exact names:
-  - **General**: Models (Apple Weather, model tiers, the Inactivity pause), Away Mode, Usage and
-    Budgets.
-  - **This Mac / This iPhone / This iPad / This Android Device**: Running and Keys (through the device's card), Vault, Backups (Mac only),
-    Devices (the relay; on the Mac **Pair a Device** and the paired devices; elsewhere **Connect to a Mac** and the hub;
-    everywhere **Make Setup Kit…**, **Setup Kits** and **Use a Setup Link**) ([Devices](architecture/devices.md),
-    [Setup kits](architecture/setup-kits.md)).
-  - **Tools**: Skills, MCP Servers, SSH Hosts (Mac), Webhooks (Mac), Tasks Provider, Always Allowed, and the device's own tools
-    as one category named for it: This Mac's Tools, This iPhone's Tools, This iPad's Tools or This Android Device's Tools.
-  - **App**: Appearance, Notifications, Talk (iPhone), Widgets (iPhone, iPad), Quick Ask and Shortcuts (Mac),
-    Spotlight (iPhone, iPad), Updates.
+  ([Managing bots](#managing-bots)). It is written for someone who has never heard of an API key: a category is named for
+  what it does, a choice says what happens, and what needs a technical word waits in **Advanced**. It is one catalog on
+  every device, in three clusters without titles:
+  - **The assistant**: **AI Service**, **Answer Quality**, **What Bots Can Do** and **Spending**. Each has a line under its
+    name with how it stands ("OpenRouter is working", "Balanced", "$0.84 today").
+  - **The app**: **Notifications**, **Voice** (iPhone), **While You're Away** (away mode), **Look and Language**, **Home
+    Screen and Search** (iPhone, iPad: the Board widget, Live Activities on iPhone, Spotlight), **Quick Ask and Shortcuts** (Mac)
+    and **Other Devices** (on the Mac **Pair a Device** and the paired devices; elsewhere **Connect to a Mac** and the hub;
+    everywhere **Use a Setup Link**) ([Devices](architecture/devices.md)). A row shows its state as a value where it has
+    one (On, Off).
+  - **[Advanced](#advanced)**, alone.
 
-  A category is visible only where it applies. Phones list the categories under the same search and push each. Paths are written
-  **Settings → Category → Item**, as **Settings → This iPhone's Tools → Health**. **Always Allowed** lists the grants
-  made with **Always Allow This for …** on an approval card, per bot and per tool, each revocable.
+  A category is visible only where it applies. Phones push each category. Paths are written **Settings → Category → Item**, as **Settings → What Bots Can Do →
+  Health**.
+- **What needs you comes first in Settings.** Until setup is done, **Finish Setting Up** leads the page: **Connect an AI
+  Service**, **Choose What Bots Can Do**, **Turn On Notifications**, with one primary button on the step that matters now and
+  a check on each finished one. It can be left and taken up again, and goes once all are done. Later, a line shows in the same place only
+  while something is wrong (a refused key, notifications off, a server offline, a limit reached), with the
+  button that fixes it; it leaves when it is fixed.
+- **Search Settings** finds the setting itself, by its name, by what is in it or by its technical name ("API key" finds AI
+  Service, "MCP" finds MCP Servers). A result has its category under its name, and opens the page at that setting.
 - **Connectors and admin changes.** Connectors are added only in Settings, never by a tool; adding one is its first-use
   approval. Every admin change made in Settings (adding or changing a connector or its policy, keys, webhooks, the
   local shell, a persona) asks for device authentication (Face ID, Touch ID, passcode or account password) when saved.
-  Every connector's page (each MCP server, each SSH host, each group in This Mac's Tools, This iPhone's Tools or This
-  iPad's Tools) has a write policy picker, **Allow**, **Ask** or **Review**, as a segmented control; an SSH host also
-  offers **Read Only**. Device tools default to Allow, except the always-ask ones
-  ([Trust](architecture/trust.md#always-ask)); MCP servers and SSH hosts default to Ask.
+  Every connector's page (each MCP server, each SSH host, each group of the device's tools) has **Before Changing
+  Anything**, its write policy as three rows with a check, each with a sentence: **Go Ahead** (makes the change without
+  stopping to ask), **Ask If Unsure** (goes ahead only when it clearly matches what you asked for) and **Always Ask Me** (shows
+  you the change and waits for Allow). An SSH host also offers **Read Only**. A group whose every action always asks says so
+  instead of offering a choice. The policies and their defaults are in
+  [Trust](architecture/trust.md#policy-matrix).
 - **Mac Settings window**. Its sidebar is a column of the window, flush to its edges on
-  `sidebar` with a hairline beside it, as System Settings (traffic lights at the top). It holds Search Settings (a
-  category is found by its name or by what is in it: "OpenAI" finds Running and Keys), the
-  device's card and the
-  categories in clusters by group, separated by space rather than titles, each with its colored tile (`IconTile`); the
+  `sidebar` with a hairline beside it, as System Settings (traffic lights at the top). It holds Search Settings, what needs
+  you, and the categories in their clusters, separated by space, each with its colored tile (`IconTile`); the
   selection takes `sidebar-selected`. The detail shows the selected category under a toolbar of back and forward (a
-  capsule) and its title, on `background`, in `muted` cards and groups, as System Settings.
-- **Model tiers** (in Models): one row per chat tier (Fast, Smart, Cheap, Classifier) with what it does
-  and its model, which pushes the tier's page (on the Mac it takes the category's place in the Settings window, with
-  Back). The page opens with **Default**, the model the tier uses with no choice saved, then the keyed providers in a
-  segmented control (only with more than one key), a search field, and the setups the
-  [catalog](architecture/runtime.md#the-model-catalog) offers the tier from the chosen provider, in its order. Each row
-  shows the model's name, then its maker on OpenRouter, context, price in and out per million tokens, its thinking
-  level (unless off) and the OpenRouter providers it is limited to ("via …"). The chosen row has iOS Settings' check
-  mark and is selected for screen readers. A choice saves at once, as in iOS Settings' list pickers, and the page stays
-  open. Search matches every word against name, id, maker and providers, within the shown provider only; changing the
-  provider clears it. With no match, **No matching models**. A saved model the tier no longer offers heads its
-  provider's list, checked, saying so. Without a model key, the page says to add one in Running and Keys.
-- **Appearance** (every device): **Appearance**, Automatic, Light or Dark in a compact segmented control, as in System
+  capsule) and its title, on `background`, in `muted` cards and groups, as System Settings. The pages a category opens stay in
+  this window: it has its own navigation stack, separate from the main window's, and back and forward walk everything it
+  showed.
+- **Look and Language** (every device): **Appearance**, Automatic, Light or Dark in a compact segmented control, as in System
   Settings; then **Language**, Automatic, English or 简体中文 in another ([Language](#language)). Both are kept on the
   device and applied before the windows open.
-- **Running and Keys (every device)**: a status card (This Mac, This iPhone or This iPad and its state: Running, Starting…, Needs a model
-  key); on the Mac, **On This Mac** with
-  **Keep Running** and **Open at Login** switches (Open at Login is dimmed while Keep Running is on, which already starts
-  the app at login; turning Keep Running on first confirms that the app restarts); then **Model Keys** (OpenAI,
-  OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP server): each
-  key's state and what it unlocks, Add… or Remove…; Add… opens a native secure field under the row, which writes the
-  key to the Keychain after device authentication. Where keys stay is the groups' note. On the Mac, **Mac Status and
-  Activity** follows with Open…. The pages a category opens stay in the Mac's Settings window: it has its own navigation stack, separate from the main window's, and back and
-  forward walk everything it showed.
 - **Quick Ask and Shortcuts (Mac)**: **Quick Ask** (Open…, and the **Global Shortcut** switch for ⌥⌘J, off at first;
   when another app holds the keystroke, the row says so and the menu bar still opens Quick Ask), then **Shortcuts in
   Divergent**, the app's own keystrokes (⌘1–⌘6, ⌘F, ⌥⌘↑ ⌥⌘↓, ⌃1–⌃9, ⌘,) for reference.
+- The other categories have their own sections: [AI Service](#ai-service), [Answer Quality](#answer-quality),
+  [What Bots Can Do](#what-bots-can-do), [Spending](#spending), [Voice](#voice) and [Advanced](#advanced).
 - **The welcome screen (every device)**: before the device has a model key, the Thread shows **Set Up Jarvis**: the
   mark, one line saying it runs on this device, the model provider (OpenAI, OpenRouter or DeepSeek, in a
   segmented control), the key field, where the key stays, on the Mac the vault folder (by default Divergent's own,
@@ -499,7 +491,8 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Edit Note / Read Note | the note's source and the note as it reads swap at once, no slide; the button becomes the other's. The title and tags stay above the source, whose text scrolls under them by itself, so a long note is drawn wherever it is scrolled to | same |
 | A note changes from what is saved | Save Note takes the accent (⌘S on the Mac); it is dimmed while there is nothing to save | same |
 | Mac Settings category chosen, Back or Forward | selection fill and detail swap at once (the content is already there) | same |
-| Mac Settings search typed | the categories narrow at once; No results when none match | same |
+| Settings search typed | the results narrow at once; No results when none match | same |
+| A line about what needs you, or the setup list, comes or goes at the top of Settings | it fades, `fast`, as the rows below glide on a spring without overshoot, `base` | appears / disappears |
 | Appearance chosen | segment crossfade, `fast`; every window takes the new appearance at once | instant |
 | Language chosen | the segment as Appearance's; every window's text changes at once, in place | instant |
 | A dialog opens / closes with a pointer (Done, Escape, a press beside it) | it fades in with its layer while the card rises 8pt and grows from 0.97, `slow`; it only fades as it leaves | appears / disappears |
@@ -568,23 +561,23 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 
 ### Setup and editing tools
 
-The Thread offers setup until sending is possible. Settings opens separate SSH Hosts
+The Thread offers setup until sending is possible. **Settings → Advanced** opens separate SSH Hosts
 and MCP Servers lists. Each editor owns a draft. The assistant owns the saved list. Back discards a draft, Save asks for device authentication and waits for the assistant,
 and removal names the affected connection. **Available To** (once there are two bots) is **All Bots** or **Chosen Bots**, a switch per bot that starts
-with everyone on, and says when no bot is left; a limited connection's row in the list names its bots. **Settings → Skills** lists the skills every bot has, over a form for a new one. On mobile the keyboard follows focus through the fields. On desktop Tab
-moves between fields, arrows select policy, and Enter or Space activates buttons.
+with everyone on, and says when no bot is left; a limited connection's row in the list names its bots. **Settings → Advanced → Skills** lists the skills every bot has, over a form for a new one. On mobile the keyboard follows focus through the fields. On desktop Tab
+moves between fields, arrows move through the policy's rows, and Enter or Space activates buttons.
 
 | Change | Motion | Reduced motion |
 |---|---|---|
 | Open a list or edit a connection, save and return | Native stack push and pop | System setting |
 | Load, save, or retry | Spinner while awaiting the reply, status text in place | Static icon |
-| Choose a write policy (Allow, Ask, Review), toggle a tool group | Segment crossfade or switch thumb moves, fast | Instant |
+| Choose a write policy, toggle a tool group | The check moves at once; the switch thumb moves, fast | Instant |
 | Add, update or remove | Native confirmation for removal, updated row visible on return | System setting |
 | Rows and buttons | Shared hover wash, pressed wash and scale, fast | Wash only |
 | First key added | The welcome screen gives way to the Thread when the assistant's first view arrives | Instant |
 | Connect to a Mac: the camera starts | Its picture fades in over the `well` it fills, `base` | Instant |
 | The camera is off or missing | Words and **Open Settings** take the square's place at once | Same |
-| Open or close a key in Settings → Running and Keys | Its field opens under the row with the layout eased (`LayoutAnimation`) | Instant |
+| Open or close a key in Settings → Advanced → Keys | Its field opens under the row with the layout eased (`LayoutAnimation`) | Instant |
 
 ### Composing, approvals and routines
 
@@ -632,7 +625,9 @@ the iPhone keyboard interactively to reveal more of the card.
 
 ### Live Activities
 
-Live Activities are opt-in and updated by the app on this iPhone; nothing pushes them from elsewhere. They carry only
+Live Activities are opt-in and updated by the app on this iPhone; nothing pushes them from elsewhere. The switch in **Settings →
+Home Screen and Search** covers runs and approvals; a Live Conversation shows its own while **Keep Going When Locked** is on
+([Voice](#voice)). They carry only
 counts and a review link. Leave titles, messages and tool details inside the app. A single approval opens review. Two
 or more requests direct the user to the Thread. A review link never Allows or Denies by itself: the app shows the exact
 action, Allow re-authenticates and Deny needs no authentication.
@@ -818,11 +813,124 @@ Quick Ask keeps the primary bot’s name and a single focused question field tog
 | Switch status tabs | Standard segmented control feedback, immediate content switch | Immediate |
 | Clear the log or submit a question | Immediate update or system window close | Same |
 
+### AI Service
+
+**Settings → AI Service** (every device). With none connected it opens on **Choose an AI service**: one sentence on what a
+service does and that you pay it for what you use, then the model providers, each with what it is good for, one marked
+**Recommended**. A note says that a ChatGPT subscription doesn't cover this. Below, **Use a Setup Link** and **Connect to a
+Mac**, for someone who was given one. With one connected, the page shows each service and whether it works, and adds another.
+
+**Connecting a service** is one page of three numbered steps: make an account (**Open Website**), copy a key (**Open Keys**,
+the provider's own page for keys), and paste it into the native secure field, then **Check and Save**. The page keeps its place
+while you are away from the app. Below, **What's a Key?** in three sentences. Check and Save authenticates, writes the key to
+the Keychain (on Android, the Keystore) and tries it with a small request. A key that fails says why under the field, and what to do ("OpenRouter didn't
+accept this key. Copy it again and paste the whole thing.").
+
+A saved key has its own page with **Replace…** and **Remove…**, so nothing destructive sits in a list.
+
+| Interaction | Motion | Reduce Motion |
+| --- | --- | --- |
+| A step is finished | its number crossfades to a check, `fast` | changes at once |
+| Check and Save | spinner in the button until the provider answers | static spinner icon |
+
+### Answer Quality
+
+**Settings → Answer Quality** offers a result, not a model: **Best Answers**, **Balanced** (the default) or **Lowest Cost**, as rows with a
+check and a sentence each. One choice sets every chat tier
+([Presets](architecture/runtime.md#presets)). It saves at once and applies from the next message. **Choose Models Myself** opens
+[Models](#model-tiers) in Advanced; after a choice there, this page says **Custom** until you pick a preset.
+
+### What Bots Can Do
+
+**Settings → What Bots Can Do** has two groups: the device's tools (**On This Mac**, **On This iPhone**, **On This iPad** or **On This Android Device**), and
+**Online and at Home** (web search, then the connected MCP servers by name, and **Connect Something Else**, which adds an MCP
+server). Each row has the tool's name, a plain sentence on what it lets a bot do, and On or Off; a tool that always asks says so
+in that sentence. On the Mac, the first group also has Shortcuts, Messages and Local Shell.
+
+A tool's page is the same for each: its switch (**Let Bots Use Reminders**), **Before Changing Anything** where there is a
+choice, and **Try It**, two things to ask. Choosing one opens the Thread with it written in the composer; nothing is sent until
+you send it.
+
+### Spending
+
+**Settings → Spending** (every device) leads with the month's amount in large type and today's beside it, then each bot's share.
+**Limits** has **Daily Limit** and **Limit for Each Routine**, with a note that limits pause routines and never stop your own
+messages. **See Your <service> Bill** opens the provider's billing page, one row per connected service; its note says that
+Divergent doesn't charge you, and that the provider's bill has the final word. There are no tokens or model names here: cost by
+model is in **Advanced → Models**.
+
+- **Daily Limit** is a switch, then amounts to choose from ($1, $2, $5, **Other Amount…**), $2 at first. **When It's Reached** says
+  that you can keep chatting, which still costs money, that routines are skipped until the next day, and that something already under way
+  finishes, so a day can end slightly over.
+- **At the daily limit**, a notice leads the page: what was reached, that routines are skipped until tomorrow, and **Change Limit**. The same
+  line shows at the top of Settings, and the Thread's notice card opens this page. It leaves at midnight, or when the
+  limit is raised.
+- **Limit for Each Routine** lists the routines with what each used of its limit this month. A paused one leads, with
+  **Raise Limit and Resume**, which asks for the new amount and starts it again. It stays paused until then.
+
+The rules behind the limits are in [Cost controls](architecture/runtime.md#cost-controls).
+
+### Voice
+
+**Settings → Voice** (iPhone) works before anything is changed:
+
+- **Talk to Jarvis** (the primary bot's name) starts Talk.
+- **How You Talk**: **Take Turns** (the default) or **Live Conversation**, the two modes of
+  [Talk](architecture/app.md#voice). Live Conversation says on its row that your voice goes to OpenAI, which charges for it;
+  without an OpenAI key it is badged **Needs OpenAI**.
+- **The first time Live Conversation is chosen**, a sheet says who hears you, that it costs extra and that it ends after two quiet
+  minutes, with **Connect OpenAI** (or **Turn On** when there is a key) and **Not Now**, which leaves Take Turns. Connecting
+  returns here with Live Conversation on.
+- **Keep Going When Locked** shows only with Live Conversation. It is a setting of its own, off at first, apart from the Live
+  Activities switch in Home Screen and Search.
+- **Hearing Answers** says which voice reads answers, the iPhone's or OpenAI's.
+- When iOS refuses the microphone or speech recognition, a notice takes the place of Talk to Jarvis: that the bot can't hear you, which
+  switch to turn on, and **Open iPhone Settings**. The app checks again when it returns to the foreground.
+
+| Interaction | Motion | Reduce Motion |
+| --- | --- | --- |
+| Choose how you talk | the check moves at once; Keep Going When Locked comes or goes with the layout eased, `base` | instant |
+| The microphone is refused or allowed again | the notice and the row swap in place | same |
+
+### Advanced
+
+**Settings → Advanced** says that everything works without changing anything here. Its rows keep their technical names, which
+match the guide and what others write, with plain outline icons rather than colored tiles:
+
+- **Models** ([Model tiers](#model-tiers), and what each model cost this month), **Keys**, **MCP Servers**, **SSH Hosts** (Mac), **Webhooks** (Mac), **Skills**
+  and **Always Allowed** (the grants made with **Always Allow This for …** on an approval card, per bot and per tool, each
+  revocable).
+- **Vault** ([Vault](#vault)), **Backups** (Mac), **Weather** (Open-Meteo or Apple Weather, where the device has it), **Where To-Dos Live** (the [Tasks
+  provider](architecture/routines.md#tasks-providers)), **Pause Quiet Routines** (the [Inactivity
+  pause](architecture/routines.md#hygiene)), **Relay and Setup Kits** (the relay, **Make Setup Kit…** and **Setup Kits**,
+  [Setup kits](architecture/setup-kits.md)), **Running** (Mac) and **Updates** ([Updates](#updates)).
+
+**Keys** has **Model Keys** (OpenAI, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP
+server): each key's state and what it unlocks. A saved one opens its page; Add… opens a native secure field under the row, which
+writes the key to the Keychain after device authentication. Where keys stay is the groups' note.
+
+**Running** (Mac) has the **Keep Running** and **Open at Login** switches (Open at Login is dimmed while Keep Running is on, which
+already starts the app at login; turning Keep Running on first confirms that the app restarts), then **Mac Status and
+Activity** with Open….
+
 ### Location
 
-**Settings → This Mac's Tools** (This iPhone's, This iPad's, This Android Device's) has a **Location** row that shows what the system allows and never asks: **Ask** (the first request about where you are brings up the system's question), **Allowed**, **Off** or **Unavailable**. Off says that the assistant asks which city instead, with **Open Settings** on phones and tablets and the path in System Settings on the Mac. There is no place or coordinate to type. The row is read again when the app comes back, and its value changes in place, with Reduce Motion too.
+**Settings → What Bots Can Do** has a **Location** row that shows what the system allows and never asks: **Ask** (the first request about where you are brings up the system's question), **Allowed**, **Off** or **Unavailable**. Off says that the assistant asks which city instead, with **Open Settings** on phones and tablets and the path in System Settings on the Mac. There is no place or coordinate to type. The row is read again when the app comes back, and its value changes in place, with Reduce Motion too.
 
 ### Model tiers
+
+**Settings → Advanced → Models** has one row per chat tier (Fast, Smart, Cheap, Classifier) with what it does
+and its model, which pushes the tier's page (on the Mac it takes the category's place in the Settings window, with
+Back). The page opens with **Default**, the model the tier uses with no choice saved, then the keyed providers in a
+segmented control (only with more than one key), a search field, and the setups the
+[catalog](architecture/runtime.md#the-model-catalog) offers the tier from the chosen provider, in its order. Each row
+shows the model's name, then its maker on OpenRouter, context, price in and out per million tokens, its thinking
+level (unless off) and the OpenRouter providers it is limited to ("via …"). The chosen row has iOS Settings' check
+mark and is selected for screen readers. A choice saves at once, as in iOS Settings' list pickers, and the page stays
+open. Search matches every word against name, id, maker and providers, within the shown provider only; changing the
+provider clears it. With no match, **No matching models**. A saved model the tier no longer offers heads its
+provider's list, checked, saying so. Without a model key, the page says to connect a service in AI Service. Below the tiers, each
+model used this month with its tokens and cost.
 
 | Interaction | Motion | Reduce Motion |
 | --- | --- | --- |
@@ -839,7 +947,7 @@ Keep drafts visible on validation errors, an agent restart or a conflicting edit
 
 ### Updates
 
-**Settings → Updates** (every device; on the Mac also **Check for Updates…** in the app menu) shows the version that runs,
+**Settings → Advanced → Updates** (every device; on the Mac also **Check for Updates…** in the app menu) shows the version that runs,
 then one row for where an update stands, with **Check for Updates**, or **Restart** on the Mac once one is ready. A phone
 or tablet can't restart an app, so the row says it starts the next time Divergent opens. On the Mac a toast says once that
 an update is ready, with **Restart**. Restarting asks first only while the assistant works. A check nobody asked for fails
@@ -853,7 +961,7 @@ the same way; when Android isn't allowed to install it, a toast says where to al
 
 ### Vault
 
-**Settings → Vault** (every device, in the This Mac / This iPhone / This iPad group) leads with where the vault is: the
+**Settings → Advanced → Vault** (every device) leads with where the vault is: the
 path on the Mac with **Show in Finder** and **Move Vault…**, or **On My iPhone → Divergent** (**On My iPad** on iPad) in the Files app,
 or on Android Divergent's private storage, which other apps can't open, then its size. **Rebuild Index** is a plain button that shows progress in place; the vault stays usable meanwhile.
 Below, files the vault layer couldn't read and assets nothing links to, each with its path, never a delete button: the

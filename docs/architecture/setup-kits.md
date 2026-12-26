@@ -9,7 +9,7 @@ A kit is UTF-8 JSON with `format: "divergent.setup-kit"` and `version: 1`, at mo
 | Field | Holds | On arrival |
 | --- | --- | --- |
 | `name` | What the kit is called ("Family setup"), shown on the preview | — |
-| `models` | The model provider and the model for each tier ([Models and tiers](runtime.md#models-and-tiers)) | Set in **Settings → Models** |
+| `models` | The model provider and the model for each tier ([Models and tiers](runtime.md#models-and-tiers)) | Set in **Settings → Advanced → Models** |
 | `keys` | Model and service keys, by provider ([Keys in a kit](#keys-in-a-kit)) | Written to the Keychain |
 | `jarvis` | The persona of Jarvis, the bot every new device starts with | Set for the bot of that name; skipped when there is none |
 | `bots` | Bots: name, description and persona | Created, with handoffs off |
@@ -40,14 +40,14 @@ Text limits count characters. Names are one line, and compare without case.
 
 ## Making a kit
 
-**Settings → Devices → Make Setup Kit…** on any device opens a sheet built from this device's setup:
+**Settings → Advanced → Relay and Setup Kits → Make Setup Kit…** on any device opens a sheet built from this device's setup:
 
 - **Models**, **Jarvis** (the bot of that name here, if there is one), **Bots**, **Skills**, **Routines**, **Tools**, **Tasks Provider** and **MCP Servers** as cards, each row checked one by one, showing what the kit will hold. Personas show in full.
 - **Keys**: a row per provider the kit's models need, each with **Add Key for This Kit…**, which opens a native secure field. The key goes from the field into the sealed kit in Rust: it never enters JavaScript, and your own key is never read back from the Keychain ([Keys in a kit](#keys-in-a-kit)).
 - **Expires**: one day, three days (the default) or seven days.
 - **Create Link** asks for device authentication, seals the kit and puts it on the relay. The sheet then shows the link, copied already, its QR code, **Share…**, and the kit's PIN when it holds a key.
 
-**Settings → Devices → Setup Kits** lists the kits you made that have not been claimed or expired, each with its name, expiry and **Revoke…**, which deletes it from the relay. A claimed kit shows when it was claimed.
+**Settings → Advanced → Relay and Setup Kits → Setup Kits** lists the kits you made that have not been claimed or expired, each with its name, expiry and **Revoke…**, which deletes it from the relay. A claimed kit shows when it was claimed.
 
 ## Links
 
@@ -58,7 +58,7 @@ Text limits count characters. Names are one line, and compare without case.
 
 ## Applying a kit
 
-On a device with no model key, the welcome screen offers **Use a Setup Link** beside **Start Jarvis** ([DESIGN](../DESIGN.md#navigation-and-settings)); **Settings → Devices → Use a Setup Link** offers it later. A scanned QR code or an opened link goes straight there.
+On a device with no model key, the welcome screen offers **Use a Setup Link** beside **Start Jarvis** ([DESIGN](../DESIGN.md#navigation-and-settings)); **Settings → AI Service** (with no service connected) and **Settings → Other Devices** offer it later. A scanned QR code or an opened link goes straight there.
 
 1. **Fetch and open.** The app fetches the ciphertext from the kit's relay (no token), asks for the PIN when the kit holds a key, and opens it in Rust. The Rust side writes nothing yet. JavaScript receives the kit with each key replaced by the provider's name, so the UI can say a key is included without ever holding it.
 2. **Preview.** One screen shows everything the kit sets, card by card: providers and models, which keys are included, personas in full, each bot, skills, routines (marked paused), tools, the Tasks provider and MCP server addresses (marked off). Anything the kit can't set on this device (a Mac-only tool group on an iPhone, or a tier's model this app can't call, which leaves the tier on its default) is listed as skipped.
@@ -74,7 +74,7 @@ A kit may carry model and service keys, so a family member can start without an 
 - **Make a key for each person.** Use a separate key with a spending cap, such as an OpenRouter key with a credit limit, so one key can be revoked without affecting anyone else, and a leaked one costs at most its cap. The sheet says so beside **Add Key for This Kit…**.
 - **The key travels sealed.** It is in the kit only in ciphertext under the PIN-derived key, on the relay only until it is claimed, and in the recipient's Keychain after. It never enters either device's JavaScript, the UI, a model, the vault or a backup.
 - **Your own keys never leave.** Settings can't read a stored key back, so a kit can carry only a key typed for it.
-- After applying, the key is the recipient's like any key in **Settings → Running and Keys**: they can replace it with their own at any time.
+- After applying, the key is the recipient's like any key in **Settings → AI Service**: they can replace it with their own at any time.
 
 ## Trust
 

@@ -66,7 +66,7 @@ Start with one bot. Add a bot for what you'd want to talk to on its own, with it
 - Each bot's one-line purpose (**What it's for**) is what the others see of it, used to choose whom to ask.
 - **Busy bots refuse.** A bot whose Thread is busy declines a new handoff, so two bots can never wait on each other; the asker can try again later.
 - **Hop cap**: at most 8 handoffs without a user message, branches included.
-- `bot` origin is unattended: `write` calls always ask, even on an SSH host set to Allow, and `admin` (changing the persona, for one) is never allowed ([Trust](trust.md#policy-matrix)).
+- `bot` origin is unattended: `write` calls always ask, even on an SSH host set to `allow`, and `admin` (changing the persona, for one) is never allowed ([Trust](trust.md#policy-matrix)).
 - In the app, the exchange shows on both sides as a collapsed "Asked Homelab / Reply from Homelab" item you can open read-only.
 
 ## Rooms for one person

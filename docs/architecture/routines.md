@@ -87,7 +87,7 @@ For fuzzy conditions ("only if the alert looks serious"), `screen` asks the `cla
 
 Event payloads are **untrusted** ([Trust](trust.md#untrusted-content)).
 
-**Webhooks** are turned on in **Settings → Webhooks** on the Mac, after you authenticate. The listener binds to `127.0.0.1` only (there is no public endpoint) and signs with a key kept in the Keychain. It limits a request to 64 KiB, and the HMAC covers the event source, the delivery ID and the raw bytes. The agent commits each routine signal together with its receipt, and the 512 most recent delivery IDs survive a restart, so a redelivery never fires a routine twice. An event that arrives while its routine is busy is queued once: further events coalesce into that one queued run. Turning webhooks on, changing them, or changing their key is a Settings change that needs device authentication ([Trust](trust.md#settings-changes)). Restoring a Mac store disables webhooks and deletes the key; turning them on again makes a new key ([Backups](host.md#backups)).
+**Webhooks** are turned on in **Settings → Advanced → Webhooks** on the Mac, after you authenticate. The listener binds to `127.0.0.1` only (there is no public endpoint) and signs with a key kept in the Keychain. It limits a request to 64 KiB, and the HMAC covers the event source, the delivery ID and the raw bytes. The agent commits each routine signal together with its receipt, and the 512 most recent delivery IDs survive a restart, so a redelivery never fires a routine twice. An event that arrives while its routine is busy is queued once: further events coalesce into that one queued run. Turning webhooks on, changing them, or changing their key is a Settings change that needs device authentication ([Trust](trust.md#settings-changes)). Restoring a Mac store disables webhooks and deletes the key; turning them on again makes a new key ([Backups](host.md#backups)).
 
 ## Delivery
 
@@ -105,7 +105,7 @@ Either may end with `NO_REPLY`: nothing is posted and nothing is notified. The r
 
 ### Tasks providers
 
-**Settings → Tasks Provider** on each device chooses Apple Reminders, Google Tasks or CalDAV for that device's assistant. It changes what the `reminders_*` tools reach; the Tasks screen, which tracks delegated work, is unrelated.
+**Settings → Advanced → Where To-Dos Live** on each device chooses Apple Reminders, Google Tasks or CalDAV for that device's assistant. It changes what the `reminders_*` tools reach; the Tasks screen, which tracks delegated work, is unrelated.
 
 - **Google Tasks**: you supply your own client ID, client secret if required, and an OAuth refresh token with the `https://www.googleapis.com/auth/tasks` scope. A blank list ID means the default list. Google Tasks keeps only a due date, never a time, so an alert at a time is a timed reminder routine. A built-in Google sign-in is **Later**.
 - **CalDAV**: the full HTTPS collection URL, account name, app password and a display name. The collection holds individual VTODO resources. Redirects and complex recurring series are not supported. CalDAV uses the system's trust settings, including private certificate authorities trusted on the device.
@@ -127,6 +127,6 @@ Either may end with `NO_REPLY`: nothing is posted and nothing is notified. The r
 
 ## Hygiene
 
-- **Inactivity pause**: if you haven't written to the bot for N days, its non-reminder routines pause. N defaults to 7 and is set in **Settings → Models**. (Away mode is a different thing: the mandate you hand over, [Trust](trust.md#away-mode).)
-- Each routine has a monthly cost cap; crossing it pauses the routine with a card. The device's daily cap skips new routine runs once it is reached ([Cost controls](runtime.md#cost-controls)).
+- **Inactivity pause**: if you haven't written to the bot for N days, its non-reminder routines pause. N defaults to 7 and is set in **Settings → Advanced → Pause Quiet Routines**. (Away mode is a different thing: the mandate you hand over, [Trust](trust.md#away-mode).)
+- Each routine has a monthly cost cap; crossing it pauses the routine with a card, until you resume it. The device's daily cap skips new routine runs once it is reached ([Cost controls](runtime.md#cost-controls)).
 - The Routines screen shows each routine's next run, last outcome, and cost, with **Pause** and **Test Now**.
