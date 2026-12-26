@@ -28,9 +28,6 @@ use objc2_av_foundation::{
 use objc2_foundation::{NSArray, NSObjectProtocol, NSRect, NSString};
 use objc2_ui_kit::{UIResponder, UIView};
 
-/// What a pairing code starts with, and a new-device link.
-const PAIRING: [&str; 2] = ["divergent://pair#", "divergent://recover#"];
-
 pub struct Ivars {
     context: ComponentContext,
     preview: Retained<AVCaptureVideoPreviewLayer>,
@@ -76,7 +73,7 @@ impl View {
         if *self.ivars().last.borrow() == text {
             return;
         }
-        if PAIRING.iter().any(|start| text.starts_with(start)) {
+        if crate::qr::pairs(&text) {
             self.ivars().context.emit("code", serde_json::json!({ "text": text }));
         } else {
             self.ivars().context.emit("other", JsonValue::Null);

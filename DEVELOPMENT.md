@@ -59,7 +59,7 @@ Android needs the SDK with its `platform-tools`, `build-tools`, the platform of 
 and `rustup target add aarch64-linux-android`. The APK goes to `.nsh/out/`, signed with the debug key unless `--keystore`
 names another. `build.rs` builds the tunnel as a shared library with the NDK's compiler, for arm64 and x86-64, and puts it in
 `ext/divergent-native/android/tailcat.aar`, which NSH packages and Git ignores. A 32-bit build has no tunnel and says so.
-The few classes only the system can start are Java, in `ext/divergent-native/android/src/`. After changing them run
+The few classes Rust can't define are Java, in `ext/divergent-native/android/src/`. After changing them run
 `ext/divergent-native/android/build.sh`, which compiles them into the `alerts.jar` NSH packages, kept in the repository.
 `--id dev.divergent.app.qa --name "Divergent QA"` packages a copy that installs beside the real app, with data of its own.
 

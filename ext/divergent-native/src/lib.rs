@@ -15,6 +15,9 @@ mod reason;
 mod reminders;
 #[cfg(target_os = "ios")]
 mod scanner;
+#[cfg(target_os = "android")]
+#[path = "scanner_android.rs"]
+mod scanner;
 pub mod secrets;
 #[cfg(tailcat)]
 pub mod space;
@@ -50,10 +53,11 @@ fn components(components: &nsh_platform_ios::Components) {
     reminders::on_open(open_thread);
 }
 
-/// The secure key field on Android, and what a pressed notification opens.
+/// The secure key field and the pairing code scanner on Android, and what a pressed notification opens.
 #[native_components(android)]
 fn components(components: &nsh::Components) {
     components.register(keyfield::NAME, std::rc::Rc::new(keyfield::make));
+    components.register(scanner::NAME, std::rc::Rc::new(scanner::make));
     reminders::on_open(open_thread);
 }
 

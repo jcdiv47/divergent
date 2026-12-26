@@ -1720,8 +1720,7 @@
     "denied": "Divergent 无法使用相机。请在“设置”中开启，或在下方粘贴链接。",
     "unavailable": "此处没有可用于扫描的相机。请在下方粘贴链接。",
     "openSettings": "打开设置",
-    "other": "那不是 Divergent 的代码。",
-    "system": "请用手机的相机 App 扫描代码并打开其中的链接，或在下方粘贴链接。"
+    "other": "那不是 Divergent 的代码。"
   },
   "attachment": {
     "add": "附加",

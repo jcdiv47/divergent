@@ -1720,8 +1720,7 @@
     "denied": "Divergent can't use the camera. Turn it on in Settings, or paste the link below.",
     "unavailable": "There's no camera to scan with here. Paste the link below.",
     "openSettings": "Open Settings",
-    "other": "That code isn't one from Divergent.",
-    "system": "Scan the code with your phone's camera app and open its link, or paste the link below."
+    "other": "That code isn't one from Divergent."
   },
   "attachment": {
     "add": "Attach",
