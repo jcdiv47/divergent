@@ -77,8 +77,8 @@ mod tests {
 
     #[test]
     fn a_reason_is_in_the_apps_language_with_its_values() {
-        assert_eq!(write(false, "reason.saveToken", &[("host", "ha.local")]), "Save the token for ha.local");
-        assert_eq!(write(true, "reason.saveToken", &[("host", "ha.local")]), "保存 ha.local 的令牌");
+        assert_eq!(write(false, "reason.addDevice", &[("name", "iPad")]), "Add “iPad” to your devices");
+        assert_eq!(write(true, "reason.addDevice", &[("name", "iPad")]), "将“iPad”添加到你的设备");
     }
 
     #[test]
@@ -93,7 +93,7 @@ mod tests {
 
     #[test]
     fn a_value_never_becomes_a_pattern() {
-        assert_eq!(write(false, "reason.runProgram", &[("program", "/bin/%{program}")]), "Run /bin/%{program} as an MCP server");
+        assert_eq!(write(false, "reason.addDevice", &[("name", "My %{name}")]), "Add “My %{name}” to your devices");
     }
 
     /// Each `reason("key", …)` in the module has its text in both languages.
