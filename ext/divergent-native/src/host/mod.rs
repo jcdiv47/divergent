@@ -327,7 +327,7 @@ fn install<'js>(
         native.set("emit", Function::new(ctx.clone(), move |json: String| emit(json))?)?;
     }
 
-    native.set("hasSecret", Function::new(ctx.clone(), |service: String| crate::secrets::has(&service))?)?;
+    native.set("hasSecret", Function::new(ctx.clone(), |service: String| crate::secrets::has_recent(&service))?)?;
     // The agent may drop an MCP server's token (the server was removed or its address changed), never read or set one.
     native.set(
         "forgetSecret",
