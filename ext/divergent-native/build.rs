@@ -1,5 +1,6 @@
 //! Builds libtailcat, tailcat's C API (Go), as a static library for the target and links it into divergent-native
-//! (docs/ARCHITECTURE.md decision 19). The commit is pinned by `tailcat/go.mod` and its hashes by `tailcat/go.sum`;
+//! (docs/ARCHITECTURE.md decision 19). Go builds no static library for Android, so there it is a shared one, which NSH
+//! packages from `android/tailcat.aar`, made here too. The commit is pinned by `tailcat/go.mod` and its hashes by `tailcat/go.sum`;
 //! the build tags are tailcat's own `build-tags.txt`. Needs the Go toolchain `tailcat/go.mod` names (Go fetches it).
 //!
 //! With the `tunnel` feature off, or on a target tailcat isn't built for here yet, nothing is linked and the
@@ -26,6 +27,9 @@ fn main() {
         other => return skip(&format!("no tailcat build for {other}")),
     };
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
+    if os == "android" {
+        return android(&out, goarch);
+    }
     // A prebuilt archive for this target (CI caches, or a machine without Go): its folder holds libtailcat.a.
     let archive_dir = match std::env::var_os("DIVERGENT_TAILCAT_ARCHIVE") {
         Some(dir) => PathBuf::from(dir),
@@ -36,7 +40,7 @@ fn main() {
                 ("ios", _) => ("ios", xcrun("iphoneos", "clang"), format!("-isysroot {} -miphoneos-version-min=17.0", xcrun_sdk("iphoneos"))),
                 (other, _) => return skip(&format!("tailcat isn't built for {other} yet")),
             };
-            build(&out, goos, goarch, &cc, &cflags);
+            build(&out.join("libtailcat.a"), goos, goarch, &cc, &cflags, &["-buildmode=c-archive"]);
             out.clone()
         }
     };
@@ -63,7 +67,7 @@ fn xcrun_sdk(sdk: &str) -> String {
     String::from_utf8(out.stdout).expect("utf-8").trim().to_owned()
 }
 
-fn build(out: &Path, goos: &str, goarch: &str, cc: &str, cflags: &str) {
+fn build(out: &Path, goos: &str, goarch: &str, cc: &str, cflags: &str, mode: &[&str]) {
     let module = Path::new(env!("CARGO_MANIFEST_DIR")).join("tailcat");
     // `go list` names no folder for a module this machine hasn't downloaded yet.
     let download = Command::new("go")
@@ -87,10 +91,51 @@ fn build(out: &Path, goos: &str, goarch: &str, cc: &str, cflags: &str) {
         .env("CC", cc)
         .env("CGO_CFLAGS", cflags)
         .env("CGO_LDFLAGS", cflags)
-        .args(["build", "-trimpath", "-buildmode=c-archive", "-tags", tags.trim(), "-o"])
-        .arg(out.join("libtailcat.a"))
+        .args(["build", "-trimpath"])
+        .args(mode)
+        .args(["-tags", tags.trim(), "-o"])
+        .arg(out)
         .arg("github.com/tailscale/tailcat/cmd/libtailcat")
         .status()
         .expect("go build");
     assert!(status.success(), "building libtailcat failed");
+}
+
+/// The shared library for Android 8 and later, and the `.aar` that carries it beside the module's own.
+fn android(out: &Path, goarch: &str) {
+    println!("cargo::rerun-if-env-changed=ANDROID_HOME");
+    let (abi, target) = if goarch == "arm64" { ("arm64-v8a", "aarch64") } else { ("x86_64", "x86_64") };
+    let folder = |path: PathBuf| std::fs::read_dir(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).flatten().map(|entry| entry.path()).max().expect("a folder in it");
+    let home = PathBuf::from(std::env::var_os("ANDROID_HOME").expect("ANDROID_HOME, the Android SDK with the NDK, builds the tunnel; or build with --no-default-features"));
+    let clang = folder(folder(home.join("ndk")).join("toolchains/llvm/prebuilt")).join(format!("bin/{target}-linux-android26-clang"));
+    // Newer phones load only what is laid out for pages of 16 KB.
+    let link = "-s -w -extldflags '-Wl,-soname,libtailcat.so -Wl,-z,max-page-size=16384'";
+    let library = out.join("libtailcat.so");
+    build(&library, "android", goarch, &clang.display().to_string(), "", &["-buildmode=c-shared", "-ldflags", link]);
+
+    // One package for every processor the app was built for: each build adds its own.
+    let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("android");
+    let (package, contents) = (kept.join("tailcat.aar"), kept.join("tailcat"));
+    println!("cargo::rerun-if-changed={}", package.display());
+    std::fs::create_dir_all(contents.join("jni").join(abi)).expect("the package's folder");
+    std::fs::copy(&library, contents.join("jni").join(abi).join("libtailcat.so")).expect("copying libtailcat");
+    std::fs::write(contents.join("AndroidManifest.xml"), "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"dev.divergent.tailcat\"><uses-sdk android:minSdkVersion=\"26\"/></manifest>\n").expect("its manifest");
+    std::fs::write(contents.join("R.txt"), "").expect("its resources");
+    let java = std::env::var_os("JAVA_HOME").map_or_else(|| "jar".into(), |home| PathBuf::from(home).join("bin/jar"));
+    let jar = |arguments: &[&str], to: &Path, from: &Path, what: &[&str]| {
+        let made = Command::new(&java).current_dir(from).args(["--create", "--date=2026-01-01T00:00:00Z"]).args(arguments).arg("--file").arg(to).args(what).status().expect("JDK 17's `jar` (JAVA_HOME)");
+        assert!(made.success(), "packaging libtailcat failed");
+    };
+    // It has no classes, but the package needs the file.
+    std::fs::write(out.join("MANIFEST.MF"), "Manifest-Version: 1.0\n").expect("a manifest");
+    jar(&["--manifest", &out.join("MANIFEST.MF").display().to_string()], &contents.join("classes.jar"), out, &[]);
+    let new = out.join("tailcat.aar");
+    jar(&["--no-manifest"], &new, &contents, &["AndroidManifest.xml", "classes.jar", "R.txt", "jni"]);
+    // Touched only when it changed, or Cargo would build the module anew each time.
+    if std::fs::read(&new).ok() != std::fs::read(&package).ok() {
+        std::fs::copy(&new, &package).expect("keeping the package");
+    }
+    println!("cargo::rustc-link-search=native={}", out.display());
+    println!("cargo::rustc-link-lib=dylib=tailcat");
+    println!("cargo::rustc-cfg=tailcat");
 }

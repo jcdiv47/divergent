@@ -8,7 +8,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | --- | --- |
 | `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is the styled component layer, `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the space |
 | `test/` | The headless UI tests, one file per area of the app, since `nsh test` runs files side by side and a file's tests one after another; the scripted agent they share (`agent.ts`); and the screens some of them open in place of the app, such as `everything.tsx`, the app at a server that takes every change |
-| `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target; and Tailscale's `derper`, for tests. The server builds the same module, so both ends of the tunnel are one version |
+| `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target, or a shared one for Android; and Tailscale's `derper`, for tests. The server builds the same module, so both ends of the tunnel are one version |
 | `server/divergent-host/` | The host (Rust): runs the agent core on its own QuickJS VM and thread, with fetch and key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes. It depends on no UI and no app: who runs it gives it its files (`files::Files`), a key store (`secrets::use_store`) and what the device offers (`services::use_device`). The server runs it; the app only shares its runtime and photo code. With the `sealed` feature, which only the server turns on, it can encrypt a space at rest (`sealed.rs`): that takes SQLCipher in place of SQLite |
 | `server/divergent-server/` | The server (Rust), one program in several roles: a space ([Run a space without the app](#run-a-space-without-the-app)), the manager in `src/manage/`, and the commands that ask it ([Run a server](#run-a-server)) |
 | `server/divergent-keeper/`, `server/divergent-key/` | The keeper (Rust), which starts a space and holds its key, and the few lines it shares with the space that keep a key in memory only. Both depend on nothing else here |
@@ -16,7 +16,6 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | `server/divergent-tunnel/` | tailcat for the server (Rust): its `build.rs` builds the module above, and its source is the app's own wrapper, `ext/divergent-native/src/tunnel/tailcat.rs`, by path. A change to that file changes both |
 | `server/systemd/` | The units of the manager and a space on Linux, the polkit rule that lets one start the other, `check.py`, which runs both under your own systemd, and `check-system.py`, which installs them for a moment ([The systemd unit](#the-systemd-unit)) |
 | `server/bench/` | Measurements and longer tests of a space, with a scripted model ([its README](server/bench/README.md)) |
-| `server/prototypes/` | Experiments the server's design was tested with, in no build. Each has a README |
 | `ext/divergent-native/` | The app's native module (Rust): this device's side of its space (`src/space/`: joining, the connection, the roster, unlocking, signing, with the keys in the Keychain or Keystore), the code scanner, the secure key field (a native `NSSecureTextField`, secure `UITextField` or password `EditText`, so keys never reach JavaScript), device authentication |
 | `core/` | The agent core (TypeScript on Pi Durable), bundled into `server/divergent-host/assets/agent.js`, which the host's `build.rs` compiles to the QuickJS bytecode it embeds; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
 | `relay/divergent-relay/` | The relay a household runs (Rust): a mailbox for sealed links and, beside Tailscale's `derper`, admission of tunnel keys; push comes with Open question 14 |
@@ -58,7 +57,8 @@ build the server's programs and run them, with a relay, on this machine.
 
 Android needs the SDK with its `platform-tools`, `build-tools`, the platform of API 36 (`platforms;android-36`) and the NDK (`ANDROID_HOME`), JDK 17 (`JAVA_HOME`)
 and `rustup target add aarch64-linux-android`. The APK goes to `.nsh/out/`, signed with the debug key unless `--keystore`
-names another. `build.rs` builds no tunnel for Android, so that build can join no space and says so.
+names another. `build.rs` builds the tunnel as a shared library with the NDK's compiler, for arm64 and x86-64, and puts it in
+`ext/divergent-native/android/tailcat.aar`, which NSH packages and Git ignores. A 32-bit build has no tunnel and says so.
 The few classes only the system can start are Java, in `ext/divergent-native/android/src/`. After changing them run
 `ext/divergent-native/android/build.sh`, which compiles them into the `alerts.jar` NSH packages, kept in the repository.
 `--id dev.divergent.app.qa --name "Divergent QA"` packages a copy that installs beside the real app, with data of its own.

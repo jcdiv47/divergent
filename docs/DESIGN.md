@@ -198,7 +198,7 @@ system's menu on phones, a popup anchored under the trigger on the desktops), `S
 few things about what was pressed, in a sheet as tall as they are), `Arrive`, `Appear` and `Reflow` (a card that
 comes, a button that takes its place, a view that changes height),
 `CodeScanner` (a square of the camera's picture that reads a pairing code or an invitation, or why there is none, with **Open Settings**
-when the camera is off for the app),
+when the camera is off for the app; on Android it says that the phone's camera app opens the code's link),
 `SearchTrigger` (what looks like a field on glass and opens a search page, at the foot of the phone's list), `Filters` (a row of
 capsules, the chosen one in ink: which kind of thing a list shows), `Chip` (an artifact reference: icon
 and title in a pill), `Panel` (a hairline panel inside a card, with an optional icon, title and detail: an artifact's

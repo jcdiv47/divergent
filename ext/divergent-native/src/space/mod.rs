@@ -50,6 +50,25 @@ pub fn service_name(service: &str) -> &str {
     }
 }
 
+/// The name its owner gave the device in the system's settings, else its model.
+#[cfg(target_os = "android")]
+fn device_name() -> String {
+    use nsh::jni::objects::{JObject, JString, JValue};
+    let named = nsh::with_env(|env| {
+        // SAFETY: the application context NSH keeps for the life of the process.
+        let app = unsafe { JObject::from_raw(ndk_context::android_context().context().cast()) };
+        let resolver = env.call_method(&app, "getContentResolver", "()Landroid/content/ContentResolver;", &[])?.l()?;
+        let key = env.new_string("device_name")?;
+        let mut name = env.call_static_method("android/provider/Settings$Global", "getString", "(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;", &[JValue::Object(&resolver), JValue::Object(&key)])?.l()?;
+        if name.is_null() {
+            name = env.get_static_field("android/os/Build", "MODEL", "Ljava/lang/String;")?.l()?;
+        }
+        Ok(String::from(env.get_string(&JString::from(name))?))
+    });
+    named.ok().filter(|name| !name.trim().is_empty()).unwrap_or_else(|| "Android".into())
+}
+
+#[cfg(not(target_os = "android"))]
 fn device_name() -> String {
     let mut buffer = [0u8; 256];
     // SAFETY: gethostname writes at most the buffer's length.
@@ -124,7 +143,7 @@ impl Home for App {
     }
 
     fn platform(&self) -> &'static str {
-        if cfg!(target_os = "macos") { "macos" } else { "ios" }
+        if cfg!(target_os = "macos") { "macos" } else if cfg!(target_os = "android") { "android" } else { "ios" }
     }
 }
 
