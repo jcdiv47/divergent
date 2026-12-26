@@ -69,3 +69,22 @@ test("text around an artifact streams in place", async () => {
 	expect([app.count("Before it"), app.count("After it"), app.count("After")]).toEqual([1, 1, 0]);
 	a.close();
 });
+
+test("messages that come together are one change, and one that fails stops no other", async () => {
+	const { a, app, ran } = await opened([state, thread(conversation(1)), live({ text: "Word" })]);
+	await app.waitFor("Word");
+	await ran();
+	a.push(live({ text: "Word by" }));
+	a.push(thread(null as never));
+	a.push(thread([...conversation(1), { kind: "answer", id: "a9", steps: [], text: "Word by word" }]));
+	a.push(idle);
+	a.push({ ...state, bots: [{ ...state.bots[0], at: 1 }] });
+	await app.waitFor("Word by word");
+	await app.waitFor("id:live-progress", { state: "gone" });
+	const once = await ran();
+	expect([once.together, once.rows]).toEqual([1, 1]);
+	// And the next ones still come.
+	a.push(live({ text: "Next" }));
+	await app.waitFor("Next");
+	a.close();
+});

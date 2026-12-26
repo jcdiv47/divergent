@@ -495,6 +495,8 @@ function mirror(reminders: AppState["reminders"]) {
 	}
 }
 
+/** Applies one message. `deliver` batches what it writes: a batch of its own here would keep its error from the message's
+ * own catch until the outer one ends. */
 function handle(message: { type: string; [key: string]: unknown }, s: Store = localStore) {
 	const fromHub = s === hubStore;
 	switch (message.type) {
@@ -516,11 +518,9 @@ function handle(message: { type: string; [key: string]: unknown }, s: Store = lo
 			return;
 		case "thread": {
 			const botId = String(message.botId);
-			batch(() => {
-				keepPassed(s, botId, message.items as Item[]);
-				s.itemsByBot.update((all) => ({ ...all, [botId]: share(s, botId, message.items as Item[]) }));
-				s.earlierByBot.update((all) => ({ ...all, [botId]: message.hasEarlier === true }));
-			});
+			keepPassed(s, botId, message.items as Item[]);
+			s.itemsByBot.update((all) => ({ ...all, [botId]: share(s, botId, message.items as Item[]) }));
+			s.earlierByBot.update((all) => ({ ...all, [botId]: message.hasEarlier === true }));
 			return;
 		}
 		case "live": {
@@ -596,6 +596,25 @@ export function refreshKeys() {
 	keys.set(Agent.keys() as Record<string, boolean>);
 }
 
+/** Handles what came together as one change, so what depends on several of the messages runs once. Each is applied, in
+ * order: a later one can build on an earlier one of its kind. One that fails stops no other. */
+function deliver(messages: string[]) {
+	try {
+		batch(() => {
+			for (const json of messages) {
+				try {
+					handle(JSON.parse(json));
+				} catch (error) {
+					console.error("agent message", error);
+				}
+			}
+		});
+	} catch (error) {
+		// Something that follows the state threw as the batch ended: the next messages still come.
+		console.error("agent messages", error);
+	}
+}
+
 async function pump() {
 	for (;;) {
 		let batchOf: string[];
@@ -609,13 +628,7 @@ async function pump() {
 			await new Promise((r) => setTimeout(r, 500));
 			continue;
 		}
-		for (const json of batchOf) {
-			try {
-				handle(JSON.parse(json));
-			} catch (error) {
-				console.error("agent message", error);
-			}
-		}
+		deliver(batchOf);
 	}
 }
 
