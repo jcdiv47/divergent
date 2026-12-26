@@ -38,7 +38,11 @@ fn main() {
     let restored_vault = divergent_native::host::backup::apply_staged(&tenant, &tenant.join("datasets"));
     let restored = std::fs::remove_file(tenant.join("restored")).is_ok();
     let vault = restored_vault.or_else(|| std::fs::read_to_string(tenant.join("vault-location")).ok().map(|s| std::path::PathBuf::from(s.trim()))).unwrap_or(vault);
-    let bundle = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/agent.js")).unwrap();
+    // The bundle this was built with, or EXAMPLE_BUNDLE's JavaScript file.
+    let bundle = match std::env::var("EXAMPLE_BUNDLE") {
+        Ok(path) => divergent_native::host::Bundle::Source(std::fs::read_to_string(path).unwrap()),
+        Err(_) => divergent_native::host::Bundle::Embedded,
+    };
     let (tx, rx) = std::sync::mpsc::channel::<String>();
     let host = divergent_native::host::start(
         divergent_native::host::HostConfig {
