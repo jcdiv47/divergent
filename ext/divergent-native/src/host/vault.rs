@@ -552,15 +552,14 @@ mod tests {
             data_dir: dir.join("tenant"),
             vault_dir: dir.join("vault"),
             datasets_dir: dir.join("data"),
-            bundle: r#"
+            bundle: super::super::Bundle::Source(r#"
                 const emit = (value) => __native.emit(JSON.stringify(value));
                 globalThis.__piHost = { hostResult: (id, ok, json) => emit([id, ok, ok ? JSON.parse(json) : json]) };
                 __native.vaultThumb(1, "a.png", 32);
                 __native.vaultThumb(2, "b.png", 32);
                 __native.vaultThumb(3, "c.png", 32);
                 emit("went on");
-            "#
-            .into(),
+            "#.into()),
             boot: serde_json::json!({}),
         };
         let _host = super::super::start(config, move |message| {

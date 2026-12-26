@@ -10,7 +10,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | `test/` | The headless UI tests, one file per area of the app, since `nsh test` runs files side by side and a file's tests one after another; the scripted agent they share (`agent.ts`); and the screens some of them open in place of the app |
 | `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target; and Tailscale's `derper`, for tests |
 | `ext/divergent-native/` | The native module (Rust): `divergent-host` runs the agent core on its own QuickJS VM and thread (`src/host/`: fetch with key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes), the secure key field (a native `NSSecureTextField`, secure `UITextField` or password `EditText` that writes what is typed straight to the Keychain or Android's Keystore, so keys never reach JavaScript), device authentication |
-| `core/` | The agent core (TypeScript on Pi Durable), bundled into `ext/divergent-native/assets/agent.js`; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
+| `core/` | The agent core (TypeScript on Pi Durable), bundled into `ext/divergent-native/assets/agent.js`, which `build.rs` compiles to the QuickJS bytecode the app embeds; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
 | `relay/divergent-relay/` | The relay a household runs (Rust): the setup-kit mailbox and, beside Tailscale's `derper`, admission of tunnel keys; push comes with Open question 14 |
 | `locales/` | The UI's text, one file per language (`en.json`, `zh.json`), shown with `t("key")` from `nsh/i18n`; the rules are in [docs/DESIGN.md](docs/DESIGN.md#language). `test/locales.test.ts` fails when a language lacks a text. Texts under `said` are the agent's: rebuild its bundle after changing their English. `reason` holds what device authentication says it is for, compiled into the native module; `host` holds the native module's errors, which the UI finds by their English, so word them the same in both places (`core/test/host_texts_test.ts` checks). Permission prompts are in `nsh.json` (`infoPlist`, and `infoPlistStrings` for Chinese) |
 | `theme.json` | The design tokens of [docs/DESIGN.md](docs/DESIGN.md) |
@@ -64,6 +64,7 @@ Messages go in order; `sleep:<seconds>` waits between them. The example also tak
 | Variable | Effect |
 | --- | --- |
 | `EXAMPLE_DIR` | Its data folder's name under the temporary folder (default `divergent-agent-example`) |
+| `EXAMPLE_BUNDLE` | Runs that JavaScript file, such as `assets/agent.js`, from source instead of the embedded bytecode |
 | `EXAMPLE_TENANT`, `EXAMPLE_VAULT` | Run on an app's own tenant and vault folders, while that app is stopped |
 | `EXAMPLE_MCP_ID`, `EXAMPLE_MCP_URL`, `EXAMPLE_MCP_TOKEN` | An MCP server's token for this process only, bound to that address |
 | `EXAMPLE_PROGRAM_ID`, `EXAMPLE_PROGRAM` | Approves a local MCP program (`{ command, args, env }`) for that server, as Settings does after authentication |

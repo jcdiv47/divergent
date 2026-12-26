@@ -66,9 +66,6 @@ fn open_thread(bot: &str) {
     let _ = events().0.send(serde_json::json!({ "type": "open-thread", "botId": bot }).to_string());
 }
 
-/// The agent's bundle, built from `core/` by `bun core/build.ts`.
-const BUNDLE: &str = include_str!("../assets/agent.js");
-
 struct Running {
     host: host::Host,
     device: JsonValue,
@@ -154,7 +151,7 @@ fn start_agent(data_dir: &std::path::Path, options: JsonValue) -> Result<JsonVal
         data_dir: tenant,
         vault_dir,
         datasets_dir,
-        bundle: BUNDLE.to_owned(),
+        bundle: host::Bundle::Embedded,
         boot: serde_json::json!({ "device": device.clone(), "options": options, "restored": restored }),
     };
     let sender = events().0.clone();

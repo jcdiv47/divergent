@@ -68,6 +68,7 @@ The native boundary is a small set of bindings: log, timers, clock, random, UTF-
 
 - **An interpreter is fast enough.** An agent run is almost all network wait. On bytecode, QuickJS starts faster and uses less memory than JavaScriptCore running the same core.
 - **The agent ships as QuickJS bytecode**, so cold start skips parsing. The readable (unminified) build is compiled: minifying gains nothing once the bundle is bytecode, and the bytecode keeps function names and line numbers for stack traces while dropping the source text.
+- **Bytecode only runs on the engine that wrote it.** The build compiles it with the exact QuickJS version the app links and fails when the two differ, when the bundle doesn't compile, or when the target's byte order isn't the build machine's; nothing else in the format depends on the platform. A test holds the embedded bytes to what the app's own engine compiles the bundle to. QuickJS trusts bytecode as it does its own memory, so the host runs only the bytecode built into the app, never any from a file or the network; everything else runs from source.
 - **No built-in WebAssembly.** Codemode runs scripts in native QuickJS runtimes, so there is no interpreter inside an interpreter. A script that computes runs on its own thread and never blocks the agent's VM.
 - **Recovery after a kill.** Pi Durable keeps a stream cut off by a crash as an aborted partial, then reruns the generation; the Thread hides a partial that a later answer in the same run replaced.
 - **Conformance is the gate.** Pi's storage suite, the SQLite facade, the polyfills, codemode on the native sandbox and a kill test (killed mid-answer, reopened, the turn finishes) pass on the host for every target.
@@ -76,7 +77,7 @@ The native boundary is a small set of bindings: log, timers, clock, random, UTF-
 
 **NSH builds the apps; Xcode and Gradle build only pieces.**
 
-- **`nsh package`** builds the iOS, macOS and Android apps from one project. Each embeds the agent's bytecode, and packaging refuses a bytecode build older than the agent core.
+- **`nsh package`** builds the iOS, macOS and Android apps from one project. Each embeds the agent's bytecode, which the native module's build compiles from the agent's bundle, on the build machine, whatever the target.
 - **Xcode builds the iOS extensions** as Swift `.appex` bundles, which NSH embeds: the Save Question intent goes in `Extensions` for ExtensionKit, Share and Widgets (including the Live Activity) in `PlugIns`, then the enclosing app is signed and verified. The extensions run no agent and hold no keys.
 - **Android packaging**: the same UI, agent core and `divergent-host` in one signed APK. The key field, the Keystore, the screen lock and time zones are Rust over JNI. Java is only for the classes the system starts itself, which Rust can't define: the receiver of [reminders' alarms](host.md#reminders) and the service that [finishes a run](app.md#in-the-background). They are compiled into one jar, kept beside the source, and their manifest entries come from the native module's NSH metadata. **Later**, Gradle builds one `.aar` with those that bring resources (widgets, the assistant service).
 

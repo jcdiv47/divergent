@@ -7,6 +7,7 @@
 //! The VM is bound to one tenant, `me`; every path the core passes is
 //! resolved inside that tenant's directories, never taken as given.
 
+mod bundle;
 mod codemode;
 mod fetch;
 pub mod program;
@@ -26,6 +27,7 @@ use std::sync::OnceLock;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+pub use bundle::Bundle;
 use rquickjs::prelude::Opt;
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Function, Object, Runtime, TypedArray, Value};
 
@@ -41,8 +43,8 @@ pub struct HostConfig {
     pub vault_dir: PathBuf,
     /// The private dataset folder (`data/*.sqlite`), apart from the vault.
     pub datasets_dir: PathBuf,
-    /// The agent bundle's JavaScript source.
-    pub bundle: String,
+    /// The agent's code.
+    pub bundle: Bundle,
     /// What the core is told at boot: device kind, platform, names.
     pub boot: serde_json::Value,
 }
@@ -199,13 +201,7 @@ fn run_vm(
         if let Err(error) = install(&ctx, &config, &sender, emit.clone(), started).catch(&ctx) {
             log::error!("installing host bindings failed: {error}");
         }
-        let options = {
-            let mut options = rquickjs::context::EvalOptions::default();
-            options.strict = false;
-            options.filename = Some("agent.js".into());
-            options
-        };
-        if let Err(error) = ctx.eval_with_options::<(), _>(config.bundle.as_str(), options).catch(&ctx) {
+        if let Err(error) = config.bundle.run(&ctx).catch(&ctx) {
             log::error!("the agent bundle failed to load: {error}");
             emit(serde_json::json!({ "type": "fatal", "message": error.to_string() }).to_string());
         }
@@ -439,7 +435,7 @@ mod tests {
             "#
         );
         let (sender, receiver) = mpsc::channel();
-        let config = HostConfig { data_dir: dir.join("tenant"), vault_dir: dir.join("vault"), datasets_dir: dir.join("datasets"), bundle, boot: serde_json::json!({}) };
+        let config = HostConfig { data_dir: dir.join("tenant"), vault_dir: dir.join("vault"), datasets_dir: dir.join("datasets"), bundle: Bundle::Source(bundle), boot: serde_json::json!({}) };
         let _host = start(config, move |message| {
             let _ = sender.send(message);
         });
@@ -530,7 +526,7 @@ mod tests {
             __native.emit("ready");
         "#;
         let (sender, receiver) = mpsc::channel();
-        let config = HostConfig { data_dir: dir.join("tenant"), vault_dir: dir.join("vault"), datasets_dir: dir.join("datasets"), bundle: bundle.into(), boot: serde_json::json!({}) };
+        let config = HostConfig { data_dir: dir.join("tenant"), vault_dir: dir.join("vault"), datasets_dir: dir.join("datasets"), bundle: Bundle::Source(bundle.into()), boot: serde_json::json!({}) };
         let host = start(config, move |message| {
             let _ = sender.send(message);
         });
