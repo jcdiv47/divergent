@@ -803,6 +803,7 @@ fn run(data: &Path, reach: Reach) {
         };
         match (message["type"].as_str().unwrap_or_default(), &unlocked) {
             ("unlock", _) => {
+                let opens = unlocked.is_none();
                 let result = key_of(&mut message).and_then(|key| match &unlocked {
                     // An app sends it whenever it connects.
                     Some(open) if open.space.has_key(&key) => Ok(()),
@@ -824,6 +825,9 @@ fn run(data: &Path, reach: Reach) {
                 if let (true, Some(open)) = (opened, &unlocked) {
                     if let From::Device(session) = &from {
                         devices.handover.used(session.device());
+                    }
+                    if opens {
+                        clients.tell(|_| Some(json!({ "type": "unlocked" })));
                     }
                     devices.renew_key(&open.space, keeper.as_mut());
                 }

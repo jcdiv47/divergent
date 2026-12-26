@@ -36,6 +36,7 @@ Everything in a space is encrypted on disk under the person's **space key**, 32 
 - **What is encrypted**: the runtime store, the vault, the datasets, the index and the space's secret store. `divergent-host` does it beneath the agent core: databases page by page, files one by one under names that say nothing ([How the vault is stored](vault.md#how-the-vault-is-stored)). The administrator's tools and a stolen disk show sizes and times, and the names and public keys of the person's devices, which a locked space has to know ([The roster](devices.md#the-roster)). Nothing else.
 - **Where the key is**: in the Keychain (or Keystore) of each of the person's devices, and in the keeper's memory while the space is unlocked. It is never written to the server's disk, never swapped out, and never in a log, a crash report or a backup.
 - **Unlocking.** A device sends the key to the space through its tunnel. Opening the app is enough; an app that is open does it by itself when it reconnects, so a Mac at home usually unlocks its owner's space before they notice.
+- **Lock Now holds.** A device whose open space says `locked` knows that somebody locked it, and doesn't unlock it by itself as it does after a restart. It shows **Locked** with **Unlock**; opening the app anew unlocks it too.
 - **When a space locks**: when the machine restarts or loses power, when the person chooses **Lock Now**, and when the administrator suspends them. A crash or an update doesn't lock it: the keeper stays, and hands the key to the new process, or to a new keeper through an inherited pipe. Locking tells the connected devices `locked`, ends the space process and starts a new one with nothing open, so nothing of the space stays in memory. When the keeper itself dies, the space ends with it and is locked.
 - **While locked** the space process runs with nothing open. It knows its devices' public keys and push addresses, accepts their tunnels, answers `hello` with `locked`, and sends each device one notification, **Tap to unlock your bots**, five minutes after a restart if no device has come by itself. Routines, webhooks and runs wait. Reminders already [mirrored](#reminders) on a phone or tablet still fire there.
 - **After unlocking** the Harness resumes what was running, and routines that came due run by their `missed` rule ([Routines](routines.md#where-routines-run)).
@@ -137,6 +138,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | Message | Effect |
 | --- | --- |
 | `welcome`, `locked`, `suspended`, `removed` | How `hello` was answered |
+| `unlocked` | The space was opened, by whichever device: one that heard `locked` says `hello` again |
 | `pair-ready { address, clientKey, seconds }`, `pair-request { device, proof }`, `pair-ended` | What the pairing code is made of; the device that came with it; the code is no longer good |
 | `space-key { sealed }` | The [new space key](devices.md#removing-a-device), for this device only |
 | `roster { generation, entries }` | The server's [generation](#moving-the-server) and the whole roster, after `hello` and each time it changes, for the device to check |
