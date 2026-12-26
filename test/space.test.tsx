@@ -132,7 +132,7 @@ test("Settings → Devices adds a device after both show the same digits, remove
 	// The toast sits over the rows below until it goes.
 	await app.waitFor("Studio was removed", { state: "gone", timeout: 10000 });
 	await app.press("id:space-lock");
-	await app.waitFor("Somebody locked them. They wait until you unlock them on one of your devices.");
+	await app.waitFor("Your bots are locked");
 	await app.press("id:space-unlock");
 	await app.waitFor("Connected: its bots are in the list.");
 	a.close();

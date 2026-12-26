@@ -68,6 +68,7 @@ export function DevicesPage() {
 	const pad = pointer ? "p-3" : "p-4";
 	return (
 		<Page title={t("settings.category.devices")} grouped testID="devices-page">
+			<If when={canJoin()}><SpaceGroups /></If>
 			<Group title={t("devices.relay.title")} note={t("devices.relay.note")}>
 				<View class={`gap-3 ${pad}`}>
 					<Field label={t("common.address")} value={address()} onChange={(v) => { address.set(v); error.set(null); }} placeholder="relay.example.com" keyboardType="url" autoCapitalize="none" error={error()} testID="relay-address" />
@@ -94,7 +95,6 @@ export function DevicesPage() {
 					</If>
 				</View>
 			</Group>
-			<If when={canJoin()}><SpaceGroups /></If>
 			<If when={currentDevice()?.kind === "mac"} else={<If when={canPair() && !inSpace()}><HubLinkGroup /></If>}>
 				<HubDevices />
 			</If>

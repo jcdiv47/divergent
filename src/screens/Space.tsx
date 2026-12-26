@@ -54,7 +54,8 @@ export function SpaceGroups() {
 		if (s.reach === "connected") return t("devices.link.connected");
 		if (s.reach === "connecting") return t("common.connecting");
 		if (s.reach === "unlocking") return t("space.unlocking");
-		if (s.reach === "locked" || s.reach === "replaced" || s.reach === "tampered") return t(`space.reach.${s.reach}.detail`);
+		if (s.reach === "locked") return t("space.reach.locked.title");
+		if (s.reach === "replaced" || s.reach === "tampered") return t(`space.reach.${s.reach}.detail`);
 		if (s.reach === "no-key") return [t("space.reach.no-key.detail"), s.problem && hostText(s.problem)].filter(Boolean).join(" ");
 		const why = t("thread.unreachable", { mac: t("space.name") });
 		return s.lastSeen ? t("devices.link.lastSeen", { message: why, ago: ago(s.lastSeen * 1000).toLowerCase() }) : why;
@@ -188,16 +189,15 @@ export function JoinSpaceSheet() {
 		if (at === "dialing" || at === "joined") return t("space.join.connecting");
 		return at === "failed" ? undefined : t("space.join.detail");
 	};
-	const asks = () => step() === "link" || step() === "code";
 	return (
 		<FormSheet
 			open={spaceLink() !== null}
 			onClose={close}
 			title={step() === "code" ? t("space.join.recovery") : t("space.join.title")}
 			description={description()}
-			commitLabel={step() === "link" ? t("devices.join.connect") : step() === "code" ? t("common.continue") : step() === "failed" ? t("common.done") : t("common.cancel")}
-			commitOnly={!asks()}
-			disabled={step() === "link" ? !link().trim() : step() === "code" ? !typed().trim() : false}
+			commitLabel={step() === "link" ? t("devices.join.connect") : step() === "code" ? t("common.continue") : step() === "failed" ? t("common.done") : t("devices.join.connect")}
+			commitOnly={step() === "failed"}
+			disabled={step() === "link" ? !link().trim() : step() === "code" ? !typed().trim() : step() !== "failed"}
 			onCommit={() => (step() === "link" ? start(link()) : step() === "code" ? send() : close())}
 			testID="join-sheet"
 			commitTestID="join-commit"
@@ -273,8 +273,9 @@ export function AddDeviceSheet() {
 			onClose={close}
 			title={confirming() ? t("space.add.confirmTitle") : t("space.add.title")}
 			description={confirming() ? t("space.add.confirm") : t("space.add.detail")}
-			commitLabel={confirming() ? t("space.add.commit", { name: new_().name }) : over() ? t("common.done") : t("common.cancel")}
-			commitOnly={!confirming()}
+			commitLabel={confirming() ? t("space.add.commit", { name: new_().name }) : over() ? t("common.done") : t("common.add")}
+			commitOnly={!confirming() && over()}
+			disabled={!confirming() && !over()}
 			busy={busy()}
 			onCommit={() => (confirming() ? void accept() : close())}
 			testID="add-sheet"
