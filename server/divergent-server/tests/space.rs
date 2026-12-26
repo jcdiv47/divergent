@@ -47,6 +47,13 @@ impl Server {
         writeln!(self.child.stdin.as_mut().unwrap(), "{message}").unwrap();
     }
 
+    /// A line the example device makes a message of.
+    #[cfg(feature = "tunnel")]
+    fn line(&mut self, line: &str) -> Value {
+        writeln!(self.child.stdin.as_mut().unwrap(), "{line}").unwrap();
+        self.next(|message| message["type"] == "reply")
+    }
+
     fn next(&self, wanted: impl Fn(&Value) -> bool) -> Value {
         loop {
             let message = self.said.recv_timeout(Duration::from_secs(20)).expect("the server went silent");
@@ -439,24 +446,28 @@ mod tunnel {
         assert!(make().status.success());
         // Never over one that is there: the devices know its address.
         assert_eq!(make().status.code(), Some(2));
-        for name in ["phone", "tablet", "stranger"] {
-            let key = said(Command::new(&program).arg("new").arg(beside.join(name)));
-            if name != "stranger" {
-                said(ours().args(["add", "--tunnel"]).arg(&file).args(["--name", name, "--key", &key]));
-            }
-        }
+        let new = |name: &str| said(Command::new(&program).arg("new").arg(beside.join(name)).arg(name));
+        let id = |device: &str| serde_json::from_str::<Value>(device).unwrap()["id"].as_str().unwrap().to_owned();
+        let (_, tablet_keys, _) = (new("phone"), new("tablet"), new("stranger"));
+        std::fs::write(beside.join("first"), said(Command::new(&program).arg("first").arg(beside.join("phone")))).unwrap();
+        let begin = || ours().args(["first", "--tunnel"]).arg(&file).arg("--entry").arg(beside.join("first")).output().unwrap().status.code();
+        assert_eq!((begin(), begin()), (Some(0), Some(2)));
         std::fs::write(&address, said(ours().args(["address", "--tunnel"]).arg(&file))).unwrap();
+        let device = |name: &str| std::fs::read_to_string(beside.join(name).join("public")).unwrap();
         // Tailcat reads this as it starts: the relay here has no certificate.
         let dial = |name: &str| {
             let mut command = Command::new(&program);
             command.arg("dial").arg(beside.join(name)).arg(&address).env("TS_DEBUG_USE_DERP_HTTP", "1");
             Server::start(command, &beside.join(format!("{name}.log")))
         };
-        let space_command = command(&data);
-        let mut kept = Command::new(keeper());
-        kept.arg(space_command.get_program()).args(space_command.get_args()).arg("--tunnel").arg(&file).env("TS_DEBUG_USE_DERP_HTTP", "1");
-        without_keys(&mut kept);
-        let server = Server::start(kept, &data.with_extension("log"));
+        let start = || {
+            let space = command(&data);
+            let mut kept = Command::new(keeper());
+            kept.arg(space.get_program()).args(space.get_args()).arg("--tunnel").arg(&file).env("TS_DEBUG_USE_DERP_HTTP", "1");
+            without_keys(&mut kept);
+            Server::start(kept, &data.with_extension("log"))
+        };
+        let server = start();
 
         // Locked, the space is there and says so, to its own devices only.
         let mut stranger = dial("stranger");
@@ -471,6 +482,15 @@ mod tunnel {
         for refused in [json!({ "type": "connections" }), json!({ "type": "approval", "id": "x", "allow": true, "authenticated": true })] {
             assert_eq!(phone.ask(refused)["ok"], false);
         }
+        // Allow gets as far as the agent only when it is signed, and once.
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis();
+        let allow = format!(r#"sign {{"type":"approval","id":"x","key":"k","allow":true,"always":false,"requestId":"{now}-1"}}"#);
+        let answers: Vec<String> = (0..2).map(|_| phone.line(&allow).to_string()).collect();
+        assert!(answers[0].contains("notWaiting") && answers[1].contains("already sent"), "{answers:?}");
+
+        // The phone signs the tablet in, and from then on it gets through.
+        assert_eq!(phone.line(&format!("add {tablet_keys}"))["ok"], true);
+        assert_eq!(phone.line(&format!("add {tablet_keys}"))["ok"], false);
         let mut tablet = dial("tablet");
         assert!(tablet.is_open() && tablet.has_note());
         assert_eq!(tablet.unlock(OTHER)["error"], "This key doesn't open the space.");
@@ -495,8 +515,37 @@ mod tunnel {
         assert_eq!(phone.unlock(KEY)["ok"], true);
         assert!(phone.is_open() && phone.has_note());
 
+        // Removed, the tablet hears it, its connection ends, and all it ever hears again is that.
+        assert_eq!(phone.line("remove 0000000000000000")["ok"], false);
+        let mut tablet = dial("tablet");
+        assert!(tablet.is_open());
+        assert_eq!(phone.line(&format!("remove {}", id(&tablet_keys)))["ok"], true);
+        for _ in 0..2 {
+            tablet.next(|message| message["type"] == "removed");
+            gone(&mut tablet);
+            // One after the other: with the same key, the relay would send what is for the first to the second.
+            tablet = dial("tablet");
+        }
+        assert_eq!(phone.line(&format!("remove {}", id(&device("phone"))))["ok"], false, "the last device stays");
+
         gone(&mut stranger);
         assert!(!std::fs::read_to_string(beside.join("stranger.log")).unwrap().contains("connected"));
+
+        // Somebody with the machine puts a list of their own in place of the space's. The space, once open, takes its own
+        // back, and the stranger is out.
+        drop((phone, server));
+        let list = data.join("roster.json");
+        let ours_before = std::fs::read(&list).unwrap();
+        let theirs = said(Command::new(&program).arg("first").arg(beside.join("stranger")));
+        std::fs::write(&list, format!("[{theirs}]")).unwrap();
+        let mut server = start();
+        let mut stranger = dial("stranger");
+        assert!(!stranger.is_open());
+        assert_eq!(server.unlock(KEY)["ok"], true);
+        gone(&mut stranger);
+        assert_eq!(std::fs::read(&list).unwrap(), ours_before);
+        let mut phone = dial("phone");
+        assert!(phone.is_open() && phone.has_note());
         // The tunnel's own secrets are in its file and nowhere else.
         let config: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
         drop((phone, server));

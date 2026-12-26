@@ -120,7 +120,9 @@ try:
     run = lambda *command: subprocess.run([str(part) for part in command], check=True, capture_output=True, text=True).stdout.strip()
     server, device = work / "bin/divergent-server", programs / "examples/device"
     run(server, "tunnel", "new", "--region", work / "region", "--to", work / "tunnel")
-    run(server, "tunnel", "add", "--tunnel", work / "tunnel", "--name", "check", "--key", run(device, "new", work / "device"))
+    run(device, "new", work / "device", "check")
+    (work / "first").write_text(run(device, "first", work / "device"))
+    run(server, "tunnel", "first", "--tunnel", work / "tunnel", "--entry", work / "first")
     (work / "address").write_text(run(server, "tunnel", "address", "--tunnel", work / "tunnel"))
     units.mkdir(parents=True, exist_ok=True)
     (units / f"{name}.service").write_text(text)

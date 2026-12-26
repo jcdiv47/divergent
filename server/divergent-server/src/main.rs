@@ -7,13 +7,14 @@
 //!   process and still has it. The first key a new space gets is the one it is sealed under.
 //! - `divergent-server backup --data <folder> --to <file>` and `restore --data <folder> --from <file>` copy a space that
 //!   isn't running. Neither needs the key.
-//! - `divergent-server tunnel new --region <file> --to <file>` makes what `--tunnel` takes, `tunnel add` allows a device
-//!   by its public key, and `tunnel address` says what a device dials.
+//! - `divergent-server tunnel new --region <file> --to <file>` makes what `--tunnel` takes, `tunnel first` names the device
+//!   to begin the list of devices, with the entry it signed, and `tunnel address` says what a device dials.
 
 #[cfg_attr(not(feature = "tunnel"), allow(dead_code))]
 mod devices;
 mod keeper;
 mod lines;
+mod roster;
 #[cfg(feature = "tunnel")]
 mod tunnel;
 
@@ -27,11 +28,12 @@ use std::sync::mpsc::sync_channel;
 use std::time::Duration;
 
 use base64::Engine;
-use devices::{Clients, From, Session};
+use devices::{Clients, From, Gate, Session, roster_message};
 use divergent_host::sealed::{self, SealedKeys, Space};
 use divergent_host::{Bundle, Host, HostConfig, secrets};
 use divergent_key::Key;
 use keeper::Keeper;
+use roster::Members;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -45,7 +47,7 @@ const USAGE: &str = "Usage: divergent-server --data <folder> [--tunnel <file>]
        divergent-server backup --data <folder> --to <file>
        divergent-server restore --data <folder> --from <file>
        divergent-server tunnel new --region <file> --to <file>
-       divergent-server tunnel add --tunnel <file> --name <name> --key <the device's public tunnel key>
+       divergent-server tunnel first --tunnel <file> --entry <file>
        divergent-server tunnel address --tunnel <file>";
 
 struct Stderr;
@@ -142,10 +144,11 @@ fn tunnel_command(arguments: &[&str]) {
             .map_err(|e| format!("{region} can't be read: {e}"))
             .and_then(|text| serde_json::from_slice(&text).map_err(|_| format!("{region} isn't a DERP region.")))
             .and_then(Config::new)
-            .and_then(|config| config.write(Path::new(file), true).map(|()| println!("{}", config.public_key()))),
-        ["add", "--tunnel", file, "--name", name, "--key", key] => Config::read(Path::new(file)).and_then(|mut config| {
-            config.add(name, key)?;
-            config.write(Path::new(file), false)
+            .and_then(|config| if Path::new(file).exists() { Err(format!("{file} is there already.")) } else { config.write(Path::new(file)) }.map(|()| println!("{}", config.public_key()))),
+        ["first", "--tunnel", file, "--entry", entry] => Config::read(Path::new(file)).and_then(|mut config| {
+            let text = std::fs::read(entry).map_err(|e| format!("{entry} can't be read: {e}"))?;
+            config.begin(serde_json::from_slice(&text).map_err(|_| format!("{entry} isn't a device's entry."))?)?;
+            config.write(Path::new(file))
         }),
         ["address", "--tunnel", file] => Config::read(Path::new(file)).map(|config| println!("{}", config.address())),
         _ => stop(USAGE),
@@ -172,11 +175,78 @@ impl Drop for Handled<'_> {
     }
 }
 
-/// The tunnel, if this server has one. Without it the space runs all the same: it has bots to run.
-#[cfg(feature = "tunnel")]
-fn open_tunnel(file: &Path, clients: &Arc<Clients>, events: &std::sync::mpsc::SyncSender<Event>) -> Option<tunnel::Tunnel> {
-    let opened = tunnel::Config::read(file).and_then(|config| tunnel::Tunnel::start(config, clients.clone(), events.clone()));
-    opened.inspect_err(|error| log::error!("no device can connect, because the tunnel didn't open: {error}")).ok()
+/// The space's devices and the tunnel they come through, if this server has one. Without it the space runs all the same:
+/// it has bots to run.
+struct Devices {
+    members: Arc<Members>,
+    clients: Arc<Clients>,
+    gate: Gate,
+    #[cfg(feature = "tunnel")]
+    tunnel: Option<tunnel::Tunnel>,
+}
+
+impl Devices {
+    #[cfg(feature = "tunnel")]
+    fn new(data: &Path, tunnel: Option<&Path>, clients: &Arc<Clients>, events: &std::sync::mpsc::SyncSender<Event>) -> Devices {
+        let config = tunnel.and_then(|file| tunnel::Config::read(file).inspect_err(|error| log::error!("no device can connect, because the tunnel didn't open: {error}")).ok());
+        let members = Arc::new(Members::open(data, config.as_ref().and_then(tunnel::Config::first)));
+        let tunnel = config.map(|config| tunnel::Tunnel::new(config, members.clone(), clients.clone(), events.clone()));
+        let devices = Devices { members, clients: clients.clone(), gate: Gate::default(), tunnel };
+        devices.let_in();
+        devices
+    }
+
+    #[cfg(not(feature = "tunnel"))]
+    fn new(data: &Path, tunnel: Option<&Path>, clients: &Arc<Clients>, _: &std::sync::mpsc::SyncSender<Event>) -> Devices {
+        if tunnel.is_some() {
+            stop("This divergent-server was built without the tunnel.");
+        }
+        Devices { members: Arc::new(Members::open(data, None)), clients: clients.clone(), gate: Gate::default() }
+    }
+
+    fn let_in(&self) {
+        #[cfg(feature = "tunnel")]
+        if let Some(Err(error)) = self.tunnel.as_ref().map(tunnel::Tunnel::update) {
+            log::error!("the tunnel doesn't let in every device: {error}");
+        }
+    }
+
+    /// Makes one signed change to the roster (docs/architecture/devices.md "The roster").
+    fn change(&self, from: &From, message: &mut Value, space: Option<&Space>) -> Result<(), String> {
+        let entry = message["entry"].take();
+        // The one change that needs no signature is the administrator's, who has no device here.
+        if entry["op"] == "reset" && matches!(from, From::Device(_)) {
+            return Err("Only the administrator can reset your devices.".into());
+        }
+        let roster = self.members.append(entry, space)?;
+        self.let_in();
+        self.clients.say_roster(&roster);
+        Ok(())
+    }
+
+    /// The space was just opened: its own copy of the roster says whether somebody changed the one outside.
+    fn check(&self, space: &Space) {
+        match self.members.check(space) {
+            Ok(false) => {}
+            Ok(true) => {
+                self.let_in();
+                self.clients.say_roster(&self.members.now());
+            }
+            Err(error) => log::error!("{error}"),
+        }
+    }
+
+    fn close(&self) {
+        self.clients.say_locked(Duration::from_secs(1));
+        #[cfg(feature = "tunnel")]
+        if let Some(tunnel) = &self.tunnel {
+            tunnel.stop(Duration::from_secs(1));
+        }
+    }
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |now| now.as_millis() as u64)
 }
 
 /// What is there only while the space is unlocked.
@@ -209,11 +279,9 @@ fn run(data: &Path, tunnel: Option<&Path>) {
     log::info!("the space is {}", if unlocked.is_some() { "unlocked" } else { "locked" });
     // Few, so that a client which sends more than the space can take waits.
     let (events, next) = sync_channel(16);
-    #[cfg(feature = "tunnel")]
-    let tunnel = tunnel.and_then(|file| open_tunnel(file, &clients, &events));
-    #[cfg(not(feature = "tunnel"))]
-    if tunnel.is_some() {
-        stop("This divergent-server was built without the tunnel.");
+    let mut devices = Devices::new(data, tunnel, &clients, &events);
+    if let Some(open) = &unlocked {
+        devices.check(&open.space);
     }
     let local = events.clone();
     let (handled, go_on) = sync_channel(1);
@@ -253,7 +321,8 @@ fn run(data: &Path, tunnel: Option<&Path>) {
                     Some(_) => Err(sealed::Refused::WrongKey.to_string()),
                     None => {
                         let kept = Key::of(key.bytes()).map_err(|e| e.to_string())?;
-                        unlocked = Some(unlock(data, key, &clients).map_err(|e| e.to_string())?);
+                        let open = unlocked.insert(unlock(data, key, &clients).map_err(|e| e.to_string())?);
+                        devices.check(&open.space);
                         log::info!("the space is unlocked");
                         if let Some(Err(error)) = keeper.as_mut().map(|keeper| keeper.hold(&kept)) {
                             log::error!("the keeper didn't take the key, so a crash will lock the space: {error}");
@@ -269,25 +338,36 @@ fn run(data: &Path, tunnel: Option<&Path>) {
                 let locks = forgotten.is_ok() && unlocked.is_some();
                 clients.reply(&from, &message, forgotten);
                 if locks {
-                    clients.say_locked(Duration::from_secs(1));
-                    #[cfg(feature = "tunnel")]
-                    if let Some(tunnel) = &tunnel {
-                        tunnel.stop(Duration::from_secs(1));
-                    }
+                    devices.close();
                     start_over(keeper);
                 }
             }
-            ("hello", None) => clients.answer(&from, &json!({ "type": "locked" })),
+            ("devices", _) => {
+                clients.answer(&from, &roster_message(&devices.members.now()));
+                clients.reply(&from, &message, Ok(()));
+            }
+            ("device-change", _) => {
+                let result = devices.change(&from, &mut message, unlocked.as_ref().map(|open| &*open.space));
+                clients.reply(&from, &message, result);
+            }
+            ("hello", None) => {
+                clients.answer(&from, &json!({ "type": "locked" }));
+                if matches!(from, From::Device(_)) {
+                    clients.answer(&from, &roster_message(&devices.members.now()));
+                }
+            }
             (_, None) => clients.reply(&from, &message, Err("The space is locked.".into())),
             (kind, Some(open)) => match &from {
                 From::Local => open.host.client(String::from_utf8_lossy(&line).into_owned()),
                 From::Device(session) => {
+                    let roster = devices.members.now();
                     if kind == "hello" {
                         session.greet();
+                        clients.answer(&from, &roster_message(&roster));
                     }
-                    match devices::gate(session, message.clone()) {
+                    match devices.gate.pass(session.device(), message.clone(), &roster, now()) {
                         Ok(message) => open.host.client(message.to_string()),
-                        Err(refused) => clients.reply(&from, &message, Err(refused)),
+                        Err(refused) => clients.reply(&from, &message, Err(refused.into())),
                     }
                 }
             },

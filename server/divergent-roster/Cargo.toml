@@ -1,0 +1,16 @@
+[package]
+name = "divergent-roster"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A space's signed list of devices, and the signatures of what a device sends: the same rules for a server and an app."
+
+[lib]
+doctest = false
+
+[dependencies]
+base64 = "0.22"
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"

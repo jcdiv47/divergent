@@ -44,6 +44,9 @@ Each space has a **roster**: its devices, each with its name, platform, public t
 
 - **The first device signs itself**, when the person joins ([Invitations](invitations.md#joining)), and adds the public half of a signing key that comes from the recovery code.
 - **Every later device is signed by one already on it**, with its approval key, or by the recovery code. Removals are signed the same way, except the administrator's reset ([People](administration.md#people)).
+- **It is a chain of entries**: the first device, a device added or removed, a new recovery code, or the administrator's reset. Each names the SHA-256 of the one before, so an entry counts in one place of one roster only. A signature (ECDSA P-256 with SHA-256) covers two lines, `divergent-roster/1` and the SHA-256 of the entry's canonical JSON without its signature. The reset is the one entry nobody signs: it removes every device, and only the recovery code can add the next. A key is never used twice, so a removed device comes back only with new ones.
+- **The space's ID** is the SHA-256 of the first entry, so a server can't choose it.
+- **The space keeps two copies**: one beside its encrypted files, since a locked space has to know its devices, and one inside. Each time it is unlocked it compares them. When the outer one doesn't go on from the inner one, somebody changed it, and the inner one takes its place.
 - **Devices check the whole chain** each time it changes, and refuse a roster that doesn't follow from the one they know. So neither the server nor the administrator can slip in a device of their own: every device would say **Someone tried to add a device**, and tools that check signatures wouldn't accept its approvals.
 
 ## Adding a device
@@ -86,7 +89,7 @@ A **device note** stays on the device it was written on. **New Device Note** in 
 An approval shows on every device of the person, and any of them can answer it.
 
 - **Allow is signed.** Each device has an **approval key**, made in the Secure Enclave (iPhone, iPad, Mac) or the hardware-backed Keystore (Android), usable only after Face ID, Touch ID, the passcode or password, or device unlock. The space checks the signature against the roster before it wakes the parked call. An app that skipped authentication can't produce one, so the space never relies on an app's word that you authenticated.
-- **What is signed**: ECDSA P-256 with SHA-256 over four lines: `divergent-sign/1`, the space's ID, the request ID, and the SHA-256 of the command's canonical JSON (keys sorted, no whitespace) without its signature. An approval's command holds the approval's ID and key, the tool, the digest of its exact arguments, the device that will run it if one will, `allow` and `always`. So a signed Allow can't answer another call, run elsewhere, or become a grant. A request ID counts once, and for ten minutes.
+- **What is signed**: ECDSA P-256 with SHA-256 over four lines: `divergent-sign/1`, the space's ID, the request ID, and the SHA-256 of the command's canonical JSON (keys sorted, no whitespace) without its signature. An approval's command holds the approval's ID and key, the tool, the digest of its exact arguments, the device that will run it if one will, `allow` and `always`. So a signed Allow can't answer another call, run elsewhere, or become a grant. The ID of a signed request begins with the time it was made, in milliseconds, and a dash. It counts once, and for ten minutes from then.
 - **The device that runs an always-ask tool checks again**, against the roster it verified itself ([Device tools](server.md#device-tools)).
 - **Also signed**: admin confirm cards, **Add** on a suggested rule, grants, and every change in Settings that needs authentication ([Settings changes](trust.md#settings-changes)); in the administrator's app, sensitive administration ([Administration](administration.md#how-changes-are-made)).
 - **Deny** needs no authentication and no signature.
@@ -106,7 +109,7 @@ A device that isn't connected gets its notifications through the relay.
 
 **Settings → Devices**, choose the device, **Remove…**, with authentication, on any device of the person.
 
-- **At once** it leaves the roster: its tunnel closes, its signatures no longer count, no push goes to it, and the relay stops admitting its key.
+- **At once** it leaves the roster: it hears `removed` and its tunnel closes, its signatures no longer count and no push goes to it. The space still answers the eight devices removed last, with `removed` and nothing else, and the relay admits their keys for that.
 - **The space key is replaced.** A removed device knew the old one, so the space makes a new one, seals it to each remaining device, and re-encrypts what the old one protected. Only the keys of files and databases are wrapped again, so it takes moments. The remaining devices have the new key before this begins, since from then on only that one opens the space; interrupted, it goes on at the next unlocking. The app asks to save a new recovery code. Backups made before stay under the old key.
 - **On the removed device**, the app deletes its keys, cache and queue when it next hears that it was removed, and shows the welcome screen. A device that never connects again keeps its encrypted cache, behind its own lock: the app asks for the passcode or biometrics before showing a cache that hasn't reached the space for 30 days.
 - **The last device** can't be removed this way; leave the server instead ([People](administration.md#people)).

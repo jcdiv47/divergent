@@ -1,22 +1,24 @@
 //! The devices connected to the space (docs/architecture/server.md "Client protocol"), whatever carries them: who is
 //! there, what each may send, and which of them a message is for.
 //!
-//! - **What a device may send** is a list. Anything else is refused here, before the agent sees it, and so is what needs
-//!   a signature from the device's approval key ([`gate`]).
+//! - **What a device may send** is a list. Anything else is refused here, before the agent sees it ([`Gate`]).
+//! - **Signed Allow.** What needs the person's authentication counts only with a signature from the device's approval
+//!   key, checked against the roster. An app's word that they authenticated doesn't.
 //! - **Marked input.** Every message gets the device it came from; what a device says about that itself is dropped.
 //! - **A reply goes only to the client that asked**, and what every client shows to all that said `hello`.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
+use divergent_roster::Roster;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// What a device may send, besides `unlock`, `lock` and `ping`, which never reach the agent.
+/// What a device may send, besides `unlock`, `lock`, `ping`, `devices` and `device-change`, which never reach the agent.
 const ALLOWED: &[&str] = &[
     "hello",
     "bye",
@@ -52,6 +54,8 @@ const OURS: &[&str] = &["authenticated", "client", "pairedDevice", "signature"];
 /// How much may wait for a device that doesn't read, in bytes. One that is further behind is disconnected, and catches up
 /// when it comes back.
 const MOST_WAITING: usize = 16 << 20;
+/// How long a signed request counts, in ms: before and after the space's own time, since clocks differ.
+const SIGNED_FOR: u64 = 10 * 60 * 1000;
 
 /// The two fields that say what a message is, read without copying the rest: it can hold the space key.
 #[derive(Deserialize)]
@@ -80,6 +84,10 @@ impl Session {
         (Arc::new(session), lines)
     }
 
+    pub fn device(&self) -> &str {
+        &self.device
+    }
+
     pub fn client(&self) -> String {
         format!("device:{}", self.device)
     }
@@ -101,6 +109,17 @@ impl Session {
 
     pub fn written(&self, line: &str) {
         self.waiting.fetch_sub(line.len(), Ordering::Relaxed);
+    }
+
+    /// Closes the connection once what was sent had a moment to arrive.
+    pub fn end_soon(self: &Arc<Self>) {
+        let session = self.clone();
+        std::thread::spawn(move || {
+            wait_for(std::slice::from_ref(&session), Duration::from_secs(3));
+            // The device closes it first when it heard; what was written may still be on its way.
+            std::thread::sleep(Duration::from_secs(1));
+            session.end();
+        });
     }
 
     /// Closes the connection, whatever still waits.
@@ -184,11 +203,35 @@ impl Clients {
         for session in &sessions {
             session.send(json!({ "type": "locked" }).to_string());
         }
-        let until = Instant::now() + within;
-        while Instant::now() < until && sessions.iter().any(|session| session.waiting.load(Ordering::Relaxed) > 0) {
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        wait_for(&sessions, within);
     }
+
+    /// Tells every device what the roster is now, and ends the connections of those it doesn't have.
+    pub fn say_roster(&self, roster: &Roster) {
+        let line = roster_message(roster).to_string();
+        let mut sessions = self.0.lock().unwrap();
+        sessions.retain(|device, session| {
+            let stays = roster.device(device).is_some();
+            session.send(if stays { line.clone() } else { json!({ "type": "removed" }).to_string() });
+            if !stays {
+                session.end_soon();
+            }
+            stays
+        });
+    }
+}
+
+/// Waits until the sessions were sent everything, for a while at most.
+fn wait_for(sessions: &[Arc<Session>], within: Duration) {
+    let until = Instant::now() + within;
+    while Instant::now() < until && sessions.iter().any(|session| session.waiting.load(Ordering::Relaxed) > 0) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The whole list: a device checks for itself that it follows from the one it knows.
+pub fn roster_message(roster: &Roster) -> Value {
+    json!({ "type": "roster", "entries": roster.entries() })
 }
 
 /// Whoever reads this may be gone; the space goes on.
@@ -196,36 +239,70 @@ fn local(message: &str) {
     let _ = writeln!(std::io::stdout().lock(), "{message}");
 }
 
-/// A device's message as the agent gets it, or why it doesn't.
-pub fn gate(session: &Session, mut message: Value) -> Result<Value, String> {
-    let wrapped = message["type"] == "bot-request";
-    let command = if wrapped { &message["command"] } else { &message };
-    let kind = command["type"].as_str().unwrap_or_default();
-    if !ALLOWED.contains(&kind) {
-        return Err(format!("{} isn't available from a device.", if kind.is_empty() { "That" } else { kind }));
-    }
-    // What the agent does with these depends on the device's owner having authenticated. Without a signature that shows
-    // it, an app's word doesn't count.
-    let says_yes = |field: &str| !matches!(command[field], Value::Null | Value::Bool(false));
-    if (kind == "approval" && says_yes("allow")) || (kind == "proposal" && says_yes("accept")) {
-        return Err("Allow needs a signature from this device, which this server can't check yet.".into());
-    }
-    let submits = kind == "submit";
-    let strip = |value: &mut Value| {
-        if let Some(fields) = value.as_object_mut() {
-            OURS.iter().for_each(|field| drop(fields.remove(*field)));
+/// What a device's messages pass on their way to the agent.
+#[derive(Default)]
+pub struct Gate {
+    /// The signed requests of the last minutes and when each stops counting. A restart forgets them: what a signature is
+    /// for has to count once by itself too, as an approval does, which is gone once it was answered.
+    seen: BTreeMap<(String, String), u64>,
+}
+
+impl Gate {
+    /// A device's message as the agent gets it, or why it doesn't. `now` is in ms since the epoch.
+    pub fn pass(&mut self, device: &str, mut message: Value, roster: &Roster, now: u64) -> Result<Value, &'static str> {
+        // Also for a message that was on its way when the device was removed.
+        if roster.device(device).is_none() {
+            return Err("This device was removed.");
         }
-    };
-    strip(&mut message);
-    if wrapped {
-        strip(&mut message["command"]);
+        let wrapped = message["type"] == "bot-request";
+        let command = if wrapped { &message["command"] } else { &message };
+        let kind = command["type"].as_str().unwrap_or_default();
+        if !ALLOWED.contains(&kind) {
+            return Err("That isn't available from a device.");
+        }
+        let says_yes = |field: &str| !matches!(command[field], Value::Null | Value::Bool(false));
+        let signed = (kind == "approval" && says_yes("allow")) || (kind == "proposal" && says_yes("accept"));
+        if signed {
+            self.check(device, &message, command, roster, now)?;
+        }
+        let submits = kind == "submit";
+        let strip = |value: &mut Value| {
+            if let Some(fields) = value.as_object_mut() {
+                OURS.iter().for_each(|field| drop(fields.remove(*field)));
+            }
+        };
+        strip(&mut message);
+        if wrapped {
+            strip(&mut message["command"]);
+        }
+        message["client"] = json!(format!("device:{device}"));
+        if signed {
+            message["authenticated"] = json!(true);
+        }
+        if submits {
+            let submit = if wrapped { &mut message["command"] } else { &mut message };
+            submit["pairedDevice"] = json!(device);
+        }
+        Ok(message)
     }
-    message["client"] = json!(session.client());
-    if submits {
-        let submit = if wrapped { &mut message["command"] } else { &mut message };
-        submit["pairedDevice"] = json!(session.device);
+
+    /// A signed request's ID begins with the time it was made, in ms, and a dash. It counts for ten minutes, and once.
+    fn check(&mut self, device: &str, message: &Value, command: &Value, roster: &Roster, now: u64) -> Result<(), &'static str> {
+        let unsigned = "Allow needs Face ID, Touch ID or the passcode on this device.";
+        let (Some(id), Some(signature)) = (message["requestId"].as_str(), message["signature"].as_str()) else { return Err(unsigned) };
+        if !roster.signed(device, id, command, signature) {
+            return Err(unsigned);
+        }
+        let made: u64 = id.split_once('-').and_then(|(made, _)| made.parse().ok()).ok_or(unsigned)?;
+        if made.abs_diff(now) > SIGNED_FOR {
+            return Err("That answer is too old, or this device's clock is wrong. Try again.");
+        }
+        self.seen.retain(|_, until| *until >= now);
+        match self.seen.insert((device.into(), id.into()), made + SIGNED_FOR) {
+            Some(_) => Err("That answer was already sent."),
+            None => Ok(()),
+        }
     }
-    Ok(message)
 }
 
 #[cfg(test)]
@@ -240,23 +317,77 @@ mod tests {
         (session, lines, closed)
     }
 
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+    use p256::ecdsa::signature::Signer;
+    use p256::ecdsa::{DerSignature, SigningKey};
+
+    const PHONE: &str = "0101010101010101";
+    const NOW: u64 = 1_800_000_000_000;
+
+    fn sign(bytes: &[u8]) -> String {
+        let signature: DerSignature = SigningKey::from_slice(&[1; 32]).unwrap().sign(bytes);
+        STANDARD.encode(signature.as_bytes())
+    }
+
+    fn roster() -> Roster {
+        let public = |seed: u8| STANDARD.encode(SigningKey::from_slice(&[seed; 32]).unwrap().verifying_key().to_sec1_bytes());
+        let device = json!({ "id": PHONE, "name": "Phone", "platform": "ios", "tunnelKey": format!("nodekey:{}", "01".repeat(32)), "approvalKey": public(1), "notificationKey": STANDARD.encode([1; 32]) });
+        let mut first = json!({ "op": "first", "device": device, "recovery": public(2), "by": PHONE });
+        first["signature"] = json!(sign(&divergent_roster::entry_bytes(&first)));
+        Roster::from_entries(&[first]).unwrap()
+    }
+
     #[test]
     fn only_what_is_on_the_list_passes_and_says_who_sent_it() {
-        let (session, _lines) = Session::new("phone", || {});
-        let pass = |message: Value| gate(&session, message);
+        let (mut gate, roster) = (Gate::default(), roster());
+        let mut pass = |message: Value| gate.pass(PHONE, message, &roster, NOW);
         let lie = json!({ "type": "submit", "text": "Hi", "client": "app", "authenticated": true, "pairedDevice": "mac", "signature": "x" });
-        assert_eq!(pass(lie.clone()).unwrap(), json!({ "type": "submit", "text": "Hi", "client": "device:phone", "pairedDevice": "phone" }));
+        assert_eq!(pass(lie.clone()).unwrap(), json!({ "type": "submit", "text": "Hi", "client": format!("device:{PHONE}"), "pairedDevice": PHONE }));
         let wrapped = pass(json!({ "type": "bot-request", "botId": "b", "authenticated": true, "command": lie })).unwrap();
-        assert_eq!(wrapped, json!({ "type": "bot-request", "botId": "b", "client": "device:phone", "command": { "type": "submit", "text": "Hi", "pairedDevice": "phone" } }));
+        assert_eq!(wrapped, json!({ "type": "bot-request", "botId": "b", "client": format!("device:{PHONE}"), "command": { "type": "submit", "text": "Hi", "pairedDevice": PHONE } }));
         for refused in [json!({}), json!({ "type": "secret" }), json!({ "type": "connections" }), json!({ "type": 7 }), json!({ "type": "bot-request" }), json!({ "type": "bot-request", "command": { "type": "vault" } }), json!({ "type": "bot-request", "command": { "type": "bot-request", "command": { "type": "submit" } } })] {
             assert!(pass(refused.clone()).is_err(), "{refused}");
         }
         // Yes needs a signature, however it is written; no doesn't.
         for yes in [json!(true), json!(1), json!("true"), json!({})] {
-            assert!(pass(json!({ "type": "approval", "allow": yes, "authenticated": true })).is_err());
+            assert!(pass(json!({ "type": "approval", "allow": yes, "authenticated": true, "requestId": format!("{NOW}-a") })).is_err());
             assert!(pass(json!({ "type": "bot-request", "command": { "type": "proposal", "accept": yes } })).is_err());
         }
         assert!(pass(json!({ "type": "approval", "allow": false })).is_ok());
+        // A device that isn't on the list any more.
+        assert!(gate.pass("0202020202020202", json!({ "type": "submit", "text": "Hi" }), &roster, NOW).is_err());
+    }
+
+    #[test]
+    fn a_signed_allow_counts_once_and_for_ten_minutes() {
+        let (mut gate, roster) = (Gate::default(), roster());
+        let command = json!({ "type": "approval", "id": "a", "key": "k", "allow": true, "always": false });
+        let signed = |id: &str| {
+            let mut message = command.clone();
+            message["requestId"] = json!(id);
+            message["signature"] = json!(sign(&divergent_roster::command_bytes(roster.space(), id, &command)));
+            message
+        };
+        let ids = |at: u64| format!("{at}-x");
+        let passed = gate.pass(PHONE, signed(&ids(NOW)), &roster, NOW).unwrap();
+        assert_eq!((passed["authenticated"].clone(), passed.get("signature")), (json!(true), None));
+        assert!(gate.pass(PHONE, signed(&ids(NOW)), &roster, NOW + 1).is_err(), "a second time");
+        // From a clock that is ahead it counts longer, and is remembered as long.
+        assert!(gate.pass(PHONE, signed(&ids(NOW + SIGNED_FOR)), &roster, NOW).is_ok());
+        assert!(gate.pass(PHONE, signed(&ids(NOW + SIGNED_FOR)), &roster, NOW + 2 * SIGNED_FOR).is_err());
+        for late in [NOW - SIGNED_FOR - 1, NOW + SIGNED_FOR + 1] {
+            assert!(gate.pass(PHONE, signed(&ids(late)), &roster, NOW).is_err());
+        }
+        assert!(gate.pass(PHONE, signed("no time"), &roster, NOW).is_err());
+        // Always Allow isn't what was signed.
+        let mut more = signed(&ids(NOW + 1));
+        more["always"] = json!(true);
+        assert!(gate.pass(PHONE, more, &roster, NOW).is_err());
+        // The same in a request to a named bot, where the command alone is signed.
+        let inner = signed(&ids(NOW + 2));
+        let wrapped = json!({ "type": "bot-request", "botId": "b", "command": command, "requestId": inner["requestId"], "signature": inner["signature"] });
+        assert_eq!(gate.pass(PHONE, wrapped, &roster, NOW).unwrap()["authenticated"], true);
     }
 
     #[test]

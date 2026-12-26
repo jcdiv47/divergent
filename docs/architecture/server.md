@@ -33,7 +33,7 @@ The runtime store is one SQLite file per space, written by that space's Harness 
 
 Everything in a space is encrypted on disk under the person's **space key**, 32 random bytes made on their first device. The server can work with a space only while it holds that key in memory.
 
-- **What is encrypted**: the runtime store, the vault, the datasets, the index and the space's secret store. `divergent-host` does it beneath the agent core: databases page by page, files one by one under names that say nothing ([How the vault is stored](vault.md#how-the-vault-is-stored)). The administrator's tools and a stolen disk show sizes and times, nothing else.
+- **What is encrypted**: the runtime store, the vault, the datasets, the index and the space's secret store. `divergent-host` does it beneath the agent core: databases page by page, files one by one under names that say nothing ([How the vault is stored](vault.md#how-the-vault-is-stored)). The administrator's tools and a stolen disk show sizes and times, and the names and public keys of the person's devices, which a locked space has to know ([The roster](devices.md#the-roster)). Nothing else.
 - **Where the key is**: in the Keychain (or Keystore) of each of the person's devices, and in the keeper's memory while the space is unlocked. It is never written to the server's disk, never swapped out, and never in a log, a crash report or a backup.
 - **Unlocking.** A device sends the key to the space through its tunnel. Opening the app is enough; an app that is open does it by itself when it reconnects, so a Mac at home usually unlocks its owner's space before they notice.
 - **When a space locks**: when the machine restarts or loses power, when the person chooses **Lock Now**, and when the administrator suspends them. A crash or an update doesn't lock it: the keeper stays, and hands the key to the new process, or to a new keeper through an inherited pipe. Locking tells the connected devices `locked`, ends the space process and starts a new one with nothing open, so nothing of the space stays in memory. When the keeper itself dies, the space ends with it and is locked.
@@ -118,7 +118,8 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `routine`, `routine-edit`, `forget`, `away`, `away-end`, `memory-edit { revision, … }` | Routine, away-mode and memory controls; an edit names the revision it began from |
 | `earlier`, `transcript`, `thread-history`, `search`, `task-transcript`, `memory`, `artifact-page`, `notes`, `note`, `library` | Reads for the screens |
 | `note-save`, `note-delete`, `library-star` | Changes a note, checked against the version that was read; stars a link or a file |
-| `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room`, `vault`, `devices` | Settings, bots, rooms, the vault and the person's devices |
+| `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room`, `vault` | Settings, bots, rooms and the vault |
+| `devices`, `device-change { entry }` | Asks for the [roster](devices.md#the-roster); adds one signed entry to it. Both work while the space is locked |
 | `secret { service, value }` | A key or token typed in the native secure field, from Rust to Rust: JavaScript never has it on either side ([Secrets](trust.md#secrets)) |
 | `mirror { … }` | File changes from a Mac that [mirrors the vault](vault.md#the-mac-mirror) |
 | `tool-result { callId, … }`, `tool-data { … }` | The answer to a device tool; data a device shares ahead of time ([Device tools](#device-tools)) |
@@ -130,6 +131,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | Message | Effect |
 | --- | --- |
 | `welcome`, `locked`, `suspended`, `removed` | How `hello` was answered |
+| `roster { entries }` | The whole roster, after `hello` and each time it changes, for the device to check |
 | `snapshot`, `change` | What the screens show: bots with the last thing said and what is unread, Threads, artifacts, tasks, routines, reminders to come, limits and usage |
 | `stream { text, botId }` | The live answer |
 | `tool-call { callId, tool, args, approval? }`, `tool-cancel` | Asks this device to run one of its tools |
