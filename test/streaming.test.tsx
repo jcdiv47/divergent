@@ -114,3 +114,20 @@ test("a state with the same keys changes nothing, and a service's key the agent 
 	await app.waitFor("Brave is there");
 	a.close();
 });
+
+for (const [where, platform, kind, last] of [["a Mac", "macos", "mac", true], ["an Android phone", "android", "android", true], ["an iPhone", "ios", "phone", false]] as const) {
+	test(`the link to a Mac is ${last ? "never" : "still"} watched on ${where}`, async () => {
+		const a = agent({ deepseek: true }, [{ type: "ready" }, state, thread(conversation(1)), idle], () => undefined, kind);
+		const native = a.modules["divergent-native"] as Record<string, unknown>;
+		const status = native["Agent.hubLinkStatus"] as () => unknown;
+		let asked = 0;
+		native["Agent.hubLinkStatus"] = () => (asked++, status());
+		// A Mac's bot remembered where nothing pairs: this device's own shows.
+		const storage: Record<string, string> = last ? { "last-bot": JSON.stringify({ id: "far", name: "Far", hub: "h1", mac: "Studio" }) } : {};
+		const app = await open("../App.tsx", { platform, modules: a.modules, storage });
+		await app.waitFor("Question 0");
+		await app.wait(200);
+		expect(asked > 0).toBe(!last);
+		a.close();
+	});
+}

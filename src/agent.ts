@@ -646,7 +646,8 @@ async function pump() {
 async function recallBot() {
 	try {
 		const last = JSON.parse((await Storage.getItem("last-bot")) ?? "null") as LastBot | null;
-		if (last && !chosen) {
+		// A Mac's bot can't show where nothing pairs: the window starts on this device's own.
+		if (last && !chosen && (!last.hub || canPair())) {
 			lastBot.set(last);
 			if (last.hub) selectBot(last.id, last.hub);
 		}
@@ -713,8 +714,8 @@ export function startAgent() {
 			mirror(state()?.reminders ?? []);
 		});
 	});
-	// A Mac pairs to no other; its link always reports none, so its menus never change.
-	watchHub();
+	// A Mac pairs to no other, and a build without the tunnel to none: there is no link to watch.
+	if (canPair()) watchHub();
 }
 
 /** What is on screen now: `on`, a Thread or the list of bots, and whether it is a Thread, the shown bot's. The agent
