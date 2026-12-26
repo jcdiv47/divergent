@@ -119,6 +119,64 @@ pub fn keep_readable() {
     store::keep_readable();
 }
 
+/// The keys of this device's place in a space (docs/architecture/devices.md). They are no service's and have a Keychain
+/// service of their own: unlike the other keys they can't be read while the device is locked, and stay on this device
+/// when its backup goes to another, since two devices with the same keys would be one to the space.
+pub mod space {
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    mod place {
+        use security_framework::passwords;
+
+        const SERVICE: &str = "dev.divergent.app.space";
+        const NOT_FOUND: i32 = -25300;
+
+        pub fn read(name: &str) -> Result<Option<String>, super::super::Unreadable> {
+            match passwords::get_generic_password(SERVICE, name) {
+                Ok(bytes) => Ok(String::from_utf8(bytes).ok()),
+                Err(error) if error.code() == NOT_FOUND => Ok(None),
+                Err(_) => Err(super::super::Unreadable),
+            }
+        }
+
+        pub fn set(name: &str, value: &str) -> Result<(), String> {
+            #[cfg(target_os = "ios")]
+            if matches!(read(name), Ok(None)) {
+                use security_framework::access_control::{ProtectionMode, SecAccessControl};
+                let access = SecAccessControl::create_with_protection(Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly), 0).map_err(|e| e.to_string())?;
+                let mut options = passwords::PasswordOptions::new_generic_password(SERVICE, name);
+                options.set_access_control(access);
+                return passwords::set_generic_password_options(value.as_bytes(), options).map_err(|error| format!("The Keychain refused the key: {error}"));
+            }
+            // What is there keeps the protection it was made with.
+            passwords::set_generic_password(SERVICE, name, value.as_bytes()).map_err(|error| format!("The Keychain refused the key: {error}"))
+        }
+
+        pub fn delete(name: &str) -> Result<(), String> {
+            match passwords::delete_generic_password(SERVICE, name) {
+                Err(error) if error.code() != NOT_FOUND => Err(format!("The Keychain refused to remove the key: {error}")),
+                _ => Ok(()),
+            }
+        }
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    use super::store as place;
+    use super::fallback;
+
+    /// Development builds that keep keys in a file keep these there too.
+    pub fn read(name: &str) -> Result<Option<String>, super::Unreadable> {
+        if fallback::enabled() { fallback::read(name) } else { place::read(name) }
+    }
+
+    pub fn set(name: &str, value: &str) -> Result<(), String> {
+        if fallback::enabled() { fallback::set(name, value) } else { place::set(name, value) }
+    }
+
+    pub fn delete(name: &str) -> Result<(), String> {
+        if fallback::enabled() { fallback::delete(name) } else { place::delete(name) }
+    }
+}
+
 /// Each key is a file in the app's private storage, encrypted (AES-256-GCM) by a key the Android Keystore made and
 /// never gives out: in the device's secure hardware where it has some. The file's name is authenticated with it, so
 /// one service's key can't stand in for another's. The key needs no unlock, since routines call models on their own.

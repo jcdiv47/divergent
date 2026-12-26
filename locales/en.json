@@ -650,6 +650,106 @@
     "unpairButton": "Unpair…",
     "pairButton": "Pair a Device…"
   },
+  "space": {
+    "title": "Server",
+    "name": "Your Server",
+    "note": "Bots on a server are the same on all your devices, and go on working when they are off.",
+    "unlocking": "Unlocking…",
+    "unlock": "Unlock",
+    "lock": "Lock Now",
+    "lockDetail": "Your bots stop until you unlock them on a device.",
+    "lockFailed": "Couldn't lock it",
+    "needsConnection": "Changes need a connection to your server.",
+    "awayDetail": "%{bot} runs there, and shows here again once the server is reached.",
+    "botNote": "%{bot} runs on %{mac}, the same for all your devices.",
+    "removed": "This device was removed",
+    "removedDetail": "Another of your devices took it off your server, and what it had from there was deleted.",
+    "devices": "Your Devices",
+    "devicesNote": "Each of these can open your bots, and add or remove another.",
+    "thisDevice": "This device",
+    "reach": {
+      "locked": {
+        "title": "Your bots are locked",
+        "detail": "Somebody locked them. They wait until you unlock them on one of your devices."
+      },
+      "no-key": {
+        "title": "This device can't unlock your bots",
+        "detail": "Its key doesn't open them. Another of your devices may."
+      },
+      "replaced": {
+        "title": "This server was replaced",
+        "detail": "An older copy of your server answered, so this device sent it nothing. Turn that copy off."
+      },
+      "tampered": {
+        "title": "Someone tried to add a device",
+        "detail": "The server's list of your devices isn't one your devices signed, so this device sent it nothing. Ask whoever runs the server."
+      }
+    },
+    "join": {
+      "open": "I Have Divergent on Another Device",
+      "title": "Connect to Your Server",
+      "detail": "On your other device, open Settings → Devices → Add a Device, then scan its code or paste its link here. A link from your server works too.",
+      "link": "Link",
+      "other": "That code isn't one from Divergent.",
+      "connecting": "Connecting to your server…",
+      "confirm": "Check that your other device shows the same six digits, then choose Add there.",
+      "recovery": "Use My Recovery Code",
+      "code": "Enter the code you saved. It opens your bots on this device, and isn't sent anywhere.",
+      "done": "Connected to your server"
+    },
+    "add": {
+      "button": "Add a Device…",
+      "title": "Add a Device",
+      "detail": "On the other device, choose I Have Divergent on Another Device and scan this code, or open the link there. It works once, for ten minutes.",
+      "confirmTitle": "Add This Device?",
+      "confirm": "Check that the other device shows the same six digits.",
+      "commit": "Add “%{name}”",
+      "done": "%{name} was added",
+      "qr": "The code for the other device as a QR code",
+      "copied": "Link copied",
+      "ended": "This code is no longer good. Close this and show a new one."
+    },
+    "remove": {
+      "button": "Remove…",
+      "title": "Remove “%{name}”?",
+      "detail": "It can't open your bots any more, and what it has from your server is deleted when it next connects.",
+      "done": "%{name} was removed",
+      "newCode": "If it may hold your recovery code, make a new one.",
+      "failed": "Couldn't remove it"
+    },
+    "newCode": {
+      "button": "New Recovery Code…",
+      "title": "Make a New Recovery Code?",
+      "detail": "The one you saved stops working.",
+      "commit": "Make New Code"
+    },
+    "leave": {
+      "button": "Leave This Server…",
+      "title": "Leave This Server?",
+      "detail": "This device is taken off your list, and what it has from the server is deleted. Your bots stay there.",
+      "awayDetail": "The server can't be asked now, so it keeps this device on your list. To come back you need another of your devices, or a link from the administrator and your recovery code.",
+      "commit": "Leave",
+      "done": "This device left the server",
+      "failed": "Couldn't leave the server"
+    },
+    "save": {
+      "title": "Save Your Recovery Code",
+      "row": "Without it, nobody can open your bots once your devices are gone.",
+      "detail": "With this code you can open your bots when you have none of your devices left. Keep it where you will find it without them.",
+      "warning": "Nobody can replace it: not the administrator, and not Divergent.",
+      "check": "Enter two parts of the code from what you saved.",
+      "code": "Recovery code",
+      "part": "Part %{number} of 8",
+      "wrong": "That isn't what the code says. Look at what you saved again.",
+      "again": "Show the Code Again",
+      "copy": "Copy",
+      "file": "Save to a File…",
+      "fileName": "Divergent Recovery Code",
+      "filed": "Saved to the file",
+      "done": "Recovery code saved",
+      "failed": "Couldn't do that with the recovery code"
+    }
+  },
   "kits": {
     "usedAlready": "Used",
     "used": "Used %{ago}",
@@ -1666,7 +1766,14 @@
     "pairAny": "Pair a device with this Mac",
     "pair": "Pair \"%{name}\" with this Mac",
     "unpairAny": "Unpair a device from this Mac",
-    "unpairMac": "Unpair from the Mac"
+    "unpairMac": "Unpair from the Mac",
+    "joinServer": "Connect this device to your server",
+    "addDeviceAny": "Add a device",
+    "addDevice": "Add “%{name}” to your devices",
+    "removeDevice": "Remove “%{name}” from your devices",
+    "showRecovery": "Show your recovery code",
+    "newRecovery": "Make a new recovery code",
+    "leaveServer": "Leave your server"
   },
   "host": {
     "notRunning": "The agent is not running",
@@ -1866,6 +1973,54 @@
       "copying": "This PDF doesn't allow copying its text.",
       "pages": "A PDF holds up to 100 pages.",
       "device": "PDFs can't be read on this device."
+    },
+    "space": {
+      "away": "Your server can't be reached.",
+      "none": "This device isn't connected to a server.",
+      "noTunnel": "This app can't connect to a server.",
+      "damaged": "This device's keys for the server can't be read.",
+      "refused": "The server refused that.",
+      "noCode": "A code can't be made.",
+      "noSaved": "There is no code to save.",
+      "spent": "That code is no longer good. Show a new one.",
+      "usedUp": "That code is used up. Show a new one.",
+      "stranger": "The device that came didn't have this code, so it wasn't added.",
+      "otherDevice": "That isn't the device that came with the code.",
+      "theirKeys": "That device's keys can't be used.",
+      "ownKeys": "This device's keys can't be made.",
+      "ownKeysUsed": "This device's keys can't be used.",
+      "notACode": "That isn't a code from Divergent.",
+      "already": "This device is connected to a server already. Leave that one first.",
+      "joining": "This device is connecting already.",
+      "linkSpent": "That link is no longer good. Ask for a new one.",
+      "codeUnreachable": "The server can't be reached, or the code is no longer good.",
+      "linkUnreachable": "The server can't be reached, or the link is no longer good.",
+      "codeDamaged": "That code is damaged. Show a new one.",
+      "linkDamaged": "That link is damaged. Ask for a new one.",
+      "notAdded": "This device wasn't added. Show a new code and try again.",
+      "notAddedLink": "This device wasn't added. Ask for a new link.",
+      "otherServer": "That server isn't the one the code is from.",
+      "otherServerLink": "That server isn't the one the link is from.",
+      "wontOpen": "The server's answer can't be opened on this device.",
+      "otherRecovery": "That isn't this space's recovery code, or not its latest one.",
+      "recoveryCharacter": "That code has a character that isn't in any code.",
+      "recoveryLength": "A recovery code has 32 letters and digits.",
+      "recoveryServer": "That is the server's recovery code, not a person's.",
+      "recoveryTyping": "That code has a typing mistake.",
+      "keyDamaged": "The space's key is damaged, so the code can't open it.",
+      "gone": "That device isn't on the list any more.",
+      "signedId": "A signed message needs the time in its ID.",
+      "cantSend": "The app can't send that.",
+      "wrongKey": "This key doesn't open the space.",
+      "locked": "The space is locked.",
+      "notFromDevice": "That isn't available from a device.",
+      "wasRemoved": "This device was removed.",
+      "tooOld": "That answer is too old, or this device's clock is wrong. Try again.",
+      "behind": "The list of devices changed meanwhile. Try again.",
+      "rosterUnsigned": "Only one of your devices or your recovery code can change the list of devices.",
+      "full": "You have eight devices, the most there can be. Remove one first.",
+      "last": "This device can't be removed.",
+      "noTunnelYet": "The space has no tunnel yet. Try again."
     }
   },
   "allowed": {

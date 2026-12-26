@@ -28,8 +28,8 @@ use objc2_av_foundation::{
 use objc2_foundation::{NSArray, NSObjectProtocol, NSRect, NSString};
 use objc2_ui_kit::{UIResponder, UIView};
 
-/// What every pairing code starts with.
-const PAIRING: &str = "divergent://pair?";
+/// What a pairing code starts with: a Mac hub's, a space's, and a new-device link.
+const PAIRING: [&str; 3] = ["divergent://pair?", "divergent://pair#", "divergent://recover#"];
 
 pub struct Ivars {
     context: ComponentContext,
@@ -76,7 +76,7 @@ impl View {
         if *self.ivars().last.borrow() == text {
             return;
         }
-        if text.starts_with(PAIRING) {
+        if PAIRING.iter().any(|start| text.starts_with(start)) {
             self.ivars().context.emit("code", serde_json::json!({ "text": text }));
         } else {
             self.ivars().context.emit("other", JsonValue::Null);

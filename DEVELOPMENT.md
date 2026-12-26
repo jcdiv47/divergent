@@ -53,7 +53,8 @@ The **Catalog** workflow runs the check, the type check and the tests on every p
 The native module links tailcat, built with Go: install the Go toolchain (`go` fetches the version `tailcat/go.mod`
 names). Without Go, build with `cargo build --no-default-features`, which leaves the tunnel out, or point
 `DIVERGENT_TAILCAT_ARCHIVE` at a folder holding a prebuilt `libtailcat.a` for the target. The tunnel's tests start
-`derper -dev` on loopback ports 3340 and 3478.
+`derper -dev` on loopback ports 3340 and 3478, as the server's do, so run the two one after the other. The tests of the app's client of a space (`src/space/`)
+build the server's programs and run them, with a relay, on this machine.
 
 Android needs the SDK with its `platform-tools`, `build-tools`, the platform of API 36 (`platforms;android-36`) and the NDK (`ANDROID_HOME`), JDK 17 (`JAVA_HOME`)
 and `rustup target add aarch64-linux-android`. The APK goes to `.nsh/out/`, signed with the debug key unless `--keystore`

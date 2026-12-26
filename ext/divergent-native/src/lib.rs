@@ -21,6 +21,8 @@ mod reminders;
 #[cfg(target_os = "ios")]
 mod scanner;
 pub mod secrets;
+#[cfg(tailcat)]
+pub mod space;
 pub mod tunnel;
 
 pub use divergent_host as host;
@@ -145,6 +147,8 @@ fn start_agent(data_dir: &std::path::Path, options: JsonValue) -> Result<JsonVal
         "simulator": cfg!(all(target_os = "ios", target_abi = "sim")),
         // Whether this build can pair with a Mac: it carries the tunnel.
         "pairs": cfg!(all(tailcat, target_os = "ios")),
+        // Whether it can join a space on a server.
+        "joins": cfg!(tailcat),
         "dataDir": tenant.display().to_string(),
         "vaultDir": vault_dir.display().to_string(),
         "datasetsDir": datasets_dir.display().to_string(),
@@ -190,6 +194,13 @@ fn start_agent(data_dir: &std::path::Path, options: JsonValue) -> Result<JsonVal
             let _ = sender.send(message);
         }))
         .connect();
+    }
+    #[cfg(tailcat)]
+    {
+        let sender = events().0.clone();
+        space::init(tenant_dir.clone(), move |message| {
+            let _ = sender.send(message);
+        });
     }
     let _ = RUNNING.set(Running { host, device: device.clone() });
     Ok(device)
@@ -356,6 +367,10 @@ fn dropped(uri: &str) -> Result<(String, String), String> {
     }
     Ok((name, base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
+
+/// Why a build that carries no tunnel can't join a space.
+#[cfg(not(tailcat))]
+const NO_TUNNEL: &str = "This app can't connect to a server.";
 
 /// The agent that runs in this app, on this device.
 #[module]
@@ -1013,6 +1028,233 @@ impl Agent {
         }
         #[allow(unreachable_code)]
         Err("This device isn't paired with a Mac.".into())
+    }
+
+    /// This device's place in a space on a server, for Settings → Devices and the list of bots (`space/client.rs`).
+    pub fn space_status() -> JsonValue {
+        #[cfg(tailcat)]
+        {
+            space::get().map(|space| space.status()).unwrap_or_else(|_| serde_json::json!({ "member": false, "devices": [] }))
+        }
+        #[cfg(not(tailcat))]
+        serde_json::json!({ "member": false, "devices": [] })
+    }
+
+    /// The app is on screen again: a lost connection is tried at once.
+    pub fn space_wake() {
+        #[cfg(tailcat)]
+        {
+            if let Ok(space) = space::get() {
+                space.wake();
+            }
+        }
+        #[cfg(not(tailcat))]
+        {}
+    }
+
+    /// Sends one client message to the space. None that carries a key, changes the roster or claims authentication goes
+    /// this way.
+    pub fn space_send(message: String) -> Result<(), String> {
+        #[cfg(tailcat)]
+        {
+            space::get()?.send(serde_json::from_str(&message).map_err(|e| e.to_string())?)
+        }
+        #[cfg(not(tailcat))]
+        {
+            let _ = message;
+            Err(NO_TUNNEL.into())
+        }
+    }
+
+    /// Allow, or another message that needs it, signed with the approval key once the owner authenticated. Resolves
+    /// whether it was sent.
+    pub async fn space_confirm(message: String, reason: String) -> Result<bool, String> {
+        #[cfg(tailcat)]
+        {
+            let message = serde_json::from_str(&message).map_err(|e| e.to_string())?;
+            space::away(move |space| space.send_signed(message, &reason)).await
+        }
+        #[cfg(not(tailcat))]
+        {
+            let _ = (message, reason);
+            Err(NO_TUNNEL.into())
+        }
+    }
+
+    /// Joins a space with a scanned or pasted link; `space_status().joining` follows it.
+    pub fn space_join(link: String) -> Result<(), String> {
+        #[cfg(tailcat)]
+        {
+            space::get()?.join(&link)
+        }
+        #[cfg(not(tailcat))]
+        {
+            let _ = link;
+            Err(NO_TUNNEL.into())
+        }
+    }
+
+    /// The recovery code as it was typed, for a new-device link.
+    pub fn space_join_code(code: String) -> Result<(), String> {
+        #[cfg(tailcat)]
+        {
+            space::get()?.join_code(code.into())
+        }
+        #[cfg(not(tailcat))]
+        {
+            let _ = code;
+            Err(NO_TUNNEL.into())
+        }
+    }
+
+    /// The sheet for joining closed.
+    pub fn space_join_done() {
+        #[cfg(tailcat)]
+        {
+            if let Ok(space) = space::get() {
+                space.join_done();
+            }
+        }
+        #[cfg(not(tailcat))]
+        {}
+    }
+
+    /// Add a Device…, after device authentication; the code follows in `space_status().pairing`. `false` when that was
+    /// cancelled.
+    pub async fn space_pair_start() -> Result<bool, String> {
+        #[cfg(tailcat)]
+        {
+            if !auth::authenticate(reason::reason("addDeviceAny", &[])).await {
+                return Ok(false);
+            }
+            space::away(|space| space.pair_start()).await.map(|()| true)
+        }
+        #[cfg(not(tailcat))]
+        Err(NO_TUNNEL.into())
+    }
+
+    /// Add "<name>": signs the device that came into the space. `false` when authentication was cancelled.
+    pub async fn space_pair_accept() -> Result<bool, String> {
+        #[cfg(tailcat)]
+        {
+            let name = space::get()?.pair_name().unwrap_or_default();
+            space::away(move |space| space.pair_accept(&reason::reason("addDevice", &[("name", &name)]))).await
+        }
+        #[cfg(not(tailcat))]
+        Err(NO_TUNNEL.into())
+    }
+
+    /// The sheet with the code closed.
+    pub fn space_pair_cancel() {
+        #[cfg(tailcat)]
+        {
+            if let Ok(space) = space::get() {
+                space.pair_cancel();
+            }
+        }
+        #[cfg(not(tailcat))]
+        {}
+    }
+
+    /// Remove…, for another device of the space.
+    pub async fn space_remove(id: String) -> Result<bool, String> {
+        #[cfg(tailcat)]
+        {
+            let name = space::get()?.name_of(&id).ok_or("That device isn't on the list any more.")?;
+            space::away(move |space| space.remove(&id, &reason::reason("removeDevice", &[("name", &name)]))).await
+        }
+        #[cfg(not(tailcat))]
+        {
+            let _ = id;
+            Err(NO_TUNNEL.into())
+        }
+    }
+
+    /// The recovery code that waits to be saved, after device authentication; null when there is none or that was
+    /// cancelled. It is shown and never kept by the UI.
+    pub async fn space_recovery() -> Result<JsonValue, String> {
+        #[cfg(tailcat)]
+        {
+            if !auth::authenticate_recent(reason::reason("showRecovery", &[]), std::time::Duration::from_secs(60)).await {
+                return Ok(JsonValue::Null);
+            }
+            space::away(|space| Ok(space.recovery().map_or(JsonValue::Null, |code| code.as_str().into()))).await
+        }
+        #[cfg(not(tailcat))]
+        Err(NO_TUNNEL.into())
+    }
+
+    /// Save to a File… on the Mac: writes the recovery code that waits to be saved to `path`, which the person chose.
+    pub async fn space_save_recovery(path: String) -> Result<(), String> {
+        #[cfg(tailcat)]
+        {
+            space::away(move |space| {
+                let code = space.recovery().ok_or("There is no code to save.")?;
+                let text = zeroize::Zeroizing::new(format!("Divergent\n{}\n", code.as_str()));
+                std::fs::write(&path, text.as_bytes()).map_err(|error| format!("Couldn't use {path}: {error}"))
+            })
+            .await
+        }
+        #[cfg(not(tailcat))]
+        {
+            let _ = path;
+            Err(NO_TUNNEL.into())
+        }
+    }
+
+    /// The person saved the recovery code, so this device forgets it.
+    pub fn space_recovery_saved() -> Result<(), String> {
+        #[cfg(tailcat)]
+        {
+            space::get()?.recovery_saved()
+        }
+        #[cfg(not(tailcat))]
+        Err(NO_TUNNEL.into())
+    }
+
+    /// New Recovery Code…, which ends the one before. `false` when authentication was cancelled.
+    pub async fn space_new_recovery() -> Result<bool, String> {
+        #[cfg(tailcat)]
+        {
+            space::away(|space| space.new_recovery(&reason::reason("newRecovery", &[]))).await
+        }
+        #[cfg(not(tailcat))]
+        Err(NO_TUNNEL.into())
+    }
+
+    /// Lock Now.
+    pub async fn space_lock() -> Result<(), String> {
+        #[cfg(tailcat)]
+        {
+            space::away(|space| space.lock()).await
+        }
+        #[cfg(not(tailcat))]
+        Err(NO_TUNNEL.into())
+    }
+
+    /// Unlocks a space that somebody locked.
+    pub fn space_unlock() -> Result<(), String> {
+        #[cfg(tailcat)]
+        {
+            space::get()?.unlock();
+            Ok(())
+        }
+        #[cfg(not(tailcat))]
+        Err(NO_TUNNEL.into())
+    }
+
+    /// Leave This Server…: takes this device off the space's list when that can be reached, and deletes what it has of it.
+    pub async fn space_leave() -> Result<bool, String> {
+        #[cfg(tailcat)]
+        {
+            // Where the space can be reached, the signature that takes this device off its list asks.
+            if !space::get()?.is_reached() && !auth::authenticate(reason::reason("leaveServer", &[])).await {
+                return Ok(false);
+            }
+            space::away(|space| space.leave(&reason::reason("leaveServer", &[]))).await
+        }
+        #[cfg(not(tailcat))]
+        Err(NO_TUNNEL.into())
     }
 
     /// A QR code of `text` (a setup link's `divergent://kit` address) as a PNG `data:` URI for an `Image`.

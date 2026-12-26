@@ -189,7 +189,7 @@ pub fn get() -> Option<&'static Link> {
 /// This device's approval key: in the Secure Enclave on an iPhone or iPad.
 #[cfg(all(target_os = "ios", not(target_abi = "sim")))]
 fn approver() -> Result<Arc<dyn Approver>, String> {
-    Ok(Arc::new(super::device::enclave::EnclaveApprover::load_or_create()?))
+    Ok(Arc::new(super::device::enclave::EnclaveApprover::load_or_create(super::device::enclave::EnclaveApprover::HUB)?))
 }
 
 /// The Simulator has no Secure Enclave: a software key, which asks for device authentication before it signs.
@@ -213,7 +213,7 @@ fn approver() -> Result<Arc<dyn Approver>, String> {
     Ok(Arc::new(super::device::SoftwareApprover::new(&secret, authenticate)?))
 }
 
-fn device_name() -> String {
+pub(crate) fn device_name() -> String {
     let mut buffer = [0u8; 256];
     // SAFETY: gethostname writes at most the buffer's length.
     let ok = unsafe { libc::gethostname(buffer.as_mut_ptr().cast(), buffer.len()) } == 0;
@@ -385,7 +385,7 @@ impl Link {
         let _ = std::fs::remove_file(super::device::link_file(&self.dir));
         #[cfg(all(target_os = "ios", not(target_abi = "sim")))]
         if !matches!(*self.joining.lock().unwrap(), Joining::Dialing | Joining::Confirm(_))
-            && let Ok(key) = super::device::enclave::EnclaveApprover::load_or_create()
+            && let Ok(key) = super::device::enclave::EnclaveApprover::load_or_create(super::device::enclave::EnclaveApprover::HUB)
         {
             key.delete();
         }

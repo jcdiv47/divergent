@@ -14,6 +14,8 @@ tunnel = []
 [dependencies]
 # The agent, which this app still runs itself.
 divergent-host = { path = "../../server/divergent-host" }
+# What a device and a space's server have to do alike: the roster, signatures, pairing codes and sealing.
+divergent-roster = { path = "../../server/divergent-roster" }
 nsh-core = "0.11.0"
 nsh-base = { version = "0.11.0", default-features = false }
 # Where the device is, once the user allows it; it adds the permission to the packaged app.

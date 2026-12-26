@@ -76,8 +76,6 @@ pub mod enclave {
     use super::{Approver, STANDARD};
     use base64::Engine;
 
-    const LABEL: &str = "dev.divergent.app.approval-key";
-
     pub struct EnclaveApprover(SecKey);
 
     // SAFETY: SecKey references may be used from any thread.
@@ -85,9 +83,13 @@ pub mod enclave {
     unsafe impl Sync for EnclaveApprover {}
 
     impl EnclaveApprover {
+        /// The key a Mac hub knows, and the one a space does: each goes when this device leaves what it is for.
+        pub const HUB: &str = "dev.divergent.app.approval-key";
+        pub const SPACE: &str = "dev.divergent.app.space-approval-key";
+
         /// The key made at pairing, or a new one.
-        pub fn load_or_create() -> Result<EnclaveApprover, String> {
-            if let Ok(found) = ItemSearchOptions::new().class(ItemClass::key()).label(LABEL).load_refs(true).search() {
+        pub fn load_or_create(label: &str) -> Result<EnclaveApprover, String> {
+            if let Ok(found) = ItemSearchOptions::new().class(ItemClass::key()).label(label).load_refs(true).search() {
                 for result in found {
                     if let SearchResult::Ref(Reference::Key(key)) = result {
                         return Ok(EnclaveApprover(key));
@@ -98,13 +100,21 @@ pub mod enclave {
             let flags = (AccessControlOptions::PRIVATE_KEY_USAGE | AccessControlOptions::USER_PRESENCE).bits();
             let access = SecAccessControl::create_with_protection(Some(ProtectionMode::AccessibleWhenPasscodeSetThisDeviceOnly), flags).map_err(|e| e.to_string())?;
             let mut options = GenerateKeyOptions::default();
-            options.set_key_type(KeyType::ec_sec_prime_random()).set_size_in_bits(256).set_token(Token::SecureEnclave).set_label(LABEL).set_access_control(access);
+            options.set_key_type(KeyType::ec_sec_prime_random()).set_size_in_bits(256).set_token(Token::SecureEnclave).set_label(label).set_access_control(access);
             SecKey::new(&options).map(EnclaveApprover).map_err(|e| e.to_string())
         }
 
         /// Unpairing deletes it.
         pub fn delete(self) {
             let _ = self.0.delete();
+        }
+
+        pub fn delete_all(label: &str) {
+            for result in ItemSearchOptions::new().class(ItemClass::key()).label(label).load_refs(true).search().into_iter().flatten() {
+                if let SearchResult::Ref(Reference::Key(key)) = result {
+                    let _ = key.delete();
+                }
+            }
         }
     }
 
