@@ -88,3 +88,15 @@ test("messages that come together are one change, and one that fails stops no ot
 	await app.waitFor("Next");
 	a.close();
 });
+
+test("a Thread's history is serialized once as it comes, never again", async () => {
+	const { a, app, ran } = await opened([state, thread(conversation(20)), idle]);
+	await ran();
+	for (let i = 0; i < 3; i++) {
+		a.push(thread([...conversation(20), { kind: "answer", id: "a99", steps: [], text: `Take ${i}` }]));
+		await app.waitFor(`Take ${i}`);
+	}
+	// 41 items come with each message; those held already have their JSON, but for the 40 first compared here.
+	expect((await ran()).serialized).toBe(3 * 41 + 40);
+	a.close();
+});

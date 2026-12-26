@@ -447,14 +447,21 @@ export async function confirmedFor<T = unknown>(botId: string | null, type: stri
 	return { result: await reply };
 }
 
+/** Each item's JSON, for as long as the item is held: a Thread's history is compared with every message about it. */
+const itemJson = new WeakMap<Item, string>();
+function jsonOf(item: Item): string {
+	let json = itemJson.get(item);
+	if (json === undefined) itemJson.set(item, (json = JSON.stringify(item)));
+	return json;
+}
+
 /** Reuses each row object whose JSON didn't change, so list cells keep their bindings quiet. */
 function share(s: Store, botId: string, next: Item[]): Item[] {
 	const current = untracked(s.itemsByBot)[botId] ?? NO_ITEMS;
 	const before = new Map(current.map((item) => [item.id, item]));
-	const json = new Map(current.map((item) => [item.id, JSON.stringify(item)]));
 	return next.map((item) => {
 		const prev = before.get(item.id);
-		return prev && json.get(item.id) === JSON.stringify(item) ? prev : item;
+		return prev && jsonOf(prev) === jsonOf(item) ? prev : item;
 	});
 }
 
