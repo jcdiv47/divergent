@@ -91142,7 +91142,7 @@ ${passages.join("\n\n")}`;
   // catalog.json
   var catalog_default = {
     version: 2,
-    updated: "2026-12-23T05:32:56Z",
+    updated: "2026-12-26T05:21:48Z",
     models: {
       openai: [
         {
@@ -91191,9 +91191,9 @@ ${passages.join("\n\n")}`;
           contextWindow: 1048576,
           maxTokens: 384e3,
           cost: {
-            input: 0.15,
-            output: 0.6,
-            cacheRead: 3e-3,
+            input: 0.02,
+            output: 0.1,
+            cacheRead: 0.018,
             cacheWrite: 0
           }
         },
@@ -91203,11 +91203,11 @@ ${passages.join("\n\n")}`;
           vendor: "DeepSeek",
           base: "deepseek/deepseek-v4.1-flash",
           contextWindow: 1048576,
-          maxTokens: 393216,
+          maxTokens: 384e3,
           cost: {
-            input: 0.15,
-            output: 0.6,
-            cacheRead: 3e-3,
+            input: 0.02,
+            output: 0.1,
+            cacheRead: 0.018,
             cacheWrite: 0
           }
         },

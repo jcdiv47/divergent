@@ -1,6 +1,6 @@
 {
 	"version": 2,
-	"updated": "2026-12-23T05:32:56Z",
+	"updated": "2026-12-26T05:21:48Z",
 	"models": {
 		"openai": [
 			{
@@ -49,9 +49,9 @@
 				"contextWindow": 1048576,
 				"maxTokens": 384000,
 				"cost": {
-					"input": 0.15,
-					"output": 0.6,
-					"cacheRead": 0.003,
+					"input": 0.02,
+					"output": 0.1,
+					"cacheRead": 0.018,
 					"cacheWrite": 0
 				}
 			},
@@ -61,11 +61,11 @@
 				"vendor": "DeepSeek",
 				"base": "deepseek/deepseek-v4.1-flash",
 				"contextWindow": 1048576,
-				"maxTokens": 393216,
+				"maxTokens": 384000,
 				"cost": {
-					"input": 0.15,
-					"output": 0.6,
-					"cacheRead": 0.003,
+					"input": 0.02,
+					"output": 0.1,
+					"cacheRead": 0.018,
 					"cacheWrite": 0
 				}
 			},
