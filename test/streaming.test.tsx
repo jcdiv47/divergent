@@ -100,3 +100,17 @@ test("a Thread's history is serialized once as it comes, never again", async () 
 	expect((await ran()).serialized).toBe(3 * 41 + 40);
 	a.close();
 });
+
+test("a state with the same keys changes nothing, and a service's key the agent doesn't name shows with the next one", async () => {
+	const { a, app, ran } = await opened([state, thread(conversation(1)), idle]);
+	await ran();
+	a.push(state);
+	a.push({ ...state, inactivityDays: 8 });
+	await app.wait(150);
+	expect((await ran()).keys).toBe(0);
+	await app.press("Add Brave");
+	expect(app.count("No Brave")).toBe(1);
+	a.push(state);
+	await app.waitFor("Brave is there");
+	a.close();
+});

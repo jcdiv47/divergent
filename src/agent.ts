@@ -209,7 +209,9 @@ const hubStore: Store = { itemsByBot: signal({}), earlierByBot: signal({}), live
 /** The hub whose bot this window shows, or null for this device's own. */
 const selectedHub = signal<string | null>(null);
 const store = () => (selectedHub() ? hubStore : localStore);
-const keys = signal<Record<string, boolean>>({});
+/** Read again with every state: the agent's `keyed` names only the model providers, and nothing else says that another
+ * service's key came or went. The same keys are no change. */
+const keys = signal<Record<string, boolean>>({}, { equals: (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([service, there]) => b[service] === there) });
 const fatal = signal<string | null>(null);
 const ready = signal(false);
 
