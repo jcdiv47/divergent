@@ -70,9 +70,9 @@ export class ModelSetup {
 	}
 
 	/** The provider a tier's default comes from: the welcome screen's choice while it has a key, then the other keyed
-	 * providers in order, the first that offers the tier anything. */
-	private defaultSetup(prefs: Prefs, tier: Tier): { provider: ModelProvider; setup: Setup } | undefined {
-		const keyed = this.keyed();
+	 * providers in order, the first that offers the tier anything. Here and below, `keyed` is `keyed()` for a caller that
+	 * asks several things at once: each look reaches the device's key store. */
+	private defaultSetup(prefs: Prefs, tier: Tier, keyed: readonly ModelProvider[]): { provider: ModelProvider; setup: Setup } | undefined {
 		const preferred = prefs.primaryProvider as ModelProvider | undefined;
 		const order = preferred !== undefined && keyed.includes(preferred) ? [preferred, ...keyed.filter((p) => p !== preferred)] : keyed;
 		for (const provider of order) {
@@ -84,16 +84,16 @@ export class ModelSetup {
 
 	/** A tier's choice as Settings shows it: the saved one while its provider has a key, else the default. The model id
 	 * is the setup's model, never a routed setup's own id. */
-	choice(prefs: Prefs, tier: Tier): (ModelRef & { saved: boolean }) | undefined {
+	choice(prefs: Prefs, tier: Tier, keyed: readonly ModelProvider[] = this.keyed()): (ModelRef & { saved: boolean }) | undefined {
 		const saved = prefs.tiers[tier];
-		if (saved !== undefined && this.keyed().includes(saved.provider as ModelProvider)) return { ...saved, saved: true };
-		const d = this.defaultSetup(prefs, tier);
+		if (saved !== undefined && keyed.includes(saved.provider as ModelProvider)) return { ...saved, saved: true };
+		const d = this.defaultSetup(prefs, tier, keyed);
 		return d === undefined ? undefined : { provider: d.provider, modelId: d.setup.model, saved: false };
 	}
 
 	/** The model a tier runs on, as the harness calls it: a routed setup under its own id. */
-	resolve(prefs: Prefs, tier: Tier): ModelRef | undefined {
-		const c = this.choice(prefs, tier);
+	resolve(prefs: Prefs, tier: Tier, keyed: readonly ModelProvider[] = this.keyed()): ModelRef | undefined {
+		const c = this.choice(prefs, tier, keyed);
 		if (c === undefined) return undefined;
 		const setup = tierSetup(tier, c.provider, c.modelId);
 		return { provider: c.provider, modelId: setup === undefined ? c.modelId : setupModelId(tier, setup) };
@@ -109,9 +109,9 @@ export class ModelSetup {
 	}
 
 	/** What each tier offers the keyed providers, in catalog order, for its model page. */
-	available(): Record<Tier, AvailableModel[]> {
+	available(keyed: readonly ModelProvider[] = this.keyed()): Record<Tier, AvailableModel[]> {
 		const offers = (tier: Tier): AvailableModel[] =>
-			this.keyed().flatMap((provider) =>
+			keyed.flatMap((provider) =>
 				tierSetups(tier, provider).flatMap((setup) => {
 					const ref = { provider, modelId: setupModelId(tier, setup) };
 					const model = this.models.getModel(provider, ref.modelId);

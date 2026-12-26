@@ -60,11 +60,30 @@ export function logicContext(now = Date.now()): Ctx {
 	return { now, today, tz, locale: "en-US" };
 }
 
-function runLogic(logic: string, call: { kind: "derive" | "action" | "actions" | "migrate"; name?: string; data: unknown; args?: unknown }, ctx: Ctx): unknown {
+/** Runs the logic. `timed`: it read the time (`ctx.now`, `Date`) or a random number, which is seeded by the time, so the
+ * same call at another moment may answer something else. */
+function runLogic(logic: string, call: { kind: "derive" | "action" | "actions" | "migrate"; name?: string; data: unknown; args?: unknown }, ctx: Ctx): { value: unknown; timed: boolean } {
 	const seed = ctx.now % 2147483647;
 	const program = `
 const __ctx = ${JSON.stringify(ctx)};
-(() => { let s = ${seed} || 1; Math.random = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; const N = __ctx.now; Date.now = () => N; })();
+const __clock = { read: false };
+(() => {
+  let s = ${seed} || 1;
+  const N = __ctx.now;
+  const now = () => { __clock.read = true; return N; };
+  const keep = (value) => Object.defineProperty(__ctx, "now", { value, writable: true, enumerable: true, configurable: true });
+  Object.defineProperty(__ctx, "now", { get: now, set: keep, enumerable: true, configurable: true });
+  Math.random = () => { __clock.read = true; s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  const Clock = Date;
+  Clock.now = now;
+  globalThis.Date = new Proxy(Clock, {
+    construct: (target, args, as) => Reflect.construct(target, args.length === 0 ? [now()] : args, as),
+    apply: () => new Clock(now()).toString(),
+  });
+  Clock.prototype.constructor = globalThis.Date;
+  const timer = globalThis.performance;
+  if (timer !== undefined) Object.defineProperty(globalThis, "performance", { get: () => { __clock.read = true; return timer; }, configurable: true });
+})();
 ${STD_SOURCE}
 ${moduleBody(logic)}
 ;(() => {
@@ -79,7 +98,8 @@ ${moduleBody(logic)}
     if (typeof action !== "function") throw new Error("No action " + call.name);
     value = action(call.data, call.args ?? {}, __ctx);
   }
-  return JSON.stringify(value === undefined ? null : value);
+  const json = JSON.stringify(value === undefined ? null : value);
+  return '{"timed":' + __clock.read + ',"value":' + json + "}";
 })()`;
 	return JSON.parse(native.logicRun(program));
 }
@@ -88,23 +108,29 @@ export type ViewModel = { summary: string; [key: string]: unknown };
 
 /** The view model: `derive(data)`, or the data itself for an artifact without logic. */
 export function derive(artifact: Pick<ArtifactRecord, "logic" | "data">, ctx = logicContext()): ViewModel {
+	return derived(artifact, ctx).model;
+}
+
+/** `lasts`: the model is the same all day, so it can be kept until the artifact changes. */
+function derived(artifact: Pick<ArtifactRecord, "logic" | "data">, ctx: Ctx): { model: ViewModel; lasts: boolean } {
 	if (artifact.logic === undefined || artifact.logic.trim() === "") {
 		const data = artifact.data as Record<string, unknown>;
-		return { summary: typeof data?.summary === "string" ? data.summary : "", ...(data ?? {}) };
+		// Nothing ran, and what it holds is the store's: not worth keeping.
+		return { model: { summary: typeof data?.summary === "string" ? data.summary : "", ...(data ?? {}) }, lasts: false };
 	}
-	const value = runLogic(artifact.logic, { kind: "derive", data: artifact.data }, ctx) as ViewModel;
-	return { ...value, summary: typeof value?.summary === "string" ? value.summary : "" };
+	const { value, timed } = runLogic(artifact.logic, { kind: "derive", data: artifact.data }, ctx) as { value: ViewModel; timed: boolean };
+	return { model: { ...value, summary: typeof value?.summary === "string" ? value.summary : "" }, lasts: !timed };
 }
 
 /** The names of the actions the logic declares. */
 export function actionNames(artifact: Pick<ArtifactRecord, "logic">): string[] {
 	if (artifact.logic === undefined || artifact.logic.trim() === "") return [];
-	return runLogic(artifact.logic, { kind: "actions", data: null }, logicContext()) as string[];
+	return runLogic(artifact.logic, { kind: "actions", data: null }, logicContext()).value as string[];
 }
 
 export function act(artifact: ArtifactRecord, action: string, args: unknown, ctx = logicContext()): unknown {
 	if (artifact.logic === undefined) throw refuse("artifact.noActions");
-	const next = runLogic(artifact.logic, { kind: "action", name: action, data: artifact.data, args }, ctx);
+	const next = runLogic(artifact.logic, { kind: "action", name: action, data: artifact.data, args }, ctx).value;
 	const error = firstError(artifact.schema, next);
 	if (error !== undefined) throw new Error(`The result doesn't fit the artifact's schema: ${error}`);
 	return next;
@@ -250,17 +276,26 @@ export function validate(definition: ArtifactDefinition): void {
 	}
 }
 
+type Trees = { card: unknown; page: unknown };
+
+function trees({ views }: ArtifactRecord): Trees {
+	return { card: expand(views.card, views.components), page: views.page === undefined ? undefined : expand(views.page, views.components) };
+}
+
 /** What the UI renders for one artifact: views with components expanded, and the view model. */
 export function artifactView(artifact: ArtifactRecord, ctx = logicContext()) {
+	return assemble(artifact, () => derive(artifact, ctx), trees(artifact));
+}
+
+function assemble(artifact: ArtifactRecord, modelOf: () => ViewModel, views: Trees) {
 	let model: ViewModel;
 	let error: string | undefined;
 	try {
-		model = derive(artifact, ctx);
+		model = modelOf();
 	} catch (e) {
 		model = { summary: "" };
 		error = e instanceof Error ? e.message : String(e);
 	}
-	const components = artifact.views.components;
 	return {
 		id: artifact.id,
 		botId: artifact.botId,
@@ -277,9 +312,53 @@ export function artifactView(artifact: ArtifactRecord, ctx = logicContext()) {
 		summary: model.summary,
 		model,
 		error,
-		views: {
-			card: expand(artifact.views.card, components),
-			page: artifact.views.page === undefined ? undefined : expand(artifact.views.page, components),
-		},
+		views,
 	};
+}
+
+function frozen<T>(value: T): T {
+	if (value === null || typeof value !== "object" || Object.isFrozen(value)) return value;
+	Object.freeze(value);
+	for (const child of Object.values(value)) frozen(child);
+	return value;
+}
+
+type Kept = Pick<ArtifactRecord, "rev" | "data" | "logic" | "views"> & {
+	/** The views with their components expanded, whatever the day. */
+	trees: Trees;
+	/** The view model, and the day, zone and locale it is for. */
+	model?: { at: string; value: ViewModel };
+};
+
+/** `artifactView`, with the slow parts kept per artifact: a view model runs its logic in a sandbox of its own. It is kept
+ * for the revision, the data, logic and views themselves (a stored value is replaced, never changed in place), and all of
+ * the logic's context but the time. Logic that read the time runs each time, and so does one that failed, which may have
+ * run out of time only once. The rest (title, pin, taint) changes without a new revision and is read anew. What is kept
+ * is frozen. */
+export class ArtifactViews {
+	private readonly kept = new Map<string, Kept>();
+
+	view(artifact: ArtifactRecord, ctx = logicContext()) {
+		const { id, rev, data, logic, views } = artifact;
+		let kept = this.kept.get(id);
+		if (kept === undefined || kept.rev !== rev || kept.data !== data || kept.logic !== logic || kept.views !== views) {
+			// Copied first: what `expand` returns can still hold parts of the stored views.
+			kept = { rev, data, logic, views, trees: frozen(JSON.parse(JSON.stringify(trees(artifact))) as Trees) };
+			this.kept.set(id, kept);
+		}
+		const entry = kept;
+		const at = JSON.stringify([ctx.today, ctx.tz, ctx.locale]);
+		const modelOf = () => {
+			if (entry.model?.at === at) return entry.model.value;
+			const { model, lasts } = derived(artifact, ctx);
+			entry.model = lasts ? { at, value: frozen(model) } : undefined;
+			return model;
+		};
+		return assemble(artifact, modelOf, entry.trees);
+	}
+
+	/** Forgets the artifacts that are gone. */
+	retain(artifacts: Readonly<Record<string, unknown>>): void {
+		for (const id of this.kept.keys()) if (!Object.hasOwn(artifacts, id)) this.kept.delete(id);
+	}
 }

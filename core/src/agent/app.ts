@@ -24,7 +24,7 @@ import { native } from "../host/native.ts";
 import { decodeRows, encodeParams, openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
 import { readCitations } from "./citations.ts";
-import { actionNames, artifactView, logicContext } from "./artifacts.ts";
+import { actionNames, ArtifactViews, logicContext } from "./artifacts.ts";
 import { applyWrite, datasetIndex, type DatasetWrite, listDatasets, transient } from "./datasets.ts";
 import { type AppEnv, type Card, setEnv } from "./env.ts";
 import { addRule, checkedPersona, foldDirections } from "./persona.ts";
@@ -65,7 +65,7 @@ import { type Attached, attachedInput, PART_CHARS, Uploads } from "./attachments
 import { FILE_LIMIT, LibraryDoc, type LibraryLink, type LibraryState, linksSaid, STAR_LIMIT, starrable } from "./library.ts";
 import { StowTask } from "./stow.ts";
 import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId, Vault, VAULT_FOLDERS } from "./vault.ts";
-import { buildThread, failureText, type Item, lastSaid, type LastSaid } from "./view.ts";
+import { buildThread, failureText, type Item, lastSaid, type LastSaid, ThreadBuilder } from "./view.ts";
 import { EventSignal, RoutineTask, WorkerTask } from "./workers.ts";
 import { DiscussionTask, PAGE, POST_LIMIT, type RoomLog, RoomLogDoc, type RoomMessage, ROOM_MAX, ROOM_MIN, RoomsDoc, type RoomsState, route } from "./rooms.ts";
 import { english, Refusal, refuse, said, saidOf, type Said } from "./said.ts";
@@ -83,7 +83,11 @@ type BotThread = {
 	conversation: Conversation;
 	watch?: WatchHandle<unknown>;
 	value?: ThreadValue;
+	readonly builder: ThreadBuilder;
+	/** What the clients last got: the rows, as built and as JSON, and the live part. */
+	sentItems?: Item[];
 	lastItemsJson: string;
+	lastLiveJson: string;
 	dirty: boolean;
 	busy: boolean;
 	runStartedAt?: number;
@@ -127,6 +131,7 @@ export class App implements AppEnv {
 	private tasks: TasksState = { next: 1, tasks: {} };
 	private routines: RoutinesState = { next: 1, routines: {} };
 	private artifacts: ArtifactsState = { next: 1, artifacts: {} };
+	private readonly artifactViews = new ArtifactViews();
 	private handoffs: HandoffsState = { next: 1, hops: 0, handoffs: {} };
 	private rooms: RoomsState = { next: 1, rooms: {} };
 	private memory: MemoryState = MemoryDoc.definition.initial() as MemoryState;
@@ -384,8 +389,8 @@ export class App implements AppEnv {
 	}
 
 	/** Whether the model that answers in a Thread takes photos. */
-	private seesImages(): boolean {
-		return this.models.acceptsImages(this.models.resolve(this.prefsCache, "fast"));
+	private seesImages(keyed = this.models.keyed()): boolean {
+		return this.models.acceptsImages(this.models.resolve(this.prefsCache, "fast", keyed));
 	}
 
 	/** A photo or a document for the screen, in parts a line of the tunnel holds; or a photo's small picture. */
@@ -569,7 +574,13 @@ export class App implements AppEnv {
 			[PrefsDoc, (v) => (this.prefsCache = v)],
 			[TasksDoc, (v) => (this.tasks = v)],
 			[RoutinesDoc, (v) => (this.routines = v)],
-			[ArtifactsDoc, (v) => (this.artifacts = v)],
+			[
+				ArtifactsDoc,
+				(v: ArtifactsState) => {
+					this.artifacts = v;
+					this.artifactViews.retain(v.artifacts);
+				},
+			],
 			[HandoffsDoc, (v) => (this.handoffs = v)],
 			[MemoryDoc, (v) => (this.memory = v)],
 			[McpDoc, (v) => (mcpHub.state = v)],
@@ -622,7 +633,7 @@ export class App implements AppEnv {
 				if (this.threads.has(bot.id)) continue;
 				const conversation = bot.conversationId === this.rootId ? await this.harness.root(context) : await this.harness.conversation(bot.conversationId as never, context);
 				if (conversation === undefined) continue;
-				const thread: BotThread = { conversation, lastItemsJson: "", dirty: true, busy: false, arrived: 0 };
+				const thread: BotThread = { conversation, builder: new ThreadBuilder(), lastItemsJson: "", lastLiveJson: "", dirty: true, busy: false, arrived: 0 };
 				this.threads.set(bot.id, thread);
 				const watch = await conversation.watch(context, { min: 120, max: 240 });
 				thread.watch = watch as never;
@@ -857,10 +868,11 @@ export class App implements AppEnv {
 			if (open.length) lines.push(`open threads: ${open.join("; ")}`);
 			if (recalled.length) lines.push(`recall (older messages matching this input; recall_zoom opens one):\n${recalled.map((r) => `- ${r.id} · ${r.date} · ${r.who}: ${r.text}`).join("\n")}`);
 			const pinned = Object.values(this.artifacts.artifacts).filter((a) => a.botId === role.botId && a.pin && a.status === "active");
+			const ctx = logicContext(now);
 			for (const artifact of pinned.slice(0, 8)) {
 				try {
 					// What someone else may have written stays out of the note, which isn't fenced: reading it marks the run.
-					lines.push(`${artifact.id} ${artifact.title}: ${artifact.tainted ? "(from the web; read it with artifacts_get)" : artifactView(artifact).summary}`);
+					lines.push(`${artifact.id} ${artifact.title}: ${artifact.tainted ? "(from the web; read it with artifacts_get)" : this.artifactViews.view(artifact, ctx).summary}`);
 				} catch {}
 			}
 		}
@@ -1036,7 +1048,8 @@ export class App implements AppEnv {
 
 	// ---- views --------------------------------------------------------------
 
-	private schedule(): void {
+	/** Sends what changed in a moment, so a burst of commits makes one view. */
+	private schedule(ms = 60): void {
 		if (!this.hello || this.emitTimer !== undefined) return;
 		this.emitTimer = setTimeout(() => {
 			this.emitTimer = undefined;
@@ -1045,7 +1058,7 @@ export class App implements AppEnv {
 			} catch (error) {
 				native.log("error", `view: ${error instanceof Error ? `${error.message}\n${error.stack}` : String(error)}`);
 			}
-		}, 60);
+		}, ms);
 	}
 
 	private flush(): void {
@@ -1055,13 +1068,15 @@ export class App implements AppEnv {
 			const value = state.value;
 			const live = value?.docs["pi.live"] as LiveState | undefined;
 			const busy = live?.run !== undefined;
-			if (busy && !state.busy) state.runStartedAt = Date.now();
-			const thread = buildThread((value?.entries ?? []) as never, live, value?.before !== undefined, state.runStartedAt, (id) => this.bot(id)?.name ?? said("bot.another"));
+			// One already going when the agent started counts from now.
+			if (busy && (!state.busy || state.runStartedAt === undefined)) state.runStartedAt = Date.now();
+			const thread = state.builder.build((value?.entries ?? []) as never, live, value?.before !== undefined, state.runStartedAt, (id) => this.bot(id)?.name ?? said("bot.another"));
 			const ended = !busy && state.busy;
 			if (busy !== state.busy) this.stateDirty = true;
 			state.busy = busy;
 			if (ended) void this.onRunEnded(botId, thread.items, thread.failure?.reason).catch((error) => native.log("warn", `run end: ${String(error)}`));
-			const itemsJson = JSON.stringify(thread.items);
+			const itemsJson = thread.items === state.sentItems ? state.lastItemsJson : JSON.stringify(thread.items);
+			state.sentItems = thread.items;
 			if (itemsJson !== state.lastItemsJson) {
 				state.lastItemsJson = itemsJson;
 				emit({ type: "thread", botId, items: thread.items, hasEarlier: thread.hasEarlier });
@@ -1072,13 +1087,18 @@ export class App implements AppEnv {
 				// A Thread first followed by this version, or a new bot's: what is there already isn't news.
 				if (this.seen[botId] === undefined || this.reads(botId)) this.markSeen(botId);
 			}
-			emit({
+			const liveJson = JSON.stringify({
 				type: "live",
 				botId,
 				live: thread.live ?? null,
 				busy: thread.busy,
 				failure: thread.failure ? { ...thread.failure, text: failureText(thread.failure.reason) } : null,
 			});
+			// The same again tells no client anything; one that connects says hello, after which everything goes out again.
+			if (liveJson !== state.lastLiveJson) {
+				state.lastLiveJson = liveJson;
+				native.emit(liveJson);
+			}
 		}
 		if (this.stateDirty) {
 			this.stateDirty = false;
@@ -1132,16 +1152,17 @@ export class App implements AppEnv {
 
 	private stateView() {
 		const prefs = this.prefsCache;
+		const keyed = this.models.keyed();
 		const ctx = logicContext();
 		const tiers = Object.fromEntries((["fast", "smart", "cheap", "classifier"] as Tier[]).map((t) => {
-			const choice = this.models.choice(prefs, t);
+			const choice = this.models.choice(prefs, t, keyed);
 			// What the tier runs on with no saved choice, for the model page's Default row.
-			const fallback = this.models.choice({ ...prefs, tiers: { ...prefs.tiers, [t]: undefined } }, t);
+			const fallback = this.models.choice({ ...prefs, tiers: { ...prefs.tiers, [t]: undefined } }, t, keyed);
 			return [t, choice ? { provider: choice.provider, modelId: choice.modelId, name: this.models.modelName(choice), saved: choice.saved, defaultName: fallback ? this.models.modelName(fallback) : null } : null];
 		}));
 		const artifacts = Object.values(this.artifacts.artifacts)
 			.sort((a, b) => (a.pin?.order ?? 999) - (b.pin?.order ?? 999) || b.updatedAt - a.updatedAt)
-			.map((a) => artifactView(a, ctx));
+			.map((a) => this.artifactViews.view(a, ctx));
 		const now = Date.now();
 		const reminders: { id: string; at: number; title: Said; body: string; botId: string }[] = [];
 		for (const r of Object.values(this.routines.routines)) {
@@ -1155,7 +1176,7 @@ export class App implements AppEnv {
 			}
 		}
 		return {
-			status: this.status === "running" && this.models.keyed().length === 0 ? "needs-key" : this.models.keyed().length > 0 && this.status === "needs-key" ? "running" : this.status,
+			status: this.status === "running" && keyed.length === 0 ? "needs-key" : keyed.length > 0 && this.status === "needs-key" ? "running" : this.status,
 			failure: this.failure,
 			bots: prefs.bots.map((b) => ({
 				id: b.id,
@@ -1198,10 +1219,10 @@ export class App implements AppEnv {
 					.slice(0, 60)
 					.map((h) => [h.id, { id: h.id, from: h.from, to: h.to, fromName: this.bot(h.from)?.name ?? said("bot.removed"), toName: this.bot(h.to)?.name ?? said("bot.removed"), request: h.request, answer: h.answer ?? null, status: h.status, at: h.at }]),
 			),
-			keyed: this.models.keyed(),
+			keyed,
 			tiers,
-			models: this.models.available(),
-			seesImages: this.seesImages(),
+			models: this.models.available(keyed),
+			seesImages: this.seesImages(keyed),
 			primaryProvider: prefs.primaryProvider ?? null,
 			toolGroups: prefs.toolGroups,
 			toolPolicies: prefs.toolPolicies,
@@ -1285,11 +1306,16 @@ export class App implements AppEnv {
 			case "hello": {
 				this.hello = true;
 				for (const t of this.threads.values()) {
+					t.sentItems = undefined;
 					t.lastItemsJson = "";
+					t.lastLiveJson = "";
 					t.dirty = true;
 				}
 				this.stateDirty = true;
-				this.schedule();
+				// Someone waits for this one. It is still a turn of its own, so the views hold whole commits.
+				clearTimeout(this.emitTimer);
+				this.emitTimer = undefined;
+				this.schedule(0);
 				return { device: JSON.parse(globalThis.__hostBoot).device };
 			}
 			case "catch-up":

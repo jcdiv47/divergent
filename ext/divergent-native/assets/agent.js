@@ -87109,7 +87109,24 @@ const std = Object.freeze({
     const seed = ctx.now % 2147483647;
     const program = `
 const __ctx = ${JSON.stringify(ctx)};
-(() => { let s = ${seed} || 1; Math.random = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; const N = __ctx.now; Date.now = () => N; })();
+const __clock = { read: false };
+(() => {
+  let s = ${seed} || 1;
+  const N = __ctx.now;
+  const now = () => { __clock.read = true; return N; };
+  const keep = (value) => Object.defineProperty(__ctx, "now", { value, writable: true, enumerable: true, configurable: true });
+  Object.defineProperty(__ctx, "now", { get: now, set: keep, enumerable: true, configurable: true });
+  Math.random = () => { __clock.read = true; s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  const Clock = Date;
+  Clock.now = now;
+  globalThis.Date = new Proxy(Clock, {
+    construct: (target, args, as) => Reflect.construct(target, args.length === 0 ? [now()] : args, as),
+    apply: () => new Clock(now()).toString(),
+  });
+  Clock.prototype.constructor = globalThis.Date;
+  const timer = globalThis.performance;
+  if (timer !== undefined) Object.defineProperty(globalThis, "performance", { get: () => { __clock.read = true; return timer; }, configurable: true });
+})();
 ${STD_SOURCE}
 ${moduleBody(logic)}
 ;(() => {
@@ -87124,28 +87141,33 @@ ${moduleBody(logic)}
     if (typeof action !== "function") throw new Error("No action " + call.name);
     value = action(call.data, call.args ?? {}, __ctx);
   }
-  return JSON.stringify(value === undefined ? null : value);
+  const json = JSON.stringify(value === undefined ? null : value);
+  return '{"timed":' + __clock.read + ',"value":' + json + "}";
 })()`;
     return JSON.parse(native.logicRun(program));
   }
   __name(runLogic, "runLogic");
   function derive(artifact, ctx = logicContext()) {
-    if (artifact.logic === void 0 || artifact.logic.trim() === "") {
-      const data = artifact.data;
-      return { summary: typeof data?.summary === "string" ? data.summary : "", ...data ?? {} };
-    }
-    const value2 = runLogic(artifact.logic, { kind: "derive", data: artifact.data }, ctx);
-    return { ...value2, summary: typeof value2?.summary === "string" ? value2.summary : "" };
+    return derived(artifact, ctx).model;
   }
   __name(derive, "derive");
+  function derived(artifact, ctx) {
+    if (artifact.logic === void 0 || artifact.logic.trim() === "") {
+      const data = artifact.data;
+      return { model: { summary: typeof data?.summary === "string" ? data.summary : "", ...data ?? {} }, lasts: false };
+    }
+    const { value: value2, timed } = runLogic(artifact.logic, { kind: "derive", data: artifact.data }, ctx);
+    return { model: { ...value2, summary: typeof value2?.summary === "string" ? value2.summary : "" }, lasts: !timed };
+  }
+  __name(derived, "derived");
   function actionNames(artifact) {
     if (artifact.logic === void 0 || artifact.logic.trim() === "") return [];
-    return runLogic(artifact.logic, { kind: "actions", data: null }, logicContext());
+    return runLogic(artifact.logic, { kind: "actions", data: null }, logicContext()).value;
   }
   __name(actionNames, "actionNames");
   function act(artifact, action, args, ctx = logicContext()) {
     if (artifact.logic === void 0) throw refuse("artifact.noActions");
-    const next3 = runLogic(artifact.logic, { kind: "action", name: action, data: artifact.data, args }, ctx);
+    const next3 = runLogic(artifact.logic, { kind: "action", name: action, data: artifact.data, args }, ctx).value;
     const error = firstError(artifact.schema, next3);
     if (error !== void 0) throw new Error(`The result doesn't fit the artifact's schema: ${error}`);
     return next3;
@@ -87301,16 +87323,23 @@ ${moduleBody(logic)}
     }
   }
   __name(validate2, "validate");
+  function trees({ views }) {
+    return { card: expand(views.card, views.components), page: views.page === void 0 ? void 0 : expand(views.page, views.components) };
+  }
+  __name(trees, "trees");
   function artifactView(artifact, ctx = logicContext()) {
+    return assemble(artifact, () => derive(artifact, ctx), trees(artifact));
+  }
+  __name(artifactView, "artifactView");
+  function assemble(artifact, modelOf, views) {
     let model2;
     let error;
     try {
-      model2 = derive(artifact, ctx);
+      model2 = modelOf();
     } catch (e2) {
       model2 = { summary: "" };
       error = e2 instanceof Error ? e2.message : String(e2);
     }
-    const components = artifact.views.components;
     return {
       id: artifact.id,
       botId: artifact.botId,
@@ -87327,13 +87356,44 @@ ${moduleBody(logic)}
       summary: model2.summary,
       model: model2,
       error,
-      views: {
-        card: expand(artifact.views.card, components),
-        page: artifact.views.page === void 0 ? void 0 : expand(artifact.views.page, components)
-      }
+      views
     };
   }
-  __name(artifactView, "artifactView");
+  __name(assemble, "assemble");
+  function frozen(value2) {
+    if (value2 === null || typeof value2 !== "object" || Object.isFrozen(value2)) return value2;
+    Object.freeze(value2);
+    for (const child of Object.values(value2)) frozen(child);
+    return value2;
+  }
+  __name(frozen, "frozen");
+  var ArtifactViews = class {
+    static {
+      __name(this, "ArtifactViews");
+    }
+    kept = /* @__PURE__ */ new Map();
+    view(artifact, ctx = logicContext()) {
+      const { id, rev, data, logic, views } = artifact;
+      let kept = this.kept.get(id);
+      if (kept === void 0 || kept.rev !== rev || kept.data !== data || kept.logic !== logic || kept.views !== views) {
+        kept = { rev, data, logic, views, trees: frozen(JSON.parse(JSON.stringify(trees(artifact)))) };
+        this.kept.set(id, kept);
+      }
+      const entry2 = kept;
+      const at2 = JSON.stringify([ctx.today, ctx.tz, ctx.locale]);
+      const modelOf = /* @__PURE__ */ __name(() => {
+        if (entry2.model?.at === at2) return entry2.model.value;
+        const { model: model2, lasts } = derived(artifact, ctx);
+        entry2.model = lasts ? { at: at2, value: frozen(model2) } : void 0;
+        return model2;
+      }, "modelOf");
+      return assemble(artifact, modelOf, entry2.trees);
+    }
+    /** Forgets the artifacts that are gone. */
+    retain(artifacts) {
+      for (const id of this.kept.keys()) if (!Object.hasOwn(artifacts, id)) this.kept.delete(id);
+    }
+  };
 
   // src/agent/memory.ts
   var MemoryDoc = defineDoc({
@@ -91298,9 +91358,9 @@ ${passages.join("\n\n")}`;
       return MODEL_PROVIDERS.filter((provider2) => native.hasSecret(provider2));
     }
     /** The provider a tier's default comes from: the welcome screen's choice while it has a key, then the other keyed
-     * providers in order, the first that offers the tier anything. */
-    defaultSetup(prefs, tier) {
-      const keyed = this.keyed();
+     * providers in order, the first that offers the tier anything. Here and below, `keyed` is `keyed()` for a caller that
+     * asks several things at once: each look reaches the device's key store. */
+    defaultSetup(prefs, tier, keyed) {
       const preferred = prefs.primaryProvider;
       const order = preferred !== void 0 && keyed.includes(preferred) ? [preferred, ...keyed.filter((p2) => p2 !== preferred)] : keyed;
       for (const provider2 of order) {
@@ -91311,15 +91371,15 @@ ${passages.join("\n\n")}`;
     }
     /** A tier's choice as Settings shows it: the saved one while its provider has a key, else the default. The model id
      * is the setup's model, never a routed setup's own id. */
-    choice(prefs, tier) {
+    choice(prefs, tier, keyed = this.keyed()) {
       const saved = prefs.tiers[tier];
-      if (saved !== void 0 && this.keyed().includes(saved.provider)) return { ...saved, saved: true };
-      const d2 = this.defaultSetup(prefs, tier);
+      if (saved !== void 0 && keyed.includes(saved.provider)) return { ...saved, saved: true };
+      const d2 = this.defaultSetup(prefs, tier, keyed);
       return d2 === void 0 ? void 0 : { provider: d2.provider, modelId: d2.setup.model, saved: false };
     }
     /** The model a tier runs on, as the harness calls it: a routed setup under its own id. */
-    resolve(prefs, tier) {
-      const c2 = this.choice(prefs, tier);
+    resolve(prefs, tier, keyed = this.keyed()) {
+      const c2 = this.choice(prefs, tier, keyed);
       if (c2 === void 0) return void 0;
       const setup = tierSetup(tier, c2.provider, c2.modelId);
       return { provider: c2.provider, modelId: setup === void 0 ? c2.modelId : setupModelId(tier, setup) };
@@ -91333,8 +91393,8 @@ ${passages.join("\n\n")}`;
       return resolved === void 0 ? level : clampThinkingLevel(resolved, level);
     }
     /** What each tier offers the keyed providers, in catalog order, for its model page. */
-    available() {
-      const offers = /* @__PURE__ */ __name((tier) => this.keyed().flatMap(
+    available(keyed = this.keyed()) {
+      const offers = /* @__PURE__ */ __name((tier) => keyed.flatMap(
         (provider2) => tierSetups(tier, provider2).flatMap((setup) => {
           const ref = { provider: provider2, modelId: setupModelId(tier, setup) };
           const model2 = this.models.getModel(provider2, ref.modelId);
@@ -91983,6 +92043,30 @@ ${body}`)}`
   }
   __name(thinkingTail, "thinkingTail");
   function buildThread(entries2, live, hasEarlier, runStartedAt, botName = () => said2("bot.another")) {
+    return withLive(threadRows(entries2, live?.run !== void 0, botName), live, hasEarlier, runStartedAt);
+  }
+  __name(buildThread, "buildThread");
+  var ThreadBuilder = class {
+    static {
+      __name(this, "ThreadBuilder");
+    }
+    last;
+    build(entries2, live, hasEarlier, runStartedAt, botName) {
+      const running2 = live?.run !== void 0;
+      let last = this.last;
+      if (last === void 0 || last.entries !== entries2 || last.running !== running2 || [...last.names].some(([id, name]) => JSON.stringify(botName(id)) !== name)) {
+        const names3 = /* @__PURE__ */ new Map();
+        const rows = threadRows(entries2, running2, (id) => {
+          const name = botName(id);
+          names3.set(id, JSON.stringify(name));
+          return name;
+        });
+        last = this.last = { entries: entries2, running: running2, names: names3, rows };
+      }
+      return withLive(last.rows, live, hasEarlier, runStartedAt);
+    }
+  };
+  function threadRows(entries2, running2, botName) {
     const items = [];
     let group;
     const stepsByCall = /* @__PURE__ */ new Map();
@@ -92064,18 +92148,25 @@ ${body}`)}`
         }
       }
     }
+    if (running2) return { items, going: group };
+    flush();
+    return { items };
+  }
+  __name(threadRows, "threadRows");
+  function withLive({ items, going: g4 }, live, hasEarlier, runStartedAt) {
     let liveView;
-    if (live?.run !== void 0 && group !== void 0) {
-      const g4 = group;
+    if (live?.run !== void 0 && g4 !== void 0) {
       const running2 = new Set((live.tools ?? []).filter((slot) => slot.status !== "done").map((slot) => slot.callId));
-      for (const step of g4.steps) if (step.kind === "tool" && running2.has(step.id)) step.status = "running";
-      for (const step of g4.steps) if (step.kind === "tool" && step.status === "running" && !running2.has(step.id)) step.status = "done";
+      const steps = g4.steps.map((step) => {
+        if (step.kind !== "tool") return step;
+        return running2.has(step.id) ? { ...step, status: "running" } : step.status === "running" ? { ...step, status: "done" } : step;
+      });
       const message2 = live.generation?.message;
       const blocks = message2?.content ?? [];
       const thinking = blocks.filter((b2) => b2.type === "thinking").map((b2) => b2.thinking ?? "").join("");
       const streamText = blocks.filter((b2) => b2.type === "text").map((b2) => b2.text ?? "").join("");
       const streamingCalls = blocks.some((b2) => b2.type === "toolCall");
-      const runningStep = [...g4.steps].reverse().find((s2) => s2.status === "running");
+      const runningStep = steps.findLast((s2) => s2.status === "running");
       let preamble = g4.preamble;
       let text4;
       if (streamText.trim()) {
@@ -92084,19 +92175,16 @@ ${body}`)}`
         else if (!streamingCalls) text4 = streamText;
       }
       const retry = live.generation?.retry;
-      const shownThinking = thinkingTail(thinking) || thinkingTail(g4.steps.findLast((s2) => s2.kind === "thinking")?.detail ?? "");
+      const shownThinking = thinkingTail(thinking) || thinkingTail(steps.findLast((s2) => s2.kind === "thinking")?.detail ?? "");
       liveView = {
         startedAt: runStartedAt ?? Date.now(),
         label: retry ? said2("live.waiting") : runningStep ? runningStep.label : thinking && !text4 ? said2("live.thinking") : text4 ? said2("live.answering") : said2("live.working"),
-        steps: mergeSteps(g4.steps),
+        steps: mergeSteps(steps),
         thinking: shownThinking || void 0,
         text: text4 === "NO_REPLY" ? void 0 : text4,
         preamble,
         waiting: retry ? retry.error : void 0
       };
-      group = void 0;
-    } else {
-      flush();
     }
     let failure;
     if (live?.run === void 0 && live?.runFailure !== void 0 && live.runFailure.reason !== "aborted") {
@@ -92104,7 +92192,7 @@ ${body}`)}`
     }
     return { items, live: liveView, busy: live?.run !== void 0, failure, hasEarlier };
   }
-  __name(buildThread, "buildThread");
+  __name(withLive, "withLive");
   function lastSaid(items, entries2, cardText) {
     const written = /* @__PURE__ */ new Map();
     let at2 = 0;
@@ -92362,6 +92450,7 @@ ${recent.join("\n")}`
     tasks = { next: 1, tasks: {} };
     routines = { next: 1, routines: {} };
     artifacts = { next: 1, artifacts: {} };
+    artifactViews = new ArtifactViews();
     handoffs = { next: 1, hops: 0, handoffs: {} };
     rooms = { next: 1, rooms: {} };
     memory = MemoryDoc.definition.initial();
@@ -92591,8 +92680,8 @@ ${recent.join("\n")}`
       return linksSaid(this.recall.holding(conversationId, "://", 4e3));
     }
     /** Whether the model that answers in a Thread takes photos. */
-    seesImages() {
-      return this.models.acceptsImages(this.models.resolve(this.prefsCache, "fast"));
+    seesImages(keyed = this.models.keyed()) {
+      return this.models.acceptsImages(this.models.resolve(this.prefsCache, "fast", keyed));
     }
     /** A photo or a document for the screen, in parts a line of the tunnel holds; or a photo's small picture. */
     assetPart(botId, id, part, thumb) {
@@ -92758,7 +92847,13 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
         [PrefsDoc, (v2) => this.prefsCache = v2],
         [TasksDoc, (v2) => this.tasks = v2],
         [RoutinesDoc, (v2) => this.routines = v2],
-        [ArtifactsDoc, (v2) => this.artifacts = v2],
+        [
+          ArtifactsDoc,
+          (v2) => {
+            this.artifacts = v2;
+            this.artifactViews.retain(v2.artifacts);
+          }
+        ],
         [HandoffsDoc, (v2) => this.handoffs = v2],
         [MemoryDoc, (v2) => this.memory = v2],
         [McpDoc, (v2) => mcpHub.state = v2],
@@ -92809,7 +92904,7 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
           if (this.threads.has(bot.id)) continue;
           const conversation = bot.conversationId === this.rootId ? await this.harness.root(context) : await this.harness.conversation(bot.conversationId, context);
           if (conversation === void 0) continue;
-          const thread = { conversation, lastItemsJson: "", dirty: true, busy: false, arrived: 0 };
+          const thread = { conversation, builder: new ThreadBuilder(), lastItemsJson: "", lastLiveJson: "", dirty: true, busy: false, arrived: 0 };
           this.threads.set(bot.id, thread);
           const watch = await conversation.watch(context, { min: 120, max: 240 });
           thread.watch = watch;
@@ -93046,9 +93141,10 @@ ${blueprints}${pages}`;
         if (recalled.length) lines2.push(`recall (older messages matching this input; recall_zoom opens one):
 ${recalled.map((r2) => `- ${r2.id} \xB7 ${r2.date} \xB7 ${r2.who}: ${r2.text}`).join("\n")}`);
         const pinned = Object.values(this.artifacts.artifacts).filter((a2) => a2.botId === role.botId && a2.pin && a2.status === "active");
+        const ctx = logicContext(now);
         for (const artifact of pinned.slice(0, 8)) {
           try {
-            lines2.push(`${artifact.id} ${artifact.title}: ${artifact.tainted ? "(from the web; read it with artifacts_get)" : artifactView(artifact).summary}`);
+            lines2.push(`${artifact.id} ${artifact.title}: ${artifact.tainted ? "(from the web; read it with artifacts_get)" : this.artifactViews.view(artifact, ctx).summary}`);
           } catch {
           }
         }
@@ -93216,7 +93312,8 @@ ${event.id}`;
       }
     }
     // ---- views --------------------------------------------------------------
-    schedule() {
+    /** Sends what changed in a moment, so a burst of commits makes one view. */
+    schedule(ms = 60) {
       if (!this.hello || this.emitTimer !== void 0) return;
       this.emitTimer = setTimeout(() => {
         this.emitTimer = void 0;
@@ -93226,7 +93323,7 @@ ${event.id}`;
           native.log("error", `view: ${error instanceof Error ? `${error.message}
 ${error.stack}` : String(error)}`);
         }
-      }, 60);
+      }, ms);
     }
     flush() {
       for (const [botId, state2] of this.threads) {
@@ -93235,13 +93332,14 @@ ${error.stack}` : String(error)}`);
         const value2 = state2.value;
         const live = value2?.docs["pi.live"];
         const busy = live?.run !== void 0;
-        if (busy && !state2.busy) state2.runStartedAt = Date.now();
-        const thread = buildThread(value2?.entries ?? [], live, value2?.before !== void 0, state2.runStartedAt, (id) => this.bot(id)?.name ?? said2("bot.another"));
+        if (busy && (!state2.busy || state2.runStartedAt === void 0)) state2.runStartedAt = Date.now();
+        const thread = state2.builder.build(value2?.entries ?? [], live, value2?.before !== void 0, state2.runStartedAt, (id) => this.bot(id)?.name ?? said2("bot.another"));
         const ended = !busy && state2.busy;
         if (busy !== state2.busy) this.stateDirty = true;
         state2.busy = busy;
         if (ended) void this.onRunEnded(botId, thread.items, thread.failure?.reason).catch((error) => native.log("warn", `run end: ${String(error)}`));
-        const itemsJson = JSON.stringify(thread.items);
+        const itemsJson = thread.items === state2.sentItems ? state2.lastItemsJson : JSON.stringify(thread.items);
+        state2.sentItems = thread.items;
         if (itemsJson !== state2.lastItemsJson) {
           state2.lastItemsJson = itemsJson;
           emit({ type: "thread", botId, items: thread.items, hasEarlier: thread.hasEarlier });
@@ -93251,13 +93349,17 @@ ${error.stack}` : String(error)}`);
           this.stateDirty = true;
           if (this.seen[botId] === void 0 || this.reads(botId)) this.markSeen(botId);
         }
-        emit({
+        const liveJson = JSON.stringify({
           type: "live",
           botId,
           live: thread.live ?? null,
           busy: thread.busy,
           failure: thread.failure ? { ...thread.failure, text: failureText(thread.failure.reason) } : null
         });
+        if (liveJson !== state2.lastLiveJson) {
+          state2.lastLiveJson = liveJson;
+          native.emit(liveJson);
+        }
       }
       if (this.stateDirty) {
         this.stateDirty = false;
@@ -93303,13 +93405,14 @@ ${error.stack}` : String(error)}`);
     }
     stateView() {
       const prefs = this.prefsCache;
+      const keyed = this.models.keyed();
       const ctx = logicContext();
       const tiers = Object.fromEntries(["fast", "smart", "cheap", "classifier"].map((t2) => {
-        const choice = this.models.choice(prefs, t2);
-        const fallback = this.models.choice({ ...prefs, tiers: { ...prefs.tiers, [t2]: void 0 } }, t2);
+        const choice = this.models.choice(prefs, t2, keyed);
+        const fallback = this.models.choice({ ...prefs, tiers: { ...prefs.tiers, [t2]: void 0 } }, t2, keyed);
         return [t2, choice ? { provider: choice.provider, modelId: choice.modelId, name: this.models.modelName(choice), saved: choice.saved, defaultName: fallback ? this.models.modelName(fallback) : null } : null];
       }));
-      const artifacts = Object.values(this.artifacts.artifacts).sort((a2, b2) => (a2.pin?.order ?? 999) - (b2.pin?.order ?? 999) || b2.updatedAt - a2.updatedAt).map((a2) => artifactView(a2, ctx));
+      const artifacts = Object.values(this.artifacts.artifacts).sort((a2, b2) => (a2.pin?.order ?? 999) - (b2.pin?.order ?? 999) || b2.updatedAt - a2.updatedAt).map((a2) => this.artifactViews.view(a2, ctx));
       const now = Date.now();
       const reminders = [];
       for (const r2 of Object.values(this.routines.routines)) {
@@ -93323,7 +93426,7 @@ ${error.stack}` : String(error)}`);
         }
       }
       return {
-        status: this.status === "running" && this.models.keyed().length === 0 ? "needs-key" : this.models.keyed().length > 0 && this.status === "needs-key" ? "running" : this.status,
+        status: this.status === "running" && keyed.length === 0 ? "needs-key" : keyed.length > 0 && this.status === "needs-key" ? "running" : this.status,
         failure: this.failure,
         bots: prefs.bots.map((b2) => ({
           id: b2.id,
@@ -93359,10 +93462,10 @@ ${error.stack}` : String(error)}`);
         handoffs: Object.fromEntries(
           Object.values(this.handoffs.handoffs).sort((a2, b2) => b2.at - a2.at).slice(0, 60).map((h2) => [h2.id, { id: h2.id, from: h2.from, to: h2.to, fromName: this.bot(h2.from)?.name ?? said2("bot.removed"), toName: this.bot(h2.to)?.name ?? said2("bot.removed"), request: h2.request, answer: h2.answer ?? null, status: h2.status, at: h2.at }])
         ),
-        keyed: this.models.keyed(),
+        keyed,
         tiers,
-        models: this.models.available(),
-        seesImages: this.seesImages(),
+        models: this.models.available(keyed),
+        seesImages: this.seesImages(keyed),
         primaryProvider: prefs.primaryProvider ?? null,
         toolGroups: prefs.toolGroups,
         toolPolicies: prefs.toolPolicies,
@@ -93434,11 +93537,15 @@ ${error.stack}` : ""}`);
         case "hello": {
           this.hello = true;
           for (const t2 of this.threads.values()) {
+            t2.sentItems = void 0;
             t2.lastItemsJson = "";
+            t2.lastLiveJson = "";
             t2.dirty = true;
           }
           this.stateDirty = true;
-          this.schedule();
+          clearTimeout(this.emitTimer);
+          this.emitTimer = void 0;
+          this.schedule(0);
           return { device: JSON.parse(globalThis.__hostBoot).device };
         }
         case "catch-up":
