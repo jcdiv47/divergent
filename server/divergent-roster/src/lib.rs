@@ -6,12 +6,13 @@
 //! every byte. Signatures are ECDSA P-256 with SHA-256, DER in base64; public keys are 65 bytes of SEC1 in base64.
 
 pub mod pair;
+pub mod recovery;
 pub mod seal;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use p256::ecdsa::signature::Verifier;
-use p256::ecdsa::{DerSignature, VerifyingKey};
+use p256::ecdsa::{DerSignature, SigningKey, VerifyingKey};
 use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -44,15 +45,26 @@ pub struct Device {
     pub sealing_key: String,
 }
 
+/// The public halves of what follows from the recovery code ([`recovery`]).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Recovery {
+    #[serde(rename = "signingKey")]
+    pub signing_key: String,
+    /// The space key is sealed to it as to a device's.
+    #[serde(rename = "sealingKey")]
+    pub sealing_key: String,
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
 enum Entry {
-    /// The first device signs itself in, and names the recovery code's key.
-    First { device: Device, recovery: String, by: String, signature: String },
+    /// The first device signs itself in, and names the recovery code's keys.
+    First { device: Device, recovery: Recovery, by: String, signature: String },
     Add { after: String, device: Device, by: String, signature: String },
     Remove { after: String, id: String, by: String, signature: String },
     /// A new recovery code, which ends the one before.
-    Recovery { after: String, recovery: String, by: String, signature: String },
+    Recovery { after: String, recovery: Recovery, by: String, signature: String },
     /// The administrator's reset. It isn't signed: it only takes away, and what comes next needs the recovery code.
     Reset { after: String },
 }
@@ -93,7 +105,7 @@ pub struct Roster {
     entries: Vec<Value>,
     devices: Vec<Device>,
     removed: Vec<Device>,
-    recovery: String,
+    recovery: Option<Recovery>,
     /// The digests of the first entry and of the last.
     first: String,
     last: String,
@@ -131,19 +143,20 @@ impl Roster {
             return Err(Refused::Behind);
         }
         let signed = |by: &str, signature: &str| {
-            let key = if by == RECOVERY { &self.recovery } else { &self.device(by).ok_or(Refused::Unsigned)?.approval_key };
+            let key = if by == RECOVERY { self.recovery.as_ref().map(|code| &code.signing_key) } else { self.device(by).map(|device| &device.approval_key) };
+            let key = key.ok_or(Refused::Unsigned)?;
             verify(key, &entry_bytes(&entry), signature)
         };
         match parsed {
             Entry::First { device, recovery, by, signature } => {
                 self.new_device(&device)?;
-                key(&recovery)?;
-                if by != device.id || recovery == device.approval_key {
+                if by != device.id || recovery.signing_key == device.approval_key || recovery.sealing_key == device.sealing_key {
                     return Err(Refused::Unsigned);
                 }
+                self.new_code(&recovery)?;
                 verify(&device.approval_key, &entry_bytes(&entry), &signature)?;
                 self.devices.push(device);
-                self.recovery = recovery;
+                self.recovery = Some(recovery);
             }
             Entry::Add { device, by, signature, .. } => {
                 signed(&by, &signature)?;
@@ -161,8 +174,8 @@ impl Roster {
             }
             Entry::Recovery { recovery, by, signature, .. } => {
                 signed(&by, &signature)?;
-                self.unused(&recovery)?;
-                self.recovery = recovery;
+                self.new_code(&recovery)?;
+                self.recovery = Some(recovery);
             }
             Entry::Reset { .. } => self.removed.append(&mut self.devices),
         }
@@ -191,6 +204,10 @@ impl Roster {
         self.devices.iter().find(|device| device.id == id)
     }
 
+    pub fn recovery(&self) -> Option<&Recovery> {
+        self.recovery.as_ref()
+    }
+
     /// The space's ID, which every signed command names: the digest of the first entry, so no server can choose it.
     pub fn space(&self) -> &str {
         &self.first
@@ -212,21 +229,34 @@ impl Roster {
         let hex = digits.len() == 64 && digits.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         let named = (1..=64).contains(&device.name.chars().count()) && !device.name.chars().any(char::is_control) && (1..=16).contains(&device.platform.len());
         let notified = STANDARD.decode(&device.notification_key).is_ok_and(|key| (32..=128).contains(&key.len()));
-        let sealed_to = seal::seal(&[0; 32], "", "", &device.sealing_key).is_some() && self.known().all(|known| known.sealing_key != device.sealing_key);
-        if !hex || device.id != digits[..16] || !named || !notified || !sealed_to || self.known().any(|known| known.id == device.id) {
+        if !hex || device.id != digits[..16] || !named || !notified || !self.seals_anew(&device.sealing_key) || self.known().any(|known| known.id == device.id) {
             return Err(Refused::Key);
         }
         self.unused(&device.approval_key)
     }
 
+    fn new_code(&self, code: &Recovery) -> Result<(), Refused> {
+        if self.seals_anew(&code.sealing_key) { self.unused(&code.signing_key) } else { Err(Refused::Key) }
+    }
+
+    /// Whether something can be sealed to this key, and nothing was so far.
+    fn seals_anew(&self, key: &str) -> bool {
+        seal::seal(&[0; 32], "", "", key).is_some() && self.known().all(|known| known.sealing_key != key) && self.recovery.as_ref().is_none_or(|code| code.sealing_key != key)
+    }
+
     fn unused(&self, text: &str) -> Result<(), Refused> {
         key(text)?;
-        if text == self.recovery || self.known().any(|known| known.approval_key == text) { Err(Refused::Key) } else { Ok(()) }
+        if self.recovery.as_ref().is_some_and(|code| code.signing_key == text) || self.known().any(|known| known.approval_key == text) { Err(Refused::Key) } else { Ok(()) }
     }
 
     fn known(&self) -> impl Iterator<Item = &Device> {
         self.devices.iter().chain(&self.removed)
     }
+}
+
+/// The public half of a signing key as the roster has it.
+pub fn public(key: &SigningKey) -> String {
+    STANDARD.encode(key.verifying_key().to_sec1_bytes())
 }
 
 fn key(text: &str) -> Result<VerifyingKey, Refused> {
@@ -294,7 +324,6 @@ fn canonical(value: &Value, out: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use p256::ecdsa::SigningKey;
     use p256::ecdsa::signature::Signer;
     use serde_json::json;
 
@@ -303,7 +332,11 @@ mod tests {
     }
 
     fn public(seed: u8) -> String {
-        STANDARD.encode(key_of(seed).verifying_key().to_sec1_bytes())
+        super::public(&key_of(seed))
+    }
+
+    fn code(seed: u8) -> Value {
+        json!({ "signingKey": public(seed), "sealingKey": STANDARD.encode([seed; 32]) })
     }
 
     fn sign(seed: u8, bytes: &[u8]) -> String {
@@ -327,7 +360,7 @@ mod tests {
     const CODE: u8 = 200;
 
     fn begun() -> Roster {
-        let first = signed(json!({ "op": "first", "device": device(1), "recovery": public(CODE), "by": id(1) }), 1);
+        let first = signed(json!({ "op": "first", "device": device(1), "recovery": code(CODE), "by": id(1) }), 1);
         Roster::from_entries(&[first]).unwrap()
     }
 
@@ -418,7 +451,7 @@ mod tests {
     #[test]
     fn after_a_reset_only_the_recovery_code_goes_on() {
         let mut roster = begun();
-        let code = signed(json!({ "op": "recovery", "after": roster.last(), "recovery": public(201), "by": id(1) }), 1);
+        let code = signed(json!({ "op": "recovery", "after": roster.last(), "recovery": code(201), "by": id(1) }), 1);
         roster.append(code).unwrap();
         assert_eq!(roster.append(add(&roster, 2, CODE)), Err(Refused::Unsigned), "the code before the new one");
         roster.append(json!({ "op": "reset", "after": roster.last() })).unwrap();

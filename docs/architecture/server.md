@@ -14,7 +14,7 @@ One always-on machine runs everyone's bots: the **server**. It is a Linux PC or 
 - **A person's space is one process, one database and one writer.** A crash, a runaway script or a bug in one space leaves the others running, and one space can move to another server by itself.
 - **Accounts of their own.** The manager has its own system account, and so has each space. None is a login account, none is an administrator, and other programs running as the desktop's user can't read their files.
 - **Limits per space** on memory, processor time, storage and simultaneous tasks, set by the administrator ([Resources](administration.md#resources)), so the machine stays usable as a desktop. Models run at their providers, so a space is light: it mostly waits for the network.
-- **The manager and a space** talk over a local socket with a fixed set of messages: limits, budget reservations ([Budgets](administration.md#budgets)), shared keys, the tunnel keys the relay has to admit, health, the first device's pairing code, and orders to stop, back up or update. None carries content, and a space refuses any other. The manager gives a space its tunnel's key when it connects, and tells spaces apart by their system accounts. Without the manager a space goes on, open to its devices; it can't start another call on a shared key until the manager is back.
+- **The manager and a space** talk over a local socket with a fixed set of messages: limits, budget reservations ([Budgets](administration.md#budgets)), shared keys, the tunnel keys the relay has to admit, health, the pairing code of a first device or after a reset, and orders to stop, back up or update. None carries content, and a space refuses any other. The manager gives a space its tunnel's key when it connects, and tells spaces apart by their system accounts. Without the manager a space goes on, open to its devices; it can't start another call on a shared key until the manager is back.
 
 ## What it holds
 
@@ -42,7 +42,11 @@ Everything in a space is encrypted on disk under the person's **space key**, 32 
 
 ### The recovery code
 
-On a person's first device the app shows a **recovery code** once and asks them to save it, checking two of its groups. It unwraps the space key and signs for a new device when no other device is left ([Adding a device](devices.md#adding-a-device)). The server keeps the key only wrapped under a key derived from the code, which it never has. **Settings → Devices → New Recovery Code…** makes another and ends the old one.
+On a person's first device the app shows a **recovery code** once and asks them to save it, checking two of its groups. It opens the space key and signs for a new device when no other device is left ([Adding a device](devices.md#adding-a-device)). **Settings → Devices → New Recovery Code…** makes another and ends the old one.
+
+- **What it is**: 128 random bits and a check of 32, written as 32 letters and digits in groups of four, without I, L, O and U. The check finds a typing mistake, and tells a person's code from the [server's](#backups).
+- **Two key pairs follow from it**, each by a SHA-256 of its purpose and the code's bits: one signs, and the space key is sealed to the other. Their public halves are on the [roster](devices.md#the-roster), signed by a device, so nobody can put others in their place.
+- **The server never has the code.** Beside the encrypted files it keeps the space key sealed to the code's public key, as to a device's ([Removing a device](devices.md#removing-a-device)). The space makes this copy again each time it is unlocked, when the code changes and before the space key does, so the same code goes on opening the space after its key was replaced. A code made while the space is locked opens it from the next unlocking on.
 
 Without a device and without the code, a space can't be opened by anyone. The app says so where the code is shown.
 
@@ -61,7 +65,7 @@ The first platform for the server. It needs systemd and no desktop session.
 - **A space's memory**, with the key and everything it opened, is kept out of swap and core dumps, and other processes can't read it. When a space reaches its memory limit, the space process is ended and never the keeper, so it comes back unlocked.
 - **Sleep.** While the server runs it holds off automatic sleep. The screen may turn off. Setup warns when the machine is set to sleep, or starts another system by default.
 - **What is logged** goes to the system's journal, which others can read: the space's own state, and that the agent reported a problem, never its text.
-- **Its command**, `divergent-server`, covers what has to work without an app: `setup`, `status`, `pair` for the administrator's first device, `backup`, `restore` and `update`. Everything else is in the administrator's app.
+- **Its command**, `divergent-server`, covers what has to work without an app: `setup`, `status`, `pair` for the administrator's first device, `reset` for a person who lost every device, `backup`, `restore` and `update`. Everything else is in the administrator's app.
 - **Apple's tools stay on a Mac.** Messages, Shortcuts and the rest come from the app on a Mac of the person's, logged in and connected ([The Mac app](#the-mac-app)). Without one, everything but those tools works, and an iPhone still offers its calendar and reminders.
 
 ## On a Mac
@@ -144,7 +148,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 
 Input `source` values: `typed`, `voice`, `quick-ask`, `share`, `notification-reply`, `artifact`, `mcp-app`, `handoff`, `room`. `handoff` and `room` mark input another bot or a room delivers, with `origin: bot`.
 
-**Through a pairing code's tunnel** a new device sends `join { device, proof }` and nothing else, and hears `joined { address, entries, sealed }` or `refused`.
+**Through a pairing code's tunnel** a new device sends `join { device, proof }` and nothing else, and hears `joined { address, entries, sealed }` or `refused`. With a new-device link it first sends `recover { device, proof }`, hears `recovering { entries, sealed }`, and joins with the entry its recovery code signed.
 
 **Signed messages.** Allow, every admin confirmation and every Settings change that needs device authentication carry a signature that only the authentication releases ([Signed approvals](devices.md#signed-approvals)). The space, not the app, decides which messages need one.
 

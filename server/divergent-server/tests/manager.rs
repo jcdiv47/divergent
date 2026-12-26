@@ -16,6 +16,9 @@ use serde_json::{Value, json};
 
 const TOKEN: &str = "a-relay-token-to-look-for";
 
+/// One test at a time: derper's ports are fixed, and it asks one relay.
+static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// The relay, and derper beside it, which asks it about every key.
 fn relay() -> (Arc<divergent_relay::Relay>, String, tokio::runtime::Runtime, Arc<Derper>) {
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
@@ -106,6 +109,40 @@ impl Installed {
         new
     }
 
+    /// Set up, with the phone as its first device.
+    fn set_up(name: &str, url: &str) -> Installed {
+        let server = Installed::new(name);
+        let (lines, mut asked) = server.ask(&["setup", "--relay", url, "--name", "Home"], TOKEN);
+        server.join("phone", &next(&lines, "divergent://pair")).next(|message| message["type"] == "joined");
+        assert!(asked.wait().unwrap().success());
+        server
+    }
+
+    /// The one space's ID.
+    fn space(&self) -> String {
+        self.status().split_once("Administrator (").unwrap().1.split_once(')').unwrap().0.to_owned()
+    }
+
+    /// Resets the devices. Resolves the link for a new one, once the relay admits its keys.
+    fn reset(&self) -> (String, Receiver<String>, Child) {
+        let id = self.space();
+        let (lines, asked) = self.ask(&["reset", &id], &id);
+        (next(&lines, "divergent://recover"), lines, asked)
+    }
+
+    /// A new device with a new-device link, which waits for the recovery code.
+    fn recover(&self, name: &str, link: &str) -> Server {
+        said(self.device("new", name).arg(name));
+        let mut new = Server::start(self.device("recover", name), &self.beside.join(format!("{name}.log")));
+        writeln!(new.child.stdin.as_mut().unwrap(), "{link}").unwrap();
+        new.next(|message| message["type"] == "code?");
+        new
+    }
+
+    fn read(&self, device: &str, what: &str) -> String {
+        std::fs::read_to_string(self.beside.join(device).join(what)).unwrap()
+    }
+
     fn dial(&self, name: &str) -> Server {
         let mut command = self.device("dial", name);
         command.arg(self.beside.join(name).join("address"));
@@ -130,6 +167,7 @@ fn next(lines: &Receiver<String>, begins: &str) -> String {
 
 #[test]
 fn a_server_is_set_up_and_its_first_device_and_the_next_come_through_the_relay() {
+    let _one = ONE.lock().unwrap_or_else(|failed| failed.into_inner());
     let (relay, url, _runtime, _derper) = relay();
     let mut server = Installed::new("installed");
     assert!(server.refused(&["pair"], "").contains("Set the server up first"));
@@ -195,6 +233,108 @@ fn a_server_is_set_up_and_its_first_device_and_the_next_come_through_the_relay()
         }
     }
     assert_eq!(std::fs::read(server.beside.join("out")).unwrap(), b"");
+    drop(server);
+    std::fs::remove_dir_all(data).unwrap();
+    std::fs::remove_dir_all(beside).unwrap();
+}
+
+/// Types a line into a device, which answers with a message of this kind.
+fn types(device: &mut Server, line: &str, kind: &str) -> Value {
+    writeln!(device.child.stdin.as_mut().unwrap(), "{line}").unwrap();
+    device.next(|message| message["type"] == kind)
+}
+
+/// Opens the space with what the device has: the key it is sent, or the one it kept.
+fn get_in(device: &mut Server) {
+    wait_for(|| {
+        if device.is_open() {
+            return Some(());
+        }
+        device.line("unlock");
+        None
+    });
+}
+
+#[test]
+fn a_recovery_code_brings_somebody_back_who_lost_every_device() {
+    let _one = ONE.lock().unwrap_or_else(|failed| failed.into_inner());
+    let (_relay, url, _runtime, _derper) = relay();
+    let mut server = Installed::set_up("recovered", &url);
+    let id = server.space();
+    let mut phone = server.dial("phone");
+    assert_eq!(phone.line("unlock")["ok"], true);
+    assert!(phone.is_open());
+    phone.save_note();
+    let written_down = server.read("phone", "recovery");
+
+    // Typed wrong, or for nobody, a reset changes nothing.
+    assert!(server.refused(&["reset", &id], "yes").contains("Nothing was changed"));
+    assert!(server.refused(&["reset", "nobody"], "nobody").contains("no such space"));
+    assert!(phone.is_open());
+
+    // The phone is stolen: it is out at once, before anybody has the code at hand.
+    let (link, lines, mut asked) = server.reset();
+    phone.next(|message| message["type"] == "removed");
+    drop(phone);
+    server.dial("phone").next(|message| message["type"] == "removed");
+    let mut laptop = server.recover("laptop", &link);
+    let mistyped = if written_down.starts_with('A') { written_down.replacen('A', "B", 1) } else { format!("A{}", &written_down[1..]) };
+    assert!(types(&mut laptop, &mistyped, "wrong code")["error"].as_str().unwrap().contains("typing mistake"));
+    let someone_elses = divergent_roster::recovery::RecoveryCode::new(divergent_roster::recovery::Whose::Person).unwrap().text();
+    assert!(types(&mut laptop, &someone_elses, "wrong code")["error"].as_str().unwrap().contains("isn't the recovery code"));
+    types(&mut laptop, &written_down.to_lowercase(), "joined");
+    next(&lines, "Connected: laptop");
+    assert!(asked.wait().unwrap().success());
+    let mut laptop = server.dial("laptop");
+    get_in(&mut laptop);
+    assert!(laptop.has_note());
+    // The phone knew the key, so the space has another, which the laptop was given.
+    wait_for(|| (server.read("laptop", "space-key") != server.read("phone", "space-key")).then_some(()));
+
+    // The laptop goes too, while the space is locked. The code still opens it, though it is older than the key.
+    drop(laptop);
+    server.kill();
+    server.start();
+    wait_for(|| server.status().contains(": locked").then_some(()));
+    let (link, _lines, mut asked) = server.reset();
+    let mut tablet = server.recover("tablet", &link);
+    types(&mut tablet, &written_down, "joined");
+    assert!(asked.wait().unwrap().success());
+    let mut tablet = server.dial("tablet");
+    assert!(!tablet.is_open());
+    get_in(&mut tablet);
+    assert!(tablet.has_note());
+
+    // A new code ends the one before. Made while the space is locked, it opens nothing yet, so a reset would lose it all.
+    assert_eq!(tablet.ask(json!({ "type": "lock" }))["ok"], true);
+    drop(tablet);
+    let mut tablet = server.dial("tablet");
+    assert!(!tablet.is_open());
+    // Only once it said hello does it know the list its change follows.
+    assert_eq!(tablet.line("code")["ok"], true);
+    let id = server.space();
+    assert!(server.refused(&["reset", &id], &id).contains("Nothing was changed"));
+    get_in(&mut tablet);
+    let (link, _lines, mut asked) = server.reset();
+    let mut watch = server.recover("watch", &link);
+    types(&mut watch, &written_down, "wrong code");
+    let newer = server.read("tablet", "recovery");
+    types(&mut watch, &newer, "joined");
+    assert!(asked.wait().unwrap().success());
+    let mut watch = server.dial("watch");
+    get_in(&mut watch);
+    assert!(watch.has_note());
+
+    // The code is nowhere on the server.
+    drop((tablet, watch));
+    server.kill();
+    for file in files(&server.data).into_iter().chain(["log", "out"].map(|name| server.beside.join(name))) {
+        let bytes = std::fs::read(&file).unwrap();
+        for secret in [&written_down, &newer] {
+            assert!(!bytes.windows(secret.len()).any(|part| part == secret.as_bytes()), "{}", file.display());
+        }
+    }
+    let (data, beside) = (server.data.clone(), server.beside.clone());
     drop(server);
     std::fs::remove_dir_all(data).unwrap();
     std::fs::remove_dir_all(beside).unwrap();

@@ -7,7 +7,7 @@
 //!   process and still has it. The first key a new space gets is the one it is sealed under.
 //! - `divergent-server --data <folder> --manager <socket> --id <id>` is a space of a server: the manager gives it its
 //!   tunnel, and it says nothing of what is in it, neither on its output nor in what it logs.
-//! - `divergent-server manage` is the manager ([`manage`]); `setup`, `status` and `pair` ask it.
+//! - `divergent-server manage` is the manager ([`manage`]); `setup`, `status`, `pair` and `reset` ask it.
 //! - `divergent-server backup --data <folder> --to <file>` and `restore --data <folder> --from <file>` copy a space that
 //!   isn't running. Neither needs the key.
 //! - `divergent-server tunnel new --region <file> --to <file>` makes what `--tunnel` takes, `tunnel first` names the device
@@ -56,6 +56,7 @@ const LAYOUT: u64 = 2;
 const RESTORED: &str = "restored";
 pub const USAGE: &str = "Usage: divergent-server setup --relay <address> --name <the server's name> [--socket <file>]
        divergent-server status|pair [--socket <file>]
+       divergent-server reset <space> [--socket <file>]
        divergent-server manage --data <folder> --launcher systemd|systemd-user|direct [--key <file>] [--socket <file>] [--unit <name>]
        divergent-server --data <folder> --manager <socket> --id <id>
        divergent-server --data <folder> [--tunnel <file>]
@@ -116,7 +117,7 @@ fn main() {
             }
         }
         #[cfg(feature = "tunnel")]
-        [what @ ("setup" | "status" | "pair"), ..] => {
+        [what @ ("setup" | "status" | "pair" | "reset"), ..] => {
             let _ = what;
             if let Err(error) = manage::command(&arguments) {
                 stop(&error);
@@ -240,6 +241,9 @@ impl Drop for Handled<'_> {
 /// The space's devices and the tunnel they come through, if this server has one. Without it the space runs all the same:
 /// it has bots to run.
 struct Devices {
+    /// Where the space is.
+    #[cfg(feature = "tunnel")]
+    data: PathBuf,
     members: Arc<Members>,
     clients: Arc<Clients>,
     gate: Gate,
@@ -271,7 +275,7 @@ impl Devices {
         };
         let members = Arc::new(Members::open(data, config.as_ref().and_then(tunnel::Config::first)));
         let tunnel = config.map(|config| tunnel::Tunnel::new(config, members.clone(), clients.clone(), events.clone()));
-        let devices = Devices { members, clients: clients.clone(), gate: Gate::default(), handover: Handover::open(data), tunnel, pairing: None, pairings: 0, manager, health: Value::Null };
+        let devices = Devices { data: data.into(), members, clients: clients.clone(), gate: Gate::default(), handover: Handover::open(data), tunnel, pairing: None, pairings: 0, manager, health: Value::Null };
         devices.let_in();
         devices
     }
@@ -319,7 +323,7 @@ impl Devices {
 
     /// The manager came, or said something.
     #[cfg(feature = "tunnel")]
-    fn on_manager(&mut self, from: link::FromManager, events: &std::sync::mpsc::SyncSender<Event>) {
+    fn on_manager(&mut self, from: link::FromManager, space: Option<&Space>, events: &std::sync::mpsc::SyncSender<Event>) {
         let message = match from {
             link::FromManager::Said(message) => message,
             link::FromManager::Connected => {
@@ -341,6 +345,11 @@ impl Devices {
             Some("tunnel") => {}
             Some("pair-first") => {
                 if let Err(error) = self.pair_first(events) {
+                    self.tell_manager(&json!({ "type": "pair-ended", "error": error }));
+                }
+            }
+            Some("reset") => {
+                if let Err(error) = self.reset(space, events) {
                     self.tell_manager(&json!({ "type": "pair-ended", "error": error }));
                 }
             }
@@ -370,9 +379,42 @@ impl Devices {
         if !self.members.now().entries().is_empty() {
             return Err("This space has its first device already. Add others on a device: Settings → Devices.".into());
         }
+        self.show_code(None, events)
+    }
+
+    /// The administrator's reset, for somebody who has none of their devices any more: it removes them all and shows a
+    /// code for a new one, which gets in with their recovery code and not without.
+    #[cfg(feature = "tunnel")]
+    fn reset(&mut self, space: Option<&Space>, events: &std::sync::mpsc::SyncSender<Event>) -> Result<(), String> {
+        let roster = self.members.now();
+        if roster.entries().is_empty() {
+            return Err("This space never had a device. Connect the first one: divergent-server pair.".into());
+        }
+        let sealed = self.handover.for_code(&roster).to_vec();
+        // Then nobody would ever get in again.
+        if sealed.is_empty() && sealed::exists(&folder(&self.data)) {
+            return Err("The recovery code doesn't open this space yet: it wasn't unlocked since the code was made. Nothing was changed.".into());
+        }
+        if self.tunnel.is_none() {
+            return Err("The space has no tunnel yet. Try again.".into());
+        }
+        let roster = if roster.devices().is_empty() {
+            roster
+        } else {
+            log::info!("the administrator removed all of the space's devices");
+            let roster = self.members.append(json!({ "op": "reset", "after": roster.last() }), space)?;
+            self.let_in();
+            self.clients.say_roster(&roster);
+            roster
+        };
+        self.show_code(Some(pairing::Recover { space: roster.space().into(), entries: roster.entries().to_vec(), sealed }), events)
+    }
+
+    #[cfg(feature = "tunnel")]
+    fn show_code(&mut self, recover: Option<pairing::Recover>, events: &std::sync::mpsc::SyncSender<Event>) -> Result<(), String> {
         let Some(tunnel) = &self.tunnel else { return Err("The space has no tunnel yet. Try again.".into()) };
         self.pairings += 1;
-        let (pairing, code) = pairing::Pairing::start(self.pairings, pairing::Shows::Server(None), tunnel.config.region(), events)?;
+        let (pairing, code) = pairing::Pairing::start(self.pairings, pairing::Shows::Server(None, recover), tunnel.config.region(), events)?;
         self.end_pairing(true);
         self.pairing = Some(pairing);
         self.say_relay_keys();
@@ -380,10 +422,13 @@ impl Devices {
         Ok(())
     }
 
-    /// The first device signed itself in.
+    /// The first device signed itself in, or one did with the recovery code.
     #[cfg(feature = "tunnel")]
     fn begin(&mut self, first: pairing::First, space: Option<&Space>) {
         if let Err(error) = self.members.append(first.entry, space) {
+            if let Some(pairing) = self.pairing.as_mut().filter(|pairing| pairing.recovers()) {
+                return pairing.refused();
+            }
             self.end_pairing(false);
             return self.tell_manager(&json!({ "type": "pair-ended", "error": error }));
         }
@@ -464,21 +509,33 @@ impl Devices {
     }
 
     /// Makes one signed change to the roster (docs/architecture/devices.md "The roster").
-    fn change(&self, from: &From, message: &mut Value, space: Option<&Space>) -> Result<(), String> {
+    fn change(&mut self, from: &From, message: &mut Value, space: Option<&Space>) -> Result<(), String> {
         let entry = message["entry"].take();
         // The one change that needs no signature is the administrator's, who has no device here.
         if entry["op"] == "reset" && matches!(from, From::Device(_)) {
             return Err("Only the administrator can reset your devices.".into());
         }
         let roster = self.members.append(entry, space)?;
+        if let Some(space) = space {
+            self.keep_for_code(space);
+        }
         self.let_in();
         self.clients.say_roster(&roster);
         Ok(())
     }
 
-    /// The space was just opened: its own copy of the roster says whether somebody changed the one outside.
-    fn check(&self, space: &Space) {
-        match self.members.check(space) {
+    fn keep_for_code(&mut self, space: &Space) {
+        if let Err(error) = self.handover.keep_for_code(space, &self.members.now()) {
+            log::error!("the recovery code may not open the space: {error}");
+        }
+    }
+
+    /// The space was just opened: its own copy of the roster says whether somebody changed the one outside, and with
+    /// its key at hand the recovery code gets it.
+    fn check(&mut self, space: &Space) {
+        let checked = self.members.check(space);
+        self.keep_for_code(space);
+        match checked {
             Ok(false) => {}
             Ok(true) => {
                 self.let_in();
@@ -609,11 +666,15 @@ fn run(data: &Path, reach: Reach) {
             #[cfg(feature = "tunnel")]
             Event::Pairing(number, step) => {
                 devices.pairing_step(number, step, unlocked.as_ref().map(|open| &*open.space));
+                // Whoever came with the recovery code: the devices before knew the key.
+                if let Some(open) = &unlocked {
+                    devices.renew_key(&open.space, keeper.as_mut());
+                }
                 continue;
             }
             #[cfg(feature = "tunnel")]
             Event::Manager(from) => {
-                devices.on_manager(from, &events);
+                devices.on_manager(from, unlocked.as_ref().map(|open| &*open.space), &events);
                 continue;
             }
         };

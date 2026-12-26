@@ -306,7 +306,7 @@ To add a device:
 
 Some tools belong to a device: Messages to your Mac, Health to your iPhone. Your bots can use them while Divergent is open there, and say so when it isn't. Choose which device to use, when several could, on the tool's page in **Settings → What Bots Can Do**. Only your own bots can use your devices.
 
-To remove a device, choose it in **Settings → Devices** and **Remove…**. It stops working at once and deletes its copy when it next connects. You then get a new recovery code to save. If you lost your only device, ask the administrator for a new-device link, open it on the new one and enter your recovery code.
+To remove a device, choose it in **Settings → Devices** and **Remove…**. It stops working at once and deletes its copy when it next connects. Your recovery code stays good; make a new one if somebody may have found it on that device. If you lost your only device, ask the administrator for a new-device link, open it on the new one and enter your recovery code.
 
 ### Without a connection
 

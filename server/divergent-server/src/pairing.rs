@@ -6,12 +6,14 @@
 //! The space decides nothing here. It doesn't have the code's secret, with which the two devices check each other.
 //!
 //! A space without a device shows the code itself, on the server's terminal ([`Shows::Server`]): whoever has it is the
-//! first device, and signs itself in.
+//! first device, and signs itself in. So does a space whose devices were reset ([`Recover`]): whoever has that code learns
+//! the list of devices and the space key as it is sealed to the recovery code, and gets in only by signing with that.
 
 use std::sync::Arc;
 use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 
+use divergent_roster::RECOVERY;
 use divergent_roster::pair::{Code, FIRST};
 use divergent_tunnel::{Conn, Server, generate_keys};
 use serde_json::{Value, json};
@@ -46,8 +48,16 @@ struct Joining {
 /// Who shows the code.
 pub enum Shows {
     Device(Arc<Session>),
-    /// The code, once the tunnel for it is there.
-    Server(Option<Code>),
+    /// The code, once the tunnel for it is there, and what a device that has a recovery code is told.
+    Server(Option<Code>, Option<Recover>),
+}
+
+/// What a device needs to sign itself in with the recovery code.
+pub struct Recover {
+    /// The space's ID.
+    pub space: String,
+    pub entries: Vec<Value>,
+    pub sealed: Vec<String>,
 }
 
 /// What came with a code that a server shows: the entry with which the device signed itself in.
@@ -89,8 +99,12 @@ impl Pairing {
             std::thread::sleep(LIFETIME);
             let _ = events.send(Event::Pairing(number, Step::Expired));
         });
-        if let Shows::Server(code) = &mut by {
-            let made = Code::new(&address, &client.private_key, FIRST).ok_or("A code can't be made.")?;
+        if let Shows::Server(code, recover) = &mut by {
+            let made = match recover {
+                Some(recover) => Code::new(&address, &client.private_key, &recover.space).map(Code::recovering),
+                None => Code::new(&address, &client.private_key, FIRST),
+            };
+            let made = made.ok_or("A code can't be made.")?;
             let link = json!({ "type": "pair-code", "link": made.link().as_str() });
             *code = Some(made);
             return Ok((Pairing { number, by, server, keys: [own.public_key, client.public_key], joining: None }, link));
@@ -119,7 +133,18 @@ impl Pairing {
     }
 
     pub fn is_servers(&self) -> bool {
-        matches!(self.by, Shows::Server(_))
+        matches!(self.by, Shows::Server(..))
+    }
+
+    pub fn recovers(&self) -> bool {
+        matches!(self.by, Shows::Server(_, Some(_)))
+    }
+
+    /// The entry a device signed itself in with didn't count, so the next may try.
+    pub fn refused(&mut self) {
+        if let Some(joining) = self.joining.take() {
+            refuse(joining.conn);
+        }
     }
 
     /// A device came with the code. The first one is the only one, but it may come back. Resolves what a space without a
@@ -127,9 +152,18 @@ impl Pairing {
     pub fn join(&mut self, line: &[u8], conn: Arc<Conn>) -> Option<First> {
         let message: Value = if line.len() > LONGEST { Value::Null } else { serde_json::from_slice(line).unwrap_or_default() };
         let (device, Some(proof)) = (&message["device"], message["proof"].as_str()) else { return refuse(conn) };
-        if let (Shows::Server(Some(code)), None) = (&self.by, &self.joining) {
+        if let (Shows::Server(Some(code), recover), None) = (&self.by, &self.joining) {
             // Here the space has the secret, and checks for itself.
-            if message["entry"]["device"] != *device || proof != code.proof(device) {
+            if proof != code.proof(device) {
+                return refuse(conn);
+            }
+            if let (Some(recover), true) = (recover, message["type"] == "recover") {
+                tell(conn, json!({ "type": "recovering", "entries": recover.entries, "sealed": recover.sealed }).to_string());
+                return None;
+            }
+            let entry = &message["entry"];
+            let its_own = if recover.is_some() { entry["op"] == "add" && entry["by"] == RECOVERY } else { entry["op"] == "first" };
+            if entry["device"] != *device || !its_own {
                 return refuse(conn);
             }
             self.joining = Some(Joining { device: device.clone(), proof: proof.into(), conn, told: None });

@@ -3,7 +3,7 @@
 //! `link.rs` lists, and it refuses the rest.
 //!
 //! It has one local socket. A space connects to it and is told apart by its system account; `divergent-server setup`,
-//! `status` and `pair` do, as the system's administrator or the manager's own account.
+//! `status`, `pair` and `reset` do, as the system's administrator or the manager's own account.
 
 mod launcher;
 mod relay;
@@ -85,9 +85,14 @@ fn peer(stream: &UnixStream) -> Option<u32> {
     }
 }
 
-/// Somebody who waits for the administrator's first device.
+/// Somebody at the terminal who waits until a device came with the code they are shown.
 struct Waiting {
     asked: Arc<Connection>,
+    /// Which space the device is for.
+    space: String,
+    /// Whether all its devices are removed first ("reset"), and whether the space was told.
+    reset: bool,
+    told: bool,
     /// The code, and the version of the keys the relay has to have before it is any use.
     code: Option<(String, u64)>,
 }
@@ -226,9 +231,8 @@ impl Manager {
                 for space in self.spaces.values_mut().filter(|space| space.connection.as_ref().is_some_and(|now| Arc::ptr_eq(now, &connection))) {
                     (space.connection, space.health) = (None, Value::Null);
                 }
-                if self.pairing.as_ref().is_some_and(|waiting| Arc::ptr_eq(&waiting.asked, &connection)) {
-                    self.pairing = None;
-                    self.tell_administrator(&json!({ "type": "pair-cancel" }));
+                if let Some(waiting) = self.pairing.take_if(|waiting| Arc::ptr_eq(&waiting.asked, &connection)) {
+                    self.tell(&waiting.space, &json!({ "type": "pair-cancel" }));
                 }
             }
             Event::SetUp(connection, done) => match self.set_up(done) {
@@ -237,7 +241,14 @@ impl Manager {
             },
             Event::Asked(connection, message) => match message["type"].as_str() {
                 Some("status") => connection.say(&self.status()),
-                Some("pair") => self.pair(connection),
+                Some("pair") => match self.store.administrator() {
+                    Some(id) => self.pair(connection, id, false),
+                    None => connection.fail("Set the server up first: divergent-server setup."),
+                },
+                Some("reset") => match message["id"].as_str().filter(|id| self.store.spaces().iter().any(|space| space == id)) {
+                    Some(id) => self.pair(connection, id.into(), true),
+                    None => connection.fail("There is no such space. divergent-server status lists them."),
+                },
                 _ => connection.fail("The manager doesn't know that."),
             },
             Event::Relay(version, result) => self.relayed(version, result),
@@ -288,20 +299,35 @@ impl Manager {
         }
         connection.say(&json!({ "type": "tunnel", "config": tunnel }));
         self.spaces.entry(id.clone()).or_default().connection = Some(connection);
-        if self.pairing.is_some() && self.store.administrator().as_ref() == Some(&id) {
-            self.tell_administrator(&json!({ "type": "pair-first" }));
+        if self.pairing.as_ref().is_some_and(|waiting| waiting.space == id) {
+            self.ask_for_code();
         }
     }
 
-    fn tell_administrator(&self, message: &Value) {
-        let space = self.store.administrator().and_then(|id| self.spaces.get(&id)?.connection.clone());
-        if let Some(space) = space {
+    /// Resolves whether the space is there to hear it.
+    fn tell(&self, id: &str, message: &Value) -> bool {
+        let space = self.spaces.get(id).and_then(|space| space.connection.clone());
+        if let Some(space) = &space {
             space.say(message);
+        }
+        space.is_some()
+    }
+
+    /// Asks the space for its code. One that isn't there yet is asked when it comes.
+    fn ask_for_code(&mut self) {
+        let Some(waiting) = &self.pairing else { return };
+        // It may have done all of it before it went: a second reset would remove the device that just came.
+        if waiting.reset && waiting.told {
+            return self.end_pairing(&json!({ "type": "failed", "error": "The space started again meanwhile. Look at divergent-server status, and reset it once more if no device came." }));
+        }
+        let told = self.tell(&waiting.space, &json!({ "type": if waiting.reset { "reset" } else { "pair-first" } }));
+        if let Some(waiting) = &mut self.pairing {
+            waiting.told = told;
         }
     }
 
     fn said(&mut self, id: &str, message: Value) {
-        let administrator = self.store.administrator().as_deref() == Some(id);
+        let waited_for = self.pairing.as_ref().is_some_and(|waiting| waiting.space == id);
         match message["type"].as_str() {
             Some("health") => {
                 let known = |field: &str| message[field].as_u64();
@@ -318,18 +344,20 @@ impl Manager {
                 }
                 self.admit();
             }
-            Some("pair-code") if administrator => {
+            Some("pair-code") if waited_for => {
                 let version = self.admit();
                 if let (Some(waiting), Some(link)) = (&mut self.pairing, message["link"].as_str()) {
                     waiting.code = Some((link.into(), version));
                 }
                 self.show_code();
             }
-            Some("pair-joined") if administrator => self.end_pairing(&json!({ "type": "joined", "name": message["name"] })),
-            Some("pair-ended") if administrator => {
+            Some("pair-joined") if waited_for => self.end_pairing(&json!({ "type": "joined", "name": message["name"] })),
+            Some("pair-ended") if waited_for => {
                 let why = message["error"].as_str().unwrap_or("The code is no longer good. Ask for a new one.");
                 self.end_pairing(&json!({ "type": "failed", "error": why }));
             }
+            // For somebody who left meanwhile.
+            Some("pair-code" | "pair-joined" | "pair-ended") => {}
             other => log::warn!("space {id} said something that isn't for the manager: {}", other.map_or(0, str::len)),
         }
     }
@@ -349,9 +377,9 @@ impl Manager {
             Err(error) => {
                 log::warn!("the relay doesn't have the devices' keys: {error}");
                 // It is tried again, but nobody should stare at a code that can't work.
-                if self.pairing.as_ref().is_some_and(|waiting| waiting.code.is_some()) {
-                    self.end_pairing(&json!({ "type": "failed", "error": error }));
-                    self.tell_administrator(&json!({ "type": "pair-cancel" }));
+                if let Some(waiting) = self.pairing.take_if(|waiting| waiting.code.is_some()) {
+                    waiting.asked.say(&json!({ "type": "failed", "error": error }));
+                    self.tell(&waiting.space, &json!({ "type": "pair-cancel" }));
                 }
             }
         }
@@ -368,14 +396,13 @@ impl Manager {
         }
     }
 
-    fn pair(&mut self, asked: Arc<Connection>) {
-        if self.store.administrator().is_none() {
-            return asked.fail("Set the server up first: divergent-server setup.");
+    fn pair(&mut self, asked: Arc<Connection>, space: String, reset: bool) {
+        if let Some(waiting) = self.pairing.take() {
+            waiting.asked.fail("Another code was asked for.");
+            self.tell(&waiting.space, &json!({ "type": "pair-cancel" }));
         }
-        self.end_pairing(&json!({ "type": "failed", "error": "Another code was asked for." }));
-        self.pairing = Some(Waiting { asked, code: None });
-        // A space that isn't there yet is asked when it comes.
-        self.tell_administrator(&json!({ "type": "pair-first" }));
+        self.pairing = Some(Waiting { asked, space, reset, told: false, code: None });
+        self.ask_for_code();
     }
 
     fn end_pairing(&mut self, say: &Value) {
@@ -403,7 +430,7 @@ impl Manager {
 
 // ---- the command ----------------------------------------------------------------------------------------------------
 
-/// `setup`, `status` and `pair`: asks the running manager.
+/// `setup`, `status`, `pair` and `reset`: asks the running manager.
 pub fn command(what: &[&str]) -> Result<(), String> {
     let (what, socket) = match what {
         [rest @ .., "--socket", socket] => (rest, PathBuf::from(socket)),
@@ -433,6 +460,18 @@ pub fn command(what: &[&str]) -> Result<(), String> {
             pair(&mut ask(json!({ "type": "pair" }))?, next)
         }
         ["pair"] => pair(&mut ask(json!({ "type": "pair" }))?, next),
+        ["reset", id] => {
+            let status = next(&mut ask(json!({ "type": "status" }))?)?;
+            let space = status["spaces"].as_array().into_iter().flatten().find(|space| space["id"] == *id);
+            let name = space.and_then(|space| space["name"].as_str()).ok_or("There is no such space. divergent-server status lists them.")?;
+            eprintln!("This removes every device of {name}, at once. Without their recovery code nobody opens the space again.\nType {id} to go on:");
+            let mut typed = String::new();
+            std::io::stdin().read_line(&mut typed).map_err(|e| e.to_string())?;
+            if typed.trim() != *id {
+                return Err("Nothing was changed.".into());
+            }
+            pair(&mut ask(json!({ "type": "reset", "id": id }))?, next)
+        }
         _ => Err(crate::USAGE.into()),
     }
 }
@@ -446,7 +485,8 @@ fn pair(lines: &mut Lines<UnixStream>, next: impl Fn(&mut Lines<UnixStream>) -> 
                 if let Ok(code) = qrcode::QrCode::with_error_correction_level(link, qrcode::EcLevel::L) {
                     println!("{}", code.render::<Dense1x2>().quiet_zone(true).build());
                 }
-                println!("{link}\n\nScan it in Divergent, or open the link there. It is good for ten minutes and one device.");
+                let then = if link.starts_with("divergent://recover") { " It asks for the recovery code." } else { "" };
+                println!("{link}\n\nScan it in Divergent, or open the link there.{then} It is good for ten minutes and one device.");
             }
             Some("joined") => {
                 println!("Connected: {}", said["name"].as_str().unwrap_or("a device"));

@@ -464,12 +464,12 @@ mod tunnel {
         assert_eq!(server.ask(json!({ "type": "lock" }))["ok"], true);
         assert_eq!(server.unlock(KEY)["ok"], false);
         let kept = || std::fs::read_to_string(site.data.join("space-keys.json")).unwrap();
-        assert!(kept().len() > 2);
+        assert!(!kept().contains(r#""devices":{}"#));
         let mut watch = site.dial("watch");
         assert!(!watch.is_open());
         assert!(used(&mut watch));
         assert!(watch.is_open() && watch.has_note());
-        assert_eq!(kept(), "{}");
+        assert!(kept().contains(r#""devices":{}"#), "{}", kept());
 
         // Removed while the space is locked, a device's key goes at the next unlocking.
         drop(phone);

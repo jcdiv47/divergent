@@ -2,7 +2,7 @@
 //! it, one JSON object per line, and none carries what the person or their bots say.
 //!
 //! From the space: `space` (which it is), `health`, `relay-keys`, and how the first device's pairing goes (`pair-code`,
-//! `pair-joined`, `pair-ended`). From the manager: `tunnel`, `pair-first`, `pair-cancel`. The manager may be away: the
+//! `pair-joined`, `pair-ended`). From the manager: `tunnel`, `pair-first`, `reset`, `pair-cancel`. The manager may be away: the
 //! space goes on without it, and says again where things are when it is back.
 
 use std::io::Write;

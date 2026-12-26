@@ -11,6 +11,8 @@ use zeroize::Zeroizing;
 use crate::{Roster, digest_without};
 
 const LINK: &str = "divergent://pair#1.";
+/// A new-device link: the device needs the recovery code besides (devices.md "Adding a device").
+const RECOVER: &str = "divergent://recover#1.";
 /// In place of a space's ID: the space has no device yet, and the one that joins is its first.
 pub const FIRST: &str = "first";
 
@@ -23,29 +25,37 @@ pub struct Code {
     pub secret: Zeroizing<[u8; 32]>,
     /// The space's ID, so that the new device can tell the roster it is sent from any other.
     pub space: String,
+    /// Whether the new device signs itself in with the recovery code, since no other can.
+    pub recover: bool,
 }
 
 impl Code {
     pub fn new(address: &str, client_key: &str, space: &str) -> Option<Code> {
         let mut secret = Zeroizing::new([0; 32]);
         getrandom::fill(&mut *secret).ok()?;
-        Some(Code { address: address.to_owned().into(), client_key: client_key.to_owned().into(), secret, space: space.into() })
+        Some(Code { address: address.to_owned().into(), client_key: client_key.to_owned().into(), secret, space: space.into(), recover: false })
+    }
+
+    pub fn recovering(self) -> Code {
+        Code { recover: true, ..self }
     }
 
     pub fn link(&self) -> Zeroizing<String> {
         // What follows the # is in no request a browser sends.
-        Zeroizing::new(format!("{LINK}{}.{}.{}.{}", self.address.as_str(), self.client_key.as_str(), URL_SAFE_NO_PAD.encode(*self.secret), self.space))
+        let kind = if self.recover { RECOVER } else { LINK };
+        Zeroizing::new(format!("{kind}{}.{}.{}.{}", self.address.as_str(), self.client_key.as_str(), URL_SAFE_NO_PAD.encode(*self.secret), self.space))
     }
 
     pub fn parse(link: &str) -> Option<Code> {
-        let parts: Vec<&str> = link.trim().strip_prefix(LINK)?.split('.').collect();
+        let (link, recover) = (link.trim(), link.trim().starts_with(RECOVER));
+        let parts: Vec<&str> = link.strip_prefix(if recover { RECOVER } else { LINK })?.split('.').collect();
         let [address, client_key, secret, space] = parts[..] else { return None };
         let secret = Zeroizing::new(URL_SAFE_NO_PAD.decode(secret).ok()?);
         let hex = space.len() == 64 && space.bytes().all(|b| b.is_ascii_hexdigit());
-        if address.is_empty() || client_key.is_empty() || !(hex || space == FIRST) {
+        if address.is_empty() || client_key.is_empty() || !(hex || space == FIRST && !recover) {
             return None;
         }
-        Some(Code { address: address.to_owned().into(), client_key: client_key.to_owned().into(), secret: Zeroizing::new(secret.as_slice().try_into().ok()?), space: space.into() })
+        Some(Code { address: address.to_owned().into(), client_key: client_key.to_owned().into(), secret: Zeroizing::new(secret.as_slice().try_into().ok()?), space: space.into(), recover })
     }
 
     /// The six digits both screens show for the new device's name, platform and public keys.
@@ -92,7 +102,10 @@ mod tests {
         let code = Code::new("tc-address_1", "privkey:ab", &"0a".repeat(32)).unwrap();
         let read = Code::parse(&format!(" {}\n", code.link().as_str())).unwrap();
         assert_eq!((read.address.as_str(), read.client_key.as_str(), &read.space), ("tc-address_1", "privkey:ab", &code.space));
-        assert_eq!(*read.secret, *code.secret);
+        assert_eq!((*read.secret, read.recover), (*code.secret, false));
+        let link = code.clone().recovering().link();
+        assert!(Code::parse(&link).unwrap().recover && !link.starts_with(LINK));
+        assert!(Code::parse(&Code::new("a", "k", FIRST).unwrap().recovering().link()).is_none(), "a space without a device has no code");
         assert_eq!(Code::parse(&Code::new("a", "k", FIRST).unwrap().link()).unwrap().space, FIRST);
         for bad in ["", "divergent://pair#1.a.b.c", "https://example.com", &code.link().replace("#1.", "#2."), &format!("{}.more", code.link().as_str())] {
             assert!(Code::parse(bad).is_none(), "{bad}");

@@ -104,7 +104,7 @@ examples/device new tablet Tablet
 examples/device join tablet                                       # then paste the link that "pair" shows
 ```
 
-In `dial`, the line `pair` shows a link; once `join` has it, both say the same digits, and `yes` adds the new device, which keeps the address and the key in its folder. `remove <id>` removes one, and `sign <message>` signs a message with the approval key, as Allow needs. `key <the space key>` unlocks the space and keeps the key; `unlock` uses the kept one, which changes by itself when a device is removed. `region.json` is a DERP region in Tailscale's JSON, such as the one the relay gives at `/derp/region`. The server says on its output which keys the relay has to admit (`relay-keys`). What a device may send is the list in `devices.rs`.
+In `dial`, the line `pair` shows a link; once `join` has it, both say the same digits, and `yes` adds the new device, which keeps the address and the key in its folder. `code` makes a new recovery code, which `examples/device recover <folder>` takes after a new-device link (`divergent-server reset`). `remove <id>` removes one, and `sign <message>` signs a message with the approval key, as Allow needs. `key <the space key>` unlocks the space and keeps the key; `unlock` uses the kept one, which changes by itself when a device is removed. `region.json` is a DERP region in Tailscale's JSON, such as the one the relay gives at `/derp/region`. The server says on its output which keys the relay has to admit (`relay-keys`). What a device may send is the list in `devices.rs`.
 
 ### The systemd unit
 

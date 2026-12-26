@@ -484,6 +484,11 @@ impl Space {
         self.state.read().unwrap().key.same(key)
     }
 
+    /// Lends the key the space is open under, to seal it for a device or a recovery code.
+    pub fn with_key<T>(&self, use_it: impl FnOnce(&[u8; 32]) -> T) -> T {
+        use_it(self.state.read().unwrap().key.bytes())
+    }
+
     /// Replaces the space key, after a device was removed (devices.md "Removing a device"). Once this began, only `new`
     /// opens the space, so whoever needs it must have it before. The keys of files and databases are wrapped again; no
     /// content is. Interrupted, it goes on at the next opening.
