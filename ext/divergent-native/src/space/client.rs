@@ -716,14 +716,14 @@ impl SpaceClient {
         }
         let signature = approver.sign(&command_bytes(&space, &id, &message), reason);
         message["requestId"] = json!(id);
-        let asked = signature.ok().map(|signature| {
+        let asked = signature.map(|signature| signature.map(|signature| {
             message["signature"] = json!(STANDARD.encode(signature));
             self.ask_as(&id, &message)
-        });
+        }));
         if let Value::String(mut key) = message["value"].take() {
             key.zeroize();
         }
-        asked.map_or(Ok(false), |answer| answer.map(|()| true))
+        asked?.map_or(Ok(false), |answer| answer.map(|()| true))
     }
 
     /// Sends a message of the UI. What it claims about authentication is dropped: only a signature counts.
@@ -740,7 +740,7 @@ impl SpaceClient {
         let space = self.inner.lock().unwrap().member.as_ref().map(|member| member.roster.space().to_owned()).ok_or(NO_SPACE)?;
         let id = message["requestId"].as_str().filter(|id| id.split_once('-').is_some_and(|(at, _)| at.parse::<u64>().is_ok())).ok_or("A signed message needs the time in its ID.")?.to_owned();
         let command = if message["type"] == "bot-request" { &message["command"] } else { &message };
-        let Ok(signature) = self.home.approver(false)?.sign(&command_bytes(&space, &id, command), reason) else { return Ok(false) };
+        let Some(signature) = self.home.approver(false)?.sign(&command_bytes(&space, &id, command), reason)? else { return Ok(false) };
         message["signature"] = json!(STANDARD.encode(signature));
         self.put(&conn, &message)?;
         Ok(true)
@@ -754,7 +754,7 @@ impl SpaceClient {
             entry["after"] = json!(member.roster.last());
             entry["by"] = json!(member.id());
         }
-        let Ok(signature) = self.home.approver(false)?.sign(&entry_bytes(&entry), reason) else { return Ok(None) };
+        let Some(signature) = self.home.approver(false)?.sign(&entry_bytes(&entry), reason)? else { return Ok(None) };
         entry["signature"] = json!(STANDARD.encode(signature));
         Ok(Some(entry))
     }
@@ -1077,7 +1077,7 @@ impl SpaceClient {
             // The first device signs itself in, and names the recovery code's keys.
             let recovery = RecoveryCode::new(Whose::Person).ok_or("A code can't be made.")?;
             let mut entry = json!({ "op": "first", "by": device["id"], "device": device, "recovery": recovery.public() });
-            let signature = approver.sign(&entry_bytes(&entry), &crate::reason::reason("joinServer", &[]))?;
+            let signature = approver.sign(&entry_bytes(&entry), &crate::reason::reason("joinServer", &[]))?.ok_or("Authentication was cancelled")?;
             entry["signature"] = json!(STANDARD.encode(signature));
             request["entry"] = entry;
             secrets.recovery = Some(recovery.text().to_string());

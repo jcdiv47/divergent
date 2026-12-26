@@ -1576,7 +1576,10 @@
       "replayed": "That answer was already sent."
     },
     "link": {
-      "keyDamaged": "The approval key is damaged."
+      "keyDamaged": "The approval key is damaged.",
+      "keyGone": "This device's approval key is gone. Leave the server on this device, then add it again.",
+      "noLock": "Set a screen lock on this phone first. It confirms that it is you.",
+      "notSigned": "This device couldn't sign: %{error}"
     },
     "photo": {
       "unreadable": "This photo can't be read. Try a JPEG or PNG."

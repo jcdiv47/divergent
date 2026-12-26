@@ -5,6 +5,8 @@
 mod auth;
 #[cfg(target_os = "ios")]
 mod background;
+#[cfg(target_os = "android")]
+mod java;
 mod keyfield;
 mod location;
 mod login;

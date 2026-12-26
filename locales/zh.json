@@ -1576,7 +1576,10 @@
       "replayed": "该回答已发送过。"
     },
     "link": {
-      "keyDamaged": "审批密钥已损坏。"
+      "keyDamaged": "审批密钥已损坏。",
+      "keyGone": "本设备的审批密钥已不存在。请在本设备上离开服务器，然后重新添加。",
+      "noLock": "请先在这部手机上设置屏幕锁，用来确认是你本人。",
+      "notSigned": "本设备无法签名：%{error}"
     },
     "photo": {
       "unreadable": "无法读取这张照片。请尝试 JPEG 或 PNG 格式。"

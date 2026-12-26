@@ -302,7 +302,7 @@ Debug builds only; packaged builds ignore them.
 
 | Variable | Effect |
 | --- | --- |
-| `DIVERGENT_DEV_SKIP_AUTH=1` | Device authentication passes without asking (unattended runs) |
+| `DIVERGENT_DEV_SKIP_AUTH=1` | Device authentication passes without asking (unattended runs); a Mac's approval key is then made in software, as the Secure Enclave's always asks |
 | `DIVERGENT_DEV_KEYFILE=1` | Keys go to a file in the app's data folder instead of the Keychain, so a rebuilt, ad hoc signed host doesn't prompt |
 | `DIVERGENT_DEV_SSH_CONFIG=<file>` | SSH uses this configuration file (`ssh -F`) instead of the login's, so a test host's keys and known hosts stay apart |
 | `DIVERGENT_DEV_SHELL_SAME_USER=1` | The local shell accepts the app's own account, and its helper runs in it (set it for both); for testing without a second account |

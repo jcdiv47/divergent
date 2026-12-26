@@ -13,9 +13,14 @@ pub async fn authenticate(reason: String) -> bool {
     }
     let ok = imp::authenticate(reason).await;
     if ok {
-        *LAST.lock().unwrap() = Some(std::time::Instant::now());
+        passed();
     }
     ok
+}
+
+/// The owner authenticated just now, also where the approval key had it asked for ([`authenticate_recent`]).
+pub fn passed() {
+    *LAST.lock().unwrap() = Some(std::time::Instant::now());
 }
 
 static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);

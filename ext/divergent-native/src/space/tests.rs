@@ -407,6 +407,6 @@ fn other_roster() -> Value {
     let digits = "07".repeat(32);
     let device = json!({ "id": digits[..16], "name": "Other", "platform": "ios", "tunnelKey": format!("nodekey:{digits}"), "approvalKey": approver.public_key(), "notificationKey": divergent_roster::seal::new_key().1, "sealingKey": divergent_roster::seal::new_key().1 });
     let mut entry = json!({ "op": "first", "by": device["id"], "device": device, "recovery": RecoveryCode::new(Whose::Person).unwrap().public() });
-    entry["signature"] = json!(STANDARD.encode(approver.sign(&divergent_roster::entry_bytes(&entry), "").unwrap()));
+    entry["signature"] = json!(STANDARD.encode(approver.sign(&divergent_roster::entry_bytes(&entry), "").unwrap().unwrap()));
     json!([entry])
 }

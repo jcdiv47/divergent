@@ -1,5 +1,5 @@
 //! This device's place in a space on a server (docs/architecture/devices.md): the one [`client::SpaceClient`] of the app,
-//! with its secrets in the Keychain and its approval key in the Secure Enclave where the app can use one.
+//! with its secrets in the Keychain or Keystore and its approval key in the device's secure hardware.
 //!
 //! The UI hears `space-status` whenever something about it changes, `space-message` with each message of the space,
 //! `space-gone` at the end of a connection, and `space-removed` when another device removed this one.
@@ -10,6 +10,10 @@ pub mod client;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
+#[cfg(not(any(target_os = "android", all(target_os = "ios", not(target_abi = "sim")))))]
+use base64::Engine;
+#[cfg(not(any(target_os = "android", all(target_os = "ios", not(target_abi = "sim")))))]
+use base64::engine::general_purpose::STANDARD;
 use serde_json::Value;
 use zeroize::Zeroizing;
 
@@ -18,8 +22,8 @@ use approver::Approver;
 use client::{Home, SpaceClient};
 
 const SECRETS: &str = "space";
-/// The approval key where there is no Secure Enclave to make it in.
-#[cfg(not(all(target_os = "ios", not(target_abi = "sim"))))]
+/// The approval key's handle on a Mac, or a software key.
+#[cfg(not(any(target_os = "android", all(target_os = "ios", not(target_abi = "sim")))))]
 const APPROVAL: &str = "space-approval";
 
 static SPACE: OnceLock<Arc<SpaceClient>> = OnceLock::new();
@@ -78,6 +82,34 @@ fn device_name() -> String {
     if name.trim().is_empty() { "iPhone".into() } else { name }
 }
 
+#[cfg(not(any(target_os = "android", all(target_os = "ios", not(target_abi = "sim")))))]
+const DAMAGED: &str = "The approval key is damaged.";
+
+/// A debug build that asks nobody (`DIVERGENT_DEV_SKIP_AUTH`), which the Secure Enclave would.
+#[cfg(target_os = "macos")]
+fn unattended() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("DIVERGENT_DEV_SKIP_AUTH").is_some()
+}
+
+/// The approval key where there is no secure hardware to make it in, or a new one.
+#[cfg(not(any(target_os = "android", all(target_os = "ios", not(target_abi = "sim")))))]
+fn software(new: bool) -> Result<Arc<dyn Approver>, String> {
+    let kept = if new { None } else { keys::read(APPROVAL).map_err(|_| DAMAGED)?.map(Zeroizing::new) };
+    let secret = match kept {
+        Some(text) => Zeroizing::new(STANDARD.decode(text.as_bytes()).map_err(|_| DAMAGED)?),
+        None if !new => return Err(DAMAGED.into()),
+        None => {
+            let mut bytes = Zeroizing::new(vec![0u8; 32]);
+            getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
+            keys::set(APPROVAL, &Zeroizing::new(STANDARD.encode(&*bytes)))?;
+            bytes
+        }
+    };
+    let secret = Zeroizing::new(<[u8; 32]>::try_from(secret.as_slice()).map_err(|_| DAMAGED)?);
+    let authenticate = Box::new(|reason: &str| crate::host::runtime().block_on(crate::auth::authenticate(reason.to_owned())));
+    Ok(Arc::new(approver::SoftwareApprover::new(&secret, authenticate)?))
+}
+
 struct App;
 
 impl Home for App {
@@ -98,37 +130,49 @@ impl Home for App {
     #[cfg(all(target_os = "ios", not(target_abi = "sim")))]
     fn approver(&self, new: bool) -> Result<Arc<dyn Approver>, String> {
         use approver::enclave::EnclaveApprover;
-        if new {
-            EnclaveApprover::delete_all();
-        }
-        Ok(Arc::new(EnclaveApprover::load_or_create()?))
+        Ok(Arc::new(if new { EnclaveApprover::make()? } else { EnclaveApprover::load()? }))
     }
 
-    #[cfg(not(all(target_os = "ios", not(target_abi = "sim"))))]
+    #[cfg(target_os = "android")]
     fn approver(&self, new: bool) -> Result<Arc<dyn Approver>, String> {
-        use base64::Engine;
-        use base64::engine::general_purpose::STANDARD;
-        const DAMAGED: &str = "The approval key is damaged.";
-        let kept = if new { None } else { keys::read(APPROVAL).map_err(|_| DAMAGED)?.map(Zeroizing::new) };
-        let secret = match kept {
-            Some(text) => Zeroizing::new(STANDARD.decode(text.as_bytes()).map_err(|_| DAMAGED)?),
-            None if !new => return Err(DAMAGED.into()),
-            None => {
-                let mut bytes = Zeroizing::new(vec![0u8; 32]);
-                getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
-                keys::set(APPROVAL, &Zeroizing::new(STANDARD.encode(&*bytes)))?;
-                bytes
+        use approver::keystore::KeystoreApprover;
+        Ok(Arc::new(if new { KeystoreApprover::make()? } else { KeystoreApprover::load()? }))
+    }
+
+    /// In the Secure Enclave, with its handle in the Keychain; else a software key there.
+    #[cfg(target_os = "macos")]
+    fn approver(&self, new: bool) -> Result<Arc<dyn Approver>, String> {
+        use approver::enclave::EnclaveApprover;
+        const HANDLE: &str = "enclave:";
+        if new && !unattended() {
+            match EnclaveApprover::make() {
+                Ok(made) => {
+                    keys::set(APPROVAL, &format!("{HANDLE}{}", STANDARD.encode(made.handle())))?;
+                    return Ok(Arc::new(made));
+                }
+                // Every Mac with Apple silicon has one, and some before.
+                Err(error) if cfg!(target_arch = "aarch64") => return Err(format!("This device couldn't sign: {error}")),
+                Err(error) => log::warn!("no approval key in a Secure Enclave: {error}"),
             }
-        };
-        let secret = Zeroizing::new(<[u8; 32]>::try_from(secret.as_slice()).map_err(|_| DAMAGED)?);
-        let authenticate = Box::new(|reason: &str| crate::host::runtime().block_on(crate::auth::authenticate(reason.to_owned())));
-        Ok(Arc::new(approver::SoftwareApprover::new(&secret, authenticate)?))
+        }
+        if !new && let Some(kept) = keys::read(APPROVAL).map_err(|_| DAMAGED)?.as_deref().and_then(|text| text.strip_prefix(HANDLE)) {
+            let handle = STANDARD.decode(kept).map_err(|_| DAMAGED)?;
+            return Ok(Arc::new(EnclaveApprover::with(handle).map_err(|_| approver::GONE)?));
+        }
+        software(new)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "android", all(target_os = "ios", not(target_abi = "sim")))))]
+    fn approver(&self, new: bool) -> Result<Arc<dyn Approver>, String> {
+        software(new)
     }
 
     fn forget_approver(&self) {
         #[cfg(all(target_os = "ios", not(target_abi = "sim")))]
         approver::enclave::EnclaveApprover::delete_all();
-        #[cfg(not(all(target_os = "ios", not(target_abi = "sim"))))]
+        #[cfg(target_os = "android")]
+        approver::keystore::KeystoreApprover::delete();
+        #[cfg(not(any(target_os = "android", all(target_os = "ios", not(target_abi = "sim")))))]
         let _ = keys::delete(APPROVAL);
     }
 
