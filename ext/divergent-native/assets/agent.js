@@ -83618,6 +83618,10 @@ ${lines2.join("\n")}
       return parseFacts(text4).filter((f2) => f2.tag !== "perishable" || (f2.until ?? now) >= now);
     }
     notes(botId, pending3 = []) {
+      return this.noteFiles(botId, pending3).map(({ note: note2 }) => note2);
+    }
+    /** The bot's notes, each with the text of its file it was read from, whose hash is the note's version. */
+    noteFiles(botId, pending3 = []) {
       const folder = `${this.folderOf(botId)}/notes`;
       const listing = JSON.parse(native2.vaultList("vault", folder, true) || "[]");
       const notes = [];
@@ -83625,16 +83629,16 @@ ${lines2.join("\n")}
       for (const entry2 of listing) {
         if (entry2.dir || !entry2.path.endsWith(".md") || /\(conflict /.test(entry2.path)) continue;
         const text4 = this.read(entry2.path, pending3);
-        if (text4 === null) continue;
         seen.add(entry2.path);
-        notes.push(this.parseNote(entry2.path, text4, entry2.mtime));
+        if (text4 === null) continue;
+        notes.push({ note: this.parseNote(entry2.path, text4, entry2.mtime), text: text4 });
       }
-      for (const entry2 of pending3) {
-        if (entry2.botId === botId && entry2.path.startsWith(`${folder}/`) && !seen.has(entry2.path) && entry2.content !== null) {
-          notes.push(this.parseNote(entry2.path, entry2.content, entry2.at));
-        }
+      for (const { botId: of, path: path4, content, at: at2 } of [...pending3].reverse()) {
+        if (of !== botId || !path4.startsWith(`${folder}/`) || seen.has(path4)) continue;
+        seen.add(path4);
+        if (content !== null) notes.push({ note: this.parseNote(path4, content, at2), text: content });
       }
-      return notes.sort((a2, b2) => b2.mtime - a2.mtime);
+      return notes.sort((a2, b2) => b2.note.mtime - a2.note.mtime);
     }
     parseNote(path4, text4, mtime) {
       const { meta, lists, body } = parseFrontmatter(text4);
@@ -93730,13 +93734,13 @@ ${error.stack}` : ""}`);
         }
         case "notes": {
           const pending3 = await this.pendingOutbox();
-          return this.vault.notes(botId, pending3).map((n2) => ({ id: n2.id, title: n2.title, tags: n2.tags, mtime: n2.mtime, excerpt: n2.body.slice(0, 640), version: hash(this.vault.read(n2.path, pending3)) }));
+          return this.vault.noteFiles(botId, pending3).map(({ note: n2, text: text4 }) => ({ id: n2.id, title: n2.title, tags: n2.tags, mtime: n2.mtime, excerpt: n2.body.slice(0, 640), version: hash(text4) }));
         }
         case "note": {
           const pending3 = await this.pendingOutbox();
-          const note2 = this.vault.notes(botId, pending3).find((n2) => n2.id === m2.id);
-          if (note2 === void 0) throw refuse("error.noteGone");
-          return { ...note2, version: hash(this.vault.read(note2.path, pending3)) };
+          const found = this.vault.noteFiles(botId, pending3).find(({ note: note2 }) => note2.id === m2.id);
+          if (found === void 0) throw refuse("error.noteGone");
+          return { ...found.note, version: hash(found.text) };
         }
         case "note-save": {
           const title = String(m2.title ?? "").trim() || "Untitled";

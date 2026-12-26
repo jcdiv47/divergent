@@ -259,23 +259,29 @@ export class Vault {
 	}
 
 	notes(botId: string, pending: OutboxEntry[] = []): Note[] {
+		return this.noteFiles(botId, pending).map(({ note }) => note);
+	}
+
+	/** The bot's notes, each with the text of its file it was read from, whose hash is the note's version. */
+	noteFiles(botId: string, pending: OutboxEntry[] = []): { note: Note; text: string }[] {
 		const folder = `${this.folderOf(botId)}/notes`;
 		const listing = JSON.parse(native.vaultList("vault", folder, true) || "[]") as { path: string; dir: boolean; mtime: number }[];
-		const notes: Note[] = [];
+		const notes: { note: Note; text: string }[] = [];
 		const seen = new Set<string>();
 		for (const entry of listing) {
 			if (entry.dir || !entry.path.endsWith(".md") || /\(conflict /.test(entry.path)) continue;
 			const text = this.read(entry.path, pending);
-			if (text === null) continue;
 			seen.add(entry.path);
-			notes.push(this.parseNote(entry.path, text, entry.mtime));
+			if (text === null) continue;
+			notes.push({ note: this.parseNote(entry.path, text, entry.mtime), text });
 		}
-		for (const entry of pending) {
-			if (entry.botId === botId && entry.path.startsWith(`${folder}/`) && !seen.has(entry.path) && entry.content !== null) {
-				notes.push(this.parseNote(entry.path, entry.content, entry.at));
-			}
+		// Not written yet: the last thing said of each counts.
+		for (const { botId: of, path, content, at } of [...pending].reverse()) {
+			if (of !== botId || !path.startsWith(`${folder}/`) || seen.has(path)) continue;
+			seen.add(path);
+			if (content !== null) notes.push({ note: this.parseNote(path, content, at), text: content });
 		}
-		return notes.sort((a, b) => b.mtime - a.mtime);
+		return notes.sort((a, b) => b.note.mtime - a.note.mtime);
 	}
 
 	parseNote(path: string, text: string, mtime: number): Note {

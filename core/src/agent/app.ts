@@ -1550,13 +1550,13 @@ export class App implements AppEnv {
 			}
 			case "notes": {
 				const pending = await this.pendingOutbox();
-				return this.vault.notes(botId, pending).map((n) => ({ id: n.id, title: n.title, tags: n.tags, mtime: n.mtime, excerpt: n.body.slice(0, 640), version: hash(this.vault.read(n.path, pending)) }));
+				return this.vault.noteFiles(botId, pending).map(({ note: n, text }) => ({ id: n.id, title: n.title, tags: n.tags, mtime: n.mtime, excerpt: n.body.slice(0, 640), version: hash(text) }));
 			}
 			case "note": {
 				const pending = await this.pendingOutbox();
-				const note = this.vault.notes(botId, pending).find((n) => n.id === m.id);
-				if (note === undefined) throw refuse("error.noteGone");
-				return { ...note, version: hash(this.vault.read(note.path, pending)) };
+				const found = this.vault.noteFiles(botId, pending).find(({ note }) => note.id === m.id);
+				if (found === undefined) throw refuse("error.noteGone");
+				return { ...found.note, version: hash(found.text) };
 			}
 			case "note-save": {
 				const title = String(m.title ?? "").trim() || "Untitled";

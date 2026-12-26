@@ -52,8 +52,8 @@ export function file(root: Root, path: string): string | null {
 export const emitted: { type: string; [key: string]: any }[] = [];
 export const keyed = new Set<string>();
 
-/** How often the vault layer looked through a folder. */
-export const asked = { lists: 0 };
+/** How often the vault layer looked through a folder, and read a file. */
+export const asked = { lists: 0, reads: 0 };
 
 const open = new Map<number, Database>();
 let next = 1;
@@ -71,7 +71,10 @@ globalThis.__native = {
 	localTimeZone: () => "UTC",
 	zoneOffset: () => 0,
 	sha256Hex: (text: string) => createHash("sha256").update(text).digest("hex"),
-	vaultRead: file,
+	vaultRead: (root: Root, path: string) => {
+		asked.reads++;
+		return file(root, path);
+	},
 	vaultWrite: (root: Root, path: string, text: string) => {
 		outside(root, path, text);
 		return stat(root, path);
