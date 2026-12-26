@@ -30,12 +30,13 @@ impl Link {
         let kept = link.clone();
         std::thread::spawn(move || {
             loop {
-                if let Ok(stream) = UnixStream::connect(&socket)
+                if let Ok(mut stream) = UnixStream::connect(&socket)
                     && stream.set_write_timeout(Some(Duration::from_secs(5))).is_ok()
                     && let Ok(input) = stream.try_clone()
+                    // Before anybody else can say something here: the manager takes whoever begins otherwise for a stranger.
+                    && stream.write_all(format!("{}\n", json!({ "type": "space", "id": id })).as_bytes()).is_ok()
                 {
                     *kept.0.lock().unwrap() = Some(stream);
-                    kept.say(&json!({ "type": "space", "id": id }));
                     if events.send(Event::Manager(FromManager::Connected)).is_err() {
                         return;
                     }
