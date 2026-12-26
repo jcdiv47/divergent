@@ -255,7 +255,7 @@ function setApplicationMenu(bots: { id: string; name: string }[], rooms: { id: s
 				{ label: t("bots.newRoom"), onSelect: () => { showMainWindow(); newRoom(); } },
 			],
 		},
-		{ label: t("menu.window"), submenu: [{ role: "minimize" }, { role: "zoom" }] },
+		{ label: t("menu.window"), submenu: [{ role: "minimize" }, { role: "zoom" }, { type: "separator" }, { role: "close" }] },
 	]);
 }
 
