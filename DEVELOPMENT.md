@@ -9,8 +9,9 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is the styled component layer, `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the agent |
 | `test/` | The headless UI tests, one file per area of the app, since `nsh test` runs files side by side and a file's tests one after another; the scripted agent they share (`agent.ts`); and the screens some of them open in place of the app |
 | `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target; and Tailscale's `derper`, for tests |
-| `server/divergent-host/` | The host (Rust): runs the agent core on its own QuickJS VM and thread, with fetch and key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes. It depends on no UI and no app: who runs it gives it a key store (`secrets::use_store`) and what the device offers (`services::use_device`). The app and the server both run it |
-| `server/divergent-server/` | The server (Rust): so far one space without an app, for development ([Run a space without the app](#run-a-space-without-the-app)) |
+| `server/divergent-host/` | The host (Rust): runs the agent core on its own QuickJS VM and thread, with fetch and key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes. It depends on no UI and no app: who runs it gives it its files (`files::Files`), a key store (`secrets::use_store`) and what the device offers (`services::use_device`). The app and the server both run it. With the `sealed` feature, which only the server turns on, it can encrypt a space at rest (`sealed.rs`): that takes SQLCipher in place of SQLite |
+| `server/divergent-server/` | The server (Rust): so far one encrypted space without an app, for development ([Run a space without the app](#run-a-space-without-the-app)) |
+| `server/divergent-keeper/`, `server/divergent-key/` | The keeper (Rust), which starts a space and holds its key, and the few lines it shares with the space that keep a key in memory only. Both depend on nothing else here |
 | `server/prototypes/` | Experiments the server's design was tested with, in no build. Each has a README |
 | `ext/divergent-native/` | The app's native module (Rust): starts `divergent-host` in the app, keeps its keys in the Keychain or Keystore, the secure key field (a native `NSSecureTextField`, secure `UITextField` or password `EditText` that writes what is typed straight to the Keychain or Android's Keystore, so keys never reach JavaScript), device authentication |
 | `core/` | The agent core (TypeScript on Pi Durable), bundled into `server/divergent-host/assets/agent.js`, which the host's `build.rs` compiles to the QuickJS bytecode it embeds; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
@@ -24,7 +25,8 @@ How the code is laid out and how to build, run and test it. The design lives in 
 cd core && bun install && bun build.ts && cd ..   # bundle the agent core (rerun after changing core/)
 nsh check && nsh build                            # type check and bundle the UI
 nsh test                                          # the native module's cargo tests, then the headless UI tests
-(cd server && cargo test)                         # the host's and the server's tests, on Linux or a Mac
+(cd server && cargo test)                         # the server's tests and the host's, sealed; on Linux with OpenSSL's headers, or a Mac
+(cd server && cargo test -p divergent-host)       # the host as the app builds it, with plain files
 nsh run                                           # the Mac app
 nsh run --target ios                              # the iOS Simulator
 nsh package --target android --abi arm64-v8a --run   # an APK, installed on the Android device connected by USB
@@ -58,16 +60,28 @@ The few classes only the system can start are Java, in `ext/divergent-native/and
 
 ### Run a space without the app
 
-`divergent-server` opens one space in a folder of its own and speaks the [client protocol](docs/architecture/server.md#client-protocol) on its input and output, one JSON message per line. It builds on Linux and macOS with a Rust toolchain and a C compiler; Go, Bun and NSH aren't needed. It has no tunnel and **no encryption at rest**, so never give it real data. It refuses a folder that holds anything else, and one another server has open.
+`divergent-server` opens one space in a folder of its own and speaks the [client protocol](docs/architecture/server.md#client-protocol) on its input and output, one JSON message per line. It builds on Linux and macOS with a Rust toolchain and a C compiler, and on Linux OpenSSL's headers; Go, Bun and NSH aren't needed. It has no tunnel yet. It refuses a folder that holds anything else, and one another server has open.
+
+The space is encrypted and starts locked. The first key it gets, 32 random bytes in base64, is the one it stays sealed under: without it nothing opens the folder again.
 
 ```sh
 cd server
+openssl rand -base64 32                                          # a key for "unlock"
 cargo run -p divergent-server -- --data /tmp/divergent-space     # DEEPSEEK_API_KEY and the like: for that process only
+{"type":"unlock","requestId":"0","key":"<the key>"}
 {"type":"hello"}
 {"type":"note-save","requestId":"1","botId":"jarvis","title":"Kyoto","body":"Book the ryokan"}
 ```
 
-It goes on when its input ends. Stop it with Ctrl-C.
+It goes on when its input ends. Stop it with Ctrl-C. `{"type":"lock","requestId":"2"}` locks it, and so does stopping it.
+
+Under the keeper it stays unlocked when the space process crashes, and through an update (`kill -HUP <keeper>`):
+
+```sh
+cargo build && target/debug/divergent-keeper target/debug/divergent-server --data /tmp/divergent-space
+```
+
+`divergent-server backup --data <folder> --to <file>` and `restore --data <new folder> --from <file>` copy a space that isn't running, still encrypted.
 
 ### The host's example
 

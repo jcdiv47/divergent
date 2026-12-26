@@ -1,0 +1,10 @@
+[package]
+name = "divergent-keeper"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Starts a space and holds its key in memory, so that a crash or an update of the space doesn't lock it. Nothing else."
+
+[dependencies]
+divergent-key = { path = "../divergent-key" }
+libc = "0.2"

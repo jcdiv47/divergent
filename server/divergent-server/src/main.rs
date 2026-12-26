@@ -1,20 +1,41 @@
-//! `divergent-server`: one space without an app (docs/architecture/server.md "What runs"), for development. It opens the
-//! space in the folder it is given and speaks the client protocol on its own input and output, one JSON message per
-//! line: there is no tunnel, no manager and no encryption at rest yet, so it must never hold anyone's real data.
+//! `divergent-server`: one space without an app (docs/architecture/server.md "What runs"). It opens the space in the
+//! folder it is given and, until there is a tunnel, speaks the client protocol on its own input and output, one JSON
+//! message per line.
 //!
-//! `divergent-server --data <folder>` runs until it is stopped. Nothing has to be closed first: the store survives being
-//! killed.
+//! - `divergent-server --data <folder>` runs until it is stopped. Nothing has to be closed first: the store survives
+//!   being killed. The space is locked until `unlock` brings its key, unless a keeper (`divergent-keeper`) started this
+//!   process and still has it. The first key a new space gets is the one it is sealed under.
+//! - `divergent-server backup --data <folder> --to <file>` and `restore --data <folder> --from <file>` copy a space that
+//!   isn't running. Neither needs the key.
+
+mod keeper;
+mod lines;
 
 use std::fs::{File, OpenOptions};
-use std::io::{BufRead, Write};
+use std::io::Write;
+use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
-use divergent_host::secrets::{self, FileStore};
-use divergent_host::{Bundle, HostConfig};
-use serde_json::json;
+use base64::Engine;
+use divergent_host::sealed::{self, SealedKeys, Space};
+use divergent_host::{Bundle, Host, HostConfig, secrets};
+use divergent_key::Key;
+use keeper::Keeper;
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
 
 /// Marks a folder as this program's.
 const MARK: &str = "divergent-server.json";
+/// 1 was a space without encryption, which only development had.
+const LAYOUT: u64 = 2;
+/// There while a restored space wasn't opened yet.
+const RESTORED: &str = "restored";
+const USAGE: &str = "Usage: divergent-server --data <folder>
+       divergent-server backup --data <folder> --to <file>
+       divergent-server restore --data <folder> --from <file>";
 
 struct Stderr;
 
@@ -33,15 +54,43 @@ impl log::Log for Stderr {
 }
 
 fn main() {
+    // Before anything else: nothing of what this process will hold may be read from outside it.
+    if let Err(error) = divergent_key::harden() {
+        stop(&format!("This process can't be protected: {error}"));
+    }
     let _ = log::set_logger(&Stderr).map(|()| log::set_max_level(log::LevelFilter::Info));
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let [flag, data] = arguments.as_slice() else { stop("Usage: divergent-server --data <folder>") };
-    if flag != "--data" {
-        stop("Usage: divergent-server --data <folder>");
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    match arguments.as_slice() {
+        ["--data", data] => run(Path::new(data)),
+        ["backup", "--data", data, "--to", file] => {
+            let _mark = claim(Path::new(data)).unwrap_or_else(|error| stop(&error));
+            match sealed::archive_locked(&folder(data), Path::new(file)) {
+                Ok(size) => println!("{size} bytes, still encrypted, in {file}"),
+                Err(error) => stop(&error),
+            }
+        }
+        ["restore", "--data", data, "--from", file] => {
+            let _mark = claim(Path::new(data)).unwrap_or_else(|error| stop(&error));
+            if sealed::exists(&folder(data)) {
+                stop(&format!("{data} has a space already. Name a new folder."));
+            }
+            // First, so that a restored space never opens as if it had always been here.
+            let mark = Path::new(data).join(RESTORED);
+            let marked = File::create(&mark).and_then(|mark| mark.sync_all()).map_err(|e| e.to_string());
+            if let Err(error) = marked.and_then(|()| sealed::restore_archive(Path::new(file), &folder(data))) {
+                let _ = std::fs::remove_file(&mark);
+                stop(&error);
+            }
+            println!("Restored. The space opens with its own key.");
+        }
+        _ => stop(USAGE),
     }
-    // Held until the process ends.
-    let _mark = claim(Path::new(data)).unwrap_or_else(|error| stop(&error));
-    run(&PathBuf::from(data));
+}
+
+/// Where a data folder has its space.
+fn folder(data: impl AsRef<Path>) -> PathBuf {
+    data.as_ref().join("space")
 }
 
 fn stop(why: &str) -> ! {
@@ -52,7 +101,7 @@ fn stop(why: &str) -> ! {
 /// Takes the folder for this process. One that holds anything else, such as the app's own data, is refused, and so is
 /// one another server has open: a space has one writer.
 fn claim(data: &Path) -> Result<File, String> {
-    std::fs::create_dir_all(data).map_err(|e| format!("{} can't be used: {e}", data.display()))?;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(data).map_err(|e| format!("{} can't be used: {e}", data.display()))?;
     let mark = data.join(MARK);
     let empty = std::fs::read_dir(data).map_err(|e| format!("{} can't be read: {e}", data.display()))?.next().is_none();
     if !empty && !mark.is_file() {
@@ -61,17 +110,121 @@ fn claim(data: &Path) -> Result<File, String> {
     let mut file = OpenOptions::new().read(true).append(true).create(true).open(&mark).map_err(|e| format!("{} can't be written: {e}", mark.display()))?;
     file.try_lock().map_err(|_| format!("Another divergent-server has {} open.", data.display()))?;
     if file.metadata().is_ok_and(|meta| meta.len() == 0) {
-        writeln!(file, "{}", json!({ "layout": 1 })).map_err(|e| format!("{} can't be written: {e}", mark.display()))?;
+        writeln!(file, "{}", json!({ "layout": LAYOUT })).map_err(|e| format!("{} can't be written: {e}", mark.display()))?;
     }
-    Ok(file)
+    let layout = std::fs::read(&mark).ok().and_then(|text| serde_json::from_slice::<Value>(&text).ok()).and_then(|mark| mark["layout"].as_u64());
+    match layout {
+        Some(LAYOUT) => Ok(file),
+        Some(1) => Err(format!("{} holds a space from before spaces were encrypted. Name a new folder.", data.display())),
+        _ => Err(format!("{} is from another version of divergent-server.", data.display())),
+    }
+}
+
+/// Whoever reads this may be gone; the space goes on.
+fn say(message: &str) {
+    let _ = writeln!(std::io::stdout().lock(), "{message}");
+}
+
+/// Answers a request that has an ID.
+fn reply(message: &Value, result: Result<(), String>) {
+    if let Some(id) = message["requestId"].as_str() {
+        let mut answer = json!({ "type": "reply", "requestId": id, "ok": result.is_ok() });
+        if let Err(error) = result {
+            answer["error"] = json!(error);
+        }
+        say(&answer.to_string());
+    }
+}
+
+/// What is there only while the space is unlocked.
+struct Unlocked {
+    space: Arc<Space>,
+    host: Host,
 }
 
 fn run(data: &Path) {
-    let space = data.join("space");
-    if let Err(error) = std::fs::create_dir_all(&space) {
-        stop(&format!("{} can't be written: {error}", space.display()));
+    let mut keeper = Keeper::inherited();
+    // Held until the process ends.
+    let _mark = claim(data).unwrap_or_else(|error| stop(&error));
+    if can_be_swapped() {
+        log::warn!("this process's memory can be swapped to disk; run it as the systemd unit does, with MemorySwapMax=0");
     }
-    secrets::use_store(FileStore::new(space.join("keys")));
+    let mut unlocked = None;
+    match keeper.as_mut().map(Keeper::key) {
+        Some(Ok(Some(key))) => match unlock(data, key) {
+            Ok(open) => unlocked = Some(open),
+            // The keeper starts this again, a little later each time.
+            Err(error) => {
+                log::error!("the space didn't open: {error}");
+                std::process::exit(1);
+            }
+        },
+        Some(Err(error)) => stop(&format!("The keeper doesn't answer: {error}")),
+        _ => {}
+    }
+    log::info!("the space is {}", if unlocked.is_some() { "unlocked" } else { "locked" });
+    let mut input = lines::Lines::new(std::io::stdin());
+    while let Some(line) = input.next() {
+        let Some(mut message) = serde_json::from_slice::<Value>(&line).ok().filter(Value::is_object) else {
+            log::warn!("not a message, so it was ignored: one JSON object per line");
+            continue;
+        };
+        match (message["type"].as_str().unwrap_or_default(), &unlocked) {
+            ("unlock", _) => {
+                let result = key_of(&mut message).and_then(|key| match &unlocked {
+                    // An app sends it whenever it connects.
+                    Some(open) if open.space.has_key(&key) => Ok(()),
+                    Some(_) => Err(sealed::Refused::WrongKey.to_string()),
+                    None => {
+                        let kept = Key::of(key.bytes()).map_err(|e| e.to_string())?;
+                        unlocked = Some(unlock(data, key).map_err(|e| e.to_string())?);
+                        log::info!("the space is unlocked");
+                        if let Some(Err(error)) = keeper.as_mut().map(|keeper| keeper.hold(&kept)) {
+                            log::error!("the keeper didn't take the key, so a crash will lock the space: {error}");
+                        }
+                        Ok(())
+                    }
+                });
+                reply(&message, result);
+            }
+            ("lock", _) => {
+                // Until the keeper forgot the key, a new process would open the space again.
+                let forgotten = keeper.as_mut().map_or(Ok(()), Keeper::forget).map_err(|error| format!("The space couldn't be locked: {error}"));
+                let locks = forgotten.is_ok() && unlocked.is_some();
+                reply(&message, forgotten);
+                if locks {
+                    start_over(keeper);
+                }
+            }
+            (_, Some(open)) => open.host.client(String::from_utf8_lossy(&line).into_owned()),
+            ("hello", None) => say(&json!({ "type": "locked" }).to_string()),
+            (_, None) => reply(&message, Err("The space is locked.".into())),
+        }
+    }
+    // Its input ended, as under a service manager, which gives it none: the bots go on.
+    loop {
+        std::thread::park();
+    }
+}
+
+/// Takes the key out of an `unlock` message: 32 bytes in base64. No other copy of it stays behind.
+fn key_of(message: &mut Value) -> Result<Key, String> {
+    let bad = || "A space key is 32 bytes in base64.".to_owned();
+    let Value::String(text) = message["key"].take() else { return Err(bad()) };
+    let text = Zeroizing::new(text);
+    let bytes = Zeroizing::new(base64::engine::general_purpose::STANDARD.decode(text.as_bytes()).map_err(|_| bad())?);
+    Key::of(bytes.as_slice().try_into().map_err(|_| bad())?).map_err(|e| format!("The key can't be kept in memory: {e}"))
+}
+
+/// Opens the space and starts its agent, which goes on with what it was doing.
+fn unlock(data: &Path, key: Key) -> Result<Unlocked, sealed::Refused> {
+    let space = Arc::new(Space::open(&folder(data), key)?);
+    let restored = data.join(RESTORED);
+    let was_restored = restored.exists();
+    if was_restored {
+        sealed::reset_after_restore(&space).map_err(sealed::Refused::Failed)?;
+    }
+    secrets::use_store(SealedKeys(space.clone()));
     // A model key for this process only, such as DEEPSEEK_API_KEY.
     for service in secrets::SERVICES {
         if let Some(key) = std::env::var(format!("{}_API_KEY", service.to_uppercase())).ok().filter(|key| !key.is_empty()) {
@@ -79,26 +232,56 @@ fn run(data: &Path) {
         }
     }
     let config = HostConfig {
-        datasets_dir: space.join("datasets"),
-        vault_dir: space.join("vault"),
-        data_dir: space,
+        files: space.clone(),
         bundle: Bundle::Embedded,
         // Neither a Mac nor a phone: the agent offers none of their tools.
-        boot: json!({ "device": { "kind": "server", "platform": "server" }, "options": {}, "restored": false }),
+        boot: json!({ "device": { "kind": "server", "platform": "server" }, "options": {}, "restored": was_restored }),
         mac_tools: false,
     };
-    let host = divergent_host::start(config, |message| {
-        // Whoever read this may be gone; the space goes on.
-        let _ = writeln!(std::io::stdout().lock(), "{message}");
-    });
-    for line in std::io::stdin().lock().lines().map_while(Result::ok).filter(|line| !line.trim().is_empty()) {
-        match serde_json::from_str::<serde_json::Value>(&line) {
-            Ok(message) if message.is_object() => host.client(line),
-            _ => log::warn!("not a message, so it was ignored: one JSON object per line"),
+    let host = divergent_host::start(config, move |message| {
+        // The agent has reset what a restore shouldn't bring back. Until then a crash does it once more.
+        if was_restored && serde_json::from_str::<Value>(&message).is_ok_and(|message| message["type"] == "ready") {
+            let _ = std::fs::remove_file(&restored);
         }
+        say(&message);
+    });
+    let kept = space.clone();
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(6 * 60 * 60));
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |now| now.as_millis() as f64);
+            if let Err(error) = kept.erase_deleted(now) {
+                log::warn!("what was deleted 30 days ago couldn't be erased: {error}");
+            }
+        }
+    });
+    Ok(Unlocked { space, host })
+}
+
+/// Locks the space: this process becomes a new one, which has nothing open and nothing of the space in its memory.
+fn start_over(keeper: Option<Keeper>) -> ! {
+    let _ = std::io::stdout().flush();
+    let mut arguments = std::env::args_os();
+    let program = arguments.next().unwrap_or_default();
+    if let Some(keeper) = keeper {
+        keeper.hand_on();
     }
-    // Its input ended, as under launchd, which gives it none: the bots go on.
-    loop {
-        std::thread::park();
+    let error = std::process::Command::new(program).args(arguments).exec();
+    log::error!("starting over failed, so the space ends: {error}");
+    std::process::exit(1)
+}
+
+/// Whether the system may write this process's memory to disk. With no swap, or in a control group that may use none, it
+/// can't.
+fn can_be_swapped() -> bool {
+    if !cfg!(target_os = "linux") {
+        // macOS encrypts its swap with a key that is gone when the Mac is off.
+        return false;
     }
+    let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
+    let swap = read("/proc/swaps").lines().count() > 1;
+    let group = read("/proc/self/cgroup").lines().find_map(|line| line.strip_prefix("0::").map(str::to_owned)).unwrap_or_default();
+    // A limit on any group above holds for this one too.
+    let limited = Path::new(&group).ancestors().any(|group| read(&format!("/sys/fs/cgroup{}/memory.swap.max", group.display())).trim() == "0");
+    swap && !limited
 }

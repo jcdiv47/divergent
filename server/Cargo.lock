@@ -344,6 +344,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "divergent-keeper"
+version = "0.1.0"
+dependencies = [
+ "divergent-key",
+ "libc",
+]
+
+[[package]]
 name = "divergent-key"
 version = "0.1.0"
 dependencies = [
@@ -355,9 +363,13 @@ dependencies = [
 name = "divergent-server"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "divergent-host",
+ "divergent-key",
+ "libc",
  "log",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]
