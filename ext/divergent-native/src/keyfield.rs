@@ -17,12 +17,39 @@ pub const NAME: &str = "divergent.key-field";
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
 pub use imp::make;
 
-/// Where a typed key goes: to the space, from this side (docs/architecture/trust.md "Secrets"). The server takes none from
-/// a device, so the field says so and keeps nothing.
+/// Where a typed key goes: to the space, from this side, once the owner authenticated (docs/architecture/trust.md
+/// "Secrets"). The space tries a model key first; one that is refused changes nothing.
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
-fn save(_service: String, _origin: String, _purpose: String, value: String, emit: impl Fn(&str, nsh_core::JsonValue) + Send + 'static) {
-    drop(zeroize::Zeroizing::new(value));
-    emit("failed", serde_json::json!({ "message": "Your server doesn't take keys from a device." }));
+fn save(service: String, origin: String, _purpose: String, value: String, emit: impl Fn(&str, nsh_core::JsonValue) + Send + 'static) {
+    let value = zeroize::Zeroizing::new(value);
+    // It waits for the person and the server.
+    std::thread::spawn(move || match send(&service, &origin, value.trim()) {
+        Ok(()) => emit("saved", serde_json::json!({ "service": service })),
+        Err(message) => emit("failed", serde_json::json!({ "message": message })),
+    });
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+fn send(service: &str, origin: &str, key: &str) -> Result<(), String> {
+    if !origin.is_empty() {
+        return Err("Your server doesn't take tokens for MCP servers from a device.".into());
+    }
+    if key.is_empty() {
+        return Err("Paste the key first.".into());
+    }
+    if !key.bytes().all(|byte| byte.is_ascii_graphic()) {
+        return Err("That doesn't look like a key: it has spaces or line breaks in it.".into());
+    }
+    #[cfg(tailcat)]
+    {
+        let reason = crate::reason::reason("saveKey", &[("service", crate::space::service_name(service))]);
+        if crate::space::get()?.set_key(service, Some(key), &reason)? { Ok(()) } else { Err("Authentication was cancelled".into()) }
+    }
+    #[cfg(not(tailcat))]
+    {
+        let _ = service;
+        Err(crate::NO_TUNNEL.into())
+    }
 }
 
 #[cfg(target_os = "macos")]

@@ -20,6 +20,7 @@ import { SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor } from "../screens/McpServers";
 import { SshEditor } from "../screens/SshHosts";
 import { ModelTierPage } from "../screens/ModelTier";
+import { AiServicePage } from "../screens/AiService";
 import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
@@ -124,6 +125,8 @@ function page(route: Route) {
 			return <SshEditor id={route.id} />;
 		case "model-tier":
 			return <ModelTierPage tier={route.tier} />;
+		case "ai-service":
+			return <AiServicePage service={route.service} />;
 	}
 }
 

@@ -112,7 +112,7 @@ test("a refusal from the agent shows in the app's language, and an old plain tex
 	await app.waitUntil(() => a.sent.some((m) => m.includes('"submit"')));
 	const { requestId } = JSON.parse(a.sent.find((m) => m.includes('"submit"'))!) as { requestId: string };
 	a.push({ type: "reply", requestId, ok: false, error: { key: "error.needsKey" } });
-	await app.waitFor("请先在“设置 → 运行与密钥”中添加模型密钥。");
+	await app.waitFor("请先在“设置 → AI 服务”中连接一个 AI 服务。");
 	a.close();
 });
 

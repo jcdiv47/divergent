@@ -150,7 +150,7 @@ export function englishIn(app: Awaited<ReturnType<typeof open>>, names: string[]
 		for (const child of node.children) walk(child as { label?: string | null; children: unknown[] });
 	};
 	walk(app.accessibility());
-	const own = ["Jarvis", "Divergent", "iPhone", "iPad", "Mac", "macOS", "Markdown", "App", "MCP", "SSH", "API", "ID", "KB", "CSV", "JSON", "SQLite"];
+	const own = ["Jarvis", "Divergent", "iPhone", "iPad", "Mac", "macOS", "Markdown", "App", "MCP", "SSH", "API", "AI", "ID", "KB", "CSV", "JSON", "SQLite"];
 	const bare = (text: string) => [...names, ...own].sort((a, b) => b.length - a.length).reduce((rest, name) => rest.split(name).join(""), text);
 	return [...new Set([...app.texts(), ...labels])].filter((text) => /[A-Za-z]{2,}/.test(bare(text)));
 }

@@ -139,6 +139,8 @@ function arrivals() {
  * also offers a few things to ask. */
 function EmptyThread(props: { bot: Bot }) {
 	const only = () => spaceView()?.bots.length === 1;
+	/** Nothing answers yet. */
+	const needsService = () => spaceView()?.keyed.length === 0;
 	return (
 		<View class="flex-1 items-center justify-center gap-5 px-6 py-16" testID="empty-thread">
 			<BotAvatar {...avatarOf(props.bot)} size="xl" />
@@ -146,21 +148,23 @@ function EmptyThread(props: { bot: Bot }) {
 				<Text class={`${pointer ? "text-xl" : "text-2xl"} text-center font-semibold text-foreground`}>{props.bot.name}</Text>
 				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{only() ? t("thread.emptyDetail") : props.bot.description || t("thread.emptyBot", { bot: props.bot.name })}</Text>
 			</View>
-			<If when={only()}>
-				<View class="w-full max-w-[460px] gap-2">
-					<Each of={SUGGESTIONS}>
-						{(s) => {
-							const words = () => t(`thread.suggestions.${s().key}`);
-							return (
-								<Pressable label={words()} onPress={() => void submit(words()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class={`flex-row items-center gap-3 rounded-(--radius-md) bg-muted ${pointer ? "min-h-10 px-3" : "min-h-13 px-4"}`}>
-									<Icon name={s().icon} size={pointer ? 16 : 20} tone="primary" />
-									<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{words()}</Text>
-									<Icon name="arrow-up" size={pointer ? 13 : 16} tone="faint" />
-								</Pressable>
-							);
-						}}
-					</Each>
-				</View>
+			<If when={!needsService()} else={<Button label={t("ai.connectOne")} variant="primary" onPress={() => goToSettings("ai")} testID="connect-ai-service" />}>
+				<If when={only()}>
+					<View class="w-full max-w-[460px] gap-2">
+						<Each of={SUGGESTIONS}>
+							{(s) => {
+								const words = () => t(`thread.suggestions.${s().key}`);
+								return (
+									<Pressable label={words()} onPress={() => void submit(words()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class={`flex-row items-center gap-3 rounded-(--radius-md) bg-muted ${pointer ? "min-h-10 px-3" : "min-h-13 px-4"}`}>
+										<Icon name={s().icon} size={pointer ? 16 : 20} tone="primary" />
+										<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{words()}</Text>
+										<Icon name="arrow-up" size={pointer ? 13 : 16} tone="faint" />
+									</Pressable>
+								);
+							}}
+						</Each>
+					</View>
+				</If>
 			</If>
 		</View>
 	);

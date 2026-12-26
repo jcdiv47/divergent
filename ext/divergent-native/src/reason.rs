@@ -99,7 +99,7 @@ mod tests {
     /// Each `reason("key", …)` in the module has its text in both languages.
     #[test]
     fn every_reason_has_a_text() {
-        for source in [include_str!("lib.rs")] {
+        for source in [include_str!("lib.rs"), include_str!("keyfield.rs")] {
             for call in source.split("reason::reason(\"").skip(1) {
                 let key = call.split('"').next().unwrap();
                 for chinese in [false, true] {

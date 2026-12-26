@@ -446,6 +446,20 @@ impl Agent {
         Err(NO_TUNNEL.into())
     }
 
+    /// Removes the space's key for a service. `false` when authentication was cancelled. One is saved by the key field
+    /// alone, which JavaScript can't look into.
+    pub async fn space_remove_key(service: String) -> Result<bool, String> {
+        #[cfg(tailcat)]
+        {
+            space::away(move |space| space.set_key(&service, None, &reason::reason("removeKey", &[("service", space::service_name(&service))]))).await
+        }
+        #[cfg(not(tailcat))]
+        {
+            let _ = service;
+            Err(NO_TUNNEL.into())
+        }
+    }
+
     /// Lock Now.
     pub async fn space_lock() -> Result<(), String> {
         #[cfg(tailcat)]

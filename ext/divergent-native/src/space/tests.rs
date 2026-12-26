@@ -268,6 +268,12 @@ fn two_devices() {
     let signed = phone.answer(&id).to_string();
     assert!(!signed.contains("Allow needs") && !signed.contains("too old"), "{signed}");
 
+    // A key goes to the space from this side only, signed, and is removed the same way.
+    assert!(phone.client.send(json!({ "type": "secret", "service": "brave", "value": "x" })).is_err());
+    assert_eq!(phone.client.set_key("brave", Some("BSA-to-look-for"), "Save"), Ok(true));
+    assert_eq!(phone.client.set_key("brave", None, "Remove"), Ok(true));
+    assert_eq!(phone.client.set_key("nobody", Some("k"), "Save"), Err("Unknown service nobody".into()));
+
     // A code that is cancelled is spent, and says so to who comes with it.
     phone.client.pair_start().unwrap();
     let link = phone.part("pairing", "waiting")["link"].as_str().unwrap().to_owned();
@@ -327,6 +333,7 @@ fn two_devices() {
     for secret in ["key", "tunnel", "sealing", "notification", "address", "recovery"] {
         assert!(!heard.contains(phone.secret(secret).as_str().unwrap()), "{secret}");
     }
+    assert!(!heard.contains("BSA-to-look-for"));
     // The last device can't leave a space it reaches.
     assert!(phone.client.leave("Leave").is_err() && phone.client.status()["member"] == true);
 }

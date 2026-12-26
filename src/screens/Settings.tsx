@@ -1,5 +1,5 @@
 // Settings (docs/DESIGN.md "Navigation and Settings"): what belongs to this device, in four groups under its card, which
-// opens Running and Keys; what belongs to one bot is on the bot's page. Phones push each category; the Mac shows them in
+// opens Devices; what belongs to one bot is on the bot's page. Phones push each category; the Mac shows them in
 // its own Settings window.
 
 import { AlertDialog } from "nsh/base";
@@ -18,6 +18,7 @@ import { DevicesPage } from "./Space";
 import { Skills } from "./Skills";
 import { SshPage } from "./SshHosts";
 import { UpdatesPage } from "./Updates";
+import { AiServicePage, AiServices, serviceOpen } from "./AiService";
 import { ModelTierPage, openTier, tierEditing, TIERS } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
 import { bytes, sentence, shortDate } from "../format";
@@ -41,6 +42,7 @@ export function deviceName(): string {
 export function categories(): Category[] {
 	const mac = currentDevice()?.kind === "mac";
 	const all: (Category & { when?: boolean })[] = [
+		{ page: "ai", title: t("ai.title"), icon: "sparkles", color: "indigo", group: "general" },
 		{ page: "models", title: t("settings.category.models"), icon: "cpu", color: "indigo", group: "general", when: offers("models") },
 		{ page: "usage", title: t("settings.category.usage"), icon: "gauge", color: "green", group: "general", when: offers("usage") },
 		{ page: "devices", title: t("settings.category.devices"), icon: "smartphone", color: "blue", group: "data" },
@@ -147,6 +149,12 @@ export function SettingsContent(props: { page: SettingsPage }) {
 				<ModelTierPage tier={tierEditing()!} onBack={() => tierEditing.set(null)} />
 			</If>
 		);
+	if (props.page === "ai")
+		return (
+			<If when={platform.desktop && serviceOpen()} else={<CategoryPage page="ai" />}>
+				<AiServicePage service={serviceOpen()!} onBack={() => serviceOpen.set(null)} />
+			</If>
+		);
 	return <CategoryPage page={props.page} />;
 }
 
@@ -164,6 +172,8 @@ function PageContent(props: { page: SettingsPage }) {
 	switch (props.page) {
 		case "running":
 			return <OnThisMac />;
+		case "ai":
+			return <AiServices />;
 		case "models":
 			return <Models />;
 		case "usage":

@@ -9,6 +9,7 @@ import { type Citation, currentBot, primaryBot, selectBot } from "./agent";
 
 export type SettingsPage =
 	| "running"
+	| "ai"
 	| "models"
 	| "skills"
 	| "away"
@@ -48,7 +49,8 @@ export type Route =
 	| { name: "bot"; id: string; page?: "persona" | "memory" }
 	| { name: "mcp-server"; id?: string; kind: "http" | "stdio" }
 	| { name: "ssh-host"; id?: string }
-	| { name: "model-tier"; tier: "fast" | "smart" | "cheap" | "classifier" };
+	| { name: "model-tier"; tier: "fast" | "smart" | "cheap" | "classifier" }
+	| { name: "ai-service"; service: "deepseek" | "openrouter" | "openai" };
 
 export type Place = "thread" | "search" | "board" | "tasks" | "routines" | "notes" | "library" | `artifact:${string}`;
 

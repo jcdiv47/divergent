@@ -83143,7 +83143,7 @@ ${loaded.map((name) => {
       notFound: "Nothing answers at that address. Check the path, often /mcp.",
       credential: "The server's tool list contains what looks like a credential, so its tools were skipped.",
       closed: "The connection closed.",
-      amapStays: "The Amap server comes with the Amap key. Remove the key in Running and Keys instead.",
+      amapStays: "The Amap server comes with the Amap key. Remove the key instead.",
       gone: "That server no longer exists.",
       badPolicy: "Choose Allow, Ask or Review.",
       needsName: "Give the server a name.",
@@ -83244,7 +83244,7 @@ ${loaded.map((name) => {
       botGone: "That bot is gone",
       noBot: "There is no such bot",
       nothingToSend: "Nothing to send",
-      needsKey: "Add a model key in Settings \u2192 Running and Keys to start.",
+      needsKey: "Connect an AI service in Settings \u2192 AI Service to start.",
       notWaiting: "That request is no longer waiting",
       suggestionAnswered: "That suggestion was already answered",
       questionClosed: "That question is no longer open",
@@ -89095,7 +89095,7 @@ ${lines2.join("\n")}
         const body2 = await response.json();
         results = (body2.results ?? []).map((r2) => ({ title: r2.title ?? "", url: r2.url ?? "", snippet: (r2.summary || r2.snippet || "").slice(0, 500) }));
       } else {
-        return text3("Web search needs a Brave or DeepSeek key. The user can add one in Settings \u2192 Running and Keys.", true);
+        return text3("Web search needs a Brave or DeepSeek key. The user can connect DeepSeek in Settings \u2192 AI Service.", true);
       }
       const body = results.map((r2, i2) => `${i2 + 1}. ${r2.title}
    ${r2.url}

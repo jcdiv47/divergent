@@ -81,8 +81,8 @@ export function Field(props: {
   );
 }
 
-/** The native secure key field (`divergent-native`): what is typed into it goes straight to the Keychain (the
- * Keystore on Android) and never reaches JavaScript. It reports only whether it holds anything, Return, and how a save went. */
+/** The native secure key field (`divergent-native`): what is typed into it goes straight to the space and
+ * never reaches JavaScript. It reports only whether it holds anything, Return, and how a save went. */
 const NativeKeyField = nativeComponent<
   { service: string; origin?: string; placeholder?: string; label?: string; fontSize?: number; returnKey?: "done" | "go"; color?: string; hintColor?: string; caretColor?: string },
   { filled: { filled: boolean }; editing: { active: boolean }; submit: null; saved: { service: string }; failed: { message: string } }
@@ -93,7 +93,7 @@ const NativeKeyField = nativeComponent<
 
 /** What a key field's owner can ask of it. */
 export interface KeyFieldControl {
-  /** Saves what it holds as the service's key (asking for device authentication unless it is the first key);
+  /** Saves what it holds as the service's key (asking for device authentication first);
    * `onSaved` or `onFailed` follows. */
   save(): void;
   focus(): void;

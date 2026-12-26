@@ -46,7 +46,7 @@ const LONGEST: usize = 32 << 20;
 /// What the IDs of this side's own requests begin with.
 const OWN: &str = "native-";
 /// What only this side sends: the messages that carry a key, or change who is on the roster.
-const NATIVE: [&str; 9] = ["hello", "ping", "unlock", "lock", "roster", "devices", "device-change", "pair", "pair-answer"];
+const NATIVE: [&str; 10] = ["hello", "ping", "unlock", "lock", "secret", "roster", "devices", "device-change", "pair", "pair-answer"];
 
 const AWAY: &str = "Your server can't be reached.";
 const NO_SPACE: &str = "This device isn't connected to a server.";
@@ -534,7 +534,7 @@ impl SpaceClient {
                 }
             }
             "space-key" => self.new_key(conn, session, message["sealed"].as_str().unwrap_or_default()),
-            "reply" if message["requestId"].as_str().is_some_and(|id| id.starts_with(OWN)) => {
+            "reply" if message["requestId"].as_str().is_some_and(|id| id.starts_with(OWN) || self.inner.lock().unwrap().waiting.contains_key(id)) => {
                 let id = message["requestId"].as_str().unwrap_or_default();
                 let result = if message["ok"] == true { Ok(()) } else { Err(message["error"].as_str().unwrap_or("The server refused that.").to_owned()) };
                 if let Some(key) = session.tried.remove(id) {
@@ -687,15 +687,43 @@ impl SpaceClient {
 
     /// Sends a request of this side and waits for the answer.
     fn ask(&self, mut message: Value) -> Result<(), String> {
-        let conn = self.conn()?;
         let id = self.own_id();
         message["requestId"] = json!(id);
+        self.ask_as(&id, &message)
+    }
+
+    fn ask_as(&self, id: &str, message: &Value) -> Result<(), String> {
+        let conn = self.conn()?;
         let (sender, answer) = mpsc::channel();
-        self.inner.lock().unwrap().waiting.insert(id.clone(), sender);
-        let sent = self.put(&conn, &message);
+        self.inner.lock().unwrap().waiting.insert(id.to_owned(), sender);
+        let sent = self.put(&conn, message);
         let result = sent.and_then(|()| answer.recv_timeout(ANSWER).map_err(|_| AWAY.to_owned())?);
-        self.inner.lock().unwrap().waiting.remove(&id);
+        self.inner.lock().unwrap().waiting.remove(id);
         result
+    }
+
+    /// Gives the space a key for a service, which it tries first, or with none removes the one it has (trust.md
+    /// "Secrets"). Nothing of it is kept here. `false` when authentication was cancelled.
+    pub fn set_key(&self, service: &str, key: Option<&str>, reason: &str) -> Result<bool, String> {
+        self.conn()?;
+        let space = self.inner.lock().unwrap().member.as_ref().map(|member| member.roster.space().to_owned()).ok_or(NO_SPACE)?;
+        let approver = self.home.approver(false)?;
+        // Its ID begins with the time it was made (devices.md "Signed approvals").
+        let id = format!("{}-{}", now().as_millis(), self.own_id());
+        let mut message = json!({ "type": "secret", "service": service });
+        if let Some(key) = key {
+            message["value"] = json!(key);
+        }
+        let signature = approver.sign(&command_bytes(&space, &id, &message), reason);
+        message["requestId"] = json!(id);
+        let asked = signature.ok().map(|signature| {
+            message["signature"] = json!(STANDARD.encode(signature));
+            self.ask_as(&id, &message)
+        });
+        if let Value::String(mut key) = message["value"].take() {
+            key.zeroize();
+        }
+        asked.map_or(Ok(false), |answer| answer.map(|()| true))
     }
 
     /// Sends a message of the UI. What it claims about authentication is dropped: only a signature counts.

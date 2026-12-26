@@ -8,10 +8,10 @@ import en from "../../locales/en.json";
 const src = join(import.meta.dir, "../../ext/divergent-native/src");
 const host = "../../../server/divergent-host/src";
 /** The files whose errors reach Settings, a sheet or the pairing pages. The rest answer the agent, in English. */
-const FILES = ["lib.rs", "login.rs", "pdf.rs", "keyfield.rs", "secrets.rs", ...["backup.rs", "photo.rs", "program.rs", "secrets.rs", "shell.rs", "ssh.rs", "webhook.rs"].map((f) => `${host}/${f}`), ...["space", "tunnel"].flatMap((d) => readdirSync(join(src, d)).filter((f) => f !== "tests.rs").map((f) => `${d}/${f}`))];
+const FILES = ["../../../server/divergent-server/src/secret.rs", "lib.rs", "login.rs", "pdf.rs", "keyfield.rs", "secrets.rs", ...["backup.rs", "photo.rs", "program.rs", "secrets.rs", "shell.rs", "ssh.rs", "webhook.rs"].map((f) => `${host}/${f}`), ...["space", "tunnel"].flatMap((d) => readdirSync(join(src, d)).filter((f) => f !== "tests.rs").map((f) => `${d}/${f}`))];
 
 /** Not for people: messages to the helper or the model, HTTP's own, names, and a kit's faults named by field. */
-const OTHER = [/^Bearer \*/, /^Bad [Rr]equest$/, /^Method Not Allowed$/, /^Not Found$/, /^Payload Too Large$/, /^Service Unavailable$/, /^Divergent /, /^Setup kit$/, /^A device$/, /^PRAGMA /, /^HTTP\//, /^(Tasks provider accounts|SSH hosts|MCP tokens|MCP servers)$/, /^The local shell is off\. The user/, /^Unknown server token/, /^No key storage$/, /^Not a private secret$/, /^\*\w* (must|holds?|is|isn't|can't)\b/, /^\*\*/, /^\*(model|name|url|tools|bot|every|time|time_zone|days|kind|schedule) /];
+const OTHER = [/^Bearer \*/, /^Bad [Rr]equest$/, /^Method Not Allowed$/, /^Not Found$/, /^Payload Too Large$/, /^Service Unavailable$/, /^Divergent /, /^Setup kit$/, /^A device$/, /^PRAGMA /, /^HTTP\//, /^(Tasks provider accounts|SSH hosts|MCP tokens|MCP servers)$/, /^The local shell is off\. The user/, /^Unknown server token/, /^Missing scopes$/, /^No key storage$/, /^Not a private secret$/, /^\*\w* (must|holds?|is|isn't|can't)\b/, /^\*\*/, /^\*(model|name|url|tools|bot|every|time|time_zone|days|kind|schedule) /];
 
 const shape = (text: string) => text.replace(/(?:%?\{[^}]*\})+/g, "*").replace(/\\"/g, '"');
 const texts = (section: object): string[] => Object.values(section).flatMap((v) => (typeof v === "string" ? [shape(v)] : texts(v)));

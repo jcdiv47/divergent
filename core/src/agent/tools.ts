@@ -275,7 +275,7 @@ const webSearch = defineTool({
 			const body = (await response.json()) as { results?: { title?: string; url?: string; snippet?: string; summary?: string }[] };
 			results = (body.results ?? []).map((r) => ({ title: r.title ?? "", url: r.url ?? "", snippet: (r.summary || r.snippet || "").slice(0, 500) }));
 		} else {
-			return text("Web search needs a Brave or DeepSeek key. The user can add one in Settings → Running and Keys.", true);
+			return text("Web search needs a Brave or DeepSeek key. The user can connect DeepSeek in Settings → AI Service.", true);
 		}
 		const body = results.map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}\n   ${r.snippet}`).join("\n");
 		return text(fence(`web search: ${args.query}`, body || "No results."));

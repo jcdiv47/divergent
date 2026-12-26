@@ -851,10 +851,12 @@ doesn't cover this. Someone who may not add one reads **Your administrator hasn'
 **Connecting a service** is one page of three numbered steps: make an account (**Open Website**), copy a key (**Open Keys**,
 the provider's own page for keys), and paste it into the native secure field, then **Check and Save**. The page keeps its place
 while you are away from the app. Below, **What's a Key?** in three sentences. Check and Save authenticates, sends the key to
-your space on the server, where it stays, and tries it with a small request. A key that fails says why under the field, and what to do ("OpenRouter didn't
+your space on the server, where it stays, and tries it with a small request. A key that fails isn't kept, and says why under the field, and what to do ("OpenRouter didn't
 accept this key. Copy it again and paste the whole thing.").
 
-A saved key has its own page with **Replace…** and **Remove…**, so nothing destructive sits in a list.
+A saved key has its own page with **Replace…** and **Remove…**, so nothing destructive sits in a list. Replace shows the three steps again, with **Keep the Key There Is** below them.
+
+Until a service is connected, a bot's empty Thread offers **Connect an AI Service** in place of things to ask.
 
 | Interaction | Motion | Reduce Motion |
 | --- | --- | --- |

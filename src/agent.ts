@@ -750,6 +750,8 @@ export const space = {
 		await Agent.spaceSaveRecovery(path);
 	},
 	newRecovery: async () => (await Agent.spaceNewRecovery()) as boolean,
+	/** False when authentication was cancelled. A key is saved by its own field (`KeyField`). */
+	removeKey: async (service: string) => (await Agent.spaceRemoveKey(service)) as boolean,
 	lock: async () => {
 		await Agent.spaceLock();
 	},

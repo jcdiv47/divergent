@@ -17,6 +17,7 @@ import { DeviceCard, searchSettings, SETTINGS_GROUPS, SettingsContent, SettingsI
 import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
 import { ModelTierPage, tierEditing } from "../screens/ModelTier";
+import { AiServicePage, serviceOpen } from "../screens/AiService";
 import { FileSheet } from "../components/Attachments";
 import { PdfReview } from "../components/PdfReview";
 import { aboutBot, BotDetails, BotPage, BotSheet, newBot, newRoom, RoomSheet } from "../screens/Bots";
@@ -157,6 +158,8 @@ function PlacePage(props: { route: Route }) {
 			return <SshEditor id={r.id} />;
 		case "model-tier":
 			return <ModelTierPage tier={r.tier} />;
+		case "ai-service":
+			return <AiServicePage service={r.service} />;
 		case "settings":
 			return <SettingsIndex open={(page) => push({ name: "settings-page", page })} />;
 		default:
@@ -293,7 +296,7 @@ export function DesktopShell() {
 // ---- the Mac Settings window --------------------------------------------------
 
 /** What the Settings window shows: a category, or an editor in its place. */
-const spotNow = () => ({ page: settingsPage(), mcp: mcpEditing(), ssh: sshEditing(), tier: tierEditing() });
+const spotNow = () => ({ page: settingsPage(), mcp: mcpEditing(), ssh: sshEditing(), tier: tierEditing(), service: serviceOpen() });
 type Spot = ReturnType<typeof spotNow>;
 
 /** Follows what the window shows, so Back and Forward walk all of it. Leaving an editor for the page it came from is a
@@ -320,6 +323,7 @@ function settingsTrail(): Trail {
 			mcpEditing.set(spot.mcp);
 			sshEditing.set(spot.ssh);
 			tierEditing.set(spot.tier);
+			serviceOpen.set(spot.service);
 		});
 	};
 	return { canBack: () => trail().at > 0, canForward: () => trail().at < trail().spots.length - 1, back: () => go(-1), forward: () => go(1) };
@@ -331,6 +335,7 @@ function showCategory(page: SettingsPage) {
 		mcpEditing.set(null);
 		sshEditing.set(null);
 		tierEditing.set(null);
+		serviceOpen.set(null);
 		settingsPage.set(page);
 	});
 }

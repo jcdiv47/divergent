@@ -93,29 +93,6 @@
       "loginCovered": "“保持运行”已会在登录时启动 Divergent。",
       "loginDetail": "登录时打开 Divergent。"
     },
-    "keys": {
-      "unlocks": {
-        "openai": "聊天模型、朗读语音和通话的实时模式",
-        "openrouter": "多家提供商的模型",
-        "deepseek": "DeepSeek 模型、网页搜索和网页阅读",
-        "brave": "网页搜索",
-        "amap": "地点与路线"
-      },
-      "removeTitle": "移除 %{service} 密钥？",
-      "savedToast": "已保存 %{service} 密钥",
-      "saved": "已保存 · %{unlocks}",
-      "label": "%{service} 密钥",
-      "missing": "请先粘贴密钥。",
-      "removeDetail": "将从本设备的%{store}中删除。",
-      "removeFailed": "未能移除密钥",
-      "remove": "移除…",
-      "add": "添加…",
-      "placeholder": "粘贴密钥",
-      "save": "保存密钥",
-      "model": "模型密钥",
-      "modelNote": "密钥存入本设备的%{store}，不会离开本机。助手只知道哪些服务有密钥。",
-      "service": "服务密钥"
-    },
     "bots": {
       "removed": {
         "trash": "它的文件夹“%{folder}”在废纸篓中。",
@@ -311,7 +288,7 @@
     "title": "设置",
     "status": {
       "starting": "正在启动…",
-      "needsKey": "需要模型密钥",
+      "needsKey": "需要连接 AI 服务",
       "running": "运行中"
     },
     "comingLater": "即将推出",
@@ -360,7 +337,8 @@
       "quickask": "键盘 快捷键 全局",
       "updates": "版本 升级 发布",
       "models": "模型 档位 快速 智能 经济 分类 提供商",
-      "skills": "步骤 流程"
+      "skills": "步骤 流程",
+      "ai": "api 密钥 openai openrouter deepseek 模型 提供商 账户"
     },
     "saveFailed": "无法保存"
   },
@@ -404,7 +382,7 @@
     "thinks": "思考强度 %{level}",
     "saveFailed": "未能保存模型",
     "noKey": "还没有模型密钥",
-    "noKeyDetail": "在“运行与密钥”中添加密钥后即可选择模型。",
+    "noKeyDetail": "在“AI 服务”中连接一个服务后即可选择模型。",
     "provider": "提供商",
     "noMatch": "没有匹配的模型",
     "unlisted": "此档位已不再提供该模型；保持选中时仍可使用",
@@ -1278,7 +1256,7 @@
       "notFound": "该地址没有响应。请检查路径，通常是 /mcp。",
       "credential": "服务器的工具列表中有疑似凭证的内容，因此已跳过它的工具。",
       "closed": "连接已关闭。",
-      "amapStays": "Amap 服务器随 Amap 密钥提供。请改为在“运行与密钥”中移除密钥。",
+      "amapStays": "Amap 服务器随 Amap 密钥提供。请改为移除密钥。",
       "gone": "该服务器已不存在。",
       "badPolicy": "请选择“允许”“询问”或“自动审核”。",
       "needsName": "请为服务器命名。",
@@ -1379,7 +1357,7 @@
       "botGone": "该机器人已不存在",
       "noBot": "没有这个机器人",
       "nothingToSend": "没有可发送的内容",
-      "needsKey": "请先在“设置 → 运行与密钥”中添加模型密钥。",
+      "needsKey": "请先在“设置 → AI 服务”中连接一个 AI 服务。",
       "notWaiting": "该请求已不再等待处理",
       "suggestionAnswered": "该建议已处理过",
       "questionClosed": "该问题已关闭",
@@ -1499,7 +1477,9 @@
     "removeDevice": "将“%{name}”从你的设备中移除",
     "showRecovery": "显示你的恢复码",
     "newRecovery": "生成新的恢复码",
-    "leaveServer": "离开你的服务器"
+    "leaveServer": "离开你的服务器",
+    "saveKey": "保存 %{service} 密钥",
+    "removeKey": "移除 %{service} 密钥"
   },
   "host": {
     "notRunning": "助手未在运行",
@@ -1512,7 +1492,13 @@
       "refused": "钥匙串拒绝保存密钥：%{error}",
       "keystoreRefused": "密钥库拒绝保存密钥：%{error}",
       "removeRefused": "钥匙串拒绝移除密钥：%{error}",
-      "removeFailed": "无法移除密钥：%{error}"
+      "removeFailed": "无法移除密钥：%{error}",
+      "missing": "请先粘贴密钥。",
+      "spaces": "这看起来不像密钥：其中有空格或换行。",
+      "notAccepted": "%{provider} 不接受此密钥。请重新拷贝并完整粘贴。",
+      "notAllowed": "%{provider} 拒绝了你的服务器或此账户，因此未保存密钥。",
+      "notChecked": "%{provider} 无法检查此密钥，因此未保存。请稍后再试。",
+      "noProvider": "你的服务器无法连接 %{provider}，因此未保存密钥。请重试。"
     },
     "token": {
       "characters": "令牌包含无效字符",
@@ -1657,7 +1643,7 @@
       "full": "你已有八台设备，已达上限。请先移除一台。",
       "last": "无法移除这台设备。",
       "noTunnelYet": "空间的隧道尚未就绪。请重试。",
-      "noKeys": "你的服务器不接受来自设备的密钥。"
+      "noTokens": "你的服务器不接受来自设备的 MCP 服务器令牌。"
     },
     "cancelled": "已取消身份验证",
     "login": {
@@ -1762,5 +1748,42 @@
     "reviewDetail": "只有你所选页面的文本会与助手及其模型提供商共享。附加前请先检查。",
     "attachText": "附加文本",
     "reading": "正在读取 PDF…"
+  },
+  "ai": {
+    "title": "AI 服务",
+    "choose": "选择 AI 服务",
+    "intro": "你的机器人借助 AI 服务来思考。你在那里注册账户，并按用量向其付费。",
+    "connected": "已连接",
+    "another": "再添加一个",
+    "recommended": "推荐",
+    "subscription": "ChatGPT 订阅不包含此项：这些账户按用量付费。",
+    "good": {
+      "deepseek": "价格低，回答好，并带有网页搜索",
+      "openrouter": "一个账户，使用多家厂商的模型",
+      "openai": "OpenAI 自家的模型"
+    },
+    "connect": "连接 %{service}",
+    "account": "在 %{service} 注册账户",
+    "accountDetail": "往账户里充一点钱，它才能回答。",
+    "openWebsite": "打开网站",
+    "copy": "创建密钥并拷贝",
+    "copyDetail": "大多数服务只显示一次。",
+    "openKeys": "打开密钥页面",
+    "paste": "粘贴到这里",
+    "label": "%{service} 密钥",
+    "check": "检查并保存",
+    "whatsAKey": "什么是密钥？它是一长串密码，让你的机器人使用你在 %{service} 的账户并从中付费。它会发送到你的服务器并留在那里：没有设备会保存它，也不会再次显示。你可以随时在 %{service} 的网站上作废它。",
+    "saved": "%{service} 已连接",
+    "isConnected": "已连接",
+    "keptNote": "密钥在你的服务器上，不在这台设备上，也不会再次显示。",
+    "replace": "更换密钥…",
+    "keep": "保留现有密钥",
+    "remove": "移除…",
+    "removeTitle": "移除 %{service} 密钥？",
+    "removeDetail": "密钥将从你的服务器中删除。重新添加之前，你的机器人无法使用 %{service}。",
+    "removed": "已移除 %{service} 密钥",
+    "removeFailed": "未能移除密钥",
+    "openFailed": "无法打开网站",
+    "connectOne": "连接 AI 服务"
   }
 }

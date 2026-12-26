@@ -93,29 +93,6 @@
       "loginCovered": "Keep Running already starts Divergent at login.",
       "loginDetail": "Opens Divergent when you log in."
     },
-    "keys": {
-      "unlocks": {
-        "openai": "Chat models, Read Aloud voices and Talk's Realtime mode",
-        "openrouter": "Models from many providers",
-        "deepseek": "DeepSeek models, web search and page reading",
-        "brave": "Web search",
-        "amap": "Places and routes"
-      },
-      "removeTitle": "Remove the %{service} key?",
-      "savedToast": "%{service} key saved",
-      "saved": "Saved · %{unlocks}",
-      "label": "%{service} key",
-      "missing": "Paste the key first.",
-      "removeDetail": "It's deleted from this device's %{store}.",
-      "removeFailed": "The key wasn't removed",
-      "remove": "Remove…",
-      "add": "Add…",
-      "placeholder": "Paste the key",
-      "save": "Save Key",
-      "model": "Model Keys",
-      "modelNote": "Keys go to this device's %{store} and never leave it. The assistant only knows which services have one.",
-      "service": "Service Keys"
-    },
     "bots": {
       "removed": {
         "trash": "Its folder “%{folder}” is in the Trash.",
@@ -311,7 +288,7 @@
     "title": "Settings",
     "status": {
       "starting": "Starting…",
-      "needsKey": "Needs a model key",
+      "needsKey": "Needs an AI service",
       "running": "Running"
     },
     "comingLater": "Coming later",
@@ -360,7 +337,8 @@
       "quickask": "keyboard shortcut hotkey global",
       "updates": "version upgrade release",
       "models": "model tier fast smart cheap classifier provider",
-      "skills": "procedure steps instructions"
+      "skills": "procedure steps instructions",
+      "ai": "api key openai openrouter deepseek model provider account"
     },
     "saveFailed": "Couldn't save"
   },
@@ -404,7 +382,7 @@
     "thinks": "thinks %{level}",
     "saveFailed": "Couldn't save the model",
     "noKey": "No model key yet",
-    "noKeyDetail": "Add a key in Running and Keys to choose a model.",
+    "noKeyDetail": "Connect a service in AI Service to choose a model.",
     "provider": "Provider",
     "noMatch": "No matching models",
     "unlisted": "This tier no longer offers it; it keeps working while it stays chosen",
@@ -1278,7 +1256,7 @@
       "notFound": "Nothing answers at that address. Check the path, often /mcp.",
       "credential": "The server's tool list contains what looks like a credential, so its tools were skipped.",
       "closed": "The connection closed.",
-      "amapStays": "The Amap server comes with the Amap key. Remove the key in Running and Keys instead.",
+      "amapStays": "The Amap server comes with the Amap key. Remove the key instead.",
       "gone": "That server no longer exists.",
       "badPolicy": "Choose Allow, Ask or Review.",
       "needsName": "Give the server a name.",
@@ -1379,7 +1357,7 @@
       "botGone": "That bot is gone",
       "noBot": "There is no such bot",
       "nothingToSend": "Nothing to send",
-      "needsKey": "Add a model key in Settings → Running and Keys to start.",
+      "needsKey": "Connect an AI service in Settings → AI Service to start.",
       "notWaiting": "That request is no longer waiting",
       "suggestionAnswered": "That suggestion was already answered",
       "questionClosed": "That question is no longer open",
@@ -1499,7 +1477,9 @@
     "removeDevice": "Remove “%{name}” from your devices",
     "showRecovery": "Show your recovery code",
     "newRecovery": "Make a new recovery code",
-    "leaveServer": "Leave your server"
+    "leaveServer": "Leave your server",
+    "saveKey": "Save the %{service} key",
+    "removeKey": "Remove the %{service} key"
   },
   "host": {
     "notRunning": "The agent is not running",
@@ -1512,7 +1492,13 @@
       "refused": "The Keychain refused the key: %{error}",
       "keystoreRefused": "The Keystore refused the key: %{error}",
       "removeRefused": "The Keychain refused to remove the key: %{error}",
-      "removeFailed": "The key couldn't be removed: %{error}"
+      "removeFailed": "The key couldn't be removed: %{error}",
+      "missing": "Paste the key first.",
+      "spaces": "That doesn't look like a key: it has spaces or line breaks in it.",
+      "notAccepted": "%{provider} didn't accept this key. Copy it again and paste the whole thing.",
+      "notAllowed": "%{provider} refuses your server or this account, so the key wasn't saved.",
+      "notChecked": "%{provider} couldn't check the key, so it wasn't saved. Try again later.",
+      "noProvider": "Your server can't reach %{provider}, so the key wasn't saved. Try again."
     },
     "token": {
       "characters": "The token has invalid characters",
@@ -1657,7 +1643,7 @@
       "full": "You have eight devices, the most there can be. Remove one first.",
       "last": "This device can't be removed.",
       "noTunnelYet": "The space has no tunnel yet. Try again.",
-      "noKeys": "Your server doesn't take keys from a device."
+      "noTokens": "Your server doesn't take tokens for MCP servers from a device."
     },
     "cancelled": "Authentication was cancelled",
     "login": {
@@ -1762,5 +1748,42 @@
     "reviewDetail": "Only the text of the pages you choose is shared with your assistant and its model provider. Check it before you attach it.",
     "attachText": "Attach Text",
     "reading": "Reading the PDF…"
+  },
+  "ai": {
+    "title": "AI Service",
+    "choose": "Choose an AI Service",
+    "intro": "Your bots think with the help of an AI service. You make an account there and pay it for what you use.",
+    "connected": "Connected",
+    "another": "Add Another",
+    "recommended": "Recommended",
+    "subscription": "A ChatGPT subscription doesn't cover this: these accounts are paid by use.",
+    "good": {
+      "deepseek": "Good answers at a low price, with web search",
+      "openrouter": "One account for models from many makers",
+      "openai": "OpenAI's own models"
+    },
+    "connect": "Connect %{service}",
+    "account": "Make an account at %{service}",
+    "accountDetail": "Add a little money to it, so it can answer.",
+    "openWebsite": "Open Website",
+    "copy": "Create a key and copy it",
+    "copyDetail": "Most services show it only once.",
+    "openKeys": "Open Keys",
+    "paste": "Paste it here",
+    "label": "%{service} key",
+    "check": "Check and Save",
+    "whatsAKey": "What's a key? It's a long password that lets your bots use your account at %{service}, and pay with it. It goes to your server and stays there: no device keeps it, and nobody is shown it again. You can take it back on %{service}'s website at any time.",
+    "saved": "%{service} is connected",
+    "isConnected": "Connected",
+    "keptNote": "The key is on your server. It isn't on this device, and isn't shown again.",
+    "replace": "Replace the Key…",
+    "keep": "Keep the Key There Is",
+    "remove": "Remove…",
+    "removeTitle": "Remove the %{service} key?",
+    "removeDetail": "It's deleted from your server, and your bots can't use %{service} until you add one again.",
+    "removed": "%{service} key removed",
+    "removeFailed": "The key wasn't removed",
+    "openFailed": "Couldn't open the website",
+    "connectOne": "Connect an AI Service"
   }
 }

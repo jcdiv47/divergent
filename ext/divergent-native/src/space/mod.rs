@@ -40,6 +40,16 @@ pub async fn away<T: Send + 'static>(work: impl FnOnce(&Arc<SpaceClient>) -> Res
     receiver.await.map_err(|e| e.to_string())?
 }
 
+/// A service as people know it, for what authentication says it is for.
+pub fn service_name(service: &str) -> &str {
+    match service {
+        "openai" => "OpenAI",
+        "openrouter" => "OpenRouter",
+        "deepseek" => "DeepSeek",
+        other => other,
+    }
+}
+
 fn device_name() -> String {
     let mut buffer = [0u8; 256];
     // SAFETY: gethostname writes at most the buffer's length.

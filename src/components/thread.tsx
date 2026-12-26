@@ -777,12 +777,12 @@ export function LiveProgress(props: { live: Live }) {
 	);
 }
 
-/** The Settings category that fixes a failure: a refused key in Running and Keys, a quota or a missing model in Models
- * (app.md "When a run fails"). */
-function setupFor(failure: { reason: string; detail?: string }): "running" | "models" | null {
+/** The Settings category that fixes a failure: a refused key in AI Service, a quota or a missing model in Models where the
+ * space lets a device choose them (app.md "When a run fails"). */
+function setupFor(failure: { reason: string; detail?: string }): "ai" | "models" | null {
 	const detail = failure.detail ?? "";
-	if (/\b(401|403)\b|api key|unauthori[sz]ed|authentication/i.test(detail)) return "running";
-	if (failure.reason === "no_model" || /\b(402|429)\b|quota|billing|insufficient|credit/i.test(detail)) return "models";
+	if (/\b(401|403)\b|api key|unauthori[sz]ed|authentication/i.test(detail)) return "ai";
+	if (failure.reason === "no_model" || /\b(402|429)\b|quota|billing|insufficient|credit/i.test(detail)) return offers("models") ? "models" : "ai";
 	return null;
 }
 
@@ -808,8 +808,8 @@ export function FailureRow(props: { failure: { reason: string; detail?: string; 
 						props.onRetry();
 					}}
 				/>
-				<If when={offers("models") ? setupFor(props.failure) : null}>
-					{(page) => <Button label={t(page() === "running" ? "settings.category.running" : "settings.category.models")} icon="settings" size="sm" variant="ghost" onPress={() => goToSettings(page())} testID="failure-settings" />}
+				<If when={setupFor(props.failure)}>
+					{(page) => <Button label={t(page() === "ai" ? "ai.title" : "settings.category.models")} icon="settings" size="sm" variant="ghost" onPress={() => goToSettings(page())} testID="failure-settings" />}
 				</If>
 			</View>
 		</View>
