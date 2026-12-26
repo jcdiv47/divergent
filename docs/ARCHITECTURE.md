@@ -347,3 +347,5 @@ One line each; the link goes to the defining section.
 14. Can the space's daily work with a shared location, calendar or reminders copy be bounded so that a phone's battery doesn't notice?
 15. Which model provider does **Administration → Models and Keys** recommend to someone new?
 16. Should people on one server be able to share anything (a room, a page of the Board, a dataset), given that spaces share nothing?
+17. [Recall](architecture/memory.md#context-assembly) ranks every message of a Thread that shares a word with yours, so each turn takes a little longer as the Thread grows. Should words get an index of their own, with three-character runs only for text without spaces? It is much quicker, but no longer finds a word inside a longer one.
+18. When someone hibernates a computer that is also the server, the system writes its memory to disk, unlocked spaces included. Should the server refuse hibernation, or lock every space before it?
