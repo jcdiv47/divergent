@@ -392,7 +392,7 @@ export class App implements AppEnv {
 	private async assetPart(botId: string, id: string, part: number, thumb: boolean) {
 		let read = this.lastRead;
 		if (thumb || part === 0 || read?.key !== `${botId}/${id}`) {
-			const asset = this.vault.assets(botId).find((a) => a.id === id);
+			const asset = this.vault.asset(botId, id);
 			if (asset === undefined) throw refuse("error.fileGone");
 			if (thumb) return { data: asset.kind === "photo" ? await this.vault.assetThumb(asset, 120) : null };
 			if (asset.kind === "document") return { name: asset.name, kind: asset.kind, type: asset.type, parts: 1, text: asset.text.slice(0, PART_CHARS) };

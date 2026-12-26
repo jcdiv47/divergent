@@ -83536,6 +83536,8 @@ ${lines2.join("\n")}
     static {
       __name(this, "Vault");
     }
+    /** Where the last look through a bot's `assets/` found each file, by ID: only where to look first for one of them. */
+    assetPaths = /* @__PURE__ */ new Map();
     location() {
       return native2.vaultLocation("vault");
     }
@@ -83665,22 +83667,56 @@ ${lines2.join("\n")}
       const listing = JSON.parse(native2.vaultList("vault", `${this.folderOf(botId)}/assets`, true) || "[]");
       const files = listing.filter((e2) => !e2.dir && !e2.link && !e2.path.split("/").pop().startsWith("."));
       const paths = new Set(files.map((e2) => e2.path));
-      return files.filter((e2) => !(e2.path.endsWith(".md") && paths.has(e2.path.slice(0, -3)))).map((e2) => {
-        const sidecar = paths.has(`${e2.path}.md`) ? native2.vaultRead("vault", `${e2.path}.md`) : null;
-        const { meta, body } = parseFrontmatter(sidecar ?? "");
-        const file = e2.path.split("/").pop();
-        const type = meta.type ?? (/\.png$/i.test(file) ? "image/png" : /\.jpe?g$/i.test(file) ? "image/jpeg" : "application/octet-stream");
-        return {
-          id: meta.id ?? `p:${e2.path}`,
-          path: e2.path,
-          name: meta.name || file,
-          type,
-          kind: type.startsWith("image/") ? "photo" : "document",
-          size: e2.size,
-          at: Date.parse(meta.added ?? "") || e2.mtime,
-          text: body.trim()
-        };
-      }).sort((a2, b2) => b2.at - a2.at);
+      const assets = files.filter((e2) => !(e2.path.endsWith(".md") && paths.has(e2.path.slice(0, -3)))).map((e2) => this.readAsset(e2, paths.has(`${e2.path}.md`))).sort((a2, b2) => b2.at - a2.at);
+      const found = /* @__PURE__ */ new Map();
+      for (const { id, path: path4 } of assets) if (!found.has(id)) found.set(id, path4);
+      this.assetPaths.set(botId, found);
+      return assets;
+    }
+    /** One of the bot's files. It is looked for where it was last seen, and read again there; when it isn't there any more,
+     * all of them are looked through. */
+    asset(botId, id) {
+      const path4 = this.assetPaths.get(botId)?.get(id);
+      const asset = path4 === void 0 ? void 0 : this.assetAt(botId, path4);
+      return asset?.id === id ? asset : this.assets(botId).find((a2) => a2.id === id);
+    }
+    /** The file at `path`, by the rules of `assets()`: in the bot's own folder, with nothing hidden and no link on the way. */
+    assetAt(botId, path4) {
+      const folder = `${this.folderOf(botId)}/assets`;
+      if (!path4.startsWith(`${folder}/`)) return void 0;
+      const entry2 = /* @__PURE__ */ __name((at3) => {
+        const stat = native2.vaultStat("vault", at3);
+        return stat === "" ? void 0 : JSON.parse(stat);
+      }, "entry");
+      const isFile = /* @__PURE__ */ __name((e2) => e2 !== void 0 && !e2.dir && !e2.link, "isFile");
+      const names3 = path4.slice(folder.length + 1).split("/");
+      if (names3.some((name) => name.startsWith("."))) return void 0;
+      let at2 = folder;
+      for (const name of names3.slice(0, -1)) {
+        at2 += `/${name}`;
+        const e2 = entry2(at2);
+        if (e2 === void 0 || !e2.dir || e2.link) return void 0;
+      }
+      const file = entry2(path4);
+      if (file === void 0 || !isFile(file)) return void 0;
+      if (path4.endsWith(".md") && isFile(entry2(path4.slice(0, -3)))) return void 0;
+      return this.readAsset(file, isFile(entry2(`${path4}.md`)));
+    }
+    readAsset(e2, hasSidecar) {
+      const sidecar = hasSidecar ? native2.vaultRead("vault", `${e2.path}.md`) : null;
+      const { meta, body } = parseFrontmatter(sidecar ?? "");
+      const file = e2.path.split("/").pop();
+      const type = meta.type ?? (/\.png$/i.test(file) ? "image/png" : /\.jpe?g$/i.test(file) ? "image/jpeg" : "application/octet-stream");
+      return {
+        id: meta.id ?? `p:${e2.path}`,
+        path: e2.path,
+        name: meta.name || file,
+        type,
+        kind: type.startsWith("image/") ? "photo" : "document",
+        size: e2.size,
+        at: Date.parse(meta.added ?? "") || e2.mtime,
+        text: body.trim()
+      };
     }
     /** Saves a file you sent as it is, with its sidecar beside it. A name that is taken gets a number. */
     saveAsset(botId, file) {
@@ -92602,7 +92638,7 @@ ${recent.join("\n")}`
     async assetPart(botId, id, part, thumb) {
       let read2 = this.lastRead;
       if (thumb || part === 0 || read2?.key !== `${botId}/${id}`) {
-        const asset = this.vault.assets(botId).find((a2) => a2.id === id);
+        const asset = this.vault.asset(botId, id);
         if (asset === void 0) throw refuse("error.fileGone");
         if (thumb) return { data: asset.kind === "photo" ? await this.vault.assetThumb(asset, 120) : null };
         if (asset.kind === "document") return { name: asset.name, kind: asset.kind, type: asset.type, parts: 1, text: asset.text.slice(0, PART_CHARS) };

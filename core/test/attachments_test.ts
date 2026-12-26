@@ -1,12 +1,14 @@
 // Attachments (docs/architecture/app.md "Attachments"): the parts of a file, its message, its place in the vault and the
 // Library, and what the model reads of it.
 import { expect, test } from "bun:test";
+import { renameSync, rmSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai/providers/faux";
 import { App } from "../src/agent/app.ts";
 import { PART_CHARS, Uploads } from "../src/agent/attachments.ts";
 import { ALL_TOOLS } from "../src/agent/tools.ts";
 import { Vault } from "../src/agent/vault.ts";
-import { clean, emitted, file, keyed, outside } from "./support/host.ts";
+import { asked, clean, emitted, file, keyed, outside, roots } from "./support/host.ts";
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(300_000, 7)]).toString("base64");
 const base64 = (text: string) => Buffer.from(text).toString("base64");
@@ -99,6 +101,58 @@ test("a file put in the folder by hand is listed without a sidecar", () => {
 	outside("vault", "Jarvis/assets/2026/12/read.md", "hello");
 	outside("vault", "Jarvis/assets/.DS_Store", "x");
 	expect(vault.assets("jarvis").map((a) => [a.id, a.kind]).sort()).toEqual([["p:Jarvis/assets/2026/12/IMG 1.JPG", "photo"], ["p:Jarvis/assets/2026/12/read.md", "document"]]);
+});
+
+test("one file is found without reading the others, and only by the rules of the whole list", () => {
+	clean();
+	const two = new Vault((botId) => (botId === "jarvis" ? "Jarvis" : "Homelab"));
+	const dir = "Jarvis/assets/2026/12";
+	const note = (id: string, type = "image/png") => `---\nid: ${id}\ntype: ${type}\n---\n\n`;
+	for (const id of ["a", "b", "c"]) {
+		outside("vault", `${dir}/${id}.png`, id);
+		outside("vault", `${dir}/${id}.png.md`, note(id));
+	}
+	outside("vault", "Homelab/assets/h.png", "h");
+	outside("vault", "Homelab/assets/h.png.md", note("h"));
+	const same = (id: string) => expect(two.asset("jarvis", id)).toEqual(new Vault(() => "Jarvis").assets("jarvis").find((a) => a.id === id));
+	same("b");
+	// Now that they were seen, one is found without looking through the folder.
+	const before = asked.lists;
+	expect(two.asset("jarvis", "b")!.path).toBe(`${dir}/b.png`);
+	expect(asked.lists).toBe(before);
+	// Another bot's file isn't found by its ID, or by its path.
+	two.assets("homelab");
+	for (const id of ["h", "p:Homelab/assets/h.png", "p:Jarvis/assets/../../Homelab/assets/h.png", "p:Jarvis/Facts.md"]) expect(two.asset("jarvis", id)).toBeUndefined();
+	// What its sidecar says now counts.
+	outside("vault", `${dir}/a.png.md`, note("a", "text/plain"));
+	expect(two.asset("jarvis", "a")!.kind).toBe("document");
+	// Moved, given another ID, or gone.
+	renameSync(join(roots.vault, dir), join(roots.vault, "Jarvis/assets/moved"));
+	same("a");
+	expect(two.asset("jarvis", "a")!.path).toBe("Jarvis/assets/moved/a.png");
+	outside("vault", "Jarvis/assets/moved/b.png.md", note("b2"));
+	expect(two.asset("jarvis", "b")).toBeUndefined();
+	same("b2");
+	rmSync(join(roots.vault, "Jarvis/assets/moved/c.png"));
+	same("c");
+	expect(two.asset("jarvis", "c")).toBeUndefined();
+	// A text that became another file's sidecar.
+	outside("vault", "Jarvis/assets/moved/d.md", "words");
+	two.assets("jarvis");
+	expect(two.asset("jarvis", "p:Jarvis/assets/moved/d.md")).toBeDefined();
+	outside("vault", "Jarvis/assets/moved/d", "x");
+	expect(two.asset("jarvis", "p:Jarvis/assets/moved/d.md")).toBeUndefined();
+	// A link in the place of the file, or of a folder on the way, leads nowhere.
+	two.assets("jarvis");
+	rmSync(join(roots.vault, "Jarvis/assets/moved/a.png"));
+	symlinkSync(join(roots.vault, "Homelab/assets/h.png"), join(roots.vault, "Jarvis/assets/moved/a.png"));
+	expect(two.asset("jarvis", "a")).toBeUndefined();
+	outside("vault", `${dir}/h.png`, "mine");
+	outside("vault", `${dir}/h.png.md`, note("h"));
+	expect(two.asset("jarvis", "h")!.path).toBe(`${dir}/h.png`);
+	rmSync(join(roots.vault, dir), { recursive: true });
+	symlinkSync(join(roots.vault, "Homelab/assets"), join(roots.vault, dir));
+	expect(two.asset("jarvis", "h")).toBeUndefined();
 });
 
 test("a message with files reaches the model fenced, taints the run, and its files are in the Thread and the Library", async () => {
