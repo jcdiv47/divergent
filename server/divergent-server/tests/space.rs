@@ -54,6 +54,21 @@ fn locking_starts_the_process_over() {
 }
 
 #[test]
+fn a_space_ends_with_its_keeper() {
+    let data = folder("orphan");
+    let server = Server::kept(&data);
+    let space = server.space(0);
+    signal(server.pid(), "KILL");
+    wait_for(|| (!runs(space)).then_some(()));
+    drop(server);
+    // Nothing has the folder any more.
+    let mut again = Server::alone(&data);
+    assert!(!again.is_open());
+    drop(again);
+    clean(&data);
+}
+
+#[test]
 fn a_kept_space_stays_unlocked_through_a_crash_and_an_update() {
     let data = folder("kept");
     let mut server = Server::kept(&data);

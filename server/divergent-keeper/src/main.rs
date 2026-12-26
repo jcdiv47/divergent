@@ -28,6 +28,8 @@ const SPACE_FD: RawFd = 3;
 const TO_SPACE: &str = "DIVERGENT_KEEPER";
 /// What a keeper leaves the one that takes its place: `<pipe with the key>,<the space's process>,<its socket>`.
 const HANDOVER: &str = "DIVERGENT_KEEPER_HANDOVER";
+/// Set by a manager that starts keepers itself, which end with it.
+const WITH_PARENT: &str = "DIVERGENT_KEEPER_WITH_PARENT";
 /// How a program says that starting it again won't help.
 const REFUSED: i32 = 2;
 /// How long a space may take to end when it is told to.
@@ -81,6 +83,9 @@ fn run() -> Result<ExitCode> {
     }
     // The signals come first and so take the lowest descriptors: the space's one is free in the child to be replaced.
     let mut keeper = Keeper { command, key: Key::empty()?, unlocked: false, signals: signals()?, renew: false };
+    if std::env::var_os(WITH_PARENT).is_some() {
+        divergent_key::end_with_parent(libc::SIGTERM)?;
+    }
     let mut space = match std::env::var(HANDOVER) {
         Ok(handed) => {
             let space = keeper.take_over(&handed)?;
@@ -198,7 +203,7 @@ impl Keeper {
         let (mine, theirs) = UnixStream::pair()?;
         let fd = theirs.as_raw_fd();
         let mut command = Command::new(&self.command[0]);
-        command.args(&self.command[1..]).env(TO_SPACE, SPACE_FD.to_string()).env_remove(HANDOVER);
+        command.args(&self.command[1..]).env(TO_SPACE, SPACE_FD.to_string()).env_remove(HANDOVER).env_remove(WITH_PARENT);
         #[cfg(target_os = "linux")]
         let expendable = expendable();
         // SAFETY: only system calls that are allowed between fork and exec.

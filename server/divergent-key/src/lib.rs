@@ -97,6 +97,44 @@ pub fn harden() -> Result<()> {
     Ok(())
 }
 
+/// Sends this process `signal` once the one that started it ends, however that ends: called at the start of a process
+/// that may not outlive its parent. On Linux the parent asks the kernel for this before the program begins
+/// (`PR_SET_PDEATHSIG`), which macOS doesn't have.
+#[cfg(target_os = "linux")]
+pub fn end_with_parent(_signal: libc::c_int) -> Result<()> {
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn end_with_parent(signal: libc::c_int) -> Result<()> {
+    // SAFETY: plain system calls about this process and its parent, with structures that outlive them.
+    unsafe {
+        let parent = libc::getppid();
+        let queue = libc::kqueue();
+        if queue < 0 || libc::fcntl(queue, libc::F_SETFD, libc::FD_CLOEXEC) < 0 {
+            return Err(Error::last_os_error());
+        }
+        let mut exits: libc::kevent = std::mem::zeroed();
+        (exits.ident, exits.filter, exits.flags, exits.fflags) = (parent as usize, libc::EVFILT_PROC, libc::EV_ADD, libc::NOTE_EXIT);
+        let watched = libc::kevent(queue, &exits, 1, std::ptr::null_mut(), 0, std::ptr::null()) == 0;
+        // It ended before it was watched: then another process is the parent now.
+        if !watched || libc::getppid() != parent {
+            libc::raise(signal);
+            return Ok(());
+        }
+        std::thread::Builder::new().name("parent".into()).stack_size(64 << 10).spawn(move || {
+            // Signals are for the thread that waits for them.
+            let mut all: libc::sigset_t = std::mem::zeroed();
+            libc::sigfillset(&mut all);
+            libc::pthread_sigmask(libc::SIG_SETMASK, &all, std::ptr::null_mut());
+            let mut ended: libc::kevent = std::mem::zeroed();
+            while libc::kevent(queue, std::ptr::null(), 0, &mut ended, 1, std::ptr::null()) != 1 {}
+            libc::kill(libc::getpid(), signal);
+        })?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

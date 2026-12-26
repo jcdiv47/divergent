@@ -100,5 +100,5 @@ fn end_with_us(command: &mut Command) {
         command.pre_exec(|| if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) });
     }
     #[cfg(not(target_os = "linux"))]
-    let _ = command;
+    command.env("DIVERGENT_KEEPER_WITH_PARENT", "1");
 }

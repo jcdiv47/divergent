@@ -704,6 +704,10 @@ fn run(data: &Path, reach: Reach) {
         WITHHOLD.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     let mut keeper = Keeper::inherited();
+    if keeper.is_some() {
+        // Without its keeper it would go on with a key nobody can take back.
+        divergent_key::end_with_parent(libc::SIGKILL).unwrap_or_else(|error| stop(&format!("The keeper can't be watched: {error}")));
+    }
     // Held until the process ends.
     let _mark = claim(data).unwrap_or_else(|error| stop(&error));
     // Of a copy that was cut off by a crash or by locking.
