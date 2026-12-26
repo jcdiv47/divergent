@@ -1074,10 +1074,11 @@ impl Agent {
     }
 
     /// Which services have a key on this device: `{ openai: true, … }`.
+    /// The UI asks with every state, on its own thread, so this is what was true a moment ago.
     pub fn keys() -> JsonValue {
         let mut map = serde_json::Map::new();
         for service in secrets::SERVICES {
-            map.insert((*service).to_owned(), JsonValue::Bool(secrets::has(service)));
+            map.insert((*service).to_owned(), JsonValue::Bool(secrets::has_recent(service)));
         }
         JsonValue::Object(map)
     }

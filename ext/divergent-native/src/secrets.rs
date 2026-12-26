@@ -437,7 +437,7 @@ pub fn has(service: &str) -> bool {
     get(service).is_some()
 }
 
-/// Whether the service has a key, for the agent, which asks dozens of times for one view: read from the store at most
+/// Whether the service has a key, for the agent and the UI, which ask again for every view: read from the store at most
 /// once in [`Presence::KEPT`], and again after any write of this process.
 pub fn has_recent(service: &str) -> bool {
     if !is_service(service) {
