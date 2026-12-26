@@ -1,6 +1,7 @@
 // The whole agent on a real Harness and store, with a faux model in place of the provider: what the model is sent, and
 // what a confirm card really lets through.
 import { expect, test } from "bun:test";
+import { runInNewContext } from "node:vm";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { Harness } from "@earendil-works/pi-durable";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
@@ -854,4 +855,64 @@ test("a renamed bot's handoffs carry its new name the next time their Thread goe
 	await until("the card", () => rows()?.length === 2);
 	expect(rows()![0]).toMatchObject({ kind: "handoff", fromName: "Rack" });
 	await a.app.close();
+});
+
+test("a hello is answered with the whole view at once, and a burst of changes with one state", async () => {
+	clean();
+	const app = new App();
+	await app.open();
+	const views = (from: number) => emitted.slice(from).map((m) => m.type).filter((type) => ["reply", "thread", "live", "state"].includes(type));
+	let from = emitted.length;
+	await app.client({ type: "hello", requestId: "first" });
+	// Before the wait that gathers a burst would have ended.
+	await new Promise((r) => setTimeout(r, 30));
+	expect(views(from).slice(0, 4)).toEqual(["reply", "thread", "live", "state"]);
+	await new Promise((r) => setTimeout(r, 150));
+
+	from = emitted.length;
+	for (let n = 0; n < 5; n++) {
+		app.changed();
+		await new Promise((r) => setTimeout(r, 2));
+	}
+	expect(views(from)).toEqual([]);
+	// One that says hello meanwhile doesn't wait for the burst, which then has nothing more to say.
+	await app.client({ type: "hello", requestId: "second" });
+	await new Promise((r) => setTimeout(r, 150));
+	expect(views(from)).toEqual(["reply", "thread", "live", "state"]);
+	await app.close();
+});
+
+test("an artifact changed by a tap, renamed or taken off the Board shows so in the next state, and only a change runs its logic", async () => {
+	clean();
+	const before = globalThis.__native.logicRun;
+	let runs = 0;
+	globalThis.__native.logicRun = (program: string) => (runs++, runInNewContext(program) as string);
+	try {
+		const a = await agent("v");
+		const logic = "export function derive(d) { return { ...d, summary: `${d.ideas.length} ideas` }; }\nexport const actions = { add: (d, { value }) => ({ ideas: [...d.ideas, value] }) };";
+		await a.app.harness.commit(async (tx) => {
+			const { artifacts } = await tx.doc(ArtifactsDoc);
+			for (const id of ["a_1", "a_2"]) artifacts[id] = { id, botId: "jarvis", title: "Ideas", status: "active", pin: { order: 0, size: "medium" }, schema: { type: "object" }, data: { ideas: ["Tea"] }, logic, views: { card: { Text: "$.summary" } }, rev: 1, createdAt: 1, updatedAt: 1, createdBy: "user" };
+		}, context);
+		type View = { id: string; title: string; summary: string; rev: number; pin?: object };
+		const shown = (id: string) => (a.state()?.artifacts as View[] | undefined)?.find((x) => x.id === id);
+		await until("both", () => shown("a_1")?.summary === "1 ideas" && shown("a_2"));
+		runs = 0;
+		expect((await a.ask({ type: "artifact", id: "a_1", op: "unpin" })).ok).toBe(true);
+		await until("it off the Board", () => shown("a_1")!.pin === undefined);
+		await a.app.harness.commit(async (tx) => void ((await tx.doc(ArtifactsDoc)).artifacts.a_1!.title = "Plans"), context);
+		await until("its new title", () => shown("a_1")!.title === "Plans");
+		expect(runs).toBe(0);
+		expect((await a.ask({ type: "act", artifactId: "a_1", action: "add", args: { value: "Milk" } })).ok).toBe(true);
+		await until("what was added", () => shown("a_1")!.summary === "2 ideas");
+		expect(shown("a_1")!.rev).toBe(2);
+		expect(shown("a_2")!.summary).toBe("1 ideas");
+		// The action, the summary it answers with, and one new view model: the other artifact's stays.
+		expect(runs).toBe(3);
+		await a.ask({ type: "artifact", id: "a_1", op: "delete" });
+		await until("it gone", () => shown("a_1") === undefined);
+		await a.app.close();
+	} finally {
+		globalThis.__native.logicRun = before;
+	}
 });

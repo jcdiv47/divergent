@@ -1048,7 +1048,8 @@ export class App implements AppEnv {
 
 	// ---- views --------------------------------------------------------------
 
-	private schedule(): void {
+	/** Sends what changed in a moment, so a burst of commits makes one view. */
+	private schedule(ms = 60): void {
 		if (!this.hello || this.emitTimer !== undefined) return;
 		this.emitTimer = setTimeout(() => {
 			this.emitTimer = undefined;
@@ -1057,7 +1058,7 @@ export class App implements AppEnv {
 			} catch (error) {
 				native.log("error", `view: ${error instanceof Error ? `${error.message}\n${error.stack}` : String(error)}`);
 			}
-		}, 60);
+		}, ms);
 	}
 
 	private flush(): void {
@@ -1311,7 +1312,10 @@ export class App implements AppEnv {
 					t.dirty = true;
 				}
 				this.stateDirty = true;
-				this.schedule();
+				// Someone waits for this one. It is still a turn of its own, so the views hold whole commits.
+				clearTimeout(this.emitTimer);
+				this.emitTimer = undefined;
+				this.schedule(0);
 				return { device: JSON.parse(globalThis.__hostBoot).device };
 			}
 			case "catch-up":

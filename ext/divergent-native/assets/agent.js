@@ -93312,7 +93312,8 @@ ${event.id}`;
       }
     }
     // ---- views --------------------------------------------------------------
-    schedule() {
+    /** Sends what changed in a moment, so a burst of commits makes one view. */
+    schedule(ms = 60) {
       if (!this.hello || this.emitTimer !== void 0) return;
       this.emitTimer = setTimeout(() => {
         this.emitTimer = void 0;
@@ -93322,7 +93323,7 @@ ${event.id}`;
           native.log("error", `view: ${error instanceof Error ? `${error.message}
 ${error.stack}` : String(error)}`);
         }
-      }, 60);
+      }, ms);
     }
     flush() {
       for (const [botId, state2] of this.threads) {
@@ -93542,7 +93543,9 @@ ${error.stack}` : ""}`);
             t2.dirty = true;
           }
           this.stateDirty = true;
-          this.schedule();
+          clearTimeout(this.emitTimer);
+          this.emitTimer = void 0;
+          this.schedule(0);
           return { device: JSON.parse(globalThis.__hostBoot).device };
         }
         case "catch-up":
