@@ -82871,12 +82871,17 @@ ${loaded.map((name) => {
     return out;
   }
   __name(bytesToBase64, "bytesToBase64");
+  var SIX_BITS = new Int8Array(128).fill(-1);
+  for (let i2 = 0; i2 < B642.length; i2++) SIX_BITS[B642.charCodeAt(i2)] = i2;
   function base64ToBytes(text4) {
-    const clean2 = text4.replace(/=+$/, "");
-    const out = new Uint8Array(Math.floor(clean2.length * 3 / 4));
+    let end = text4.length;
+    while (end > 0 && text4.charCodeAt(end - 1) === 61) end--;
+    const out = new Uint8Array(Math.floor(end * 3 / 4));
     let bits = 0, value2 = 0, index = 0;
-    for (const ch of clean2) {
-      value2 = value2 << 6 | B642.indexOf(ch);
+    for (let i2 = 0; i2 < end; i2++) {
+      const code = text4.charCodeAt(i2);
+      if (code >= 55296 && code < 56320 && i2 + 1 < end && (text4.charCodeAt(i2 + 1) & 64512) === 56320) i2++;
+      value2 = value2 << 6 | (code < 128 ? SIX_BITS[code] : -1);
       bits += 6;
       if (bits >= 8) {
         bits -= 8;

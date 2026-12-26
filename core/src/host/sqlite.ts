@@ -53,12 +53,20 @@ function bytesToBase64(bytes: Uint8Array): string {
 	}
 	return out;
 }
+/** What each ASCII character stands for; -1 for one base64 doesn't have. */
+const SIX_BITS = new Int8Array(128).fill(-1);
+for (let i = 0; i < B64.length; i++) SIX_BITS[B64.charCodeAt(i)] = i;
+/** Padding at the end is left out. A character base64 doesn't have sets every bit read so far. */
 function base64ToBytes(text: string): Uint8Array {
-	const clean = text.replace(/=+$/, "");
-	const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
+	let end = text.length;
+	while (end > 0 && text.charCodeAt(end - 1) === 61) end--;
+	const out = new Uint8Array(Math.floor((end * 3) / 4));
 	let bits = 0, value = 0, index = 0;
-	for (const ch of clean) {
-		value = (value << 6) | B64.indexOf(ch);
+	for (let i = 0; i < end; i++) {
+		const code = text.charCodeAt(i);
+		// A character of two units is one.
+		if (code >= 0xd800 && code < 0xdc00 && i + 1 < end && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00) i++;
+		value = (value << 6) | (code < 128 ? SIX_BITS[code]! : -1);
 		bits += 6;
 		if (bits >= 8) {
 			bits -= 8;
