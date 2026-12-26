@@ -12,7 +12,7 @@ Everything the assistant can do comes from **connectors**. A connector is a Pi D
 | **Web** (`web_search`, `web_fetch`) | In the space | Search through Brave or DeepSeek, whichever key is set ([Providers and keys](runtime.md#providers-and-keys)); DeepSeek Fetch; per-service rate limits and quotas |
 | **MCP, Streamable HTTP** | In the space | `pi-mcp`; the built-in Amap server (with an Amap key), GitHub; servers on the home network once [the administrator opened them](administration.md#tools) |
 | **MCP, local program** | On a Mac of the person's | `pi-mcp` over the app's process and pipe bindings |
-| **SSH** | On a Mac of the person's | System OpenSSH with detached jobs. From the server itself: **Later** |
+| **SSH** | In the space, or through a Mac of the person's | System OpenSSH with detached jobs ([SSH hosts](#ssh-hosts)) |
 | **Codemode** | In the space | Scripts call any read tool, device tools included |
 | **Memory, vault, cards, routines, delegation, artifacts** | In the space | Built-ins; the vault tools are `vault_search`, `vault_read`, `vault_write`, `vault_query`, `vault_append`, `vault_define` and `vault_remove_rows` ([Vault](vault.md#agent-access)) |
 | **Skills** | In the space | Markdown procedures in the vault, loaded on demand |
@@ -63,7 +63,7 @@ Typed tools with native result cards, the same names on every device. Which devi
 
 ## Mac connectors
 
-Served by the Divergent app on a Mac of yours while it runs, the Mac that is the server included, once you've granted it the permission in macOS settings. They are your bots' only: another person on the server never reaches your Mac. The local shell and SSH also need the administrator to allow them for you ([Tools](administration.md#tools)).
+Served by the Divergent app on a Mac of yours while it runs, the Mac that is the server included, once you've granted it the permission in macOS settings. They are your bots' only: another person on the server never reaches your Mac. The local shell also needs the administrator to allow it for you ([Tools](administration.md#tools)).
 
 | Tool | Class | Notes |
 | --- | --- | --- |
@@ -111,9 +111,14 @@ It says who may use a connection, not what a call may do: that is the write poli
 
 ## SSH hosts
 
-Hosts are added in **Settings → Advanced → SSH Hosts** on the Mac that will reach them, with device authentication; no tool can add one. That Mac's app uses the system `ssh` with a detached job script, so routines that check a host need the app running there. Other devices show the hosts and can't change them.
+Hosts are added in **Settings → Advanced → SSH Hosts**, with device authentication; no tool can add one. The administrator has to allow SSH for the person ([Tools](administration.md#tools)). Each host is reached one of two ways, chosen when it is added:
 
-- Authentication uses existing SSH keys, agent and configuration. Host keys must already be trusted. Interactive prompts, port forwarding and automatic host-key updates are off.
+- **From the server** (the default), so routines can check a host whatever devices are on. The space has an SSH key of its own, made when its first host is added and kept in its secret store. Settings shows the public half to put on the host. The host runs system OpenSSH with a configuration of its own, never the machine's, and answers as its key agent, so the private key is never written to disk or handed to a program. A host in the home network needs its address and port opened by the administrator, like any other there.
+- **Through a Mac**, for hosts only that Mac knows how to reach. Its app uses the login's existing SSH keys, agent, configuration and trusted hosts, and works while the app runs there. It is added on that Mac; other devices show it and can't change it.
+
+What follows holds for both:
+
+- **Host keys are pinned.** From the server, adding a host shows its key's fingerprint for you to compare, and saving trusts exactly that key; a host whose key changed is refused until you review it. Through a Mac, the key must already be trusted there. Interactive prompts, passwords, port and agent forwarding and automatic host-key updates are off.
 - **Test Connection** checks a saved alias with a digest of its visible configuration. The check resolves the saved login again and runs a fixed `printf` through `sh -s`. It requires the exact reply and a successful exit within 15 seconds. The app discards stale results.
 - Saving a replacement for a host while a call to it is waiting prevents that call from being dispatched.
 - `ssh_exec` runs each command as a **detached job** on the host (`~/.cache/pi-durable/ssh/<job>/`), with an ID derived from the task, alias and command, and a persistent random prefix per store and per bot, so each bot's jobs have their own namespace. A rerun after a restart reattaches instead of running twice, and a job longer than the connection keeps going. `ssh_job` waits for a job again.

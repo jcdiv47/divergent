@@ -4,13 +4,13 @@ The host that runs Pi Durable in each space, the TypeScript core it runs, where 
 
 ## One core, one host
 
-The agent code is one TypeScript core: the extensions for orchestration, routines, memory and the vault layer, approvals, codemode, MCP, web, and artifacts. It is built into **one platform-neutral bundle**, precompiled to QuickJS bytecode. It runs inside **`divergent-host`**, a Rust crate that owns a QuickJS VM on its own thread and implements the host contract ([Platforms](platforms.md#the-host-contract)). The server runs one such process per space, the same on macOS and Linux.
+The agent code is one TypeScript core: the extensions for orchestration, routines, memory and the vault layer, approvals, codemode, MCP, web, SSH, and artifacts. It is built into **one platform-neutral bundle**, precompiled to QuickJS bytecode. It runs inside **`divergent-host`**, a Rust crate that owns a QuickJS VM on its own thread and implements the host contract ([Platforms](platforms.md#the-host-contract)). The server runs one such process per space, the same on Linux and macOS.
 
 | | On the server, per space |
 | --- | --- |
 | Storage | The runtime store, vault and datasets, encrypted under the space key ([Vault](vault.md#how-the-vault-is-stored)) |
 | Secrets | The person's own keys in the space's secret store; shared keys from the server's ([Secrets](trust.md#secrets)) |
-| Tools | Web, HTTP MCP, a Tasks provider, the vault; and what the person's devices serve ([Device tools](server.md#device-tools)) |
+| Tools | Web, HTTP MCP, SSH, a Tasks provider, the vault; and what the person's devices serve ([Device tools](server.md#device-tools)) |
 | Wake-ups | Its own timers, webhooks and MCP notifications |
 | Codemode | A native QuickJS runtime per script, on its own thread ([Platforms](platforms.md#the-host-contract)) |
 

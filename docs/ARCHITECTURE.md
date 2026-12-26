@@ -5,7 +5,7 @@
 
 Divergent is a personal assistant in the spirit of Jarvis and Grok Bot. You talk to each of your bots in **one long conversation with one orchestrator**, on whichever device you use. A person starts with one bot, **Jarvis**; the ones they add are its equals, and all keep their answers short. The orchestrator answers quick things itself, delegates bigger things to **workers** that return **typed results**, and reports back concisely. It also wakes up on its own (schedules, events, watches) to remind, check, and offer help.
 
-**The agent runs on a server you own**: a Mac or a Linux PC at home that stays on. It serves a few people who know and trust each other. Each has a **space**: a process, a database, a vault and keys of their own, encrypted under a key that comes from their devices ([Server](architecture/server.md)). The apps show the space, keep an encrypted copy for reading offline, and lend it their device's tools: your location, your Mac's Messages, Health ([Devices](architecture/devices.md)). One person is the **administrator**, who invites others and sets models and budgets, and can't open anyone else's space in the app ([Administration](architecture/administration.md)).
+**The agent runs on a server you own**: a Linux PC or a Mac at home that stays on. It serves a few people who know and trust each other. Each has a **space**: a process, a database, a vault and keys of their own, encrypted under a key that comes from their devices ([Server](architecture/server.md)). The apps show the space, keep an encrypted copy for reading offline, and lend it their device's tools: your location, your Mac's Messages, Health ([Devices](architecture/devices.md)). One person is the **administrator**, who invites others and sets models and budgets, and can't open anyone else's space in the app ([Administration](architecture/administration.md)).
 
 ## Why a server
 
@@ -15,7 +15,7 @@ An assistant that acts on its own has to be running, and phones don't let apps r
 
 1. **A space belongs to one person.** It runs one Pi Durable `Harness` over one SQLite file, the **runtime store**: the Threads, the orchestrator, workers, routines, artifacts, parked approvals and each bot's persona live there. Knowledge (Facts, notes, skills, assets, tabular data) lives in the space's **vault** ([Vault](architecture/vault.md)). Spaces share nothing.
 2. **Devices are clients.** They submit input, answer, show, and serve tools. Their copy is a cache and never merged back; what they do offline is a queue of requests the space decides on ([Devices](architecture/devices.md)). Extensions (Share, Save Question) write drafts you review in the app; widgets are read-only.
-3. **One UI, one core, one host.** The UI is TSX on NSH on every device. The agent is one TypeScript core, run by `divergent-host` (Rust, QuickJS) on the server, the same on macOS and Linux. Device tools are platform code behind one neutral interface ([Platforms](architecture/platforms.md)).
+3. **One UI, one core, one host.** The UI is TSX on NSH on every device. The agent is one TypeScript core, run by `divergent-host` (Rust, QuickJS) on the server, the same on Linux and macOS. Device tools are platform code behind one neutral interface ([Platforms](architecture/platforms.md)).
 4. **One writer.** Each runtime store has exactly one writer: its space's Harness. The vault is written only through the vault layer, from outbox entries committed with the runs that made them. Every request from a device, including approval and decision answers, carries a request ID, so a retry never doubles.
 5. **Pi Durable is the source of truth for runtime state; the vault is the source of truth for knowledge.** Conversations, tasks, sleeps, signals, approvals, artifacts, and usage live in the runtime store, and our own runtime state is stored as Durable documents beside them, so every change is one atomic commit. A knowledge write commits as an outbox entry in that same commit and is then written to its file; the vault's index is derived and disposable ([Vault](architecture/vault.md#the-vault-layer)).
 6. **Code owns facts and mechanics; agents own judgment.** Schedules, trust rules, consent, budgets, result validation, and delivery are code. The model decides what to do within them.
@@ -33,7 +33,7 @@ An assistant that acts on its own has to be running, and phones don't let apps r
 
 ```mermaid
 flowchart TB
-    subgraph Server["The server (a Mac or Linux PC that stays on)"]
+    subgraph Server["The server (a Linux PC or Mac that stays on)"]
         Manager["Manager: people · limits · shared keys<br/>usage ledger · backups · updates"]
         subgraph SpaceA["A person's space (one process, own account)"]
             H["divergent-host: Pi Durable Harness on QuickJS<br/>Threads (orchestrators) · workers · routines<br/>vault layer · artifacts · approvals"]
@@ -47,7 +47,7 @@ flowchart TB
 
     subgraph Devices["That person's devices: the Divergent app"]
         Phone["iPhone · iPad · Android<br/>UI · encrypted cache · queue · mirrored reminders<br/>location, calendar, Health, photos, alarms"]
-        Mac["Mac<br/>the same, and Messages · Shortcuts · Music<br/>local shell · SSH · local MCP programs · vault folder"]
+        Mac["Mac<br/>the same, and Messages · Shortcuts · Music<br/>local shell · local MCP programs · vault folder"]
     end
 
     Phone <-->|"encrypted tunnel: client protocol, device tools"| H
@@ -56,7 +56,7 @@ flowchart TB
     H -.-> Relay
     Relay -.-> Phone
     H --- Providers["OpenAI · OpenRouter · DeepSeek"]
-    H --- Remote["HTTP MCP servers (Amap built in) · Brave or DeepSeek search"]
+    H --- Remote["HTTP MCP servers (Amap built in) · Brave or DeepSeek search · SSH hosts"]
     Phone -.->|"Talk's Realtime mode on iPhone (short-lived session secret)"| Realtime["OpenAI Realtime"]
 ```
 
@@ -155,10 +155,10 @@ erDiagram
 
 | Doc | Read it for |
 | --- | --- |
-| [Server](architecture/server.md) | What runs on the server, spaces and how they lock, the Mac and Linux setups, the client protocol, device tools, reminders, notifications, backups, moving, offline behaviour |
+| [Server](architecture/server.md) | What runs on the server, spaces and how they lock, the Linux and Mac setups, the client protocol, device tools, reminders, notifications, backups, moving, offline behaviour |
 | [Administration](architecture/administration.md) | The administrator's role, the three levels of settings, models, budgets and how they are enforced, tools, resources, people, what the administrator sees |
 | [Invitations](architecture/invitations.md) | How a person joins: links, the PIN, what they agree to, starter setups |
-| [Platforms](architecture/platforms.md) | The app on iOS, iPadOS, macOS, and Android and the server on macOS and Linux: the layers, the host contract on QuickJS, packaging, updates, device tools per platform, entry points, background, what stays platform-only |
+| [Platforms](architecture/platforms.md) | The app on iOS, iPadOS, macOS, and Android and the server on Linux and macOS: the layers, the host contract on QuickJS, packaging, updates, device tools per platform, entry points, background, what stays platform-only |
 | [Runtime](architecture/runtime.md) | The host, the shared TypeScript core, storage, layering rules, providers and keys, model tiers, personal cost controls, failure policy |
 | [App](architecture/app.md) | The app: Thread UI, cards, entry points, voice, notifications, offline; the Mac window and menu bar; iPad |
 | [Orchestration](architecture/orchestration.md) | The orchestrator seat, roles, where tools run, `delegate` / `await` / `report`, typed results, narration vs answers |
@@ -177,7 +177,7 @@ The phases order the work; each builds on the ones before it.
 
 | Phase | Goal | Contents |
 | --- | --- | --- |
-| **F · Foundation** | The agent on the server | `divergent-host` stands apart from the app and runs as a service on the Mac, then on Linux; the manager, one space, encryption at rest, the space key and unlocking; the tunnel in every app, Android included; the client protocol with versions and catching up |
+| **F · Foundation** | The agent on the server | `divergent-host` stands apart from the app and runs as a service on Linux; the manager, one space, encryption at rest, the space key and unlocking; the tunnel in every app, Android included; the client protocol with versions and catching up |
 | **0 · Thread** | One conversation, one orchestrator | Jarvis's Thread, where a device with one bot opens; persona and orchestrator role contract; origin and source on every input; narration rules |
 | **1 · Delegation** | It does work, not just chat | Roles, `delegate`/`await`/`report` with `result_schema`, task cards, tiers per role |
 | **2 · Reach** | It reaches you when you're not looking | The relay's push for iPhone, iPad and Android; signed approvals; reminder mirroring; the cache and the queue; widgets and Live Activities; backups and moving the server |
@@ -185,7 +185,7 @@ The phases order the work; each builds on the ones before it.
 | **4 · Memory** | It knows you | The vault and its layer, standing rules in the persona, Facts with decay, notes, recall, compaction hooks, memory flush, `stow` routine |
 | **5 · Social** | Bots talk | The list of bots as the home screen, private bot Threads, handoffs, and rooms of one person's bots |
 | **D · Devices** | Your devices lend their tools | After Phase 2: device tools over the protocol, first the Mac's, then the phone's; data shared ahead of time; the vault folder on a Mac; bringing in earlier bots, after which no app runs an agent |
-| **P · People** | A server for more than one | After Phase 2: spaces under their own accounts, invitations and starter setups, administration, budgets with reservations, resource limits |
+| **P · People** | A server for more than one | After Phase 2: spaces under their own accounts, invitations and starter setups, administration, budgets with reservations, resource limits; the server on a Mac |
 | **A · Artifacts** | It makes things you keep | v1 after Phase 1: artifact docs, logic sandbox, view vocabulary in NSH, actions, references in chat, the Board, blueprints. v2 (widgets, `refresh`) after Phase 3; v3 (HTML pages, MCP Apps, artifacts shared in rooms) with Phase 5 ([Artifacts](architecture/artifacts.md#build-order)) |
 
 Platform-only work (Messages and the local shell on the Mac; on Android, **Later**, the assistant role and Live Updates) lands in whichever phase needs it, not as its own phase.
@@ -198,7 +198,7 @@ Each decision links to where the design carries it.
 | --- | --- | --- |
 | 1 | **Bots live on a server, one space per person; every app is a client.** | One machine that stays on runs each person's bots, workers, routines, memory, and keys in a space of its own. The same Jarvis is on all of a person's devices. No device runs an agent, as a fallback either: two writers would have to be merged. Spaces share nothing, and one person's bots never talk to another's ([Server](architecture/server.md), [Devices](architecture/devices.md)). |
 | 2 | **`nsh package` builds the apps; Xcode and Gradle build only pieces.** | Every app embeds the agent's bytecode. Xcode: the `.appex` extensions (Share, Widgets with the Live Activity, Save Question), which run no agent and only write drafts or read the App Group. Android: a small jar of the classes only the system can start; **Later**, Gradle: one `.aar` with those that need resources too, such as widgets ([Platforms](architecture/platforms.md#packaging)). |
-| 3 | **The core runs on `divergent-host` (QuickJS), on the server.** | The same Rust host and bytecode on macOS and Linux, with secrets, encryption and paths handled beneath JavaScript. A Node dev host runs the same core for development and tests only ([Runtime](architecture/runtime.md#the-node-dev-host)). |
+| 3 | **The core runs on `divergent-host` (QuickJS), on the server.** | The same Rust host and bytecode on Linux and macOS, with secrets, encryption and paths handled beneath JavaScript. A Node dev host runs the same core for development and tests only ([Runtime](architecture/runtime.md#the-node-dev-host)). |
 | 4 | **The Tasks provider is chosen per person.** | Apple Reminders through a device's EventKit, or Google Tasks or CalDAV from the server, all behind `reminders_*` ([Routines](architecture/routines.md#reminders-and-todos)). |
 | 5 | **A space starts empty, except for a starter setup and bots brought in from an earlier app.** | An [invitation](architecture/invitations.md) can bring personas, bots, skills and paused routines, never a Thread, Facts, notes, datasets or keys. Bots from an app that ran them itself arrive as bots of their own and are never merged ([Bringing in earlier bots](architecture/server.md#bringing-in-earlier-bots)). |
 | 6 | **The server backs up every space nightly, still encrypted.** | 7 daily + 4 weekly, to a folder the administrator chooses. A space's archive opens only with its person's devices or recovery code; the server's part with the server recovery code. Restoring on another machine moves everything ([Server](architecture/server.md#backups)). |
@@ -223,6 +223,8 @@ Each decision links to where the design carries it.
 | 25 | **The administrator can restrict, never read or approve.** | Restrictions tighten a person's safety settings and never loosen them ([Administration](architecture/administration.md)). |
 | 26 | **The device that runs a risky tool checks the approval itself.** | Someone who took over the server still couldn't read a Mac's Messages or use its shell ([Signed approvals](architecture/devices.md#signed-approvals)). |
 | 27 | **The home network is closed to spaces.** | The server sits inside somebody's home, so requests can't reach private addresses unless the administrator opened that address ([Administration](architecture/administration.md#tools)). |
+| 28 | **Linux is the server's first platform; Apple's tools come from a Mac beside it.** | systemd isolates and limits each space without a part of our own, and the same setup runs on a hosted machine. A Mac that is on and logged in lends Messages, Shortcuts and the like, wherever the server is ([On Linux](architecture/server.md#on-linux)). |
+| 29 | **SSH goes out from the server, with a key per space.** | Checking a homelab host shouldn't depend on a Mac being on. A host only a Mac can reach goes through that Mac ([SSH hosts](architecture/capabilities.md#ssh-hosts)). |
 
 ## Dependencies
 
@@ -329,7 +331,7 @@ One line each; the link goes to the defining section.
 
 ## Open questions
 
-1. How many spaces does a Mac mini run comfortably beside desktop use? The defaults for [resources](architecture/administration.md#resources) are a starting point.
+1. How many spaces does a desktop computer run comfortably beside its everyday use? The defaults for [resources](architecture/administration.md#resources) are a starting point.
 2. Could a phone unlock a space from its notification extension, without the app being opened? It would shorten the wait after a restart, but the space key would have to be readable while the phone is locked.
 3. Does the NSH transcript feel like a native UIKit one (only the live row updates while streaming; keyboard-following scroll) on iOS?
 4. Does tailcat hold a connection on Android at an acceptable cost in battery?

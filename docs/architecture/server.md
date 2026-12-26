@@ -1,6 +1,6 @@
 # Server
 
-One always-on machine runs everyone's bots: the **server**. It is a Mac or a Linux PC, and it can be somebody's ordinary desktop as well. Every app is a client of it. Each person has a **space** of their own on it, and nobody, the administrator included, can open another person's space in the app. This doc covers what the server runs, spaces and how they lock, the protocol the apps speak, device tools, reminders, notifications, backups, and what happens when something is offline ([decision 1](../ARCHITECTURE.md#decisions)). How devices reach it is in [Devices](devices.md); who may change what is in [Administration](administration.md).
+One always-on machine runs everyone's bots: the **server**. It is a Linux PC or a Mac, and it can be somebody's ordinary desktop as well. Every app is a client of it. Each person has a **space** of their own on it, and nobody, the administrator included, can open another person's space in the app. This doc covers what the server runs, spaces and how they lock, the protocol the apps speak, device tools, reminders, notifications, backups, and what happens when something is offline ([decision 1](../ARCHITECTURE.md#decisions)). How devices reach it is in [Devices](devices.md); who may change what is in [Administration](administration.md).
 
 ## What runs
 
@@ -52,27 +52,38 @@ Without a device and without the code, a space can't be opened by anyone. The ap
 - **Not protected**: whoever controls the running machine could change the server's software or read its memory while a space is unlocked. The agent has to read a conversation to continue it, and the model provider receives each request. So the app never says that the server can't see your data; **Settings → Privacy** says who can see what, in these words ([Trust](trust.md#who-can-see-what)).
 - **Confidential servers** are **Later**: the same server in a machine whose memory the hardware isolates from its operator, where a device checks proof of which software runs before it sends the space key.
 
+## On Linux
+
+The first platform for the server. It needs systemd and no desktop session.
+
+- **System services.** The manager is one unit and each space another, started with the machine whether or not anyone is logged in. systemd gives each its own account, a private view of the file system, no way to gain rights, and its limits on memory, processor and tasks. It takes the launcher's place: the manager may start and stop these units and nothing else.
+- **Keys at rest.** Shared keys and tunnel keys are encrypted with systemd's credentials, tied to the machine's TPM where it has one ([Platforms](platforms.md#secrets)).
+- **The key in memory** is kept out of swap and core dumps, and other processes can't read a space's memory.
+- **Sleep.** While the server runs it holds off automatic sleep. The screen may turn off. Setup warns when the machine is set to sleep, or starts another system by default.
+- **Its command**, `divergent-server`, covers what has to work without an app: `setup`, `status`, `pair` for the administrator's first device, `backup`, `restore` and `update`. Everything else is in the administrator's app.
+- **Apple's tools stay on a Mac.** Messages, Shortcuts and the rest come from the app on a Mac of the person's, logged in and connected ([The Mac app](#the-mac-app)). Without one, everything but those tools works, and an iPhone still offers its calendar and reminders.
+
 ## On a Mac
 
+The same server, with the same accounts, limits and locking.
+
 - **A background service.** The server is a LaunchDaemon that starts with the machine and doesn't depend on anyone being logged in, or on the app. Quitting the app stops nobody's bots.
-- **The Mac app is a client**, like the app on a phone. It is also where the Mac's own tools come from: Calendar, Reminders, Messages, Music, Shortcuts, the local shell, SSH and local MCP programs belong to the person logged in, and macOS grants them to a signed app in that person's session. They are offered to that person's bots only, while the app runs ([Device tools](#device-tools)).
+- **The Mac app is a client**, like the app on a phone. It is also where the Mac's own tools come from: Calendar, Reminders, Messages, Music, Shortcuts, the local shell and local MCP programs belong to the person logged in, and macOS grants them to a signed app in that person's session. They are offered to that person's bots only, while the app runs ([Device tools](#device-tools)).
 - **Setting it up** is **Set Up a Server on This Mac** in the Mac app ([Setting up a server](#setting-up-a-server)); the app installs the service with the Mac's administrator password.
 - **Sleep.** The display can sleep; the machine must not. Setup offers to turn on **Prevent automatic sleeping** and **Start up automatically after a power failure**, and the administrator's status shows when either is off.
 - **FileVault** stays on. After a restart the disk waits until someone unlocks it at the Mac, and the server starts after that.
 
 ### The Mac app
 
+The same wherever the server is.
+
 - **A menu bar item** and a window. Closing the window leaves the app in the menu bar, so its tools stay available; **Open Divergent** or the Dock brings the window back.
 - **Keep Running** starts the app at login and again after a crash, at most once every ten seconds, while a deliberate Quit stays quit. It is a LaunchAgent; turning it on hands the running app to launchd, which starts it again, and turning it off leaves the running app running. It replaces **Open at Login** while it is on. Both are in **Settings → Advanced → Running**. It keeps the Mac's tools available, not the bots, which don't need it.
 - **Mac Status and Activity** shows running tasks, pending approvals, today's spend, whether this Mac's tools are offered, and its permissions.
 
-## On Linux
-
-The same server as a systemd service, one unit per space, with the same accounts, limits and locking. It has no app and none of the Mac's tools. People who also have a Mac get those from the Mac app, wherever the server is. `divergent-server` has a command line for setting up, status, backups and restoring; everything else is in the administrator's app.
-
 ## Setting up a server
 
-1. **Install it**: from the Mac app, or the package on Linux.
+1. **Install it**: the package on Linux, then `divergent-server setup`; or from the Mac app.
 2. **Name it and give it a relay** ([The relay](devices.md#the-relay)): the relay's address and token. Devices can't reach the server without one.
 3. **Connect the first device.** The server shows a pairing code, good for ten minutes and one attempt. The device that scans it becomes the first device of the first person, who is the **administrator**.
 4. **Save two codes**: the person's recovery code, and the **server recovery code** that opens the server's own part of a backup ([Backups](#backups)).
@@ -133,7 +144,7 @@ Input `source` values: `typed`, `voice`, `quick-ask`, `share`, `notification-rep
 
 ## Device tools
 
-Some tools come from a device: `location_current`, `calendar_*` and `reminders_*`, `music_*`, `health_query`, `maps_open`, `photos_search`, `alarms_*`, and on a Mac Shortcuts, Messages, the local shell, SSH and local MCP programs ([Platforms](platforms.md#device-tools-across-platforms)). A connected device names in `hello` the ones it offers, and the space calls them with `tool-call`; the device runs them under its own system permissions and returns a typed result.
+Some tools come from a device: `location_current`, `calendar_*` and `reminders_*`, `music_*`, `health_query`, `maps_open`, `photos_search`, `alarms_*`, and on a Mac Shortcuts, Messages, the local shell, local MCP programs and [SSH through that Mac](capabilities.md#ssh-hosts) ([Platforms](platforms.md#device-tools-across-platforms)). A connected device names in `hello` the ones it offers, and the space calls them with `tool-call`; the device runs them under its own system permissions and returns a typed result.
 
 - **Which device.** For a request from a device that offers the tool, that device. Otherwise the device chosen for the tool's group in **Settings → What Bots Can Do**, else the one of the person's devices that is connected and offers it. A result names the device it came from. The model never picks: a tool's name and arguments are the same whichever device serves it.
 - **A person's devices serve that person only.** A space can call only devices on its own [roster](devices.md#the-roster).
@@ -166,7 +177,7 @@ The server backs up nightly, after 03:00 its time, to a folder the administrator
 - **The server's archive** holds people, limits, the roster and tunnel keys, and the usage ledger, sealed with AES-256-GCM under the **server recovery code**. Shared keys are not in it.
 - **Kept**: 7 daily and 4 weekly, checked for integrity after writing. The administrator sees when each space was last backed up, and is told when a night fails.
 - **Restoring one space** puts it back as it was that night, after the person confirms on a device. **Restoring a server** needs the server recovery code; shared keys are entered again.
-- **What a restore resets**, since it shouldn't carry over unreviewed: tool grants and away mode are cleared, SSH hosts go back to `ask`, MCP servers are disabled, the saved MCP tool index is cleared, and webhooks are off with their keys deleted. A device removed since the backup stays removed when the server still knows it, and the person reviews their device list after any restore.
+- **What a restore resets**, since it shouldn't carry over unreviewed: tool grants and away mode are cleared, SSH hosts go back to `ask` (a `read` host too), MCP servers are disabled, the saved MCP tool index is cleared, and webhooks are off with their keys deleted. A device removed since the backup stays removed when the server still knows it, and the person reviews their device list after any restore.
 - **Export My Data…** (**Settings → Vault**) gives a person their own copy at any time, unencrypted and in open formats: the vault as files, datasets, and each Thread as Markdown. The administrator can't make one of someone else's space.
 
 ### Moving the server

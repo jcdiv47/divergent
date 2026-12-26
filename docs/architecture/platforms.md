@@ -1,15 +1,15 @@
 # Platforms
 
-How the Divergent app runs on **iOS, iPadOS, macOS and Android**, and the server on **macOS and Linux**: the layers, what each platform provides, and what stays platform-only.
+How the Divergent app runs on **iOS, iPadOS, macOS and Android**, and the server on **Linux and macOS**: the layers, what each platform provides, and what stays platform-only.
 
 ## Decisions
 
 1. **Apps are built with NSH** (Native Shell): one TSX UI, rendered with native views on each platform (UIKit, Android views, AppKit).
-2. **The agent runs on the server only.** One Rust host, `divergent-host`, runs Pi Durable on QuickJS, one process per space, on macOS and Linux ([Server](server.md)). The apps contain no agent. The Node dev host runs the same core for development and tests only.
+2. **The agent runs on the server only.** One Rust host, `divergent-host`, runs Pi Durable on QuickJS, one process per space, on Linux and macOS ([Server](server.md)). The apps contain no agent. The Node dev host runs the same core for development and tests only.
 3. **Every app is a client** of its person's space, over the tunnel, with an encrypted cache and a queue ([Devices](devices.md)).
-4. **The Mac app adds the Mac's own tools**: a menu bar item, Keep Running, Mac services, the local shell, SSH, local MCP programs and the vault folder. They come from the app in the person's login session, also on the Mac that is the server.
+4. **The Mac app adds the Mac's own tools**: a menu bar item, Keep Running, Mac services, the local shell, SSH through that Mac, local MCP programs and the vault folder. They come from the app in the person's login session, also on the Mac that is the server.
 5. **Tools are platform-neutral.** Each tool has one name, one schema, and one card. Each device offers the tools it has, so the agent never needs to know the operating system.
-6. **Minimum OS for the app: iOS 26, iPadOS 26, macOS 26, Android 8; for the server: macOS 26, or a Linux with systemd on x86-64 or arm64.** Liquid Glass and the system APIs the app uses are there on every Apple target, so nothing needs a fallback.
+6. **Minimum OS for the app: iOS 26, iPadOS 26, macOS 26, Android 8; for the server: a Linux with systemd on x86-64 or arm64, or macOS 26.** Liquid Glass and the system APIs the app uses are there on every Apple target, so nothing needs a fallback.
 7. **No Google services.** On Android the app uses only the system's own APIs: no Play services and no Firebase, and it is installed from an APK. Its data stays out of Android's cloud backup and device transfer.
 
 ## Layers
@@ -45,7 +45,7 @@ How the Divergent app runs on **iOS, iPadOS, macOS and Android**, and the server
 └───────────── host contract: native bindings + `hostCall` ──────┘
 ┌ divergent-host (Rust) ───────────────────────────────────────┐
 │ encrypted SQLite and vault files · fetch + secrets +           │
-│ reservations · timers · crypto · codemode sandboxes ·          │
+│ reservations · timers · crypto · codemode sandboxes · SSH ·    │
 │ the tunnel and the client protocol                             │
 └───────────────────────────────────────────────────────────────┘
 ```
@@ -55,7 +55,7 @@ How the Divergent app runs on **iOS, iPadOS, macOS and Android**, and the server
 
 ## The host contract
 
-The native boundary is a small set of bindings: log, timers, clock, random, UTF-8, streaming fetch, SQLite (open/exec/run/get/all/close), vault files (read, write, list, stat, remove), network state, resources, `emit`, `hasSecret`, `zoneOffset` and `localTimeZone` (for the `Intl` polyfill), and `hostCall` for device tools. `divergent-host` implements them in Rust, once, for macOS and Linux. The agent core ships as one bundle with its polyfills.
+The native boundary is a small set of bindings: log, timers, clock, random, UTF-8, streaming fetch, SQLite (open/exec/run/get/all/close), vault files (read, write, list, stat, remove), network state, resources, `emit`, `hasSecret`, `zoneOffset` and `localTimeZone` (for the `Intl` polyfill), and `hostCall` for device tools. `divergent-host` implements them in Rust, once, for Linux and macOS. The agent core ships as one bundle with its polyfills.
 
 | Binding | Rust implementation |
 | --- | --- |
@@ -84,7 +84,7 @@ The native boundary is a small set of bindings: log, timers, clock, random, UTF-
 **NSH builds the apps; Xcode and Gradle build only pieces.**
 
 - **`nsh package`** builds the iOS, macOS and Android apps from one project. None embeds the agent.
-- **The server** is built by Cargo with the agent's bytecode in it: a signed, notarized installer that the Mac app carries, and a package for Linux. Manager, space process, keeper and launcher are one program in different roles.
+- **The server** is built by Cargo with the agent's bytecode in it: a package for Linux, and a signed, notarized installer that the Mac app carries. Manager, space process, keeper and, on a Mac, launcher are one program in different roles.
 - **Xcode builds the iOS extensions** as Swift `.appex` bundles, which NSH embeds: the Save Question intent goes in `Extensions` for ExtensionKit, Share, Widgets (including the Live Activity) and Notification Service in `PlugIns`, then the enclosing app is signed and verified. The extensions hold no keys but the one that opens sealed notifications.
 - **Android packaging**: the same UI and native module, with the tunnel, in one signed APK. The tunnel is a shared library there, since Go builds no static one for Android, and comes in an `.aar` beside the module. The key field, the Keystore, the screen lock and time zones are Rust over JNI. Java is only for the classes the system starts itself, which Rust can't define: the receiver of [reminders' alarms](server.md#reminders) and the service that [stays connected](devices.md#notifications). They are compiled into one jar, kept beside the source, and their manifest entries come from the native module's NSH metadata. **Later**, Gradle builds one `.aar` with those that bring resources (widgets, the assistant service).
 
@@ -185,7 +185,7 @@ A device keeps five secrets of its own in its **Keychain**, or on Android the **
 
 - The approval key needs authentication for each use. The space key can be read once the device was unlocked after a restart, so an open app can unlock the space.
 - The Keystore holds one encryption key, in the device's secure hardware where it has some, and never gives it out; each secret is a file in the app's private storage encrypted with it (AES-256-GCM) and bound to its name.
-- **On the server**, the server's secret store holds shared keys and tunnel keys: the System Keychain on macOS, readable only by the server's program; on Linux, files encrypted by systemd's credentials, tied to the machine's TPM where it has one. It opens without anyone, so the server starts by itself. A person's own keys are in their space's secret store, under the space key.
+- **On the server**, the server's secret store holds shared keys and tunnel keys: on Linux, files encrypted by systemd's credentials, tied to the machine's TPM where it has one; on macOS, the System Keychain, readable only by the server's program. It opens without anyone, so the server starts by itself. A person's own keys are in their space's secret store, under the space key.
 
 ## The `local` model tier
 
