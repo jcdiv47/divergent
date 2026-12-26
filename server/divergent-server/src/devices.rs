@@ -18,7 +18,7 @@ use divergent_roster::Roster;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// What a device may send, besides `unlock`, `lock`, `ping`, `devices` and `device-change`, which never reach the agent.
+/// What a device may send, besides `unlock`, `lock`, `ping`, and what changes the roster (`devices`, `device-change`, `pair`, `pair-answer`), which never reach the agent.
 const ALLOWED: &[&str] = &[
     "hello",
     "bye",

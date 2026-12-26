@@ -5,6 +5,7 @@
 //! Also what a device signs when it sends a command ([`command_bytes`]). Both sides use this crate, so they agree on
 //! every byte. Signatures are ECDSA P-256 with SHA-256, DER in base64; public keys are 65 bytes of SEC1 in base64.
 
+pub mod pair;
 pub mod seal;
 
 use base64::Engine;

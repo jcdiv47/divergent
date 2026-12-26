@@ -4,9 +4,12 @@
 //! - `device new <folder> <name>` makes its keys and says its public half, which another device adds to the roster.
 //! - `device first <folder>` says the entry with which the first device signs itself in; `divergent-server tunnel first`
 //!   takes it. The key a recovery code would give goes to `recovery` in the folder.
+//! - `device join <folder>` joins a space with the link of a pairing code, which it reads from its input, and keeps the
+//!   space's address in the folder.
 //! - `device dial <folder> <file with the space's address>` sends each line it reads. A line `sign <message>` is signed
 //!   with the approval key, `add <public half>` and `remove <id>` change the roster, `key <base64>` unlocks and keeps the
 //!   key, and `unlock` uses the one it kept. A new space key it is sent is kept once it opened the space.
+//!   `pair` shows a link that adds a device; when one came, `yes` adds it and `no` doesn't.
 
 use std::io::{BufRead, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -16,6 +19,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use divergent_roster::pair::Code;
 use divergent_roster::{Roster, command_bytes, entry_bytes, seal};
 use divergent_tunnel::{Client, generate_keys};
 use p256::ecdsa::signature::Signer;
@@ -24,6 +28,8 @@ use serde_json::{Value, json};
 
 /// The client protocol's port inside the tunnel.
 const PORT: u16 = 7331;
+/// The one-time tunnel's, for pairing.
+const PAIR_PORT: u16 = 7332;
 /// What the requests that try a new space key begin with.
 const NEXT: &str = "next-key-";
 
@@ -47,8 +53,9 @@ fn main() {
             write(folder, "recovery", &STANDARD.encode(recovery.to_bytes()));
             println!("{}", signed(folder, json!({ "op": "first", "by": device["id"], "device": device, "recovery": public(&recovery) })));
         }
+        ["join", folder] => join(Path::new(folder)),
         ["dial", folder, address] => dial(Path::new(folder), Path::new(address)),
-        _ => eprintln!("device new <folder> <name> | device first <folder> | device dial <folder> <address file>"),
+        _ => eprintln!("device new <folder> <name> | device first <folder> | device join <folder> | device dial <folder> <address file>"),
     }
 }
 
@@ -91,8 +98,89 @@ fn signed(folder: &Path, mut entry: Value) -> Value {
     entry
 }
 
+fn say(message: &Value) {
+    let mut to = std::io::stdout().lock();
+    let _ = writeln!(to, "{message}").and_then(|()| to.flush());
+}
+
+fn open_key(folder: &Path, sealed: &str, space: &str) -> Option<String> {
+    let private = STANDARD.decode(read(&folder.join("sealing"))).unwrap();
+    seal::open(sealed, space, device(folder)["id"].as_str().unwrap(), &private).map(|key| STANDARD.encode(&*key))
+}
+
+/// The new device's side of a pairing.
+fn join(folder: &Path) {
+    let mut link = String::new();
+    std::io::stdin().lock().read_line(&mut link).unwrap();
+    let code = Code::parse(&link).expect("a pairing code's link");
+    let device = device(folder);
+    let client = Client::new(&code.address, &code.client_key).unwrap();
+    let Ok(conn) = client.dial_tcp(PAIR_PORT, Duration::from_secs(20)) else { return say(&json!({ "type": "unreachable" })) };
+    let sent = conn.write_all(format!("{}\n", json!({ "type": "join", "device": device, "proof": code.proof(&device) })).as_bytes());
+    say(&json!({ "type": "digits", "digits": code.digits(&device), "sent": sent.is_ok() }));
+    let (mut answer, mut buffer) = (Vec::new(), vec![0; 1 << 16]);
+    while !answer.ends_with(b"\n") {
+        match conn.read(&mut buffer) {
+            Ok(count @ 1..) => answer.extend_from_slice(&buffer[..count]),
+            _ => return say(&json!({ "type": "unreachable" })),
+        }
+    }
+    let answer: Value = serde_json::from_slice(&answer).unwrap_or_default();
+    let (Some(address), Some(entries), Some(sealed)) = (answer["address"].as_str(), answer["entries"].as_array(), answer["sealed"].as_str()) else {
+        return say(&json!({ "type": "refused" }));
+    };
+    // Whatever the space says, it has to be the one from the code, with this device on its list as it is.
+    let known = code.joined(&device, entries).and_then(|roster| open_key(folder, sealed, roster.space()));
+    let Some(key) = known else { return say(&json!({ "type": "not the space from the code" })) };
+    write(folder, "address", address);
+    write(folder, "roster", &json!(entries).to_string());
+    write(folder, "space-key", &key);
+    say(&json!({ "type": "joined" }));
+}
+
+/// The side of the device that shows the code: the code, and the new device once it came.
+#[derive(Default)]
+struct Showing {
+    code: Option<Code>,
+    new: Option<Value>,
+}
+
+impl Showing {
+    /// Resolves what to answer at once.
+    fn hear(&mut self, message: &Value, roster: &Roster) -> Option<Value> {
+        let no = json!({ "type": "pair-answer" });
+        match message["type"].as_str()? {
+            "pair-ready" => {
+                let code = Code::new(message["address"].as_str()?, message["clientKey"].as_str()?, roster.space())?;
+                say(&json!({ "type": "link", "link": code.link().as_str() }));
+                *self = Showing { code: Some(code), new: None };
+                None
+            }
+            "pair-request" => {
+                let (Some(code), device) = (&self.code, &message["device"]) else { return Some(no) };
+                if message["proof"] != code.proof(device) {
+                    say(&json!({ "type": "not from the code" }));
+                    return Some(no);
+                }
+                say(&json!({ "type": "digits", "digits": code.digits(device), "name": device["name"] }));
+                self.new = Some(device.clone());
+                None
+            }
+            _ => None,
+        }
+    }
+
+    fn accept(&mut self, folder: &Path, roster: &Roster) -> Option<Value> {
+        let new = self.new.take()?;
+        let entry = signed(folder, json!({ "op": "add", "after": roster.last(), "by": device(folder)["id"], "device": new }));
+        let key: [u8; 32] = STANDARD.decode(read(&folder.join("space-key"))).ok()?.try_into().ok()?;
+        let sealed = seal::seal(&key, roster.space(), new["id"].as_str()?, new["sealingKey"].as_str()?)?;
+        Some(json!({ "type": "pair-answer", "requestId": "pair-answer", "entry": entry, "sealed": sealed }))
+    }
+}
+
 /// What a line of input sends.
-fn message(folder: &Path, roster: &Roster, line: &str) -> Result<String, serde_json::Error> {
+fn message(folder: &Path, roster: &Roster, showing: &mut Showing, line: &str) -> Result<String, serde_json::Error> {
     let id = format!("{}-{}", std::time::UNIX_EPOCH.elapsed().unwrap().as_millis(), std::process::id());
     let by = &device(folder)["id"];
     let change = |entry: Value| json!({ "type": "device-change", "requestId": id, "entry": signed(folder, entry) }).to_string();
@@ -110,6 +198,9 @@ fn message(folder: &Path, roster: &Roster, line: &str) -> Result<String, serde_j
             std::fs::write(folder.join("space-key"), key).unwrap();
             json!({ "type": "unlock", "requestId": id, "key": key }).to_string()
         }
+        None if line == "pair" => json!({ "type": "pair", "requestId": id }).to_string(),
+        None if line == "yes" => showing.accept(folder, roster).unwrap_or_default().to_string(),
+        None if line == "no" => json!({ "type": "pair-answer", "requestId": id }).to_string(),
         None if line == "unlock" => json!({ "type": "unlock", "requestId": id, "key": read(&folder.join("space-key")) }).to_string(),
         _ => line.to_owned(),
     })
@@ -129,11 +220,13 @@ fn dial(folder: &Path, address: &Path) {
     let kept = folder.join("roster");
     let known = std::fs::read(&kept).ok().and_then(|text| serde_json::from_slice::<Vec<Value>>(&text).ok()).and_then(|entries| Roster::from_entries(&entries).ok());
     let roster = Arc::new(Mutex::new(known.unwrap_or_default()));
+    let showing = Arc::new(Mutex::new(Showing::default()));
     {
-        let (conn, roster, folder) = (conn.clone(), roster.clone(), folder.to_owned());
+        let (conn, roster, showing, folder) = (conn.clone(), roster.clone(), showing.clone(), folder.to_owned());
         std::thread::spawn(move || {
             for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-                let sent = message(&folder, &roster.lock().unwrap(), &line);
+                let now = roster.lock().unwrap().clone();
+                let sent = message(&folder, &now, &mut showing.lock().unwrap(), &line);
                 match sent {
                     Ok(message) if conn.write_all(format!("{message}\n").as_bytes()).is_err() => break,
                     Ok(_) => {}
@@ -164,11 +257,9 @@ fn dial(folder: &Path, address: &Path) {
                 }
             }
             if let (Some("space-key"), Some(sealed)) = (message["type"].as_str(), message["sealed"].as_str()) {
-                let private = STANDARD.decode(read(&folder.join("sealing"))).unwrap();
-                match seal::open(sealed, roster.lock().unwrap().space(), device(folder)["id"].as_str().unwrap(), &private) {
+                match open_key(folder, sealed, roster.lock().unwrap().space()) {
                     // Tried at once, and kept beside the one it has until it opened the space.
                     Some(key) => {
-                        let key = STANDARD.encode(&*key);
                         std::fs::write(folder.join("space-key.next"), &key).unwrap();
                         let unlock = json!({ "type": "unlock", "requestId": format!("{NEXT}{}", tried.len()), "key": key });
                         tried.insert(unlock["requestId"].to_string(), key);
@@ -186,6 +277,10 @@ fn dial(folder: &Path, address: &Path) {
                 if std::fs::read_to_string(&next).ok().as_ref() == Some(key) {
                     std::fs::remove_file(&next).unwrap();
                 }
+            }
+            let now = roster.lock().unwrap().clone();
+            if let Some(answer) = showing.lock().unwrap().hear(&message, &now) {
+                let _ = conn.write_all(format!("{answer}\n").as_bytes());
             }
             let mut to = std::io::stdout().lock();
             if to.write_all(&line).and_then(|()| to.flush()).is_err() {

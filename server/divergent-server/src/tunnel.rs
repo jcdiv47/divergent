@@ -80,6 +80,10 @@ impl Config {
         self.0["address"].as_str().unwrap_or_default()
     }
 
+    pub fn region(&self) -> &Value {
+        &self.0["region"]
+    }
+
     fn server(&self, allowed: &[String]) -> Result<Server, String> {
         let config = json!({ "key": self.0["private_key"], "preshared_key": self.0["preshared_key"], "region": self.0["region"], "allowed_clients": allowed });
         let server = Server::new(&config).map_err(|e| e.to_string())?;
@@ -90,7 +94,7 @@ impl Config {
 
 /// The tunnel. It needs no network to start: devices come once there is one.
 pub struct Tunnel {
-    config: Config,
+    pub config: Config,
     members: Arc<Members>,
     clients: Arc<Clients>,
     events: SyncSender<Event>,
@@ -102,12 +106,23 @@ impl Tunnel {
         Tunnel { config, members, clients, events, server: Arc::default() }
     }
 
+    fn allowed(&self) -> Vec<String> {
+        let roster = self.members.now();
+        let removed = roster.removed().iter().rev().take(MOST_REMOVED);
+        roster.devices().iter().chain(removed).map(|device| device.tunnel_key.clone()).collect()
+    }
+
+    /// The keys the relay has to admit: the space's own and those it lets in.
+    pub fn relay_keys(&self) -> Vec<String> {
+        let mut keys = self.allowed();
+        keys.push(self.config.public_key().into());
+        keys
+    }
+
     /// Lets in the devices on the roster as it is now. Tailcat can't take a key off a running server, so one that was
     /// removed still gets through, as it does on purpose for a while: what it is told is decided when it comes.
     pub fn update(&self) -> Result<(), String> {
-        let roster = self.members.now();
-        let removed = roster.removed().iter().rev().take(MOST_REMOVED);
-        let allowed: Vec<_> = roster.devices().iter().chain(removed).map(|device| device.tunnel_key.clone()).collect();
+        let (roster, allowed) = (self.members.now(), self.allowed());
         let mut running = self.server.lock().unwrap();
         if let Some(server) = &*running {
             return allowed.iter().try_for_each(|key| server.allow(key)).map_err(|e| e.to_string());

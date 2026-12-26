@@ -14,7 +14,7 @@ One always-on machine runs everyone's bots: the **server**. It is a Linux PC or 
 - **A person's space is one process, one database and one writer.** A crash, a runaway script or a bug in one space leaves the others running, and one space can move to another server by itself.
 - **Accounts of their own.** The manager has its own system account, and so has each space. None is a login account, none is an administrator, and other programs running as the desktop's user can't read their files.
 - **Limits per space** on memory, processor time, storage and simultaneous tasks, set by the administrator ([Resources](administration.md#resources)), so the machine stays usable as a desktop. Models run at their providers, so a space is light: it mostly waits for the network.
-- **The manager and a space** talk over a local socket with a fixed set of messages: limits, budget reservations ([Budgets](administration.md#budgets)), shared keys, health, and orders to stop, back up or update. None carries content, and a space refuses any other.
+- **The manager and a space** talk over a local socket with a fixed set of messages: limits, budget reservations ([Budgets](administration.md#budgets)), shared keys, the tunnel keys the relay has to admit, health, and orders to stop, back up or update. None carries content, and a space refuses any other.
 
 ## What it holds
 
@@ -119,6 +119,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `earlier`, `transcript`, `thread-history`, `search`, `task-transcript`, `memory`, `artifact-page`, `notes`, `note`, `library` | Reads for the screens |
 | `note-save`, `note-delete`, `library-star` | Changes a note, checked against the version that was read; stars a link or a file |
 | `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room`, `vault` | Settings, bots, rooms and the vault |
+| `pair`, `pair-answer { entry?, sealed? }` | Opens the one-time tunnel of a [pairing code](devices.md#adding-a-device); answers for the device that came with the signed entry and the sealed space key, or with neither to refuse it or close the code |
 | `devices`, `device-change { entry }` | Asks for the [roster](devices.md#the-roster); adds one signed entry to it. Both work while the space is locked |
 | `secret { service, value }` | A key or token typed in the native secure field, from Rust to Rust: JavaScript never has it on either side ([Secrets](trust.md#secrets)) |
 | `mirror { … }` | File changes from a Mac that [mirrors the vault](vault.md#the-mac-mirror) |
@@ -131,6 +132,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | Message | Effect |
 | --- | --- |
 | `welcome`, `locked`, `suspended`, `removed` | How `hello` was answered |
+| `pair-ready { address, clientKey, seconds }`, `pair-request { device, proof }`, `pair-ended` | What the pairing code is made of; the device that came with it; the code is no longer good |
 | `space-key { sealed }` | The [new space key](devices.md#removing-a-device), for this device only |
 | `roster { entries }` | The whole roster, after `hello` and each time it changes, for the device to check |
 | `snapshot`, `change` | What the screens show: bots with the last thing said and what is unread, Threads, artifacts, tasks, routines, reminders to come, limits and usage |
@@ -140,6 +142,8 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | Replies | Answers to requests, to the client that asked |
 
 Input `source` values: `typed`, `voice`, `quick-ask`, `share`, `notification-reply`, `artifact`, `mcp-app`, `handoff`, `room`. `handoff` and `room` mark input another bot or a room delivers, with `origin: bot`.
+
+**Through a pairing code's tunnel** a new device sends `join { device, proof }` and nothing else, and hears `joined { address, entries, sealed }` or `refused`.
 
 **Signed messages.** Allow, every admin confirmation and every Settings change that needs device authentication carry a signature that only the authentication releases ([Signed approvals](devices.md#signed-approvals)). The space, not the app, decides which messages need one.
 

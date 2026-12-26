@@ -497,6 +497,15 @@ mod tunnel {
             Server::start(command, &self.beside.join(format!("{name}.log")))
         }
 
+        /// A new device that was given a link.
+        fn join(&self, name: &str, link: &str) -> Server {
+            let mut command = Command::new(&self.device);
+            command.arg("join").arg(self.beside.join(name)).env("TS_DEBUG_USE_DERP_HTTP", "1");
+            let mut new = Server::start(command, &self.beside.join(format!("{name}.log")));
+            writeln!(new.child.stdin.as_mut().unwrap(), "{link}").unwrap();
+            new
+        }
+
         fn start(&self) -> Server {
             let space = command(&self.data);
             let mut kept = Command::new(keeper());
@@ -721,6 +730,75 @@ mod tunnel {
         get_in(&mut phone);
         assert!(phone.has_note());
         drop((phone, server));
+        site.clean();
+    }
+
+    #[test]
+    fn a_code_brings_in_the_device_it_was_shown_to_and_no_other() {
+        let site = Site::new("paired");
+        let mut server = site.start();
+        let mut phone = site.dial("phone");
+        phone.line(&format!("key {}", base64::engine::general_purpose::STANDARD.encode(KEY)));
+        assert!(phone.is_open());
+        phone.save_note();
+        for name in ["tablet", "thief", "watch"] {
+            site.make(name);
+        }
+        let kind = |kind: &'static str| move |message: &Value| message["type"] == kind;
+        let show = |phone: &mut Server| {
+            writeln!(phone.child.stdin.as_mut().unwrap(), "pair").unwrap();
+            phone.next(kind("link"))["link"].as_str().unwrap().to_owned()
+        };
+        // Its connection breaks before anybody answered, so it comes again. Both show the same digits.
+        let link = show(&mut phone);
+        let digits = site.join("tablet", &link).next(kind("digits"))["digits"].clone();
+        let asked = phone.next(kind("digits"));
+        assert_eq!((&asked["digits"], &asked["name"]), (&digits, &json!("tablet")));
+        // Somebody else with the same code is too late, and the phone doesn't hear of them.
+        let thief = site.join("thief", &link);
+        thief.next(kind("refused"));
+        let tablet = site.join("tablet", &link);
+        tablet.next(kind("digits"));
+        assert_eq!(phone.line("yes")["ok"], true);
+        tablet.next(kind("joined"));
+        // It has everything: where the space is, who is on the list, and the key.
+        assert_eq!(std::fs::read(site.beside.join("tablet/address")).unwrap(), std::fs::read(site.beside.join("address")).unwrap());
+        assert_eq!(server.ask(json!({ "type": "lock" }))["ok"], true);
+        drop(phone);
+        let mut tablet = site.dial("tablet");
+        assert!(!tablet.is_open());
+        assert_eq!(tablet.line("unlock")["ok"], true);
+        assert!(tablet.is_open() && tablet.has_note());
+
+        // Keys that somebody between the two put there, who doesn't know the secret.
+        let mut phone = site.dial("phone");
+        assert!(phone.is_open());
+        let link = show(&mut phone);
+        let mut parts: Vec<&str> = link.split('.').collect();
+        let other = "A".repeat(43);
+        parts[3] = &other;
+        let thief = site.join("thief", &parts.join("."));
+        phone.next(kind("not from the code"));
+        thief.next(kind("refused"));
+        // Refused by the person.
+        let link = show(&mut phone);
+        let watch = site.join("watch", &link);
+        phone.next(kind("digits"));
+        assert_eq!(phone.line("no")["ok"], true);
+        watch.next(kind("refused"));
+        // A second code ends the first, and the relay is told which keys count.
+        let keys = |server: &Server, count: usize| server.next(|message| message["type"] == "relay-keys" && message["keys"].as_array().unwrap().len() == count);
+        show(&mut phone);
+        writeln!(phone.child.stdin.as_mut().unwrap(), "pair").unwrap();
+        phone.next(kind("pair-ended"));
+        phone.next(kind("link"));
+        // The space's own, two devices, and two for the code while it runs.
+        keys(&server, 5);
+        assert_eq!(phone.line("no")["ok"], true);
+        keys(&server, 3);
+        let listed = std::fs::read_to_string(site.data.join("roster.json")).unwrap();
+        assert!(listed.contains("tablet") && !listed.contains("thief") && !listed.contains("watch"));
+        drop((phone, tablet, server));
         site.clean();
     }
 

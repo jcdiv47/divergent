@@ -15,6 +15,8 @@ mod devices;
 mod handover;
 mod keeper;
 mod lines;
+#[cfg(feature = "tunnel")]
+mod pairing;
 mod roster;
 #[cfg(feature = "tunnel")]
 mod tunnel;
@@ -166,6 +168,8 @@ pub enum Event {
     /// A device's connection ended.
     #[cfg_attr(not(feature = "tunnel"), allow(dead_code))]
     Gone(Arc<Session>),
+    #[cfg(feature = "tunnel")]
+    Pairing(u64, pairing::Step),
 }
 
 /// Lets the next line of this process's own input be read.
@@ -186,6 +190,11 @@ struct Devices {
     handover: Handover,
     #[cfg(feature = "tunnel")]
     tunnel: Option<tunnel::Tunnel>,
+    #[cfg(feature = "tunnel")]
+    pairing: Option<pairing::Pairing>,
+    /// How many pairings there were.
+    #[cfg(feature = "tunnel")]
+    pairings: u64,
 }
 
 impl Devices {
@@ -194,7 +203,7 @@ impl Devices {
         let config = tunnel.and_then(|file| tunnel::Config::read(file).inspect_err(|error| log::error!("no device can connect, because the tunnel didn't open: {error}")).ok());
         let members = Arc::new(Members::open(data, config.as_ref().and_then(tunnel::Config::first)));
         let tunnel = config.map(|config| tunnel::Tunnel::new(config, members.clone(), clients.clone(), events.clone()));
-        let devices = Devices { members, clients: clients.clone(), gate: Gate::default(), handover: Handover::open(data), tunnel };
+        let devices = Devices { members, clients: clients.clone(), gate: Gate::default(), handover: Handover::open(data), tunnel, pairing: None, pairings: 0 };
         devices.let_in();
         devices
     }
@@ -212,6 +221,77 @@ impl Devices {
         if let Some(Err(error)) = self.tunnel.as_ref().map(tunnel::Tunnel::update) {
             log::error!("the tunnel doesn't let in every device: {error}");
         }
+        self.say_relay_keys();
+    }
+
+    /// Tells whoever runs this process which keys the relay has to admit now.
+    fn say_relay_keys(&self) {
+        #[cfg(feature = "tunnel")]
+        if let Some(tunnel) = &self.tunnel {
+            let mut keys = tunnel.relay_keys();
+            keys.extend(self.pairing.iter().flat_map(|pairing| pairing.keys().iter().cloned()));
+            self.clients.answer(&From::Local, &json!({ "type": "relay-keys", "keys": keys }));
+        }
+    }
+
+    /// A device shows a code to add another. One it showed before is spent.
+    #[cfg(feature = "tunnel")]
+    fn pair(&mut self, from: &From, events: &std::sync::mpsc::SyncSender<Event>) -> Result<(), String> {
+        let (From::Device(session), Some(tunnel)) = (from, &self.tunnel) else { return Err("Only a device can add another.".into()) };
+        self.pairings += 1;
+        let (pairing, ready) = pairing::Pairing::start(self.pairings, session, tunnel.config.region(), events)?;
+        self.end_pairing(true);
+        self.pairing = Some(pairing);
+        // Before the code is shown, so that the relay knows its keys when the new device comes.
+        self.say_relay_keys();
+        self.clients.answer(from, &ready);
+        Ok(())
+    }
+
+    /// The device that showed the code answers for the new one: with its signed entry and the sealed space key, or without
+    /// to refuse it or to end the pairing.
+    #[cfg(feature = "tunnel")]
+    fn answer_pairing(&mut self, from: &From, message: &mut Value, space: Option<&Space>) -> Result<(), String> {
+        let Some(pairing) = self.pairing.as_ref().filter(|pairing| pairing.is_by(from)) else { return Err("That code is used up. Show a new one.".into()) };
+        if message["entry"].is_null() {
+            self.end_pairing(false);
+            return Ok(());
+        }
+        if !pairing.is_for(&message["entry"]) || !message["sealed"].is_string() {
+            return Err("That isn't the device that came with the code.".into());
+        }
+        self.change(from, message, space)?;
+        if let (Some(pairing), Some(tunnel)) = (&mut self.pairing, &self.tunnel) {
+            pairing.accepted(tunnel.config.address(), self.members.now().entries(), &message["sealed"]);
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "tunnel")]
+    fn end_pairing(&mut self, say: bool) {
+        if let Some(pairing) = self.pairing.take() {
+            pairing.end(say);
+            self.say_relay_keys();
+        }
+    }
+
+    #[cfg(feature = "tunnel")]
+    fn pairing_step(&mut self, number: u64, step: pairing::Step) {
+        let Some(pairing) = self.pairing.as_mut().filter(|pairing| pairing.number == number) else { return };
+        match step {
+            pairing::Step::Join(line, conn) => pairing.join(&line, conn),
+            pairing::Step::Expired => self.end_pairing(true),
+        }
+    }
+
+    #[cfg(not(feature = "tunnel"))]
+    fn pair(&mut self, _: &From, _: &std::sync::mpsc::SyncSender<Event>) -> Result<(), String> {
+        Err("This divergent-server was built without the tunnel.".into())
+    }
+
+    #[cfg(not(feature = "tunnel"))]
+    fn answer_pairing(&mut self, _: &From, _: &mut Value, _: Option<&Space>) -> Result<(), String> {
+        Err("This divergent-server was built without the tunnel.".into())
     }
 
     /// Makes one signed change to the roster (docs/architecture/devices.md "The roster").
@@ -240,8 +320,12 @@ impl Devices {
     }
 
     /// What a device that said hello gets besides the answer.
-    fn greet(&self, from: &From) {
+    fn greet(&mut self, from: &From) {
         if let From::Device(session) = from {
+            #[cfg(feature = "tunnel")]
+            if self.pairing.as_ref().is_some_and(|pairing| pairing.brought(session.device())) {
+                self.end_pairing(false);
+            }
             self.clients.answer(from, &roster_message(&self.members.now()));
             if let Some(message) = self.handover.message(session.device()) {
                 self.clients.answer(from, &message);
@@ -340,6 +424,15 @@ fn run(data: &Path, tunnel: Option<&Path>) {
                 if let Some(open) = &unlocked {
                     open.host.client(json!({ "type": "bye", "client": session.client() }).to_string());
                 }
+                #[cfg(feature = "tunnel")]
+                if devices.pairing.as_ref().is_some_and(|pairing| pairing.is_left_by(&session)) {
+                    devices.end_pairing(false);
+                }
+                continue;
+            }
+            #[cfg(feature = "tunnel")]
+            Event::Pairing(number, step) => {
+                devices.pairing_step(number, step);
                 continue;
             }
         };
@@ -392,6 +485,14 @@ fn run(data: &Path, tunnel: Option<&Path>) {
             ("devices", _) => {
                 clients.answer(&from, &roster_message(&devices.members.now()));
                 clients.reply(&from, &message, Ok(()));
+            }
+            ("pair", _) => {
+                let result = devices.pair(&from, &events);
+                clients.reply(&from, &message, result);
+            }
+            ("pair-answer", _) => {
+                let result = devices.answer_pairing(&from, &mut message, unlocked.as_ref().map(|open| &*open.space));
+                clients.reply(&from, &message, result);
             }
             ("device-change", _) => {
                 let result = devices.change(&from, &mut message, unlocked.as_ref().map(|open| &*open.space));

@@ -12,7 +12,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | `server/divergent-host/` | The host (Rust): runs the agent core on its own QuickJS VM and thread, with fetch and key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes. It depends on no UI and no app: who runs it gives it its files (`files::Files`), a key store (`secrets::use_store`) and what the device offers (`services::use_device`). The app and the server both run it. With the `sealed` feature, which only the server turns on, it can encrypt a space at rest (`sealed.rs`): that takes SQLCipher in place of SQLite |
 | `server/divergent-server/` | The server (Rust): so far one encrypted space without an app, for development ([Run a space without the app](#run-a-space-without-the-app)) |
 | `server/divergent-keeper/`, `server/divergent-key/` | The keeper (Rust), which starts a space and holds its key, and the few lines it shares with the space that keep a key in memory only. Both depend on nothing else here |
-| `server/divergent-roster/` | The signed list of a space's devices, what a device signs, and sealing the space key to one (Rust): what both ends have to do alike, with no network or storage in it |
+| `server/divergent-roster/` | The signed list of a space's devices, what a device signs, pairing codes, and sealing the space key to a device (Rust): what both ends have to do alike, with no network or storage in it |
 | `server/divergent-tunnel/` | tailcat for the server (Rust): its `build.rs` builds the module above, and its source is the app's own wrapper, `ext/divergent-native/src/tunnel/tailcat.rs`, by path. A change to that file changes both |
 | `server/systemd/` | The unit a space runs as on Linux, and `check.py`, which runs it under your own systemd ([The systemd unit](#the-systemd-unit)) |
 | `server/bench/` | Measurements and longer tests of a space, with a scripted model ([its README](server/bench/README.md)) |
@@ -100,10 +100,11 @@ examples/device first phone > first
 ./divergent-server tunnel first --tunnel tunnel --entry first
 ./divergent-server --data /tmp/divergent-space --tunnel tunnel
 examples/device dial phone address                                # in another terminal: messages as above
-examples/device new tablet Tablet                                 # says its public half
+examples/device new tablet Tablet
+examples/device join tablet                                       # then paste the link that "pair" shows
 ```
 
-In `dial`, a line `add <public half>` signs another device in, `remove <id>` removes one, and `sign <message>` signs a message with the approval key, as Allow needs. `key <the space key>` unlocks the space and keeps the key; `unlock` uses the kept one, which changes by itself when a device is removed. `region.json` is a DERP region in Tailscale's JSON, such as the one the relay gives at `/derp/region`. What a device may send is the list in `devices.rs`.
+In `dial`, the line `pair` shows a link; once `join` has it, both say the same digits, and `yes` adds the new device, which keeps the address and the key in its folder. `remove <id>` removes one, and `sign <message>` signs a message with the approval key, as Allow needs. `key <the space key>` unlocks the space and keeps the key; `unlock` uses the kept one, which changes by itself when a device is removed. `region.json` is a DERP region in Tailscale's JSON, such as the one the relay gives at `/derp/region`. The server says on its output which keys the relay has to admit (`relay-keys`). What a device may send is the list in `devices.rs`.
 
 ### The systemd unit
 

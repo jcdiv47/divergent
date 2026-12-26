@@ -53,10 +53,10 @@ Each space has a **roster**: its devices, each with its name, platform, public t
 
 For someone who already has a device in the space:
 
-1. On that device, **Settings → Devices → Add a Device…** asks for device authentication and shows a QR code, and the same as a link to copy. It holds the space's one-time pairing address, a one-time client key and a 32-byte secret, and is good for ten minutes, one attempt, or until the sheet closes.
-2. On the new device, **I Have Divergent on Another Device** (on the welcome screen) scans the code or opens the link. It makes its tunnel, approval, notification and sealing keys and sends its name, its platform and the public halves.
-3. Both screens show the same six digits, taken from the SHA-256 of the secret and the new device's public keys, so a device that swapped in other keys shows another code. **Add "<name>"** on the first device asks for authentication and signs the roster entry.
-4. The first device seals the space key to the new one's sealing key, and the space sends its address and a first snapshot.
+1. On that device, **Settings → Devices → Add a Device…** asks for device authentication and shows a QR code, and the same as a link to copy. The space opens a second, one-time tunnel for it, which lets in one one-time key. The code holds that tunnel's address and key, the space's ID, and 32 random bytes made on the device that shows it: the **pairing secret**, which the space never has. It is good for ten minutes, one new device, or until the sheet closes.
+2. On the new device, **I Have Divergent on Another Device** (on the welcome screen) scans the code or opens the link. It makes its tunnel, approval, notification and sealing keys and sends its name, its platform and the public halves, with a proof: a SHA-256 over the secret and all of these. The space passes them on. The first device refuses keys whose proof is wrong, so nothing in between, the space included, can put in others.
+3. Both screens show the same six digits, taken from another SHA-256 of the same, so the person sees that the device in their hand is the one that came, and not somebody else's who saw the code. **Add "<name>"** on the first device asks for authentication and signs the roster entry.
+4. The first device seals the space key to the new one's sealing key, and the space sends both with its address and the roster. The new device accepts only a roster that begins with the space's ID from the code and lists its own keys. Then it connects and gets a first snapshot. If its connection breaks before that, it can ask again with the same keys until the code ends.
 
 **With the recovery code.** With no other device at hand, the welcome screen takes a **new-device link** from the administrator (**People → Reset Devices…**) and then the recovery code, which unwraps the space key and signs the new device in. The administrator's link alone opens nothing.
 
