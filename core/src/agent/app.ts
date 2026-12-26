@@ -24,7 +24,7 @@ import { native } from "../host/native.ts";
 import { decodeRows, encodeParams, openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
 import { readCitations } from "./citations.ts";
-import { actionNames, artifactView, logicContext } from "./artifacts.ts";
+import { actionNames, ArtifactViews, logicContext } from "./artifacts.ts";
 import { applyWrite, datasetIndex, type DatasetWrite, listDatasets, transient } from "./datasets.ts";
 import { type AppEnv, type Card, setEnv } from "./env.ts";
 import { addRule, checkedPersona, foldDirections } from "./persona.ts";
@@ -127,6 +127,7 @@ export class App implements AppEnv {
 	private tasks: TasksState = { next: 1, tasks: {} };
 	private routines: RoutinesState = { next: 1, routines: {} };
 	private artifacts: ArtifactsState = { next: 1, artifacts: {} };
+	private readonly artifactViews = new ArtifactViews();
 	private handoffs: HandoffsState = { next: 1, hops: 0, handoffs: {} };
 	private rooms: RoomsState = { next: 1, rooms: {} };
 	private memory: MemoryState = MemoryDoc.definition.initial() as MemoryState;
@@ -569,7 +570,13 @@ export class App implements AppEnv {
 			[PrefsDoc, (v) => (this.prefsCache = v)],
 			[TasksDoc, (v) => (this.tasks = v)],
 			[RoutinesDoc, (v) => (this.routines = v)],
-			[ArtifactsDoc, (v) => (this.artifacts = v)],
+			[
+				ArtifactsDoc,
+				(v: ArtifactsState) => {
+					this.artifacts = v;
+					this.artifactViews.retain(v.artifacts);
+				},
+			],
 			[HandoffsDoc, (v) => (this.handoffs = v)],
 			[MemoryDoc, (v) => (this.memory = v)],
 			[McpDoc, (v) => (mcpHub.state = v)],
@@ -857,10 +864,11 @@ export class App implements AppEnv {
 			if (open.length) lines.push(`open threads: ${open.join("; ")}`);
 			if (recalled.length) lines.push(`recall (older messages matching this input; recall_zoom opens one):\n${recalled.map((r) => `- ${r.id} · ${r.date} · ${r.who}: ${r.text}`).join("\n")}`);
 			const pinned = Object.values(this.artifacts.artifacts).filter((a) => a.botId === role.botId && a.pin && a.status === "active");
+			const ctx = logicContext(now);
 			for (const artifact of pinned.slice(0, 8)) {
 				try {
 					// What someone else may have written stays out of the note, which isn't fenced: reading it marks the run.
-					lines.push(`${artifact.id} ${artifact.title}: ${artifact.tainted ? "(from the web; read it with artifacts_get)" : artifactView(artifact).summary}`);
+					lines.push(`${artifact.id} ${artifact.title}: ${artifact.tainted ? "(from the web; read it with artifacts_get)" : this.artifactViews.view(artifact, ctx).summary}`);
 				} catch {}
 			}
 		}
@@ -1142,7 +1150,7 @@ export class App implements AppEnv {
 		}));
 		const artifacts = Object.values(this.artifacts.artifacts)
 			.sort((a, b) => (a.pin?.order ?? 999) - (b.pin?.order ?? 999) || b.updatedAt - a.updatedAt)
-			.map((a) => artifactView(a, ctx));
+			.map((a) => this.artifactViews.view(a, ctx));
 		const now = Date.now();
 		const reminders: { id: string; at: number; title: Said; body: string; botId: string }[] = [];
 		for (const r of Object.values(this.routines.routines)) {

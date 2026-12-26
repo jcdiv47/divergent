@@ -87109,7 +87109,24 @@ const std = Object.freeze({
     const seed = ctx.now % 2147483647;
     const program = `
 const __ctx = ${JSON.stringify(ctx)};
-(() => { let s = ${seed} || 1; Math.random = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; const N = __ctx.now; Date.now = () => N; })();
+const __clock = { read: false };
+(() => {
+  let s = ${seed} || 1;
+  const N = __ctx.now;
+  const now = () => { __clock.read = true; return N; };
+  const keep = (value) => Object.defineProperty(__ctx, "now", { value, writable: true, enumerable: true, configurable: true });
+  Object.defineProperty(__ctx, "now", { get: now, set: keep, enumerable: true, configurable: true });
+  Math.random = () => { __clock.read = true; s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  const Clock = Date;
+  Clock.now = now;
+  globalThis.Date = new Proxy(Clock, {
+    construct: (target, args, as) => Reflect.construct(target, args.length === 0 ? [now()] : args, as),
+    apply: () => new Clock(now()).toString(),
+  });
+  Clock.prototype.constructor = globalThis.Date;
+  const timer = globalThis.performance;
+  if (timer !== undefined) Object.defineProperty(globalThis, "performance", { get: () => { __clock.read = true; return timer; }, configurable: true });
+})();
 ${STD_SOURCE}
 ${moduleBody(logic)}
 ;(() => {
@@ -87124,28 +87141,33 @@ ${moduleBody(logic)}
     if (typeof action !== "function") throw new Error("No action " + call.name);
     value = action(call.data, call.args ?? {}, __ctx);
   }
-  return JSON.stringify(value === undefined ? null : value);
+  const json = JSON.stringify(value === undefined ? null : value);
+  return '{"timed":' + __clock.read + ',"value":' + json + "}";
 })()`;
     return JSON.parse(native.logicRun(program));
   }
   __name(runLogic, "runLogic");
   function derive(artifact, ctx = logicContext()) {
-    if (artifact.logic === void 0 || artifact.logic.trim() === "") {
-      const data = artifact.data;
-      return { summary: typeof data?.summary === "string" ? data.summary : "", ...data ?? {} };
-    }
-    const value2 = runLogic(artifact.logic, { kind: "derive", data: artifact.data }, ctx);
-    return { ...value2, summary: typeof value2?.summary === "string" ? value2.summary : "" };
+    return derived(artifact, ctx).model;
   }
   __name(derive, "derive");
+  function derived(artifact, ctx) {
+    if (artifact.logic === void 0 || artifact.logic.trim() === "") {
+      const data = artifact.data;
+      return { model: { summary: typeof data?.summary === "string" ? data.summary : "", ...data ?? {} }, lasts: false };
+    }
+    const { value: value2, timed } = runLogic(artifact.logic, { kind: "derive", data: artifact.data }, ctx);
+    return { model: { ...value2, summary: typeof value2?.summary === "string" ? value2.summary : "" }, lasts: !timed };
+  }
+  __name(derived, "derived");
   function actionNames(artifact) {
     if (artifact.logic === void 0 || artifact.logic.trim() === "") return [];
-    return runLogic(artifact.logic, { kind: "actions", data: null }, logicContext());
+    return runLogic(artifact.logic, { kind: "actions", data: null }, logicContext()).value;
   }
   __name(actionNames, "actionNames");
   function act(artifact, action, args, ctx = logicContext()) {
     if (artifact.logic === void 0) throw refuse("artifact.noActions");
-    const next3 = runLogic(artifact.logic, { kind: "action", name: action, data: artifact.data, args }, ctx);
+    const next3 = runLogic(artifact.logic, { kind: "action", name: action, data: artifact.data, args }, ctx).value;
     const error = firstError(artifact.schema, next3);
     if (error !== void 0) throw new Error(`The result doesn't fit the artifact's schema: ${error}`);
     return next3;
@@ -87301,16 +87323,23 @@ ${moduleBody(logic)}
     }
   }
   __name(validate2, "validate");
+  function trees({ views }) {
+    return { card: expand(views.card, views.components), page: views.page === void 0 ? void 0 : expand(views.page, views.components) };
+  }
+  __name(trees, "trees");
   function artifactView(artifact, ctx = logicContext()) {
+    return assemble(artifact, () => derive(artifact, ctx), trees(artifact));
+  }
+  __name(artifactView, "artifactView");
+  function assemble(artifact, modelOf, views) {
     let model2;
     let error;
     try {
-      model2 = derive(artifact, ctx);
+      model2 = modelOf();
     } catch (e2) {
       model2 = { summary: "" };
       error = e2 instanceof Error ? e2.message : String(e2);
     }
-    const components = artifact.views.components;
     return {
       id: artifact.id,
       botId: artifact.botId,
@@ -87327,13 +87356,44 @@ ${moduleBody(logic)}
       summary: model2.summary,
       model: model2,
       error,
-      views: {
-        card: expand(artifact.views.card, components),
-        page: artifact.views.page === void 0 ? void 0 : expand(artifact.views.page, components)
-      }
+      views
     };
   }
-  __name(artifactView, "artifactView");
+  __name(assemble, "assemble");
+  function frozen(value2) {
+    if (value2 === null || typeof value2 !== "object" || Object.isFrozen(value2)) return value2;
+    Object.freeze(value2);
+    for (const child of Object.values(value2)) frozen(child);
+    return value2;
+  }
+  __name(frozen, "frozen");
+  var ArtifactViews = class {
+    static {
+      __name(this, "ArtifactViews");
+    }
+    kept = /* @__PURE__ */ new Map();
+    view(artifact, ctx = logicContext()) {
+      const { id, rev, data, logic, views } = artifact;
+      let kept = this.kept.get(id);
+      if (kept === void 0 || kept.rev !== rev || kept.data !== data || kept.logic !== logic || kept.views !== views) {
+        kept = { rev, data, logic, views, trees: frozen(JSON.parse(JSON.stringify(trees(artifact)))) };
+        this.kept.set(id, kept);
+      }
+      const entry2 = kept;
+      const at2 = JSON.stringify([ctx.today, ctx.tz, ctx.locale]);
+      const modelOf = /* @__PURE__ */ __name(() => {
+        if (entry2.model?.at === at2) return entry2.model.value;
+        const { model: model2, lasts } = derived(artifact, ctx);
+        entry2.model = lasts ? { at: at2, value: frozen(model2) } : void 0;
+        return model2;
+      }, "modelOf");
+      return assemble(artifact, modelOf, entry2.trees);
+    }
+    /** Forgets the artifacts that are gone. */
+    retain(artifacts) {
+      for (const id of this.kept.keys()) if (!Object.hasOwn(artifacts, id)) this.kept.delete(id);
+    }
+  };
 
   // src/agent/memory.ts
   var MemoryDoc = defineDoc({
@@ -92362,6 +92422,7 @@ ${recent.join("\n")}`
     tasks = { next: 1, tasks: {} };
     routines = { next: 1, routines: {} };
     artifacts = { next: 1, artifacts: {} };
+    artifactViews = new ArtifactViews();
     handoffs = { next: 1, hops: 0, handoffs: {} };
     rooms = { next: 1, rooms: {} };
     memory = MemoryDoc.definition.initial();
@@ -92758,7 +92819,13 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
         [PrefsDoc, (v2) => this.prefsCache = v2],
         [TasksDoc, (v2) => this.tasks = v2],
         [RoutinesDoc, (v2) => this.routines = v2],
-        [ArtifactsDoc, (v2) => this.artifacts = v2],
+        [
+          ArtifactsDoc,
+          (v2) => {
+            this.artifacts = v2;
+            this.artifactViews.retain(v2.artifacts);
+          }
+        ],
         [HandoffsDoc, (v2) => this.handoffs = v2],
         [MemoryDoc, (v2) => this.memory = v2],
         [McpDoc, (v2) => mcpHub.state = v2],
@@ -93046,9 +93113,10 @@ ${blueprints}${pages}`;
         if (recalled.length) lines2.push(`recall (older messages matching this input; recall_zoom opens one):
 ${recalled.map((r2) => `- ${r2.id} \xB7 ${r2.date} \xB7 ${r2.who}: ${r2.text}`).join("\n")}`);
         const pinned = Object.values(this.artifacts.artifacts).filter((a2) => a2.botId === role.botId && a2.pin && a2.status === "active");
+        const ctx = logicContext(now);
         for (const artifact of pinned.slice(0, 8)) {
           try {
-            lines2.push(`${artifact.id} ${artifact.title}: ${artifact.tainted ? "(from the web; read it with artifacts_get)" : artifactView(artifact).summary}`);
+            lines2.push(`${artifact.id} ${artifact.title}: ${artifact.tainted ? "(from the web; read it with artifacts_get)" : this.artifactViews.view(artifact, ctx).summary}`);
           } catch {
           }
         }
@@ -93310,7 +93378,7 @@ ${error.stack}` : String(error)}`);
         const fallback = this.models.choice({ ...prefs, tiers: { ...prefs.tiers, [t2]: void 0 } }, t2, keyed);
         return [t2, choice ? { provider: choice.provider, modelId: choice.modelId, name: this.models.modelName(choice), saved: choice.saved, defaultName: fallback ? this.models.modelName(fallback) : null } : null];
       }));
-      const artifacts = Object.values(this.artifacts.artifacts).sort((a2, b2) => (a2.pin?.order ?? 999) - (b2.pin?.order ?? 999) || b2.updatedAt - a2.updatedAt).map((a2) => artifactView(a2, ctx));
+      const artifacts = Object.values(this.artifacts.artifacts).sort((a2, b2) => (a2.pin?.order ?? 999) - (b2.pin?.order ?? 999) || b2.updatedAt - a2.updatedAt).map((a2) => this.artifactViews.view(a2, ctx));
       const now = Date.now();
       const reminders = [];
       for (const r2 of Object.values(this.routines.routines)) {
