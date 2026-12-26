@@ -1,10 +1,10 @@
-// The real core on the real host, with Pi's scripted model in place of the providers. Development only, never committed.
-import "../../../../core/src/host/polyfills.ts";
+// The real core on the real host, with Pi's scripted model in place of the providers. For tests and measurements only.
+import "../../../core/src/host/polyfills.ts";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { App } from "../../../../core/src/agent/app.ts";
-import { pendingApprovals } from "../../../../core/src/agent/approvals.ts";
-import { queryDataset } from "../../../../core/src/agent/datasets.ts";
-import { native } from "../../../../core/src/host/native.ts";
+import { App } from "../../../core/src/agent/app.ts";
+import { pendingApprovals } from "../../../core/src/agent/approvals.ts";
+import { queryDataset } from "../../../core/src/agent/datasets.ts";
+import { native } from "../../../core/src/host/native.ts";
 const opts = JSON.parse(globalThis.__hostBoot).options as { tps?: number };
 const app = new App();
 const ref = { provider: "faux", modelId: "m" };
@@ -56,6 +56,31 @@ const ops: Record<string, (m: any) => Promise<unknown>> = {
 		const times: number[] = [];
 		for (let i = 0; i < m.n; i++) { const t = native.now(); await turn(`${prose(40)} number${i}`); times.push(native.now() - t); }
 		return { n: m.n, p50: pct(times, 0.5), p95: pct(times, 0.95), total: Math.round(times.reduce((a, b) => a + b, 0)) };
+	},
+	/** Where the time of a turn goes: each host call and SQL statement, per turn. */
+	async profile(m) {
+		const seen = new Map<string, { calls: number; ms: number; chars: number }>();
+		const n: any = native;
+		const plain: Record<string, any> = {};
+		for (const name of Object.keys(n)) {
+			if (typeof n[name] !== "function" || ["now", "log"].includes(name)) continue;
+			plain[name] = n[name];
+			n[name] = (...a: any[]) => {
+				const t = plain.now?.() ?? n.now();
+				const r = plain[name](...a);
+				const key = name.startsWith("sqlite") && name !== "sqliteClose" ? `${name} ${String(a[1]).replace(/\s+/g, " ").slice(0, m.width ?? 160)}` : name;
+				const s = seen.get(key) ?? { calls: 0, ms: 0, chars: 0 };
+				s.calls++; s.ms += n.now() - t; s.chars += typeof r === "string" ? r.length : name === "emit" ? a[0].length : 0;
+				seen.set(key, s);
+				return r;
+			};
+		}
+		const start = n.now();
+		for (let i = 0; i < m.n; i++) await turn(`${prose(40)} profile${i}`);
+		const total = n.now() - start;
+		for (const name of Object.keys(plain)) n[name] = plain[name];
+		const rows = [...seen].map(([what, s]) => ({ what, calls: +(s.calls / m.n).toFixed(1), ms: +(s.ms / m.n).toFixed(3), chars: Math.round(s.chars / m.n) })).sort((a, b) => b.ms - a.ms);
+		return { msPerTurn: +(total / m.n).toFixed(1), inHost: +(rows.reduce((a, r) => a + r.ms, 0)).toFixed(1), top: rows.slice(0, 14) };
 	},
 	async search(m) {
 		await (app as any).indexRecall(conv());

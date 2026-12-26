@@ -1,8 +1,8 @@
-import "../../../../core/src/host/polyfills.ts";
+import "../../../core/src/host/polyfills.ts";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import * as T from "@earendil-works/pi-durable/testing";
-import { openHostSqliteDatabase } from "../../../../core/src/host/sqlite.ts";
-import { native } from "../../../../core/src/host/native.ts";
+import { openHostSqliteDatabase } from "../../../core/src/host/sqlite.ts";
+import { native } from "../../../core/src/host/native.ts";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 const show = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? `${x}n` : x instanceof Uint8Array ? { bytes: [...x] } : x));
 const same = (a: any, b: any, partial = false): boolean => {

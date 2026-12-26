@@ -1,6 +1,6 @@
 // Bundles probe.ts and storage.ts the way core/build.ts bundles the core. Usage: bun build.ts <out folder>
 import { join } from "node:path";
-const core = join(import.meta.dir, "../../../../core");
+const core = join(import.meta.dir, "../../../core");
 const esbuild = await import(join(core, "node_modules/esbuild/lib/main.js"));
 for (const name of ["probe", "storage"]) await esbuild.build({
 	entryPoints: [join(import.meta.dir, `${name}.ts`)], outfile: join(process.argv[2]!, `${name}.js`), nodePaths: [join(core, "node_modules")],

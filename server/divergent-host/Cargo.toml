@@ -45,3 +45,7 @@ rquickjs = { package = "quickjs-jit", version = "=0.15.3", default-features = fa
 [[test]]
 name = "memory"
 required-features = ["sealed"]
+
+[[example]]
+name = "probe"
+required-features = ["sealed"]

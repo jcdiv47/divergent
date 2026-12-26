@@ -13,6 +13,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | `server/divergent-server/` | The server (Rust): so far one encrypted space without an app, for development ([Run a space without the app](#run-a-space-without-the-app)) |
 | `server/divergent-keeper/`, `server/divergent-key/` | The keeper (Rust), which starts a space and holds its key, and the few lines it shares with the space that keep a key in memory only. Both depend on nothing else here |
 | `server/systemd/` | The unit a space runs as on Linux, and `check.py`, which runs it under your own systemd ([The systemd unit](#the-systemd-unit)) |
+| `server/bench/` | Measurements and longer tests of a space, with a scripted model ([its README](server/bench/README.md)) |
 | `server/prototypes/` | Experiments the server's design was tested with, in no build. Each has a README |
 | `ext/divergent-native/` | The app's native module (Rust): starts `divergent-host` in the app, keeps its keys in the Keychain or Keystore, the secure key field (a native `NSSecureTextField`, secure `UITextField` or password `EditText` that writes what is typed straight to the Keychain or Android's Keystore, so keys never reach JavaScript), device authentication |
 | `core/` | The agent core (TypeScript on Pi Durable), bundled into `server/divergent-host/assets/agent.js`, which the host's `build.rs` compiles to the QuickJS bytecode it embeds; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
