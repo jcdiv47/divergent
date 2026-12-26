@@ -593,7 +593,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 
 The Thread offers setup until sending is possible. **Settings → Advanced** opens separate SSH Hosts
 and MCP Servers lists. Each editor owns a draft. The assistant owns the saved list. Back discards a draft, Save asks for device authentication and waits for the assistant,
-and removal names the affected connection. **Available To** (once there are two bots) is **All Bots** or **Chosen Bots**, a switch per bot that starts
+and removal names the affected connection. A new SSH host asks first how to reach it, **From the Server** or **Through This Mac** (on a Mac); from the server its page shows the public key with **Copy** and the host's fingerprint, which **Save** trusts. **Available To** (once there are two bots) is **All Bots** or **Chosen Bots**, a switch per bot that starts
 with everyone on, and says when no bot is left; a limited connection's row in the list names its bots. **Settings → Advanced → Skills** lists the skills every bot has, over a form for a new one. On mobile the keyboard follows focus through the fields. On desktop Tab
 moves between fields, arrows move through the policy's rows, and Enter or Space activates buttons.
 
@@ -962,7 +962,7 @@ Month** and **Not Now**.
 match the guide and what others write, with plain outline icons rather than colored tiles:
 
 - **Models** ([Model tiers](#model-tiers), and what each model cost this month), **Keys** (where own keys are allowed), **MCP Servers**,
-  **SSH Hosts** (with a Mac, where allowed), **Webhooks** (where available), **Skills** and **Always Allowed** (the grants made with **Always
+  **SSH Hosts** (where allowed), **Webhooks** (where available), **Skills** and **Always Allowed** (the grants made with **Always
   Allow This for …** on an approval card, per bot and per tool, each revocable).
 - **Weather** (Open-Meteo or Apple Weather, where a device has it), **Where To-Dos Live** (the [Tasks
   provider](architecture/routines.md#tasks-providers)), **Pause Quiet Routines** (the [Inactivity

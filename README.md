@@ -147,9 +147,14 @@ Note suggestions use the device’s own model where there is one (Apple Foundati
 
 Use **Share Markdown Copy…** on iPhone or **Save Markdown Copy…** on Mac to share a note’s current title, tags and text, including your unsaved edits. The copy is unencrypted. Choose a private destination if the text is sensitive.
 
-SSH runs on a Mac of yours, while the app is open there, and your administrator has to allow it. On that Mac, under **Settings → Advanced → SSH Hosts**, add the alias or address, optional user and port. You can paste `sam@studio.local:2222` or `sam@[2001:db8::1]:2222` in **Host** and tap **Split into SSH Fields**. Review the values, tap **Save** and authenticate. Use brackets around IPv6 addresses when including a port. The Mac uses the system SSH client and already trusted hosts. A host’s policy starts at **Always Ask Me**. Choose **Read Only** only if the remote account already restricts writes; commands then run without asking.
+Your administrator has to allow SSH. Under **Settings → Advanced → SSH Hosts**, choose **Add Host** and enter the address, user and optional port. You can paste `sam@studio.local:2222` or `sam@[2001:db8::1]:2222` in **Host** and tap **Split into SSH Fields**. Use brackets around IPv6 addresses when including a port. Then choose how to reach it:
 
-Reopen the saved host and tap **Test Connection** to check the login. The Mac runs a fixed `printf` command and checks the reply. This creates no background job. Tap **Done** to close the editor. If the host key is unknown or has changed, verify the fingerprint with the server owner before updating `known_hosts` on the Mac. If sign-in fails, check the saved user and which SSH key that account accepts.
+- **From the Server** works at any time, for routines too. Copy the public key Settings shows into the account's `authorized_keys` on the host. Compare the host's fingerprint with the one shown before you save. The administrator has to open a host in the home network first.
+- **Through This Mac** uses this Mac's own SSH keys and trusted hosts, and works while Divergent is open here. Add it on that Mac.
+
+Tap **Save** and authenticate. A host’s policy starts at **Always Ask Me**. Choose **Read Only** only if the remote account already restricts writes; commands then run without asking.
+
+Reopen the saved host and tap **Test Connection** to check the login. It runs a fixed `printf` command, checks the reply and creates no background job. If the host's key has changed, find out why before you accept the new one; through a Mac, update `known_hosts` there. If sign-in fails, check the saved user and which SSH key that account accepts.
 
 For remote coding, use a dedicated account on a trusted Unix host. Put a project such as `Atlas` under `~/Divergent` on that host. Install Python 3.8 or later, Bash and Git there. Ask “On studio, make a worktree for Atlas and run its tests.” Check the host and destination on each approval. Worktrees, edits and workspace Bash require a writable host. The workspace tools (files, worktrees and Bash) work only in a request you start; routines, webhook events and other bots can’t use them. The file tools handle regular UTF-8 files up to 16 KiB. Bash has the remote account’s full access. The SSH job directory stores commands and output, so keep secrets out of requests.
 
@@ -313,15 +318,17 @@ If you use your administrator's service, you have a monthly budget; **Settings �
 
 ### Run a server
 
-You need a Mac or a Linux PC that stays on and connected, and a relay: a small public server that lets phones find yours without being able to read what passes. The computer can still be used as a normal desktop. The server runs in the background under an account of its own, also when nobody is logged in.
+You need a Linux PC or a Mac that stays on and connected, and a relay: a small public server that lets phones find yours without being able to read what passes. The computer can still be used as a normal desktop. The server runs in the background under an account of its own, also when nobody is logged in.
 
-1. On the Mac, choose **Set Up a Server** in Divergent and enter the Mac's administrator password. On Linux, install the package and run `divergent-server setup`.
+1. On Linux, install the package and run `divergent-server setup`. On a Mac, choose **Set Up a Server** in Divergent and enter the Mac's administrator password.
 2. Give it a name, and the relay's address and token.
-3. Point your phone at the code it shows, or continue in the app on the Mac. That device is your first, and you are the administrator.
+3. Point your phone at the code it shows, or paste its link in the app on a Mac. That device is your first, and you are the administrator.
 4. Save both codes: your own recovery code, and the **server recovery code**, which restores the server from a backup.
 5. In **Settings → Administration → Models and Keys**, add a model key. In **Budget**, choose the monthly limit people start with.
 
-Keep the Mac from sleeping (the display may) and FileVault on. After a power cut, someone has to unlock the Mac before the server can start, and then each person's app unlocks their own bots.
+Keep the computer from sleeping (the screen may turn off) and its disk encrypted. After a power cut, someone may have to unlock the disk before the server can start, and then each person's app unlocks their own bots.
+
+With the server on Linux, your bots use Messages, Shortcuts, Music and the local shell through a Mac of yours that is on and logged in with Divergent open. Turn on **Keep Running** there. Everything else works without a Mac.
 
 If your phone or Mac has bots from a version of Divergent that ran them itself, it offers **Move Your Bots to the Server**. They arrive as separate bots with their conversations, notes and pages, and nothing is removed from the device until you say so.
 

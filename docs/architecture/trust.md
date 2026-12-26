@@ -91,7 +91,7 @@ The agent and the gate run in the space. Only devices on its [roster](devices.md
 
 ### Settings changes
 
-Connectors are added only in Settings, never by a tool, from any of your devices. Every `admin` change made in Settings (adding or changing a connector or its policy, keys, webhooks, the local shell, vault collectors, sharing device data ahead of time, a persona, removing a bot, adding or removing a device, a new recovery code) needs device authentication: Face ID, Touch ID, the passcode, or the account password on the Mac. It is signed, and the space checks the signature. What runs on a Mac (the local shell, SSH hosts, local MCP programs, Shortcuts, Messages) is set up on that Mac, whose app keeps its own record of what you approved and serves nothing else. The administrator's changes follow the same rule ([Administration](administration.md#how-changes-are-made)). Adding a connector this way is its first-use approval. A change applies on the next call.
+Connectors are added only in Settings, never by a tool, from any of your devices. Every `admin` change made in Settings (adding or changing a connector or its policy, keys, webhooks, the local shell, vault collectors, sharing device data ahead of time, a persona, removing a bot, adding or removing a device, a new recovery code) needs device authentication: Face ID, Touch ID, the passcode, or the account password on the Mac. It is signed, and the space checks the signature. What runs on a Mac (the local shell, SSH through that Mac, local MCP programs, Shortcuts, Messages) is set up on that Mac, whose app keeps its own record of what you approved and serves nothing else. The administrator's changes follow the same rule ([Administration](administration.md#how-changes-are-made)). Adding a connector this way is its first-use approval. A change applies on the next call.
 
 Admin confirm cards in the Thread are only for what tools can change: the persona (`remember` of a standing rule), routine edit, enable, resume and delete, skill proposals, an artifact's `refresh`, and a dataset's declaration or row removal (`vault_define`, `vault_remove_rows`).
 
@@ -124,7 +124,7 @@ A passage you cite from an earlier answer is the assistant's text, and may repea
 
 ## Secrets
 
-- **Where they are.** Shared keys are in the server's secret store, a person's own keys and connector tokens in their space's, under the space key ([Platforms](platforms.md#secrets)). Settings shows only that a key is set; none is readable back. Devices hold none. OpenSSH on a Mac uses the login’s existing SSH configuration, identity files, key agent and known hosts, which stay there.
+- **Where they are.** Shared keys are in the server's secret store, a person's own keys and connector tokens in their space's, under the space key ([Platforms](platforms.md#secrets)). Settings shows only that a key is set; none is readable back. Devices hold none. SSH through a Mac uses the login’s existing SSH configuration, identity files, key agent and known hosts, which stay there.
 - **How they get there.** You type a key into a native secure field. The app's Rust sends it through the tunnel to the Rust side of the space, or of the manager for a shared key, which stores it. It is in no JavaScript, on neither side, and nothing of it stays on the device.
 - **Shared keys and spaces.** A space's Rust gets a shared key from the manager together with a [reservation](administration.md#budgets), uses it for that request and keeps it only in memory. The agent core never sees it.
 - **One enforcement point**: `divergent-host`'s Rust fetch. JS sends a placeholder (`pi-host-key:<service>`) in a header or URL, and the host substitutes the key **only for that service's allow-listed hosts**, a shared key only with a reservation. Redirects to other hosts never carry it, and responses never echo it.
@@ -140,7 +140,7 @@ A passage you cite from an earlier answer is the assistant's text, and may repea
 
 The server holds everyone's assistant, and unlocked spaces are readable to whoever controls it. Protect it like the one place that matters:
 
-- **FileVault** on a Mac, full-disk encryption on Linux, system updates on, and an administrator account that isn't used for everyday work. Setup checks these and the administrator's status shows what is missing.
+- **Full-disk encryption** (FileVault on a Mac), system updates on, and an administrator account that isn't used for everyday work. Setup checks these and the administrator's status shows what is missing.
 - **It is also a desktop.** The server's accounts keep other programs out, but a program someone gives administrator rights can do anything the machine can. Heavy or risky work belongs on another computer.
 - **Nothing listens on the network** except each space's tunnel, which drops anything not from a device on its roster and carries only the client protocol. The webhook listener is on `127.0.0.1` and each space checks an HMAC signature on every delivery.
 - **The home network is closed to spaces** ([Administration](administration.md#tools)).
@@ -152,9 +152,10 @@ The server holds everyone's assistant, and unlocked spaces are readable to whoev
 
 - The [local shell](capabilities.md#local-shell) helper requires a separate standard login. The Mac refuses your own account, system accounts and members of the admin group. On each request the app resolves the short name again and checks its saved user ID, and the helper and the app each check the other process's effective user ID before exchanging a request. The app stores only the account's identity and a random permission revision, on that Mac, outside the space; granting the permission again invalidates every earlier approval.
 - SSH uses the remote account you configure. Choose a low-privilege login and use a read-only account for `read` policy hosts: `ssh_exec` on such a host is `read` class and runs without asking, so the account itself must be unable to change anything.
-- OpenSSH refuses unknown or changed host keys. Establish trust outside Divergent. The app never prompts for an SSH password.
+- OpenSSH refuses unknown or changed host keys. You trust a host's key when you add it, or on the Mac it is reached through ([SSH hosts](capabilities.md#ssh-hosts)). The app never asks for an SSH password.
+- A space's SSH key is a secret like any other: it opens only the accounts you put its public half on, and removing it there ends its access.
 - You review every structured [workspace action](capabilities.md#ssh-hosts), including a read. Edits require one exact match. A worktree protects unfinished files from ordinary edits to the new checkout, but the copies share Git metadata. Bash still has the account's full permissions.
-- SSH jobs retain their input and output on the host. Quitting the app on the Mac can leave a job running.
+- SSH jobs retain their input and output on the host. Stopping the task, the space or a Mac's app can leave a job running.
 
 ## Away mode
 

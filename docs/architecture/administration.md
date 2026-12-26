@@ -49,8 +49,8 @@ What the provider bills can still differ from the catalog's price, and a provide
 
 The administrator can make a kind of tool unavailable, for everyone or a person. It then isn't offered to bots, and the space's gate refuses it.
 
-- **The home network is closed.** The server sits inside somebody's home, so a space's requests (`web_fetch`, MCP servers, the CalDAV address) can't reach private, loopback or link-local addresses, whatever name leads to them. The administrator can open single addresses (**Services at Home**, such as Home Assistant) to chosen people. The address is checked when the connection is made, not only when it is saved.
-- **The machine itself** is nobody's tool. A space has no shell and no files on the server. The local shell and SSH run on a Mac of the person's own, through its app ([Capabilities](capabilities.md#mac-connectors)); the administrator allows them per person, off for others at first.
+- **The home network is closed.** The server sits inside somebody's home, so a space's connections (`web_fetch`, MCP servers, the CalDAV address, SSH) can't reach private, loopback or link-local addresses, whatever name leads to them. The administrator can open single addresses with their port (**Services at Home**, such as Home Assistant or a NAS) to chosen people. The address is checked when the connection is made, not only when it is saved.
+- **The machine itself** is nobody's tool. A space has no shell and no files on the server. The local shell runs on a Mac of the person's own, through its app ([Capabilities](capabilities.md#mac-connectors)). SSH goes out from the space to hosts the person added ([SSH hosts](capabilities.md#ssh-hosts)), and to the server itself only if the administrator opens its address, which setup advises against. The administrator allows both per person, off for others at first.
 - **Stricter, never looser.** For any tool the administrator can require **Always Ask Me**. They can't lower anyone's write policy, turn off the [always-ask list](trust.md#always-ask), or answer an approval.
 
 ## Resources
