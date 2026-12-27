@@ -45,7 +45,7 @@ use base64::Engine;
 use devices::{Clients, From, Gate, Session};
 use divergent_roster::versions;
 use divergent_host::sealed::{self, SealedKeys, Space};
-use divergent_host::{Bundle, Host, HostConfig, secrets};
+use divergent_host::{Bundle, Host, HostConfig, secrets, webhook};
 use divergent_key::Key;
 use handover::Handover;
 use keeper::Keeper;
@@ -63,6 +63,7 @@ pub const USAGE: &str = "Usage: divergent-server setup --relay <address> --name 
        divergent-server status|pair [--socket <file>]
        divergent-server reset <space> [--socket <file>]
        divergent-server open|close <address:port> [--space <space>] [--socket <file>]
+       divergent-server webhooks --port <port>|--off [--socket <file>]
        divergent-server backup [--folder <folder> | --new-code] [--socket <file>]
        divergent-server restore --folder <folder> [--until <date>] [--socket <file>]
        divergent-server manage --data <folder> --launcher systemd|systemd-user|direct [--key <file>] [--socket <file>] [--unit <name>] [--backups <folder>]
@@ -145,7 +146,7 @@ fn main() {
         }
         // After those of a single space, two of which have the same names.
         #[cfg(feature = "tunnel")]
-        ["setup" | "status" | "pair" | "reset" | "open" | "close" | "backup" | "restore", ..] => {
+        ["setup" | "status" | "pair" | "reset" | "open" | "close" | "webhooks" | "backup" | "restore", ..] => {
             if let Err(error) = manage::command(&arguments) {
                 stop(&error);
             }
@@ -282,6 +283,11 @@ struct Devices {
     pairings: u64,
     #[cfg(feature = "tunnel")]
     manager: Option<Arc<link::Link>>,
+    /// The port webhooks arrive at on this machine, where the administrator made them available.
+    #[cfg(feature = "tunnel")]
+    hooks: Option<u16>,
+    /// Whether they are on, once that was looked up.
+    hooks_on: Option<bool>,
     /// What the manager heard last of how the space is.
     #[cfg(feature = "tunnel")]
     health: Value,
@@ -314,7 +320,7 @@ impl Devices {
             Some(manager) => manager.say(message),
             None => to_local.answer(&From::Local, message),
         });
-        let devices = Devices { data: data.into(), members, clients: clients.clone(), notices, gate: Gate::default(), handover: Handover::open(data), tunnel, pairing: None, pairings: 0, manager, health: Value::Null, backing_up: None };
+        let devices = Devices { data: data.into(), members, clients: clients.clone(), notices, gate: Gate::default(), handover: Handover::open(data), tunnel, pairing: None, pairings: 0, manager, hooks: None, hooks_on: None, health: Value::Null, backing_up: None };
         devices.let_in();
         devices
     }
@@ -323,7 +329,7 @@ impl Devices {
     fn new(data: &Path, _: &Reach, clients: &Arc<Clients>, _: &std::sync::mpsc::SyncSender<Event>) -> Devices {
         let (members, to_local) = (Arc::new(Members::open(data, None)), clients.clone());
         let notices = notices::Notices::open(data, members.clone(), clients.clone(), move |message| to_local.answer(&From::Local, message));
-        Devices { members, clients: clients.clone(), notices, gate: Gate::default(), handover: Handover::open(data) }
+        Devices { members, clients: clients.clone(), notices, gate: Gate::default(), handover: Handover::open(data), hooks_on: None }
     }
 
     fn let_in(&self) {
@@ -442,6 +448,9 @@ impl Devices {
         if let Some(generation) = message["generation"].as_u64() {
             self.clients.set_generation(generation);
         }
+        if let Some(port) = message.get("webhooks") {
+            self.hooks = port.as_u64().and_then(|port| port.try_into().ok());
+        }
         match message["type"].as_str() {
             Some("back-up") => self.back_up(space),
             Some("restore") => return self.restore(),
@@ -455,7 +464,7 @@ impl Devices {
             // It has that one already.
             Some("tunnel") => {}
             // Read above.
-            Some("home") => {}
+            Some("home" | "webhooks") => {}
             Some("pair-first") => {
                 if let Err(error) = self.pair_first(events) {
                     self.tell_manager(&json!({ "type": "pair-ended", "error": error }));
@@ -470,6 +479,28 @@ impl Devices {
             other => log::warn!("the manager said something a space doesn't do: {}", other.unwrap_or_default()),
         }
         false
+    }
+
+    /// A webhook for this space, whose sender waits for an answer.
+    #[cfg(feature = "tunnel")]
+    fn hook(&self, mut message: Value, host: Option<&Host>) {
+        let (Some(manager), number) = (self.manager.clone(), message["number"].clone()) else { return };
+        let answer = move |(status, body): webhook::Answer| manager.say(&json!({ "type": "webhook-answer", "number": number, "status": status, "body": body }));
+        match (host, serde_json::from_value(message["request"].take())) {
+            (None, _) => answer(webhook::refusal(503, "the space is locked; send it again later")),
+            (Some(host), Ok(request)) => webhook::take(host, request, answer),
+            (_, Err(_)) => answer(webhook::refusal(400, "that can't be read")),
+        }
+    }
+
+    /// Where webhooks go and whether they are on; null when they aren't available. Only for an open space.
+    fn hooks(&mut self) -> Value {
+        #[cfg(feature = "tunnel")]
+        if let (Some(port), Some(manager)) = (self.hooks, &self.manager) {
+            let on = *self.hooks_on.get_or_insert_with(webhook::is_on);
+            return json!({ "port": port, "space": manager.id, "on": on });
+        }
+        Value::Null
     }
 
     #[cfg(feature = "tunnel")]
@@ -827,6 +858,8 @@ fn run(data: &Path, reach: Reach) {
     });
     // The devices the agent knows of: it forgets what one that is gone lent.
     let mut known: Vec<String> = Vec::new();
+    // Where webhooks arrive, as the agent was told: a routine that waits for one needs that, and Settings shows it.
+    let mut hooked = Value::Null;
     // `events` stays here, so this never ends.
     loop {
         devices.say_health(unlocked.is_some());
@@ -835,6 +868,11 @@ fn run(data: &Path, reach: Reach) {
             if now != known {
                 open.host.client(json!({ "type": "devices", "ids": now }).to_string());
                 known = now;
+            }
+            let now = devices.hooks();
+            if now != hooked {
+                open.host.client(json!({ "type": "webhooks", "webhooks": now }).to_string());
+                hooked = now;
             }
         }
         let Ok(event) = next.recv() else { return };
@@ -878,6 +916,13 @@ fn run(data: &Path, reach: Reach) {
             }
             #[cfg(feature = "tunnel")]
             Event::Manager(from) => {
+                let from = match from {
+                    link::FromManager::Said(message) if message["type"] == "webhook" => {
+                        devices.hook(message, unlocked.as_ref().map(|open| &open.host));
+                        continue;
+                    }
+                    other => other,
+                };
                 if devices.on_manager(from, unlocked.as_ref().map(|open| &open.space), &events) {
                     devices.close();
                     start_over(keeper, false);
@@ -997,6 +1042,20 @@ fn run(data: &Path, reach: Reach) {
                 clients.answer(&from, &json!({ "type": "locked" }));
             }
             (_, None) => clients.reply(&from, &message, Err("The space is locked.".into())),
+            // The signing key goes to the device that asked, this once, and never to the agent.
+            ("webhooks-set", Some(_)) => {
+                let signed = match &from {
+                    From::Local => Ok(()),
+                    From::Device(session) => devices.gate.signed(session.device(), &message, &devices.members.now(), now()),
+                };
+                let done = signed.map_err(str::to_owned).and_then(|()| match (message["on"] == true, devices.hooks().is_null()) {
+                    (true, true) => Err("Webhooks aren't available on this server.".into()),
+                    (true, false) => webhook::enable().map(|key| json!({ "key": key })),
+                    (false, _) => webhook::disable().map(|()| json!({})),
+                });
+                devices.hooks_on = None;
+                clients.reply_with(&from, &message, done);
+            }
             // Stays on this side: the agent never has a key.
             ("secret", Some(open)) => {
                 let signed = match &from {

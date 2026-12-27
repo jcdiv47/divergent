@@ -63,7 +63,7 @@ import { applies, type Kit, type KitContext, planKit, summary } from "./kits.ts"
 import { DEVICE_GROUPS } from "./device.ts";
 import { SshDoc, sshHub, sshResult, type SshState } from "./ssh.ts";
 import { shellResult, shellHere, shellStatus } from "./shell.ts";
-import { ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
+import { setWebhooks, ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
 import { serves } from "./connections.ts";
 import { addUsage, applyFlush, compacted, compactionHooks, FACTS_BUDGET, type Flush, MemoryDoc, type MemoryState, OPEN_LIMIT } from "./memory.ts";
 import { Recall, RECALL_LIMIT, type RecallEntry } from "./recall.ts";
@@ -157,6 +157,8 @@ export class App implements AppEnv {
 	private threads = new Map<string, BotThread>();
 	/** What each client has on screen: `on`, a Thread or the list of bots, and the bot whose Thread it is. `app` is the
 	 * app's own windows; a paired device has its client address (devices.md "Using a hub's bots"). */
+	/** Where webhooks arrive, and whether they are on; null when they aren't available. */
+	private webhooks: { port: number; space: string; on: boolean } | null = null;
 	/** Runs the scripts; a test's own in its place. */
 	sandbox: CodemodeSandboxBase = codemodeSandbox;
 	private readonly attending = new Map<string, { on: boolean; botId?: string }>();
@@ -1261,6 +1263,7 @@ export class App implements AppEnv {
 			toolPolicies: prefs.toolPolicies,
 			tasksProvider: prefs.tasksProvider ?? null,
 			inactivityDays: prefs.inactivityDays,
+			webhooks: this.webhooks,
 			grants: prefs.grants,
 			tasks: Object.values(this.tasks.tasks)
 				.sort((a, b) => b.updatedAt - a.updatedAt)
@@ -1366,6 +1369,12 @@ export class App implements AppEnv {
 				await this.configureBots();
 				return;
 			}
+			case "webhooks":
+				// Only from the space's own process: where a webhook can arrive (routines.md "Event sources").
+				this.webhooks = (m.webhooks ?? null) as typeof this.webhooks;
+				setWebhooks(this.webhooks?.on === true);
+				this.changed();
+				return;
 			case "tools-save": {
 				if (m.authenticated !== true) throw new Error("Changing what bots can use needs device authentication.");
 				const group = String(m.group ?? "");

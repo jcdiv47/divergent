@@ -14,7 +14,7 @@ One always-on machine runs everyone's bots: the **server**. It is a Linux PC or 
 - **A person's space is one process, one database and one writer.** A crash, a runaway script or a bug in one space leaves the others running, and one space can move to another server by itself.
 - **Accounts of their own.** The manager has its own system account, and so has each space. None is a login account, none is an administrator, and other programs running as the desktop's user can't read their files.
 - **Limits per space** on memory, processor time, storage and simultaneous tasks, set by the administrator ([Resources](administration.md#resources)), so the machine stays usable as a desktop. Models run at their providers, so a space is light: it mostly waits for the network.
-- **The manager and a space** talk over a local socket with a fixed set of messages: limits, budget reservations ([Budgets](administration.md#budgets)), shared keys, the tunnel keys the relay has to admit, health, the pairing code of a first device or after a reset, and orders to stop, back up, restore or update. None carries content, except that an archive goes over as it is, encrypted, and a space refuses any other. The manager gives a space its tunnel's key when it connects, and tells spaces apart by their system accounts. Without the manager a space goes on, open to its devices; it can't start another call on a shared key until the manager is back.
+- **The manager and a space** talk over a local socket with a fixed set of messages: limits, budget reservations ([Budgets](administration.md#budgets)), shared keys, the tunnel keys the relay has to admit, health, the pairing code of a first device or after a reset, and orders to stop, back up, restore or update. None carries what a person or their bots say. An archive goes over as it is, encrypted, and a space refuses any other. A [webhook](routines.md#event-sources) goes over as it came to the server's listener, and the space alone can tell whether it is good. The manager gives a space its tunnel's key when it connects, and tells spaces apart by their system accounts. Without the manager a space goes on, open to its devices; it can't start another call on a shared key until the manager is back.
 
 ## What it holds
 
@@ -66,7 +66,7 @@ The first platform for the server. It needs systemd and no desktop session.
 - **A space's memory**, with the key and everything it opened, is kept out of swap and core dumps, and other processes can't read it. When a space reaches its memory limit, the space process is ended and never the keeper, so it comes back unlocked.
 - **Sleep.** While the server runs it holds off automatic sleep. The screen may turn off. Setup warns when the machine is set to sleep, or starts another system by default.
 - **What is logged** goes to the system's journal, which others can read: the space's own state, and that the agent reported a problem, never its text.
-- **Its command**, `divergent-server`, covers what has to work without an app: `setup`, `status`, `pair` for the administrator's first device, `reset` for a person who lost every device, `backup`, `restore` and `update`. Everything else is in the administrator's app.
+- **Its command**, `divergent-server`, covers what has to work without an app: `setup`, `status`, `pair` for the administrator's first device, `reset` for a person who lost every device, `webhooks`, `backup`, `restore` and `update`. Everything else is in the administrator's app.
 - **Apple's tools stay on a Mac.** Messages, Shortcuts and the rest come from the app on a Mac of the person's, logged in and connected ([The Mac app](#the-mac-app)). Without one, everything but those tools works, and an iPhone still offers its calendar and reminders.
 
 ## On a Mac
@@ -123,6 +123,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `stop`, `retry`, `approval`, `decision`, `proposal` | Stop the run; run it again after it ended without an answer; answer an approval, a decision card, or a rule suggested for the persona |
 | `act`, `artifact-ask`, `artifact`, `artifact-reorder`, … | Artifact taps, with the time (`at`) of one that waited, and Board operations ([Artifacts](artifacts.md)) |
 | `routine`, `routine-edit`, `forget`, `away`, `away-end`, `memory-edit { revision, … }` | Routine, away-mode and memory controls; an edit names the revision it began from |
+| `webhooks-set { on }` | Turns webhooks on, answered with the new signing key this once, or off, which deletes it. Needs a signature |
 | `earlier`, `transcript`, `thread-history`, `search`, `task-transcript`, `memory`, `artifact-page`, `notes`, `note`, `library` | Reads for the screens |
 | `note-save { …, version, waited? }`, `note-delete`, `library-star` | Changes a note, checked against the version that was read: when that changed, it is refused, or with `waited` kept beside it as a conflict copy; stars a link or a file |
 | `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room`, `vault` | Settings, bots, rooms and the vault |

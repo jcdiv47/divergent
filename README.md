@@ -371,7 +371,7 @@ Messages are saved with your conversations, not in the vault. A draft stays whil
 
 ### Signed webhook routines
 
-Webhooks let a program on the server start a routine. The administrator turns them on and chooses the port. Then open **Settings → Advanced → Webhooks**, press **Enable Webhooks** and authenticate. Save the signing key and your address when shown. The listener binds to `127.0.0.1` only. **Disable Webhooks and Delete Key** stops it for you. Enable it again for a new key.
+Webhooks let a program on the server start a routine. The administrator makes them available and chooses the port, on the server with `sudo /usr/lib/divergent/divergent-server webhooks --port 8790`. Then open **Settings → Advanced → Webhooks**, press **Enable Webhooks** and authenticate. Save the signing key and your address when shown. The listener binds to `127.0.0.1` only. **Disable Webhooks and Delete Key** stops it for you. Enable it again for a new key.
 
 Ask the assistant to create an event routine, for example “When a ci event has status failed, notify me that the build failed.” The event source goes in the URL. A filter compares top-level fields with text values. Payloads are untrusted and follow routine budgets and approvals. A webhook can reach only your own matching routines.
 

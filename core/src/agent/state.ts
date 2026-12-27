@@ -164,7 +164,7 @@ export type Trigger =
 	| { kind: "at"; at: string }
 	| { kind: "every"; every: string; at?: string; days?: number[] }
 	| { kind: "cron"; time: string; days?: number[] }
-	/** A signed webhook to `/hooks/<source>` on the Mac whose top-level fields equal `filter`'s text values. */
+	/** A signed webhook to `/hooks/<space>/<source>` whose top-level fields equal `filter`'s text values. */
 	| { kind: "event"; source: string; filter?: Record<string, string> };
 
 export type RoutineRecord = {

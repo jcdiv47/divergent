@@ -18,7 +18,7 @@ use divergent_roster::{Roster, versions};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// What a device may send, besides `unlock`, `lock`, `ping`, `secret`, and what changes the roster (`devices`, `device-change`, `roster`, `pair`, `pair-answer`), which never reach the agent.
+/// What a device may send, besides `unlock`, `lock`, `ping`, `secret`, `webhooks-set`, and what changes the roster (`devices`, `device-change`, `roster`, `pair`, `pair-answer`), which never reach the agent.
 const ALLOWED: &[&str] = &[
     "hello",
     "bye",
@@ -248,10 +248,17 @@ impl Clients {
 
     /// Answers a request that has an ID.
     pub fn reply(&self, to: &From, request: &Value, result: Result<(), String>) {
+        self.reply_with(to, request, result.map(|()| Value::Null));
+    }
+
+    /// The same, with something to tell.
+    pub fn reply_with(&self, to: &From, request: &Value, result: Result<Value, String>) {
         if let Some(id) = request["requestId"].as_str() {
             let mut answer = json!({ "type": "reply", "requestId": id, "ok": result.is_ok() });
-            if let Err(error) = result {
-                answer["error"] = json!(error);
+            match result {
+                Ok(Value::Null) => {}
+                Ok(result) => answer["result"] = result,
+                Err(error) => answer["error"] = json!(error),
             }
             self.answer(to, &answer);
         }

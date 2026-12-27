@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { clean, emitted, keyed } from "./support/host.ts";
+import { clean, emitted, keyed, replied } from "./support/host.ts";
 import { App } from "../src/agent/app.ts";
 import { checkCode, checkResult } from "../src/agent/checks.ts";
 import { CheckStoreDoc, type RoutineRecord, RoutinesDoc } from "../src/agent/state.ts";
@@ -49,7 +49,7 @@ async function start() {
 		cards: (type: string) => items().filter((i) => i.card?.type === type).map((i) => i.card!.text),
 		/** Has the bot make one, as the user would ask for it. */
 		make: async (args: Record<string, unknown>) => {
-			answers.push(fauxAssistantMessage([fauxToolCall("routine", { op: "create", every: "1h", ...args })], { stopReason: "toolUse" }), fauxAssistantMessage("Set."));
+			answers.push(fauxAssistantMessage([fauxToolCall("routine", { op: "create", ...(args.event ? {} : { every: "1h" }), ...args })], { stopReason: "toolUse" }), fauxAssistantMessage("Set."));
 			await ask({ type: "submit", text: "Watch it for me" });
 			await until("the routine", () => routine());
 			await until("the run to end", () => !app.isBusy("jarvis"));
@@ -123,6 +123,40 @@ test("a check only reads, and says once that it fails", async () => {
 	expect(await a.due()).toBe("outcome.reminded");
 	await until("the card", () => a.cards("reminder").includes("It happened"));
 	expect(a.sent).toEqual([]);
+	await a.app.close();
+	keyed.clear();
+}, 30_000);
+
+test("an event starts its routine where webhooks are on, and its check sees the payload", async () => {
+	const a = await start();
+	const event = { source: "ci", filter: { status: "failed" } };
+	a.answers.push(fauxAssistantMessage([fauxToolCall("routine", { op: "create", event, instruction: "Look into it" })], { stopReason: "toolUse" }), fauxAssistantMessage("It can't."));
+	await a.ask({ type: "submit", text: "Tell me when the build fails" });
+	await until("the refusal", () => a.sent.some((request) => request.includes("webhooks are off")));
+	await until("the run to end", () => !a.app.isBusy("jarvis"));
+	expect(await a.routine()).toBeUndefined();
+
+	await a.ask({ type: "webhooks", webhooks: { port: 8790, space: "s1", on: true } });
+	await a.make({ event, instruction: "Look into it", delivery: "assistant", check: `return event.branch === "main" ? { build: event.build } : null` });
+	const send = (id: string, payload: object) => a.app.webhookEvent(1, JSON.stringify({ source: "ci", id, body: JSON.stringify(payload), hash: id }));
+	const ran = async (runs: number) => await until(`run ${runs}`, async () => (await a.routine())!.runs === runs);
+	await send("a", { status: "failed", branch: "try", build: 1 });
+	await ran(1);
+	expect(a.sent).toEqual([]);
+	await send("a", { status: "failed", branch: "try", build: 1 });
+	await send("b", { status: "passed", branch: "main", build: 2 });
+	a.answers.push(fauxAssistantMessage("Build 3 failed."), fauxAssistantMessage("Your build failed."));
+	await send("c", { status: "failed", branch: "main", build: 3 });
+	await ran(2);
+	expect(replied.map((r) => [r.status, (r.body as { routines?: string[] }).routines])).toEqual([[200, ["r1"]], [200, ["r1"]], [200, []], [200, ["r1"]]]);
+	expect(a.sent[0]).toContain("Look into it");
+	// What the assistant hears comes from outside, and so do its writes.
+	await until("the assistant", () => a.sent.some((request) => request.includes("Build 3 failed.")));
+	expect((await a.app.role(a.app.threadOf("jarvis"))).tainted).toBe(true);
+	await until("the run to end", () => !a.app.isBusy("jarvis"));
+	const entries = (await (await a.app.harness.conversation(a.app.threadOf("jarvis") as never, context))!.entries({ order: "descending" }, 10, undefined, context)).items as { kind: string; data?: { origin?: string } }[];
+	expect(entries.find((e) => e.kind === "app.input")?.data?.origin).toBe("event");
+	await a.ask({ type: "webhooks", webhooks: null });
 	await a.app.close();
 	keyed.clear();
 }, 30_000);

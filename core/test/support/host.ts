@@ -51,6 +51,8 @@ export function file(root: Root, path: string): string | null {
 /** What the agent sent the UI, and the services with a key. */
 export const emitted: { type: string; [key: string]: any }[] = [];
 export const keyed = new Set<string>();
+/** What the senders of webhooks were told. */
+export const replied: { status: number; body: unknown }[] = [];
 
 /** How often the vault layer looked through a folder, and read a file. */
 export const asked = { lists: 0, reads: 0 };
@@ -63,6 +65,7 @@ globalThis.__native = {
 	log: (level: string, message: string) => void (level === "error" && console.error(message)),
 	emit: (json: string) => void emitted.push(JSON.parse(json)),
 	hasSecret: (service: string) => keyed.has(service),
+	webhookReply: (_handle: number, json: string) => void replied.push(JSON.parse(json)),
 	networkOnline: () => true,
 	logicRun: () => '{"timed":false,"value":null}',
 	sshFingerprint: (key: string) => `SHA256:${key.split(" ")[1]}`,

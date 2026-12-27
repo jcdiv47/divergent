@@ -90485,9 +90485,15 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
       return error ? text4(error, true) : text4("Archived.");
     }
   });
+  var webhooks = false;
+  function setWebhooks(on) {
+    webhooks = on;
+  }
+  __name(setWebhooks, "setWebhooks");
+  var NO_WEBHOOKS = "webhooks are off, so no event would come. The user turns them on in Settings \u2192 Advanced \u2192 Webhooks, where the server's administrator made them available";
   var routine = defineTool({
     name: "routine",
-    description: "List, create, edit, pause, resume, delete or test a routine. A reminder is `action: notify` (no model runs); a brief or check is `action: run` with an instruction. On the Mac, `event` runs it on a signed webhook instead of a schedule.",
+    description: "List, create, edit, pause, resume, delete or test a routine. A reminder is `action: notify` (no model runs); a brief or check is `action: run` with an instruction. `event` runs it on a signed webhook instead of a schedule.",
     parameters: obj({
       op: oneOf(["list", "create", "edit", "pause", "resume", "delete", "test"]),
       id: opt(str({ description: "The routine's id (all ops but list and create)" })),
@@ -90496,7 +90502,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
       every: opt(str({ description: "Repeat interval like 30m, 2h, 1d, 1w" })),
       time: opt(str({ description: "Daily or weekly clock time HH:MM in the user's zone" })),
       days: opt(arr(num(), { description: "Weekdays for `time`, 0=Sunday \u2026 6=Saturday; omit for every day" })),
-      event: opt(obj({ source: str({ description: "The event source: webhooks post to /hooks/<source> on the Mac" }), filter: opt(anyObject("Top-level payload fields and the text values they must equal")) }, { description: "Run on a signed webhook event instead of a schedule (Mac only)" })),
+      event: opt(obj({ source: str({ description: "The event source, the last part of the address a webhook is sent to" }), filter: opt(anyObject("Top-level payload fields and the text values they must equal")) }, { description: "Run on a signed webhook event instead of a schedule, where webhooks are on" })),
       notify: opt(str({ description: "Reminder text: posts this with no model" })),
       instruction: opt(str({ description: "What the routine worker does each time (for briefs and checks)" })),
       check: opt(str({ description: "JavaScript run at each due time with no model, before `notify` or `instruction`: for 'tell me when \u2026'. The body of an async function, as in codemode: it calls read tools (`await tools.web_fetch({ url })`; `ssh_exec` only on read-only hosts), keeps what it has seen with store(key, value) and load(key), and gets a webhook's payload as `event`. Return null when there is nothing to do, else a small JSON value, which the run is given. Try it with op test. For edit, an empty text removes it" })),
@@ -90515,7 +90521,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
       if (args.op === "create") {
         const trigger = parseTrigger({ at: args.at, every: args.every, time: args.time, days: args.days, event: args.event });
         if (typeof trigger === "string") return text4(`Refused: ${trigger}`, true);
-        if (trigger.kind === "event" && JSON.parse(globalThis.__hostBoot).device.platform !== "macos") return text4("Refused: event routines need webhooks, which run on the Mac.", true);
+        if (trigger.kind === "event" && !webhooks) return text4(`Refused: ${NO_WEBHOOKS}.`, true);
         if (!args.notify && !args.instruction) return text4("Refused: give `notify` text for a reminder or an `instruction` to run.", true);
         const memoed = await api.memo("routine.id", context2);
         const id = await api.commit(async (tx) => {
@@ -90556,6 +90562,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
         await env().rearmRoutine(`${args.id}!test`);
         return text4("Running it now.");
       }
+      if (args.op === "edit" && args.event && !webhooks) return text4(`Refused: ${NO_WEBHOOKS}.`, true);
       await api.commit(async (tx) => {
         const s2 = await tx.doc(RoutinesDoc);
         const r2 = s2.routines[args.id];
@@ -93406,6 +93413,8 @@ ${recent.join("\n")}`
     threads = /* @__PURE__ */ new Map();
     /** What each client has on screen: `on`, a Thread or the list of bots, and the bot whose Thread it is. `app` is the
      * app's own windows; a paired device has its client address (devices.md "Using a hub's bots"). */
+    /** Where webhooks arrive, and whether they are on; null when they aren't available. */
+    webhooks = null;
     /** Runs the scripts; a test's own in its place. */
     sandbox = codemodeSandbox;
     attending = /* @__PURE__ */ new Map();
@@ -94430,6 +94439,7 @@ ${error.stack}` : String(error)}`);
         toolPolicies: prefs.toolPolicies,
         tasksProvider: prefs.tasksProvider ?? null,
         inactivityDays: prefs.inactivityDays,
+        webhooks: this.webhooks,
         grants: prefs.grants,
         tasks: Object.values(this.tasks.tasks).sort((a2, b2) => b2.updatedAt - a2.updatedAt).slice(0, 80).map((t2) => ({ ...t2, brief: t2.brief.slice(0, 2e3), resultSchema: void 0 })),
         routines: Object.values(this.routines.routines).filter((r2) => r2.status !== "done").map((r2) => ({ ...r2, schedule: describeTrigger(r2.trigger) })),
@@ -94520,6 +94530,11 @@ ${error.stack}` : ""}`);
           await this.configureBots();
           return;
         }
+        case "webhooks":
+          this.webhooks = m2.webhooks ?? null;
+          setWebhooks(this.webhooks?.on === true);
+          this.changed();
+          return;
         case "tools-save": {
           if (m2.authenticated !== true) throw new Error("Changing what bots can use needs device authentication.");
           const group = String(m2.group ?? "");

@@ -3,7 +3,7 @@
 //! `link.rs` lists, and it refuses the rest.
 //!
 //! It has one local socket. A space connects to it and is told apart by its system account; `divergent-server setup`,
-//! `status`, `pair`, `reset`, `open`, `close`, `backup` and `restore` do, as the system's administrator or the manager's own account.
+//! `status`, `pair`, `reset`, `open`, `close`, `webhooks`, `backup` and `restore` do, as the system's administrator or the manager's own account.
 
 pub mod backup;
 mod launcher;
@@ -21,9 +21,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use backup::{Transfer, Transfers};
+use divergent_host::webhook;
 use divergent_roster::recovery::{RecoveryCode, Whose};
 use qrcode::render::unicode::Dense1x2;
 use serde_json::{Value, json};
+use tokio::sync::oneshot;
 use zeroize::Zeroizing;
 
 use crate::lines::Lines;
@@ -58,6 +60,8 @@ pub enum Event {
     /// A space was copied, or without one the server's part.
     BackedUp(Option<String>, Result<(), String>),
     BackupDone,
+    /// A webhook, and who waits to tell its sender how it went.
+    Hook(webhook::Request, oneshot::Sender<webhook::Answer>),
 }
 
 pub struct SetUp {
@@ -150,6 +154,11 @@ struct Manager {
     not_restored: HashMap<String, String>,
     /// Whether systemd runs it as a service of the system.
     service: bool,
+    /// Where webhooks arrive, or why they don't.
+    hooks: Option<Result<webhook::Listener, String>>,
+    /// Those that a space has and hasn't answered, by the number it answers with.
+    hooked: HashMap<u64, (String, oneshot::Sender<webhook::Answer>)>,
+    hook_count: u64,
     events: Sender<Event>,
 }
 
@@ -192,9 +201,13 @@ pub fn run(options: &Options) -> Result<(), String> {
         tried: None,
         not_restored: HashMap::new(),
         service: others,
+        hooks: None,
+        hooked: HashMap::new(),
+        hook_count: 0,
         events,
     };
     manager.use_relay();
+    manager.listen_for_hooks();
     for id in manager.store.spaces() {
         manager.start(&id);
     }
@@ -307,6 +320,9 @@ impl Manager {
                 for space in self.spaces.values_mut().filter(|space| space.connection.as_ref().is_some_and(|now| Arc::ptr_eq(now, &connection))) {
                     (space.connection, space.health) = (None, Value::Null);
                 }
+                // Whoever waits for one that went is told to try again.
+                let spaces = &self.spaces;
+                self.hooked.retain(|_, (id, _)| spaces.get(id).is_some_and(|space| space.connection.is_some()));
                 if let Some(waiting) = self.pairing.take_if(|waiting| Arc::ptr_eq(&waiting.asked, &connection)) {
                     self.tell(&waiting.space, &json!({ "type": "pair-cancel" }));
                 }
@@ -329,6 +345,10 @@ impl Manager {
                     Ok(()) => connection.say(&self.status()),
                     Err(error) => connection.fail(&error),
                 },
+                Some("webhooks") => match self.choose_hooks(&message["port"]) {
+                    Ok(()) => connection.say(&self.status()),
+                    Err(error) => connection.fail(&error),
+                },
                 Some("backup") => {
                     if let Err(error) = self.choose_backups(&message).and_then(|()| self.back_up_for(&connection)) {
                         connection.fail(&error);
@@ -342,6 +362,7 @@ impl Manager {
             },
             Event::Relay(version, result) => self.relayed(version, result),
             Event::BackedUp(space, result) => self.backed_up(space.as_deref(), result),
+            Event::Hook(request, answer) => self.hook(request, answer),
             Event::BackupDone => {
                 let _ = self.store.save().inspect_err(|error| log::error!("{error}"));
                 let status = self.status();
@@ -419,7 +440,7 @@ impl Manager {
 
     /// What a space needs to be reached, and what it may reach at home.
     fn tunnel_of(&self, id: &str) -> Value {
-        json!({ "type": "tunnel", "config": self.store.secrets["tunnels"][id], "generation": self.store.server["generation"], "relay": self.store.server["relay"]["url"], "home": self.home_of(id) })
+        json!({ "type": "tunnel", "config": self.store.secrets["tunnels"][id], "generation": self.store.server["generation"], "relay": self.store.server["relay"]["url"], "home": self.home_of(id), "webhooks": self.hook_port() })
     }
 
     /// The addresses in the home network that the administrator opened to a space.
@@ -455,6 +476,71 @@ impl Manager {
         }
         self.tell(&id, &json!({ "type": "home", "home": home }));
         Ok(())
+    }
+
+    /// The port webhooks arrive at, once the administrator chose one.
+    fn hook_port(&self) -> Option<u16> {
+        self.store.server["webhooks"]["port"].as_u64().and_then(|port| port.try_into().ok())
+    }
+
+    fn listen_for_hooks(&mut self) {
+        // The old one first: it may be the same port.
+        self.hooks = None;
+        let Some(port) = self.hook_port() else { return };
+        let events = self.events.clone();
+        let listener = webhook::listen(port, move |request| {
+            let (sender, answer) = oneshot::channel();
+            let _ = events.send(Event::Hook(request, sender));
+            answer
+        });
+        if let Err(error) = &listener {
+            log::error!("webhooks: {error}");
+        }
+        self.hooks = Some(listener);
+    }
+
+    /// Makes webhooks available to everybody's spaces at a port of this machine, or with null to nobody.
+    fn choose_hooks(&mut self, port: &Value) -> Result<(), String> {
+        if self.store.administrator().is_none() {
+            return Err("Set the server up first: divergent-server setup.".into());
+        }
+        if !port.is_null() && !port.as_u64().is_some_and(|port| (1024..=65535).contains(&port)) {
+            return Err("Choose a port from 1024 to 65535.".into());
+        }
+        if *port == json!(self.hook_port()) && !matches!(self.hooks, Some(Err(_))) {
+            return Ok(());
+        }
+        let before = self.store.server["webhooks"].clone();
+        self.store.server["webhooks"] = json!({ "port": port });
+        self.listen_for_hooks();
+        let refused = match &self.hooks {
+            Some(Err(error)) => Err(error.clone()),
+            _ => self.store.save(),
+        };
+        if refused.is_err() {
+            self.store.server["webhooks"] = before;
+            self.listen_for_hooks();
+            return refused;
+        }
+        for id in self.store.spaces() {
+            self.tell(&id, &json!({ "type": "webhooks", "webhooks": self.hook_port() }));
+        }
+        Ok(())
+    }
+
+    /// Hands a webhook to the space its address names. Whether it is good, only that space can say.
+    fn hook(&mut self, request: webhook::Request, answer: oneshot::Sender<webhook::Answer>) {
+        let id = request.space.clone();
+        if !self.store.spaces().contains(&id) {
+            return drop(answer.send(webhook::refusal(404, "no such address")));
+        }
+        self.hooked.retain(|_, (_, waiting)| !waiting.is_closed());
+        self.hook_count += 1;
+        if self.tell(&id, &json!({ "type": "webhook", "number": self.hook_count, "request": request })) {
+            self.hooked.insert(self.hook_count, (id, answer));
+        } else {
+            let _ = answer.send(webhook::refusal(503, "that space isn't running; send it again later"));
+        }
     }
 
     /// Resolves whether the space is there to hear it.
@@ -496,6 +582,16 @@ impl Manager {
                     let _ = self.store.save().inspect_err(|error| log::error!("{error}"));
                 }
                 self.admit();
+            }
+            Some("webhook-answer") => {
+                // Only the space that was asked.
+                let number = message["number"].as_u64().unwrap_or_default();
+                if self.hooked.get(&number).is_some_and(|(asked, _)| asked == id)
+                    && let Some((_, answer)) = self.hooked.remove(&number)
+                {
+                    let status = message["status"].as_u64().and_then(|status| status.try_into().ok()).unwrap_or(503);
+                    let _ = answer.send((status, message["body"].clone()));
+                }
             }
             // Sealed for one of its devices: only the relay's token is the manager's part.
             Some("push" | "push-end") => self.relay.push(&message),
@@ -729,13 +825,13 @@ impl Manager {
             Some(Ok(())) => json!("ok"),
             Some(Err(error)) => json!(error),
         };
-        json!({ "type": "status", "version": env!("CARGO_PKG_VERSION"), "name": self.store.server["name"], "relay": { "url": self.store.server["relay"]["url"], "state": relay }, "service": self.service, "backup": self.store.server["backup"], "spaces": spaces })
+        json!({ "type": "status", "version": env!("CARGO_PKG_VERSION"), "name": self.store.server["name"], "relay": { "url": self.store.server["relay"]["url"], "state": relay }, "service": self.service, "backup": self.store.server["backup"], "webhooks": { "port": self.hook_port(), "error": self.hooks.as_ref().and_then(|hooks| hooks.as_ref().err()) }, "spaces": spaces })
     }
 }
 
 // ---- the command ----------------------------------------------------------------------------------------------------
 
-/// `setup`, `status`, `pair`, `reset`, `open`, `close`, `backup` and `restore`: asks the running manager.
+/// `setup`, `status`, `pair`, `reset`, `open`, `close`, `webhooks`, `backup` and `restore`: asks the running manager.
 pub fn command(what: &[&str]) -> Result<(), String> {
     let (what, socket) = match what {
         [rest @ .., "--socket", socket] => (rest, PathBuf::from(socket)),
@@ -771,6 +867,15 @@ pub fn command(what: &[&str]) -> Result<(), String> {
                 _ => return Err(crate::USAGE.into()),
             };
             print_status(&next(&mut ask(json!({ "type": what, "address": address, "space": space }))?)?);
+            Ok(())
+        }
+        ["webhooks", rest @ ..] => {
+            let port = match rest {
+                ["--port", port] => Some(port.parse::<u16>().map_err(|_| "Choose a port from 1024 to 65535.")?),
+                ["--off"] => None,
+                _ => return Err(crate::USAGE.into()),
+            };
+            print_status(&next(&mut ask(json!({ "type": "webhooks", "port": port }))?)?);
             Ok(())
         }
         ["pair"] => pair(&mut ask(json!({ "type": "pair" }))?, next),
@@ -964,6 +1069,11 @@ fn print_status(status: &Value) {
         if space["restoring"] == true {
             println!("  {}", space["notRestored"].as_str().map_or("Its backup is being restored.".to_owned(), |why| format!("It isn't restored: {why}.")));
         }
+    }
+    match (&status["webhooks"]["port"], status["webhooks"]["error"].as_str()) {
+        (Value::Null, _) => {}
+        (port, None) => println!("Webhooks: http://127.0.0.1:{port}/hooks/<space>/<source>"),
+        (_, Some(error)) => println!("Webhooks: {error}"),
     }
     print_backups(status);
 }

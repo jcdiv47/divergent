@@ -476,3 +476,74 @@ fn a_server_is_backed_up_every_night_and_comes_back_on_another_machine() {
         std::fs::remove_dir_all(&gone.beside).unwrap();
     }
 }
+
+/// Sends a webhook to a port of this machine. Resolves the status, and what was said with it.
+fn hook(port: u16, path: &str, key: &str, id: &str, body: &str) -> (u16, Value) {
+    let source = path.rsplit('/').next().unwrap();
+    let mac = divergent_host::webhook::hmac_sha256(key.as_bytes(), format!("{source}\n{id}\n{body}").as_bytes());
+    let mac: String = mac.iter().map(|byte| format!("{byte:02x}")).collect();
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(stream, "POST {path} HTTP/1.1\r\nX-Delivery-ID: {id}\r\nX-Signature: sha256={mac}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    let said = std::io::read_to_string(stream).unwrap();
+    let (head, body) = said.split_once("\r\n\r\n").unwrap();
+    (head.split(' ').nth(1).unwrap().parse().unwrap(), serde_json::from_str(body).unwrap())
+}
+
+#[test]
+fn a_webhook_reaches_the_space_whose_key_signed_it() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let (_relay, url, _runtime, _derper) = relay();
+    let mut server = Installed::set_up("hooks", &url);
+    let mut phone = server.dial("phone");
+    get_in(&mut phone);
+    let set = |phone: &mut Server, on: bool, id: &str| types(phone, &format!("sign {}", json!({ "type": "webhooks-set", "on": on, "requestId": format!("{}-{id}", std::time::UNIX_EPOCH.elapsed().unwrap().as_millis()) })), "reply");
+
+    // Only once the administrator chose a port, and only for somebody who authenticated.
+    let shown = |phone: &mut Server| {
+        phone.send(json!({ "type": "hello" }));
+        phone.next(|message| message["type"] == "state")["webhooks"].clone()
+    };
+    assert_eq!(shown(&mut phone), Value::Null);
+    assert_eq!(set(&mut phone, true, "early")["ok"], false);
+    assert!(server.refused(&["webhooks", "--port", "80"], "").contains("1024"));
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let said: Vec<String> = server.ask(&["webhooks", "--port", &port.to_string()], "").0.iter().collect();
+    assert!(said.iter().any(|line| line.contains(&format!("127.0.0.1:{port}/hooks/"))), "{said:?}");
+    let status = wait_for(|| Some(shown(&mut phone)).filter(|status| status["port"] == port));
+    assert_eq!(status, json!({ "port": port, "space": server.space(), "on": false }));
+    let path = format!("/hooks/{}/ci", server.space());
+    assert_eq!(hook(port, &path, "", "a", "{}").0, 503);
+    assert_eq!(phone.ask(json!({ "type": "webhooks-set", "on": true }))["ok"], false);
+    let key = set(&mut phone, true, "on")["result"]["key"].as_str().unwrap().to_owned();
+    assert_eq!(key.len(), 64);
+    assert_eq!(wait_for(|| Some(shown(&mut phone)["on"].clone()).filter(|on| *on == true)), json!(true));
+
+    // Nothing waits for it, which the sender is told.
+    assert_eq!(hook(port, &path, &key, "a", "{\"status\":\"failed\"}"), (200, json!({ "routines": [] })));
+    assert_eq!(hook(port, &path, &key, "a", "{\"status\":\"passed\"}").0, 409);
+    assert_eq!(hook(port, &path, "another", "b", "{}").0, 401);
+    assert_eq!(hook(port, &path, &key, "b", "[]").0, 400);
+    assert_eq!(hook(port, "/hooks/s0000000000/ci", &key, "b", "{}").0, 404);
+
+    // It holds after a restart. A locked space can't say whether it is good.
+    server.kill();
+    server.start();
+    wait_for(|| server.status().contains(": locked").then_some(()));
+    assert_eq!(hook(port, &path, &key, "c", "{}").0, 503);
+    let mut phone = server.dial("phone");
+    get_in(&mut phone);
+    assert_eq!(wait_for(|| Some(hook(port, &path, &key, "c", "{}")).filter(|(status, _)| *status != 503)).0, 200);
+
+    // Off ends the key, and a new one is another.
+    assert_eq!(set(&mut phone, false, "off")["ok"], true);
+    assert_eq!(hook(port, &path, &key, "d", "{}").0, 503);
+    assert_ne!(set(&mut phone, true, "again")["result"]["key"], json!(key));
+    assert_eq!(hook(port, &path, &key, "d", "{}").0, 401);
+    assert!(!server.ask(&["webhooks", "--off"], "").0.iter().any(|line| line.starts_with("Webhooks")));
+    wait_for(|| std::net::TcpStream::connect(("127.0.0.1", port)).is_err().then_some(()));
+
+    drop(phone);
+    server.kill();
+    std::fs::remove_dir_all(&server.data).unwrap();
+    std::fs::remove_dir_all(&server.beside).unwrap();
+}

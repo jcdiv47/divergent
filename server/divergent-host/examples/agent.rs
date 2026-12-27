@@ -74,10 +74,16 @@ fn main() {
     }
     // Webhooks for this run: EXAMPLE_WEBHOOK_PORT listens there; the new signing key goes to EXAMPLE_WEBHOOK_KEY_FILE.
     if let Ok(port) = std::env::var("EXAMPLE_WEBHOOK_PORT") {
-        divergent_host::webhook::start(files.clone(), host.clone());
-        let enabled = divergent_host::webhook::enable(port.parse().unwrap()).unwrap();
+        let (key, host) = (divergent_host::webhook::enable().unwrap(), host.clone());
+        let listener = divergent_host::webhook::listen(port.parse().unwrap(), move |request| {
+            let (sender, answer) = tokio::sync::oneshot::channel();
+            divergent_host::webhook::take(&host, request, |said| drop(sender.send(said)));
+            answer
+        });
+        // Until the process ends.
+        std::mem::forget(listener.unwrap());
         if let Ok(path) = std::env::var("EXAMPLE_WEBHOOK_KEY_FILE") {
-            std::fs::write(path, enabled["key"].as_str().unwrap()).unwrap();
+            std::fs::write(path, key).unwrap();
         }
     }
     // Backups for this run: EXAMPLE_BACKUP_FOLDER turns them on (the recovery code goes to EXAMPLE_BACKUP_CODE_FILE)
