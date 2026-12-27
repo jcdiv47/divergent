@@ -17,7 +17,7 @@ import { CHECK_MODEL, checkCode, checkResult } from "./checks.ts";
 import { env } from "./env.ts";
 import { holds } from "./judge.ts";
 import { nextDue } from "./schedule.ts";
-import { CheckStoreDoc, PrefsDoc, RoleDoc, isReminder, type RoutineEvent, type RoutineRecord, RoutinesDoc, type TaskRecord, TasksDoc } from "./state.ts";
+import { CheckStoreDoc, PrefsDoc, RoleDoc, ROUTINE_CAP, isReminder, type RoutineEvent, type RoutineRecord, RoutinesDoc, type TaskRecord, TasksDoc } from "./state.ts";
 import { briefText, fence, offeredFor, reportText, ROLES, toolsFor } from "./tools.ts";
 import { type Said, said } from "./said.ts";
 
@@ -209,6 +209,11 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 				}, context);
 				return;
 			}
+			// Before any model call of its own; one that is only a check and a text costs nothing. A test is the user's.
+			if (!task.input.test && !inactive && (routine.action.kind === "run" || (routine.screen !== undefined && screened === undefined)) && (await e.dayIsSpent(routine.botId))) {
+				await finishRun(task, runtime, context, at, said("outcome.dayLimit"));
+				return;
+			}
 			if (routine.screen !== undefined && screened === undefined && !inactive) {
 				if (!(await holds(e.threadOf(routine.botId), routine.screen, found?.payload ?? event?.payload))) {
 					await finishRun(task, runtime, context, at, said("outcome.nothing"));
@@ -323,7 +328,20 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 					e.notify(routine.botId, routine.name, plainText(answer, 180), "routine");
 				}
 			}
-			await finishRun(task, runtime, context, at, answer === "NO_REPLY" || !answer ? said("outcome.nothing") : said("outcome.delivered"));
+			// What it cost this month, which pauses it at its limit (runtime.md "Cost controls").
+			const cost = await e.costOf(conversationId);
+			const cap = routine.capUsd ?? ROUTINE_CAP;
+			let over = false;
+			await runtime.commit(async (tx) => {
+				const r = (await tx.doc(RoutinesDoc)).routines[routine.id];
+				if (r === undefined) return undefined;
+				const usd = (r.month?.key === e.month() ? r.month.usd : 0) + cost;
+				over = usd >= (r.capUsd ?? ROUTINE_CAP) && r.status === "enabled";
+				r.month = { key: e.month(), usd, ...(over ? { reached: true as const } : {}) };
+				return undefined;
+			}, context);
+			if (over) await e.postCard(routine.botId, { type: "notice", title: said("notice.routineLimit", { name: routine.name }), text: said("notice.routineLimitDetail", { amount: `$${cap}` }), tone: "warning" }, `limit:${routine.id}:${e.month()}:${cap}`);
+			await finishRun(task, runtime, context, at, answer === "NO_REPLY" || !answer ? said("outcome.nothing") : said("outcome.delivered"), over);
 		},
 	},
 	abort: async (_task, runtime, context) => {
@@ -346,8 +364,8 @@ async function finishRun(
 		routine.lastAt = at;
 		routine.lastOutcome = outcome;
 		routine.runs += 1;
-		if (task.input.test) return { status: "terminal", outcome: { status: "completed", result: null } };
 		if (pause) routine.status = "paused";
+		if (task.input.test) return { status: "terminal", outcome: { status: "completed", result: null } };
 		if (routine.trigger.kind === "event") {
 			delete routine.nextAt;
 			if (routine.status !== "enabled") return { status: "terminal", outcome: { status: "completed", result: null } };

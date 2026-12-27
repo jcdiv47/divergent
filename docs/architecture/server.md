@@ -122,7 +122,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `attend { on, botId? }` | Whether a Thread or the list of bots is on screen now, and whose. What came to you there is then seen, on every device |
 | `stop`, `retry`, `approval`, `decision`, `proposal` | Stop the run; run it again after it ended without an answer; answer an approval, a decision card, or a rule suggested for the persona |
 | `act`, `artifact-ask`, `artifact`, `artifact-reorder`, … | Artifact taps, with the time (`at`) of one that waited, and Board operations ([Artifacts](artifacts.md)) |
-| `routine`, `routine-edit`, `forget`, `away`, `away-end`, `memory-edit { revision, … }` | Routine, away-mode and memory controls; an edit names the revision it began from |
+| `routine`, `routine-edit`, `forget`, `limits-save`, `away`, `away-end`, `memory-edit { revision, … }` | Routine, away-mode and memory controls; an edit names the revision it began from |
 | `webhooks-set { on }` | Turns webhooks on, answered with the new signing key this once, or off, which deletes it. Needs a signature |
 | `earlier`, `transcript`, `thread-history`, `search`, `task-transcript`, `memory`, `artifact-page`, `notes`, `note`, `library` | Reads for the screens |
 | `note-save { …, version, waited? }`, `note-delete`, `library-star` | Changes a note, checked against the version that was read: when that changed, it is refused, or with `waited` kept beside it as a conflict copy; stars a link or a file |

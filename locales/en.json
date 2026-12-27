@@ -62,7 +62,7 @@
       "devices": "Devices",
       "mcp": "MCP Servers",
       "memory": "Memory",
-      "usage": "Usage and Budgets",
+      "usage": "Spending",
       "vault": "Vault",
       "ssh": "SSH Hosts",
       "webhooks": "Webhooks",
@@ -741,6 +741,26 @@
     "change": "Change %{name}",
     "remove": "Remove %{name}"
   },
+  "spending": {
+    "month": "This month",
+    "today": "Today",
+    "estimate": "Estimated from each provider's prices since your bots began to count. The provider's bill has the final word.",
+    "own": "Your Own Limits",
+    "daily": "Daily Limit for Routines",
+    "dailyOn": "%{amount} a day",
+    "reached": "Reached. Routines are skipped until tomorrow",
+    "dailyNote": "When it's reached, routines that use an AI model are skipped until the next day. You can go on chatting, which still costs money and counts. What is already under way finishes, so a day can end slightly over.",
+    "other": "Other…",
+    "otherAmount": "Amount in dollars",
+    "each": "Limit for Each Routine",
+    "eachNote": "A routine that reaches its limit pauses until you raise it. Reminders cost nothing.",
+    "used": "%{used} of %{amount} this month",
+    "paused": "Paused: it reached its limit",
+    "raise": "Raise Limit and Resume",
+    "change": "Change",
+    "newLimit": "New limit for each month, in dollars",
+    "failed": "The limit wasn't changed"
+  },
   "away": {
     "title": "While You're Away",
     "what": "What your bots may do",
@@ -1266,6 +1286,10 @@
   },
   "said": {
     "notice": {
+      "dayLimit": "Today's limit for routines is reached",
+      "dayLimitDetail": "Routines that use an AI model are skipped until tomorrow: %{amount} is spent. You can go on chatting. Change it in Settings → Spending.",
+      "routineLimit": "%{name} is paused",
+      "routineLimitDetail": "It reached its limit of %{amount} for this month. Raise it in Settings → Spending to go on.",
       "check": "The check of %{name} failed",
       "dataset": "A change to %{dataset} wasn't saved",
       "decision": "Decision needed"
@@ -1492,6 +1516,7 @@
       "suggestionAnswered": "That suggestion was already answered",
       "questionClosed": "That question is no longer open",
       "noArtifact": "No such artifact",
+      "routineLimit": "It reached its limit for this month. Raise it in Settings → Spending.",
       "noRoutine": "No such routine",
       "noTask": "No such task",
       "linksUnavailable": "This Library can't be read right now.",
@@ -1611,6 +1636,7 @@
     },
     "outcome": {
       "checkFailed": "The check failed",
+      "dayLimit": "Skipped: today's limit is reached",
       "reminded": "Reminded",
       "paused": "Paused: no messages lately",
       "noKey": "No model key",

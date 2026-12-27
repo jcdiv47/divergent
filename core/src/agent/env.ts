@@ -60,6 +60,12 @@ export interface AppEnv {
 	away(): Promise<Away | undefined>;
 	/** Something a routine did under the mandate, or that nobody answered in time, for the return brief. */
 	awayDid(title: Said, how: "done" | "expired"): Promise<void>;
+	/** Whether the user's daily limit for routines is reached; says so in the bot's Thread, once a day. */
+	dayIsSpent(botId: string): Promise<boolean>;
+	/** What a conversation's own model calls cost, in dollars. */
+	costOf(conversationId: number): Promise<number>;
+	/** The month it is where the user is, as `2026-12`. */
+	month(): string;
 	log(message: string): void;
 }
 

@@ -63,6 +63,7 @@ const ALLOWED: &[&str] = &[
     "ssh-look",
     "ssh-test",
     "tools-save",
+    "limits-save",
     "away",
     "away-end",
 ];

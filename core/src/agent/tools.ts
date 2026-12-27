@@ -23,7 +23,7 @@ import {
 	PrefsDoc,
 	RoleDoc,
 	type RoleState,
-	RoutinesDoc,
+	overCap, RoutinesDoc,
 	type RoutineRecord,
 	stored,
 	type TaskRecord,
@@ -924,6 +924,7 @@ const routine = defineTool({
 			await env().rearmRoutine(`${args.id}!test`);
 			return text("Running it now.");
 		}
+		if (args.op === "resume" && overCap(record as RoutineRecord, env().month())) return text("Refused: it reached its limit for this month. The user raises it in Settings → Spending, which resumes it.", true);
 		if (args.op === "edit" && args.event && !webhooks) return text(`Refused: ${NO_WEBHOOKS}.`, true);
 		await api.commit(async (tx) => {
 			const s = await tx.doc(RoutinesDoc);

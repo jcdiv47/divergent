@@ -50,7 +50,7 @@ import {
 	RoleDoc,
 	type RoleState,
 	type RoutineRecord,
-	type Away, AwayDoc, CheckStoreDoc, isReminder, RoutinesDoc,
+	type Away, AwayDoc, CheckStoreDoc, isReminder, overCap, ROUTINE_CAP, type Spend, SpendDoc, RoutinesDoc,
 	type RoutinesState,
 	SeenDoc,
 	type SeenState,
@@ -118,6 +118,11 @@ function emit(message: Record<string, unknown>): void {
 	native.emit(JSON.stringify(message));
 }
 
+/** What a ledger adds up to, in dollars. */
+function dollars(usage: { models: Record<string, unknown>; tools: Record<string, unknown> }): number {
+	return [...Object.values(usage.models), ...Object.values(usage.tools)].reduce<number>((sum, one) => sum + ((one as { cost?: { total?: number } }).cost?.total ?? 0), 0);
+}
+
 function localIso(now: number): string {
 	const tz = localZone();
 	const offset = native.zoneOffset(tz, now);
@@ -160,6 +165,8 @@ export class App implements AppEnv {
 	/** Where webhooks arrive, and whether they are on; null when they aren't available. */
 	private webhooks: { port: number; space: string; on: boolean } | null = null;
 	private awayNow: Away | undefined;
+	private spend: Spend = {};
+	private cost = { today: 0, month: 0 };
 	/** Runs the scripts; a test's own in its place. */
 	sandbox: CodemodeSandboxBase = codemodeSandbox;
 	private readonly attending = new Map<string, { on: boolean; botId?: string }>();
@@ -343,6 +350,7 @@ export class App implements AppEnv {
 		this.harness.resume();
 		this.onWake(this.harness.wake());
 		await this.rearmAll();
+		await this.meter();
 		await this.armStow();
 		this.changed();
 		for (const bot of this.prefsCache.bots) void this.indexRecall(bot.conversationId);
@@ -559,6 +567,7 @@ export class App implements AppEnv {
 			await tx.doc(ApprovalsDoc);
 			await tx.doc(MemoryDoc);
 			await tx.doc(AwayDoc);
+			await tx.doc(SpendDoc);
 			await tx.doc(CheckStoreDoc);
 			await tx.doc(SeenDoc);
 			await tx.doc(LibraryDoc);
@@ -614,6 +623,7 @@ export class App implements AppEnv {
 					this.artifactViews.retain(v.artifacts);
 				},
 			],
+			[SpendDoc, (v) => (this.spend = v)],
 			[AwayDoc, (v: { current?: Away }) => (this.awayNow = v.current)],
 			[HandoffsDoc, (v) => (this.handoffs = v)],
 			[MemoryDoc, (v) => (this.memory = v)],
@@ -1175,6 +1185,7 @@ export class App implements AppEnv {
 	/** Tells someone who left what they didn't wait for: the answer, or why there is none (`failed`; a run they stopped has
 	 * no failure). What another bot asked for is told to that bot. */
 	private async onRunEnded(botId: string, items: Item[], failed?: string): Promise<void> {
+		void this.meter().catch((error) => native.log("warn", `spending: ${String(error)}`));
 		const away = !this.reads(botId) && !this.attending.get("app")?.on;
 		const tell = (body: Said) => this.notify(botId, this.bot(botId)?.name ?? "Divergent", body, "answer");
 		const last = items[items.length - 1];
@@ -1271,6 +1282,7 @@ export class App implements AppEnv {
 			tasksProvider: prefs.tasksProvider ?? null,
 			inactivityDays: prefs.inactivityDays,
 			webhooks: this.webhooks,
+			spending: { ...this.cost, dailyUsd: this.spend.dailyUsd ?? null, routineUsd: ROUTINE_CAP },
 			away: this.awayNow && this.awayNow.ended === undefined && this.awayNow.until > Date.now() ? { text: this.awayNow.text, until: this.awayNow.until, capUsd: this.awayNow.capUsd ?? null } : null,
 			grants: prefs.grants,
 			tasks: Object.values(this.tasks.tasks)
@@ -1336,8 +1348,47 @@ export class App implements AppEnv {
 
 	/** What was spent so far, by every bot, in dollars. */
 	private async spent(): Promise<number> {
-		const usage = await this.harness.usage(context);
-		return [...Object.values(usage.models), ...Object.values(usage.tools)].reduce((sum, one) => sum + ((one as { cost?: { total?: number } }).cost?.total ?? 0), 0);
+		return dollars(await this.harness.usage(context));
+	}
+
+	async costOf(conversationId: number): Promise<number> {
+		const usage = await this.harness.snapshot(UsageDoc, conversationId as never, context);
+		return usage === undefined ? 0 : dollars(usage);
+	}
+
+	month(): string {
+		return localIso(Date.now()).slice(0, 7);
+	}
+
+	/** Reads the meter: what today and this month cost. The first look in either begins it. */
+	private async meter(): Promise<{ today: number; month: number }> {
+		const total = await this.spent();
+		const day = localIso(Date.now()).slice(0, 10);
+		const { was, now } = await this.harness.commit(async (tx) => {
+			const spend = await tx.doc(SpendDoc);
+			if (spend.day?.key !== day) spend.day = { key: day, from: total };
+			if (spend.month?.key !== this.month()) spend.month = { key: this.month(), from: total };
+			return { was: spend.day.from, now: spend.month.from };
+		}, context);
+		const cost = { today: Math.max(0, total - was), month: Math.max(0, total - now) };
+		if (JSON.stringify(cost) !== JSON.stringify(this.cost)) {
+			this.cost = cost;
+			this.changed();
+		}
+		return cost;
+	}
+
+	async dayIsSpent(botId: string): Promise<boolean> {
+		const { today } = await this.meter();
+		const cap = this.spend.dailyUsd;
+		if (cap === undefined || today < cap) return false;
+		const first = await this.harness.commit(async (tx) => {
+			const day = (await tx.doc(SpendDoc)).day!;
+			if (day.told) return false;
+			return (day.told = true);
+		}, context);
+		if (first) await this.postCard(botId, { type: "notice", title: said("notice.dayLimit"), text: said("notice.dayLimitDetail", { amount: `$${cap}` }), tone: "warning" }, `day-limit:${this.spend.day?.key}:${cap}`);
+		return true;
 	}
 
 	async away(): Promise<Away | undefined> {
@@ -1437,6 +1488,22 @@ export class App implements AppEnv {
 				await this.harness.commit(async (tx) => {
 					(await tx.doc(AwayDoc)).current = { text, from: Date.now(), until, ...(cap === undefined ? {} : { capUsd: cap }), spentUsd, acts: [] };
 				}, context);
+				this.changed();
+				return;
+			}
+			case "limits-save": {
+				const cap = m.dailyUsd === null ? undefined : Number(m.dailyUsd);
+				if (cap !== undefined && !(cap > 0 && cap <= 10_000)) throw refuse("away.cap");
+				const total = await this.spent();
+				await this.harness.commit(async (tx) => {
+					const spend = await tx.doc(SpendDoc);
+					// Turned on, the day's meter begins here, so what was spent before doesn't stop today's routines.
+					if (spend.dailyUsd === undefined && cap !== undefined) spend.day = { key: localIso(Date.now()).slice(0, 10), from: total };
+					if (cap === undefined) delete spend.dailyUsd;
+					else spend.dailyUsd = cap;
+					if (spend.day !== undefined) delete spend.day.told;
+				}, context);
+				await this.meter();
 				this.changed();
 				return;
 			}
@@ -1710,7 +1777,19 @@ export class App implements AppEnv {
 					const r = state.routines[id];
 					if (r === undefined) throw refuse("error.noRoutine");
 					if (op === "pause") r.status = "paused";
-					else if (op === "resume" || op === "enable") r.status = "enabled";
+					else if (op === "limit") {
+						const cap = Number(m.capUsd);
+						if (!(cap > 0 && cap <= 10_000)) throw refuse("away.cap");
+						const paused = r.month?.reached === true && r.status === "paused";
+						r.capUsd = cap;
+						// Raising it is what resumes one that its limit paused.
+						if (paused && !overCap(r as never, this.month())) r.status = "enabled";
+						if (r.month !== undefined && !overCap(r as never, this.month())) delete r.month.reached;
+					} else if (op === "resume" || op === "enable") {
+						if (overCap(r as never, this.month())) throw refuse("error.routineLimit");
+						r.status = "enabled";
+						if (r.month !== undefined) delete r.month.reached;
+					}
 					else if (op === "delete") r.status = "done";
 					else if (op === "edit") {
 						if (typeof m.name === "string" && m.name.trim()) r.name = m.name.trim();

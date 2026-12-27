@@ -83601,6 +83601,10 @@ text("${FOUND}" + __found);`;
   // ../locales/en.json
   var said = {
     notice: {
+      dayLimit: "Today's limit for routines is reached",
+      dayLimitDetail: "Routines that use an AI model are skipped until tomorrow: %{amount} is spent. You can go on chatting. Change it in Settings \u2192 Spending.",
+      routineLimit: "%{name} is paused",
+      routineLimitDetail: "It reached its limit of %{amount} for this month. Raise it in Settings \u2192 Spending to go on.",
       check: "The check of %{name} failed",
       dataset: "A change to %{dataset} wasn't saved",
       decision: "Decision needed"
@@ -83827,6 +83831,7 @@ text("${FOUND}" + __found);`;
       suggestionAnswered: "That suggestion was already answered",
       questionClosed: "That question is no longer open",
       noArtifact: "No such artifact",
+      routineLimit: "It reached its limit for this month. Raise it in Settings \u2192 Spending.",
       noRoutine: "No such routine",
       noTask: "No such task",
       linksUnavailable: "This Library can't be read right now.",
@@ -83946,6 +83951,7 @@ text("${FOUND}" + __found);`;
     },
     outcome: {
       checkFailed: "The check failed",
+      dayLimit: "Skipped: today's limit is reached",
       reminded: "Reminded",
       paused: "Paused: no messages lately",
       noKey: "No model key",
@@ -86478,6 +86484,15 @@ ${moduleBody(logic)}
     checkpointWhen: never
   });
   var isReminder = /* @__PURE__ */ __name((r2) => r2.action.kind === "notify" && r2.check === void 0 && r2.screen === void 0, "isReminder");
+  var ROUTINE_CAP = 5;
+  var overCap = /* @__PURE__ */ __name((r2, month) => r2.month?.key === month && r2.month.usd >= (r2.capUsd ?? ROUTINE_CAP), "overCap");
+  var SpendDoc = defineDoc({
+    kind: "app.spend",
+    version: 1,
+    scope: "session",
+    initial: /* @__PURE__ */ __name(() => ({}), "initial"),
+    checkpointWhen: never
+  });
   var AwayDoc = defineDoc({
     kind: "app.away",
     version: 1,
@@ -90065,6 +90080,10 @@ ${args.command}`).slice(0, 16)}`;
           }, context2);
           return;
         }
+        if (!task.input.test && !inactive && (routine2.action.kind === "run" || routine2.screen !== void 0 && screened === void 0) && await e2.dayIsSpent(routine2.botId)) {
+          await finishRun(task, runtime, context2, at2, said2("outcome.dayLimit"));
+          return;
+        }
         if (routine2.screen !== void 0 && screened === void 0 && !inactive) {
           if (!await holds(e2.threadOf(routine2.botId), routine2.screen, found?.payload ?? event?.payload)) {
             await finishRun(task, runtime, context2, at2, said2("outcome.nothing"));
@@ -90183,7 +90202,19 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
             e2.notify(routine2.botId, routine2.name, plainText(answer3, 180), "routine");
           }
         }
-        await finishRun(task, runtime, context2, at2, answer3 === "NO_REPLY" || !answer3 ? said2("outcome.nothing") : said2("outcome.delivered"));
+        const cost = await e2.costOf(conversationId);
+        const cap = routine2.capUsd ?? ROUTINE_CAP;
+        let over = false;
+        await runtime.commit(async (tx) => {
+          const r2 = (await tx.doc(RoutinesDoc)).routines[routine2.id];
+          if (r2 === void 0) return void 0;
+          const usd = (r2.month?.key === e2.month() ? r2.month.usd : 0) + cost;
+          over = usd >= (r2.capUsd ?? ROUTINE_CAP) && r2.status === "enabled";
+          r2.month = { key: e2.month(), usd, ...over ? { reached: true } : {} };
+          return void 0;
+        }, context2);
+        if (over) await e2.postCard(routine2.botId, { type: "notice", title: said2("notice.routineLimit", { name: routine2.name }), text: said2("notice.routineLimitDetail", { amount: `$${cap}` }), tone: "warning" }, `limit:${routine2.id}:${e2.month()}:${cap}`);
+        await finishRun(task, runtime, context2, at2, answer3 === "NO_REPLY" || !answer3 ? said2("outcome.nothing") : said2("outcome.delivered"), over);
       }, "deliver")
     },
     abort: /* @__PURE__ */ __name(async (_task, runtime, context2) => {
@@ -90198,8 +90229,8 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
       routine2.lastAt = at2;
       routine2.lastOutcome = outcome;
       routine2.runs += 1;
-      if (task.input.test) return { status: "terminal", outcome: { status: "completed", result: null } };
       if (pause) routine2.status = "paused";
+      if (task.input.test) return { status: "terminal", outcome: { status: "completed", result: null } };
       if (routine2.trigger.kind === "event") {
         delete routine2.nextAt;
         if (routine2.status !== "enabled") return { status: "terminal", outcome: { status: "completed", result: null } };
@@ -91064,6 +91095,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
         await env().rearmRoutine(`${args.id}!test`);
         return text4("Running it now.");
       }
+      if (args.op === "resume" && overCap(record, env().month())) return text4("Refused: it reached its limit for this month. The user raises it in Settings \u2192 Spending, which resumes it.", true);
       if (args.op === "edit" && args.event && !webhooks) return text4(`Refused: ${NO_WEBHOOKS}.`, true);
       await api.commit(async (tx) => {
         const s2 = await tx.doc(RoutinesDoc);
@@ -93505,6 +93537,10 @@ ${recent.join("\n")}`
     native.emit(JSON.stringify(message2));
   }
   __name(emit, "emit");
+  function dollars(usage) {
+    return [...Object.values(usage.models), ...Object.values(usage.tools)].reduce((sum, one) => sum + (one.cost?.total ?? 0), 0);
+  }
+  __name(dollars, "dollars");
   function localIso(now) {
     const tz = localZone();
     const offset = native.zoneOffset(tz, now);
@@ -93548,6 +93584,8 @@ ${recent.join("\n")}`
     /** Where webhooks arrive, and whether they are on; null when they aren't available. */
     webhooks = null;
     awayNow;
+    spend = {};
+    cost = { today: 0, month: 0 };
     /** Runs the scripts; a test's own in its place. */
     sandbox = codemodeSandbox;
     attending = /* @__PURE__ */ new Map();
@@ -93707,6 +93745,7 @@ ${recent.join("\n")}`
       this.harness.resume();
       this.onWake(this.harness.wake());
       await this.rearmAll();
+      await this.meter();
       await this.armStow();
       this.changed();
       for (const bot of this.prefsCache.bots) void this.indexRecall(bot.conversationId);
@@ -93902,6 +93941,7 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
         await tx.doc(ApprovalsDoc);
         await tx.doc(MemoryDoc);
         await tx.doc(AwayDoc);
+        await tx.doc(SpendDoc);
         await tx.doc(CheckStoreDoc);
         await tx.doc(SeenDoc);
         await tx.doc(LibraryDoc);
@@ -93954,6 +93994,7 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
             this.artifactViews.retain(v2.artifacts);
           }
         ],
+        [SpendDoc, (v2) => this.spend = v2],
         [AwayDoc, (v2) => this.awayNow = v2.current],
         [HandoffsDoc, (v2) => this.handoffs = v2],
         [MemoryDoc, (v2) => this.memory = v2],
@@ -94499,6 +94540,7 @@ ${error.stack}` : String(error)}`);
     /** Tells someone who left what they didn't wait for: the answer, or why there is none (`failed`; a run they stopped has
      * no failure). What another bot asked for is told to that bot. */
     async onRunEnded(botId, items, failed) {
+      void this.meter().catch((error) => native.log("warn", `spending: ${String(error)}`));
       const away = !this.reads(botId) && !this.attending.get("app")?.on;
       const tell = /* @__PURE__ */ __name((body) => this.notify(botId, this.bot(botId)?.name ?? "Divergent", body, "answer"), "tell");
       const last = items[items.length - 1];
@@ -94583,6 +94625,7 @@ ${error.stack}` : String(error)}`);
         tasksProvider: prefs.tasksProvider ?? null,
         inactivityDays: prefs.inactivityDays,
         webhooks: this.webhooks,
+        spending: { ...this.cost, dailyUsd: this.spend.dailyUsd ?? null, routineUsd: ROUTINE_CAP },
         away: this.awayNow && this.awayNow.ended === void 0 && this.awayNow.until > Date.now() ? { text: this.awayNow.text, until: this.awayNow.until, capUsd: this.awayNow.capUsd ?? null } : null,
         grants: prefs.grants,
         tasks: Object.values(this.tasks.tasks).sort((a2, b2) => b2.updatedAt - a2.updatedAt).slice(0, 80).map((t2) => ({ ...t2, brief: t2.brief.slice(0, 2e3), resultSchema: void 0 })),
@@ -94638,8 +94681,43 @@ ${error.stack}` : ""}`);
     }
     /** What was spent so far, by every bot, in dollars. */
     async spent() {
-      const usage = await this.harness.usage(context);
-      return [...Object.values(usage.models), ...Object.values(usage.tools)].reduce((sum, one) => sum + (one.cost?.total ?? 0), 0);
+      return dollars(await this.harness.usage(context));
+    }
+    async costOf(conversationId) {
+      const usage = await this.harness.snapshot(UsageDoc, conversationId, context);
+      return usage === void 0 ? 0 : dollars(usage);
+    }
+    month() {
+      return localIso(Date.now()).slice(0, 7);
+    }
+    /** Reads the meter: what today and this month cost. The first look in either begins it. */
+    async meter() {
+      const total = await this.spent();
+      const day = localIso(Date.now()).slice(0, 10);
+      const { was, now } = await this.harness.commit(async (tx) => {
+        const spend = await tx.doc(SpendDoc);
+        if (spend.day?.key !== day) spend.day = { key: day, from: total };
+        if (spend.month?.key !== this.month()) spend.month = { key: this.month(), from: total };
+        return { was: spend.day.from, now: spend.month.from };
+      }, context);
+      const cost = { today: Math.max(0, total - was), month: Math.max(0, total - now) };
+      if (JSON.stringify(cost) !== JSON.stringify(this.cost)) {
+        this.cost = cost;
+        this.changed();
+      }
+      return cost;
+    }
+    async dayIsSpent(botId) {
+      const { today: today2 } = await this.meter();
+      const cap = this.spend.dailyUsd;
+      if (cap === void 0 || today2 < cap) return false;
+      const first = await this.harness.commit(async (tx) => {
+        const day = (await tx.doc(SpendDoc)).day;
+        if (day.told) return false;
+        return day.told = true;
+      }, context);
+      if (first) await this.postCard(botId, { type: "notice", title: said2("notice.dayLimit"), text: said2("notice.dayLimitDetail", { amount: `$${cap}` }), tone: "warning" }, `day-limit:${this.spend.day?.key}:${cap}`);
+      return true;
     }
     async away() {
       const now = (await this.harness.snapshot(AwayDoc, context))?.current;
@@ -94730,6 +94808,21 @@ ${error.stack}` : ""}`);
           await this.harness.commit(async (tx) => {
             (await tx.doc(AwayDoc)).current = { text: text5, from: Date.now(), until, ...cap === void 0 ? {} : { capUsd: cap }, spentUsd, acts: [] };
           }, context);
+          this.changed();
+          return;
+        }
+        case "limits-save": {
+          const cap = m2.dailyUsd === null ? void 0 : Number(m2.dailyUsd);
+          if (cap !== void 0 && !(cap > 0 && cap <= 1e4)) throw refuse("away.cap");
+          const total = await this.spent();
+          await this.harness.commit(async (tx) => {
+            const spend = await tx.doc(SpendDoc);
+            if (spend.dailyUsd === void 0 && cap !== void 0) spend.day = { key: localIso(Date.now()).slice(0, 10), from: total };
+            if (cap === void 0) delete spend.dailyUsd;
+            else spend.dailyUsd = cap;
+            if (spend.day !== void 0) delete spend.day.told;
+          }, context);
+          await this.meter();
           this.changed();
           return;
         }
@@ -94989,8 +95082,18 @@ ${error.stack}` : ""}`);
             const r2 = state2.routines[id];
             if (r2 === void 0) throw refuse("error.noRoutine");
             if (op === "pause") r2.status = "paused";
-            else if (op === "resume" || op === "enable") r2.status = "enabled";
-            else if (op === "delete") r2.status = "done";
+            else if (op === "limit") {
+              const cap = Number(m2.capUsd);
+              if (!(cap > 0 && cap <= 1e4)) throw refuse("away.cap");
+              const paused = r2.month?.reached === true && r2.status === "paused";
+              r2.capUsd = cap;
+              if (paused && !overCap(r2, this.month())) r2.status = "enabled";
+              if (r2.month !== void 0 && !overCap(r2, this.month())) delete r2.month.reached;
+            } else if (op === "resume" || op === "enable") {
+              if (overCap(r2, this.month())) throw refuse("error.routineLimit");
+              r2.status = "enabled";
+              if (r2.month !== void 0) delete r2.month.reached;
+            } else if (op === "delete") r2.status = "done";
             else if (op === "edit") {
               if (typeof m2.name === "string" && m2.name.trim()) r2.name = m2.name.trim();
               if (typeof m2.text === "string" && r2.action.kind === "notify") r2.action = { kind: "notify", text: m2.text };

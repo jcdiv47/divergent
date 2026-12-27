@@ -191,6 +191,10 @@ export type RoutineRecord = {
 	runs: number;
 	sleeperTaskId?: number;
 	costUsd?: number;
+	/** What its runs may cost in a month, in dollars; `ROUTINE_CAP` when the user chose nothing. */
+	capUsd?: number;
+	/** What they cost in the month of its last run (`2026-12`). `reached`: that paused it. */
+	month?: { key: string; usd: number; reached?: true };
 	/** An event routine's one queued event: later ones coalesce into it until it starts. */
 	pendingEvent?: RoutineEvent;
 	/** Counts queued events; the sleeper waits on the next one's signal. */
@@ -208,6 +212,22 @@ export const CheckStoreDoc = defineDoc<{ values: Record<string, Record<string, a
 
 /** Whether it is a plain reminder: its time alone decides, so a phone can show it by itself. */
 export const isReminder = (r: RoutineRecord): boolean => r.action.kind === "notify" && r.check === undefined && r.screen === undefined;
+
+/** The monthly limit of a routine nobody chose one for (runtime.md "Cost controls"). */
+export const ROUTINE_CAP = 5;
+
+/** Whether its runs have used up this month's limit. */
+export const overCap = (r: RoutineRecord, month: string): boolean => r.month?.key === month && r.month.usd >= (r.capUsd ?? ROUTINE_CAP);
+
+/** The meter behind the user's own limits: what everything had cost when the day and the month began. */
+export type Spend = { dailyUsd?: number; day?: { key: string; from: number; told?: true }; month?: { key: string; from: number } };
+export const SpendDoc = defineDoc<Spend & { [key: string]: any }>({
+	kind: "app.spend",
+	version: 1,
+	scope: "session",
+	initial: () => ({}),
+	checkpointWhen: never,
+});
 
 /** Away mode (trust.md "Away mode"): the mandate, verbatim, and what happened under it. `ended`: it has no authority any
  * more, and waits to be told about when the user is back. */
