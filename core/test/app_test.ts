@@ -288,7 +288,7 @@ async function agent(name: string) {
 	let n = 0;
 	let sent = "";
 	const ask = async (message: Record<string, unknown>) => {
-		const requestId = `${name}${++n}`;
+		const requestId = (message.requestId as string | undefined) ?? `${name}${++n}`;
 		await app.client({ requestId, ...message } as never);
 		return emitted.filter((m) => m.type === "reply" && m.requestId === requestId).pop()!;
 	};
@@ -933,6 +933,13 @@ test("an artifact changed by a tap, renamed or taken off the Board shows so in t
 		expect(shown("a_2")!.summary).toBe("1 ideas");
 		// The action, the summary it answers with, and one new view model: the other artifact's stays.
 		expect(runs).toBe(3);
+		// One that waited on a device counts for when it was made, once.
+		await a.app.harness.commit(async (tx) => void ((await tx.doc(ArtifactsDoc)).artifacts.a_1!.logic = logic.replace("value]", "`${value} ${ctx.now}`]").replace("{ value })", "{ value }, ctx)")), context);
+		for (const at of [1000, 1000, Date.now() + 1e9]) expect((await a.ask({ type: "act", artifactId: "a_1", action: "add", args: { value: "Rice" }, at, requestId: `tap${at}` })).ok).toBe(true);
+		const { ideas } = (await a.app.harness.snapshot(ArtifactsDoc, context))!.artifacts.a_1!.data as { ideas: string[] };
+		expect(ideas.length).toBe(4);
+		expect(ideas[2]).toBe("Rice 1000");
+		expect(Number(ideas[3]!.split(" ")[1])).toBeLessThanOrEqual(Date.now());
 		await a.ask({ type: "artifact", id: "a_1", op: "delete" });
 		await until("it gone", () => shown("a_1") === undefined);
 		await a.app.close();
@@ -1001,5 +1008,38 @@ test("a message sent twice under one ID is one message", async () => {
 	expect(emitted.filter((m) => m.type === "reply" && m.requestId === "submit-once").map((m) => m.ok)).toEqual([true, true, true]);
 	const items = emitted.filter((m) => m.type === "thread").pop()!.items as { kind: string; text: string }[];
 	expect(items.map((item) => item.text)).toEqual(["Only once", "Once."]);
+	await a.app.close();
+}, 20_000);
+
+test("a note edit that waited is saved once, and beside the note when that changed meanwhile", async () => {
+	clean();
+	const a = await agent("nw");
+	const save = (m: Record<string, unknown>) => a.ask({ type: "note-save", tags: [], ...m });
+	const read = async () => {
+		const list = (await a.ask({ type: "notes" })).result as { id: string; title: string }[];
+		return Promise.all(list.map(async (n) => (await a.ask({ type: "note", id: n.id })).result as { id: string; body: string; version: string }));
+	};
+	const first = { draftId: "nnew", title: "Kyoto", body: "One", requestId: "w1", waited: true };
+	const { id, version } = (await save(first)).result as { id: string; version: string };
+	expect(id).toBe("nnew");
+	// Its answer was lost, so it comes again.
+	expect((await save(first)).result).toEqual({ duplicate: true });
+	expect((await read()).map((n) => n.body.trim())).toEqual(["One"]);
+	expect((await read())[0]!.version).toBe(version);
+
+	// Another device changed it, then the edit from the old version arrives.
+	expect((await save({ id, title: "Kyoto", body: "Theirs", version })).ok).toBe(true);
+	expect((await save({ id, title: "Kyoto", body: "Mine", version })).ok).toBe(false);
+	expect((await save({ id, title: "Kyoto", body: "Mine", version, waited: true })).ok).toBe(true);
+	expect((await read()).map((n) => n.body.trim()).sort()).toEqual(["Mine", "Theirs"]);
+	const kept = await read();
+	expect(new Set(kept.map((n) => n.id)).size).toBe(2);
+	expect(kept.find((n) => n.id === id)!.body.trim()).toBe("Theirs");
+	await until("the card", () => emitted.some((m) => m.type === "thread" && JSON.stringify(m.items).includes("vault-conflict")));
+
+	// One of a note that was deleted is that note again.
+	await a.ask({ type: "note-delete", id });
+	expect((await save({ id, title: "Kyoto", body: "Still wanted", version, waited: true })).ok).toBe(true);
+	expect((await read()).map((n) => n.body.trim()).sort()).toEqual(["Mine", "Still wanted"]);
 	await a.app.close();
 }, 20_000);

@@ -68761,7 +68761,7 @@ ${value2.stack}` : ""}`;
       }
       const done = Promise.withResolvers();
       let ran = false;
-      const once = /* @__PURE__ */ __name(() => {
+      const once2 = /* @__PURE__ */ __name(() => {
         if (ran)
           return;
         ran = true;
@@ -68772,10 +68772,10 @@ ${value2.stack}` : ""}`;
         }
       }, "once");
       try {
-        publishing(once, context2);
+        publishing(once2, context2);
       } catch (error) {
         this.report(error, LISTENER, context2);
-        once();
+        once2();
       }
       return done.promise;
     }
@@ -89544,14 +89544,14 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
       return error === void 0 ? text3(`Updated ${args.id}.`) : text3(`Refused: ${error}`, true);
     }
   });
-  async function runAction(tx, id, action, args, tainted = false) {
+  async function runAction(tx, id, action, args, tainted = false, at2) {
     const state2 = await tx.doc(ArtifactsDoc);
     const artifact = state2.artifacts[id];
     if (artifact === void 0) return { ok: false, error: said2("artifact.none", { id }) };
     if (artifact.status !== "active") return { ok: false, error: said2("artifact.archived") };
     let next3;
     try {
-      next3 = act(JSON.parse(JSON.stringify(artifact)), action, args);
+      next3 = act(JSON.parse(JSON.stringify(artifact)), action, args, logicContext(at2));
     } catch (error) {
       return { ok: false, error: saidOf(error) };
     }
@@ -92472,6 +92472,15 @@ ${recent.join("\n")}`
 
   // src/agent/app.ts
   var context = BACKGROUND_CONTEXT;
+  async function once(tx, requestId) {
+    if (requestId === void 0) return true;
+    const doc = await tx.doc(ReceiptsDoc);
+    if (doc.ids.includes(requestId)) return false;
+    doc.ids.push(requestId);
+    if (doc.ids.length > 500) doc.ids.splice(0, doc.ids.length - 500);
+    return true;
+  }
+  __name(once, "once");
   var FIRST_BOT = { id: "jarvis", name: "Jarvis", description: "Your assistant", folder: "Jarvis" };
   function emit(message2) {
     native.emit(JSON.stringify(message2));
@@ -93561,13 +93570,7 @@ ${error.stack}` : ""}`);
     }
     async receipt(requestId) {
       if (requestId === void 0) return true;
-      return this.harness.commit(async (tx) => {
-        const doc = await tx.doc(ReceiptsDoc);
-        if (doc.ids.includes(requestId)) return false;
-        doc.ids.push(requestId);
-        if (doc.ids.length > 500) doc.ids.splice(0, doc.ids.length - 500);
-        return true;
-      }, context);
+      return this.harness.commit((tx) => once(tx, requestId), context);
     }
     async handle(m2, botId = this.primaryBot()) {
       const thread = this.threads.get(botId);
@@ -93747,8 +93750,9 @@ ${error.stack}` : ""}`);
           return;
         }
         case "act": {
-          if (!await this.receipt(m2.requestId)) return { duplicate: true };
-          const result = await this.harness.commit((tx) => runAction(tx, String(m2.artifactId), String(m2.action), m2.args ?? {}), context);
+          const at2 = typeof m2.at === "number" && Number.isFinite(m2.at) ? Math.min(m2.at, Date.now()) : void 0;
+          const result = await this.harness.commit(async (tx) => await once(tx, m2.requestId) ? runAction(tx, String(m2.artifactId), String(m2.action), m2.args ?? {}, false, at2) : void 0, context);
+          if (result === void 0) return { duplicate: true };
           if (!result.ok) throw new Refusal(result.error);
           this.changed();
           return { summary: result.summary };
@@ -93862,19 +93866,31 @@ ${error.stack}` : ""}`);
           const title = String(m2.title ?? "").trim() || "Untitled";
           const body = String(m2.body ?? "");
           const tags = Array.isArray(m2.tags) ? m2.tags : [];
-          const id = await this.harness.commit(async (tx) => {
+          const waited = m2.waited === true;
+          const saved = await this.harness.commit(async (tx) => {
+            if (!await once(tx, m2.requestId)) return { duplicate: true };
             const outbox = await tx.doc(OutboxDoc);
             const entries2 = outbox.entries;
             const existing = typeof m2.id === "string" ? this.vault.notes(botId, entries2).find((n2) => n2.id === m2.id) : void 0;
-            const id2 = existing?.id ?? (typeof m2.draftId === "string" ? m2.draftId : `n${shortId()}`);
-            const path4 = existing?.path ?? this.vault.notePath(botId, title, id2, entries2);
+            const id = existing?.id ?? (waited && typeof m2.id === "string" ? m2.id : typeof m2.draftId === "string" ? m2.draftId : `n${shortId()}`);
+            const path4 = existing?.path ?? this.vault.notePath(botId, title, id, entries2);
             const current2 = this.vault.read(path4, entries2);
-            if (existing && typeof m2.version === "string" && hash(current2) !== m2.version) throw refuse("error.noteChanged");
-            await this.vault.queue(tx, botId, path4, this.vault.noteText({ id: id2, title, tags, created: existing?.created, body }), hash(current2));
-            return id2;
+            const base = existing && typeof m2.version === "string" ? m2.version : hash(current2);
+            if (hash(current2) !== base) {
+              if (!waited) throw refuse("error.noteChanged");
+              const day = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
+              const beside = `n${shortId()}`;
+              const copy2 = this.vault.notePath(botId, `${title} conflict ${day}`, beside, entries2);
+              await this.vault.queue(tx, botId, copy2, this.vault.noteText({ id: beside, title: `${title} (conflict ${day})`, tags, body }));
+              return { id, version: base, conflict: { path: path4, copy: copy2 } };
+            }
+            const text4 = this.vault.noteText({ id, title, tags, created: existing?.created, body });
+            await this.vault.queue(tx, botId, path4, text4, base);
+            return { id, version: hash(text4) };
           }, context);
           await this.materialize();
-          return { id };
+          if ("conflict" in saved && saved.conflict) await this.postCard(botId, { type: "vault-conflict", ...saved.conflict }, `conflict:${saved.conflict.copy}`);
+          return saved;
         }
         case "note-delete": {
           await this.harness.commit(async (tx) => {

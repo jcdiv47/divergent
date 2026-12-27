@@ -120,10 +120,10 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `voice-ask`, `voice-session`, `speak` | A spoken request from Talk's Realtime model; a short-lived Realtime session secret; a clip for Read Aloud ([Voice](app.md#voice)) |
 | `attend { on, botId? }` | Whether a Thread or the list of bots is on screen now, and whose. What came to you there is then seen, on every device |
 | `stop`, `retry`, `approval`, `decision`, `proposal` | Stop the run; run it again after it ended without an answer; answer an approval, a decision card, or a rule suggested for the persona |
-| `act`, `artifact-ask`, `artifact`, `artifact-reorder`, … | Artifact taps and Board operations ([Artifacts](artifacts.md)) |
+| `act`, `artifact-ask`, `artifact`, `artifact-reorder`, … | Artifact taps, with the time (`at`) of one that waited, and Board operations ([Artifacts](artifacts.md)) |
 | `routine`, `routine-edit`, `forget`, `away`, `away-end`, `memory-edit { revision, … }` | Routine, away-mode and memory controls; an edit names the revision it began from |
 | `earlier`, `transcript`, `thread-history`, `search`, `task-transcript`, `memory`, `artifact-page`, `notes`, `note`, `library` | Reads for the screens |
-| `note-save`, `note-delete`, `library-star` | Changes a note, checked against the version that was read; stars a link or a file |
+| `note-save { …, version, waited? }`, `note-delete`, `library-star` | Changes a note, checked against the version that was read: when that changed, it is refused, or with `waited` kept beside it as a conflict copy; stars a link or a file |
 | `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room`, `vault` | Settings, bots, rooms and the vault |
 | `pair`, `pair-answer { entry?, sealed? }` | Opens the one-time tunnel of a [pairing code](devices.md#adding-a-device); answers for the device that came with the signed entry and the sealed space key, or with neither to refuse it or close the code |
 | `devices`, `device-change { entry }`, `roster { entries }` | Asks for the [roster](devices.md#the-roster); adds one signed entry to it; gives a space that was restored the entries it lacks. All work while the space is locked |

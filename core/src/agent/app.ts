@@ -72,6 +72,17 @@ import { DiscussionTask, PAGE, POST_LIMIT, type RoomLog, RoomLogDoc, type RoomMe
 import { english, Refusal, refuse, said, saidOf, type Said } from "./said.ts";
 
 const context = BACKGROUND_CONTEXT;
+
+/** Whether a request is new, noted in the commit that carries it out: one sent again after its answer was lost is done
+ * once. */
+async function once(tx: import("@earendil-works/pi-durable").Tx, requestId: string | undefined): Promise<boolean> {
+	if (requestId === undefined) return true;
+	const doc = await tx.doc(ReceiptsDoc);
+	if (doc.ids.includes(requestId)) return false;
+	doc.ids.push(requestId);
+	if (doc.ids.length > 500) doc.ids.splice(0, doc.ids.length - 500);
+	return true;
+}
 /** The bot a new device starts with; from then on it is a bot like any other. */
 const FIRST_BOT = { id: "jarvis", name: "Jarvis", description: "Your assistant", folder: "Jarvis" };
 
@@ -1268,13 +1279,7 @@ export class App implements AppEnv {
 
 	private async receipt(requestId: string | undefined): Promise<boolean> {
 		if (requestId === undefined) return true;
-		return this.harness.commit(async (tx) => {
-			const doc = await tx.doc(ReceiptsDoc);
-			if (doc.ids.includes(requestId)) return false;
-			doc.ids.push(requestId);
-			if (doc.ids.length > 500) doc.ids.splice(0, doc.ids.length - 500);
-			return true;
-		}, context);
+		return this.harness.commit((tx) => once(tx, requestId), context);
 	}
 
 	private async handle(m: ClientMessage, botId: string = this.primaryBot()): Promise<unknown> {
@@ -1469,8 +1474,10 @@ export class App implements AppEnv {
 				return;
 			}
 			case "act": {
-				if (!(await this.receipt(m.requestId))) return { duplicate: true };
-				const result = await this.harness.commit((tx) => runAction(tx, String(m.artifactId), String(m.action), m.args ?? {}), context);
+				// A tap that waited on the device counts for when it was made, never for later than now (devices.md "The queue").
+				const at = typeof m.at === "number" && Number.isFinite(m.at) ? Math.min(m.at, Date.now()) : undefined;
+				const result = await this.harness.commit(async (tx) => ((await once(tx, m.requestId)) ? runAction(tx, String(m.artifactId), String(m.action), m.args ?? {}, false, at) : undefined), context);
+				if (result === undefined) return { duplicate: true };
 				if (!result.ok) throw new Refusal(result.error);
 				this.changed();
 				return { summary: result.summary };
@@ -1583,19 +1590,33 @@ export class App implements AppEnv {
 				const title = String(m.title ?? "").trim() || "Untitled";
 				const body = String(m.body ?? "");
 				const tags = Array.isArray(m.tags) ? (m.tags as string[]) : [];
-				const id = await this.harness.commit(async (tx) => {
+				// It waited on the device until it was connected (devices.md "The queue"): nobody is there to be refused, so
+				// one whose note changed meanwhile becomes a note of its own beside it (vault.md "The vault layer").
+				const waited = m.waited === true;
+				const saved = await this.harness.commit(async (tx) => {
+					if (!(await once(tx, m.requestId))) return { duplicate: true };
 					const outbox = await tx.doc(OutboxDoc);
 					const entries = outbox.entries as OutboxEntry[];
 					const existing = typeof m.id === "string" ? this.vault.notes(botId, entries).find((n) => n.id === m.id) : undefined;
-					const id = existing?.id ?? (typeof m.draftId === "string" ? m.draftId : `n${shortId()}`);
+					const id = existing?.id ?? (waited && typeof m.id === "string" ? m.id : typeof m.draftId === "string" ? m.draftId : `n${shortId()}`);
 					const path = existing?.path ?? this.vault.notePath(botId, title, id, entries);
 					const current = this.vault.read(path, entries);
-					if (existing && typeof m.version === "string" && hash(current) !== m.version) throw refuse("error.noteChanged");
-					await this.vault.queue(tx, botId, path, this.vault.noteText({ id, title, tags, created: existing?.created, body }), hash(current));
-					return id;
+					const base = existing && typeof m.version === "string" ? m.version : hash(current);
+					if (hash(current) !== base) {
+						if (!waited) throw refuse("error.noteChanged");
+						const day = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
+						const beside = `n${shortId()}`;
+						const copy = this.vault.notePath(botId, `${title} conflict ${day}`, beside, entries);
+						await this.vault.queue(tx, botId, copy, this.vault.noteText({ id: beside, title: `${title} (conflict ${day})`, tags, body }));
+						return { id, version: base, conflict: { path, copy } };
+					}
+					const text = this.vault.noteText({ id, title, tags, created: existing?.created, body });
+					await this.vault.queue(tx, botId, path, text, base);
+					return { id, version: hash(text) };
 				}, context);
 				await this.materialize();
-				return { id };
+				if ("conflict" in saved && saved.conflict) await this.postCard(botId, { type: "vault-conflict", ...saved.conflict }, `conflict:${saved.conflict.copy}`);
+				return saved;
 			}
 			case "note-delete": {
 				await this.harness.commit(async (tx) => {

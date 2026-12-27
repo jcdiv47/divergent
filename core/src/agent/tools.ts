@@ -7,7 +7,7 @@ import { arr, bool, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema"
 
 /** A JSON object of any shape: typed, so every provider's strict tool calling accepts it. */
 const anyObject = (description?: string) => obj({}, { open: true, ...(description ? { description } : {}) });
-import { act, actionNames, artifactView, derive, changed, editHtml, prepare, validate } from "./artifacts.ts";
+import { act, actionNames, artifactView, derive, changed, editHtml, prepare, validate, logicContext } from "./artifacts.ts";
 import { checkRows, dataset, type ConfirmedImport, type DefineArgs, declarationText, importFiles, PLAN_STAMP, planDefine, planRemove, previewImport, queryDataset, ROWS_LIMIT } from "./datasets.ts";
 import { addRule } from "./persona.ts";
 import { env, type Card } from "./env.ts";
@@ -755,14 +755,14 @@ const artifactUpdate = defineTool({
 
 /** Runs an artifact action in a commit; shared by the tool, the user's taps and what an HTML page saves. `tainted`: by a
  * run that has read what someone else could write, which the artifact then holds. */
-export async function runAction(tx: import("@earendil-works/pi-durable").Tx, id: string, action: string, args: unknown, tainted = false): Promise<{ ok: true; summary: string } | { ok: false; error: Said }> {
+export async function runAction(tx: import("@earendil-works/pi-durable").Tx, id: string, action: string, args: unknown, tainted = false, at?: number): Promise<{ ok: true; summary: string } | { ok: false; error: Said }> {
 	const state = await tx.doc(ArtifactsDoc);
 	const artifact = state.artifacts[id];
 	if (artifact === undefined) return { ok: false, error: said("artifact.none", { id }) };
 	if (artifact.status !== "active") return { ok: false, error: said("artifact.archived") };
 	let next: unknown;
 	try {
-		next = act(JSON.parse(JSON.stringify(artifact)) as ArtifactRecord, action, args);
+		next = act(JSON.parse(JSON.stringify(artifact)) as ArtifactRecord, action, args, logicContext(at));
 	} catch (error) {
 		return { ok: false, error: saidOf(error) };
 	}
