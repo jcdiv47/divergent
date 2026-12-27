@@ -19,6 +19,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use divergent_roster::pair::{Code, FIRST};
 use divergent_roster::recovery::{RecoveryCode, Whose};
+use divergent_roster::versions::{self, Behind};
 use divergent_roster::{RECOVERY, Roster, command_bytes, entry_bytes, seal};
 use p256::ecdsa::DerSignature;
 use p256::ecdsa::signature::Signer;
@@ -145,6 +146,9 @@ pub enum Reach {
     Replaced,
     /// Its roster doesn't follow from the one this device knows.
     Tampered,
+    /// It speaks no version of the protocol that this app does: which of the two is older.
+    AppOld,
+    ServerOld,
 }
 
 impl Reach {
@@ -158,6 +162,8 @@ impl Reach {
             Reach::Unreachable => "unreachable",
             Reach::Replaced => "replaced",
             Reach::Tampered => "tampered",
+            Reach::AppOld => "app-old",
+            Reach::ServerOld => "server-old",
         }
     }
 }
@@ -543,7 +549,8 @@ impl SpaceClient {
         }
     }
 
-    /// One connection, from dialing to its end. Resolves whether the space was reached.
+    /// One connection, from dialing to its end. Resolves whether the space was reached: a server that isn't it, or that
+    /// this app can't speak with, is tried less and less often.
     fn connect(self: &Arc<Self>, epoch: u64) -> bool {
         // A phone that is locked can't read them: the next try may.
         let Some(secrets) = self.load() else {
@@ -554,7 +561,7 @@ impl SpaceClient {
         drop(secrets);
         let Ok((client, conn)) = dialed else {
             // What the last connection found out about the server says more than that this one failed.
-            if !matches!(self.inner.lock().unwrap().reach, Reach::Replaced | Reach::Tampered) {
+            if !matches!(self.inner.lock().unwrap().reach, Reach::Replaced | Reach::Tampered | Reach::AppOld | Reach::ServerOld) {
                 self.set_reach(Reach::Unreachable);
             }
             return false;
@@ -569,12 +576,10 @@ impl SpaceClient {
         let quiet = Arc::new(AtomicU32::new(0));
         watch(&conn, quiet.clone());
         let mut session = Session::default();
-        let mut reached = false;
         if self.hello(&conn).is_ok() {
             let (mut pending, mut buffer) = (Zeroizing::new(Vec::new()), vec![0; 1 << 16]);
             'read: while let Ok(count @ 1..) = conn.read(&mut buffer) {
                 quiet.store(0, Ordering::SeqCst);
-                reached = true;
                 pending.extend_from_slice(&buffer[..count]);
                 while let Some(end) = pending.iter().position(|byte| *byte == b'\n') {
                     let rest = pending.split_off(end + 1);
@@ -596,7 +601,7 @@ impl SpaceClient {
         conn.close();
         drop(client);
         self.ended(epoch, session.checked);
-        reached
+        session.checked
     }
 
     /// The connection is over: nobody will be answered any more, and a code shown for it is spent.
@@ -624,7 +629,7 @@ impl SpaceClient {
     }
 
     fn hello(&self, conn: &Conn) -> Result<(), String> {
-        self.put(conn, &json!({ "type": "hello", "streamUpdates": true }))
+        self.put(conn, &json!({ "type": "hello", "versions": versions::ours(), "streamUpdates": true }))
     }
 
     fn put(&self, conn: &Conn, message: &Value) -> Result<(), String> {
@@ -651,6 +656,13 @@ impl SpaceClient {
                 return false;
             }
             "roster" => return self.check(conn, session, &message),
+            "outdated" => {
+                // Its roster isn't read: that may be written another way.
+                if let Err(behind) = versions::shared(&message["versions"]) {
+                    self.set_reach(if behind == Behind::Us { Reach::AppOld } else { Reach::ServerOld });
+                }
+                return false;
+            }
             // Nothing else counts from a server that hasn't shown which it is.
             _ if !session.checked => {}
             "locked" => {
@@ -822,7 +834,7 @@ impl SpaceClient {
             return Err(NO_SPACE.into());
         }
         // One that isn't checked yet gets nothing.
-        if matches!(inner.reach, Reach::Connecting | Reach::Unreachable | Reach::Replaced | Reach::Tampered) {
+        if matches!(inner.reach, Reach::Connecting | Reach::Unreachable | Reach::Replaced | Reach::Tampered | Reach::AppOld | Reach::ServerOld) {
             return Err(AWAY.into());
         }
         inner.conn.clone().ok_or_else(|| AWAY.into())

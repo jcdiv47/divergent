@@ -7,6 +7,7 @@ import { t } from "nsh/i18n";
 import { awayTitle, readAt, space, spaceStatus, spaceView } from "../agent";
 import { clock, dayAndTime } from "../format";
 import { Arrive, Button, Icon, pointer } from "../ui";
+import { UpdateButton } from "./UpdateButton";
 
 const LATE = 2000;
 
@@ -44,6 +45,7 @@ export function SpaceLine(props: { reads?: string; class?: string }) {
 						<If when={locked()}>
 							<Button label={t("space.unlock")} size="sm" variant="ghost" onPress={() => void space.unlock()} testID="space-line-unlock" />
 						</If>
+						<UpdateButton quiet />
 					</View>
 				</Arrive>
 			)}

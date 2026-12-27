@@ -530,6 +530,14 @@
       "tampered": {
         "title": "Someone tried to add a device",
         "detail": "The server's list of your devices isn't one your devices signed, so this device sent it nothing. Ask whoever runs the server."
+      },
+      "app-old": {
+        "title": "Divergent needs an update",
+        "detail": "Your server is newer than this app, and they can't speak to each other. Update Divergent on this device."
+      },
+      "server-old": {
+        "title": "Your server needs an update",
+        "detail": "This app is newer than your server, and they can't speak to each other. Ask whoever runs the server to update it."
       }
     },
     "join": {
@@ -620,7 +628,8 @@
       "open": "Show What This Device Has",
       "openFailed": "Couldn't show it",
       "shut": "This device hasn't reached your server for a month. What it has from before shows once you unlock it."
-    }
+    },
+    "update": "Update"
   },
   "bots": {
     "activity": {

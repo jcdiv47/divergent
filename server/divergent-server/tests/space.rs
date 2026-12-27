@@ -299,6 +299,7 @@ mod tunnel {
     use serde_json::Value;
 
     use super::*;
+    use divergent_roster::versions;
 
     /// Tailscale's DERP server on this machine (`derper -dev`: plain HTTP on 3340, STUN on 3478), from the pinned module.
     /// A space with a tunnel through the relay here, and its first device, the phone.
@@ -405,6 +406,15 @@ mod tunnel {
         phone.next(|message| message["type"] == "pong");
         assert_eq!(phone.ask(json!({ "type": "notes", "botId": "jarvis" }))["error"], "The space is locked.");
         assert_eq!(phone.unlock(KEY)["ok"], true);
+        // One that speaks only versions to come hears which there are, and nothing else.
+        phone.send(json!({ "type": "hello", "versions": [8, 9] }));
+        phone.send(json!({ "type": "notes", "botId": "jarvis", "requestId": "late" }));
+        let told = phone.next(|message| message["type"] == "outdated" || message["requestId"] == "late");
+        assert_eq!(told, json!({ "type": "outdated", "versions": versions::ours() }));
+        gone(&mut phone);
+        let mut phone = dial("phone");
+        phone.send(json!({ "type": "hello", "versions": [1, 9] }));
+        assert_eq!(phone.next(|message| message["type"] == "welcome")["version"], versions::NEWEST);
         assert!(phone.is_open());
         phone.save_note();
         for refused in [json!({ "type": "connections" }), json!({ "type": "approval", "id": "x", "allow": true, "authenticated": true })] {

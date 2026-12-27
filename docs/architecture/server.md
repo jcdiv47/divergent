@@ -137,7 +137,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 
 | Message | Effect |
 | --- | --- |
-| `welcome`, `locked`, `suspended`, `removed` | How `hello` was answered |
+| `welcome { version }`, `outdated { versions }`, `locked`, `suspended`, `removed` | How `hello` was answered; `outdated` names what the server speaks when no version is shared |
 | `unlocked` | The space was opened, by whichever device: one that heard `locked` says `hello` again |
 | `pair-ready { address, clientKey, seconds }`, `pair-request { device, proof }`, `pair-ended` | What the pairing code is made of; the device that came with it; the code is no longer good |
 | `space-key { sealed }` | The [new space key](devices.md#removing-a-device), for this device only |

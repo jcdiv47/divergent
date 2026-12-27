@@ -3,9 +3,10 @@
 
 import { cleanup, signal, View } from "nsh";
 import { t } from "nsh/i18n";
-import { awayTitle, space, spaceAway, spaceStatus } from "../agent";
+import { awayTitle, explained, space, spaceAway, spaceStatus } from "../agent";
 import { errorText } from "../errors";
 import { Button, Empty, Spinner, toastError } from "../ui";
+import { UpdateButton } from "./UpdateButton";
 
 /** What is there soon shows no spinner. */
 const LATE = 1500;
@@ -18,7 +19,7 @@ export function SpaceAway() {
 	const locked = () => reach() === "locked" || reach() === "no-key";
 	const detail = () => {
 		const why = reach();
-		return why === "locked" || why === "no-key" || why === "replaced" || why === "tampered" ? t(`space.reach.${why}.detail`) : t("space.awayDetail");
+		return explained(why) ? t(`space.reach.${why}.detail`) : t("space.awayDetail");
 	};
 	/** A month without the space: what this device has shows only to its owner. */
 	const shut = () => spaceStatus().copyShut === true;
@@ -31,7 +32,7 @@ export function SpaceAway() {
 						icon={locked() ? "lock" : "monitor"}
 						title={awayTitle()}
 						description={shut() ? t("space.copy.shut") : detail()}
-						action={<If when={locked()} else={<If when={shut()}><Button label={t("space.copy.open")} variant="primary" onPress={openCopy} testID="open-copy" /></If>}><Button label={t("space.unlock")} variant="primary" onPress={() => void space.unlock()} testID="space-unlock-here" /></If>}
+						action={<If when={locked()} else={<If when={shut()} else={<UpdateButton />}><Button label={t("space.copy.open")} variant="primary" onPress={openCopy} testID="open-copy" /></If>}><Button label={t("space.unlock")} variant="primary" onPress={() => void space.unlock()} testID="space-unlock-here" /></If>}
 					/>
 				</View>
 			</If>

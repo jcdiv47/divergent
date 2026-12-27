@@ -70,6 +70,11 @@ impl Server {
     }
 
     fn start(&mut self) {
+        self.start_speaking(None);
+    }
+
+    /// Starts it as one that speaks other versions of the protocol.
+    fn start_speaking(&mut self, versions: Option<&str>) {
         let socket = self.dir.join("socket");
         let _ = std::fs::remove_file(&socket);
         let log = std::fs::File::options().create(true).append(true).open(self.dir.join("log")).unwrap();
@@ -77,6 +82,9 @@ impl Server {
         command.args(["manage", "--launcher", "direct", "--data"]).arg(self.dir.join("server")).arg("--key").arg(self.dir.join("key")).arg("--socket").arg(&socket);
         for service in ["OPENAI", "OPENROUTER", "DEEPSEEK", "BRAVE", "AMAP"] {
             command.env_remove(format!("{service}_API_KEY"));
+        }
+        if let Some(versions) = versions {
+            command.env("DIVERGENT_DEV_VERSIONS", versions);
         }
         self.manager = Some(command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(log).spawn().unwrap());
         wait_for("the manager", || socket.exists().then_some(()));
@@ -479,4 +487,32 @@ fn a_copy() {
     assert!(phone.client.leave("Leave").unwrap());
     assert!(keys.copy.lock().unwrap().is_none() && !dir.join("queue").exists());
     assert!(phone.client.queue_put("q2", "late").is_err());
+}
+
+#[test]
+fn an_app_and_a_server_of_other_versions_say_which_is_older() {
+    in_child("space::tests::other_versions");
+}
+
+#[test]
+#[ignore = "runs in a child process (an_app_and_a_server_of_other_versions_say_which_is_older)"]
+fn other_versions() {
+    let mut server = Server::new("versions");
+    let phone = server.device("Phone");
+    let (link, _lines) = server.set_up();
+    phone.client.join(&link).unwrap();
+    phone.reaches("connected");
+    for (versions, reach) in [("8,9", "app-old"), ("0,0", "server-old")] {
+        server.stop();
+        server.start_speaking(Some(versions));
+        phone.client.wake();
+        phone.reaches(reach);
+        assert!(phone.client.send(json!({ "type": "bot-request", "botId": "jarvis", "requestId": "v", "command": note() })).is_err());
+    }
+    // Once the older one was updated all is as before.
+    server.stop();
+    server.start();
+    phone.client.wake();
+    phone.reaches("connected");
+    assert_eq!(phone.sends("n1", note())["ok"], true);
 }

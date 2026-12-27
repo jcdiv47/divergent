@@ -64,7 +64,7 @@ function SpaceGroups() {
 		if (s.reach === "connecting") return t("common.connecting");
 		if (s.reach === "unlocking") return t("space.unlocking");
 		if (s.reach === "locked") return t("space.reach.locked.title");
-		if (s.reach === "replaced" || s.reach === "tampered") return t(`space.reach.${s.reach}.detail`);
+		if (s.reach === "replaced" || s.reach === "tampered" || s.reach === "app-old" || s.reach === "server-old") return t(`space.reach.${s.reach}.detail`);
 		if (s.reach === "no-key") return [t("space.reach.no-key.detail"), s.problem && hostText(s.problem)].filter(Boolean).join(" ");
 		const why = t("host.space.away");
 		return s.lastSeen ? t("space.lastSeen", { message: why, ago: ago(s.lastSeen * 1000).toLowerCase() }) : why;

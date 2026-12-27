@@ -41,6 +41,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use devices::{Clients, From, Gate, Session};
+use divergent_roster::versions;
 use divergent_host::sealed::{self, SealedKeys, Space};
 use divergent_host::{Bundle, Host, HostConfig, secrets};
 use divergent_key::Key;
@@ -819,6 +820,14 @@ fn run(data: &Path, reach: Reach) {
             log::warn!("not a message, so it was ignored: one JSON object per line");
             continue;
         };
+        if let From::Device(session) = &from {
+            if !session.is_foreign() && message["type"] == "hello" && versions::shared(&message["versions"]).is_err() {
+                session.turn_away();
+            }
+            if session.is_foreign() {
+                continue;
+            }
+        }
         match (message["type"].as_str().unwrap_or_default(), &unlocked) {
             ("unlock", _) => {
                 let opens = unlocked.is_none();
@@ -918,6 +927,9 @@ fn run(data: &Path, reach: Reach) {
                 From::Device(session) => {
                     if kind == "hello" {
                         session.greet();
+                        if let Ok(version) = versions::shared(&message["versions"]) {
+                            clients.answer(&from, &json!({ "type": "welcome", "version": version }));
+                        }
                         devices.greet(&from);
                     }
                     let roster = devices.members.now();

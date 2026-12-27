@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use divergent_roster::Roster;
+use divergent_roster::{Roster, versions};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -82,6 +82,8 @@ pub struct Session {
     waiting: AtomicUsize,
     /// It said `hello` to the open space, so it gets what every client shows.
     greeted: AtomicBool,
+    /// It speaks no version of the protocol that this server does, so nothing else is exchanged.
+    foreign: AtomicBool,
     close: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -89,7 +91,7 @@ impl Session {
     /// A session, and what is to be written to its device. Whoever writes a line then calls [`Session::written`].
     pub fn new(device: &str, close: impl Fn() + Send + Sync + 'static) -> (Arc<Session>, mpsc::Receiver<String>) {
         let (sender, lines) = mpsc::channel();
-        let session = Session { device: device.into(), lines: Mutex::new(Some(sender)), waiting: AtomicUsize::new(0), greeted: AtomicBool::new(false), close: Box::new(close) };
+        let session = Session { device: device.into(), lines: Mutex::new(Some(sender)), waiting: AtomicUsize::new(0), greeted: AtomicBool::new(false), foreign: AtomicBool::new(false), close: Box::new(close) };
         (Arc::new(session), lines)
     }
 
@@ -103,6 +105,18 @@ impl Session {
 
     pub fn greet(&self) {
         self.greeted.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether nothing it says counts.
+    pub fn is_foreign(&self) -> bool {
+        self.foreign.load(Ordering::Relaxed)
+    }
+
+    /// Tells a device that shares no version what this server speaks, and ends the connection.
+    pub fn turn_away(self: &Arc<Self>) {
+        self.foreign.store(true, Ordering::Relaxed);
+        self.send(json!({ "type": "outdated", "versions": versions::ours() }).to_string());
+        self.end_soon();
     }
 
     pub fn send(&self, line: String) {

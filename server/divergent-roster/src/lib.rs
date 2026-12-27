@@ -8,6 +8,7 @@
 pub mod pair;
 pub mod recovery;
 pub mod seal;
+pub mod versions;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;

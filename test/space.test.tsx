@@ -178,7 +178,7 @@ test("the space's pages are Chinese in Chinese", async () => {
 	await app.press("id:space-save-code");
 	await app.waitFor("id:recovery-code");
 	expect(englishIn(app, [...CODE.split("-"), "divergent-relay token"])).toEqual([]);
-	for (const reach of ["locked", "no-key", "replaced", "tampered", "unreachable"]) s.set({ reach });
+	for (const reach of ["locked", "no-key", "replaced", "tampered", "app-old", "server-old", "unreachable"]) s.set({ reach });
 	a.close();
 });
 

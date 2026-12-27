@@ -685,7 +685,7 @@ export const timesReached = () => reached();
 
 // ---- a space on a server (devices.md, server.md) ------------------------------
 
-export type SpaceReach = "connecting" | "connected" | "unlocking" | "locked" | "no-key" | "unreachable" | "replaced" | "tampered";
+export type SpaceReach = "connecting" | "connected" | "unlocking" | "locked" | "no-key" | "unreachable" | "replaced" | "tampered" | "app-old" | "server-old";
 export type SpaceDevice = { id: string; name: string; platform: string; own: boolean };
 export type SpaceStatus = {
 	member: boolean;
@@ -745,8 +745,10 @@ function spaceChanged(next: SpaceStatus) {
 /** Why the bots can't be used now. */
 export const awayTitle = () => {
 	const reach = spaceState().reach;
-	return reach === "locked" || reach === "no-key" || reach === "replaced" || reach === "tampered" ? t(`space.reach.${reach}.title`) : t("host.space.away");
+	return explained(reach) ? t(`space.reach.${reach}.title`) : t("host.space.away");
 };
+/** What there is to say about it beside that the server can't be reached. */
+export const explained = (reach?: SpaceReach): reach is "locked" | "no-key" | "replaced" | "tampered" | "app-old" | "server-old" => ["locked", "no-key", "replaced", "tampered", "app-old", "server-old"].includes(reach ?? "");
 
 /** What a server takes from a device beside the bots' Threads and places (server.md "Client protocol"). A page for
  * something it refuses isn't shown. */
