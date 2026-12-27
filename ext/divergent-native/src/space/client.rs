@@ -9,7 +9,7 @@
 //!   on from the one known, hears no more, the space key least of all.
 //! - **What is kept**: secrets in the device's key store ([`Home`]); the roster, the generation and names in a file.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
@@ -232,6 +232,11 @@ struct Inner {
     relay: Option<String>,
     /// The app is out of sight and what comes is collected: no connection until it is back.
     resting: bool,
+    /// The calls of this device's tools that are running, by ID. The system may be asking the person something for one, over
+    /// the app, which then isn't on screen: the connection stays until they are answered.
+    lending: HashSet<String>,
+    /// It rests as soon as they are.
+    rest_due: bool,
     /// Reads that are being answered, by request: what was asked.
     reads: HashMap<String, String>,
     /// The groups of tools the person turned off.
@@ -299,7 +304,7 @@ fn answer(conn: &Conn) -> Option<Value> {
 impl SpaceClient {
     pub fn open(dir: PathBuf, home: Box<dyn Home>, emit: Box<dyn Fn(Value) + Send + Sync>) -> Arc<SpaceClient> {
         let member = std::fs::read(dir.join("space.json")).ok().and_then(|text| Member::read(&text));
-        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false, copy: None, shut: false, collects: None, relay: None, resting: false, reads: HashMap::new(), allowed: HashMap::new(), off: Vec::new() };
+        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false, copy: None, shut: false, collects: None, relay: None, resting: false, lending: HashSet::new(), rest_due: false, reads: HashMap::new(), allowed: HashMap::new(), off: Vec::new() };
         let client = Arc::new(SpaceClient { dir, home, emit, inner: Mutex::new(inner), wake: Condvar::new(), secrets: Mutex::new(()), count: AtomicU64::new(0) });
         let seen = client.inner.lock().unwrap().member.as_ref().map(|member| member.seen);
         if let Some(seen) = seen {
@@ -452,9 +457,23 @@ impl SpaceClient {
         if inner.collects != Some(true) || inner.relay.is_none() {
             return;
         }
+        if !inner.lending.is_empty() {
+            inner.rest_due = true;
+            return;
+        }
         inner.resting = true;
         if let Some(conn) = inner.conn.take() {
             conn.close();
+        }
+    }
+
+    /// A call of this device's tools was answered, or nobody waits for it any more.
+    fn lent(&self, call: &str) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.lending.remove(call);
+        if inner.lending.is_empty() && std::mem::take(&mut inner.rest_due) {
+            drop(inner);
+            self.rest();
         }
     }
 
@@ -635,7 +654,7 @@ impl SpaceClient {
     /// The app is on screen again: dials at once instead of waiting.
     pub fn wake(&self) {
         let mut inner = self.inner.lock().unwrap();
-        inner.resting = false;
+        (inner.resting, inner.rest_due) = (false, false);
         if inner.conn.is_none() && inner.member.is_some() {
             inner.woken = true;
             self.wake.notify_all();
@@ -796,7 +815,7 @@ impl SpaceClient {
             }
             "tool-call" => self.lend(message),
             // Whatever it finds by then is dropped there.
-            "tool-cancel" => {}
+            "tool-cancel" => self.lent(message["callId"].as_str().unwrap_or_default()),
             "pair-ready" | "pair-request" | "pair-ended" => self.pairing_step(conn, kind, &message),
             _ => {
                 if kind == "state" {
@@ -824,8 +843,10 @@ impl SpaceClient {
 
     /// Runs a tool of this device for its person's bots (server.md "Device tools"), beside whatever else comes. One it
     /// doesn't lend is refused, whoever asks.
-    fn lend(self: &Arc<Self>, call: Value) {
+    pub(super) fn lend(self: &Arc<Self>, call: Value) {
         let client = self.clone();
+        let id = call["callId"].as_str().unwrap_or_default().to_owned();
+        self.inner.lock().unwrap().lending.insert(id.clone());
         std::thread::spawn(move || {
             let tool = call["tool"].as_str().unwrap_or_default();
             let lent = client.home.serves().contains(&tool);
@@ -843,6 +864,7 @@ impl SpaceClient {
             if let Ok(conn) = client.conn() {
                 let _ = client.put(&conn, &answer);
             }
+            client.lent(&id);
         });
     }
 
@@ -1146,7 +1168,7 @@ impl SpaceClient {
         // The key too: what of it a disk may still hold opens with nothing.
         self.home.forget_copy_key();
         self.home.keep_place(None);
-        (inner.relay, inner.resting) = (None, false);
+        (inner.relay, inner.resting, inner.rest_due) = (None, false, false);
         match inner.copy.take() {
             Some(copy) => copy.clear(),
             None => copy::delete(&self.dir.join("copy")),

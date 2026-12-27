@@ -148,6 +148,8 @@ struct Keys {
     approval: Mutex<Option<[u8; 32]>>,
     copy: Mutex<Option<[u8; 32]>>,
     place: Mutex<Option<super::collect::Place>>,
+    /// Its tools wait, as while the system asks the person something.
+    held: Mutex<bool>,
 }
 
 struct Own(Arc<Keys>, &'static str);
@@ -196,6 +198,7 @@ impl Home for Own {
         Some("Asia/Singapore".into())
     }
     fn run_tool(&self, _: &str, args: &Value, here: bool) -> Result<Value, String> {
+        wait_for("the person", || (!*self.0.held.lock().unwrap()).then_some(()));
         Ok(json!({ "args": args, "here": here }))
     }
     fn name(&self) -> String {
@@ -422,7 +425,7 @@ fn recovered() {
         let dir = server.dir.join(reach);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("space.json"), other.to_string()).unwrap();
-        let keys = Keys { secrets: Mutex::new(new.keys.secrets.lock().unwrap().clone()), approval: Mutex::new(*new.keys.approval.lock().unwrap()), copy: Mutex::default(), place: Mutex::default() };
+        let keys = Keys { secrets: Mutex::new(new.keys.secrets.lock().unwrap().clone()), approval: Mutex::new(*new.keys.approval.lock().unwrap()), copy: Mutex::default(), place: Mutex::default(), held: Mutex::default() };
         let doubting = Device::open(dir, "New", Arc::new(keys));
         doubting.reaches(reach);
         assert!(doubting.client.send(json!({ "type": "submit", "requestId": "x", "text": "Hi" })).is_err());
@@ -552,8 +555,25 @@ fn at_rest() {
     let kept = std::fs::read_dir(server.dir.join("server/spaces")).unwrap().map(|space| std::fs::read_to_string(space.unwrap().path().join("push.json")).unwrap()).collect::<String>();
     assert!(kept.contains(&super::collect::address_of(&place.secret)) && !kept.contains(&place.secret), "{kept}");
 
-    // At rest it isn't connected, and nothing is wrong. The server restarts and waits to be unlocked.
+    // The system asks something over the app for one of its tools: it rests once that is answered,
+    // unless the app is back by then.
+    let call = |id: &str| phone.client.lend(json!({ "callId": id, "tool": "location_current", "args": {} }));
+    *phone.keys.held.lock().unwrap() = true;
+    call("one");
     phone.client.rest();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(phone.client.status()["reach"], "connected");
+    phone.client.wake();
+    *phone.keys.held.lock().unwrap() = false;
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(phone.client.status()["reach"], "connected");
+    *phone.keys.held.lock().unwrap() = true;
+    call("two");
+    phone.client.rest();
+    assert_eq!(phone.client.status()["reach"], "connected");
+    *phone.keys.held.lock().unwrap() = false;
+
+    // At rest it isn't connected, and nothing is wrong. The server restarts and waits to be unlocked.
     phone.reaches("connecting");
     server.stop();
     server.start();
