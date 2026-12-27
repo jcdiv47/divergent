@@ -46,6 +46,8 @@ pub struct Copy {
     more: Condvar,
     /// One writer at a time, so an older version never lands on a newer one.
     writing: Mutex<()>,
+    /// The bot IDs last seen in a `state`, so `heard` doesn't decrypt `"bots"` from disk on every update.
+    bots: Mutex<Option<Vec<String>>>,
 }
 
 /// Which copy a read's answer goes to: the message without the ID it was asked with. `None` for what isn't kept.
@@ -59,7 +61,7 @@ pub fn question(message: &Value) -> Option<String> {
 
 impl Copy {
     pub fn open(dir: PathBuf, key: Key) -> Arc<Copy> {
-        let copy = Arc::new(Copy { dir, key, waiting: Mutex::default(), more: Condvar::new(), writing: Mutex::new(()) });
+        let copy = Arc::new(Copy { dir, key, waiting: Mutex::default(), more: Condvar::new(), writing: Mutex::new(()), bots: Mutex::new(None) });
         let weak = Arc::downgrade(&copy);
         std::thread::spawn(move || write_on(&weak));
         copy
@@ -72,10 +74,18 @@ impl Copy {
         match message["type"].as_str() {
             Some("state") => {
                 let bots: Vec<_> = message["bots"].as_array().into_iter().flatten().filter_map(|bot| bot["id"].as_str().map(str::to_owned)).collect();
-                for gone in self.threads().iter().filter(|bot| !bots.contains(bot)) {
+                let previous = {
+                    let cached = self.bots.lock().unwrap().clone();
+                    cached.unwrap_or_else(|| self.threads())
+                };
+                for gone in previous.iter().filter(|bot| !bots.contains(bot)) {
                     self.put(SHOWN, thread(gone), None);
                 }
-                self.put(SHOWN, "bots".into(), Some(json!(bots).to_string().into_bytes()));
+                let changed = previous != bots;
+                *self.bots.lock().unwrap() = Some(bots.clone());
+                if changed {
+                    self.put(SHOWN, "bots".into(), Some(json!(bots).to_string().into_bytes()));
+                }
                 self.put(SHOWN, "state".into(), Some(message.to_string().into_bytes()));
             }
             Some("thread") => {
@@ -133,14 +143,22 @@ impl Copy {
 
     fn path(&self, folder: &str, name: &str) -> PathBuf {
         let hash = Sha256::new().chain_update(*self.key).chain_update(folder).chain_update("/").chain_update(name).finalize();
-        self.dir.join(folder).join(hash.iter().map(|byte| format!("{byte:02x}")).collect::<String>())
+        self.dir.join(folder).join(hex_bytes(&hash))
     }
 
     /// Writes what waits.
     pub fn flush(&self) {
         let _one = self.writing.lock().unwrap();
         let waiting = std::mem::take(&mut *self.waiting.lock().unwrap());
+        let (mut wrote_files, mut wrote_answers) = (false, false);
         for ((folder, name), bytes) in waiting {
+            if bytes.is_some() {
+                if folder == FILE {
+                    wrote_files = true;
+                } else if folder == ANSWER {
+                    wrote_answers = true;
+                }
+            }
             let path = self.path(folder, &name);
             let done = match bytes {
                 None => std::fs::remove_file(&path).or_else(|error| if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error) }),
@@ -154,8 +172,12 @@ impl Copy {
                 log::warn!("this device's copy couldn't be kept: {error}");
             }
         }
-        trim(&self.dir.join(FILE), FILES);
-        trim(&self.dir.join(ANSWER), ANSWERS);
+        if wrote_files {
+            trim(&self.dir.join(FILE), FILES);
+        }
+        if wrote_answers {
+            trim(&self.dir.join(ANSWER), ANSWERS);
+        }
     }
 
     fn folder(&self, folder: &str) -> std::io::Result<()> {
@@ -171,6 +193,7 @@ impl Copy {
     pub fn clear(&self) {
         let _one = self.writing.lock().unwrap();
         self.waiting.lock().unwrap().clear();
+        *self.bots.lock().unwrap() = None;
         delete(&self.dir);
     }
 
@@ -193,7 +216,8 @@ impl Queue {
     }
 
     fn name(&self, id: &str) -> String {
-        Sha256::new().chain_update(*self.key).chain_update("queue/").chain_update(id).finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+        let hash = Sha256::new().chain_update(*self.key).chain_update("queue/").chain_update(id).finalize();
+        hex_bytes(&hash)
     }
 
     /// Keeps a message, in place of the one with its ID. It is on the disk when this returns.
@@ -257,11 +281,27 @@ fn write_on(copy: &Weak<Copy>) {
     }
 }
 
+fn hex_bytes(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = Vec::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize]);
+        out.push(HEX[(b & 15) as usize]);
+    }
+    // SAFETY: `HEX` contains only ASCII bytes.
+    unsafe { String::from_utf8_unchecked(out) }
+}
+
 fn seal(key: &Key, purpose: &str, bytes: &[u8]) -> std::io::Result<Vec<u8>> {
     let mut nonce = [0u8; NONCE];
     getrandom::fill(&mut nonce).map_err(|error| std::io::Error::other(error.to_string()))?;
-    let sealed = XChaCha20Poly1305::new((&**key).into()).encrypt(&XNonce::from(nonce), Payload { msg: bytes, aad: purpose.as_bytes() });
-    Ok([&nonce[..], &sealed.map_err(|_| std::io::Error::other("it can't be sealed"))?].concat())
+    let sealed = XChaCha20Poly1305::new((&**key).into())
+        .encrypt(&XNonce::from(nonce), Payload { msg: bytes, aad: purpose.as_bytes() })
+        .map_err(|_| std::io::Error::other("it can't be sealed"))?;
+    let mut out = Vec::with_capacity(NONCE + sealed.len());
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(&sealed);
+    Ok(out)
 }
 
 fn open(key: &Key, purpose: &str, sealed: &[u8]) -> Option<Vec<u8>> {
