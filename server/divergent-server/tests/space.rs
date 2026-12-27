@@ -260,6 +260,85 @@ fn a_model_key_is_tried_kept_sealed_and_removed() {
     clean(&data);
 }
 
+/// An MCP server with one tool, for whoever has `Bearer t0k-good`. Resolves its port.
+fn mcp_server() -> u16 {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut from = BufReader::new(stream.try_clone().unwrap());
+            let head: Vec<String> = from.by_ref().lines().map_while(Result::ok).take_while(|line| !line.is_empty()).map(|line| line.to_lowercase()).collect();
+            let length = head.iter().find_map(|line| line.strip_prefix("content-length: ")).map_or(0, |length| length.parse().unwrap());
+            let mut body = vec![0; length];
+            from.read_exact(&mut body).unwrap();
+            let asked: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+            let result = match asked["method"].as_str() {
+                Some("initialize") => json!({ "protocolVersion": asked["params"]["protocolVersion"], "capabilities": { "tools": {} }, "serverInfo": { "name": "Lights", "version": "1" } }),
+                Some("tools/list") => json!({ "tools": [{ "name": "lights_on", "description": "Turns the lights on", "inputSchema": { "type": "object", "properties": {} } }] }),
+                _ => json!({}),
+            };
+            let (status, answer) = match () {
+                () if !head.iter().any(|line| line == "authorization: bearer t0k-good") => ("401 Unauthorized", String::new()),
+                () if asked["id"].is_null() => ("202 Accepted", String::new()),
+                () => ("200 OK", json!({ "jsonrpc": "2.0", "id": asked["id"], "result": result }).to_string()),
+            };
+            let _ = write!(stream, "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}", answer.len());
+        }
+    });
+    port
+}
+
+#[test]
+fn an_mcp_server_at_home_is_used_once_it_is_open_and_has_its_token() {
+    let data = folder("mcp");
+    let port = mcp_server();
+    let start = |open: &str| {
+        let mut command = command(&data);
+        command.env("DIVERGENT_DEV_HOME", open);
+        let mut server = Server::start(command, &data.with_extension("log"));
+        assert_eq!(server.unlock(KEY)["ok"], true);
+        server
+    };
+    let becomes = |server: &mut Server, status: &str, token: bool| {
+        wait_for(|| {
+            server.send(json!({ "type": "hello" }));
+            let mcp = server.next(|message| message["type"] == "state")["mcp"][0].clone();
+            (mcp["status"] == status && mcp["hasToken"] == token).then_some(mcp)
+        })
+    };
+    let address = format!("http://127.0.0.1:{port}/mcp");
+    let save = |op: &str, address: &str| json!({ "type": "mcp-save", "op": op, "authenticated": true, "server": { "id": "lights01", "kind": "http", "name": "Lights", "url": address } });
+    let token = |origin: &str, value: &str| json!({ "type": "secret", "service": "mcp-lights01", "origin": origin, "value": value });
+
+    let mut server = start("");
+    assert!(server.is_open());
+    assert_eq!(server.ask(save("create", &address))["ok"], true);
+    let closed = becomes(&mut server, "offline", false)["error"].to_string();
+    assert!(closed.starts_with("\"127.0.0.1 is in your") && closed.contains(&format!("divergent-server open 127.0.0.1:{port}")), "{closed}");
+    drop(server);
+
+    let mut server = start(&format!("127.0.0.1:{port}"));
+    assert!(server.is_open());
+    becomes(&mut server, "refused", false);
+    // Another token for the same address is tried by itself.
+    for (value, status) in [("t0k-wrong", "refused"), ("t0k-good", "online")] {
+        assert_eq!(server.ask(token(&address, value))["ok"], true);
+        becomes(&mut server, status, true);
+    }
+    assert_eq!(becomes(&mut server, "online", true)["tools"], json!([{ "name": "lights_on", "title": null, "readOnly": false }]));
+    // It is for that address: with another the token is gone.
+    assert_eq!(server.ask(save("edit", &format!("http://localhost:{port}/mcp")))["ok"], true);
+    becomes(&mut server, "offline", false);
+    assert_eq!(server.ask(json!({ "type": "mcp-save", "op": "remove", "authenticated": true, "server": { "id": "lights01" } }))["ok"], true);
+    server.next(|message| message["type"] == "state" && message["mcp"] == json!([]));
+    drop(server);
+    for file in files(&data).into_iter().chain([data.with_extension("log")]) {
+        assert!(!std::fs::read(&file).unwrap().windows(4).any(|part| part == b"t0k-"), "{}", file.display());
+    }
+    clean(&data);
+}
+
 #[test]
 fn a_space_has_one_writer() {
     let data = folder("writer");
@@ -445,6 +524,14 @@ mod tunnel {
         assert!(phone.ask(key.clone())["error"].as_str().unwrap().contains("needs Face ID"));
         assert_eq!(phone.ask(json!({ "type": "bot-request", "botId": "jarvis", "command": key }))["error"], "That isn't available from a device.");
         assert_eq!(phone.line(&format!("sign {key}"))["ok"], true);
+
+        // So does an MCP server, and its token.
+        let docs = json!({ "type": "mcp-save", "op": "create", "server": { "id": "docs0001", "kind": "http", "name": "Docs", "url": "https://docs.invalid/mcp" } });
+        let token = json!({ "type": "secret", "service": "mcp-docs0001", "origin": "https://docs.invalid", "value": "Token to-look-for" });
+        for change in [docs, token] {
+            assert!(phone.ask(change.clone())["error"].as_str().unwrap().contains("needs Face ID"));
+            assert_eq!(phone.line(&format!("sign {change}"))["ok"], true);
+        }
 
         // The phone signs the tablet in, and from then on it gets through.
         assert_eq!(phone.line(&format!("add {tablet_keys}"))["ok"], true);

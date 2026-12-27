@@ -295,9 +295,9 @@ fn two_devices() {
 
     // A key goes to the space from this side only, signed, and is removed the same way.
     assert!(phone.client.send(json!({ "type": "secret", "service": "brave", "value": "x" })).is_err());
-    assert_eq!(phone.client.set_key("brave", Some("BSA-to-look-for"), "Save"), Ok(true));
-    assert_eq!(phone.client.set_key("brave", None, "Remove"), Ok(true));
-    assert_eq!(phone.client.set_key("nobody", Some("k"), "Save"), Err("Unknown service nobody".into()));
+    assert_eq!(phone.client.set_key("brave", None, Some("BSA-to-look-for"), "Save"), Ok(true));
+    assert_eq!(phone.client.set_key("brave", None, None, "Remove"), Ok(true));
+    assert_eq!(phone.client.set_key("nobody", None, Some("k"), "Save"), Err("Unknown service nobody".into()));
 
     // A code that is cancelled is spent, and says so to who comes with it.
     phone.client.pair_start().unwrap();

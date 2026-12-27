@@ -31,19 +31,18 @@ fn save(service: String, origin: String, _purpose: String, value: String, emit: 
 
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
 fn send(service: &str, origin: &str, key: &str) -> Result<(), String> {
-    if !origin.is_empty() {
-        return Err("Your server doesn't take tokens for MCP servers from a device.".into());
-    }
+    // An MCP server's token can have its scheme before it.
+    let token = !origin.is_empty();
     if key.is_empty() {
         return Err("Paste the key first.".into());
     }
-    if !key.bytes().all(|byte| byte.is_ascii_graphic()) {
+    if !key.bytes().all(|byte| byte.is_ascii_graphic() || token && byte == b' ') {
         return Err("That doesn't look like a key: it has spaces or line breaks in it.".into());
     }
     #[cfg(tailcat)]
     {
-        let reason = crate::reason::reason("saveKey", &[("service", crate::space::service_name(service))]);
-        if crate::space::get()?.set_key(service, Some(key), &reason)? { Ok(()) } else { Err("Authentication was cancelled".into()) }
+        let reason = if token { crate::reason::reason("saveToken", &[("address", origin)]) } else { crate::reason::reason("saveKey", &[("service", crate::space::service_name(service))]) };
+        if crate::space::get()?.set_key(service, token.then_some(origin), Some(key), &reason)? { Ok(()) } else { Err("Authentication was cancelled".into()) }
     }
     #[cfg(not(tailcat))]
     {

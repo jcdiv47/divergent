@@ -57,11 +57,24 @@ pub fn set_mcp_token(service: &str, origin: &str, header: &str) -> Result<(), St
     if !is_mcp(service) {
         return Err(format!("Unknown server token {service}"));
     }
+    write(service, &bound(origin, header)?)
+}
+
+/// What is stored of a token: its header value, bound to `origin`.
+fn bound(origin: &str, header: &str) -> Result<String, String> {
     if header.chars().any(|c| c.is_control()) {
         return Err("The token has invalid characters".into());
     }
-    let stored = serde_json::json!({ "origin": origin, "value": header }).to_string();
-    write(service, &stored)
+    Ok(serde_json::json!({ "origin": origin, "value": header }).to_string())
+}
+
+/// A token as somebody typed it for the server at `address`, to be saved with [`set`]. One without a scheme of its own is
+/// a bearer token.
+pub fn typed_token(address: &str, token: &str) -> Result<String, String> {
+    let url = reqwest::Url::parse(address).ok().filter(|url| matches!(url.scheme(), "https" | "http") && url.host_str().is_some());
+    let url = url.ok_or("Enter the server's full address, starting with https://.")?;
+    let token = token.trim();
+    if token.contains(' ') { bound(&origin_of(&url), token) } else { bound(&origin_of(&url), &format!("Bearer {token}")) }
 }
 
 /// The saved header value of an MCP token, when `url` has its origin.
@@ -367,6 +380,10 @@ mod tests {
         let (text, keyed) = substitute("pi-host-key:mcp-test01", &url("http://10.0.0.2:5230/mcp")).unwrap();
         assert!(keyed && text == "Bearer t0k");
         assert!(substitute("pi-host-key:mcp-test01", &url("https://10.0.0.2:5230/mcp")).is_err());
+        set("mcp-test05", &typed_token("https://example.com/", " t0k ").unwrap()).unwrap();
+        assert_eq!(substitute("pi-host-key:mcp-test05", &url("https://example.com:443/mcp")).unwrap().0, "Bearer t0k");
+        assert!(typed_token("https://example.com", "Token t0k").unwrap().contains("\"Token t0k\""));
+        assert!(typed_token("file:///etc", "t").is_err() && typed_token("example.com", "t").is_err());
         assert!(substitute("pi-host-key:mcp-test01", &url("http://10.0.0.2:5231/mcp")).is_err());
         set_mcp_token("mcp-test02", "https://mcp.amap.com:443", "Bearer pi-host-key:mcp-test01").unwrap();
         assert!(substitute("pi-host-key:mcp-test02", &url("https://mcp.amap.com/mcp")).is_err());

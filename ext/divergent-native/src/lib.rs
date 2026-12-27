@@ -565,7 +565,7 @@ impl Agent {
     pub async fn space_remove_key(service: String) -> Result<bool, String> {
         #[cfg(tailcat)]
         {
-            space::away(move |space| space.set_key(&service, None, &reason::reason("removeKey", &[("service", space::service_name(&service))]))).await
+            space::away(move |space| space.set_key(&service, None, None, &reason::reason("removeKey", &[("service", space::service_name(&service))]))).await
         }
         #[cfg(not(tailcat))]
         {

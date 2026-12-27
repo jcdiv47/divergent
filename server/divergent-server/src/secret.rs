@@ -11,8 +11,8 @@ use zeroize::Zeroizing;
 /// Less than a device waits for its answer.
 const WITHIN: Duration = Duration::from_secs(15);
 
-/// What a `secret` message asks for: the service, and its new key or none to remove the one it has. No other copy of the
-/// key stays behind in the message.
+/// What a `secret` message asks for: the service, and its new key or none to remove the one it has. An MCP server's token
+/// comes with the `origin` it is for, and is kept bound to that. No other copy of the key stays behind in the message.
 pub fn read(message: &mut Value) -> Result<(String, Option<Zeroizing<String>>), String> {
     let value = match message["value"].take() {
         Value::Null => None,
@@ -20,13 +20,22 @@ pub fn read(message: &mut Value) -> Result<(String, Option<Zeroizing<String>>), 
         _ => return Err("The key has invalid characters".into()),
     };
     let service = message["service"].as_str().unwrap_or_default().to_owned();
-    if !secrets::SERVICES.contains(&service.as_str()) {
+    if !secrets::is_service(&service) {
         return Err(format!("Unknown service {service}"));
     }
-    if value.as_ref().is_some_and(|value| value.is_empty() || value.len() > 512 || !value.bytes().all(|byte| byte.is_ascii_graphic())) {
+    let token = secrets::is_mcp(&service);
+    // A token can be a long one, and have its scheme before it.
+    let (most, good): (usize, fn(u8) -> bool) = if token { (8192, |byte| byte.is_ascii_graphic() || byte == b' ') } else { (512, |byte| byte.is_ascii_graphic()) };
+    if value.as_ref().is_some_and(|value| value.trim().is_empty() || value.len() > most || !value.bytes().all(good)) {
         return Err("The key has invalid characters".into());
     }
-    Ok((service, value))
+    match value {
+        Some(value) if token => {
+            let kept = secrets::typed_token(message["origin"].as_str().unwrap_or_default(), &value)?;
+            Ok((service, Some(Zeroizing::new(kept))))
+        }
+        value => Ok((service, value)),
+    }
 }
 
 /// A model provider's name, and the address that answers only to a good key and costs nothing. The other services have none.
@@ -82,9 +91,13 @@ mod tests {
         let (service, key) = read(&mut message).unwrap();
         assert_eq!((service.as_str(), key.unwrap().as_str(), message["value"].clone()), ("deepseek", "sk-1", Value::Null));
         assert!(read(&mut json!({ "service": "brave" })).unwrap().1.is_none());
-        for service in ["mcp-abcd12", "private-webhook-key", "../deepseek", ""] {
+        for service in ["mcp-AB", "private-webhook-key", "../deepseek", ""] {
             assert!(read(&mut json!({ "service": service, "value": "k" })).is_err(), "{service}");
         }
+        // An MCP server's is for one address.
+        let token = |origin: Value| read(&mut json!({ "service": "mcp-abcd12", "origin": origin, "value": "Token t 1" }));
+        assert_eq!(token(json!("https://a.example/")).unwrap().1.unwrap().as_str(), r#"{"origin":"https://a.example:443","value":"Token t 1"}"#);
+        assert!(token(Value::Null).is_err() && token(json!("a.example")).is_err());
         for value in [json!(""), json!("a b"), json!("a\nb"), json!("schlüssel"), json!("k".repeat(513)), json!(7), json!(["k"])] {
             assert!(read(&mut json!({ "service": "openai", "value": value })).is_err(), "{value}");
         }

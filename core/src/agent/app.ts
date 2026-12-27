@@ -1346,7 +1346,7 @@ export class App implements AppEnv {
 				this.configs.clear();
 				await this.configureBots();
 				// A token or the Amap key changes a server's fingerprint, so discovery runs again for it.
-				await mcpHub.refresh();
+				await mcpHub.refresh("changed", typeof m.service === "string" && m.service.startsWith("mcp-") ? m.service.slice(4) : undefined);
 				this.changed();
 				return;
 			}

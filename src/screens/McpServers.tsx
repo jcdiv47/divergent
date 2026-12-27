@@ -1,18 +1,18 @@
 // Settings → MCP Servers (capabilities.md "MCP servers", DESIGN.md "Setup and editing tools"): the servers, and an
 // editor per server. Each editor owns a draft; the assistant owns the saved list. Save asks for device authentication
-// and waits for the assistant; a token goes from the native secure field straight to this device's Keychain.
+// and waits for the assistant; a token goes from the native secure field to the space, never through here.
 
 import { AlertDialog } from "nsh/base";
 import { platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { confirmedFor, currentDevice, keyStoreName, type McpServer, requestOf, SPACE, spaceView } from "../agent";
+import { confirmedFor, type McpServer, requestOf, SPACE, spaceView } from "../agent";
 import { errorText, hostText } from "../errors";
 import { BotsAllowed, onlyFor } from "../components/BotsAllowed";
 import { Page } from "../components/Page";
 import { plural } from "../language";
 import { back, push } from "../nav";
 import { say } from "../said";
-import { Badge, Button, Disclosure, Field, Group, KeyField, type KeyFieldControl, Icon, Menu, MenuItem, pointer, Row, Segmented, StatusDot, Switch, TextArea, toast, toastError, transition } from "../ui";
+import { Badge, Button, Disclosure, Field, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, StatusDot, Switch, TextArea, toast, toastError } from "../ui";
 
 type Editing = { id?: string; kind: "http" | "stdio" };
 
@@ -20,7 +20,6 @@ type Editing = { id?: string; kind: "http" | "stdio" };
 export const mcpEditing = signal<Editing | null>(null);
 
 const servers = () => spaceView()?.mcp ?? [];
-const isMac = () => currentDevice()?.kind === "mac";
 
 function open(editing: Editing) {
 	if (platform.desktop) mcpEditing.set(editing);
@@ -74,15 +73,9 @@ function McpList() {
 			reconnecting.set(false);
 		}
 	};
-	const addTrigger = (
-		<View role="button" accessibilityLabel={t("mcp.add")} testID="add-mcp" class={`min-h-10 flex-row items-center gap-3 border-t border-hairline px-3 py-1.5 hover:bg-hover active:bg-pressed ${transition.wash}`}>
-			<View class="w-5 items-center"><Icon name="plus" size={16} tone="primary" /></View>
-			<Text class="flex-1 text-[13px] text-foreground">{t("mcp.add")}</Text>
-		</View>
-	);
 	return (
 		<Page title={t("settings.category.mcp")} grouped>
-			<Group title={t("mcp.servers")} note={t("mcp.serversNote", { store: keyStoreName() })}>
+			<Group title={t("mcp.servers")} note={t("mcp.serversNote")}>
 				<Each of={servers()} key={(s) => s.id}>
 					{(s, i) => (
 						<Row
@@ -98,15 +91,7 @@ function McpList() {
 						/>
 					)}
 				</Each>
-				<If
-					when={isMac()}
-					else={<Row first={servers().length === 0} title={t("mcp.add")} icon="plus" iconTone="primary" onPress={() => open({ kind: "http" })} testID="add-mcp" />}
-				>
-					<Menu align="start" placement="bottom" trigger={addTrigger}>
-						<MenuItem label={t("mcp.remote")} icon="globe" onSelect={() => open({ kind: "http" })} testID="add-mcp-http" />
-						<MenuItem label={t("mcp.local")} icon="terminal" onSelect={() => open({ kind: "stdio" })} testID="add-mcp-stdio" />
-					</Menu>
-				</If>
+				<Row first={servers().length === 0} title={t("mcp.add")} icon="plus" iconTone="primary" onPress={() => open({ kind: "http" })} testID="add-mcp" />
 			</Group>
 			<If when={servers().some(unavailable)}>
 				<View class="items-start">
@@ -172,9 +157,9 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 				? { id, policy: policy(), enabled: enabled(), bots: bots() }
 				: { id, kind, name: name(), description: description(), policy: policy(), enabled: enabled(), bots: bots(), ...(kind === "http" ? { url: url() } : program()) };
 			const reason = initial ? t("auth.change", { name: initial.name }) : t("auth.add", { name: name().trim() || t("mcp.aServer") });
-			const reply = await confirmedFor<{ id: string }>(SPACE, "mcp-save", { op: initial ? "edit" : "create", server }, reason);
+			const reply = await confirmedFor<{ id: string }>(SPACE, "mcp-save", { op: saved() ? "edit" : "create", server }, reason);
 			if (reply === undefined) return;
-			// The token, when one was typed, goes from the field to the Keychain, bound to this address.
+			// The token, when one was typed, goes from the field to the space, bound to this address.
 			if (kind === "http" && !builtin && token?.filled()) {
 				await new Promise<void>((resolve, reject) => {
 					tokenWait = { resolve, reject };
@@ -193,7 +178,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 		if (!initial) return;
 		const { action } = await AlertDialog.show({
 			title: t("mcp.removeTitle", { name: initial.name }),
-			description: kind === "stdio" ? t("mcp.removeLocal", { command: initial.command ?? "" }) : t("mcp.removeRemote", { store: keyStoreName() }),
+			description: kind === "stdio" ? t("mcp.removeLocal", { command: initial.command ?? "" }) : t("mcp.removeRemote"),
 			actions: [
 				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
 				{ id: "remove", label: t("mcp.remove"), role: "destructive" },
@@ -244,7 +229,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 					</View>
 				</Group>
 				<If when={kind === "http"}>
-					<Group title={t("mcp.authorization")} note={t("mcp.authorizationNote", { store: keyStoreName() })}>
+					<Group title={t("mcp.authorization")} note={t("mcp.authorizationNote")}>
 						<View class={pad}>
 							<KeyField
 								service={`mcp-${id}`}

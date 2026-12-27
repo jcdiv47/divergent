@@ -125,9 +125,10 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `earlier`, `transcript`, `thread-history`, `search`, `task-transcript`, `memory`, `artifact-page`, `notes`, `note`, `library` | Reads for the screens |
 | `note-save { …, version, waited? }`, `note-delete`, `library-star` | Changes a note, checked against the version that was read: when that changed, it is refused, or with `waited` kept beside it as a conflict copy; stars a link or a file |
 | `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room`, `vault` | Settings, bots, rooms and the vault |
+| `mcp-save { op, server }`, `mcp-reconnect` | Creates, edits or removes an [MCP server](capabilities.md#mcp-servers), signed; looks again for those that weren't there |
 | `pair`, `pair-answer { entry?, sealed? }` | Opens the one-time tunnel of a [pairing code](devices.md#adding-a-device); answers for the device that came with the signed entry and the sealed space key, or with neither to refuse it or close the code |
 | `devices`, `device-change { entry }`, `roster { entries }` | Asks for the [roster](devices.md#the-roster); adds one signed entry to it; gives a space that was restored the entries it lacks. All work while the space is locked |
-| `secret { service, value? }` | A key or token typed in the native secure field, from Rust to Rust: JavaScript never has it on either side ([Secrets](trust.md#secrets)). Without `value` the one there is is removed. Signed either way, and answered once a model key was [tried](runtime.md#providers-and-keys) |
+| `secret { service, origin?, value? }` | A key or token typed in the native secure field, from Rust to Rust: JavaScript never has it on either side ([Secrets](trust.md#secrets)). An MCP server's token comes with the `origin` it is for. Without `value` the one there is is removed. Signed either way, and answered once a model key was [tried](runtime.md#providers-and-keys) |
 | `mirror { … }` | File changes from a Mac that [mirrors the vault](vault.md#the-mac-mirror) |
 | `tool-result { callId, … }`, `tool-data { … }` | The answer to a device tool; data a device shares ahead of time ([Device tools](#device-tools)) |
 | `push { address }`, `noticed { id }` | Where this device collects sealed notifications, or with null that it doesn't; that it has a `notice` |

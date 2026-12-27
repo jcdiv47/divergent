@@ -207,14 +207,14 @@ test("the Mac's Settings window goes back and forward through what it showed, an
 	expect(app.count("label:Appearance")).toBe(0);
 });
 
-test("Settings has a page for all a server takes from a device, and none for connections, which it refuses", async () => {
+test("Settings has a page for all a server takes from a device, and none for what it refuses", async () => {
 	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }]);
 	const app = await open("../App.tsx", { modules: a.modules });
 	await app.back();
 	await app.press("id:open-settings");
 	await app.waitFor("id:settings-models");
-	for (const page of ["usage", "vault", "skills", "always"]) expect(app.count(`id:settings-${page}`)).toBe(1);
-	for (const page of ["mcp", "ssh", "tools"]) expect(app.count(`id:settings-${page}`)).toBe(0);
+	for (const page of ["usage", "vault", "skills", "mcp", "always"]) expect(app.count(`id:settings-${page}`)).toBe(1);
+	for (const page of ["ssh", "tools"]) expect(app.count(`id:settings-${page}`)).toBe(0);
 	a.close();
 });
 

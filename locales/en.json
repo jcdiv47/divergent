@@ -417,7 +417,7 @@
     "reconnectFailed": "Couldn't reconnect",
     "add": "Add MCP Server",
     "servers": "Servers",
-    "serversNote": "Each server's tools go to your bots through its policy. Tokens stay in this device's %{store}.",
+    "serversNote": "Each server's tools go to your bots through its policy. Your server connects to them, and keeps their tokens in your space.",
     "builtIn": "Built in",
     "refusedBadge": "Refused",
     "remote": "Remote Server",
@@ -430,7 +430,7 @@
     },
     "aServer": "an MCP server",
     "savedDetail": "Its tools are found in a moment.",
-    "removeRemote": "Your bots lose its tools, and its token is deleted from this device's %{store}.",
+    "removeRemote": "Your bots lose its tools, and its token is deleted from your space.",
     "remove": "Remove Server",
     "newLocal": "New Local Program",
     "newRemote": "New MCP Server",
@@ -446,7 +446,7 @@
     "keyRefs": "Key references, one per line",
     "descriptionPlaceholder": "What its tools are for",
     "authorization": "Authorization",
-    "authorizationNote": "A bare token is sent as Bearer <token>; include a scheme yourself (Token …) if the server wants another. It's saved in this device's %{store} and never shown again; to change the address, enter the token again.",
+    "authorizationNote": "A bare token is sent as Bearer <token>; include a scheme yourself (Token …) if the server wants another. It's saved in your space on your server and never shown again; to change the address, enter the token again.",
     "token": "Token",
     "tokenSaved": "Saved. Paste a new token to replace it",
     "tokenPlaceholder": "Paste the server's token, if it needs one",
@@ -1521,6 +1521,7 @@
     "newRecovery": "Make a new recovery code",
     "leaveServer": "Leave your server",
     "saveKey": "Save the %{service} key",
+    "saveToken": "Save the token for %{address}",
     "removeKey": "Remove the %{service} key",
     "openCopy": "Show what this device has of your bots"
   },
@@ -1548,7 +1549,8 @@
       "none": "This server's token isn't on this device",
       "damaged": "This server's token is damaged; save it again",
       "wrongHost": "This server's token may not be sent to %{host}",
-      "other": "A server token can't refer to another server's token"
+      "other": "A server token can't refer to another server's token",
+      "address": "Enter the server's full address, starting with https://."
     },
     "backup": {
       "codeCharacter": "That recovery code has a character that isn't in any code.",

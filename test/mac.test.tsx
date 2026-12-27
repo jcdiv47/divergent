@@ -1,4 +1,4 @@
-// What only the Mac has: servers and hosts, the shell, webhooks, backups, Keep Running and Quick Ask.
+// Settings on the Mac: servers and hosts, the shell, webhooks, backups, Keep Running and Quick Ask.
 import { expect, open, test } from "nsh/test";
 import { agent, state, twoBots } from "./agent";
 
@@ -30,7 +30,6 @@ test("MCP Servers lists servers with their state, and an editor saves a policy w
 	await app.waitFor("id:mcp-editor", { state: "gone" });
 	const save = a.sent.find((m) => m.includes('"type":"mcp-save"'));
 	expect(save !== undefined && save.includes('"policy":"allow"') && save.includes('"authenticated":true')).toBe(true);
-	// The stand-in device is an iPhone, which adds remote servers only (a Mac offers Local Program too).
 	await app.press("id:add-mcp");
 	await app.waitFor("New MCP Server");
 	await app.press("id:mcp-save");

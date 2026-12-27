@@ -417,7 +417,7 @@
     "reconnectFailed": "无法重新连接",
     "add": "添加 MCP 服务器",
     "servers": "服务器",
-    "serversNote": "每台服务器的工具按其策略提供给你的机器人。令牌保存在本设备的%{store}中。",
+    "serversNote": "每台服务器的工具按其策略提供给你的机器人。由你的服务器连接它们，令牌保存在你的空间中。",
     "builtIn": "内建",
     "refusedBadge": "已拒绝",
     "remote": "远程服务器",
@@ -430,7 +430,7 @@
     },
     "aServer": "MCP 服务器",
     "savedDetail": "稍后即可找到它的工具。",
-    "removeRemote": "你的机器人将无法使用它的工具，它的令牌会从本设备的%{store}中删除。",
+    "removeRemote": "你的机器人将无法使用它的工具，它的令牌会从你的空间中删除。",
     "remove": "移除服务器",
     "newLocal": "新建本地程序",
     "newRemote": "新建 MCP 服务器",
@@ -446,7 +446,7 @@
     "keyRefs": "密钥引用，每行一个",
     "descriptionPlaceholder": "它的工具有什么用途",
     "authorization": "授权",
-    "authorizationNote": "单独的令牌会以 Bearer <token> 发送；如果服务器需要其他方案，请自行加上（Token …）。令牌保存在本设备的%{store}中，不会再次显示；更改地址时需要重新输入令牌。",
+    "authorizationNote": "单独的令牌会以 Bearer <token> 发送；如果服务器需要其他方案，请自行加上（Token …）。令牌保存在你服务器上的空间中，不会再次显示；更改地址时需要重新输入令牌。",
     "token": "令牌",
     "tokenSaved": "已保存。粘贴新令牌可替换",
     "tokenPlaceholder": "如果服务器需要令牌，请粘贴",
@@ -1521,6 +1521,7 @@
     "newRecovery": "生成新的恢复码",
     "leaveServer": "离开你的服务器",
     "saveKey": "保存 %{service} 密钥",
+    "saveToken": "保存 %{address} 的令牌",
     "removeKey": "移除 %{service} 密钥",
     "openCopy": "显示本设备上的助手内容"
   },
@@ -1548,7 +1549,8 @@
       "none": "本设备没有该服务器的令牌",
       "damaged": "该服务器的令牌已损坏，请重新保存",
       "wrongHost": "该服务器的令牌不能发送到 %{host}",
-      "other": "服务器令牌不能引用其他服务器的令牌"
+      "other": "服务器令牌不能引用其他服务器的令牌",
+      "address": "请输入服务器的完整地址，以 https:// 开头。"
     },
     "backup": {
       "codeCharacter": "该恢复码中有不会出现在恢复码里的字符。",

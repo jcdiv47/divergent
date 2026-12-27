@@ -57,6 +57,8 @@ const ALLOWED: &[&str] = &[
     "skill-save",
     "bot-save",
     "room",
+    "mcp-save",
+    "mcp-reconnect",
 ];
 /// What only the space says about a message.
 const OURS: &[&str] = &["authenticated", "client", "pairedDevice", "signature"];
@@ -308,12 +310,14 @@ fn local(message: &str) {
 }
 
 /// What counts only once the person authenticated (docs/architecture/trust.md "Settings changes"): Allow, a rule for a
-/// persona, a persona itself, and removing a bot. However it is written: what isn't plainly none of these needs it.
+/// persona, a persona itself, removing a bot, and every change of a connection. However it is written: what isn't plainly
+/// none of these needs it.
 fn needs_signature(kind: &str, command: &Value) -> bool {
     let says_yes = |field: &str| !matches!(command[field], Value::Null | Value::Bool(false));
     match kind {
         "approval" => says_yes("allow"),
         "proposal" => says_yes("accept"),
+        "mcp-save" => true,
         "bot-save" => !command["persona"].is_null() || !matches!(command["op"].as_str(), Some("create" | "edit" | "primary")),
         _ => false,
     }
@@ -452,8 +456,12 @@ mod tests {
         for plain in [json!({ "type": "bot-save", "op": "edit", "botId": "b", "name": "Chef" }), json!({ "type": "bot-save", "op": "create", "name": "Chef" }), json!({ "type": "preferences", "tiers": { "fast": null } })] {
             assert_eq!(pass(plain).unwrap().get("authenticated"), None);
         }
-        // Connections stay out: the server has no way to approve them yet.
-        for refused in ["mcp-save", "ssh-save", "kit-apply", "setup", "keys-changed"] {
+        // A connection's change always needs one, however it is written.
+        for op in [json!("create"), json!("edit"), json!("remove"), json!(null)] {
+            assert_eq!(pass(json!({ "type": "mcp-save", "op": op, "authenticated": true })), Err("That needs Face ID, Touch ID or the passcode on this device."));
+        }
+        assert!(pass(json!({ "type": "mcp-reconnect" })).is_ok());
+        for refused in ["ssh-save", "kit-apply", "setup", "keys-changed"] {
             assert!(pass(json!({ "type": refused })).is_err(), "{refused}");
         }
         // A device that isn't on the list any more.

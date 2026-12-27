@@ -731,9 +731,9 @@ struct Unlocked {
 }
 
 impl Unlocked {
-    /// Once the keys were changed, has the agent look again at which services have one.
-    fn keep(&self, changed: Result<(), String>) -> Result<(), String> {
-        changed.inspect(|()| self.host.client(json!({ "type": "keys-changed" }).to_string()))
+    /// Once the key of a service was changed, has the agent look again at which services have one.
+    fn keep(&self, service: &str, changed: Result<(), String>) -> Result<(), String> {
+        changed.inspect(|()| self.host.client(json!({ "type": "keys-changed", "service": service }).to_string()))
     }
 }
 
@@ -850,7 +850,7 @@ fn run(data: &Path, reach: Reach) {
                 // Not from a device that was removed meanwhile.
                 let counts = !matches!(&from, From::Device(session) if !devices.members.has(session.device()));
                 if let (true, Some(open)) = (counts, &unlocked) {
-                    clients.reply(&from, &message, open.keep(result.and_then(|()| secrets::set(&service, &key))));
+                    clients.reply(&from, &message, open.keep(&service, result.and_then(|()| secrets::set(&service, &key))));
                 }
                 continue;
             }
@@ -994,7 +994,7 @@ fn run(data: &Path, reach: Reach) {
                         });
                     }
                     Ok((service, None)) => {
-                        clients.reply(&from, &message, open.keep(secrets::delete(&service)));
+                        clients.reply(&from, &message, open.keep(&service, secrets::delete(&service)));
                     }
                     Err(refused) => clients.reply(&from, &message, Err(refused)),
                 }

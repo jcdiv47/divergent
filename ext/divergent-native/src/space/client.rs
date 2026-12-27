@@ -951,14 +951,17 @@ impl SpaceClient {
     }
 
     /// Gives the space a key for a service, which it tries first, or with none removes the one it has (trust.md
-    /// "Secrets"). Nothing of it is kept here. `false` when authentication was cancelled.
-    pub fn set_key(&self, service: &str, key: Option<&str>, reason: &str) -> Result<bool, String> {
+    /// "Secrets"). An MCP server's token is for `origin` alone. Nothing of it is kept here. `false` when authentication was cancelled.
+    pub fn set_key(&self, service: &str, origin: Option<&str>, key: Option<&str>, reason: &str) -> Result<bool, String> {
         self.conn()?;
         let space = self.inner.lock().unwrap().member.as_ref().map(|member| member.roster.space().to_owned()).ok_or(NO_SPACE)?;
         let approver = self.home.approver(false)?;
         // Its ID begins with the time it was made (devices.md "Signed approvals").
         let id = format!("{}-{}", now().as_millis(), self.own_id());
         let mut message = json!({ "type": "secret", "service": service });
+        if let Some(origin) = origin {
+            message["origin"] = json!(origin);
+        }
         if let Some(key) = key {
             message["value"] = json!(key);
         }
