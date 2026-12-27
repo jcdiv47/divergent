@@ -117,6 +117,8 @@ async function deliver(
 		if (!t.awaited && !t.delivered.includes(round)) {
 			t.delivered.push(round);
 			send = true;
+			// What it read comes back with the report (trust.md "Web taint").
+			if (t.tainted) (await tx.doc(RoleDoc, env().threadOf(t.botId) as never)).tainted = true;
 		}
 		return undefined;
 	}, context as never);
@@ -245,6 +247,10 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 			const e = env();
 			if (answer && answer !== "NO_REPLY" && routine.delivery !== "silent") {
 				if (routine.delivery === "assistant") {
+					await runtime.commit(async (tx) => {
+						if ((await tx.doc(RoleDoc, conversationId as never)).tainted) (await tx.doc(RoleDoc, e.threadOf(routine.botId) as never)).tainted = true;
+						return undefined;
+					}, context);
 					const thread = await runtime.conversation(e.threadOf(routine.botId) as never, context);
 					const content = `[routine "${routine.name}" finished] ${answer}`;
 					await thread?.submit({ type: "input", content, whenBusy: "steer", requestId: `routine-result:${routine.id}:${at}`, entry: { kind: "app.input", data: { origin: event ? "event" : "routine", source: "routine", text: content } } }, context);

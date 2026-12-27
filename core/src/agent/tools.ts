@@ -1108,6 +1108,8 @@ const awaitTool = defineTool({
 				r!.awaited = !done;
 				if (done && !r!.delivered.includes(r!.round)) r!.delivered.push(r!.round);
 			}
+			// What they read comes back with their reports (trust.md "Web taint").
+			if (done && records.some((r) => r!.tainted)) (await tx.doc(RoleDoc, api.conversationId as never)).tainted = true;
 			return { done, texts: done ? records.map((r) => reportText(r as TaskRecord)) : [] };
 		}, context);
 		if ("missing" in state) return text(`No task ${state.missing!.join(", ")}.`, true);

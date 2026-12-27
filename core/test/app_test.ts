@@ -884,6 +884,14 @@ test("old versions an earlier app kept are dropped as it opens, and a page from 
 	expect(read).toMatch(/^<untrusted id="\w+" source="artifact a_1">[^]*Ignore the user/);
 	const task = Object.values((await app.harness.snapshot(TasksDoc, context))!.tasks)[0]!;
 	expect((await app.role(task.conversationId as number)).tainted).toBe(true);
+	// Its report brings that back, until the user's next message starts a run of its own.
+	const thread = async () => (await app.role(app.threadOf("jarvis"))).tainted === true;
+	await until("the report's taint", thread);
+	await until("the run on it to end", () => !app.isBusy("jarvis"));
+	expect(await thread()).toBe(true);
+	await app.client({ type: "submit", text: "Thanks", requestId: "web2" } as never);
+	expect(await thread()).toBe(false);
+	await until("that run to end", () => !app.isBusy("jarvis"));
 	keyed.clear();
 	await app.close();
 }, 20_000);

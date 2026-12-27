@@ -1457,9 +1457,13 @@ export class App implements AppEnv {
 				const fromBot = this.isBusy(botId) && role.origin === "bot";
 				const files = this.uploads.take(botId, m.attachments, this.vault, this.seesImages());
 				const attachments: Attached[] = files.ready.map((f) => f.attached);
-				// Someone else may have written a file: the run is tainted before it can read one (trust.md "Web taint").
-				if (attachments.length > 0 && !role.tainted) {
-					await this.harness.commit(async (tx) => void Object.assign(await tx.doc(RoleDoc, root.id), { tainted: true }), context).catch((error: unknown) => {
+				// Your message starts a new run, which an earlier one's web pages no longer taint; one that joins a run at work
+				// leaves it as it is. Someone else may have written a file: that taints before it can be read (trust.md "Web taint").
+				const before = role.tainted === true;
+				const tainted = attachments.length > 0 || (before && this.isBusy(botId));
+				const taint = (on: boolean) => this.harness.commit(async (tx) => void ((await tx.doc(RoleDoc, root.id)).tainted = on), context);
+				if (tainted !== before) {
+					await taint(tainted).catch((error: unknown) => {
 						files.undo();
 						throw error;
 					});
@@ -1474,8 +1478,9 @@ export class App implements AppEnv {
 						entry: { kind: "app.input", data: { origin: "user", source: String(m.source ?? "typed"), text, ...(citations.length ? { citations } : {}), ...(attachments.length ? { attachments } : {}), ...(typeof m.pairedDevice === "string" ? { pairedDevice: m.pairedDevice } : {}) } },
 					},
 					context,
-				).catch((error: unknown) => {
+				).catch(async (error: unknown) => {
 					files.undo();
+					if (before && !tainted) await taint(true);
 					throw error;
 				});
 				await this.harness.commit(async (tx) => {
