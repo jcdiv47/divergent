@@ -7,6 +7,9 @@ mod auth;
 mod background;
 #[cfg(target_os = "android")]
 mod connected;
+// Only a device of a space lends it.
+#[cfg_attr(not(tailcat), allow(dead_code))]
+mod calendar;
 #[cfg(target_os = "android")]
 mod java;
 mod keyfield;

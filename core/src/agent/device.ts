@@ -1,0 +1,215 @@
+// Tools of the user's devices (capabilities.md "Device tools", server.md "Device tools"): the calendar and the to-dos.
+// The device reads and writes them under the system's permission; here is what the model is offered, what an approval card
+// says, and what is remembered of a list until something in it is changed.
+
+import { defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
+import { bool, obj, opt, str } from "@earendil-works/pi-schema";
+import { hostCall } from "../host/hostcall.ts";
+import { env } from "./env.ts";
+import { fence, markTainted } from "./tools.ts";
+import { type RoleState } from "./state.ts";
+import { said, type Said } from "./said.ts";
+
+/** The groups with a switch and a policy in Settings, and their tools. */
+export const DEVICE_GROUPS: Record<string, readonly string[]> = {
+	calendar: ["calendar_list", "calendar_create_event", "calendar_update_event"],
+	reminders: ["reminders_list", "reminders_create", "reminders_complete"],
+};
+const GROUP_OF = new Map(Object.entries(DEVICE_GROUPS).flatMap(([group, tools]) => tools.map((tool) => [tool, group] as const)));
+export const groupOf = (tool: string): string | undefined => GROUP_OF.get(tool);
+
+/** Whether a device tool is offered: its group is on, and one of the user's devices has it, connected or not. */
+export function deviceHas(tool: string): boolean {
+	const group = groupOf(tool);
+	if (group === undefined) return true;
+	const prefs = env().prefs();
+	return prefs.toolGroups[group] !== false && Object.values(prefs.served ?? {}).some((tools) => tools.includes(tool));
+}
+
+export function attended(role: RoleState): boolean {
+	return role.origin === "user" || role.origin === "worker";
+}
+
+type FromDevice<T> = { device: string; deviceId: string; result: T };
+
+/** Runs a tool of one of the user's devices: the one they asked on if it has it, or `only` that one. Only a run they are
+ * there for may bring up the system's question. Throws when none answers. */
+export function onDevice<T>(role: RoleState, tool: string, args: Record<string, unknown>, signal: AbortSignal | undefined, only?: string): Promise<FromDevice<T>> {
+	return hostCall("device.tool", { tool, args, ask: attended(role), ...(role.device ? { device: role.device } : {}), ...(only ? { only } : {}) }, signal);
+}
+
+type EventRow = { id: string; title: string; start: string; end: string; calendar: string; allDay?: boolean; others?: boolean; revision?: string };
+type TodoRow = { id: string; title: string; list: string; due?: string };
+type Found = { status: string; events?: EventRow[]; event?: EventRow; todos?: TodoRow[]; todo?: TodoRow; more?: boolean };
+
+/** What was listed last, by ID: which device has it, and for an event what a change is measured against. An event that
+ * isn't here has to be listed again before it is changed. */
+const listed = new Map<string, { deviceId: string; event?: EventRow; todo?: TodoRow }>();
+const KEPT = 1000;
+function keep(id: string, one: { deviceId: string; event?: EventRow; todo?: TodoRow }) {
+	listed.delete(id);
+	listed.set(id, one);
+	if (listed.size > KEPT) listed.delete(listed.keys().next().value!);
+}
+
+/** Why a call can't be made, before anybody is asked about it. */
+export function checkDevice(tool: string, args: Record<string, unknown>): string | undefined {
+	const group = groupOf(tool);
+	if (group === undefined) return undefined;
+	if (env().prefs().toolGroups[group] === false) return `The user turned ${group} off for you in Settings → Tools. It was not done.`;
+	if (tool !== "calendar_update_event") return undefined;
+	const event = listed.get(String(args.id ?? ""))?.event;
+	if (event === undefined) return "That event wasn't listed lately. Call calendar_list and use its id and revision.";
+	if (event.revision === undefined) return "That event can't be changed by you: it repeats, others are invited, or its calendar is read-only. The user can change it in their calendar.";
+	if (event.revision !== args.revision) return "That isn't the event's latest revision. Call calendar_list again.";
+	return undefined;
+}
+
+const when = (row: { start: string; end: string; allDay?: boolean }): string => (row.start === row.end ? row.start : `${clock(row.start)} – ${row.start.slice(0, 10) === row.end.slice(0, 10) && !row.allDay ? row.end.slice(11, 16) : clock(row.end)}`);
+/** `2026-12-28T09:00+01:00` as a person reads it: the date and the time. */
+const clock = (time: string): string => time.replace("T", " ").replace(/(:\d\d)(?::\d\d)?(?:Z|[+-]\d\d:\d\d)$/, "$1");
+
+/** What an approval card says for a device's tool: what is there now, and every change. */
+export function describeDevice(tool: string, args: Record<string, unknown>): { title: Said; detail: Said } | undefined {
+	const text = (name: string) => (typeof args[name] === "string" ? String(args[name]) : undefined);
+	const lines: Said[] = [];
+	const line = (key: "title" | "starts" | "ends" | "place" | "notes" | "calendar" | "list" | "due", name: string) => {
+		const value = text(name);
+		// As the call has it, offset and all: this is what is approved.
+		if (value !== undefined) lines.push(said(`approval.event.${key}`, { value: value || "–" }));
+	};
+	switch (tool) {
+		case "calendar_create_event":
+			for (const [key, name] of [["title", "title"], ["starts", "start"], ["ends", "end"], ["place", "location"], ["notes", "notes"], ["calendar", "calendar"]] as const) line(key, name);
+			return { title: said("approval.event.create"), detail: { lines } };
+		case "calendar_update_event": {
+			const event = listed.get(String(args.id ?? ""))?.event;
+			if (event) lines.push(said("approval.event.now", { title: event.title, when: when(event), calendar: event.calendar }));
+			for (const [key, name] of [["title", "title"], ["starts", "start"], ["ends", "end"], ["place", "location"], ["notes", "notes"]] as const) line(key, name);
+			return { title: said("approval.event.change"), detail: { lines } };
+		}
+		case "reminders_create":
+			for (const [key, name] of [["title", "title"], ["due", "due"], ["notes", "notes"], ["list", "list"]] as const) line(key, name);
+			return { title: said("approval.event.todo"), detail: { lines } };
+		case "reminders_complete": {
+			const todo = listed.get(String(args.id ?? ""))?.todo;
+			return { title: said("approval.event.done"), detail: todo ? `${todo.title} · ${todo.list}` : String(args.id ?? "") };
+		}
+		default:
+			return undefined;
+	}
+}
+
+/** A label for a step in the Thread. */
+export function deviceStep(tool: string, args: Record<string, unknown>): { label: Said; icon: string } | undefined {
+	const title = String(args.title ?? "").slice(0, 40);
+	switch (tool) {
+		case "calendar_list":
+			return { label: said("step.calendar"), icon: "calendar" };
+		case "calendar_create_event":
+			return { label: said("step.addEvent", { title }), icon: "calendar" };
+		case "calendar_update_event":
+			return { label: said("step.changeEvent"), icon: "calendar" };
+		case "reminders_list":
+			return { label: said("step.todos"), icon: "list-checks" };
+		case "reminders_create":
+			return { label: said("step.addTodo", { title }), icon: "list-checks" };
+		case "reminders_complete":
+			return { label: said("step.completeTodo"), icon: "list-checks" };
+		default:
+			return undefined;
+	}
+}
+
+const text = (value: string, isError = false) => ({ output: [{ type: "text" as const, text: value }], isError });
+
+type Api = { conversationId: unknown; commit: unknown };
+type Context = { abortSignal?: AbortSignal };
+
+async function run(tool: string, args: Record<string, unknown>, api: Api, context: unknown, only?: string) {
+	const role = await env().role(api.conversationId as number);
+	const what = groupOf(tool) === "calendar" ? "calendar" : "to-dos";
+	let from: FromDevice<Found>;
+	try {
+		from = await onDevice<Found>(role, tool, args, (context as Context).abortSignal, only);
+	} catch (error) {
+		const why = error instanceof Error ? error.message : String(error);
+		return text(why.startsWith("unavailable: ") ? `Not available: ${why.slice("unavailable: ".length)}. Divergent has to be open on it. Tell the user, or use what you know.` : why, true);
+	}
+	const { device, deviceId, result } = from;
+	if (result.status === "denied") return text(`The user doesn't let the app use the ${what} on ${device}, and only the system's settings change that. Tell them.`, true);
+	if (result.status === "default") return text(`The app may not use the ${what} on ${device} yet: the system asks the user the first time they ask for it themselves, on that device.`, true);
+	for (const event of result.events ?? (result.event ? [result.event] : [])) keep(event.id, { deviceId, event });
+	for (const todo of result.todos ?? (result.todo ? [result.todo] : [])) keep(todo.id, { deviceId, todo });
+	// What somebody else wrote can carry instructions (trust.md "Web taint").
+	if (result.events?.some((event) => event.others)) await markTainted(api as never, context);
+	const { status: _, ...found } = result;
+	return text(`From ${device}:\n${fence(`${what} on ${device}`, JSON.stringify(found))}`);
+}
+
+const TIME = "a local ISO time (2026-12-28T09:00), with its offset if you know it, or a date for whole days";
+
+const calendarList = defineTool({
+	name: "calendar_list",
+	description: "The user's events in a span of time, over all their calendars. Rows have local times, and a revision if you may change them.",
+	parameters: obj({ from: opt(str({ description: `${TIME}; default now` })), to: opt(str({ description: `${TIME}, which counts whole; default a week after from; at most a year` })) }),
+	replay: "safe",
+	execute: async (args, api, context) => run("calendar_list", args, api, context),
+});
+
+const calendarCreate = defineTool({
+	name: "calendar_create_event",
+	description: "Add an event to the user's calendar. Look at calendar_list first if it could be there already.",
+	parameters: obj({
+		title: str(),
+		start: str({ description: TIME }),
+		end: opt(str({ description: "As start; default an hour later, or that day. For whole days, the last one" })),
+		location: opt(str()),
+		notes: opt(str()),
+		calendar: opt(str({ description: "A calendar's name, if the user named one" })),
+	}),
+	execute: async (args, api, context) => run("calendar_create_event", args, api, context),
+});
+
+const calendarUpdate = defineTool({
+	name: "calendar_update_event",
+	description: "Change one event as calendar_list just gave it (asks the user every time). Give only what changes. Events that repeat or have guests can't be changed.",
+	parameters: obj({
+		id: str(),
+		revision: str({ description: "From the same row" }),
+		title: opt(str()),
+		start: opt(str({ description: "With end, both with their offset; dates for an event of whole days" })),
+		end: opt(str()),
+		location: opt(str({ description: "Empty removes it" })),
+		notes: opt(str({ description: "Replaces all of them; empty removes them" })),
+	}),
+	execute: async (args, api, context) => run("calendar_update_event", args, api, context, listed.get(args.id)?.deviceId),
+});
+
+const remindersList = defineTool({
+	name: "reminders_list",
+	description: "The user's open to-dos in Apple Reminders, soonest first. Not the reminders you set, which are routines.",
+	parameters: obj({ list: opt(str({ description: "A list's name; default all" })), due_before: opt(str({ description: `${TIME}, which counts whole` })), completed: opt(bool({ description: "Those done in the last 30 days instead" })) }),
+	replay: "safe",
+	execute: async (args, api, context) => run("reminders_list", args, api, context),
+});
+
+const remindersCreate = defineTool({
+	name: "reminders_create",
+	description: "Add a to-do to the user's Apple Reminders. With a time it also alerts them then. For a plain “remind me at …” use a routine instead, unless they want it on their list.",
+	parameters: obj({ title: str(), due: opt(str({ description: `${TIME}, for a to-do with a day only` })), notes: opt(str()), list: opt(str({ description: "A list's name, if the user named one" })) }),
+	execute: async (args, api, context) => run("reminders_create", args, api, context),
+});
+
+const remindersComplete = defineTool({
+	name: "reminders_complete",
+	description: "Mark a to-do as done, by its id in reminders_list.",
+	parameters: obj({ id: str() }),
+	execute: async (args, api, context) => {
+		const deviceId = listed.get(args.id)?.deviceId;
+		if (deviceId === undefined) return text("That to-do wasn't listed lately. Call reminders_list and use its id.", true);
+		return run("reminders_complete", args, api, context, deviceId);
+	},
+});
+
+export const DEVICE_TOOL_LIST: ToolRegistration[] = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete] as unknown as ToolRegistration[];

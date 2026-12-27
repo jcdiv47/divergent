@@ -7,7 +7,7 @@ import { platform, resource, setColorScheme, signal, Storage, Text, View } from 
 import { Application } from "nsh/desktop";
 import { AppSettings } from "nsh/mobile";
 import { t } from "nsh/i18n";
-import { authenticate, awayTitle, currentDevice, deviceKind, deviceWording, keyState, login, type LoginStatus, offers, primaryBot, requestOf, SPACE, space, spaceAway, spaceStatus, spaceView } from "../agent";
+import { authenticate, awayTitle, confirmedFor, currentDevice, deviceKind, deviceWording, keyState, login, type LoginStatus, offers, primaryBot, requestOf, SPACE, space, spaceAway, spaceStatus, spaceView } from "../agent";
 import { errorText } from "../errors";
 import { avatarOf } from "../components/look";
 
@@ -340,6 +340,49 @@ function Vault() {
 	);
 }
 
+/** One group of the devices' tools: whether bots have it, and whether they ask before they add something. It shows once a
+ * device has it. */
+function DeviceGroup(props: { group: "calendar" | "reminders"; icon: "calendar" | "list-checks" }) {
+	const busy = signal(false);
+	const on = () => spaceView()?.toolGroups?.[props.group] !== false;
+	const policy = () => (spaceView()?.toolPolicies?.[props.group] === "ask" ? "ask" : "allow");
+	/** The devices that have it, by name, this one first. */
+	const who = () => {
+		const served = spaceView()?.served ?? {};
+		return spaceStatus().devices.filter((d) => served[d.id]?.some((tool) => tool.startsWith(`${props.group}_`)));
+	};
+	const save = async (change: { on?: boolean; policy?: "allow" | "ask" }) => {
+		if (busy()) return;
+		busy.set(true);
+		try {
+			await confirmedFor(SPACE, "tools-save", { group: props.group, ...change }, t("auth.change", { name: t(`settings.tools.${props.group}.title`) }));
+		} catch (e) {
+			toastError(t("settings.tools.saveFailed"), errorText(e));
+		} finally {
+			busy.set(false);
+		}
+	};
+	return (
+		<If when={who().length > 0}>
+			<Group note={t(`settings.tools.${props.group}.note`)} testID={`tools-${props.group}`}>
+				<Row
+					first
+					title={t(`settings.tools.${props.group}.title`)}
+					detail={t("settings.tools.on", { names: who().map((d) => d.name).join(t("list.separator")) })}
+					icon={props.icon}
+					action={<Switch hideLabel label={t(`settings.tools.${props.group}.title`)} checked={on()} onChange={(next) => void save({ on: next })} testID={`tools-${props.group}-on`} />}
+				/>
+				<If when={on()}>
+					<View class={`gap-2 border-t border-hairline ${pointer ? "p-3" : "p-4"}`}>
+						<Text class="text-[13px] text-muted-foreground">{t(`settings.tools.${props.group}.before`)}</Text>
+						<Segmented label={t(`settings.tools.${props.group}.before`)} options={[{ value: "allow", label: t("settings.tools.goAhead") }, { value: "ask", label: t("settings.tools.alwaysAsk") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
+					</View>
+				</If>
+			</Group>
+		</If>
+	);
+}
+
 function DeviceTools() {
 	const location = locationAccess();
 	return (
@@ -365,6 +408,8 @@ function DeviceTools() {
 					testID="location-row"
 				/>
 			</Group>
+			<DeviceGroup group="calendar" icon="calendar" />
+			<DeviceGroup group="reminders" icon="list-checks" />
 		</>
 	);
 }

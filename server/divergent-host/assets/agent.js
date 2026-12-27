@@ -4269,17 +4269,17 @@
   }
   function getSystemMessageText(message2) {
     const parts2 = [contentText(message2.content)];
-    for (const text4 of Object.values(message2.sections ?? {})) {
-      if (text4 !== null)
-        parts2.push(text4);
+    for (const text5 of Object.values(message2.sections ?? {})) {
+      if (text5 !== null)
+        parts2.push(text5);
     }
     return parts2.filter((part) => part.length > 0).join("\n\n");
   }
   function renderSystemMessageUpdate(message2) {
     const parts2 = [];
-    const text4 = contentText(message2.content);
-    if (text4.length > 0)
-      parts2.push(text4);
+    const text5 = contentText(message2.content);
+    if (text5.length > 0)
+      parts2.push(text5);
     for (const [name, value2] of Object.entries(message2.sections ?? {})) {
       parts2.push(value2 === null ? `Removed system prompt section "${name}".` : `Updated system prompt section "${name}":
 
@@ -4287,8 +4287,8 @@ ${value2}`);
     }
     return parts2.join("\n\n");
   }
-  function ownedSlice2(text4, start, end = text4.length) {
-    return `${text4.slice(start, end)} `.slice(0, -1);
+  function ownedSlice2(text5, start, end = text5.length) {
+    return `${text5.slice(start, end)} `.slice(0, -1);
   }
   var init_text = __esm({
     "core/node_modules/@earendil-works/pi-ai/dist/utils/text.js"() {
@@ -4319,8 +4319,8 @@ ${value2}`);
       chars += block.type === "text" ? block.text.length : ESTIMATED_IMAGE_CHARS;
     return chars;
   }
-  function estimateTextTokens(text4) {
-    return Math.ceil(text4.length / CHARS_PER_TOKEN);
+  function estimateTextTokens(text5) {
+    return Math.ceil(text5.length / CHARS_PER_TOKEN);
   }
   function estimateTextAndImageContentTokens(content) {
     return Math.ceil(estimateTextAndImageContentChars(content) / CHARS_PER_TOKEN);
@@ -4446,9 +4446,9 @@ ${value2}`);
       if (!isSystemMessage(message2))
         continue;
       timestamp ??= message2.timestamp;
-      const text4 = contentText(message2.content);
-      if (text4.length > 0)
-        content.push(text4);
+      const text5 = contentText(message2.content);
+      if (text5.length > 0)
+        content.push(text5);
       for (const [name, value2] of Object.entries(message2.sections ?? {})) {
         if (value2 === null)
           sections.delete(name);
@@ -4981,20 +4981,20 @@ ${json}`
         /**
          * Read the next piece of text; returns the changes it made, in order. Costs time linear in `text.length`.
          */
-        append(text4) {
-          this.#credit += CREDIT_PER_APPEND + CREDIT_PER_CHARACTER * text4.length;
+        append(text5) {
+          this.#credit += CREDIT_PER_APPEND + CREDIT_PER_CHARACTER * text5.length;
           this.#changes = [];
           if (this.#string !== void 0)
             this.#string.change = void 0;
           let index = 0;
-          while (index < text4.length && !this.#done) {
+          while (index < text5.length && !this.#done) {
             const open = this.#string;
             if (open !== void 0)
-              index = this.#readString(open, text4, index);
+              index = this.#readString(open, text5, index);
             else if (this.#scalar !== "")
-              index = this.#readScalar(text4, index);
+              index = this.#readScalar(text5, index);
             else
-              this.#structural(text4[index++]);
+              this.#structural(text5[index++]);
           }
           return this.#changes;
         }
@@ -5016,12 +5016,12 @@ ${json}`
           return this.#snapshot;
         }
         /** Read string characters from `start` until the string ends or the text does; returns the next index. */
-        #readString(open, text4, start) {
+        #readString(open, text5, start) {
           let runStart = start;
-          for (let index = start; index < text4.length; index++) {
-            const code = text4.charCodeAt(index);
+          for (let index = start; index < text5.length; index++) {
+            const code = text5.charCodeAt(index);
             if (open.escape !== "") {
-              if (this.#continueEscape(open, text4[index])) {
+              if (this.#continueEscape(open, text5[index])) {
                 runStart = index + 1;
                 continue;
               }
@@ -5029,32 +5029,32 @@ ${json}`
             }
             if (code === QUOTE) {
               if (index > runStart)
-                this.#appendString(open, text4.slice(runStart, index));
+                this.#appendString(open, text5.slice(runStart, index));
               this.#endString(open);
               return index + 1;
             }
             if (code === BACKSLASH) {
               if (index > runStart)
-                this.#appendString(open, text4.slice(runStart, index));
+                this.#appendString(open, text5.slice(runStart, index));
               open.escape = "\\";
               runStart = index + 1;
             }
           }
-          if (text4.length > runStart)
-            this.#appendString(open, text4.slice(runStart));
-          return text4.length;
+          if (text5.length > runStart)
+            this.#appendString(open, text5.slice(runStart));
+          return text5.length;
         }
         /** Read number or literal characters from `start` up to the next delimiter; returns the delimiter's index. */
-        #readScalar(text4, start) {
+        #readScalar(text5, start) {
           let end = start;
-          while (end < text4.length && !isDelimiter(text4[end]))
+          while (end < text5.length && !isDelimiter(text5[end]))
             end++;
           if (end > start) {
-            this.#scalar += text4.slice(start, end);
+            this.#scalar += text5.slice(start, end);
             if (this.#scalarSlot !== void 0)
               this.#dirty = true;
           }
-          if (end < text4.length)
+          if (end < text5.length)
             this.#endScalar();
           return end;
         }
@@ -5167,8 +5167,8 @@ ${json}`
           this.#appendString(open, literal);
           return false;
         }
-        #appendString(open, text4) {
-          open.text += text4;
+        #appendString(open, text5) {
+          open.text += text5;
           if (open.target !== "value")
             return;
           this.#place(open.slot, open.text);
@@ -5177,12 +5177,12 @@ ${json}`
           const change = open.change;
           if (change !== void 0 && this.#changes.at(-1) === change) {
             if (change.kind === "set")
-              change.value = change.value + text4;
+              change.value = change.value + text5;
             else
-              change.text += text4;
+              change.text += text5;
             return;
           }
-          open.change = this.#report({ kind: "append", path: open.path, text: text4 });
+          open.change = this.#report({ kind: "append", path: open.path, text: text5 });
         }
         #endString(open) {
           this.#string = void 0;
@@ -5324,14 +5324,14 @@ ${json}`
          * Take the provider's complete argument text. When it continues the text so far, returns the missing piece as
          * `delta`; otherwise starts over with `text`. Either way returns the partial arguments of `text`.
          */
-        replace(text4) {
-          if (text4.startsWith(this.#text)) {
-            const delta = text4.slice(this.#text.length);
+        replace(text5) {
+          if (text5.startsWith(this.#text)) {
+            const delta = text5.slice(this.#text.length);
             return { delta, arguments: delta === "" ? this.#partial() : this.append(delta) };
           }
           this.#text = "";
           this.#parser = new StreamingJsonParser();
-          return { delta: void 0, arguments: this.append(text4) };
+          return { delta: void 0, arguments: this.append(text5) };
         }
         /** The final arguments: one full parse of the complete text, which reports malformed arguments. */
         finish() {
@@ -6142,7 +6142,7 @@ ${json}`
     const finished = new Promise((resolve2) => {
       finish = resolve2;
     });
-    const run2 = /* @__PURE__ */ __name((activeSpan) => {
+    const run3 = /* @__PURE__ */ __name((activeSpan) => {
       span = activeSpan;
       return finished;
     }, "run");
@@ -6153,9 +6153,9 @@ ${json}`
     };
     const start = createTypedSpanStarter(options?.telemetry ?? NOOP_TELEMETRY_CONTEXT, [AI_TELEMETRY_SCHEMA]);
     if (poll)
-      void start("pi.ai.poll", startAttributes, run2);
+      void start("pi.ai.poll", startAttributes, run3);
     else
-      void start("pi.ai.request", startAttributes, run2);
+      void start("pi.ai.request", startAttributes, run3);
     return {
       onEvent(event) {
         if (first) {
@@ -6440,14 +6440,14 @@ ${json}`
       chatModels = chatModelsOf(merged);
     }, "setDynamicModels");
     const apiFor = /* @__PURE__ */ __name((model2) => single ?? byApi?.[model2.api], "apiFor");
-    const dispatch = /* @__PURE__ */ __name((model2, run2, signal) => {
+    const dispatch = /* @__PURE__ */ __name((model2, run3, signal) => {
       const streams2 = apiFor(model2);
       if (!streams2) {
         return lazyStream(model2, async () => {
           throw new ModelsError("stream", `Provider ${input.id} has no API implementation for "${model2.api}"`);
         }, void 0, signal);
       }
-      return run2(streams2);
+      return run3(streams2);
     }, "dispatch");
     const provider2 = {
       id: input.id,
@@ -7404,9 +7404,9 @@ ${json}`
         }
         return n2;
       }, "validatePositiveInteger");
-      safeJSON = /* @__PURE__ */ __name((text4) => {
+      safeJSON = /* @__PURE__ */ __name((text5) => {
         try {
-          return JSON.parse(text4);
+          return JSON.parse(text5);
         } catch (err) {
           return void 0;
         }
@@ -8617,8 +8617,8 @@ ${json}`
         jsonBodyLength = bodyText.length;
         return addRequestID(json, response);
       }
-      const text4 = await response.text();
-      return text4;
+      const text5 = await response.text();
+      return text5;
     })().catch((error) => {
       throw asAbortError(error, props.controller.signal);
     });
@@ -23039,7 +23039,7 @@ ${underline}`);
       throw new OpenAIError("Typed agent formats require own enumerable type and schema data properties");
     }
     const parse = descriptor.value;
-    return { type: "json_schema", schema, $parseRaw: /* @__PURE__ */ __name((text4) => parse.call(format, text4), "$parseRaw") };
+    return { type: "json_schema", schema, $parseRaw: /* @__PURE__ */ __name((text5) => parse.call(format, text5), "$parseRaw") };
   }
   function snapshotJSONProperty(object, key, capture = (value2) => value2) {
     const descriptor = Object.getOwnPropertyDescriptor(object, key);
@@ -23056,15 +23056,15 @@ ${underline}`);
     });
   }
   function captureAgentOutput(input, options) {
-    const body = snapshotJSONProperty(input, "agent", (agent2) => agent2 ? snapshotJSONProperty(agent2, "text", (text5) => text5 ? snapshotJSONProperty(text5, "format") : text5) : agent2);
+    const body = snapshotJSONProperty(input, "agent", (agent2) => agent2 ? snapshotJSONProperty(agent2, "text", (text6) => text6 ? snapshotJSONProperty(text6, "format") : text6) : agent2);
     const agent = ownJSONValue(body, "agent");
-    const text4 = ownJSONValue(agent, "text");
-    const format = agentFormatParser(ownJSONValue(text4, "format"));
+    const text5 = ownJSONValue(agent, "text");
+    const format = agentFormatParser(ownJSONValue(text5, "format"));
     if (!format) {
       return { body, options };
     }
     const schema = structuredClone(format.schema);
-    for (const envelope of [body, agent, text4]) {
+    for (const envelope of [body, agent, text5]) {
       if (envelope && "toJSON" in envelope) {
         throw new OpenAIError("Typed agent requests cannot customize body, agent, or text serialization");
       }
@@ -23080,7 +23080,7 @@ ${underline}`);
         ...body,
         agent: {
           ...agent,
-          text: { ...text4, format: { type: "json_schema", schema } }
+          text: { ...text5, format: { type: "json_schema", schema } }
         }
       },
       format
@@ -25585,10 +25585,10 @@ ${underline}`);
           }));
           return runner;
         }
-        async _createToolAssistantStream(run2, runId, params, options) {
+        async _createToolAssistantStream(run3, runId, params, options) {
           this._listenForAbort(options?.signal);
           const body = { ...params, stream: true };
-          const stream5 = await run2.submitToolOutputs(runId, body, {
+          const stream5 = await run3.submitToolOutputs(runId, body, {
             ...options,
             signal: this.controller.signal
           });
@@ -25673,10 +25673,10 @@ ${underline}`);
           }
           return this._addRun(__classPrivateFieldGet(this, _AssistantStream_instances, "m", _AssistantStream_endRequest).call(this));
         }
-        async _createAssistantStream(run2, threadId, params, options) {
+        async _createAssistantStream(run3, threadId, params, options) {
           this._listenForAbort(options?.signal);
           const body = { ...params, stream: true };
-          const stream5 = await run2.create(threadId, body, { ...options, signal: this.controller.signal });
+          const stream5 = await run3.create(threadId, body, { ...options, signal: this.controller.signal });
           this._connected();
           for await (const event of stream5) {
             __classPrivateFieldGet(this, _AssistantStream_instances, "m", _AssistantStream_addEvent).call(this, event);
@@ -25693,9 +25693,9 @@ ${underline}`);
         static accumulateDelta(acc, delta) {
           return accumulateAssistantStreamDelta(acc, delta);
         }
-        _addRun(run2) {
-          __classPrivateFieldGet(this, _AssistantStream_instances, "m", _AssistantStream_emitExposed).call(this, "run", run2);
-          return run2;
+        _addRun(run3) {
+          __classPrivateFieldGet(this, _AssistantStream_instances, "m", _AssistantStream_emitExposed).call(this, "run", run3);
+          return run3;
         }
         async _threadAssistantStream(params, thread, options) {
           return await this._createThreadAssistantStream(thread, params, options);
@@ -26457,8 +26457,8 @@ ${underline}`);
          * https://platform.openai.com/docs/assistants/how-it-works/runs-and-run-steps
          */
         async createAndRunPoll(body, options) {
-          const run2 = await this.createAndRun(body, options);
-          return await this.runs.poll(run2.id, { thread_id: run2.thread_id }, options);
+          const run3 = await this.createAndRun(body, options);
+          return await this.runs.poll(run3.id, { thread_id: run3.thread_id }, options);
         }
         /**
          * Create a thread and stream the run back
@@ -28992,11 +28992,11 @@ ${underline}`);
         if (!isObj2(item) || item["type"] !== "configuration_update") {
           continue;
         }
-        const { text: text5 } = item;
-        if (!isObj2(text5)) {
+        const { text: text6 } = item;
+        if (!isObj2(text6)) {
           continue;
         }
-        const { format: format2 } = text5;
+        const { format: format2 } = text6;
         if (!isTextFormat(format2)) {
           continue;
         }
@@ -29006,8 +29006,8 @@ ${underline}`);
         return parseAs ?? format2;
       }
     }
-    const { text: text4 } = body;
-    const format = isObj2(text4) ? text4["format"] : null;
+    const { text: text5 } = body;
+    const format = isObj2(text5) ? text5["format"] : null;
     return parseAs ?? (isTextFormat(format) ? format : null);
   }
   function resolveResponseParseOptions(params, options) {
@@ -29273,14 +29273,14 @@ ${underline}`);
     if (output.type !== "message") {
       return "";
     }
-    let text4 = "";
+    let text5 = "";
     for (const content of output.content) {
       if (content.type === "output_text") {
-        text4 += content.text;
+        text5 += content.text;
       }
     }
-    context2.outputTextLengths.set(output, text4.length);
-    return text4;
+    context2.outputTextLengths.set(output, text5.length);
+    return text5;
   }
   function ensureCanonicalOutputText(context2, snapshot) {
     if (context2.deferOutputText) {
@@ -29291,13 +29291,13 @@ ${underline}`);
       return;
     }
     const outputTextIndex = new OutputTextIndex();
-    let text4 = "";
+    let text5 = "";
     for (const output of snapshot.output) {
       const outputText2 = getOutputText(context2, output);
-      text4 += outputText2;
+      text5 += outputText2;
       outputTextIndex.append(outputText2.length);
     }
-    snapshot.output_text = text4;
+    snapshot.output_text = text5;
     context2.outputTextIndex = outputTextIndex;
     context2.canonicalSnapshot = snapshot;
   }
@@ -29635,15 +29635,15 @@ ${underline}`);
         snapshot.output.push(output);
         addOutputItemIdentities(identityIndex.identities, identities);
         identityIndex.length = snapshot.output.length;
-        const text4 = getOutputText(context2, output);
+        const text5 = getOutputText(context2, output);
         if (context2.canonicalSnapshot === snapshot) {
-          context2.outputTextIndex.append(text4.length);
+          context2.outputTextIndex.append(text5.length);
         }
-        if (text4) {
+        if (text5) {
           if (context2.deferOutputText) {
             context2.outputTextDirty = true;
           } else {
-            snapshot.output_text += text4;
+            snapshot.output_text += text5;
           }
         }
         return true;
@@ -34556,10 +34556,10 @@ ${underline}`);
     }
     return prefix !== void 0 ? `${prefix} (${norm.status}): ${norm.body}` : `${norm.status}: ${norm.body}`;
   }
-  function truncateErrorText(text4, maxChars) {
-    if (text4.length <= maxChars)
-      return text4;
-    return `${ownedSlice2(text4, 0, maxChars)}... [truncated ${text4.length - maxChars} chars]`;
+  function truncateErrorText(text5, maxChars) {
+    if (text5.length <= maxChars)
+      return text5;
+    return `${ownedSlice2(text5, 0, maxChars)}... [truncated ${text5.length - maxChars} chars]`;
   }
   function safeJsonStringify2(value2) {
     try {
@@ -34853,8 +34853,8 @@ ${underline}`);
   });
 
   // core/node_modules/@earendil-works/pi-ai/dist/utils/sanitize-unicode.js
-  function sanitizeSurrogates(text4) {
-    return text4.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
+  function sanitizeSurrogates(text5) {
+    return text5.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
   }
   var init_sanitize_unicode = __esm({
     "core/node_modules/@earendil-works/pi-ai/dist/utils/sanitize-unicode.js"() {
@@ -35200,9 +35200,9 @@ ${underline}`);
       return { kind: "opaque", opaque };
     return typeof field === "string" && isOpenAICompletionsReasoningField(field) ? { kind: "opaque", field, opaque } : void 0;
   }
-  function parseJson2(text4) {
+  function parseJson2(text5) {
     try {
-      return JSON.parse(text4);
+      return JSON.parse(text5);
     } catch {
       return void 0;
     }
@@ -35975,9 +35975,9 @@ ${underline}`);
           };
           params.push(kimiToolMessage);
         }
-        const text4 = i2 === 0 ? getSystemMessageText(msg) : renderSystemMessageUpdate(msg);
-        if (text4.length > 0) {
-          params.push({ role: instructionRole, content: sanitizeSurrogates(text4) });
+        const text5 = i2 === 0 ? getSystemMessageText(msg) : renderSystemMessageUpdate(msg);
+        if (text5.length > 0) {
+          params.push({ role: instructionRole, content: sanitizeSurrogates(text5) });
         }
       } else if (msg.role === "user") {
         if (typeof msg.content === "string") {
@@ -37171,9 +37171,9 @@ ${names3.map((name) => `- ${name}`).join("\n")}`;
           for (const name of removed)
             unavailableTools.add(name);
         }
-        const text4 = parts2.filter((part) => part.length > 0).join("\n\n");
-        if (text4.length > 0) {
-          messages.push({ role: instructionRole, content: sanitizeSurrogates(text4) });
+        const text5 = parts2.filter((part) => part.length > 0).join("\n\n");
+        if (text5.length > 0) {
+          messages.push({ role: instructionRole, content: sanitizeSurrogates(text5) });
         }
       } else if (msg.role === "user") {
         if (typeof msg.content === "string") {
@@ -38321,9 +38321,9 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}`;
         }
         return n2;
       }, "validatePositiveInteger");
-      safeJSON2 = /* @__PURE__ */ __name((text4) => {
+      safeJSON2 = /* @__PURE__ */ __name((text5) => {
         try {
-          return JSON.parse(text4);
+          return JSON.parse(text5);
         } catch (err) {
           return void 0;
         }
@@ -39095,12 +39095,12 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}`;
     throw new WorkloadIdentityError(`Refusing to send credential over non-https token endpoint "${baseURL}"`);
   }
   async function parseTokenResponse(resp, requestId) {
-    const text4 = await readLimitedText(resp);
+    const text5 = await readLimitedText(resp);
     let data;
     try {
-      data = JSON.parse(text4);
+      data = JSON.parse(text5);
     } catch {
-      throw new WorkloadIdentityError(`Token endpoint returned non-JSON response (status ${resp.status})`, resp.status, redactSensitive(text4), requestId);
+      throw new WorkloadIdentityError(`Token endpoint returned non-JSON response (status ${resp.status})`, resp.status, redactSensitive(text5), requestId);
     }
     if (!data.access_token) {
       throw new WorkloadIdentityError(`Token endpoint response missing access_token: ${JSON.stringify(redactSensitive(data))}`, resp.status, redactSensitive(data), requestId);
@@ -39830,8 +39830,8 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}`;
       }
       const requestId = resp.headers.get("Request-Id");
       if (!resp.ok) {
-        const text4 = await resp.text().catch(() => "");
-        const redacted = redactSensitive(text4);
+        const text5 = await resp.text().catch(() => "");
+        const redacted = redactSensitive(text5);
         let hint = "";
         if (resp.status === 401) {
           const hintMiddle = config.workspaceId ? "" : "If your federation rule is scoped to multiple workspaces, set the ANTHROPIC_WORKSPACE_ID environment variable, the 'workspace_id' config key, or the `workspaceId` option. ";
@@ -39912,8 +39912,8 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}`;
       }
       const requestId = resp.headers.get("Request-Id");
       if (!resp.ok) {
-        const text4 = await resp.text().catch(() => "");
-        throw new WorkloadIdentityError(`User OAuth refresh failed (HTTP ${resp.status}): ${redactSensitive(text4)}`, resp.status, redactSensitive(text4), requestId);
+        const text5 = await resp.text().catch(() => "");
+        throw new WorkloadIdentityError(`User OAuth refresh failed (HTTP ${resp.status}): ${redactSensitive(text5)}`, resp.status, redactSensitive(text5), requestId);
       }
       const data = await parseTokenResponse(resp, requestId);
       const expiresIn = Number(data.expires_in);
@@ -40465,8 +40465,8 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}`;
         const json = await response.json();
         return addResponseIDs(json, response);
       }
-      const text4 = await response.text();
-      return text4;
+      const text5 = await response.text();
+      return text5;
     })().finally(() => {
       if (!props.options.stream && !props.options.__binaryResponse) {
         releaseRequestSignal(props.controller);
@@ -47647,7 +47647,7 @@ ${underline}`);
             }
             let definition = change.tool;
             if ("run" in change.tool) {
-              const { run: run2, parse, close, ...rest } = change.tool;
+              const { run: run3, parse, close, ...rest } = change.tool;
               definition = rest;
             }
             content.push({ type: "tool_addition", tool: { type: "tool_definition", definition } });
@@ -53715,28 +53715,28 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
             events.push(last);
           return events;
         }
-        decodeText(text4) {
+        decodeText(text5) {
           const events = [];
-          let start = this.skipLeadingLf && text4.startsWith("\n") ? 1 : 0;
-          if (text4.length > 0)
+          let start = this.skipLeadingLf && text5.startsWith("\n") ? 1 : 0;
+          if (text5.length > 0)
             this.skipLeadingLf = false;
-          for (let i2 = start; i2 < text4.length; i2++) {
-            const char = text4[i2];
+          for (let i2 = start; i2 < text5.length; i2++) {
+            const char = text5[i2];
             if (char !== "\r" && char !== "\n")
               continue;
-            const event = this.decodeLine(this.pendingLine + text4.slice(start, i2));
+            const event = this.decodeLine(this.pendingLine + text5.slice(start, i2));
             if (event)
               events.push(event);
             this.pendingLine = "";
             if (char === "\r") {
-              if (i2 + 1 === text4.length)
+              if (i2 + 1 === text5.length)
                 this.skipLeadingLf = true;
-              else if (text4[i2 + 1] === "\n")
+              else if (text5[i2 + 1] === "\n")
                 i2++;
             }
             start = i2 + 1;
           }
-          this.pendingLine += text4.slice(start);
+          this.pendingLine += text5.slice(start);
           return events;
         }
         decodeLine(line) {
@@ -54376,10 +54376,10 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
     for (let i2 = 0; i2 < transformedMessages.length; i2++) {
       const msg = transformedMessages[i2];
       if (msg.role === "system") {
-        const text4 = renderSystemMessageUpdate(msg);
+        const text5 = renderSystemMessageUpdate(msg);
         const blocks = [];
-        if (text4.length > 0)
-          blocks.push({ type: "text", text: sanitizeSurrogates(text4) });
+        if (text5.length > 0)
+          blocks.push({ type: "text", text: sanitizeSurrogates(text5) });
         if (convertToolDefinitions) {
           const added = msg.toolsAdded ?? [];
           const redefined = new Set(added.map((tool) => tool.name));
@@ -58599,14 +58599,14 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
       const o2 = this.#options;
       const max = o2.maximumFractionDigits ?? (o2.style === "currency" ? 2 : 3);
       const min = o2.minimumFractionDigits ?? (o2.style === "currency" ? 2 : 0);
-      let text4 = Math.abs(value2).toFixed(max);
-      if (text4.includes(".")) {
-        text4 = text4.replace(/0+$/, "");
-        const [, frac2 = ""] = text4.split(".");
-        if (frac2.length < min) text4 = text4.replace(/\.?$/, ".") + "0".repeat(min - frac2.length);
-        text4 = text4.replace(/\.$/, "");
+      let text5 = Math.abs(value2).toFixed(max);
+      if (text5.includes(".")) {
+        text5 = text5.replace(/0+$/, "");
+        const [, frac2 = ""] = text5.split(".");
+        if (frac2.length < min) text5 = text5.replace(/\.?$/, ".") + "0".repeat(min - frac2.length);
+        text5 = text5.replace(/\.$/, "");
       }
-      const [int2, frac] = text4.split(".");
+      const [int2, frac] = text5.split(".");
       const grouped = o2.useGrouping === false ? int2 : int2.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
       const body = frac ? `${grouped}.${frac}` : grouped;
       const sign = value2 < 0 ? "-" : "";
@@ -58666,23 +58666,23 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
       this.#granularity = options.granularity ?? "grapheme";
     }
     segment(input) {
-      const text4 = String(input);
+      const text5 = String(input);
       const granularity = this.#granularity;
       const segments = [];
       if (granularity === "grapheme") {
         let index = 0;
-        for (const ch of text4) {
-          segments.push({ segment: ch, index, input: text4 });
+        for (const ch of text5) {
+          segments.push({ segment: ch, index, input: text5 });
           index += ch.length;
         }
       } else if (granularity === "word") {
         const re2 = /[\p{L}\p{N}_'’]+|\s+|[^\p{L}\p{N}_'’\s]/gu;
-        for (const match of text4.matchAll(re2)) {
-          segments.push({ segment: match[0], index: match.index ?? 0, input: text4, isWordLike: /[\p{L}\p{N}]/u.test(match[0]) });
+        for (const match of text5.matchAll(re2)) {
+          segments.push({ segment: match[0], index: match.index ?? 0, input: text5, isWordLike: /[\p{L}\p{N}]/u.test(match[0]) });
         }
       } else {
         const re2 = /[^.!?。！？]+[.!?。！？]*\s*/gu;
-        for (const match of text4.matchAll(re2)) segments.push({ segment: match[0], index: match.index ?? 0, input: text4 });
+        for (const match of text5.matchAll(re2)) segments.push({ segment: match[0], index: match.index ?? 0, input: text5 });
       }
       return segments;
     }
@@ -58972,7 +58972,7 @@ ${value2.stack}` : ""}`;
       event.currentTarget = this;
       const handlerProp = this[`on${event.type}`];
       const list = [...this.#listeners.get(event.type) ?? []];
-      const run2 = /* @__PURE__ */ __name((listener) => {
+      const run3 = /* @__PURE__ */ __name((listener) => {
         try {
           if (typeof listener === "function") listener.call(this, event);
           else listener.handleEvent(event);
@@ -58980,11 +58980,11 @@ ${value2.stack}` : ""}`;
           console.error(`Uncaught error in "${event.type}" listener`, error);
         }
       }, "run");
-      if (typeof handlerProp === "function") run2(handlerProp);
+      if (typeof handlerProp === "function") run3(handlerProp);
       for (const entry2 of list) {
         if (event.immediateStopped) break;
         if (entry2.once) this.removeEventListener(event.type, entry2.listener);
-        run2(entry2.listener);
+        run3(entry2.listener);
       }
       return !event.defaultPrevented;
     }
@@ -59128,13 +59128,13 @@ ${value2.stack}` : ""}`;
       }
       const decoded = bytes2.length === 0 ? "" : native.utf8Decode(bytes2, this.fatal);
       if (decoded === null) throw new TypeError("The encoded data was not valid UTF-8");
-      let text4 = decoded;
-      if (!this.#bomSeen && text4.length > 0) {
+      let text5 = decoded;
+      if (!this.#bomSeen && text5.length > 0) {
         this.#bomSeen = true;
-        if (!this.ignoreBOM && text4.charCodeAt(0) === 65279) text4 = text4.slice(1);
+        if (!this.ignoreBOM && text5.charCodeAt(0) === 65279) text5 = text5.slice(1);
       }
       if (!options.stream) this.#bomSeen = false;
-      return text4;
+      return text5;
     }
   };
   define("TextEncoder", TextEncoderPolyfill);
@@ -59152,12 +59152,12 @@ ${value2.stack}` : ""}`;
       const decoder2 = new TextDecoderPolyfill(label, options);
       super({
         transform(chunk, controller) {
-          const text4 = decoder2.decode(chunk, { stream: true });
-          if (text4) controller.enqueue(text4);
+          const text5 = decoder2.decode(chunk, { stream: true });
+          if (text5) controller.enqueue(text5);
         },
         flush(controller) {
-          const text4 = decoder2.decode();
-          if (text4) controller.enqueue(text4);
+          const text5 = decoder2.decode();
+          if (text5) controller.enqueue(text5);
         }
       });
     }
@@ -59229,25 +59229,25 @@ ${value2.stack}` : ""}`;
       out.set(value2);
       return out;
     }
-    static fromString(text4, encoding) {
+    static fromString(text5, encoding) {
       switch (encoding) {
         case "base64": {
-          const binary = atob(text4.replace(/-/g, "+").replace(/_/g, "/"));
+          const binary = atob(text5.replace(/-/g, "+").replace(/_/g, "/"));
           return _BufferPolyfill.fromString(binary, "latin1");
         }
         case "hex": {
-          const out = new _BufferPolyfill(Math.floor(text4.length / 2));
-          for (let i2 = 0; i2 < out.length; i2++) out[i2] = parseInt(text4.slice(i2 * 2, i2 * 2 + 2), 16);
+          const out = new _BufferPolyfill(Math.floor(text5.length / 2));
+          for (let i2 = 0; i2 < out.length; i2++) out[i2] = parseInt(text5.slice(i2 * 2, i2 * 2 + 2), 16);
           return out;
         }
         case "latin1":
         case "binary": {
-          const out = new _BufferPolyfill(text4.length);
-          for (let i2 = 0; i2 < text4.length; i2++) out[i2] = text4.charCodeAt(i2) & 255;
+          const out = new _BufferPolyfill(text5.length);
+          for (let i2 = 0; i2 < text5.length; i2++) out[i2] = text5.charCodeAt(i2) & 255;
           return out;
         }
         default:
-          return _BufferPolyfill.from(native.utf8Encode(text4));
+          return _BufferPolyfill.from(native.utf8Encode(text5));
       }
     }
     static alloc(size) {
@@ -59256,8 +59256,8 @@ ${value2.stack}` : ""}`;
     static isBuffer(value2) {
       return value2 instanceof _BufferPolyfill;
     }
-    static byteLength(text4) {
-      return native.utf8Encode(text4).length;
+    static byteLength(text5) {
+      return native.utf8Encode(text5).length;
     }
     static concat(list, total) {
       const size = total ?? list.reduce((n2, b2) => n2 + b2.length, 0);
@@ -60174,7 +60174,7 @@ ${value2.stack}` : ""}`;
     return new TrackerImpl(initial);
   }
   __name(track, "track");
-  function appendText(draft, key, text4) {
+  function appendText(draft, key, text5) {
     const node = draft[NODE];
     if (node === void 0)
       throw new TypeError("appendText() needs a draft");
@@ -60183,9 +60183,9 @@ ${value2.stack}` : ""}`;
     const current2 = Array.isArray(nodeBase(node)) || !objectHas(node, name) ? void 0 : objectValue(node, name);
     if (typeof current2 !== "string")
       throw new TypeError(`appendText() needs a string at ${JSON.stringify(name)}`);
-    if (text4.length === 0)
+    if (text5.length === 0)
       return;
-    const owned = ownedSlice(text4, 0);
+    const owned = ownedSlice(text5, 0);
     const appended = node.appends?.get(name) ?? (hasObjectWrite(node, name) ? void 0 : "");
     setObjectWrite(node, name, current2 + owned);
     markDirty(node);
@@ -61874,12 +61874,12 @@ ${value2.stack}` : ""}`;
       if (plan.permutation !== void 0)
         operations.push(["m", path4, plan.permutation]);
       const pieces = piecesOf(overlay);
-      for (let run2 = 0; run2 < plan.insertRuns.length; run2 += 3) {
+      for (let run3 = 0; run3 < plan.insertRuns.length; run3 += 3) {
         if (operations.length > MAX_DELTA_OPERATIONS)
           return;
-        const logicalIndex = plan.insertRuns[run2];
+        const logicalIndex = plan.insertRuns[run3];
         const items = [];
-        for (let pieceIndex = plan.insertRuns[run2 + 1]; pieceIndex < plan.insertRuns[run2 + 2]; pieceIndex++) {
+        for (let pieceIndex = plan.insertRuns[run3 + 1]; pieceIndex < plan.insertRuns[run3 + 2]; pieceIndex++) {
           const piece = pieces[pieceIndex];
           for (let offset = 0; offset < piece.length; offset++) {
             const sourceIndex = piece.start + piece.step * offset;
@@ -62277,8 +62277,8 @@ ${value2.stack}` : ""}`;
     return 0;
   }
   __name(overlap, "overlap");
-  function ownedSlice(text4, start, end = text4.length) {
-    return `${text4.slice(start, end)} `.slice(0, -1);
+  function ownedSlice(text5, start, end = text5.length) {
+    return `${text5.slice(start, end)} `.slice(0, -1);
   }
   __name(ownedSlice, "ownedSlice");
   var RESERVED_SEGMENTS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
@@ -63106,7 +63106,7 @@ ${value2.stack}` : ""}`;
         reads.version++;
     }
     /** Resolve with a read's result, frozen; keep a found record unless a commit published since wrote it. */
-    async #keep(id, read2, keep) {
+    async #keep(id, read2, keep2) {
       let reads = this.#reads.get(id);
       if (reads === void 0) {
         reads = { count: 0, version: 0 };
@@ -63125,7 +63125,7 @@ ${value2.stack}` : ""}`;
         return void 0;
       freeze(value2);
       if (reads.version === version)
-        keep(value2);
+        keep2(value2);
       return value2;
     }
     /** Records with a read in flight, for tests that bound memory. */
@@ -65900,8 +65900,8 @@ ${value2.stack}` : ""}`;
   function listValues(values) {
     if (values.length <= LISTED_VALUES)
       return JSON.stringify(values);
-    const listed = JSON.stringify(values.slice(0, LISTED_VALUES));
-    return `${listed.slice(0, -1)}, ... and ${values.length - LISTED_VALUES} more]`;
+    const listed2 = JSON.stringify(values.slice(0, LISTED_VALUES));
+    return `${listed2.slice(0, -1)}, ... and ${values.length - LISTED_VALUES} more]`;
   }
   __name(listValues, "listValues");
   function containsMessage(min, max) {
@@ -66144,7 +66144,7 @@ ${value2.stack}` : ""}`;
     const stored2 = memoOf(record.memos, name);
     if (stored2 !== void 0)
       return { result: stored2.expired === true ? "closed" : "duplicate" };
-    if (state2.status === "sleeping" && state2.until !== void 0 && state2.until <= now && state2.signals?.some((listed) => listed.signal === token.name && listed.key === key) === true) {
+    if (state2.status === "sleeping" && state2.until !== void 0 && state2.until <= now && state2.signals?.some((listed2) => listed2.signal === token.name && listed2.key === key) === true) {
       return { result: "closed", record: withMemos(record, { [name]: { expired: true } }) };
     }
     const memo = { version: token.version, value: value2 };
@@ -68145,7 +68145,7 @@ ${value2.stack}` : ""}`;
         return;
       this.#documentSweep?.disarm?.();
       const sweep = { at: at2, disarm: void 0 };
-      const run2 = /* @__PURE__ */ __name(() => {
+      const run3 = /* @__PURE__ */ __name(() => {
         this.#sweepJobs++;
         this.#maintain(async () => {
           if (this.#documentSweep === sweep)
@@ -68158,14 +68158,14 @@ ${value2.stack}` : ""}`;
       const delay = at2 - this.#clock();
       this.#documentSweep = sweep;
       if (delay <= 0) {
-        queueMicrotask(run2);
+        queueMicrotask(run3);
         return;
       }
       if (this.#documentTimersUnavailable) {
         this.#documentSweep = void 0;
         return;
       }
-      const disarm = this.#timers.background(run2, delay);
+      const disarm = this.#timers.background(run3, delay);
       if (disarm === void 0) {
         this.#documentTimersUnavailable = true;
         this.#documentSweep = void 0;
@@ -68424,7 +68424,7 @@ ${value2.stack}` : ""}`;
         return;
       const timer = { at: at2, disarm: /* @__PURE__ */ __name(() => {
       }, "disarm"), fired: false };
-      const run2 = /* @__PURE__ */ __name(() => {
+      const run3 = /* @__PURE__ */ __name(() => {
         timer.fired = true;
         this.#maintain(async () => {
           if (this.#holdTimer === timer)
@@ -68436,7 +68436,7 @@ ${value2.stack}` : ""}`;
         });
       }, "run");
       this.#holdTimer = timer;
-      timer.disarm = this.#timers.foreground(run2, Math.max(0, at2 - this.#clock()));
+      timer.disarm = this.#timers.foreground(run3, Math.max(0, at2 - this.#clock()));
     }
     /**
      * At publication: publish a stored commit. Its telemetry events first, then the dispatch to `observeCommits()`
@@ -69024,12 +69024,12 @@ ${value2.stack}` : ""}`;
      * exempts their errors: once a batch is admitted, whether it committed is unknown. A call still underway when another
      * fails the Session ends with `SessionFailed` too, whatever it returns: nothing it read or wrote is used.
      */
-    async #call(read2, run2) {
+    async #call(read2, run3) {
       this.#assertHealthy();
       if (this.#closing)
         throw new Error("Session is closed");
       let result;
-      const call = (async () => run2())();
+      const call = (async () => run3())();
       this.#underway.add(call);
       try {
         result = await call;
@@ -70154,8 +70154,8 @@ ${value2.stack}` : ""}`;
      */
     take(message2) {
       const blocks = /* @__PURE__ */ new Map();
-      for (const [index, { field, text: text4 }] of this.#text) {
-        blocks.set(index, { kind: "fields", fields: /* @__PURE__ */ new Map([[field, { kind: "append", text: text4 }]]) });
+      for (const [index, { field, text: text5 }] of this.#text) {
+        blocks.set(index, { kind: "fields", fields: /* @__PURE__ */ new Map([[field, { kind: "append", text: text5 }]]) });
       }
       this.#text = /* @__PURE__ */ new Map();
       const toolCalls = /* @__PURE__ */ new Map();
@@ -70264,9 +70264,9 @@ ${value2.stack}` : ""}`;
   async function renderSections(sections, input, shown, report3, context2) {
     const desired = /* @__PURE__ */ new Map();
     for (const section2 of sections) {
-      let text4;
+      let text5;
       try {
-        text4 = await section2.render(input, context2);
+        text5 = await section2.render(input, context2);
       } catch (error) {
         if (context2.abortSignal?.aborted)
           throw error;
@@ -70276,10 +70276,10 @@ ${value2.stack}` : ""}`;
           desired.set(section2.key, kept);
         continue;
       }
-      if (text4 === void 0)
+      if (text5 === void 0)
         continue;
-      desired.set(section2.key, section2.tag === false ? text4 : `<${section2.key}>
-${text4}
+      desired.set(section2.key, section2.tag === false ? text5 : `<${section2.key}>
+${text5}
 </${section2.key}>`);
     }
     return desired;
@@ -72598,7 +72598,7 @@ ${text4}
       }
     }
     /** A phase owns its decision commit, not the next handler, a durable wait, or recovery. */
-    #phase(invocation, task, run2) {
+    #phase(invocation, task, run3) {
       const parent = task.trace === void 0 ? this.#telemetry : this.#telemetry.propagation?.extract(task.trace) ?? this.#telemetry;
       const checkpoint = task.state.checkpoint;
       const attempt = checkpoint.attempt;
@@ -72619,7 +72619,7 @@ ${text4}
         invocation.context = withTelemetry(span, previous);
         const started = performance.now();
         try {
-          return await run2();
+          return await run3();
         } finally {
           invocation.context = previous;
           const state2 = invocation.record.state;
@@ -73406,16 +73406,16 @@ ${text4}
   var ESCAPE_SEQUENCE = /\x1b[\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]|\x1b[\x20-\x2f]*[\x30-\x7e]/g;
   var encoder = new TextEncoder();
   var decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-  function sanitizeOutput(text4) {
-    return text4.replace(ESCAPE_SEQUENCE, "").replace(INVALID_OUTPUT, "");
+  function sanitizeOutput(text5) {
+    return text5.replace(ESCAPE_SEQUENCE, "").replace(INVALID_OUTPUT, "");
   }
   __name(sanitizeOutput, "sanitizeOutput");
-  function boundOutput(text4, limits) {
-    const bytes2 = encoder.encode(text4);
+  function boundOutput(text5, limits) {
+    const bytes2 = encoder.encode(text5);
     const [from, to2] = limits.retain === "head" ? headRange(bytes2, limits) : tailRange(bytes2, limits);
     const kept = bytes2.subarray(from, to2);
     return {
-      text: kept.length === bytes2.length ? text4 : decoder.decode(kept),
+      text: kept.length === bytes2.length ? text5 : decoder.decode(kept),
       bytes: kept.length,
       droppedBytes: bytes2.length - kept.length,
       droppedLines: lineCount(bytes2) - lineCount(kept)
@@ -73518,19 +73518,19 @@ ${text4}
      */
     push(chunk, skipped) {
       const pending3 = typeof chunk === "string" || skipped !== void 0 ? this.#decoder.decode() : "";
-      let text4 = typeof chunk === "string" ? chunk : this.#decoder.decode(chunk, { stream: true });
+      let text5 = typeof chunk === "string" ? chunk : this.#decoder.decode(chunk, { stream: true });
       const first = !this.#started && pending3 === "" && skipped === void 0;
-      if (pending3 !== "" || text4 !== "" || skipped !== void 0)
+      if (pending3 !== "" || text5 !== "" || skipped !== void 0)
         this.#started = true;
-      if (first && typeof chunk !== "string" && text4.startsWith("\uFEFF"))
-        text4 = text4.slice(1);
+      if (first && typeof chunk !== "string" && text5.startsWith("\uFEFF"))
+        text5 = text5.slice(1);
       if (skipped === void 0)
-        return this.#accept(pending3 + text4);
+        return this.#accept(pending3 + text5);
       if (this.#limits.retain !== "tail")
         throw new Error("Skipped output requires tail retention");
       this.#accept(pending3);
       this.#skip(skipped);
-      this.#accept(text4);
+      this.#accept(text5);
       return true;
     }
     /** Count omitted output; nothing stored before it can be in the window once the text after it arrives. */
@@ -73548,17 +73548,17 @@ ${text4}
     end() {
       this.#accept(this.#decoder.decode());
     }
-    #accept(text4) {
-      if (text4.length === 0)
+    #accept(text5) {
+      if (text5.length === 0)
         return false;
-      const bytes2 = utf8ByteLength(text4);
-      const newlines = countNewlines(text4);
+      const bytes2 = utf8ByteLength(text5);
+      const newlines = countNewlines(text5);
       this.#totalBytes += bytes2;
       this.#totalNewlines += newlines;
-      this.#endsWithNewline = text4.endsWith("\n");
+      this.#endsWithNewline = text5.endsWith("\n");
       if (this.#full)
         return true;
-      this.#chunks.push({ text: text4, bytes: bytes2, newlines });
+      this.#chunks.push({ text: text5, bytes: bytes2, newlines });
       this.#storedBytes += bytes2;
       this.#storedNewlines += newlines;
       if (this.#limits.retain === "head") {
@@ -73584,9 +73584,9 @@ ${text4}
       const storedLines = lines(this.#storedNewlines, stored2 === "" || stored2.endsWith("\n"));
       const keptLines = storedLines - kept.droppedLines;
       if (this.#limits.retain === "tail" || this.#chunks.length > 1) {
-        const text4 = this.#limits.retain === "tail" ? tailMargin(stored2, this.#limits) : stored2;
-        const bytes2 = this.#limits.retain === "tail" ? utf8ByteLength(text4) : this.#storedBytes;
-        this.#chunks = text4 === "" ? [] : [{ text: text4, bytes: bytes2, newlines: countNewlines(text4) }];
+        const text5 = this.#limits.retain === "tail" ? tailMargin(stored2, this.#limits) : stored2;
+        const bytes2 = this.#limits.retain === "tail" ? utf8ByteLength(text5) : this.#storedBytes;
+        this.#chunks = text5 === "" ? [] : [{ text: text5, bytes: bytes2, newlines: countNewlines(text5) }];
         this.#storedBytes = bytes2;
         this.#storedNewlines = this.#chunks[0]?.newlines ?? 0;
       }
@@ -73597,8 +73597,8 @@ ${text4}
       };
     }
   };
-  function tailMargin(text4, limits) {
-    const bytes2 = encoder.encode(text4);
+  function tailMargin(text5, limits) {
+    const bytes2 = encoder.encode(text5);
     const byteStart = bytes2.length > limits.maxBytes ? characterEnd(bytes2, bytes2.length - limits.maxBytes - 1) : 0;
     let lineStart = 0;
     let newlines = 0;
@@ -73611,7 +73611,7 @@ ${text4}
         break;
     }
     const start = Math.max(byteStart, lineStart);
-    return start === 0 ? text4 : decoder.decode(bytes2.subarray(start));
+    return start === 0 ? text5 : decoder.decode(bytes2.subarray(start));
   }
   __name(tailMargin, "tailMargin");
   function lines(newlines, terminated) {
@@ -73646,9 +73646,9 @@ ${text4}
     return bytes2;
   }
   __name(utf8ByteLength, "utf8ByteLength");
-  function countNewlines(text4) {
+  function countNewlines(text5) {
     let count = 0;
-    for (let index = text4.indexOf("\n"); index !== -1; index = text4.indexOf("\n", index + 1))
+    for (let index = text5.indexOf("\n"); index !== -1; index = text5.indexOf("\n", index + 1))
       count++;
     return count;
   }
@@ -73675,11 +73675,11 @@ ${text4}
     #nextAt = 0;
     #dirty = false;
     #stopped = false;
-    constructor(write, onError, minIntervalMs, clock2 = SYSTEM_CLOCK) {
+    constructor(write, onError, minIntervalMs, clock3 = SYSTEM_CLOCK) {
       this.#write = write;
       this.#onError = onError;
       this.#minIntervalMs = minIntervalMs;
-      this.#clock = clock2;
+      this.#clock = clock3;
     }
     /** Schedule a commit. */
     mark() {
@@ -74724,8 +74724,8 @@ ${JSON.stringify(toolCall.arguments, null, 2)}`;
     const tools = toolsUnder(agent.callable, namespace).map((tool) => tool.name);
     if (tools.length === 0)
       return { kind: "unavailable", message: `${unavailable2}: ${namespace} has no tools` };
-    const listed = tools.slice(0, MISSING_TOOL_LIST).join(", ") + (tools.length > MISSING_TOOL_LIST ? ", ..." : "");
-    return { kind: "unavailable", message: `${unavailable2}: ${namespace} has no such tool. Its tools: ${listed}` };
+    const listed2 = tools.slice(0, MISSING_TOOL_LIST).join(", ") + (tools.length > MISSING_TOOL_LIST ? ", ..." : "");
+    return { kind: "unavailable", message: `${unavailable2}: ${namespace} has no such tool. Its tools: ${listed2}` };
   }
   __name(missingTool, "missingTool");
   var PENDING_TOOL_WAIT_MS = 6e4;
@@ -75150,9 +75150,9 @@ ${JSON.stringify(toolCall.arguments, null, 2)}`;
       final = { ...final, structuredOutput: outputValue(bounded.content) };
     }
     if (input.kind === "nested" && tool.structuredOutputSchema !== void 0 && final.isError === true && final.structuredOutput === void 0 && ![...final.diagnostics ?? [], ...harness].some((diagnostic) => diagnostic.severity === "error")) {
-      const text4 = bounded.content.flatMap((item) => item.type === "text" ? [item.text] : []).join("\n");
-      if (text4 !== "")
-        harness.push(toolDiagnostic("tool_error", text4));
+      const text5 = bounded.content.flatMap((item) => item.type === "text" ? [item.text] : []).join("\n");
+      if (text5 !== "")
+        harness.push(toolDiagnostic("tool_error", text5));
     }
     return { ...final, output: bounded.content, diagnostics: [...final.diagnostics ?? [], ...harness] };
   }
@@ -75420,12 +75420,12 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     const bounded = boundOutput(texts.map((item) => item.text).join(""), limits);
     if (bounded.droppedBytes === 0)
       return { content, droppedBytes: 0, droppedLines: 0 };
-    const keep = limits.retain === "head" ? texts[0] : texts.at(-1);
+    const keep2 = limits.retain === "head" ? texts[0] : texts.at(-1);
     const result = [];
     for (const item of content) {
       if (item.type !== "text")
         result.push(item);
-      else if (item === keep)
+      else if (item === keep2)
         result.push({ ...item, text: bounded.text });
     }
     return { content: result, droppedBytes: bounded.droppedBytes, droppedLines: bounded.droppedLines };
@@ -75642,23 +75642,23 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
        * `drain`; without any, end the run now.
        */
       finish: /* @__PURE__ */ __name(async (task, runtime, context2) => {
-        const { run: run2 } = task.state.checkpoint;
+        const { run: run3 } = task.state.checkpoint;
         if (cutOffTooOften(task, runtime))
-          return endAnsweredCutOff(runtime, task, run2.answer, context2);
+          return endAnsweredCutOff(runtime, task, run3.answer, context2);
         const prepared = [];
         await runtime.hooks.each("afterRun", async (hook2) => {
-          const asked2 = await hook2(run2, runtime, context2);
+          const asked2 = await hook2(run3, runtime, context2);
           if (asked2 !== void 0)
             prepareHookTasks(runtime, asked2.tasks, prepared);
         });
         if (prepared.length === 0)
-          return endAnsweredRun(runtime, run2.answer, context2);
+          return endAnsweredRun(runtime, run3.answer, context2);
         await runtime.commit(async (tx) => {
           const tasks = await createHookTasks(tx, runtime, prepared);
           const live = await tx.doc(LiveDoc, runtime.conversationId);
           if (live.run?.taskId === runtime.taskId && live.run.afterRun !== void 0)
             live.run.afterRun.tasks = tasks;
-          const checkpoint = { phase: "drain", answer: run2.answer, tasks };
+          const checkpoint = { phase: "drain", answer: run3.answer, tasks };
           return { status: "waiting", checkpoint, on: tasks, policy: "allSettled" };
         }, context2);
       }, "finish"),
@@ -75765,14 +75765,14 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     }
   }
   __name(compactionFailure, "compactionFailure");
-  async function failModelError(runtime, text4, context2) {
+  async function failModelError(runtime, text5, context2) {
     await runtime.commit(async (tx) => {
       const failure = await prepareFailure(tx, runtime);
       const live = await tx.doc(LiveDoc, runtime.conversationId);
-      await endFailedRun(tx, runtime, live, failure, { status: "unanswered", reason: "model_error", detail: text4 });
+      await endFailedRun(tx, runtime, live, failure, { status: "unanswered", reason: "model_error", detail: text5 });
       return {
         status: "terminal",
-        outcome: { status: "failed", error: { message: text4, detail: { reason: "model_error" } } }
+        outcome: { status: "failed", error: { message: text5, detail: { reason: "model_error" } } }
       };
     }, context2);
   }
@@ -75784,7 +75784,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     const from = runtime.now();
     const until = retry ? from + retryDelayMs(policy, attempt) : 0;
     const polled = checkpoint.phase === "poll" ? checkpoint : void 0;
-    const text4 = polled === void 0 ? `The host stopped while the model was answering, on attempt ${attempt}` : `The host stopped while the deferred answer was fetched, on attempt ${attempt}`;
+    const text5 = polled === void 0 ? `The host stopped while the model was answering, on attempt ${attempt}` : `The host stopped while the deferred answer was fetched, on attempt ${attempt}`;
     if (!retry && polled !== void 0)
       await cancelDeferred(runtime, polled, context2);
     await runtime.commit(async (tx) => {
@@ -75792,7 +75792,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       const live = await tx.doc(LiveDoc, runtime.conversationId);
       await convertPartial(tx, live, runtime.conversationId);
       if (failure === void 0) {
-        live.generation = { attempt, retry: { from, at: until, error: text4 } };
+        live.generation = { attempt, retry: { from, at: until, error: text5 } };
         const poll = polled === void 0 ? {} : {
           poll: {
             model: polled.model,
@@ -75804,17 +75804,17 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
         const next3 = { phase: "retry", attempt, ...compacted2 === void 0 ? {} : { compacted: compacted2 }, until, ...poll };
         return { status: "sleeping", checkpoint: next3, until };
       }
-      await endFailedRun(tx, runtime, live, failure, { status: "unanswered", reason: "interrupted", detail: text4 });
+      await endFailedRun(tx, runtime, live, failure, { status: "unanswered", reason: "interrupted", detail: text5 });
       return {
         status: "terminal",
-        outcome: { status: "failed", error: { message: text4, detail: { reason: "interrupted" } } }
+        outcome: { status: "failed", error: { message: text5, detail: { reason: "interrupted" } } }
       };
     }, context2);
   }
   __name(interrupted, "interrupted");
   async function endCutOff2(runtime, task, context2) {
     const checkpoint = task.state.checkpoint;
-    const text4 = `The generation was interrupted ${cutOffCount(task)} in its ${checkpoint.phase} phase`;
+    const text5 = `The generation was interrupted ${cutOffCount(task)} in its ${checkpoint.phase} phase`;
     const salvage = salvageable(task, runtime);
     const polled = deferredOf(checkpoint);
     if (salvage && polled !== void 0)
@@ -75824,10 +75824,10 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       const live = await tx.doc(LiveDoc, runtime.conversationId);
       if (salvage)
         await convertPartial(tx, live, runtime.conversationId);
-      await endFailedRun(tx, runtime, live, failure, { status: "unanswered", reason: "restart_limit", detail: text4 });
+      await endFailedRun(tx, runtime, live, failure, { status: "unanswered", reason: "restart_limit", detail: text5 });
       return {
         status: "terminal",
-        outcome: { status: "failed", error: { message: text4, detail: { reason: "restart_limit" } } }
+        outcome: { status: "failed", error: { message: text5, detail: { reason: "restart_limit" } } }
       };
     }, context2);
   }
@@ -76009,13 +76009,13 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     if (compaction?.enabled === true) {
       const view2 = await runtime.context(conversationId, context2, { at: cutoff });
       if (selectCut(view2, compaction.keepRecentTokens) !== void 0) {
-        const text4 = message2.errorMessage ?? "Context overflow";
+        const text5 = message2.errorMessage ?? "Context overflow";
         await runtime.commit(async (tx) => {
           const live = await tx.doc(LiveDoc, conversationId);
           await appendAssistant(tx, conversationId, message2);
           delete live.generation;
           const child = await createCompaction(tx, conversationId, { reason: "overflow" }, runtime.taskId);
-          const checkpoint = { phase: "prepare", attempt, compacted: child, overflow: text4 };
+          const checkpoint = { phase: "prepare", attempt, compacted: child, overflow: text5 };
           return { status: "waiting", checkpoint, on: [child], policy: "allSettled" };
         }, context2);
         return;
@@ -76039,11 +76039,11 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
         };
         return { status: "sleeping", checkpoint, until };
       }
-      const text4 = message2.errorMessage ?? `Model response ended with stop reason ${message2.stopReason}`;
-      await endFailedRun(tx, runtime, live, failure, { status: "unanswered", reason: "model_error", detail: text4 });
+      const text5 = message2.errorMessage ?? `Model response ended with stop reason ${message2.stopReason}`;
+      await endFailedRun(tx, runtime, live, failure, { status: "unanswered", reason: "model_error", detail: text5 });
       return {
         status: "terminal",
-        outcome: { status: "failed", error: { message: text4, detail: { reason: "model_error" } } }
+        outcome: { status: "failed", error: { message: text5, detail: { reason: "model_error" } } }
       };
     }, context2);
   }
@@ -76149,17 +76149,17 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
   }
   __name(asksAfterRun, "asksAfterRun");
   function holdRun(tx, live, runtime, end) {
-    const run2 = live.run;
-    if (run2?.taskId !== runtime.taskId)
+    const run3 = live.run;
+    if (run3?.taskId !== runtime.taskId)
       return void 0;
-    for (const id of run2.inputs)
+    for (const id of run3.inputs)
       tx.settleSubmission(id, { status: "done", answer: end.answer });
-    run2.inputs = [];
-    run2.afterRun = {};
+    run3.inputs = [];
+    run3.afterRun = {};
     delete live.generation;
     delete live.tools;
     delete live.nestedTools;
-    const summary2 = { ...end, first: run2.first ?? end.answer };
+    const summary2 = { ...end, first: run3.first ?? end.answer };
     return { status: "running", checkpoint: { phase: "finish", run: summary2 } };
   }
   __name(holdRun, "holdRun");
@@ -76213,12 +76213,12 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
   }
   __name(endAnsweredRun, "endAnsweredRun");
   async function endAnsweredCutOff(runtime, task, answer3, context2) {
-    const text4 = `The generation was interrupted ${cutOffCount(task)} in its ${task.state.checkpoint.phase} phase`;
+    const text5 = `The generation was interrupted ${cutOffCount(task)} in its ${task.state.checkpoint.phase} phase`;
     await runtime.commit(async (tx) => {
       const live = await tx.doc(LiveDoc, runtime.conversationId);
       endRun(tx, live, runtime.taskId, { status: "done", answer: answer3 });
       const completed = { status: "terminal", outcome: { status: "completed", result: { entryId: answer3 } } };
-      return endedByCrashes(completed, text4);
+      return endedByCrashes(completed, text5);
     }, context2);
   }
   __name(endAnsweredCutOff, "endAnsweredCutOff");
@@ -76352,8 +76352,8 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     return tx.appendEntry(AssistantEntry, conversationId, { model: [message2] });
   }
   __name(appendAssistant, "appendAssistant");
-  async function startRun(tx, conversationId, live, run2, options) {
-    const { inputs, first } = run2;
+  async function startRun(tx, conversationId, live, run3, options) {
+    const { inputs, first } = run3;
     const taskId = await createGeneration(tx, conversationId, { submissionIds: inputs });
     live.run = { taskId, inputs, turns: 0, ...first === void 0 ? {} : { first } };
     if (options?.keepFailure !== true)
@@ -76384,10 +76384,10 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     // retry backoff without its start `from`: a pending one gets `from = at`, a backoff of unknown length shown as due.
     migrate: /* @__PURE__ */ __name((value2) => {
       const live = value2;
-      const { run: run2, generation, compactions, compactionFailure: compactionFailure2 } = live;
+      const { run: run3, generation, compactions, compactionFailure: compactionFailure2 } = live;
       return {
         ...value2,
-        ...run2 === void 0 ? {} : { run: { ...run2, turns: typeof run2.turns === "number" ? run2.turns : 0 } },
+        ...run3 === void 0 ? {} : { run: { ...run3, turns: typeof run3.turns === "number" ? run3.turns : 0 } },
         ...generation === void 0 ? {} : { generation: startRetry(generation) },
         ...compactions === void 0 ? {} : { compactions: compactions.map((status) => startRetry(renameReason(status))) },
         ...compactionFailure2 === void 0 ? {} : { compactionFailure: renameReason(compactionFailure2) }
@@ -76760,9 +76760,9 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     const live = await tx.doc(LiveDoc, conversationId);
     const busy = live.run !== void 0;
     if (draft.type === "input" && draft.whenBusy === "steer" && live.run !== void 0 && span?.propagation !== void 0) {
-      const run2 = await tx.task(live.run.taskId);
-      if (run2?.trace !== void 0)
-        span.addLink({ context: span.propagation.extract(run2.trace) });
+      const run3 = await tx.task(live.run.taskId);
+      if (run3?.trace !== void 0)
+        span.addLink({ context: span.propagation.extract(run3.trace) });
     }
     if (busy && draft.type === "input" && draft.whenBusy === "reject")
       throw new ConversationBusy(conversationId);
@@ -76959,11 +76959,11 @@ Keep each section concise. Preserve exact file paths, function names, and error 
             const checkpoint = { phase: "retry", ...request2, until };
             return { status: "sleeping", checkpoint, until };
           }
-          const text4 = summaryFailure(message2);
-          failCompactionStatus(live, runtime.taskId, text4);
+          const text5 = summaryFailure(message2);
+          failCompactionStatus(live, runtime.taskId, text5);
           return {
             status: "terminal",
-            outcome: { status: "failed", error: { message: text4, detail: { reason: "model_error" } } }
+            outcome: { status: "failed", error: { message: text5, detail: { reason: "model_error" } } }
           };
         }, context2);
       }, "summarize"),
@@ -77096,8 +77096,8 @@ Keep each section concise. Preserve exact file paths, function names, and error 
   function summaryText(message2) {
     if (message2.stopReason !== "stop" || message2.content.some((content) => content.type === "toolCall"))
       return void 0;
-    const text4 = message2.content.flatMap((content) => content.type === "text" ? [content.text] : []).join("\n").trim();
-    return text4.length === 0 ? void 0 : text4;
+    const text5 = message2.content.flatMap((content) => content.type === "text" ? [content.text] : []).join("\n").trim();
+    return text5.length === 0 ? void 0 : text5;
   }
   __name(summaryText, "summaryText");
   function summaryFailure(message2) {
@@ -77126,22 +77126,22 @@ ${SUMMARIZATION_PROMPT}${focus}`;
     const parts2 = [];
     for (const message2 of messages) {
       if (message2.role === "user") {
-        const text4 = contentText2(message2.content);
-        if (text4.length > 0)
-          parts2.push(`[User]: ${text4}`);
+        const text5 = contentText2(message2.content);
+        if (text5.length > 0)
+          parts2.push(`[User]: ${text5}`);
       } else if (message2.role === "assistant") {
-        const text4 = message2.content.flatMap((content) => content.type === "text" ? [content.text] : []);
+        const text5 = message2.content.flatMap((content) => content.type === "text" ? [content.text] : []);
         const calls = message2.content.flatMap((content) => content.type === "toolCall" ? [
           `${content.name}(${Object.entries(content.arguments).map(([key, value2]) => `${key}=${JSON.stringify(value2)}`).join(", ")})`
         ] : []);
-        if (text4.length > 0)
-          parts2.push(`[Assistant]: ${text4.join("\n")}`);
+        if (text5.length > 0)
+          parts2.push(`[Assistant]: ${text5.join("\n")}`);
         if (calls.length > 0)
           parts2.push(`[Assistant tool calls]: ${calls.join("; ")}`);
       } else if (message2.role === "toolResult") {
-        const text4 = contentText2(message2.content);
-        if (text4.length > 0)
-          parts2.push(`[Tool result]: ${truncate(text4, TOOL_RESULT_MAX_CHARS)}`);
+        const text5 = contentText2(message2.content);
+        if (text5.length > 0)
+          parts2.push(`[Tool result]: ${truncate(text5, TOOL_RESULT_MAX_CHARS)}`);
       }
     }
     return parts2.join("\n\n");
@@ -77153,12 +77153,12 @@ ${SUMMARIZATION_PROMPT}${focus}`;
     return content.flatMap((block) => block.type === "text" && block.text !== void 0 ? [block.text] : []).join("\n");
   }
   __name(contentText2, "contentText");
-  function truncate(text4, maxChars) {
-    if (text4.length <= maxChars)
-      return text4;
-    return `${text4.slice(0, maxChars)}
+  function truncate(text5, maxChars) {
+    if (text5.length <= maxChars)
+      return text5;
+    return `${text5.slice(0, maxChars)}
 
-[... ${text4.length - maxChars} more characters truncated]`;
+[... ${text5.length - maxChars} more characters truncated]`;
   }
   __name(truncate, "truncate");
   async function place(runtime, firstKept, summary2, context2) {
@@ -77168,11 +77168,11 @@ ${SUMMARIZATION_PROMPT}${focus}`;
   async function placeSummary(tx, runtime, current2, live, firstKept, summary2) {
     removeCompactionStatus(live, runtime.taskId);
     delete live.compactionFailure;
-    const text4 = `${SUMMARY_PREFIX}${summary2}${SUMMARY_SUFFIX}`;
+    const text5 = `${SUMMARY_PREFIX}${summary2}${SUMMARY_SUFFIX}`;
     const entry2 = {
       kind: CompactionEntry.kind,
       head: firstKept,
-      model: [{ role: "user", content: [{ type: "text", text: text4 }], timestamp: runtime.now() }],
+      model: [{ role: "user", content: [{ type: "text", text: text5 }], timestamp: runtime.now() }],
       data: { reason: current2.input.reason }
     };
     const result = current2.owner === void 0 ? {
@@ -78500,11 +78500,11 @@ ${SUMMARIZATION_PROMPT}${focus}`;
     const small = [];
     const large = [];
     for (const row of rows) {
-      let text4 = 0;
+      let text5 = 0;
       for (const cell2 of row)
         if (typeof cell2 === "string")
-          text4 += cell2.length;
-      if (text4 > LARGE_ROW_CHARACTERS)
+          text5 += cell2.length;
+      if (text5 > LARGE_ROW_CHARACTERS)
         large.push(row);
       else
         small.push(JSON.stringify(row));
@@ -79772,8 +79772,8 @@ ${INDENT}`)}`);
     "to",
     "with"
   ]);
-  function tokenize(text4) {
-    const normalized = text4.normalize("NFC").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ");
+  function tokenize(text5) {
+    const normalized = text5.normalize("NFC").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ");
     const words = /^[a-z0-9 ]*$/.test(normalized) ? normalized.split(" ") : Array.from(wordSegmenter.segment(normalized), (segment) => segment.isWordLike ? segment.segment : "");
     return words.filter((word) => word.length > 0 && !STOP_WORDS.has(word)).map((word) => /^[a-z0-9]+$/.test(word) ? stem(word) : word);
   }
@@ -79866,15 +79866,15 @@ Also: \`console.log()\`, \`image(dataUrlOrImageBlock)\`, \`exit()\`, \`store(key
     for (const tool of catalog2.tools) {
       const id = toCodemodeIdentifier(tool.name);
       const heading = id === tool.name ? `### \`${id}\`` : `### \`${id}\` (\`${tool.name}\`)`;
-      const text4 = `${heading}
+      const text5 = `${heading}
 ${renderToolSample(tool).trim()}`;
       const group = (tool.namespace === void 0 ? void 0 : groups.get(tool.namespace)) ?? ungrouped;
-      group.push({ name: tool.name, text: text4, cost: Math.ceil(text4.length / CHARS_PER_TOKEN2) });
+      group.push({ name: tool.name, text: text5, cost: Math.ceil(text5.length / CHARS_PER_TOKEN2) });
     }
     const budgeted = [ungrouped, ...groups.values()].map((entries2) => entries2.filter(({ name }) => !inline.has(name)));
     const shown = /* @__PURE__ */ new Set([...selectDeclarations(budgeted, budget), ...inline]);
-    const declarations = /* @__PURE__ */ __name((entries2) => entries2.filter(({ name }) => shown.has(name)).map(({ text: text4 }) => `
-${text4}
+    const declarations = /* @__PURE__ */ __name((entries2) => entries2.filter(({ name }) => shown.has(name)).map(({ text: text5 }) => `
+${text5}
 `), "declarations");
     const lines2 = declarations(ungrouped);
     const unlisted = ungrouped.filter(({ name }) => !shown.has(name));
@@ -80068,8 +80068,8 @@ ${text4}
     constructor(catalog2) {
       this.catalog = catalog2;
     }
-    line(text4) {
-      this.blocks.push(text4);
+    line(text5) {
+      this.blocks.push(text5);
     }
     namespace(name) {
       const namespaces = findNamespaces(this.catalog, name);
@@ -80099,14 +80099,14 @@ ${text4}
       const types = this.types.fork();
       const shown = this.headers.has(namespace.name);
       const tools = toolsOf(this.catalog, namespace).map((tool) => signature(tool, detail, types));
-      const text4 = [this.header(namespace.name), ...tools].filter(Boolean).join("\n");
-      if (text4.length > NAMESPACE_BUDGET) {
+      const text5 = [this.header(namespace.name), ...tools].filter(Boolean).join("\n");
+      if (text5.length > NAMESPACE_BUDGET) {
         if (!shown)
           this.headers.delete(namespace.name);
         return false;
       }
       this.types.adopt(types);
-      this.blocks.push(text4);
+      this.blocks.push(text5);
       return true;
     }
     /** Tools asked for by name, with their whole documentation, under their namespaces' headers. */
@@ -80167,13 +80167,13 @@ ${text4}
       const namespace = this.catalog.namespaces.find((candidate) => candidate.name === name);
       const connecting = namespace !== void 0 && isConnecting(namespace, toolsOf(this.catalog, namespace));
       const title = connecting ? `// ${name} (${PENDING_NOTE})` : `// ${name}`;
-      const text4 = namespace?.instructions?.replace(/\s+/g, " ").trim();
-      if (!text4)
+      const text5 = namespace?.instructions?.replace(/\s+/g, " ").trim();
+      if (!text5)
         return title;
-      if (text4.length > INSTRUCTIONS_CHARS)
+      if (text5.length > INSTRUCTIONS_CHARS)
         return `${title} (instructions: describeNamespace("${name}"))`;
       return `${title}
-// ${comment(text4)}`;
+// ${comment(text5)}`;
     }
     text() {
       return [...this.types.declarations(), ...this.blocks].join("\n\n");
@@ -80200,12 +80200,12 @@ ${text4}
     return `${toCodemodeIdentifier(tool.name)}(${params.join(", ")}) \u2014 ${firstSentence(tool.description?.trim() ?? "")}`;
   }
   __name(brief, "brief");
-  function firstSentence(text4) {
-    return (/^(?:[^.\n]|\.(?=\S))*\.?/.exec(text4)?.[0] ?? text4).trim();
+  function firstSentence(text5) {
+    return (/^(?:[^.\n]|\.(?=\S))*\.?/.exec(text5)?.[0] ?? text5).trim();
   }
   __name(firstSentence, "firstSentence");
-  function comment(text4) {
-    return text4.replaceAll("*/", "*\\/");
+  function comment(text5) {
+    return text5.replaceAll("*/", "*\\/");
   }
   __name(comment, "comment");
   var NOTE_CHARS = 120;
@@ -80228,7 +80228,7 @@ ${text4}
       this.named = other.named;
     }
     declarations() {
-      return [...this.named].map(([name, { text: text4 }]) => `type ${name} = ${text4};`);
+      return [...this.named].map(([name, { text: text5 }]) => `type ${name} = ${text5};`);
     }
     /** Inputs show parameter notes; outputs show field notes only in full, and summaries outline them. */
     render(schema, detail, role) {
@@ -80324,22 +80324,22 @@ ${text4}
         const optional = required.has(name) ? "" : "?";
         return `${key}${optional}: ${this.type(property, depth + 1, context2)}${note(property, context2)}`;
       });
-      const text4 = `{ ${members.join("; ")} }`;
+      const text5 = `{ ${members.join("; ")} }`;
       if (title === void 0 || declared !== void 0)
-        return text4;
-      this.named.set(title, { schema, notes: context2.notes, text: text4 });
+        return text5;
+      this.named.set(title, { schema, notes: context2.notes, text: text5 });
       return title;
     }
   };
   function note(property, context2) {
     if (context2.notes === "none" || !isObject3(property) || typeof property.description !== "string")
       return "";
-    let text4 = property.description.replace(/\s+/g, " ").trim().replace(/\.$/, "");
-    if (text4 === "")
+    let text5 = property.description.replace(/\s+/g, " ").trim().replace(/\.$/, "");
+    if (text5 === "")
       return "";
-    if (context2.notes === "short" && text4.length > NOTE_CHARS)
-      text4 = `${text4.slice(0, NOTE_CHARS - 1).trimEnd()}\u2026`;
-    return ` /* ${comment(text4)} */`;
+    if (context2.notes === "short" && text5.length > NOTE_CHARS)
+      text5 = `${text5.slice(0, NOTE_CHARS - 1).trimEnd()}\u2026`;
+    return ` /* ${comment(text5)} */`;
   }
   __name(note, "note");
   function isCompound(type) {
@@ -80818,18 +80818,18 @@ ${consoleLines.join("\n")}
     const head = combined.slice(0, headChars).split("\n").slice(0, lineBudget).join("\n");
     const tail = tailChars > 0 ? combined.slice(-tailChars).split("\n").slice(-lineBudget).join("\n") : "";
     const removed = combined.length - head.length - tail.length;
-    let text4 = `Warning: truncated output (original token count: ${Math.ceil(combined.length / CHARS_PER_TOKEN3)})
+    let text5 = `Warning: truncated output (original token count: ${Math.ceil(combined.length / CHARS_PER_TOKEN3)})
 Total output lines: ${combined.split("\n").length}
 
 ${head}\u2026${Math.ceil(removed / CHARS_PER_TOKEN3)} tokens truncated\u2026${tail}`;
     const spilled = await write("output.txt", combined);
-    text4 += spilled.kind === "saved" ? `
+    text5 += spilled.kind === "saved" ? `
 
 [Full output: ${spilled.path} (read with offset/limit)]` : `
 
 [Could not save the full output: ${spilled.error}]`;
     return {
-      items: [{ type: "text", text: text4 }, ...items.filter((item) => item.type === "image")],
+      items: [{ type: "text", text: text5 }, ...items.filter((item) => item.type === "image")],
       ...spilled.kind === "saved" ? { fullOutputPath: spilled.path } : {}
     };
   }
@@ -80924,8 +80924,8 @@ Output:
   var ERROR_PREVIEW_CHARS = 500;
   var MAX_TRUNCATION_EXAMPLES = 5;
   var MAX_TRUNCATION_MESSAGE_CHARS = 2048;
-  function cut(text4, max) {
-    return text4.length > max ? `${ownedSlice(text4, 0, max - 3)}...` : text4;
+  function cut(text5, max) {
+    return text5.length > max ? `${ownedSlice(text5, 0, max - 3)}...` : text5;
   }
   __name(cut, "cut");
   var codemodeSchema = obj({ code: str({ description: "Raw JavaScript source." }) }, { open: true });
@@ -81071,14 +81071,14 @@ Output:
       const now = api.now();
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
       const found = await api.commit(async (tx) => {
-        const run2 = await tx.doc(CodemodeRunDoc, api.taskId);
-        if (run2.result !== void 0)
-          return { kind: "done", done: copyJson(run2.result) };
-        const rerun = run2.start !== void 0;
-        if (run2.start === void 0) {
+        const run3 = await tx.doc(CodemodeRunDoc, api.taskId);
+        if (run3.result !== void 0)
+          return { kind: "done", done: copyJson(run3.result) };
+        const rerun = run3.start !== void 0;
+        if (run3.start === void 0) {
           const store = await tx.doc(CodemodeStoreDoc, api.conversationId);
           const timeout = sourceOptions.timeoutMs;
-          run2.start = {
+          run3.start = {
             version: CODEMODE_MODULE_VERSION,
             startedAt: now,
             seed,
@@ -81093,7 +81093,7 @@ Output:
         const journal = await tx.doc(CodemodeJournalDoc, api.taskId);
         return {
           kind: "started",
-          start: copyJson(run2.start),
+          start: copyJson(run3.start),
           journal: copyJson(journal.entries),
           firstIssued: journal.firstIssued,
           rerun
@@ -81166,8 +81166,8 @@ Output:
     async decide(decided) {
       const result = { ...decided, details: this.details() };
       await this.api.commit(async (tx) => {
-        const run2 = await tx.doc(CodemodeRunDoc, this.api.taskId);
-        run2.result ??= copyJson(result, { omitUndefinedProperties: true });
+        const run3 = await tx.doc(CodemodeRunDoc, this.api.taskId);
+        run3.result ??= copyJson(result, { omitUndefinedProperties: true });
       }, this.context);
       return result;
     }
@@ -81223,10 +81223,10 @@ Output:
       };
       const writes = result.ok ? result.storeWrites : void 0;
       return this.api.commit(async (tx) => {
-        const run2 = await tx.doc(CodemodeRunDoc, this.api.taskId);
-        if (run2.result !== void 0)
-          return run2.result;
-        run2.result = copyJson(tool, { omitUndefinedProperties: true });
+        const run3 = await tx.doc(CodemodeRunDoc, this.api.taskId);
+        if (run3.result !== void 0)
+          return run3.result;
+        run3.result = copyJson(tool, { omitUndefinedProperties: true });
         if (writes !== void 0 && (Object.keys(writes.set).length > 0 || writes.delete.length > 0)) {
           const store = await tx.doc(CodemodeStoreDoc, this.api.conversationId);
           for (const key of writes.delete)
@@ -81263,9 +81263,9 @@ Output:
       if (!created.ok)
         throw new Error(created.error.message);
       return this.api.commit(async (tx) => {
-        const run2 = await tx.doc(CodemodeRunDoc, this.api.taskId);
-        run2.outputDir ??= created.value;
-        return run2.outputDir;
+        const run3 = await tx.doc(CodemodeRunDoc, this.api.taskId);
+        run3.outputDir ??= created.value;
+        return run3.outputDir;
       }, this.context);
     }
     async checkFingerprint(fingerprint) {
@@ -81280,9 +81280,9 @@ Output:
       } else {
         try {
           await this.api.commit(async (tx) => {
-            const run2 = await tx.doc(CodemodeRunDoc, this.api.taskId);
-            if (run2.start !== void 0)
-              run2.start.fingerprint = fingerprint;
+            const run3 = await tx.doc(CodemodeRunDoc, this.api.taskId);
+            if (run3.start !== void 0)
+              run3.start.fingerprint = fingerprint;
           }, this.context);
         } catch (error) {
           this.fail(error);
@@ -81681,14 +81681,14 @@ Some of the tools, such as tools of MCP servers, may not have been provided to y
           inputSchema: tool.parameters
         }));
         const loaded = searchCatalog({ tools, namespaces: [] }, query, max).map((tool) => tool.name);
-        const text4 = loaded.length === 0 ? "No matching tools found." : `Loaded ${loaded.length} tool${loaded.length === 1 ? "" : "s"}. They are available from your next call:
+        const text5 = loaded.length === 0 ? "No matching tools found." : `Loaded ${loaded.length} tool${loaded.length === 1 ? "" : "s"}. They are available from your next call:
 ${loaded.map((name) => {
           const description = candidates.find((tool) => tool.name === name)?.description ?? "";
           return `- ${name}: ${description.trim().split(/\r?\n/)[0]}`;
         }).join("\n")}`;
         const details = { loaded };
         return {
-          output: [{ type: "text", text: text4 }],
+          output: [{ type: "text", text: text5 }],
           details,
           ...loaded.length === 0 ? {} : { control: { addTools: loaded } }
         };
@@ -82787,10 +82787,10 @@ ${loaded.map((name) => {
   init_native();
   var handlers = /* @__PURE__ */ new Map();
   var next2 = 1;
-  function fnv1a(text4) {
+  function fnv1a(text5) {
     let hash2 = 2166136261;
-    for (let i2 = 0; i2 < text4.length; i2++) {
-      hash2 ^= text4.charCodeAt(i2);
+    for (let i2 = 0; i2 < text5.length; i2++) {
+      hash2 ^= text5.charCodeAt(i2);
       hash2 = Math.imul(hash2, 16777619);
     }
     return (hash2 >>> 0).toString(16).padStart(8, "0");
@@ -82873,14 +82873,14 @@ ${loaded.map((name) => {
   __name(bytesToBase64, "bytesToBase64");
   var SIX_BITS = new Int8Array(128).fill(-1);
   for (let i2 = 0; i2 < B642.length; i2++) SIX_BITS[B642.charCodeAt(i2)] = i2;
-  function base64ToBytes(text4) {
-    let end = text4.length;
-    while (end > 0 && text4.charCodeAt(end - 1) === 61) end--;
+  function base64ToBytes(text5) {
+    let end = text5.length;
+    while (end > 0 && text5.charCodeAt(end - 1) === 61) end--;
     const out = new Uint8Array(Math.floor(end * 3 / 4));
     let bits = 0, value2 = 0, index = 0;
     for (let i2 = 0; i2 < end; i2++) {
-      const code = text4.charCodeAt(i2);
-      if (code >= 55296 && code < 56320 && i2 + 1 < end && (text4.charCodeAt(i2 + 1) & 64512) === 56320) i2++;
+      const code = text5.charCodeAt(i2);
+      if (code >= 55296 && code < 56320 && i2 + 1 < end && (text5.charCodeAt(i2 + 1) & 64512) === 56320) i2++;
       value2 = value2 << 6 | (code < 128 ? SIX_BITS[code] : -1);
       bits += 6;
       if (bits >= 8) {
@@ -83107,7 +83107,13 @@ ${loaded.map((name) => {
       aFile: "a file",
       aHost: "a host",
       aRepository: "a repository",
-      location: "Finding where you are"
+      location: "Finding where you are",
+      calendar: "Looking at your calendar",
+      addEvent: "Adding \u201C%{title}\u201D to your calendar",
+      changeEvent: "Changing an event",
+      todos: "Looking at your to-dos",
+      addTodo: "Adding the to-do \u201C%{title}\u201D",
+      completeTodo: "Completing a to-do"
     },
     dataset: {
       replaces: "%{count} of them replace rows already there with the same id",
@@ -83300,6 +83306,21 @@ ${loaded.map((name) => {
         resume: "Resume routine %{id}",
         edit: "Change routine %{id}",
         update: "Update routine %{id}"
+      },
+      event: {
+        create: "Add to your calendar",
+        change: "Change an event",
+        todo: "Add a to-do",
+        done: "Mark a to-do as done",
+        now: "%{title}, %{when}, in %{calendar}",
+        title: "Title: %{value}",
+        starts: "Starts: %{value}",
+        ends: "Ends: %{value}",
+        place: "Place: %{value}",
+        notes: "Notes: %{value}",
+        calendar: "Calendar: %{value}",
+        list: "List: %{value}",
+        due: "Due: %{value}"
       }
     },
     artifact: {
@@ -83385,13 +83406,13 @@ ${loaded.map((name) => {
     return english(value2);
   }
   __name(valueText2, "valueText");
-  function english(text4) {
-    if (typeof text4 === "string") return text4;
-    if ("lines" in text4) return text4.lines.map(english).join("\n");
-    if ("parts" in text4) return text4.parts.map(english).join(" \xB7 ");
-    const found = text4.key.split(".").reduce((at2, name) => at2?.[name], said);
-    if (typeof found !== "string") return text4.key;
-    return found.replace(/%\{(\w+)\}/g, (pattern, name) => text4.values?.[name] === void 0 ? pattern : valueText2(text4.values[name]));
+  function english(text5) {
+    if (typeof text5 === "string") return text5;
+    if ("lines" in text5) return text5.lines.map(english).join("\n");
+    if ("parts" in text5) return text5.parts.map(english).join(" \xB7 ");
+    const found = text5.key.split(".").reduce((at2, name) => at2?.[name], said);
+    if (typeof found !== "string") return text5.key;
+    return found.replace(/%\{(\w+)\}/g, (pattern, name) => text5.values?.[name] === void 0 ? pattern : valueText2(text5.values[name]));
   }
   __name(english, "english");
   var Refusal = class extends Error {
@@ -83399,10 +83420,10 @@ ${loaded.map((name) => {
       __name(this, "Refusal");
     }
     said;
-    constructor(text4) {
-      super(english(text4));
+    constructor(text5) {
+      super(english(text5));
       this.name = "Refusal";
-      this.said = text4;
+      this.said = text5;
     }
   };
   var refuse = /* @__PURE__ */ __name((key, values) => new Refusal(said2(key, values)), "refuse");
@@ -83437,14 +83458,14 @@ ${loaded.map((name) => {
     return id;
   }
   __name(queueData, "queueData");
-  function hash(text4) {
-    if (text4 === null || text4 === void 0) return null;
+  function hash(text5) {
+    if (text5 === null || text5 === void 0) return null;
     let h2 = 2166136261;
-    for (let i2 = 0; i2 < text4.length; i2++) {
-      h2 ^= text4.charCodeAt(i2);
+    for (let i2 = 0; i2 < text5.length; i2++) {
+      h2 ^= text5.charCodeAt(i2);
       h2 = Math.imul(h2, 16777619);
     }
-    return (h2 >>> 0).toString(16).padStart(8, "0") + text4.length.toString(16);
+    return (h2 >>> 0).toString(16).padStart(8, "0") + text5.length.toString(16);
   }
   __name(hash, "hash");
   var SECRET_PATTERNS = [
@@ -83456,13 +83477,13 @@ ${loaded.map((name) => {
     /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
     /\bAIza[0-9A-Za-z_-]{35}\b/
   ];
-  function looksSecret(text4) {
-    return SECRET_PATTERNS.some((pattern) => pattern.test(text4));
+  function looksSecret(text5) {
+    return SECRET_PATTERNS.some((pattern) => pattern.test(text5));
   }
   __name(looksSecret, "looksSecret");
-  function parseFrontmatter(text4) {
-    const match = /^---\n([\s\S]*?)\n---\n?/.exec(text4);
-    if (match === null) return { meta: {}, lists: {}, body: text4 };
+  function parseFrontmatter(text5) {
+    const match = /^---\n([\s\S]*?)\n---\n?/.exec(text5);
+    if (match === null) return { meta: {}, lists: {}, body: text5 };
     const meta = {};
     const lists = {};
     let open;
@@ -83476,23 +83497,23 @@ ${loaded.map((name) => {
         open = value2 === "" ? m2[1] : void 0;
       } else if (item && open !== void 0) (lists[open] ??= []).push(unquoted(item[1]));
     }
-    return { meta, lists, body: text4.slice(match[0].length) };
+    return { meta, lists, body: text5.slice(match[0].length) };
   }
   __name(parseFrontmatter, "parseFrontmatter");
   function unquoted(value2) {
-    const text4 = value2.trim();
-    if (/^'.*'$/.test(text4)) return text4.slice(1, -1).replace(/''/g, "'");
-    if (!/^".*"$/.test(text4)) return text4;
+    const text5 = value2.trim();
+    if (/^'.*'$/.test(text5)) return text5.slice(1, -1).replace(/''/g, "'");
+    if (!/^".*"$/.test(text5)) return text5;
     try {
-      return String(JSON.parse(text4));
+      return String(JSON.parse(text5));
     } catch {
-      return text4.slice(1, -1);
+      return text5.slice(1, -1);
     }
   }
   __name(unquoted, "unquoted");
-  var inlineList = /* @__PURE__ */ __name((text4) => [...text4.matchAll(/\s*("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^,]*?)\s*(?:,|$)/g)].map((m2) => unquoted(m2[1])).filter(Boolean), "inlineList");
+  var inlineList = /* @__PURE__ */ __name((text5) => [...text5.matchAll(/\s*("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^,]*?)\s*(?:,|$)/g)].map((m2) => unquoted(m2[1])).filter(Boolean), "inlineList");
   function frontmatter(meta, body) {
-    const item = /* @__PURE__ */ __name((text4) => /^[\p{L}\p{N}_][\p{L}\p{N}_ ./-]*$/u.test(text4) ? text4 : JSON.stringify(text4), "item");
+    const item = /* @__PURE__ */ __name((text5) => /^[\p{L}\p{N}_][\p{L}\p{N}_ ./-]*$/u.test(text5) ? text5 : JSON.stringify(text5), "item");
     const lines2 = Object.entries(meta).filter(([, v2]) => v2 !== void 0 && v2.length > 0).map(([k2, v2]) => `${k2}: ${Array.isArray(v2) ? `[${v2.map(item).join(", ")}]` : /[:#\n"]/.test(v2) ? JSON.stringify(v2) : v2}`);
     return `---
 ${lines2.join("\n")}
@@ -83516,9 +83537,9 @@ This folder is ${name}'s part of your Divergent vault.`);
     return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
   }
   __name(today, "today");
-  function parseFacts(text4) {
+  function parseFacts(text5) {
     const facts = [];
-    for (const line of text4.split("\n")) {
+    for (const line of text5.split("\n")) {
       const m2 = /^- \[(pinned|aging|perishable(?: until (\d{4}-\d{2}-\d{2}))?)\]\s+(\d{4}-\d{2}-\d{2})\s+(.*?)(?:\s+\^([a-z0-9]+))?\s*$/.exec(line);
       if (m2 === null) continue;
       const tag = m2[1].startsWith("perishable") ? "perishable" : m2[1];
@@ -83568,11 +83589,11 @@ ${lines2.join("\n")}
     /** Queues a renamed bot's new name in its `Bot.md`. Its folder keeps its place, and what the user wrote in the file stays. */
     async renameBot(tx, botId, from, to2) {
       const path4 = `${this.folderOf(botId)}/Bot.md`;
-      const text4 = this.read(path4);
-      if (text4 === null) return;
+      const text5 = this.read(path4);
+      if (text5 === null) return;
       const line = botFile(botId, to2).split("\n").find((l2) => l2.startsWith("name: ")) ?? "";
-      const next3 = text4 === botFile(botId, from) ? botFile(botId, to2) : text4.replace(/^(---\n(?:(?!---\n)[^\n]*\n)*?)name: [^\n]*/, (_2, before) => before + line);
-      if (next3 !== text4) await this.queue(tx, botId, path4, next3);
+      const next3 = text5 === botFile(botId, from) ? botFile(botId, to2) : text5.replace(/^(---\n(?:(?!---\n)[^\n]*\n)*?)name: [^\n]*/, (_2, before) => before + line);
+      if (next3 !== text5) await this.queue(tx, botId, path4, next3);
     }
     /** Queues a write in the caller's commit; `materialize()` writes it after the commit is stored. */
     async queue(tx, botId, path4, content, baseHash) {
@@ -83624,9 +83645,9 @@ ${lines2.join("\n")}
       return `${this.folderOf(botId)}/Facts.md`;
     }
     facts(botId, pending3 = []) {
-      const text4 = this.read(this.factsPath(botId), pending3) ?? "";
+      const text5 = this.read(this.factsPath(botId), pending3) ?? "";
       const now = today();
-      return parseFacts(text4).filter((f2) => f2.tag !== "perishable" || (f2.until ?? now) >= now);
+      return parseFacts(text5).filter((f2) => f2.tag !== "perishable" || (f2.until ?? now) >= now);
     }
     notes(botId, pending3 = []) {
       return this.noteFiles(botId, pending3).map(({ note: note2 }) => note2);
@@ -83639,10 +83660,10 @@ ${lines2.join("\n")}
       const seen = /* @__PURE__ */ new Set();
       for (const entry2 of listing) {
         if (entry2.dir || !entry2.path.endsWith(".md") || /\(conflict /.test(entry2.path)) continue;
-        const text4 = this.read(entry2.path, pending3);
+        const text5 = this.read(entry2.path, pending3);
         seen.add(entry2.path);
-        if (text4 === null) continue;
-        notes.push({ note: this.parseNote(entry2.path, text4, entry2.mtime), text: text4 });
+        if (text5 === null) continue;
+        notes.push({ note: this.parseNote(entry2.path, text5, entry2.mtime), text: text5 });
       }
       for (const { botId: of, path: path4, content, at: at2 } of [...pending3].reverse()) {
         if (of !== botId || !path4.startsWith(`${folder}/`) || seen.has(path4)) continue;
@@ -83651,8 +83672,8 @@ ${lines2.join("\n")}
       }
       return notes.sort((a2, b2) => b2.note.mtime - a2.note.mtime);
     }
-    parseNote(path4, text4, mtime) {
-      const { meta, lists, body } = parseFrontmatter(text4);
+    parseNote(path4, text5, mtime) {
+      const { meta, lists, body } = parseFrontmatter(text5);
       const fileTitle = path4.split("/").pop().replace(/\.md$/, "").replace(/^\d{4}-\d{2} /, "");
       const heading = /^#\s+(.+)$/m.exec(body)?.[1];
       return {
@@ -83796,13 +83817,13 @@ ${a2.text}`.toLowerCase().includes(w2))).slice(0, limit3);
     gatherSkills(bot) {
       const suffix = (bot.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || bot.id).slice(0, 12);
       for (const from of this.skillFiles(`${this.folderOf(bot.id)}/${SKILLS}`)) {
-        const text4 = native2.vaultRead("vault", from);
-        if (text4 === null) continue;
+        const text5 = native2.vaultRead("vault", from);
+        if (text5 === null) continue;
         const skill = this.parseSkill(from);
         for (let n2 = 0; ; n2++) {
           const name = n2 === 0 ? skill.name : `${skill.name.slice(0, 30)}-${suffix}${n2 > 1 ? `-${n2}` : ""}`;
           const to2 = this.skillPath(name);
-          const moved = n2 === 0 ? text4 : this.skillText({ ...skill, id: name, name });
+          const moved = n2 === 0 ? text5 : this.skillText({ ...skill, id: name, name });
           const there = native2.vaultRead("vault", to2);
           if (there !== null && there !== moved) continue;
           if (there === null) native2.vaultWrite("vault", to2, moved);
@@ -83872,14 +83893,14 @@ ${note2.body}`.toLowerCase();
   var SQL_TYPE = { text: "TEXT", integer: "INTEGER", real: "REAL", date: "TEXT", datetime: "TEXT", boolean: "INTEGER" };
   var own = /* @__PURE__ */ __name((record, key) => Object.hasOwn(record, key) ? record[key] : void 0, "own");
   var quote = /* @__PURE__ */ __name((name) => `"${name.replace(/"/g, '""')}"`, "quote");
-  function parseType(text4) {
-    const m2 = /^(text|integer|real|date|datetime|boolean)(\?)?$/.exec(String(text4).trim());
+  function parseType(text5) {
+    const m2 = /^(text|integer|real|date|datetime|boolean)(\?)?$/.exec(String(text5).trim());
     return m2 === null ? void 0 : { type: m2[1], nullable: m2[2] === "?" };
   }
   __name(parseType, "parseType");
   var typeText = /* @__PURE__ */ __name((c2) => `${c2.type}${c2.nullable ? "?" : ""}`, "typeText");
-  function scalar(text4) {
-    const t2 = text4.trim();
+  function scalar(text5) {
+    const t2 = text5.trim();
     if (t2.startsWith('"')) {
       try {
         return String(JSON.parse(t2));
@@ -83889,8 +83910,8 @@ ${note2.body}`.toLowerCase();
     return t2.replace(/^'(.*)'$/, "$1");
   }
   __name(scalar, "scalar");
-  function parseDeclaration(text4) {
-    const match = /^---\n([\s\S]*?)\n---\n?/.exec(text4.replace(/\r\n/g, "\n"));
+  function parseDeclaration(text5) {
+    const match = /^---\n([\s\S]*?)\n---\n?/.exec(text5.replace(/\r\n/g, "\n"));
     if (match === null) throw new DatasetError("the declaration has no frontmatter");
     const root = /* @__PURE__ */ new Map();
     const stack = [{ indent: -1, map: root }];
@@ -83917,7 +83938,7 @@ ${note2.body}`.toLowerCase();
     }
     const title = root.get("title");
     const id = root.get("id");
-    return { id: typeof id === "string" ? id : "", title: typeof title === "string" ? title : "", tables, description: text4.replace(/\r\n/g, "\n").slice(match[0].length).trim() };
+    return { id: typeof id === "string" ? id : "", title: typeof title === "string" ? title : "", tables, description: text5.replace(/\r\n/g, "\n").slice(match[0].length).trim() };
   }
   __name(parseDeclaration, "parseDeclaration");
   function parseColumns(table, columns) {
@@ -83937,7 +83958,7 @@ ${note2.body}`.toLowerCase();
   }
   __name(parseColumns, "parseColumns");
   function declarationText(d2) {
-    const value2 = /* @__PURE__ */ __name((text4) => /^[\w][\w .,()'-]*$/.test(text4) ? text4 : JSON.stringify(text4), "value");
+    const value2 = /* @__PURE__ */ __name((text5) => /^[\w][\w .,()'-]*$/.test(text5) ? text5 : JSON.stringify(text5), "value");
     const tables = Object.entries(d2.tables).map(([name, columns]) => `  ${name}:
     columns:
 ${Object.entries(columns).map(([c2, t2]) => `      ${c2}: ${typeText(t2)}`).join("\n")}`);
@@ -83957,7 +83978,7 @@ ${d2.description.trim()}
   }
   __name(validDay, "validDay");
   function fit(value2, type, lenient) {
-    const text4 = typeof value2 === "string" ? value2.trim() : void 0;
+    const text5 = typeof value2 === "string" ? value2.trim() : void 0;
     switch (type) {
       case "text":
         if (typeof value2 === "string") return value2;
@@ -83965,21 +83986,21 @@ ${d2.description.trim()}
         return typeof value2 === "object" ? JSON.stringify(value2) : String(value2);
       case "integer":
       case "real": {
-        const n2 = typeof value2 === "number" ? value2 : lenient && text4 !== void 0 && /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text4) ? Number(text4) : Number.NaN;
+        const n2 = typeof value2 === "number" ? value2 : lenient && text5 !== void 0 && /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text5) ? Number(text5) : Number.NaN;
         return (type === "integer" ? Number.isSafeInteger(n2) : Number.isFinite(n2)) ? n2 : void 0;
       }
       case "boolean":
         if (typeof value2 === "boolean") return value2 ? 1 : 0;
         if (!lenient) return void 0;
         if (value2 === 1 || value2 === 0) return value2;
-        return text4 === void 0 ? void 0 : /^(true|yes|1)$/i.test(text4) ? 1 : /^(false|no|0)$/i.test(text4) ? 0 : void 0;
+        return text5 === void 0 ? void 0 : /^(true|yes|1)$/i.test(text5) ? 1 : /^(false|no|0)$/i.test(text5) ? 0 : void 0;
       case "date": {
-        const m2 = (lenient ? /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/ : /^(\d{4})-(\d{2})-(\d{2})$/).exec(text4 ?? "");
+        const m2 = (lenient ? /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/ : /^(\d{4})-(\d{2})-(\d{2})$/).exec(text5 ?? "");
         return m2 !== null && validDay(m2[1], m2[2], m2[3]) ? `${m2[1]}-${m2[2].padStart(2, "0")}-${m2[3].padStart(2, "0")}` : void 0;
       }
       case "datetime": {
-        const m2 = /^(\d{4})-(\d{2})-(\d{2})[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(text4 ?? "");
-        return m2 !== null && validDay(m2[1], m2[2], m2[3]) && Number.isFinite(Date.parse(text4.replace(" ", "T"))) ? text4 : void 0;
+        const m2 = /^(\d{4})-(\d{2})-(\d{2})[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(text5 ?? "");
+        return m2 !== null && validDay(m2[1], m2[2], m2[3]) && Number.isFinite(Date.parse(text5.replace(" ", "T"))) ? text5 : void 0;
       }
     }
   }
@@ -84025,8 +84046,8 @@ ${d2.description.trim()}
     return columns;
   }
   __name(tableOf, "tableOf");
-  function parseCsv(text4) {
-    const body = text4.replace(/^\uFEFF/, "");
+  function parseCsv(text5) {
+    const body = text5.replace(/^\uFEFF/, "");
     const header = body.slice(0, body.search(/\r|\n|$/));
     const delimiter2 = [",", ";", "	"].map((d2) => [d2, header.split(d2).length]).sort((a2, b2) => b2[1] - a2[1])[0][0];
     const rows = [];
@@ -84170,9 +84191,9 @@ ${d2.description.trim()}
   }
   __name(mismatch, "mismatch");
   function dataset(name) {
-    const text4 = NAME.test(name) ? native.vaultRead("data", `${name}.md`) : null;
-    if (text4 === null || text4 === void 0 || !exists(name)) throw new DatasetError(`there is no dataset ${name}; the datasets are ${names2().join(", ") || "none yet"}`);
-    return parseDeclaration(text4);
+    const text5 = NAME.test(name) ? native.vaultRead("data", `${name}.md`) : null;
+    if (text5 === null || text5 === void 0 || !exists(name)) throw new DatasetError(`there is no dataset ${name}; the datasets are ${names2().join(", ") || "none yet"}`);
+    return parseDeclaration(text5);
   }
   __name(dataset, "dataset");
   function names2() {
@@ -84803,18 +84824,18 @@ ${description}`)) throw new DatasetError("the description looks like it contains
         options.onRetry?.(Number(value2));
     }, "processLine");
     let skipLeadingLf = false;
-    const consumeLines = /* @__PURE__ */ __name((text4) => {
+    const consumeLines = /* @__PURE__ */ __name((text5) => {
       let start = 0;
-      for (let i2 = 0; i2 < text4.length; i2++) {
-        const char = text4[i2];
+      for (let i2 = 0; i2 < text5.length; i2++) {
+        const char = text5[i2];
         if (char !== "\r" && char !== "\n")
           continue;
-        processLine(pendingLine + text4.slice(start, i2));
+        processLine(pendingLine + text5.slice(start, i2));
         pendingLine = "";
         pendingLineBytes = 0;
         if (char === "\r") {
-          if (i2 + 1 < text4.length) {
-            if (text4[i2 + 1] === "\n")
+          if (i2 + 1 < text5.length) {
+            if (text5[i2 + 1] === "\n")
               i2++;
           } else {
             skipLeadingLf = true;
@@ -84822,7 +84843,7 @@ ${description}`)) throw new DatasetError("the description looks like it contains
         }
         start = i2 + 1;
       }
-      const rest = text4.slice(start);
+      const rest = text5.slice(start);
       pendingLine += rest;
       pendingLineBytes += Buffer.byteLength(rest);
     }, "consumeLines");
@@ -84831,13 +84852,13 @@ ${description}`)) throw new DatasetError("the description looks like it contains
         const { done, value: value2 } = await reader.read();
         if (done)
           break;
-        let text4 = decoder2.decode(value2, { stream: true });
-        if (skipLeadingLf && text4.length > 0) {
-          if (text4.startsWith("\n"))
-            text4 = text4.slice(1);
+        let text5 = decoder2.decode(value2, { stream: true });
+        if (skipLeadingLf && text5.length > 0) {
+          if (text5.startsWith("\n"))
+            text5 = text5.slice(1);
           skipLeadingLf = false;
         }
-        consumeLines(text4);
+        consumeLines(text5);
         if (pendingLineBytes > maxEventBytes)
           throw new Error(`MCP SSE event exceeds ${maxEventBytes} bytes`);
       }
@@ -84916,20 +84937,20 @@ ${description}`)) throw new DatasetError("the description looks like it contains
       return { text: "", truncated: false };
     const reader = response.body.getReader();
     const decoder2 = new TextDecoder();
-    let text4 = "";
+    let text5 = "";
     let remaining = maxBytes;
     try {
       while (true) {
         const { done, value: value2 } = await reader.read();
         if (done)
-          return { text: text4 + decoder2.decode(), truncated: false };
+          return { text: text5 + decoder2.decode(), truncated: false };
         if (value2.byteLength > remaining) {
           await reader.cancel().catch(() => {
           });
-          return { text: text4 + decoder2.decode(value2.subarray(0, remaining), { stream: true }), truncated: true };
+          return { text: text5 + decoder2.decode(value2.subarray(0, remaining), { stream: true }), truncated: true };
         }
         remaining -= value2.byteLength;
-        text4 += decoder2.decode(value2, { stream: true });
+        text5 += decoder2.decode(value2, { stream: true });
       }
     } finally {
       reader.releaseLock();
@@ -84937,8 +84958,8 @@ ${description}`)) throw new DatasetError("the description looks like it contains
   }
   __name(readBodyText, "readBodyText");
   function describeHttpFailure(status, body) {
-    const text4 = body.trim();
-    const snippet = text4.length > ERROR_MESSAGE_BODY_CHARS ? `${text4.slice(0, ERROR_MESSAGE_BODY_CHARS - 3)}...` : text4;
+    const text5 = body.trim();
+    const snippet = text5.length > ERROR_MESSAGE_BODY_CHARS ? `${text5.slice(0, ERROR_MESSAGE_BODY_CHARS - 3)}...` : text5;
     return `MCP HTTP request failed with status ${status}${snippet ? `: ${snippet}` : ""}`;
   }
   __name(describeHttpFailure, "describeHttpFailure");
@@ -85039,10 +85060,10 @@ ${description}`)) throw new DatasetError("the description looks like it contains
       const type = contentType(response);
       if (type === "application/json") {
         const maxBytes = this.options.maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES;
-        const { text: text4, truncated: truncated2 } = await readBodyText(response, maxBytes);
+        const { text: text5, truncated: truncated2 } = await readBodyText(response, maxBytes);
         if (truncated2)
           throw new Error(`MCP JSON response exceeds ${maxBytes} bytes`);
-        const body = JSON.parse(text4);
+        const body = JSON.parse(text5);
         for (const item of Array.isArray(body) ? body : [body])
           this.emitMessage(parseJsonRpcMessage(item));
         return;
@@ -86134,18 +86155,18 @@ ${description}`)) throw new DatasetError("the description looks like it contains
       }
     }
     const tokens = Math.ceil(truncation.totalBytes / 4);
-    const text4 = `Warning: truncated output (original token count: ${tokens})
+    const text5 = `Warning: truncated output (original token count: ${tokens})
 Total output lines: ${truncation.totalLines}
 
 ${truncation.content}${where2}`;
     return {
-      content: [{ type: "text", text: text4 }, ...content.filter((block) => block.type === "image")],
+      content: [{ type: "text", text: text5 }, ...content.filter((block) => block.type === "image")],
       ...fullOutputPath ? { fullOutputPath } : {}
     };
   }
   __name(limitMcpContent, "limitMcpContent");
-  function truncateMiddle(text4, maxBytes) {
-    const buf = Buffer.from(text4, "utf-8");
+  function truncateMiddle(text5, maxBytes) {
+    const buf = Buffer.from(text5, "utf-8");
     if (buf.length <= maxBytes)
       return void 0;
     const isBoundary = /* @__PURE__ */ __name((index) => index >= buf.length || (buf[index] & 192) !== 128, "isBoundary");
@@ -86158,7 +86179,7 @@ ${truncation.content}${where2}`;
     const head = buf.subarray(0, headEnd).toString("utf-8");
     const tail = buf.subarray(tailStart).toString("utf-8");
     const removedChars = Array.from(buf.subarray(headEnd, tailStart).toString("utf-8")).length;
-    const lines2 = text4.split("\n").length - (text4.endsWith("\n") ? 1 : 0);
+    const lines2 = text5.split("\n").length - (text5.endsWith("\n") ? 1 : 0);
     return { content: `${head}\u2026${removedChars} chars truncated\u2026${tail}`, totalBytes: buf.length, totalLines: lines2 };
   }
   __name(truncateMiddle, "truncateMiddle");
@@ -86274,11 +86295,11 @@ ${truncation.content}${where2}`;
           this.options.onError(new Error(`MCP stdio message exceeds ${maxMessageBytes} bytes`));
           continue;
         }
-        const text4 = line.toString("utf8").replace(/\r$/, "");
-        if (!text4.trim())
+        const text5 = line.toString("utf8").replace(/\r$/, "");
+        if (!text5.trim())
           continue;
         try {
-          this.options.onMessage(parseJsonRpcMessage(JSON.parse(text4)));
+          this.options.onMessage(parseJsonRpcMessage(JSON.parse(text5)));
         } catch (error) {
           this.options.onError(error);
         }
@@ -87028,10 +87049,10 @@ export const actions = {
   ];
   var HTML_PAGES = html_pages_default.trim();
   function personaText(name, extra) {
-    const text4 = PERSONA.replaceAll("{{name}}", name).trim();
-    return extra.trim() ? `${text4}
+    const text5 = PERSONA.replaceAll("{{name}}", name).trim();
+    return extra.trim() ? `${text5}
 
-${extra.trim()}` : text4;
+${extra.trim()}` : text5;
   }
   __name(personaText, "personaText");
   function workerPersona(persona) {
@@ -87475,19 +87496,19 @@ ${moduleBody(logic)}
     const parts2 = [];
     for (const message2 of messages) {
       if (message2.role === "user") {
-        const text4 = contentText3(message2.content).trim();
-        if (text4) parts2.push(`[User]: ${text4}`);
+        const text5 = contentText3(message2.content).trim();
+        if (text5) parts2.push(`[User]: ${text5}`);
       } else if (message2.role === "assistant") {
-        const text4 = message2.content.flatMap((c2) => c2.type === "text" ? [c2.text] : []).join("\n").trim();
+        const text5 = message2.content.flatMap((c2) => c2.type === "text" ? [c2.text] : []).join("\n").trim();
         const calls = message2.content.flatMap(
           (c2) => c2.type === "toolCall" ? [`${c2.name}(${Object.entries(c2.arguments ?? {}).map(([k2, v2]) => `${k2}=${JSON.stringify(v2)}`).join(", ")})`] : []
         );
-        if (text4) parts2.push(`[Assistant]: ${text4}`);
+        if (text5) parts2.push(`[Assistant]: ${text5}`);
         if (calls.length) parts2.push(`[Assistant tool calls]: ${calls.join("; ")}`);
       } else if (message2.role === "toolResult") {
-        const text4 = contentText3(message2.content).trim();
-        if (!text4) continue;
-        const cut2 = text4.length > TOOL_RESULT_CHARS ? `${text4.slice(0, TOOL_RESULT_CHARS)} [\u2026 ${text4.length - TOOL_RESULT_CHARS} more characters]` : text4;
+        const text5 = contentText3(message2.content).trim();
+        if (!text5) continue;
+        const cut2 = text5.length > TOOL_RESULT_CHARS ? `${text5.slice(0, TOOL_RESULT_CHARS)} [\u2026 ${text5.length - TOOL_RESULT_CHARS} more characters]` : text5;
         parts2.push(`[Tool result${message2.isError ? ", error" : ""}]: ${cut2}`);
       }
     }
@@ -87525,7 +87546,7 @@ Never drop an item entirely: when space is short, shorten it to a one-line stub 
   __name(checkpointPrompt, "checkpointPrompt");
   function flushPrompt(transcript, facts, open, today2) {
     const saved = facts.length ? facts.map((f2) => `^${f2.id} ${f2.tag === "perishable" ? `perishable ${f2.until ?? today2}` : f2.tag} ${f2.text}`).join("\n") : "(none)";
-    const listed = open.length ? open.map((o2) => `- ${o2}`).join("\n") : "(none)";
+    const listed2 = open.length ? open.map((o2) => `- ${o2}`).join("\n") : "(none)";
     return `${transcriptBlock(transcript)}
 
 The conversation above is about to leave the assistant's context. Today is ${today2}.
@@ -87534,7 +87555,7 @@ Facts already saved about the user:
 ${saved}
 
 Open threads already listed:
-${listed}
+${listed2}
 
 Find what must not be lost:
 - A fact is something durable about the user or their world (people, places, preferences, plans, possessions, health, work) that will still matter in later conversations. Skip small talk, one-off lookups and anything already saved. Never write passwords, keys or codes.
@@ -87554,10 +87575,10 @@ Use aging for most facts, pinned only for what always matters (names, family, al
     const m2 = /^(pinned|aging|perishable)\b\s*(\d{4}-\d{2}-\d{2})?\s*(.+)$/i.exec(rest.trim());
     if (m2 === null) return void 0;
     const tag = m2[1].toLowerCase();
-    const text4 = m2[3].trim().replace(/\s+/g, " ");
-    if (!text4) return void 0;
-    if (tag === "perishable") return m2[2] === void 0 ? void 0 : { tag, until: m2[2], text: text4 };
-    return { tag, text: text4 };
+    const text5 = m2[3].trim().replace(/\s+/g, " ");
+    if (!text5) return void 0;
+    if (tag === "perishable") return m2[2] === void 0 ? void 0 : { tag, until: m2[2], text: text5 };
+    return { tag, text: text5 };
   }
   __name(factLine, "factLine");
   function strip(line) {
@@ -87579,9 +87600,9 @@ Use aging for most facts, pinned only for what always matters (names, family, al
       const kind = m2[1].toUpperCase();
       const rest = m2[2];
       if (kind === "OPEN") {
-        const text4 = rest.trim().replace(/\s+/g, " ");
+        const text5 = rest.trim().replace(/\s+/g, " ");
         understood = true;
-        if (text4) open.push(text4);
+        if (text5) open.push(text5);
       } else if (kind === "FACT") {
         const fact = factLine(rest);
         if (fact === void 0) continue;
@@ -87599,8 +87620,8 @@ Use aging for most facts, pinned only for what always matters (names, family, al
     return out;
   }
   __name(parseFlush, "parseFlush");
-  function normal(text4) {
-    return text4.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  function normal(text5) {
+    return text5.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   }
   __name(normal, "normal");
   function usable(line, today2) {
@@ -87752,10 +87773,10 @@ Facts you don't name stay as they are. Write NONE when nothing needs to change.`
       }
     );
     if (message2.stopReason === "error" || message2.stopReason === "aborted") throw new Error(message2.errorMessage ?? "The memory request failed");
-    const text4 = message2.content.flatMap((c2) => c2.type === "text" ? [c2.text] : []).join("").trim();
+    const text5 = message2.content.flatMap((c2) => c2.type === "text" ? [c2.text] : []).join("").trim();
     if (message2.stopReason === "length") throw new Error("The memory request hit its token limit");
-    if (!text4) throw new Error("The memory request returned no text");
-    return { text: text4, message: message2 };
+    if (!text5) throw new Error("The memory request returned no text");
+    return { text: text5, message: message2 };
   }
   __name(cheapCall, "cheapCall");
   function addUsage2(total, usage) {
@@ -87791,18 +87812,18 @@ Facts you don't name stay as they are. Write NONE when nothing needs to change.`
         if (await api.memo(flushed, context2) === void 0) {
           try {
             const prompt = flushPrompt(transcript, await deps.facts(botId), await deps.open(botId), deps.today());
-            const { text: text4, message: message2 } = await cheapCall(deps.models, cheap.ref, cheap.thinking, prompt, call);
+            const { text: text5, message: message2 } = await cheapCall(deps.models, cheap.ref, cheap.thinking, prompt, call);
             await deps.charge(api.conversationId, message2);
-            await deps.saveFlush(botId, parseFlush(text4));
+            await deps.saveFlush(botId, parseFlush(text5));
           } catch (error) {
             deps.log(`memory flush: ${error instanceof Error ? error.message : String(error)}`);
           }
           await api.memo(flushed, true, context2);
         }
         try {
-          const { text: text4, message: message2 } = await cheapCall(deps.models, cheap.ref, cheap.thinking, checkpointPrompt(transcript, compaction.instructions), call);
+          const { text: text5, message: message2 } = await cheapCall(deps.models, cheap.ref, cheap.thinking, checkpointPrompt(transcript, compaction.instructions), call);
           await deps.charge(api.conversationId, message2);
-          return { kind: "summary", summary: text4 };
+          return { kind: "summary", summary: text5 };
         } catch (error) {
           deps.log(`checkpoint: ${error instanceof Error ? error.message : String(error)}`);
           return void 0;
@@ -87896,9 +87917,9 @@ Facts you don't name stay as they are. Write NONE when nothing needs to change.`
   var stored = /* @__PURE__ */ __name((record) => JSON.parse(JSON.stringify(record)), "stored");
 
   // core/src/agent/persona.ts
-  function checkedPersona(text4) {
-    if (looksSecret(text4)) throw refuse("vault.secret");
-    return text4.trim();
+  function checkedPersona(text5) {
+    if (looksSecret(text5)) throw refuse("vault.secret");
+    return text5.trim();
   }
   __name(checkedPersona, "checkedPersona");
   function withRule(persona, rule) {
@@ -87919,12 +87940,12 @@ Facts you don't name stay as they are. Write NONE when nothing needs to change.`
     const old = outbox.directions;
     if (old === void 0) return;
     const bots = (await tx.doc(PrefsDoc)).bots;
-    for (const [botId, { text: text4 }] of Object.entries(old)) {
+    for (const [botId, { text: text5 }] of Object.entries(old)) {
       const bot = bots.find((b2) => b2.id === botId);
       if (bot === void 0) continue;
-      const rules = text4.replace(/^\s*#\s*Directions\s*/i, "").trim();
+      const rules = text5.replace(/^\s*#\s*Directions\s*/i, "").trim();
       if (rules) bot.persona = [bot.persona.trim(), rules].filter(Boolean).join("\n\n");
-      await vault.queue(tx, botId, vault.directionsPath(botId), null, hash(text4));
+      await vault.queue(tx, botId, vault.directionsPath(botId), null, hash(text5));
     }
     delete outbox.directions;
     delete (await tx.doc(MemoryDoc)).reviews;
@@ -87934,8 +87955,8 @@ Facts you don't name stay as they are. Write NONE when nothing needs to change.`
   // core/src/agent/schedule.ts
   init_native();
   var UNIT = { m: 6e4, h: 36e5, d: 864e5, w: 7 * 864e5 };
-  function parseInterval(text4) {
-    const m2 = /^\s*(\d+(?:\.\d+)?)\s*(m|min|h|hr|d|day|w|wk)s?\s*$/i.exec(text4);
+  function parseInterval(text5) {
+    const m2 = /^\s*(\d+(?:\.\d+)?)\s*(m|min|h|hr|d|day|w|wk)s?\s*$/i.exec(text5);
     if (m2 === null) return void 0;
     const unit = m2[2].toLowerCase()[0];
     return Number(m2[1]) * UNIT[unit];
@@ -88143,6 +88164,181 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
   }
   __name(describeShell, "describeShell");
 
+  // core/src/agent/device.ts
+  var DEVICE_GROUPS = {
+    calendar: ["calendar_list", "calendar_create_event", "calendar_update_event"],
+    reminders: ["reminders_list", "reminders_create", "reminders_complete"]
+  };
+  var GROUP_OF = new Map(Object.entries(DEVICE_GROUPS).flatMap(([group, tools]) => tools.map((tool) => [tool, group])));
+  var groupOf = /* @__PURE__ */ __name((tool) => GROUP_OF.get(tool), "groupOf");
+  function deviceHas(tool) {
+    const group = groupOf(tool);
+    if (group === void 0) return true;
+    const prefs = env().prefs();
+    return prefs.toolGroups[group] !== false && Object.values(prefs.served ?? {}).some((tools) => tools.includes(tool));
+  }
+  __name(deviceHas, "deviceHas");
+  function attended(role) {
+    return role.origin === "user" || role.origin === "worker";
+  }
+  __name(attended, "attended");
+  function onDevice(role, tool, args, signal, only) {
+    return hostCall("device.tool", { tool, args, ask: attended(role), ...role.device ? { device: role.device } : {}, ...only ? { only } : {} }, signal);
+  }
+  __name(onDevice, "onDevice");
+  var listed = /* @__PURE__ */ new Map();
+  var KEPT = 1e3;
+  function keep(id, one) {
+    listed.delete(id);
+    listed.set(id, one);
+    if (listed.size > KEPT) listed.delete(listed.keys().next().value);
+  }
+  __name(keep, "keep");
+  function checkDevice(tool, args) {
+    const group = groupOf(tool);
+    if (group === void 0) return void 0;
+    if (env().prefs().toolGroups[group] === false) return `The user turned ${group} off for you in Settings \u2192 Tools. It was not done.`;
+    if (tool !== "calendar_update_event") return void 0;
+    const event = listed.get(String(args.id ?? ""))?.event;
+    if (event === void 0) return "That event wasn't listed lately. Call calendar_list and use its id and revision.";
+    if (event.revision === void 0) return "That event can't be changed by you: it repeats, others are invited, or its calendar is read-only. The user can change it in their calendar.";
+    if (event.revision !== args.revision) return "That isn't the event's latest revision. Call calendar_list again.";
+    return void 0;
+  }
+  __name(checkDevice, "checkDevice");
+  var when = /* @__PURE__ */ __name((row) => row.start === row.end ? row.start : `${clock2(row.start)} \u2013 ${row.start.slice(0, 10) === row.end.slice(0, 10) && !row.allDay ? row.end.slice(11, 16) : clock2(row.end)}`, "when");
+  var clock2 = /* @__PURE__ */ __name((time) => time.replace("T", " ").replace(/(:\d\d)(?::\d\d)?(?:Z|[+-]\d\d:\d\d)$/, "$1"), "clock");
+  function describeDevice(tool, args) {
+    const text5 = /* @__PURE__ */ __name((name) => typeof args[name] === "string" ? String(args[name]) : void 0, "text");
+    const lines2 = [];
+    const line = /* @__PURE__ */ __name((key, name) => {
+      const value2 = text5(name);
+      if (value2 !== void 0) lines2.push(said2(`approval.event.${key}`, { value: value2 || "\u2013" }));
+    }, "line");
+    switch (tool) {
+      case "calendar_create_event":
+        for (const [key, name] of [["title", "title"], ["starts", "start"], ["ends", "end"], ["place", "location"], ["notes", "notes"], ["calendar", "calendar"]]) line(key, name);
+        return { title: said2("approval.event.create"), detail: { lines: lines2 } };
+      case "calendar_update_event": {
+        const event = listed.get(String(args.id ?? ""))?.event;
+        if (event) lines2.push(said2("approval.event.now", { title: event.title, when: when(event), calendar: event.calendar }));
+        for (const [key, name] of [["title", "title"], ["starts", "start"], ["ends", "end"], ["place", "location"], ["notes", "notes"]]) line(key, name);
+        return { title: said2("approval.event.change"), detail: { lines: lines2 } };
+      }
+      case "reminders_create":
+        for (const [key, name] of [["title", "title"], ["due", "due"], ["notes", "notes"], ["list", "list"]]) line(key, name);
+        return { title: said2("approval.event.todo"), detail: { lines: lines2 } };
+      case "reminders_complete": {
+        const todo = listed.get(String(args.id ?? ""))?.todo;
+        return { title: said2("approval.event.done"), detail: todo ? `${todo.title} \xB7 ${todo.list}` : String(args.id ?? "") };
+      }
+      default:
+        return void 0;
+    }
+  }
+  __name(describeDevice, "describeDevice");
+  function deviceStep(tool, args) {
+    const title = String(args.title ?? "").slice(0, 40);
+    switch (tool) {
+      case "calendar_list":
+        return { label: said2("step.calendar"), icon: "calendar" };
+      case "calendar_create_event":
+        return { label: said2("step.addEvent", { title }), icon: "calendar" };
+      case "calendar_update_event":
+        return { label: said2("step.changeEvent"), icon: "calendar" };
+      case "reminders_list":
+        return { label: said2("step.todos"), icon: "list-checks" };
+      case "reminders_create":
+        return { label: said2("step.addTodo", { title }), icon: "list-checks" };
+      case "reminders_complete":
+        return { label: said2("step.completeTodo"), icon: "list-checks" };
+      default:
+        return void 0;
+    }
+  }
+  __name(deviceStep, "deviceStep");
+  var text2 = /* @__PURE__ */ __name((value2, isError = false) => ({ output: [{ type: "text", text: value2 }], isError }), "text");
+  async function run2(tool, args, api, context2, only) {
+    const role = await env().role(api.conversationId);
+    const what = groupOf(tool) === "calendar" ? "calendar" : "to-dos";
+    let from;
+    try {
+      from = await onDevice(role, tool, args, context2.abortSignal, only);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      return text2(why.startsWith("unavailable: ") ? `Not available: ${why.slice("unavailable: ".length)}. Divergent has to be open on it. Tell the user, or use what you know.` : why, true);
+    }
+    const { device, deviceId, result } = from;
+    if (result.status === "denied") return text2(`The user doesn't let the app use the ${what} on ${device}, and only the system's settings change that. Tell them.`, true);
+    if (result.status === "default") return text2(`The app may not use the ${what} on ${device} yet: the system asks the user the first time they ask for it themselves, on that device.`, true);
+    for (const event of result.events ?? (result.event ? [result.event] : [])) keep(event.id, { deviceId, event });
+    for (const todo of result.todos ?? (result.todo ? [result.todo] : [])) keep(todo.id, { deviceId, todo });
+    if (result.events?.some((event) => event.others)) await markTainted(api, context2);
+    const { status: _2, ...found } = result;
+    return text2(`From ${device}:
+${fence(`${what} on ${device}`, JSON.stringify(found))}`);
+  }
+  __name(run2, "run");
+  var TIME2 = "a local ISO time (2026-12-28T09:00), with its offset if you know it, or a date for whole days";
+  var calendarList = defineTool({
+    name: "calendar_list",
+    description: "The user's events in a span of time, over all their calendars. Rows have local times, and a revision if you may change them.",
+    parameters: obj({ from: opt(str({ description: `${TIME2}; default now` })), to: opt(str({ description: `${TIME2}, which counts whole; default a week after from; at most a year` })) }),
+    replay: "safe",
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("calendar_list", args, api, context2), "execute")
+  });
+  var calendarCreate = defineTool({
+    name: "calendar_create_event",
+    description: "Add an event to the user's calendar. Look at calendar_list first if it could be there already.",
+    parameters: obj({
+      title: str(),
+      start: str({ description: TIME2 }),
+      end: opt(str({ description: "As start; default an hour later, or that day. For whole days, the last one" })),
+      location: opt(str()),
+      notes: opt(str()),
+      calendar: opt(str({ description: "A calendar's name, if the user named one" }))
+    }),
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("calendar_create_event", args, api, context2), "execute")
+  });
+  var calendarUpdate = defineTool({
+    name: "calendar_update_event",
+    description: "Change one event as calendar_list just gave it (asks the user every time). Give only what changes. Events that repeat or have guests can't be changed.",
+    parameters: obj({
+      id: str(),
+      revision: str({ description: "From the same row" }),
+      title: opt(str()),
+      start: opt(str({ description: "With end, both with their offset; dates for an event of whole days" })),
+      end: opt(str()),
+      location: opt(str({ description: "Empty removes it" })),
+      notes: opt(str({ description: "Replaces all of them; empty removes them" }))
+    }),
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("calendar_update_event", args, api, context2, listed.get(args.id)?.deviceId), "execute")
+  });
+  var remindersList = defineTool({
+    name: "reminders_list",
+    description: "The user's open to-dos in Apple Reminders, soonest first. Not the reminders you set, which are routines.",
+    parameters: obj({ list: opt(str({ description: "A list's name; default all" })), due_before: opt(str({ description: `${TIME2}, which counts whole` })), completed: opt(bool({ description: "Those done in the last 30 days instead" })) }),
+    replay: "safe",
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("reminders_list", args, api, context2), "execute")
+  });
+  var remindersCreate = defineTool({
+    name: "reminders_create",
+    description: "Add a to-do to the user's Apple Reminders. With a time it also alerts them then. For a plain \u201Cremind me at \u2026\u201D use a routine instead, unless they want it on their list.",
+    parameters: obj({ title: str(), due: opt(str({ description: `${TIME2}, for a to-do with a day only` })), notes: opt(str()), list: opt(str({ description: "A list's name, if the user named one" })) }),
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("reminders_create", args, api, context2), "execute")
+  });
+  var remindersComplete = defineTool({
+    name: "reminders_complete",
+    description: "Mark a to-do as done, by its id in reminders_list.",
+    parameters: obj({ id: str() }),
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => {
+      const deviceId = listed.get(args.id)?.deviceId;
+      if (deviceId === void 0) return text2("That to-do wasn't listed lately. Call reminders_list and use its id.", true);
+      return run2("reminders_complete", args, api, context2, deviceId);
+    }, "execute")
+  });
+  var DEVICE_TOOL_LIST = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete];
+
   // core/src/agent/ssh.ts
   init_native();
   var SshDoc = defineDoc({
@@ -88197,7 +88393,7 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
     return d2;
   }
   __name(delimiter, "delimiter");
-  var shellQuote = /* @__PURE__ */ __name((text4) => `'${text4.replace(/'/g, `'\\''`)}'`, "shellQuote");
+  var shellQuote = /* @__PURE__ */ __name((text5) => `'${text5.replace(/'/g, `'\\''`)}'`, "shellQuote");
   function jobScript(job, command, wait, cwd) {
     const lines2 = ["set -u", "umask 077", `d="$HOME/.cache/pi-durable/ssh/${job}"`];
     if (command !== void 0) {
@@ -88457,7 +88653,7 @@ ${eof}_ARGS
     }
   };
   var sshHub = new SshHub();
-  var text2 = /* @__PURE__ */ __name((value2, isError = false) => ({ output: [{ type: "text", text: value2 }], isError }), "text");
+  var text3 = /* @__PURE__ */ __name((value2, isError = false) => ({ output: [{ type: "text", text: value2 }], isError }), "text");
   async function taint2(api, context2) {
     await api.commit(async (tx) => {
       (await tx.doc(RoleDoc, api.conversationId)).tainted = true;
@@ -88489,7 +88685,7 @@ ${fence(`ssh ${host2.alias}`, outcome.output)}` : "";
     replay: "safe",
     async execute(args, api, context2) {
       const host2 = sshHub.host(args.host);
-      if (host2 === void 0) return text2(`There's no SSH host named ${args.host}.`, true);
+      if (host2 === void 0) return text3(`There's no SSH host named ${args.host}.`, true);
       const role = await env().role(api.conversationId);
       const prefix = await sshHub.ensurePrefix(role.botId);
       const job = `${prefix}-${native.sha256Hex(`${api.taskId}
@@ -88498,9 +88694,9 @@ ${args.command}`).slice(0, 16)}`;
       const wait = Math.min(120, Math.max(1, Math.round(args.wait_seconds ?? 45)));
       try {
         const outcome = await runJob(host2, jobScript(job, args.command, wait, "home"), wait);
-        return text2(jobReport(host2, job, outcome, false), outcome.state === "error" || outcome.state === "done" && outcome.code !== 0);
+        return text3(jobReport(host2, job, outcome, false), outcome.state === "error" || outcome.state === "done" && outcome.code !== 0);
       } catch (error) {
-        return text2(error instanceof Error ? error.message : String(error), true);
+        return text3(error instanceof Error ? error.message : String(error), true);
       }
     }
   });
@@ -88511,16 +88707,16 @@ ${args.command}`).slice(0, 16)}`;
     replay: "safe",
     async execute(args, api) {
       const host2 = sshHub.host(args.host);
-      if (host2 === void 0) return text2(`There's no SSH host named ${args.host}.`, true);
+      if (host2 === void 0) return text3(`There's no SSH host named ${args.host}.`, true);
       const role = await env().role(api.conversationId);
       const prefix = sshHub.prefix(role.botId);
-      if (!/^[a-z0-9]+-[a-f0-9]{16}$/.test(args.job) || prefix === void 0 || !args.job.startsWith(`${prefix}-`)) return text2("That isn't one of this bot's job IDs.", true);
+      if (!/^[a-z0-9]+-[a-f0-9]{16}$/.test(args.job) || prefix === void 0 || !args.job.startsWith(`${prefix}-`)) return text3("That isn't one of this bot's job IDs.", true);
       const wait = Math.min(120, Math.max(0, Math.round(args.wait_seconds ?? 45)));
       try {
         const outcome = await runJob(host2, jobScript(args.job, void 0, wait, "home"), wait);
-        return text2(jobReport(host2, args.job, outcome, false), outcome.state === "error");
+        return text3(jobReport(host2, args.job, outcome, false), outcome.state === "error");
       } catch (error) {
-        return text2(error instanceof Error ? error.message : String(error), true);
+        return text3(error instanceof Error ? error.message : String(error), true);
       }
     }
   });
@@ -88539,9 +88735,9 @@ ${args.command}`).slice(0, 16)}`;
       await taint2(api, context2);
       try {
         const outcome = await runJob(host2, jobScript(job, `exec bash -c ${shellQuote(args.command)}`, 60, "workspace"), 60);
-        return text2(jobReport(host2, job, outcome, true), outcome.state === "error" || outcome.state === "done" && outcome.code !== 0);
+        return text3(jobReport(host2, job, outcome, true), outcome.state === "error" || outcome.state === "done" && outcome.code !== 0);
       } catch (error) {
-        return text2(error instanceof Error ? error.message : String(error), true);
+        return text3(error instanceof Error ? error.message : String(error), true);
       }
     }
   });
@@ -88564,11 +88760,11 @@ ${args.command}`).slice(0, 16)}`;
     async execute(args, api, context2) {
       const host2 = sshHub.host(args.host);
       const path4 = relative(args.path);
-      if (path4 === void 0) return text2("Use a path inside ~/Divergent, without .. or a leading /.", true);
+      if (path4 === void 0) return text3("Use a path inside ~/Divergent, without .. or a leading /.", true);
       await taint2(api, context2);
       const reply = await fileCall(host2, { op: "read", path: path4 });
-      if (reply.error) return text2(reply.error, true);
-      return text2(fence(`${host2.alias}:~/Divergent/${path4}`, reply.text ?? ""));
+      if (reply.error) return text3(reply.error, true);
+      return text3(fence(`${host2.alias}:~/Divergent/${path4}`, reply.text ?? ""));
     }
   });
   var sshEdit = defineTool({
@@ -88578,11 +88774,11 @@ ${args.command}`).slice(0, 16)}`;
     async execute(args, api, context2) {
       const host2 = sshHub.host(args.host);
       const path4 = relative(args.path);
-      if (path4 === void 0) return text2("Use a path inside ~/Divergent, without .. or a leading /.", true);
+      if (path4 === void 0) return text3("Use a path inside ~/Divergent, without .. or a leading /.", true);
       await taint2(api, context2);
       const reply = await fileCall(host2, { op: "edit", path: path4, old: args.old_text, new: args.new_text });
-      if (reply.error) return text2(reply.error, true);
-      return text2(`Saved ${path4} on ${host2.alias} (${reply.bytes} bytes).`);
+      if (reply.error) return text3(reply.error, true);
+      return text3(`Saved ${path4} on ${host2.alias} (${reply.bytes} bytes).`);
     }
   });
   var sshWorktree = defineTool({
@@ -88592,16 +88788,16 @@ ${args.command}`).slice(0, 16)}`;
     async execute(args, api, context2) {
       const host2 = sshHub.host(args.host);
       const repo = relative(args.repository);
-      if (repo === void 0) return text2("Use a folder inside ~/Divergent, without .. or a leading /.", true);
+      if (repo === void 0) return text3("Use a folder inside ~/Divergent, without .. or a leading /.", true);
       const folder = await api.memo("ssh.worktree", `worktree-${native.sha256Hex(`${api.taskId}${repo}`).slice(0, 8)}`, context2);
       await taint2(api, context2);
       const result = await runOnHost(host2, worktreeScript(repo, folder), 12e4);
       const failure = sshFailure(result, host2.alias);
-      if (failure) return text2(english(failure), true);
+      if (failure) return text3(english(failure), true);
       const line = result.stdout.trim().split("\n").pop() ?? "";
-      if (line.startsWith("DIVERGENT-ERR ")) return text2(line.slice("DIVERGENT-ERR ".length), true);
-      if (line !== "DIVERGENT-OK") return text2(`git failed on ${host2.alias}: ${(result.stderr || result.stdout).trim().slice(0, 300)}`, true);
-      return text2(`Created the worktree ${folder} (detached at HEAD of ${repo}) in ~/Divergent on ${host2.alias}. Prefix paths with ${folder}/ and start commands with cd ${folder} &&.`);
+      if (line.startsWith("DIVERGENT-ERR ")) return text3(line.slice("DIVERGENT-ERR ".length), true);
+      if (line !== "DIVERGENT-OK") return text3(`git failed on ${host2.alias}: ${(result.stderr || result.stdout).trim().slice(0, 300)}`, true);
+      return text3(`Created the worktree ${folder} (detached at HEAD of ${repo}) in ~/Divergent on ${host2.alias}. Prefix paths with ${folder}/ and start commands with cd ${folder} &&.`);
     }
   });
   var SSH_TOOL_LIST = [sshExec, sshJob, sshBash, sshRead, sshEdit, sshWorktree];
@@ -88924,7 +89120,13 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
     skill_propose: "admin",
     codemode: "read",
     tool_search: "read",
-    message_bot: "draft"
+    message_bot: "draft",
+    calendar_list: "read",
+    calendar_create_event: "write",
+    calendar_update_event: "write",
+    reminders_list: "read",
+    reminders_create: "write",
+    reminders_complete: "write"
   };
   function botAllows(botId, tool) {
     const owner = mcpHub.owners.get(tool);
@@ -88941,8 +89143,8 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
     if (role === "reader") return base;
     const readsOnly = role === "orchestrator" || role === "researcher";
     const mcp = role === "coder" ? [] : mcpHub.tools().filter((t2) => (!readsOnly || t2.readOnly) && botAllows(botId, t2.name));
-    const listed = base.filter((t2) => (sshHub.enabled || !SSH_TOOLS.has(t2)) && (shellHere() || !SHELL_TOOLS.has(t2)));
-    return [...listed, ...mcp.map((t2) => t2.name)];
+    const listed2 = base.filter((t2) => (sshHub.enabled || !SSH_TOOLS.has(t2)) && (shellHere() || !SHELL_TOOLS.has(t2)) && deviceHas(t2));
+    return [...listed2, ...mcp.map((t2) => t2.name)];
   }
   __name(toolsFor, "toolsFor");
   function classOf(name, args) {
@@ -88962,7 +89164,7 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
     return TOOL_CLASS[name] ?? "write";
   }
   __name(classOf, "classOf");
-  var text3 = /* @__PURE__ */ __name((value2, isError = false) => ({ output: [{ type: "text", text: value2 }], isError }), "text");
+  var text4 = /* @__PURE__ */ __name((value2, isError = false) => ({ output: [{ type: "text", text: value2 }], isError }), "text");
   async function roleOf(api) {
     return env().role(api.conversationId);
   }
@@ -88974,10 +89176,6 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
     }, context2);
   }
   __name(markTainted, "markTainted");
-  function attended(role) {
-    return role.origin === "user" || role.origin === "worker";
-  }
-  __name(attended, "attended");
   function fence(source, body) {
     const nonce = shortId() + shortId();
     return `<untrusted id="${nonce}" source="${source.replace(/"/g, "'")}">
@@ -89015,13 +89213,8 @@ ${body}
     96: "Thunderstorm with hail",
     99: "Thunderstorm with hail"
   };
-  function onDevice(role, tool, args, signal) {
-    return hostCall("device.tool", { tool, args, ...role.device ? { device: role.device } : {} }, signal);
-  }
-  __name(onDevice, "onDevice");
   async function here(role, signal) {
-    const ask3 = attended(role);
-    const { device, result: found } = await onDevice(role, "location_current", { ask: ask3 }, signal).catch(() => ({ device: "", result: { status: "none" } }));
+    const { device, result: found } = await onDevice(role, "location_current", {}, signal).catch(() => ({ device: "", result: { status: "none" } }));
     const { latitude, longitude, accuracy } = found;
     if (found.status === "granted" && [latitude, longitude, accuracy].every(Number.isFinite)) return { device, latitude, longitude, accuracy };
     const why = found.status === "denied" ? `The user doesn't let the app read the location of ${device}, and only the system's settings change that.` : found.status === "default" ? `The user hasn't said yet whether the app may read the location of ${device}.` : found.status === "none" ? "None of the user's devices is connected with the app open, so their location isn't known." : `The location of ${device} isn't available now.`;
@@ -89035,8 +89228,8 @@ ${body}
     replay: "safe",
     async execute(_args, api, context2) {
       const found = await here(await roleOf(api), context2.abortSignal);
-      if (typeof found === "string") return text3(found, true);
-      return text3(`latitude ${found.latitude.toFixed(4)}, longitude ${found.longitude.toFixed(4)}, within ${Math.round(found.accuracy)} m, says ${found.device}`);
+      if (typeof found === "string") return text4(found, true);
+      return text4(`latitude ${found.latitude.toFixed(4)}, longitude ${found.longitude.toFixed(4)}, within ${Math.round(found.accuracy)} m, says ${found.device}`);
     }
   });
   var weather = defineTool({
@@ -89055,13 +89248,13 @@ ${body}
       if (args.place) {
         const geo = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=${encodeURIComponent(args.place)}`, { signal: context2.abortSignal });
         const found = (await geo.json()).results?.[0];
-        if (found === void 0) return text3(`No place called "${args.place}" was found.`, true);
+        if (found === void 0) return text4(`No place called "${args.place}" was found.`, true);
         latitude = found.latitude;
         longitude = found.longitude;
         place2 = [found.name, found.admin1, found.country].filter(Boolean).join(", ");
       } else {
         const found = await here(role, context2.abortSignal);
-        if (typeof found === "string") return text3(found, true);
+        if (typeof found === "string") return text4(found, true);
         latitude = Number(found.latitude.toFixed(2));
         longitude = Number(found.longitude.toFixed(2));
         place2 = said2("card.here");
@@ -89069,7 +89262,7 @@ ${body}
       const days = Math.round(args.days ?? 3);
       const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&timezone=auto&forecast_days=${days}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max`;
       const response = await fetch(url, { signal: context2.abortSignal });
-      if (!response.ok) return text3(`The forecast service answered ${response.status}.`, true);
+      if (!response.ok) return text4(`The forecast service answered ${response.status}.`, true);
       const body = await response.json();
       const card = {
         type: "weather",
@@ -89098,7 +89291,7 @@ ${body}
       }
       const lines2 = card.days.map((d2) => `${d2.date}: ${d2.label}, ${d2.min}\u2013${d2.max}\xB0C${d2.rain !== void 0 ? `, rain ${d2.rain}%` : ""}`);
       const now = card.current ? `Now ${card.current.temp}\xB0C (feels ${card.current.feels}\xB0C), ${card.current.label}, wind ${card.current.wind} km/h.` : "";
-      return text3(`${args.place ? english(place2) : `Where the user is (${latitude}, ${longitude})`}, local time ${card.localTime}. ${now}
+      return text4(`${args.place ? english(place2) : `Where the user is (${latitude}, ${longitude})`}, local time ${card.localTime}. ${now}
 ${lines2.join("\n")}
 (A forecast card is shown to the user.)`);
     }
@@ -89118,7 +89311,7 @@ ${lines2.join("\n")}
           headers: { accept: "application/json", "x-subscription-token": "pi-host-key:brave" },
           signal: context2.abortSignal
         });
-        if (!response.ok) return text3(`Search failed (${response.status}).`, true);
+        if (!response.ok) return text4(`Search failed (${response.status}).`, true);
         const body2 = await response.json();
         results = (body2.web?.results ?? []).map((r2) => ({ title: r2.title, url: r2.url, snippet: r2.description.replace(/<[^>]+>/g, "") }));
       } else if (hasSecret("deepseek")) {
@@ -89128,22 +89321,22 @@ ${lines2.join("\n")}
           body: JSON.stringify({ query: args.query.slice(0, 128), count }),
           signal: context2.abortSignal
         });
-        if (!response.ok) return text3(`Search failed (${response.status}).`, true);
+        if (!response.ok) return text4(`Search failed (${response.status}).`, true);
         const body2 = await response.json();
         results = (body2.results ?? []).map((r2) => ({ title: r2.title ?? "", url: r2.url ?? "", snippet: (r2.summary || r2.snippet || "").slice(0, 500) }));
       } else {
-        return text3("Web search needs a Brave or DeepSeek key. The user can connect DeepSeek in Settings \u2192 AI Service.", true);
+        return text4("Web search needs a Brave or DeepSeek key. The user can connect DeepSeek in Settings \u2192 AI Service.", true);
       }
       const body = results.map((r2, i2) => `${i2 + 1}. ${r2.title}
    ${r2.url}
    ${r2.snippet}`).join("\n");
-      return text3(fence(`web search: ${args.query}`, body || "No results."));
+      return text4(fence(`web search: ${args.query}`, body || "No results."));
     }
   });
   function htmlToText(html) {
     const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? "";
-    const text4 = html.replace(/<(script|style|noscript|svg|head)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6]|tr|section|article)>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n\n").trim();
-    return { title, text: text4 };
+    const text5 = html.replace(/<(script|style|noscript|svg|head)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6]|tr|section|article)>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n\n").trim();
+    return { title, text: text5 };
   }
   __name(htmlToText, "htmlToText");
   var webFetch = defineTool({
@@ -89171,7 +89364,7 @@ ${lines2.join("\n")}
       }
       if (content === "") {
         const response = await fetch(args.url, { signal: context2.abortSignal, headers: { accept: "text/html,text/plain;q=0.9,*/*;q=0.5" } });
-        if (!response.ok) return text3(`The page answered ${response.status}.`, true);
+        if (!response.ok) return text4(`The page answered ${response.status}.`, true);
         const raw = await response.text();
         const page2 = /html/i.test(response.headers.get("content-type") ?? "html") ? htmlToText(raw) : { title: "", text: raw };
         title = page2.title;
@@ -89181,7 +89374,7 @@ ${lines2.join("\n")}
       const body = `${title ? `# ${title}
 
 ` : ""}${content.slice(0, limit3)}${content.length > limit3 ? "\n\n[shortened]" : ""}`;
-      return text3(fence(args.url, body));
+      return text4(fence(args.url, body));
     }
   });
   async function pending2(api, context2) {
@@ -89200,9 +89393,9 @@ ${lines2.join("\n")}
       const words = args.query.toLowerCase().split(/\s+/).filter(Boolean);
       const files = importFiles().filter((f2) => words.length === 0 || words.some((w2) => f2.toLowerCase().includes(w2)));
       const assets = env().vault.searchAssets(role.botId, args.query);
-      if (results.length + files.length + assets.length === 0) return text3("No matching notes.");
+      if (results.length + files.length + assets.length === 0) return text4("No matching notes.");
       if (assets.length > 0) await markTainted(api, context2);
-      return text3(
+      return text4(
         [
           ...results.map((r2) => `- ${r2.title} (id ${r2.id})${r2.tags.length ? ` [${r2.tags.join(", ")}]` : ""}
   ${r2.snippet}`),
@@ -89224,7 +89417,7 @@ ${fence("file names", assets.map((a2) => `- ${a2.id}: ${a2.name} (${a2.kind})`).
         await markTainted(api, context2);
         const [file, table] = args.id.split("#");
         try {
-          return text3(fence(file, previewImport(file, table)));
+          return text4(fence(file, previewImport(file, table)));
         } catch (error) {
           return refused(error);
         }
@@ -89233,19 +89426,19 @@ ${fence("file names", assets.map((a2) => `- ${a2.id}: ${a2.name} (${a2.kind})`).
       const note2 = env().vault.notes(role.botId, entries2).find((n2) => n2.id === args.id || n2.path === args.id || n2.title === args.id);
       if (note2 === void 0) {
         const asset = env().vault.assets(role.botId).find((a2) => a2.id === args.id);
-        if (asset === void 0) return text3(`No note ${args.id}.`, true);
+        if (asset === void 0) return text4(`No note ${args.id}.`, true);
         await markTainted(api, context2);
         const told = fence(asset.kind, asset.text ? `${asset.name}
 
 ${asset.text}` : asset.name);
         const data = asset.kind === "photo" && asset.size <= 2 * 1024 * 1024 ? env().vault.assetData(asset) : null;
-        if (data === null) return text3(asset.text ? told : `${told}
+        if (data === null) return text4(asset.text ? told : `${told}
 Its content can't be read here.`);
         return { output: [{ type: "text", text: told }, { type: "image", data, mimeType: asset.type }], isError: false };
       }
       const version = hash(env().vault.read(note2.path, entries2)) ?? "";
       const body = note2.source === "outside" ? fence(note2.path, note2.body) : note2.body;
-      return text3(`# ${note2.title}
+      return text4(`# ${note2.title}
 id: ${note2.id} \xB7 version: ${version}${note2.tags.length ? ` \xB7 tags: ${note2.tags.join(", ")}` : ""}
 
 ${body}`);
@@ -89279,17 +89472,17 @@ ${body}`);
         return { id };
       }, context2);
       env().afterCommit();
-      if ("error" in result) return text3(result.error, true);
-      return text3(`Saved note:${result.id}`);
+      if ("error" in result) return text4(result.error, true);
+      return text4(`Saved note:${result.id}`);
     }
   });
-  var refused = /* @__PURE__ */ __name((error) => text3(`Refused: ${error instanceof Error ? error.message : String(error)}.`, true), "refused");
+  var refused = /* @__PURE__ */ __name((error) => text4(`Refused: ${error instanceof Error ? error.message : String(error)}.`, true), "refused");
   async function settled2(id, done) {
     await env().materialize();
     env().afterCommit();
     const outcome = await env().datasetOutcome(id);
-    if (outcome.status === "failed") return text3(`Not saved: ${outcome.reason}.`, true);
-    return text3(outcome.status === "waiting" ? `${done} It is stored, and will be written to the dataset's file once the device lets it.` : done);
+    if (outcome.status === "failed") return text4(`Not saved: ${outcome.reason}.`, true);
+    return text4(outcome.status === "waiting" ? `${done} It is stored, and will be written to the dataset's file once the device lets it.` : done);
   }
   __name(settled2, "settled");
   var CHANGED = "The data changed after the user confirmed, so it was not done. Ask the user before trying again.";
@@ -89301,7 +89494,7 @@ ${body}`);
     async execute(args) {
       await env().materialize();
       try {
-        return text3(queryDataset(args.dataset, args.sql));
+        return text4(queryDataset(args.dataset, args.sql));
       } catch (error) {
         return refused(error);
       }
@@ -89355,7 +89548,7 @@ ${body}`);
         await env().materialize();
         try {
           const made = planDefine(args);
-          if (made.stamp !== await api.memo(PLAN_STAMP, context2)) return text3(CHANGED, true);
+          if (made.stamp !== await api.memo(PLAN_STAMP, context2)) return text4(CHANGED, true);
           plan = { title: english(made.title), declaration: declarationText(made.declaration), before: made.before, ...made.import ? { import: made.import } : {} };
         } catch (error) {
           return refused(error);
@@ -89379,7 +89572,7 @@ ${body}`);
         await env().materialize();
         try {
           const made = planRemove(args);
-          if (made.stamp !== await api.memo(PLAN_STAMP, context2)) return text3(CHANGED, true);
+          if (made.stamp !== await api.memo(PLAN_STAMP, context2)) return text4(CHANGED, true);
           plan = { ids: made.ids, rows: made.stamp };
         } catch (error) {
           return refused(error);
@@ -89399,8 +89592,8 @@ ${body}`);
     async execute(args, api) {
       const role = await roleOf(api);
       const hits = await env().recallSearch(role.botId, args.query, 10);
-      if (hits.length === 0) return text3("Nothing older in this conversation matches.");
-      return text3(hits.map((h2) => `- ${h2.id} \xB7 ${h2.date} \xB7 ${h2.who}: ${h2.text}`).join("\n"));
+      if (hits.length === 0) return text4("Nothing older in this conversation matches.");
+      return text4(hits.map((h2) => `- ${h2.id} \xB7 ${h2.date} \xB7 ${h2.who}: ${h2.text}`).join("\n"));
     }
   });
   var recallZoom = defineTool({
@@ -89411,8 +89604,8 @@ ${body}`);
     async execute(args, api) {
       const role = await roleOf(api);
       const found = await env().recallZoom(role.botId, args.id);
-      if (found === void 0) return text3(`No message ${args.id} in this conversation's archive.`, true);
-      return text3(found);
+      if (found === void 0) return text4(`No message ${args.id} in this conversation's archive.`, true);
+      return text4(found);
     }
   });
   var remember = defineTool({
@@ -89444,7 +89637,7 @@ ${body}`);
       }, context2);
       env().afterCommit();
       if (role.origin === "user") await env().postCard(role.botId, { type: "memory", text: args.text, kind: args.kind }, `memory:${api.taskId}`);
-      return text3(args.kind === "fact" ? "Fact saved." : "Added to your persona.");
+      return text4(args.kind === "fact" ? "Fact saved." : "Added to your persona.");
     }
   });
   var artifactsGet = defineTool({
@@ -89455,12 +89648,12 @@ ${body}`);
     async execute(args, api, context2) {
       const state2 = await api.snapshot(ArtifactsDoc, context2);
       const artifact = state2?.artifacts[args.id];
-      if (artifact === void 0) return text3(`No artifact ${args.id}.`, true);
+      if (artifact === void 0) return text4(`No artifact ${args.id}.`, true);
       if (args.html) {
-        if (artifact.html === void 0) return text3(`${args.id} has no HTML page.`, true);
-        if (!artifact.tainted) return text3(artifact.html);
+        if (artifact.html === void 0) return text4(`${args.id} has no HTML page.`, true);
+        if (!artifact.tainted) return text4(artifact.html);
         await markTainted(api, context2);
-        return text3(fence(`artifact ${args.id}`, artifact.html));
+        return text4(fence(`artifact ${args.id}`, artifact.html));
       }
       const view2 = artifactView(artifact);
       let actions = [];
@@ -89471,9 +89664,9 @@ ${body}`);
       const found = `${artifact.title} (${artifact.id}, ${artifact.status}${artifact.blueprint ? `, ${artifact.blueprint}` : ""}): ${view2.summary}${artifact.html === void 0 ? "" : "\nhas an HTML page"}
 actions: ${actions.join(", ") || "none"}
 data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
-      if (!artifact.tainted) return text3(found);
+      if (!artifact.tainted) return text4(found);
       await markTainted(api, context2);
-      return text3(fence(`artifact ${args.id}`, found));
+      return text4(fence(`artifact ${args.id}`, found));
     }
   });
   var artifactCreate = defineTool({
@@ -89497,7 +89690,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
       try {
         definition = prepare2({ ...args, views: args.views });
       } catch (error) {
-        return text3(`Refused: ${error instanceof Error ? error.message : String(error)}`, true);
+        return text4(`Refused: ${error instanceof Error ? error.message : String(error)}`, true);
       }
       const memoed = await api.memo("artifact.id", context2);
       const id = await api.commit(async (tx) => {
@@ -89524,7 +89717,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
       }, context2);
       await api.memo("artifact.id", id, context2);
       env().changed();
-      return text3(`Created ${id}. Link it as [${args.title}](artifact:${id}) or show it with ![${args.title}](artifact:${id}).`);
+      return text4(`Created ${id}. Link it as [${args.title}](artifact:${id}) or show it with ![${args.title}](artifact:${id}).`);
     }
   });
   var artifactUpdate = defineTool({
@@ -89577,7 +89770,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
         return void 0;
       }, context2);
       env().changed();
-      return error === void 0 ? text3(`Updated ${args.id}.`) : text3(`Refused: ${error}`, true);
+      return error === void 0 ? text4(`Updated ${args.id}.`) : text4(`Refused: ${error}`, true);
     }
   });
   async function runAction(tx, id, action, args, tainted = false, at2) {
@@ -89610,13 +89803,13 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
     async execute(args, api, context2) {
       const role = await roleOf(api);
       const done = await api.memo("act.done", context2);
-      if (done !== void 0) return text3(done);
+      if (done !== void 0) return text4(done);
       const result = await api.commit((tx) => runAction(tx, args.id, args.action, args.args ?? {}, role.tainted === true), context2);
       env().changed();
-      if (!result.ok) return text3(`Refused: ${english(result.error)}`, true);
+      if (!result.ok) return text4(`Refused: ${english(result.error)}`, true);
       const message2 = `Done. ${result.summary}`;
       await api.memo("act.done", message2, context2);
-      return text3(message2);
+      return text4(message2);
     }
   });
   var artifactPin = defineTool({
@@ -89637,7 +89830,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
         return void 0;
       }, context2);
       env().changed();
-      return error ? text3(error, true) : text3(args.pinned ? "Pinned." : "Unpinned.");
+      return error ? text4(error, true) : text4(args.pinned ? "Pinned." : "Unpinned.");
     }
   });
   var artifactArchive = defineTool({
@@ -89655,7 +89848,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
         return void 0;
       }, context2);
       env().changed();
-      return error ? text3(error, true) : text3("Archived.");
+      return error ? text4(error, true) : text4("Archived.");
     }
   });
   var routine = defineTool({
@@ -89681,14 +89874,14 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
       if (args.op === "list") {
         const state3 = await api.snapshot(RoutinesDoc, context2);
         const list = Object.values(state3?.routines ?? {}).filter((r2) => r2.botId === role.botId && r2.status !== "done");
-        if (list.length === 0) return text3("No routines.");
-        return text3(list.map((r2) => `- ${r2.id} \xB7 ${r2.name} \xB7 ${english(describeTrigger(r2.trigger))} \xB7 ${r2.status}${r2.nextAt ? ` \xB7 next ${new Date(r2.nextAt).toISOString()}` : ""}`).join("\n"));
+        if (list.length === 0) return text4("No routines.");
+        return text4(list.map((r2) => `- ${r2.id} \xB7 ${r2.name} \xB7 ${english(describeTrigger(r2.trigger))} \xB7 ${r2.status}${r2.nextAt ? ` \xB7 next ${new Date(r2.nextAt).toISOString()}` : ""}`).join("\n"));
       }
       if (args.op === "create") {
         const trigger = parseTrigger({ at: args.at, every: args.every, time: args.time, days: args.days, event: args.event });
-        if (typeof trigger === "string") return text3(`Refused: ${trigger}`, true);
-        if (trigger.kind === "event" && JSON.parse(globalThis.__hostBoot).device.platform !== "macos") return text3("Refused: event routines need webhooks, which run on the Mac.", true);
-        if (!args.notify && !args.instruction) return text3("Refused: give `notify` text for a reminder or an `instruction` to run.", true);
+        if (typeof trigger === "string") return text4(`Refused: ${trigger}`, true);
+        if (trigger.kind === "event" && JSON.parse(globalThis.__hostBoot).device.platform !== "macos") return text4("Refused: event routines need webhooks, which run on the Mac.", true);
+        if (!args.notify && !args.instruction) return text4("Refused: give `notify` text for a reminder or an `instruction` to run.", true);
         const memoed = await api.memo("routine.id", context2);
         const id = await api.commit(async (tx) => {
           const state4 = await tx.doc(RoutinesDoc);
@@ -89717,15 +89910,15 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
         const state3 = await api.snapshot(RoutinesDoc, context2);
         const record2 = state3.routines[id];
         await env().postCard(role.botId, { type: "routine-created", routineId: id, name: record2.name, schedule: describeTrigger(record2.trigger), draft: record2.status === "draft" }, `routine-created:${id}`);
-        return text3(`${record2.status === "draft" ? "Drafted" : "Created"} ${id}: ${record2.name}, ${english(describeTrigger(record2.trigger))}${record2.nextAt ? `, first at ${new Date(record2.nextAt).toISOString()}` : ""}.`);
+        return text4(`${record2.status === "draft" ? "Drafted" : "Created"} ${id}: ${record2.name}, ${english(describeTrigger(record2.trigger))}${record2.nextAt ? `, first at ${new Date(record2.nextAt).toISOString()}` : ""}.`);
       }
-      if (!args.id) return text3("Refused: give the routine's id.", true);
+      if (!args.id) return text4("Refused: give the routine's id.", true);
       const state2 = await api.snapshot(RoutinesDoc, context2);
       const record = state2?.routines[args.id];
-      if (record === void 0 || record.botId !== role.botId) return text3(`No routine ${args.id}.`, true);
+      if (record === void 0 || record.botId !== role.botId) return text4(`No routine ${args.id}.`, true);
       if (args.op === "test") {
         await env().rearmRoutine(`${args.id}!test`);
-        return text3("Running it now.");
+        return text4("Running it now.");
       }
       await api.commit(async (tx) => {
         const s2 = await tx.doc(RoutinesDoc);
@@ -89746,7 +89939,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
         else r2.nextAt = nextAt;
       }, context2);
       await env().rearmRoutine(args.id);
-      return text3(`${args.op === "delete" ? "Deleted" : args.op === "pause" ? "Paused" : args.op === "resume" ? "Resumed" : "Updated"} ${record.name}.`);
+      return text4(`${args.op === "delete" ? "Deleted" : args.op === "pause" ? "Paused" : args.op === "resume" ? "Resumed" : "Updated"} ${record.name}.`);
     }
   });
   var DecisionSignal = defineSignal({ name: "app.decision", version: 1, schema: obj({ option: str() }) });
@@ -89780,9 +89973,9 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
       pendingDecisions.delete(id);
       answeredDecisions.set(id, { question: args.question, options: args.options, chosen: state2.kind === "value" ? state2.value.option : void 0 });
       env().changed();
-      if (state2.kind !== "value") return text3("The question expired without an answer. Do not act on it.", true);
+      if (state2.kind !== "value") return text4("The question expired without an answer. Do not act on it.", true);
       const option = args.options.find((o2) => o2.id === state2.value.option);
-      return text3(`The user chose: ${option?.label ?? state2.value.option} (${state2.value.option}).`);
+      return text4(`The user chose: ${option?.label ?? state2.value.option} (${state2.value.option}).`);
     }
   });
   var answeredDecisions = /* @__PURE__ */ new Map();
@@ -89790,14 +89983,14 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
     orchestrator: {
       tier: "fast",
       maxTurns: 30,
-      tools: ["codemode", "tool_search", "weather", "location_current", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"]
+      tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "reminders_list", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"]
     },
-    worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
+    worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
     researcher: { tier: "smart", maxTurns: 30, tools: ["codemode", "tool_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "report"] },
     reader: { tier: "cheap", maxTurns: 10, tools: ["web_fetch", "report"] },
     operator: { tier: "smart", maxTurns: 40, tools: ["codemode", "tool_search", "shell_bash", "shell_read", "shell_edit", "ssh_exec", "ssh_job", "ssh_bash", "ssh_read", "ssh_edit", "vault_search", "vault_read", "vault_query", "report"] },
     coder: { tier: "smart", maxTurns: 40, tools: ["shell_worktree", "shell_read", "shell_edit", "shell_bash", "ssh_worktree", "ssh_read", "ssh_edit", "ssh_bash", "report"] },
-    routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "location_current", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_act"] }
+    routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_act"] }
   };
   var ORCHESTRATOR_OFFERED = ["codemode", "tool_search", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"];
   function briefText(record) {
@@ -89823,16 +90016,16 @@ ${JSON.stringify(record.resultSchema)}`;
     replay: "safe",
     async execute(args, api, context2) {
       const role = await roleOf(api);
-      if (role.role !== "orchestrator") return text3("Workers cannot delegate further.", true);
-      if (args.result_schema !== void 0 && !isSchema(args.result_schema)) return text3("Refused: result_schema must be a JSON Schema object.", true);
-      if (args.host !== void 0 && args.role !== "operator" && args.role !== "coder") return text3("Only an operator or coder task takes a host.", true);
-      if (args.host !== void 0 && sshHub.host(args.host) === void 0) return text3(`There's no SSH host named ${args.host}. The user adds hosts in Settings \u2192 SSH Hosts.`, true);
+      if (role.role !== "orchestrator") return text4("Workers cannot delegate further.", true);
+      if (args.result_schema !== void 0 && !isSchema(args.result_schema)) return text4("Refused: result_schema must be a JSON Schema object.", true);
+      if (args.host !== void 0 && args.role !== "operator" && args.role !== "coder") return text4("Only an operator or coder task takes a host.", true);
+      if (args.host !== void 0 && sshHub.host(args.host) === void 0) return text4(`There's no SSH host named ${args.host}. The user adds hosts in Settings \u2192 SSH Hosts.`, true);
       const e2 = env();
       const tier = args.tier ?? ROLES[args.role].tier;
       const model2 = e2.models.resolve(e2.prefs(), tier);
-      if (model2 === void 0) return text3("No model key is set, so no worker can run.", true);
+      if (model2 === void 0) return text4("No model key is set, so no worker can run.", true);
       const existing = await api.memo("delegate.task", context2);
-      if (existing === void 0 && args.role === "coder" && args.host === void 0 && !shellStatus().enabled) return text3(NO_WORKSPACE, true);
+      if (existing === void 0 && args.role === "coder" && args.host === void 0 && !shellStatus().enabled) return text4(NO_WORKSPACE, true);
       const taskId = await api.commit(async (tx) => {
         const tasks = await tx.doc(TasksDoc);
         if (existing !== void 0 && tasks.tasks[existing] !== void 0) return existing;
@@ -89874,7 +90067,7 @@ ${JSON.stringify(record.resultSchema)}`;
       await api.memo("delegate.task", taskId, context2);
       await e2.postCard(role.botId, { type: "task", taskId }, `task:${taskId}`);
       e2.changed();
-      return text3(`Started task ${taskId}. Its report arrives later as a message, or use await to wait for it.`);
+      return text4(`Started task ${taskId}. Its report arrives later as a message, or use await to wait for it.`);
     }
   });
   function settledReport(record) {
@@ -89909,9 +90102,9 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
         }
         return { done, texts: done ? records.map((r2) => reportText(r2)) : [] };
       }, context2);
-      if ("missing" in state2) return text3(`No task ${state2.missing.join(", ")}.`, true);
-      if (state2.done) return text3(state2.texts.join("\n\n"));
-      if (api.now() - startedAt > 30 * 6e4) return text3("Still running after 30 minutes; the reports will arrive as messages.");
+      if ("missing" in state2) return text4(`No task ${state2.missing.join(", ")}.`, true);
+      if (state2.done) return text4(state2.texts.join("\n\n"));
+      if (api.now() - startedAt > 30 * 6e4) return text4("Still running after 30 minutes; the reports will arrive as messages.");
       return { kind: "sleep", until: api.now() + 1500 };
     }
   });
@@ -89924,13 +90117,13 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
       const e2 = env();
       const tasks = await api.snapshot(TasksDoc, context2);
       const record = tasks?.tasks[args.taskId];
-      if (record === void 0 || record.conversationId === void 0) return text3(`No task ${args.taskId}.`, true);
-      if (["done", "failed", "stopped"].includes(record.status)) return text3(`That task already ended (${record.status}).`, true);
+      if (record === void 0 || record.conversationId === void 0) return text4(`No task ${args.taskId}.`, true);
+      if (["done", "failed", "stopped"].includes(record.status)) return text4(`That task already ended (${record.status}).`, true);
       const conversation = await api.conversation(record.conversationId, context2);
-      if (conversation === void 0) return text3("The task's conversation is gone.", true);
+      if (conversation === void 0) return text4("The task's conversation is gone.", true);
       if (record.status === "running" || record.status === "queued") {
         await conversation.submit({ type: "input", content: args.message, whenBusy: "steer", requestId: `steer:${api.taskId}` }, context2);
-        return text3("Sent to the task.");
+        return text4("Sent to the task.");
       }
       const round = record.round + 1;
       await api.commit(async (tx) => {
@@ -89944,7 +90137,7 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
         context2
       );
       e2.changed();
-      return text3("The task resumed with your message.");
+      return text4("The task resumed with your message.");
     }
   });
   var stopTask = defineTool({
@@ -89955,7 +90148,7 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
     async execute(args, api, context2) {
       const tasks = await api.snapshot(TasksDoc, context2);
       const record = tasks?.tasks[args.taskId];
-      if (record === void 0) return text3(`No task ${args.taskId}.`, true);
+      if (record === void 0) return text4(`No task ${args.taskId}.`, true);
       if (record.anchorTaskId !== void 0) await env().abortTask(record.anchorTaskId);
       await api.commit(async (tx) => {
         const t2 = (await tx.doc(TasksDoc)).tasks[args.taskId];
@@ -89963,7 +90156,7 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
         t2.updatedAt = Date.now();
       }, context2);
       env().changed();
-      return text3("Stopped.");
+      return text4("Stopped.");
     }
   });
   var report2 = defineTool({
@@ -89977,7 +90170,7 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
     }),
     async execute(args, api, context2) {
       const role = await roleOf(api);
-      if (role.taskId === void 0) return text3("Only a worker reports.", true);
+      if (role.taskId === void 0) return text4("Only a worker reports.", true);
       const error = await api.commit(async (tx) => {
         const tasks = await tx.doc(TasksDoc);
         const record = tasks.tasks[role.taskId];
@@ -89992,7 +90185,7 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
         if (role.tainted) record.tainted = true;
         return void 0;
       }, context2);
-      if (error !== void 0) return text3(error, true);
+      if (error !== void 0) return text4(error, true);
       env().changed();
       return { output: [{ type: "text", text: "Reported." }], control: { terminate: true } };
     }
@@ -90022,7 +90215,7 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
     replay: "safe",
     async execute(args, api, context2) {
       const role = await roleOf(api);
-      if (role.role !== "orchestrator") return text3("Only a bot's Thread can hand a request to another bot.", true);
+      if (role.role !== "orchestrator") return text4("Only a bot's Thread can hand a request to another bot.", true);
       const e2 = env();
       const bots = e2.prefs().bots;
       const from = bots.find((b2) => b2.id === role.botId);
@@ -90031,12 +90224,12 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
       if (handoffId === void 0) {
         const wanted = args.bot.trim().replace(/^@/, "").toLowerCase();
         const to3 = bots.find((b2) => b2.name.toLowerCase() === wanted || b2.id === wanted);
-        if (to3 === void 0) return text3(`There is no bot named ${args.bot}. Bots: ${bots.map((b2) => b2.name).join(", ")}.`, true);
-        if (to3.id === role.botId) return text3("That is you; answer it yourself.", true);
+        if (to3 === void 0) return text4(`There is no bot named ${args.bot}. Bots: ${bots.map((b2) => b2.name).join(", ")}.`, true);
+        if (to3.id === role.botId) return text4("That is you; answer it yourself.", true);
         if (from?.handoffs !== true || to3.handoffs !== true) {
-          return text3(`Handoffs need Ask and Answer Other Bots on for both ${from?.name ?? "this bot"} and ${to3.name}, on each bot's page. Tell the user.`, true);
+          return text4(`Handoffs need Ask and Answer Other Bots on for both ${from?.name ?? "this bot"} and ${to3.name}, on each bot's page. Tell the user.`, true);
         }
-        if (e2.isBusy(to3.id)) return text3(`${to3.name} is busy right now and declined. Try again later, or tell the user.`, true);
+        if (e2.isBusy(to3.id)) return text4(`${to3.name} is busy right now and declined. Try again later, or tell the user.`, true);
         const conversationId = e2.threadOf(to3.id);
         const created = await api.commit(async (tx) => {
           const doc = await tx.doc(HandoffsDoc);
@@ -90056,7 +90249,7 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
           Object.assign(await tx.doc(RoleDoc, conversationId), { origin: "bot" });
           return id;
         }, context2);
-        if (created === void 0) return text3(`That is ${HOP_CAP} handoffs without a word from the user; stop and tell them what you have.`, true);
+        if (created === void 0) return text4(`That is ${HOP_CAP} handoffs without a word from the user; stop and tell them what you have.`, true);
         handoffId = created;
         await api.memo("handoff.id", handoffId, context2);
         const body = [args.request, args.expected_output ? `Expected output: ${args.expected_output}` : "", args.acceptance ? `Acceptance: ${args.acceptance}` : ""].filter(Boolean).join("\n\n");
@@ -90092,8 +90285,8 @@ ${fence(`bot:${from?.name ?? role.botId}`, body)}`,
       }, context2);
       await e2.postCard(role.botId, { type: "handoff", handoffId, direction: "reply" }, `handoff:${handoffId}:reply`);
       e2.changed();
-      if (!answer3) return text3(`${to2?.name ?? "The other bot"} ended without a reply.`, true);
-      return text3(`Reply from ${to2?.name ?? "the other bot"}:
+      if (!answer3) return text4(`${to2?.name ?? "The other bot"} ended without a reply.`, true);
+      return text4(`Reply from ${to2?.name ?? "the other bot"}:
 ${fence(`bot:${to2?.name ?? "bot"}`, answer3.slice(0, 8e3))}`);
     }
   });
@@ -90104,8 +90297,8 @@ ${fence(`bot:${to2?.name ?? "bot"}`, answer3.slice(0, 8e3))}`);
     replay: "safe",
     async execute(args) {
       const skill = env().vault.skills().find((s2) => s2.name === args.name || s2.id === args.name);
-      if (skill === void 0) return text3(`No skill ${args.name}.`, true);
-      return text3(`# ${skill.name}
+      if (skill === void 0) return text4(`No skill ${args.name}.`, true);
+      return text4(`# ${skill.name}
 ${skill.description}
 
 ${skill.body}`);
@@ -90123,7 +90316,7 @@ ${skill.body}`);
         await vault.queue(tx, role.botId, vault.skillPath(args.name), vault.skillText({ id: args.name, ...args }));
       }, context2);
       env().afterCommit();
-      return text3(`Saved the skill ${args.name}.`);
+      return text4(`Saved the skill ${args.name}.`);
     }
   });
   var ALL_TOOLS = [
@@ -90157,11 +90350,14 @@ ${skill.body}`);
     skillRead,
     skillPropose,
     messageBot,
+    ...DEVICE_TOOL_LIST,
     ...SSH_TOOL_LIST,
     ...SHELL_TOOL_LIST
   ];
   var orElse = /* @__PURE__ */ __name((value2, otherwise, max = 40) => value2 === void 0 ? said2(otherwise) : String(value2).slice(0, max), "orElse");
   function stepLabel(name, args) {
+    const device = deviceStep(name, args);
+    if (device !== void 0) return device;
     switch (name) {
       case "codemode":
         return { label: said2("step.codemode"), icon: "zap" };
@@ -90276,7 +90472,7 @@ ${skill.body}`);
   var TIMEOUT_MS = 2e4;
   var CREDENTIAL = /\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{16,}|\bsk-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bxox[abpr]-[A-Za-z0-9-]{10,}|\bAKIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{30,}/;
   var slug = /* @__PURE__ */ __name((name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "server", "slug");
-  var utf8Length = /* @__PURE__ */ __name((text4) => native.utf8Encode(text4).length, "utf8Length");
+  var utf8Length = /* @__PURE__ */ __name((text5) => native.utf8Encode(text5).length, "utf8Length");
   function mcpToolName(server, tool, isTaken) {
     const name = `mcp__${server}__${tool}`.replace(/[^A-Za-z0-9_]/g, "_");
     if (name.length <= 64 && !isTaken(name)) return name;
@@ -90297,8 +90493,8 @@ ${skill.body}`);
       if (error.status === 404) return said2("mcp.notFound");
       return said2("mcp.http", { status: error.status });
     }
-    const text4 = (error instanceof Error ? error.message : String(error)).replace(/^fetch failed: /, "");
-    return text4.length > 400 ? `${text4.slice(0, 400)}\u2026` : text4;
+    const text5 = (error instanceof Error ? error.message : String(error)).replace(/^fetch failed: /, "");
+    return text5.length > 400 ? `${text5.slice(0, 400)}\u2026` : text5;
   }
   __name(message, "message");
   function withTimeout(promise, ms, what) {
@@ -90422,7 +90618,7 @@ ${skill.body}`);
           });
           return;
         }
-        const listed = tools.map((t2) => ({
+        const listed2 = tools.map((t2) => ({
           name: t2.name,
           ...t2.title ?? t2.annotations?.title ? { title: t2.title ?? t2.annotations?.title } : {},
           ...t2.description ? { description: t2.description } : {},
@@ -90430,8 +90626,8 @@ ${skill.body}`);
           ...t2.outputSchema ? { outputSchema: t2.outputSchema } : {},
           readOnly: t2.annotations?.readOnlyHint === true
         }));
-        const json = JSON.stringify(listed);
-        if (listed.length > MCP_LIMITS.tools || utf8Length(json) > MCP_LIMITS.bytes) {
+        const json = JSON.stringify(listed2);
+        if (listed2.length > MCP_LIMITS.tools || utf8Length(json) > MCP_LIMITS.bytes) {
           connection.status = "skipped";
           connection.error = said2("mcp.tooMany", { count: MCP_LIMITS.tools });
           void client.close().catch(() => {
@@ -90454,7 +90650,7 @@ ${skill.body}`);
           });
           const instructions = client.instructions?.slice(0, 4e3);
           await this.commit?.((state2) => {
-            state2.index[server.id] = { fingerprint, tools: listed, ...instructions ? { instructions } : {}, savedAt: Date.now() };
+            state2.index[server.id] = { fingerprint, tools: listed2, ...instructions ? { instructions } : {}, savedAt: Date.now() };
           });
         }
       } catch (error) {
@@ -90702,8 +90898,8 @@ ${lines2.join("\n")}`;
     }
   }
   __name(origin, "origin");
-  function checkAddress(text4) {
-    const trimmed2 = text4.trim();
+  function checkAddress(text5) {
+    const trimmed2 = text5.trim();
     let url;
     try {
       url = new URL(trimmed2);
@@ -90768,10 +90964,11 @@ ${lines2.join("\n")}`;
     return native.sha256Hex(JSON.stringify([name, sortKeys(args)]));
   }
   __name(digest2, "digest");
-  function attended2(role) {
-    return role.origin === "user" || role.origin === "worker";
+  function devicePolicy(name, policies) {
+    const group = groupOf(name);
+    return group === void 0 ? void 0 : policies[group] ?? "allow";
   }
-  __name(attended2, "attended");
+  __name(devicePolicy, "devicePolicy");
   function decide(name, args, role) {
     const cls = classOf(name, args);
     if (cls === "read" || cls === "draft") return { kind: "allow" };
@@ -90780,10 +90977,10 @@ ${lines2.join("\n")}`;
       return { kind: "ask", admin: true, canAlways: false };
     }
     if (ALWAYS_ASK.has(name)) return { kind: "ask", admin: false, canAlways: false };
-    if (!attended2(role)) return { kind: "ask", admin: false, canAlways: false };
+    if (!attended(role)) return { kind: "ask", admin: false, canAlways: false };
     const prefs = env().prefs();
     if (prefs.grants.some((g4) => g4.botId === role.botId && g4.tool === name)) return { kind: "allow" };
-    const policy = mcpHub.policy(name) ?? sshHub.policy(name, args) ?? prefs.toolPolicies[name] ?? "ask";
+    const policy = mcpHub.policy(name) ?? sshHub.policy(name, args) ?? devicePolicy(name, prefs.toolPolicies) ?? "ask";
     if (policy === "allow" && !role.tainted) return { kind: "allow" };
     return { kind: "ask", admin: false, canAlways: true };
   }
@@ -90799,7 +90996,7 @@ ${args.body ?? ""}`.trim() };
       const changes = Object.entries(args).filter(([k2, v2]) => !["op", "id"].includes(k2) && v2 !== void 0).map(([k2, v2]) => `${k2}: ${Array.isArray(v2) ? v2.join(", ") : String(v2)}`).join("\n");
       return { title: said2(`approval.routine.${verb}`, { id: String(args.id ?? "") }), detail: changes };
     }
-    const ssh = describeSsh(name, args) ?? describeShell(name, args);
+    const ssh = describeSsh(name, args) ?? describeShell(name, args) ?? describeDevice(name, args);
     if (ssh !== void 0) return ssh;
     const owner = mcpHub.owners.get(name);
     if (owner !== void 0) {
@@ -90834,13 +91031,15 @@ ${args.body ?? ""}`.trim() };
           if (refused2 !== void 0) return { block: refused2 };
           const shellRefused = checkShell(call.name, role);
           if (shellRefused !== void 0) return { block: shellRefused };
+          const deviceRefused = pendingApprovals.has(`${api.taskId}:${digest2(call.name, args)}`) ? void 0 : checkDevice(call.name, args);
+          if (deviceRefused !== void 0 && await api.readSignal(ApprovalSignal, digest2(call.name, args), context2) === void 0) return { block: deviceRefused };
           const decision = decide(call.name, args, role);
           if (decision.kind === "allow") return void 0;
           if (decision.kind === "block") return { block: decision.reason };
           const key = digest2(call.name, args);
           const id = `${api.taskId}:${key}`;
           const state2 = await api.readSignal(ApprovalSignal, key, context2);
-          const until = await api.memo(`approval.until.${key}`, api.now() + (attended2(role) ? 24 * 36e5 : 30 * 6e4), context2);
+          const until = await api.memo(`approval.until.${key}`, api.now() + (attended(role) ? 24 * 36e5 : 30 * 6e4), context2);
           let plan;
           if (PLANNED_TOOLS.has(call.name)) {
             try {
@@ -90852,7 +91051,8 @@ ${args.body ?? ""}`.trim() };
               return { block: `Refused: ${error instanceof Error ? error.message : String(error)}. It was not done.` };
             }
           }
-          const { title, detail } = plan ?? describe3(call.name, args);
+          const waiting3 = groupOf(call.name) === void 0 ? void 0 : pendingApprovals.get(id);
+          const { title, detail } = plan ?? waiting3 ?? describe3(call.name, args);
           const askedStamp = plan === void 0 ? void 0 : await api.memo(PLAN_STAMP, plan.stamp, context2);
           const sshHost = sshHub.host(args.host);
           const askedRev = sshHost && call.name.startsWith("ssh_") ? await api.memo(`ssh.rev.${key}`, sshHost.rev, context2) : void 0;
@@ -90869,7 +91069,7 @@ ${args.body ?? ""}`.trim() };
               title,
               detail,
               admin: decision.admin,
-              canAlways: decision.canAlways && attended2(role),
+              canAlways: decision.canAlways && attended(role),
               origin: role.origin,
               until,
               createdAt: api.now()
@@ -90911,17 +91111,17 @@ ${args.body ?? ""}`.trim() };
     if (!Array.isArray(value2)) throw refuse("error.citations");
     if (value2.length > CITATION_LIMIT) throw refuse("error.citationLimit", { count: CITATION_LIMIT });
     return value2.map((raw) => {
-      const text4 = typeof raw?.text === "string" ? raw.text.trim() : "";
+      const text5 = typeof raw?.text === "string" ? raw.text.trim() : "";
       const comment2 = typeof raw?.comment === "string" ? raw.comment.trim() : "";
-      if (!Number.isInteger(raw?.entry) || raw.entry < 0 || !text4) throw refuse("error.citations");
-      if (text4.length > PASSAGE_LIMIT) throw refuse("error.passageLimit", { count: PASSAGE_LIMIT });
+      if (!Number.isInteger(raw?.entry) || raw.entry < 0 || !text5) throw refuse("error.citations");
+      if (text5.length > PASSAGE_LIMIT) throw refuse("error.passageLimit", { count: PASSAGE_LIMIT });
       if (comment2.length > COMMENT_LIMIT) throw refuse("error.commentLimit", { count: COMMENT_LIMIT });
-      return { entry: raw.entry, text: text4, ...comment2 ? { comment: comment2 } : {} };
+      return { entry: raw.entry, text: text5, ...comment2 ? { comment: comment2 } : {} };
     });
   }
   __name(readCitations, "readCitations");
-  function citedInput(text4, citations) {
-    if (citations.length === 0) return text4;
+  function citedInput(text5, citations) {
+    if (citations.length === 0) return text5;
     const passages = citations.map((c2, i2) => {
       const nonce = shortId() + shortId();
       const comment2 = c2.comment ? `
@@ -90930,7 +91130,7 @@ The user's comment on [^${i2 + 1}]: ${c2.comment}` : "";
 ${c2.text}
 </cited id="${nonce}">${comment2}`;
     });
-    return `${text4}
+    return `${text5}
 
 ${passages.join("\n\n")}`;
   }
@@ -91599,15 +91799,15 @@ ${passages.join("\n\n")}`;
       const rows = [];
       let count = ctx.botNames.length;
       for (const bot of kit.bots) {
-        const text4 = bot.persona ? said2("kit.personaText", { text: bot.persona }) : "";
+        const text5 = bot.persona ? said2("kit.personaText", { text: bot.persona }) : "";
         if (ctx.botNames.some((n2) => lower(n2) === lower(bot.name))) {
-          rows.push({ id: bot.name, label: bot.name, detail: bot.description, text: text4, state: "skipped", reason: said2("kit.botExists") });
+          rows.push({ id: bot.name, label: bot.name, detail: bot.description, text: text5, state: "skipped", reason: said2("kit.botExists") });
         } else if (count >= ctx.botLimit) {
-          rows.push({ id: bot.name, label: bot.name, detail: bot.description, text: text4, state: "skipped", reason: said2("kit.botLimit") });
+          rows.push({ id: bot.name, label: bot.name, detail: bot.description, text: text5, state: "skipped", reason: said2("kit.botLimit") });
         } else {
           count++;
           kitBots.add(lower(bot.name));
-          rows.push({ id: bot.name, label: bot.name, detail: parts(bot.description, said2("kit.handoffsOff")), text: text4, state: "added" });
+          rows.push({ id: bot.name, label: bot.name, detail: parts(bot.description, said2("kit.handoffsOff")), text: text5, state: "added" });
         }
       }
       sections.push({ id: "bots", title: said2("kit.bots"), rows });
@@ -91699,12 +91899,12 @@ ${passages.join("\n\n")}`;
     if (entry2.kind === "app.input" || entry2.kind === "pi.user") {
       const data = entry2.data ?? {};
       if ((data.origin ?? "user") !== "user") return void 0;
-      const text4 = (data.text ?? textOf2(message2?.content)).trim();
-      return text4 ? { entry: entry2.id, who: "you", at: at2, text: text4 } : void 0;
+      const text5 = (data.text ?? textOf2(message2?.content)).trim();
+      return text5 ? { entry: entry2.id, who: "you", at: at2, text: text5 } : void 0;
     }
     if (entry2.kind === "pi.assistant" && message2?.role === "assistant") {
-      const text4 = textOf2(message2.content).trim();
-      return text4 && text4 !== "NO_REPLY" ? { entry: entry2.id, who: "assistant", at: at2, text: text4 } : void 0;
+      const text5 = textOf2(message2.content).trim();
+      return text5 && text5 !== "NO_REPLY" ? { entry: entry2.id, who: "assistant", at: at2, text: text5 } : void 0;
     }
     return void 0;
   }
@@ -91712,8 +91912,8 @@ ${passages.join("\n\n")}`;
   var CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu;
   function recallTerms(input) {
     const terms = /* @__PURE__ */ new Set();
-    for (const run2 of input.match(CJK) ?? []) {
-      const chars = [...run2];
+    for (const run3 of input.match(CJK) ?? []) {
+      const chars = [...run3];
       for (let i2 = 0; i2 + 3 <= chars.length; i2++) terms.add(chars.slice(i2, i2 + 3).join(""));
     }
     for (const word of input.replace(CJK, " ").toLowerCase().split(/[^\p{L}\p{N}']+/u)) {
@@ -91727,8 +91927,8 @@ ${passages.join("\n\n")}`;
     return terms.map((t2) => `"${t2.replace(/"/g, '""')}"`).join(" OR ");
   }
   __name(ftsQuery, "ftsQuery");
-  function excerpt(text4, terms, chars = EXCERPT_CHARS) {
-    const flat = text4.replace(/\s+/g, " ").trim();
+  function excerpt(text5, terms, chars = EXCERPT_CHARS) {
+    const flat = text5.replace(/\s+/g, " ").trim();
     if (flat.length <= chars) return flat;
     const lower2 = flat.toLowerCase();
     const hits = terms.map((t2) => lower2.indexOf(t2.toLowerCase())).filter((i2) => i2 >= 0);
@@ -91818,8 +92018,8 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
   var bytesOf = /* @__PURE__ */ __name((data) => Math.floor(data.length * 3 / 4) - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0), "bytesOf");
   function textIn(data) {
     const binary = atob(data);
-    const text4 = native.utf8Decode(Uint8Array.from(binary, (c2) => c2.charCodeAt(0)), true);
-    return text4 === null || text4 === void 0 || text4.includes("\0") ? void 0 : text4.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+    const text5 = native.utf8Decode(Uint8Array.from(binary, (c2) => c2.charCodeAt(0)), true);
+    return text5 === null || text5 === void 0 || text5.includes("\0") ? void 0 : text5.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   }
   __name(textIn, "textIn");
   var Uploads2 = class {
@@ -91869,14 +92069,14 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
           return { upload, kind: "photo", type, data, text: void 0 };
         }
         if (bytesOf(data) > TEXT_BYTES) throw refuse("error.documentSize", { count: TEXT_BYTES / 1024 });
-        const text4 = textIn(data);
-        if (text4 === void 0) throw refuse("error.notText", { name: upload.name });
-        if (looksSecret(text4) || looksSecret(upload.name)) throw refuse("vault.secret");
+        const text5 = textIn(data);
+        if (text5 === void 0) throw refuse("error.notText", { name: upload.name });
+        if (looksSecret(text5) || looksSecret(upload.name)) throw refuse("vault.secret");
         const original = this.waiting.get(`${botId}/${id}/original`);
-        if (original === void 0) return { upload, kind: "document", type, data, text: text4 };
+        if (original === void 0) return { upload, kind: "document", type, data, text: text5 };
         const pdf = original.parts.join("");
         if (original.received === 0 || !pdf.startsWith("JVBERi") || bytesOf(pdf) > PDF_BYTES) throw refuse("error.attachment");
-        return { upload, kind: "document", type: "application/pdf", data: pdf, text: text4 };
+        return { upload, kind: "document", type: "application/pdf", data: pdf, text: text5 };
       });
       const written = [];
       const undo = /* @__PURE__ */ __name(() => {
@@ -91886,13 +92086,13 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
         }
       }, "undo");
       try {
-        const ready2 = checked.map(({ upload, kind, type, data, text: text4 }) => {
+        const ready2 = checked.map(({ upload, kind, type, data, text: text5 }) => {
           if (upload.saved === void 0) {
-            const asset = vault.saveAsset(botId, { name: upload.name, type, data, text: text4 });
+            const asset = vault.saveAsset(botId, { name: upload.name, type, data, text: text5 });
             written.push({ upload, asset });
             upload.saved = { id: asset.id, name: asset.name, kind };
           }
-          return { attached: upload.saved, type, data, text: text4 };
+          return { attached: upload.saved, type, data, text: text5 };
         });
         for (const id of ids) this.waiting.delete(`${botId}/${id}/original`);
         return { ready: ready2, undo };
@@ -91902,8 +92102,8 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
       }
     }
   };
-  function attachedInput(text4, citations, files) {
-    const words = citedInput(text4, citations);
+  function attachedInput(text5, citations, files) {
+    const words = citedInput(text5, citations);
     if (files.length === 0) return words;
     const told = files.map(
       ({ attached, text: body }) => body === void 0 ? `The user attached a photo, kept in the vault as ${attached.id}:
@@ -91953,9 +92153,9 @@ ${body}`)}`
     return /\p{L}{2}/u.test(title) && !/^(https?:\/\/|www\.)/i.test(title) ? title.slice(0, 200) : void 0;
   }
   __name(named, "named");
-  function linksIn(text4) {
+  function linksIn(text5) {
     const found = [];
-    for (const m2 of text4.replace(CODE2, " ").matchAll(LINK)) {
+    for (const m2 of text5.replace(CODE2, " ").matchAll(LINK)) {
       const url = m2[2] ?? trimmed(m2[0]);
       if (!/^https?:\/\/[^/?#@]+(?:[/?#]|$)/i.test(url) || url.length > ADDRESS_LIMIT || looksSecret(url)) continue;
       const title = named(m2[1]);
@@ -92029,9 +92229,9 @@ ${body}`)}`
       const facts = parseFacts(current2);
       const kept = dropExpired(facts, today2);
       if (kept.length === facts.length) return { text: current2, facts };
-      const text4 = serializeFacts(kept);
-      await e2.vault.queue(tx, botId, path4, text4, hash(current2));
-      return { text: text4, facts: kept };
+      const text5 = serializeFacts(kept);
+      await e2.vault.queue(tx, botId, path4, text5, hash(current2));
+      return { text: text5, facts: kept };
     });
     const memory = await e2.harness.snapshot(MemoryDoc, e2.context);
     const seen = hash(read2.text) ?? "";
@@ -92055,13 +92255,13 @@ ${body}`)}`
       const current2 = e2.vault.read(path4, outbox.entries) ?? "";
       const doc = await tx.doc(MemoryDoc);
       if (current2 === read2.text) {
-        let text4 = current2;
+        let text5 = current2;
         const result = applyStow(read2.facts, stow, today2);
         if (result.changed) {
-          text4 = serializeFacts(result.facts);
-          await e2.vault.queue(tx, botId, path4, text4, hash(current2));
+          text5 = serializeFacts(result.facts);
+          await e2.vault.queue(tx, botId, path4, text5, hash(current2));
         }
-        doc.bots[botId] = { ...doc.bots[botId], stowHash: hash(text4) ?? "" };
+        doc.bots[botId] = { ...doc.bots[botId], stowHash: hash(text5) ?? "" };
       }
       const open = new Set(Object.values(doc.proposals).filter((p2) => p2.botId === botId && p2.status === "open").map((p2) => p2.text));
       const made = [];
@@ -92126,15 +92326,15 @@ ${body}`)}`
   var THINKING_KEPT = 600;
   var THINKING_MOST = 4e3;
   function thinkingTail(thinking) {
-    const text4 = thinking.trim();
-    if (text4.length <= THINKING_KEPT) return text4;
-    let start = text4.lastIndexOf("\n", text4.length - THINKING_KEPT - 1) + 1;
-    if (text4.length - start > THINKING_MOST) {
+    const text5 = thinking.trim();
+    if (text5.length <= THINKING_KEPT) return text5;
+    let start = text5.lastIndexOf("\n", text5.length - THINKING_KEPT - 1) + 1;
+    if (text5.length - start > THINKING_MOST) {
       const step = THINKING_MOST / 2;
-      start = (Math.floor(text4.length / step) - 1) * step;
-      if (/[\uDC00-\uDFFF]/.test(text4[start])) start++;
+      start = (Math.floor(text5.length / step) - 1) * step;
+      if (/[\uDC00-\uDFFF]/.test(text5[start])) start++;
     }
-    return text4.slice(start);
+    return text5.slice(start);
   }
   __name(thinkingTail, "thinkingTail");
   function buildThread(entries2, live, hasEarlier, runStartedAt, botName = () => said2("bot.another")) {
@@ -92167,11 +92367,11 @@ ${body}`)}`
     const stepsByCall = /* @__PURE__ */ new Map();
     const flush = /* @__PURE__ */ __name(() => {
       if (group === void 0) return;
-      const text4 = group.text.trim();
-      if (!group.hidden && (text4 !== "" || group.steps.length > 0 || group.preamble)) {
-        if (text4 === "NO_REPLY" && !group.preamble) {
+      const text5 = group.text.trim();
+      if (!group.hidden && (text5 !== "" || group.steps.length > 0 || group.preamble)) {
+        if (text5 === "NO_REPLY" && !group.preamble) {
         } else {
-          items.push({ kind: "answer", id: group.id, preamble: group.preamble, preambleEntry: group.preambleEntry, steps: mergeSteps(group.steps), text: text4 === "NO_REPLY" ? "" : text4, entry: group.entry, ...group.forBot && { forBot: true } });
+          items.push({ kind: "answer", id: group.id, preamble: group.preamble, preambleEntry: group.preambleEntry, steps: mergeSteps(group.steps), text: text5 === "NO_REPLY" ? "" : text5, entry: group.entry, ...group.forBot && { forBot: true } });
         }
       }
       group = void 0;
@@ -92187,8 +92387,8 @@ ${body}`)}`
         const origin2 = data.origin ?? "user";
         start(entry2, origin2 === "bot");
         if (origin2 === "user") {
-          const text4 = data.text ?? textOf3(message2?.content);
-          items.push({ kind: "user", id: `u${entry2.id}`, text: text4, source: data.source ?? "typed", ...data.citations?.length ? { citations: data.citations } : {}, ...data.attachments?.length ? { attachments: data.attachments } : {} });
+          const text5 = data.text ?? textOf3(message2?.content);
+          items.push({ kind: "user", id: `u${entry2.id}`, text: text5, source: data.source ?? "typed", ...data.citations?.length ? { citations: data.citations } : {}, ...data.attachments?.length ? { attachments: data.attachments } : {} });
         } else if (origin2 === "bot" && data.roomId !== void 0) {
           items.push({ kind: "handoff", id: `h${entry2.id}`, from: "room", fromName: data.roomName ?? said2("room.aRoom"), text: data.text ?? "", roomId: data.roomId });
         } else if (origin2 === "bot" && data.from !== void 0) {
@@ -92263,20 +92463,20 @@ ${body}`)}`
       const streamingCalls = blocks.some((b2) => b2.type === "toolCall");
       const runningStep = steps.findLast((s2) => s2.status === "running");
       let preamble = g4.preamble;
-      let text4;
+      let text5;
       if (streamText.trim()) {
-        if (!g4.sawTool && !streamingCalls && preamble === void 0) text4 = streamText;
+        if (!g4.sawTool && !streamingCalls && preamble === void 0) text5 = streamText;
         else if (!g4.sawTool && streamingCalls) preamble = streamText;
-        else if (!streamingCalls) text4 = streamText;
+        else if (!streamingCalls) text5 = streamText;
       }
       const retry = live.generation?.retry;
       const shownThinking = thinkingTail(thinking) || thinkingTail(steps.findLast((s2) => s2.kind === "thinking")?.detail ?? "");
       liveView = {
         startedAt: runStartedAt ?? Date.now(),
-        label: retry ? said2("live.waiting") : runningStep ? runningStep.label : thinking && !text4 ? said2("live.thinking") : text4 ? said2("live.answering") : said2("live.working"),
+        label: retry ? said2("live.waiting") : runningStep ? runningStep.label : thinking && !text5 ? said2("live.thinking") : text5 ? said2("live.answering") : said2("live.working"),
         steps: mergeSteps(steps),
         thinking: shownThinking || void 0,
-        text: text4 === "NO_REPLY" ? void 0 : text4,
+        text: text5 === "NO_REPLY" ? void 0 : text5,
         preamble,
         waiting: retry ? retry.error : void 0
       };
@@ -92294,9 +92494,9 @@ ${body}`)}`
     for (const entry2 of entries2) written.set(entry2.id, at2 = entry2.model?.[0]?.timestamp ?? at2);
     let last;
     let arrived = 0;
-    const said3 = /* @__PURE__ */ __name((id, text4, mine, time) => {
+    const said3 = /* @__PURE__ */ __name((id, text5, mine, time) => {
       if (!mine) arrived = Math.max(arrived, id);
-      if (text4) last = { at: time ?? written.get(id) ?? at2, text: typeof text4 === "string" ? text4.slice(0, 400) : text4, mine };
+      if (text5) last = { at: time ?? written.get(id) ?? at2, text: typeof text5 === "string" ? text5.slice(0, 400) : text5, mine };
     }, "said");
     for (const item of items) {
       const id = Number(item.id.slice(1));
@@ -92334,9 +92534,9 @@ ${body}`)}`
     initial: /* @__PURE__ */ __name(() => ({ next: 1, messages: [] }), "initial"),
     checkpointWhen: /* @__PURE__ */ __name(() => false, "checkpointWhen")
   });
-  function mentions(text4, names3) {
+  function mentions(text5, names3) {
     const found = [];
-    const lower2 = text4.toLowerCase();
+    const lower2 = text5.toLowerCase();
     for (const n2 of names3) {
       const at2 = lower2.indexOf(`@${n2.name.toLowerCase()}`);
       if (at2 >= 0) found.push({ id: n2.id, at: at2 });
@@ -93208,7 +93408,7 @@ ${blueprints}${pages}`;
               }, context);
             }, "charge"),
             today: /* @__PURE__ */ __name(() => localIso(Date.now()).slice(0, 10), "today"),
-            log: /* @__PURE__ */ __name((text4) => native.log("warn", text4), "log")
+            log: /* @__PURE__ */ __name((text5) => native.log("warn", text5), "log")
           })
         ]
       });
@@ -93271,14 +93471,14 @@ ${lines2.join("\n")}
         this.materializeAgain = true;
         return this.materializing;
       }
-      const run2 = /* @__PURE__ */ __name(async () => {
+      const run3 = /* @__PURE__ */ __name(async () => {
         do {
           this.materializeAgain = false;
           await this.writeFiles();
           await this.writeDatasets();
         } while (this.materializeAgain);
       }, "run");
-      this.materializing = run2().finally(() => this.materializing = void 0);
+      this.materializing = run3().finally(() => this.materializing = void 0);
       return this.materializing;
     }
     /** Applies the outbox's dataset changes in order, each done before the next. One that can't work is dropped with a
@@ -93574,7 +93774,8 @@ ${error.stack}` : String(error)}`);
         models: this.models.available(keyed),
         seesImages: this.seesImages(keyed),
         primaryProvider: prefs.primaryProvider ?? null,
-        toolGroups: prefs.toolGroups,
+        toolGroups: Object.fromEntries(Object.keys(DEVICE_GROUPS).map((group) => [group, prefs.toolGroups[group] !== false])),
+        served: prefs.served ?? {},
         toolPolicies: prefs.toolPolicies,
         tasksProvider: prefs.tasksProvider ?? null,
         inactivityDays: prefs.inactivityDays,
@@ -93601,11 +93802,23 @@ ${error.stack}` : String(error)}`);
         const result = await this.handle(message2);
         if (message2.requestId !== void 0) reply({ ok: true, result: result ?? null });
       } catch (error) {
-        const text4 = error instanceof Error ? error.message : String(error);
-        native.log("warn", `client ${message2.type}: ${text4}${error instanceof Error && error.stack ? `
+        const text5 = error instanceof Error ? error.message : String(error);
+        native.log("warn", `client ${message2.type}: ${text5}${error instanceof Error && error.stack ? `
 ${error.stack}` : ""}`);
         if (message2.requestId !== void 0) reply({ ok: false, error: saidOf(error) });
       }
+    }
+    /** Keeps which tools a device lends, so they are offered while it is away too. */
+    async serves(m2) {
+      const id = typeof m2.client === "string" && m2.client.startsWith("device:") ? m2.client.slice("device:".length) : void 0;
+      if (id === void 0) return;
+      const tools = (Array.isArray(m2.serves) ? m2.serves : []).filter((t2) => typeof t2 === "string" && t2.length <= 40).slice(0, 64);
+      if (JSON.stringify(this.prefsCache.served?.[id] ?? []) === JSON.stringify(tools)) return;
+      await this.harness.commit(async (tx) => {
+        const prefs = await tx.doc(PrefsDoc);
+        prefs.served = { ...prefs.served, [id]: tools };
+      }, context);
+      await this.configureBots();
     }
     async receipt(requestId) {
       if (requestId === void 0) return true;
@@ -93635,7 +93848,32 @@ ${error.stack}` : ""}`);
         case "bye":
           this.attending.delete(String(m2.client ?? "app"));
           return;
+        case "devices": {
+          const ids = new Set((Array.isArray(m2.ids) ? m2.ids : []).map(String));
+          if (Object.keys(this.prefsCache.served ?? {}).every((id) => ids.has(id))) return;
+          await this.harness.commit(async (tx) => {
+            const prefs = await tx.doc(PrefsDoc);
+            prefs.served = Object.fromEntries(Object.entries(prefs.served ?? {}).filter(([id]) => ids.has(id)));
+          }, context);
+          await this.configureBots();
+          return;
+        }
+        case "tools-save": {
+          if (m2.authenticated !== true) throw new Error("Changing what bots can use needs device authentication.");
+          const group = String(m2.group ?? "");
+          if (!Object.hasOwn(DEVICE_GROUPS, group)) throw new Error("There is no such group of tools");
+          const policy = m2.policy;
+          if (policy !== void 0 && !["allow", "ask"].includes(policy)) throw refuse("mcp.badPolicy");
+          await this.harness.commit(async (tx) => {
+            const prefs = await tx.doc(PrefsDoc);
+            if (typeof m2.on === "boolean") prefs.toolGroups[group] = m2.on;
+            if (policy !== void 0) prefs.toolPolicies[group] = policy;
+          }, context);
+          await this.configureBots();
+          return;
+        }
         case "hello": {
+          await this.serves(m2);
           this.hello = true;
           for (const t2 of this.threads.values()) {
             t2.sentItems = void 0;
@@ -93694,8 +93932,8 @@ ${error.stack}` : ""}`);
           return;
         }
         case "submit": {
-          const text4 = String(m2.text ?? "").trim();
-          if (!text4 && !(Array.isArray(m2.attachments) && m2.attachments.length > 0)) throw refuse("error.nothingToSend");
+          const text5 = String(m2.text ?? "").trim();
+          if (!text5 && !(Array.isArray(m2.attachments) && m2.attachments.length > 0)) throw refuse("error.nothingToSend");
           const citations = readCitations(m2.citations);
           for (const c2 of citations) {
             const [cited] = (await root.entries({ minEntryId: c2.entry, maxEntryId: c2.entry }, 1, void 0, context)).items;
@@ -93716,11 +93954,11 @@ ${error.stack}` : ""}`);
           await root.submit(
             {
               type: "input",
-              content: attachedInput(text4, citations, files.ready),
+              content: attachedInput(text5, citations, files.ready),
               requestId: m2.requestId,
               whenBusy: fromBot ? "followUp" : "steer",
               // Input from a paired device is yours, marked with the device it came from (trust.md "Run origin").
-              entry: { kind: "app.input", data: { origin: "user", source: String(m2.source ?? "typed"), text: text4, ...citations.length ? { citations } : {}, ...attachments.length ? { attachments } : {}, ...typeof m2.pairedDevice === "string" ? { pairedDevice: m2.pairedDevice } : {} } }
+              entry: { kind: "app.input", data: { origin: "user", source: String(m2.source ?? "typed"), text: text5, ...citations.length ? { citations } : {}, ...attachments.length ? { attachments } : {}, ...typeof m2.pairedDevice === "string" ? { pairedDevice: m2.pairedDevice } : {} } }
             },
             context
           ).catch((error) => {
@@ -93840,9 +94078,9 @@ ${error.stack}` : ""}`);
         case "artifact-ask": {
           const artifact = this.artifacts.artifacts[String(m2.id)];
           const label = String(m2.label ?? "");
-          const text4 = `${label}${artifact ? ` [${artifact.title}](artifact:${artifact.id})` : ""}`;
-          await root.submit({ type: "input", content: `${text4}
-<untrusted id="art" source="artifact">${JSON.stringify(m2.args ?? {})}</untrusted id="art">`, requestId: m2.requestId, whenBusy: "steer", entry: { kind: "app.input", data: { origin: "user", source: "artifact", text: text4 } } }, context);
+          const text5 = `${label}${artifact ? ` [${artifact.title}](artifact:${artifact.id})` : ""}`;
+          await root.submit({ type: "input", content: `${text5}
+<untrusted id="art" source="artifact">${JSON.stringify(m2.args ?? {})}</untrusted id="art">`, requestId: m2.requestId, whenBusy: "steer", entry: { kind: "app.input", data: { origin: "user", source: "artifact", text: text5 } } }, context);
           return;
         }
         case "routine": {
@@ -93901,7 +94139,7 @@ ${error.stack}` : ""}`);
         }
         case "notes": {
           const pending3 = await this.pendingOutbox();
-          return this.vault.noteFiles(botId, pending3).map(({ note: n2, text: text4 }) => ({ id: n2.id, title: n2.title, tags: n2.tags, mtime: n2.mtime, excerpt: n2.body.slice(0, 640), version: hash(text4) }));
+          return this.vault.noteFiles(botId, pending3).map(({ note: n2, text: text5 }) => ({ id: n2.id, title: n2.title, tags: n2.tags, mtime: n2.mtime, excerpt: n2.body.slice(0, 640), version: hash(text5) }));
         }
         case "note": {
           const pending3 = await this.pendingOutbox();
@@ -93931,9 +94169,9 @@ ${error.stack}` : ""}`);
               await this.vault.queue(tx, botId, copy2, this.vault.noteText({ id: beside, title: `${title} (conflict ${day})`, tags, body }));
               return { id, version: base, conflict: { path: path4, copy: copy2 } };
             }
-            const text4 = this.vault.noteText({ id, title, tags, created: existing?.created, body });
-            await this.vault.queue(tx, botId, path4, text4, base);
-            return { id, version: hash(text4) };
+            const text5 = this.vault.noteText({ id, title, tags, created: existing?.created, body });
+            await this.vault.queue(tx, botId, path4, text5, base);
+            return { id, version: hash(text5) };
           }, context);
           await this.materialize();
           if ("conflict" in saved && saved.conflict) await this.postCard(botId, { type: "vault-conflict", ...saved.conflict }, `conflict:${saved.conflict.copy}`);
@@ -93950,10 +94188,10 @@ ${error.stack}` : ""}`);
         }
         case "memory": {
           const pending3 = await this.pendingOutbox();
-          const text4 = this.vault.read(this.vault.factsPath(botId), pending3) ?? "";
+          const text5 = this.vault.read(this.vault.factsPath(botId), pending3) ?? "";
           return {
-            facts: parseFacts(text4),
-            revision: hash(text4)
+            facts: parseFacts(text5),
+            revision: hash(text5)
           };
         }
         case "memory-edit": {
@@ -94004,20 +94242,20 @@ ${error.stack}` : ""}`);
           for (let page2 = 0; page2 < 8 && results.length < 30; page2++) {
             const batch = await root.entries({ order: "descending" }, 192, cursor, context);
             for (const entry2 of batch.items) {
-              let text4 = "";
+              let text5 = "";
               let role = "assistant";
               if (entry2.kind === "app.input") {
                 if (entry2.data?.origin !== "user") continue;
-                text4 = entry2.data?.text ?? "";
+                text5 = entry2.data?.text ?? "";
                 role = "user";
               } else if (entry2.kind === "pi.assistant") {
                 const content = entry2.model?.[0]?.content;
-                text4 = Array.isArray(content) ? content.filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("") : String(content ?? "");
+                text5 = Array.isArray(content) ? content.filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("") : String(content ?? "");
               } else continue;
-              const index = text4.toLowerCase().indexOf(query);
+              const index = text5.toLowerCase().indexOf(query);
               if (index < 0) continue;
               const start = Math.max(0, index - 60);
-              results.push({ entryId: entry2.id, text: `${start > 0 ? "\u2026" : ""}${text4.slice(start, start + 180)}`, role });
+              results.push({ entryId: entry2.id, text: `${start > 0 ? "\u2026" : ""}${text5.slice(start, start + 180)}`, role });
             }
             if (batch.next === void 0) break;
             cursor = batch.next;
@@ -94345,16 +94583,16 @@ ${error.stack}` : ""}`);
         };
       }
       if (op === "post") {
-        const text4 = String(m2.text ?? "").trim();
-        if (!text4) throw refuse("error.nothingToPost");
-        if (text4.length > 4e3) throw refuse("error.postLimit", { count: POST_LIMIT });
+        const text5 = String(m2.text ?? "").trim();
+        if (!text5) throw refuse("error.nothingToPost");
+        if (text5.length > 4e3) throw refuse("error.postLimit", { count: POST_LIMIT });
         if (this.models.resolve(this.prefsCache, "fast") === void 0) throw refuse("error.needsKey");
         if (!await this.receipt(m2.requestId)) return { duplicate: true };
         await this.harness.commit(async (tx) => {
           const rooms = await tx.doc(RoomsDoc, this.rootId);
           const r2 = rooms.rooms[roomId];
           const log2 = await tx.doc(RoomLogDoc, roomId, null);
-          const post = { id: `m${log2.next++}`, author: "user", text: text4, at: Date.now(), ...typeof m2.replyTo === "string" ? { replyTo: m2.replyTo } : {} };
+          const post = { id: `m${log2.next++}`, author: "user", text: text5, at: Date.now(), ...typeof m2.replyTo === "string" ? { replyTo: m2.replyTo } : {} };
           log2.messages.push(post);
           const discussionId = `d${rooms.next++}`;
           post.discussionId = discussionId;

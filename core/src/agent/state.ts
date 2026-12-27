@@ -49,8 +49,10 @@ export type Prefs = {
 	inactivityDays: number;
 	/** Write policy per device tool group. */
 	toolPolicies: Record<string, Policy>;
-	/** Device tool groups turned on. */
+	/** Device tool groups turned off (`false`) or on; one that isn't here is on. */
 	toolGroups: Record<string, boolean>;
+	/** The tools each of the user's devices named when it last said hello, by device. */
+	served?: Record<string, string[]>;
 	/** Grants made with "Always Allow This for …": tool names, per bot. */
 	grants: { botId: string; tool: string; createdAt: number }[];
 	/** The last time the user wrote, per bot (the Inactivity pause). */

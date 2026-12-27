@@ -127,6 +127,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `connections`, `grants`, `grant-revoke`, `preferences`, `skills`, `bot-save`, `room`, `vault` | Settings, bots, rooms and the vault |
 | `mcp-save { op, server }`, `mcp-reconnect` | Creates, edits or removes an [MCP server](capabilities.md#mcp-servers), signed; looks again for those that weren't there |
 | `ssh-save { op, host }`, `ssh-look { host }`, `ssh-test { id }` | Creates, edits or removes an [SSH host](capabilities.md#ssh-hosts), signed, with the host key that is trusted; reads the space's public key and what a host shows; checks the login |
+| `tools-save { group, on?, policy? }` | Turns a group of [device tools](#device-tools) on or off, or sets its write policy, signed |
 | `pair`, `pair-answer { entry?, sealed? }` | Opens the one-time tunnel of a [pairing code](devices.md#adding-a-device); answers for the device that came with the signed entry and the sealed space key, or with neither to refuse it or close the code |
 | `devices`, `device-change { entry }`, `roster { entries }` | Asks for the [roster](devices.md#the-roster); adds one signed entry to it; gives a space that was restored the entries it lacks. All work while the space is locked |
 | `secret { service, origin?, value? }` | A key or token typed in the native secure field, from Rust to Rust: JavaScript never has it on either side ([Secrets](trust.md#secrets)). An MCP server's token comes with the `origin` it is for. Without `value` the one there is is removed. Signed either way, and answered once a model key was [tried](runtime.md#providers-and-keys) |
@@ -147,7 +148,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `roster { generation, entries }` | The server's [generation](#moving-the-server) and the whole roster, after `hello` and each time it changes, for the device to check |
 | `snapshot`, `change` | What the screens show: bots with the last thing said and what is unread, Threads, artifacts, tasks, routines, reminders to come, limits and usage |
 | `stream { text, botId }` | The live answer |
-| `tool-call { callId, tool, args, here, approval? }`, `tool-cancel` | Asks this device to run one of its tools, and says with `here` whether the request came from it: only then may the device ask the person something |
+| `tool-call { callId, tool, args, here, approval? }`, `tool-cancel` | Asks this device to run one of its tools, and says with `here` whether the person asked from it and waits: only then may the device ask them something. `approval` is the signed Allow, for a tool that always asks |
 | `notice { id, kind, botId, title, body }` | What a notification says, while the device is connected; with the kind `seen`, that those of a bot can go |
 | Replies | Answers to requests, to the client that asked |
 
@@ -167,7 +168,7 @@ Some tools come from a device: `location_current`, `calendar_*` and `reminders_*
 - **A person's devices serve that person only.** A space can call only devices on its own [roster](devices.md#the-roster).
 - **When no device answers**, because none is connected, the group is off, or the system's permission is missing, the call returns `unavailable` with the reason and when the device was last there. The run copes: it says so or uses what it knows. A phone is reachable while its app is open and for the short time after; the space never counts on waking it.
 - **Shared ahead of time.** For routines, a device can share **Calendar**, **Reminders** and **Location** with the space whenever its app runs: the events of the next 14 days, the open to-dos, the last position. Each is a switch on the tool's page, off at first, and says what it stores. When the device isn't there, the matching read tool answers from this copy and says how old it is; the copy is replaced each time and deleted when the switch goes off. Health isn't shared this way: its [collector](vault.md#collectors) writes a dataset.
-- **Approval comes first**, on the space's `beforeTool` gate. For tools that [always ask](trust.md#always-ask) the device checks for itself: it runs the call only with a signature from one of the person's own approval keys over these exact arguments ([Signed approvals](devices.md#signed-approvals)), so a server someone took over can't read their Messages or use their shell. Other calls run on the space's word.
+- **Approval comes first**, on the space's `beforeTool` gate. For tools that [always ask](trust.md#always-ask) the device checks for itself: the space passes on the signed Allow, and the device runs the call only if one of the person's own approval keys signed it over these exact arguments, within ten minutes and once ([Signed approvals](devices.md#signed-approvals)), so a server someone took over can't read their Messages or use their shell. Other calls run on the space's word.
 - Turning a group off removes its tools from the next call on, and the device refuses any call to them that still arrives.
 - `location_current` has no group: the system's permission is its switch ([Capabilities](capabilities.md#device-tools)).
 

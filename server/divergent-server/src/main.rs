@@ -825,9 +825,18 @@ fn run(data: &Path, reach: Reach) {
         }
         // Its input ended, as under a service manager, which gives it none: the bots go on.
     });
+    // The devices the agent knows of: it forgets what one that is gone lent.
+    let mut known: Vec<String> = Vec::new();
     // `events` stays here, so this never ends.
     loop {
         devices.say_health(unlocked.is_some());
+        if let Some(open) = &unlocked {
+            let now: Vec<String> = devices.members.now().devices().iter().map(|device| device.id.clone()).collect();
+            if now != known {
+                open.host.client(json!({ "type": "devices", "ids": now }).to_string());
+                known = now;
+            }
+        }
         let Ok(event) = next.recv() else { return };
         let (from, line) = match event {
             Event::Line(from, line) => (from, line),
@@ -1018,7 +1027,11 @@ fn run(data: &Path, reach: Reach) {
                     }
                     let roster = devices.members.now();
                     match devices.gate.pass(session.device(), message.clone(), &roster, now()) {
-                        Ok(message) => open.host.client(message.to_string()),
+                        Ok(passed) => {
+                            // Kept as it was signed, before the agent acts on it.
+                            lent.allowed(session.device(), &message);
+                            open.host.client(passed.to_string());
+                        }
                         Err(refused) => clients.reply(&from, &message, Err(refused.into())),
                     }
                 }

@@ -32,10 +32,10 @@ import {
 import { serves } from "./connections.ts";
 import { mcpHub } from "./mcp.ts";
 import { SHELL_TOOL_LIST, SHELL_TOOLS, shellHere, shellStatus } from "./shell.ts";
+import { attended, DEVICE_TOOL_LIST, deviceHas, deviceStep, onDevice } from "./device.ts";
 import { SSH_TOOL_LIST, SSH_TOOLS, sshHub } from "./ssh.ts";
 import { hash, OutboxDoc, type OutboxEntry, queueData, parseFacts, serializeFacts, shortId } from "./vault.ts";
 import { WorkerTask } from "./workers.ts";
-import { hostCall } from "../host/hostcall.ts";
 import { english, said, saidOf, type Said, type SaidKey, type SaidValue } from "./said.ts";
 
 export type ToolClass = "read" | "draft" | "write" | "admin";
@@ -74,6 +74,12 @@ export const TOOL_CLASS: Record<string, ToolClass> = {
 	codemode: "read",
 	tool_search: "read",
 	message_bot: "draft",
+	calendar_list: "read",
+	calendar_create_event: "write",
+	calendar_update_event: "write",
+	reminders_list: "read",
+	reminders_create: "write",
+	reminders_complete: "write",
 };
 
 /** Whether a bot may use a tool. All bots have the same ones, but for the servers limited to some. Enforced by the gate
@@ -98,7 +104,7 @@ export function toolsFor(role: string, botId: string): string[] {
 	if (role === "reader") return base;
 	const readsOnly = role === "orchestrator" || role === "researcher";
 	const mcp = role === "coder" ? [] : mcpHub.tools().filter((t) => (!readsOnly || t.readOnly) && botAllows(botId, t.name));
-	const listed = base.filter((t) => (sshHub.enabled || !SSH_TOOLS.has(t)) && (shellHere() || !SHELL_TOOLS.has(t)));
+	const listed = base.filter((t) => (sshHub.enabled || !SSH_TOOLS.has(t)) && (shellHere() || !SHELL_TOOLS.has(t)) && deviceHas(t));
 	return [...listed, ...mcp.map((t) => t.name)];
 }
 
@@ -126,15 +132,11 @@ async function roleOf(api: { conversationId: number }): Promise<RoleState> {
 	return env().role(api.conversationId as number);
 }
 
-async function markTainted(api: { conversationId: number; commit: unknown }, context: unknown): Promise<void> {
+export async function markTainted(api: { conversationId: number; commit: unknown }, context: unknown): Promise<void> {
 	await (api.commit as unknown as (fn: (tx: import("@earendil-works/pi-durable").Tx) => Promise<void>, ctx: unknown) => Promise<void>)(async (tx) => {
 		const role = await tx.doc(RoleDoc, api.conversationId as never);
 		role.tainted = true;
 	}, context);
-}
-
-function attended(role: RoleState): boolean {
-	return role.origin === "user" || role.origin === "worker";
 }
 
 /** Wraps untrusted text in nonce fences (trust.md "Untrusted content"). */
@@ -152,19 +154,12 @@ const WMO: Record<number, string> = {
 	95: "Thunderstorm", 96: "Thunderstorm with hail", 99: "Thunderstorm with hail",
 };
 
-/** Runs a tool of one of the user's devices, the one they asked on if it has it (server.md "Device tools"). Resolves the
- * device's name and what it found; throws when none answers. */
-function onDevice<T>(role: RoleState, tool: string, args: Record<string, unknown>, signal: AbortSignal | undefined): Promise<{ device: string; result: T }> {
-	return hostCall("device.tool", { tool, args, ...(role.device ? { device: role.device } : {}) }, signal);
-}
-
 type Position = { latitude: number; longitude: number; accuracy: number };
 
 /** Where the user's device is, or why that isn't known, in words for the model. Only a run the user is there for may bring
  * up the system's question (capabilities.md "Location"). */
 async function here(role: RoleState, signal: AbortSignal | undefined): Promise<(Position & { device: string }) | string> {
-	const ask = attended(role);
-	const { device, result: found } = await onDevice<{ status: string } & Partial<Position>>(role, "location_current", { ask }, signal).catch(() => ({ device: "", result: { status: "none" } as { status: string } & Partial<Position> }));
+	const { device, result: found } = await onDevice<{ status: string } & Partial<Position>>(role, "location_current", {}, signal).catch(() => ({ device: "", result: { status: "none" } as { status: string } & Partial<Position> }));
 	const { latitude, longitude, accuracy } = found;
 	if (found.status === "granted" && [latitude, longitude, accuracy].every(Number.isFinite)) return { device, latitude: latitude!, longitude: longitude!, accuracy: accuracy! };
 	const why = found.status === "denied" ? `The user doesn't let the app read the location of ${device}, and only the system's settings change that.` : found.status === "default" ? `The user hasn't said yet whether the app may read the location of ${device}.` : found.status === "none" ? "None of the user's devices is connected with the app open, so their location isn't known." : `The location of ${device} isn't available now.`;
@@ -992,14 +987,14 @@ export const ROLES: Record<string, { tier: Tier; maxTurns: number; tools: string
 	orchestrator: {
 		tier: "fast",
 		maxTurns: 30,
-		tools: ["codemode", "tool_search", "weather", "location_current", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"],
+		tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "reminders_list", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"],
 	},
-	worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
+	worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
 	researcher: { tier: "smart", maxTurns: 30, tools: ["codemode", "tool_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "report"] },
 	reader: { tier: "cheap", maxTurns: 10, tools: ["web_fetch", "report"] },
 	operator: { tier: "smart", maxTurns: 40, tools: ["codemode", "tool_search", "shell_bash", "shell_read", "shell_edit", "ssh_exec", "ssh_job", "ssh_bash", "ssh_read", "ssh_edit", "vault_search", "vault_read", "vault_query", "report"] },
 	coder: { tier: "smart", maxTurns: 40, tools: ["shell_worktree", "shell_read", "shell_edit", "shell_bash", "ssh_worktree", "ssh_read", "ssh_edit", "ssh_bash", "report"] },
-	routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "location_current", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_act"] },
+	routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_act"] },
 };
 
 /** What the orchestrator's model is offered (orchestration.md "The orchestrator seat"): codemode and typed actions.
@@ -1378,6 +1373,7 @@ export const ALL_TOOLS: ToolRegistration[] = [
 	skillRead,
 	skillPropose,
 	messageBot,
+	...DEVICE_TOOL_LIST,
 	...SSH_TOOL_LIST,
 	...SHELL_TOOL_LIST,
 ] as unknown as ToolRegistration[];
@@ -1387,6 +1383,8 @@ const orElse = (value: unknown, otherwise: SaidKey, max = 40): SaidValue => (val
 
 /** A short label for a tool step in the Thread ("Checking the weather"). */
 export function stepLabel(name: string, args: Record<string, unknown>): { label: Said; icon: string } {
+	const device = deviceStep(name, args);
+	if (device !== undefined) return device;
 	switch (name) {
 		case "codemode":
 			return { label: said("step.codemode"), icon: "zap" };

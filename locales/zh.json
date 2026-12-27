@@ -182,7 +182,21 @@
       "locationOff": "已对 Divergent 关闭，助手会询问是哪个城市",
       "locationOffMac": "请在“系统设置 → 隐私与安全性 → 定位服务”中打开",
       "allowed": "已允许",
-      "unavailable": "不可用"
+      "unavailable": "不可用",
+      "calendar": {
+        "title": "日历",
+        "note": "机器人可以查看日程并添加新日程。更改日程前一定会先询问你。系统会在每台设备上询问一次。",
+        "before": "添加日程之前"
+      },
+      "reminders": {
+        "title": "提醒事项",
+        "note": "“提醒事项”App 中的待办事项：机器人可以查看、添加和勾选完成。",
+        "before": "添加或勾选待办事项之前"
+      },
+      "on": "来自 %{names}",
+      "goAhead": "直接进行",
+      "alwaysAsk": "始终询问我",
+      "saveFailed": "未更改"
     },
     "shortcuts": {
       "thread": "对话",
@@ -1270,7 +1284,13 @@
       "aFile": "文件",
       "aHost": "主机",
       "aRepository": "仓库",
-      "location": "正在获取你的位置"
+      "location": "正在获取你的位置",
+      "calendar": "正在查看日历",
+      "addEvent": "正在将“%{title}”添加到日历",
+      "changeEvent": "正在更改日程",
+      "todos": "正在查看待办事项",
+      "addTodo": "正在添加待办事项“%{title}”",
+      "completeTodo": "正在完成待办事项"
     },
     "dataset": {
       "replaces": "其中 %{count} 行会替换已有的相同 id 的行",
@@ -1463,6 +1483,21 @@
         "resume": "继续自动化 %{id}",
         "edit": "更改自动化 %{id}",
         "update": "更新自动化 %{id}"
+      },
+      "event": {
+        "create": "添加到你的日历",
+        "change": "更改日程",
+        "todo": "添加待办事项",
+        "done": "将待办事项标为已完成",
+        "now": "%{title}，%{when}，位于“%{calendar}”",
+        "title": "标题：%{value}",
+        "starts": "开始：%{value}",
+        "ends": "结束：%{value}",
+        "place": "地点：%{value}",
+        "notes": "备注：%{value}",
+        "calendar": "日历：%{value}",
+        "list": "列表：%{value}",
+        "due": "到期：%{value}"
       }
     },
     "artifact": {

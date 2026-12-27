@@ -41,6 +41,7 @@ import {
 	type HandoffsState,
 	type ModelRef,
 	type Prefs,
+	type Policy,
 	PrefsDoc,
 	ReceiptsDoc,
 	RoleDoc,
@@ -56,6 +57,7 @@ import {
 } from "./state.ts";
 import { MCP_LIMITS, McpDoc, mcpHub, type McpServer, type McpState } from "./mcp.ts";
 import { applies, type Kit, type KitContext, planKit, summary } from "./kits.ts";
+import { DEVICE_GROUPS } from "./device.ts";
 import { SshDoc, sshHub, sshResult, type SshState } from "./ssh.ts";
 import { shellResult, shellHere, shellStatus } from "./shell.ts";
 import { ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
@@ -1243,7 +1245,8 @@ export class App implements AppEnv {
 			models: this.models.available(keyed),
 			seesImages: this.seesImages(keyed),
 			primaryProvider: prefs.primaryProvider ?? null,
-			toolGroups: prefs.toolGroups,
+			toolGroups: Object.fromEntries(Object.keys(DEVICE_GROUPS).map((group) => [group, prefs.toolGroups[group] !== false])),
+			served: prefs.served ?? {},
 			toolPolicies: prefs.toolPolicies,
 			tasksProvider: prefs.tasksProvider ?? null,
 			inactivityDays: prefs.inactivityDays,
@@ -1284,6 +1287,19 @@ export class App implements AppEnv {
 		}
 	}
 
+	/** Keeps which tools a device lends, so they are offered while it is away too. */
+	private async serves(m: ClientMessage): Promise<void> {
+		const id = typeof m.client === "string" && m.client.startsWith("device:") ? m.client.slice("device:".length) : undefined;
+		if (id === undefined) return;
+		const tools = (Array.isArray(m.serves) ? m.serves : []).filter((t): t is string => typeof t === "string" && t.length <= 40).slice(0, 64);
+		if (JSON.stringify(this.prefsCache.served?.[id] ?? []) === JSON.stringify(tools)) return;
+		await this.harness.commit(async (tx) => {
+			const prefs = await tx.doc(PrefsDoc);
+			prefs.served = { ...prefs.served, [id]: tools };
+		}, context);
+		await this.configureBots();
+	}
+
 	private async receipt(requestId: string | undefined): Promise<boolean> {
 		if (requestId === undefined) return true;
 		return this.harness.commit((tx) => once(tx, requestId), context);
@@ -1316,7 +1332,33 @@ export class App implements AppEnv {
 			case "bye":
 				this.attending.delete(String(m.client ?? "app"));
 				return;
+			case "devices": {
+				// Only from the space's own process: the devices there are, when that may have changed.
+				const ids = new Set((Array.isArray(m.ids) ? m.ids : []).map(String));
+				if (Object.keys(this.prefsCache.served ?? {}).every((id) => ids.has(id))) return;
+				await this.harness.commit(async (tx) => {
+					const prefs = await tx.doc(PrefsDoc);
+					prefs.served = Object.fromEntries(Object.entries(prefs.served ?? {}).filter(([id]) => ids.has(id)));
+				}, context);
+				await this.configureBots();
+				return;
+			}
+			case "tools-save": {
+				if (m.authenticated !== true) throw new Error("Changing what bots can use needs device authentication.");
+				const group = String(m.group ?? "");
+				if (!Object.hasOwn(DEVICE_GROUPS, group)) throw new Error("There is no such group of tools");
+				const policy = m.policy as Policy | undefined;
+				if (policy !== undefined && !["allow", "ask"].includes(policy)) throw refuse("mcp.badPolicy");
+				await this.harness.commit(async (tx) => {
+					const prefs = await tx.doc(PrefsDoc);
+					if (typeof m.on === "boolean") prefs.toolGroups[group] = m.on;
+					if (policy !== undefined) prefs.toolPolicies[group] = policy;
+				}, context);
+				await this.configureBots();
+				return;
+			}
 			case "hello": {
+				await this.serves(m);
 				this.hello = true;
 				for (const t of this.threads.values()) {
 					t.sentItems = undefined;

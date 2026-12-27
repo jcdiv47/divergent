@@ -115,6 +115,8 @@ export type AppState = {
 	primaryProvider: string | null;
 	/** Device tool groups turned on, their write policies, and the Tasks provider. */
 	toolGroups?: Record<string, boolean>;
+	/** The tools each device lends, by its ID. */
+	served?: Record<string, string[]>;
 	toolPolicies?: Record<string, string>;
 	tasksProvider?: string | null;
 	inactivityDays: number;
@@ -341,7 +343,7 @@ export const readAt = () => copied();
 const pending = new Map<string, { type?: string; resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 
 /** Messages about the space rather than one bot; everything else goes to the bot this window shows. */
-const DEVICE_MESSAGES = new Set(["hello", "attend", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-look", "ssh-test", "skills", "skill-save"]);
+const DEVICE_MESSAGES = new Set(["hello", "attend", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-look", "ssh-test", "tools-save", "skills", "skill-save"]);
 
 /** The message as sent: one for a bot is addressed to it through `bot-request` (server.md "Client protocol"). */
 function addressed(type: string, body: Record<string, unknown>, id: string, botId: string | null): string {

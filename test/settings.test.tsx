@@ -254,6 +254,22 @@ test("Settings shows what the system lets the app know of the location, and has 
 	}
 });
 
+test("Settings → Tools has what the user's devices lend: a group's switch and policy are saved with authentication", async () => {
+	const lent = { ...state, served: { "0101010101010101": ["calendar_list"], gone: ["reminders_list"] }, toolGroups: { calendar: true, reminders: true } };
+	const a = agent({ deepseek: true }, [lent, { type: "thread", items: [], hasEarlier: false }], (m) => (m.type === "tools-save" ? {} : undefined));
+	const app = await open("./everything.tsx", { modules: a.modules });
+	await app.back();
+	await app.press("id:open-settings");
+	await app.press("id:settings-tools");
+	await app.waitFor("id:tools-calendar");
+	expect(app.count("id:tools-reminders")).toBe(0);
+	await app.press("Always Ask Me");
+	await app.press("id:tools-calendar-on");
+	const saved = a.sent.map((m) => JSON.parse(m)).filter((m) => m.type === "tools-save");
+	expect(saved.map(({ group, on, policy, authenticated }) => [group, on, policy, authenticated])).toEqual([["calendar", undefined, "ask", true], ["calendar", false, undefined, true]]);
+	a.close();
+});
+
 test("on a phone, the Settings page changes its rows with the language, not only its groups", async () => {
 	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }]);
 	const app = await open("./everything.tsx", { modules: a.modules });

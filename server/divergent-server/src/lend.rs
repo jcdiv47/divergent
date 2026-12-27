@@ -1,12 +1,14 @@
 //! Tools that a device lends to its person's bots (docs/architecture/server.md "Device tools"). The agent asks for a tool;
 //! which device runs it is decided here: the one the request came from if it has the tool, else the one that connected
-//! last of those that do. Only that device's answer counts, and with its connection the wait for it ends.
+//! last of those that do, or the one the agent names, for something only that one has. Only that device's answer counts,
+//! and with its connection the wait for it ends. For what always asks, the person's signed Allow goes along.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use divergent_host::services::{Answer, Device};
+use divergent_roster::proof;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -22,6 +24,8 @@ pub struct Lent {
     clients: Arc<Clients>,
     members: Arc<Members>,
     waiting: Arc<Waiting>,
+    /// What was allowed and not done yet, by the call it is for, and when that came.
+    allowed: Mutex<HashMap<String, (Instant, Value)>>,
 }
 
 /// A call that is over, however it ended: nobody waits for it any more.
@@ -35,7 +39,17 @@ impl Drop for Call {
 
 impl Lent {
     pub fn new(clients: Arc<Clients>, members: Arc<Members>) -> Arc<Lent> {
-        Arc::new(Lent { clients, members, waiting: Arc::default() })
+        Arc::new(Lent { clients, members, waiting: Arc::default(), allowed: Mutex::default() })
+    }
+
+    /// Somebody allowed something, with this message of their device: it may be a call of a device's tool.
+    pub fn allowed(&self, device: &str, message: &Value) {
+        let Some(proof) = proof::of(device, message) else { return };
+        let mut allowed = self.allowed.lock().unwrap();
+        allowed.retain(|_, (came, _)| came.elapsed().as_millis() < u128::from(proof::COUNTS_FOR));
+        if let Some(key) = proof["command"]["key"].as_str() {
+            allowed.insert(key.to_owned(), (Instant::now(), proof.clone()));
+        }
     }
 
     /// A device's answer to a call.
@@ -60,7 +74,13 @@ impl Lent {
 
     async fn ask(self: Arc<Self>, asked: Value) -> Result<Value, String> {
         let (tool, from) = (asked["tool"].as_str().unwrap_or_default(), asked["device"].as_str());
-        let session = self.clients.lends(tool, from).ok_or_else(|| format!("unavailable: none of the user's devices that are connected now has {tool}"))?;
+        // What only one device has, such as an event it listed.
+        let only = asked["only"].as_str();
+        let session = self.clients.lends(tool, only.or(from)).filter(|session| only.is_none_or(|only| only == session.device()));
+        let session = session.ok_or_else(|| match only.and_then(|only| self.members.now().device(only).map(|device| device.name.clone())) {
+            Some(name) => format!("unavailable: {name} isn't connected now"),
+            None => format!("unavailable: none of the user's devices that are connected now has {tool}"),
+        })?;
         let device = session.device().to_owned();
         let name = self.members.now().device(&device).map(|device| device.name.clone()).ok_or("unavailable: that device was removed")?;
         let mut random = [0; 12];
@@ -69,10 +89,17 @@ impl Lent {
         let (sender, answer) = oneshot::channel();
         self.waiting.lock().unwrap().insert(id.clone(), (device.clone(), sender));
         let call = Call(id, self.waiting.clone());
-        // `here`: the person is at this device, so it may ask them something.
-        session.send(json!({ "type": "tool-call", "callId": call.0, "tool": tool, "args": asked["args"], "here": from == Some(&device) }).to_string());
+        let mut message = json!({ "type": "tool-call", "callId": call.0, "tool": tool, "args": asked["args"] });
+        // The person is at this device and waits, so it may ask them something.
+        message["here"] = json!(asked["ask"] == true && from == Some(&device));
+        if proof::PROVEN.contains(&tool)
+            && let Some((_, allowed)) = self.allowed.lock().unwrap().remove(&proof::call_key(tool, &asked["args"]))
+        {
+            message["approval"] = allowed;
+        }
+        session.send(message.to_string());
         match tokio::time::timeout(WITHIN, answer).await {
-            Ok(Ok(Ok(result))) => Ok(json!({ "device": name, "result": result })),
+            Ok(Ok(Ok(result))) => Ok(json!({ "device": name, "deviceId": device, "result": result })),
             Ok(Ok(Err(error))) => Err(format!("{name}: {error}")),
             Ok(Err(_)) => Err(format!("unavailable: {name} disconnected before it answered")),
             Err(_) => {
@@ -106,7 +133,7 @@ mod tests {
         let clients = Arc::new(Clients::default());
         let lent = Lent::new(clients.clone(), members);
         let ask = || {
-            let answer = Lending(lent.clone()).call("device.tool", json!({ "tool": "location_current", "args": { "ask": true }, "device": PHONE })).unwrap();
+            let answer = Lending(lent.clone()).call("device.tool", json!({ "tool": "location_current", "args": {}, "ask": true, "device": PHONE })).unwrap();
             divergent_host::runtime().spawn(answer)
         };
         let end = |asked: tokio::task::JoinHandle<Result<Value, String>>| divergent_host::runtime().block_on(asked).unwrap();
@@ -119,13 +146,27 @@ mod tests {
         let next = || serde_json::from_str::<Value>(&lines.recv_timeout(Duration::from_secs(5)).unwrap()).unwrap();
         let asked = ask();
         let call = next();
-        assert_eq!((&call["type"], &call["tool"], &call["args"], &call["here"]), (&json!("tool-call"), &json!("location_current"), &json!({ "ask": true }), &json!(true)));
+        assert_eq!((&call["type"], &call["tool"], &call["args"], &call["here"]), (&json!("tool-call"), &json!("location_current"), &json!({}), &json!(true)));
         let answer = json!({ "type": "tool-result", "callId": call["callId"], "result": { "status": "granted" } });
         // Another device can't answer for it, and nothing counts twice.
         lent.answered("0202020202020202", &mut json!({ "callId": call["callId"], "result": "a lie" }));
         lent.answered(PHONE, &mut answer.clone());
         lent.answered(PHONE, &mut answer.clone());
-        assert_eq!(end(asked), Ok(json!({ "device": "Phone", "result": { "status": "granted" } })));
+        assert_eq!(end(asked), Ok(json!({ "device": "Phone", "deviceId": PHONE, "result": { "status": "granted" } })));
+
+        // What was allowed goes with exactly that call, once.
+        let args = json!({ "id": "e1" });
+        phone.greet(&json!(["location_current", "calendar_update_event"]));
+        let update = |only: &str| divergent_host::runtime().spawn(Lending(lent.clone()).call("device.tool", json!({ "tool": "calendar_update_event", "args": args, "only": only })).unwrap());
+        assert_eq!(end(update("0202020202020202")), Err("unavailable: none of the user's devices that are connected now has calendar_update_event".into()));
+        lent.allowed(PHONE, &json!({ "type": "approval", "allow": true, "key": proof::call_key("calendar_update_event", &args), "requestId": "1-x", "signature": "s" }));
+        for proven in [true, false] {
+            let asked = update(PHONE);
+            let call = next();
+            assert_eq!((call["approval"]["signature"] == "s", &call["here"]), (proven, &json!(false)));
+            lent.answered(PHONE, &mut json!({ "callId": call["callId"], "result": 1 }));
+            assert!(end(asked).is_ok());
+        }
 
         let asked = ask();
         lent.answered(PHONE, &mut json!({ "callId": next()["callId"], "error": "no" }));

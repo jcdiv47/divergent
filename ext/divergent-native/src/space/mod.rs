@@ -122,13 +122,14 @@ struct App;
 impl Home for App {
     fn serves(&self) -> Vec<&'static str> {
         // Where the app can't read a position at all, another device is asked.
-        if crate::location::available() { vec![crate::location::TOOL] } else { Vec::new() }
+        let location = crate::location::available().then_some(crate::location::TOOL);
+        location.into_iter().chain(crate::calendar::serves()).collect()
     }
 
     fn run_tool(&self, tool: &str, args: &serde_json::Value, here: bool) -> Result<serde_json::Value, String> {
         match tool {
-            crate::location::TOOL => Ok(crate::host::runtime().block_on(crate::location::current(here && args["ask"] == true))),
-            _ => Err(format!("unavailable: this device has no {tool}")),
+            crate::location::TOOL => Ok(crate::host::runtime().block_on(crate::location::current(here))),
+            _ => crate::calendar::run(tool, args, here),
         }
     }
 

@@ -18,6 +18,7 @@ use std::time::{Duration, Instant, SystemTime};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use divergent_roster::pair::{Code, FIRST};
+use divergent_roster::proof;
 use divergent_roster::recovery::{RecoveryCode, Whose};
 use divergent_roster::versions::{self, Behind};
 use divergent_roster::{RECOVERY, Roster, command_bytes, entry_bytes, seal};
@@ -231,6 +232,10 @@ struct Inner {
     resting: bool,
     /// Reads that are being answered, by request: what was asked.
     reads: HashMap<String, String>,
+    /// The groups of tools the person turned off.
+    off: Vec<String>,
+    /// The approvals that were used, and until when each is remembered.
+    allowed: HashMap<String, u64>,
 }
 
 pub struct SpaceClient {
@@ -292,7 +297,7 @@ fn answer(conn: &Conn) -> Option<Value> {
 impl SpaceClient {
     pub fn open(dir: PathBuf, home: Box<dyn Home>, emit: Box<dyn Fn(Value) + Send + Sync>) -> Arc<SpaceClient> {
         let member = std::fs::read(dir.join("space.json")).ok().and_then(|text| Member::read(&text));
-        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false, copy: None, shut: false, collects: None, relay: None, resting: false, reads: HashMap::new() };
+        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false, copy: None, shut: false, collects: None, relay: None, resting: false, reads: HashMap::new(), allowed: HashMap::new(), off: Vec::new() };
         let client = Arc::new(SpaceClient { dir, home, emit, inner: Mutex::new(inner), wake: Condvar::new(), secrets: Mutex::new(()), count: AtomicU64::new(0) });
         let seen = client.inner.lock().unwrap().member.as_ref().map(|member| member.seen);
         if let Some(seen) = seen {
@@ -797,6 +802,7 @@ impl SpaceClient {
                     {
                         let mut inner = self.inner.lock().unwrap();
                         (inner.stay_locked, inner.problem, inner.shut) = (false, None, false);
+                        inner.off = message["toolGroups"].as_object().into_iter().flatten().filter(|(_, on)| **on == false).map(|(group, _)| group.clone()).collect();
                     }
                     self.set_reach(Reach::Connected);
                     if first {
@@ -821,7 +827,11 @@ impl SpaceClient {
         std::thread::spawn(move || {
             let tool = call["tool"].as_str().unwrap_or_default();
             let lent = client.home.serves().contains(&tool);
-            let done = if lent { client.home.run_tool(tool, &call["args"], call["here"] == true) } else { Err(format!("unavailable: this device has no {tool}")) };
+            let done = match client.may(tool, &call) {
+                _ if !lent => Err(format!("unavailable: this device has no {tool}")),
+                Err(refused) => Err(refused.to_owned()),
+                Ok(()) => client.home.run_tool(tool, &call["args"], call["here"] == true),
+            };
             let mut answer = json!({ "type": "tool-result", "callId": call["callId"] });
             match done {
                 Ok(result) => answer["result"] = result,
@@ -832,6 +842,25 @@ impl SpaceClient {
                 let _ = client.put(&conn, &answer);
             }
         });
+    }
+
+    /// Whether a call may run: one that always asks needs the person's own Allow for exactly that, which counts once.
+    fn may(&self, tool: &str, call: &Value) -> Result<(), &'static str> {
+        let mut inner = self.inner.lock().unwrap();
+        if inner.off.iter().any(|group| tool.split('_').next() == Some(group)) {
+            return Err("The user turned that off.");
+        }
+        if !proof::PROVEN.contains(&tool) {
+            return Ok(());
+        }
+        let now = now().as_millis() as u64;
+        let roster = &inner.member.as_ref().ok_or(NO_SPACE)?.roster;
+        let id = proof::check(roster, &call["approval"], tool, &call["args"], now)?;
+        inner.allowed.retain(|_, until| *until >= now);
+        match inner.allowed.insert(id, now + 2 * proof::COUNTS_FOR) {
+            Some(_) => Err("The user allowed that once, and it was done."),
+            None => Ok(()),
+        }
     }
 
     /// The space names the server's generation and its roster (devices.md "The roster", server.md "Moving the server").

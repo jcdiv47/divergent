@@ -182,7 +182,21 @@
       "locationOff": "Off for Divergent, so your assistant asks which city",
       "locationOffMac": "Turn it on in System Settings → Privacy & Security → Location Services",
       "allowed": "Allowed",
-      "unavailable": "Unavailable"
+      "unavailable": "Unavailable",
+      "calendar": {
+        "title": "Calendar",
+        "note": "Bots read your events and add new ones. To change an event they always ask you first. The system asks once on each device.",
+        "before": "Before adding an event"
+      },
+      "reminders": {
+        "title": "Reminders",
+        "note": "The to-dos in Apple Reminders: bots read them, add to them and check them off.",
+        "before": "Before adding or checking off a to-do"
+      },
+      "on": "On %{names}",
+      "goAhead": "Go Ahead",
+      "alwaysAsk": "Always Ask Me",
+      "saveFailed": "That wasn't changed"
     },
     "shortcuts": {
       "thread": "Thread",
@@ -1270,7 +1284,13 @@
       "aFile": "a file",
       "aHost": "a host",
       "aRepository": "a repository",
-      "location": "Finding where you are"
+      "location": "Finding where you are",
+      "calendar": "Looking at your calendar",
+      "addEvent": "Adding “%{title}” to your calendar",
+      "changeEvent": "Changing an event",
+      "todos": "Looking at your to-dos",
+      "addTodo": "Adding the to-do “%{title}”",
+      "completeTodo": "Completing a to-do"
     },
     "dataset": {
       "replaces": "%{count} of them replace rows already there with the same id",
@@ -1463,6 +1483,21 @@
         "resume": "Resume routine %{id}",
         "edit": "Change routine %{id}",
         "update": "Update routine %{id}"
+      },
+      "event": {
+        "create": "Add to your calendar",
+        "change": "Change an event",
+        "todo": "Add a to-do",
+        "done": "Mark a to-do as done",
+        "now": "%{title}, %{when}, in %{calendar}",
+        "title": "Title: %{value}",
+        "starts": "Starts: %{value}",
+        "ends": "Ends: %{value}",
+        "place": "Place: %{value}",
+        "notes": "Notes: %{value}",
+        "calendar": "Calendar: %{value}",
+        "list": "List: %{value}",
+        "due": "Due: %{value}"
       }
     },
     "artifact": {

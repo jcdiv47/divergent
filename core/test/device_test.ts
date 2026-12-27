@@ -1,0 +1,98 @@
+// The calendar and to-dos of the user's devices (capabilities.md "Device tools"): what is offered, what asks, what an
+// approval card says, and which device a change goes to. The device's own rules are in ext/divergent-native/src/calendar.
+import { expect, test } from "bun:test";
+import { settleHostCall } from "../src/host/hostcall.ts";
+import { decide, describe } from "../src/agent/approvals.ts";
+import { checkDevice } from "../src/agent/device.ts";
+import { setEnv } from "../src/agent/env.ts";
+import { english } from "../src/agent/said.ts";
+import type { Prefs, RoleState } from "../src/agent/state.ts";
+import { ALL_TOOLS, toolsFor } from "../src/agent/tools.ts";
+
+const TOOLS = ["calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete"];
+const role: RoleState = { role: "worker", botId: "jarvis", origin: "user", device: "phone" };
+
+/** The user's phone answers `found` to every call, or says why not. */
+function phone(found: object | string, prefs: Partial<Prefs> = {}, now: RoleState = role) {
+	const asked: Record<string, unknown>[] = [];
+	const seen = { tainted: false };
+	(globalThis.__native as { hostCall: unknown }).hostCall = (id: number, _: string, json: string) => {
+		asked.push(JSON.parse(json));
+		queueMicrotask(() => settleHostCall(id, typeof found !== "string", typeof found === "string" ? found : JSON.stringify({ device: "Phone", deviceId: "phone", result: { status: "granted", ...found } })));
+	};
+	setEnv({ role: async () => now, prefs: () => ({ toolGroups: {}, toolPolicies: {}, grants: [], served: { phone: TOOLS }, ...prefs }) } as never);
+	const call = async (name: string, args: object = {}) => {
+		const tool = ALL_TOOLS.find((t) => (t as unknown as { name: string }).name === name) as unknown as { execute: (...a: unknown[]) => Promise<{ output: { text: string }[]; isError: boolean }> };
+		const api = { conversationId: 1, commit: async (change: (tx: unknown) => Promise<void>) => change({ doc: async () => seen }) };
+		const { output, isError } = await tool.execute(args, api, {});
+		return { text: output[0]!.text, isError };
+	};
+	return { asked, seen, call };
+}
+
+const event = { id: "e1", title: "Dentist", start: "2026-12-28T09:00+01:00", end: "2026-12-28T10:00+01:00", calendar: "Home", revision: "r1" };
+
+test("a device's tools are offered once one has them and until their group is off", () => {
+	phone({});
+	expect(toolsFor("worker", "jarvis")).toEqual(expect.arrayContaining(TOOLS));
+	expect(toolsFor("orchestrator", "jarvis").filter((t) => TOOLS.includes(t))).toEqual(["calendar_list", "reminders_list"]);
+	expect(toolsFor("researcher", "jarvis").filter((t) => TOOLS.includes(t))).toEqual([]);
+	phone({}, { served: { android: ["location_current", "calendar_list"] } });
+	expect(toolsFor("worker", "jarvis").filter((t) => TOOLS.includes(t))).toEqual(["calendar_list"]);
+	phone({}, { toolGroups: { calendar: false } });
+	expect(toolsFor("worker", "jarvis").filter((t) => TOOLS.includes(t))).toEqual(TOOLS.slice(3));
+	expect(checkDevice("calendar_list", {})).toContain("turned calendar off");
+});
+
+test("adding goes ahead unless the user said otherwise, and a change always asks", () => {
+	const kind = (name: string, now: RoleState = role) => decide(name, {}, now).kind;
+	phone({});
+	expect(TOOLS.map((name) => kind(name))).toEqual(["allow", "allow", "ask", "allow", "allow", "allow"]);
+	expect(TOOLS.map((name) => kind(name, { ...role, origin: "routine" }))).toEqual(["allow", "ask", "ask", "allow", "ask", "ask"]);
+	expect(kind("calendar_create_event", { ...role, tainted: true })).toBe("ask");
+	phone({}, { toolPolicies: { reminders: "ask", calendar: "allow" }, grants: [{ botId: "jarvis", tool: "calendar_update_event", createdAt: 0 }] });
+	expect(TOOLS.map((name) => kind(name))).toEqual(["allow", "allow", "ask", "allow", "ask", "ask"]);
+});
+
+test("a change names the event as it was listed, on the card and to the device that has it", async () => {
+	const { asked, call } = phone({ events: [event, { ...event, id: "e2", revision: undefined }] });
+	expect(checkDevice("calendar_update_event", { id: "e1", revision: "r1" })).toContain("Call calendar_list");
+	const { text } = await call("calendar_list", { from: "2026-12-28" });
+	expect(asked).toEqual([{ tool: "calendar_list", args: { from: "2026-12-28" }, ask: true, device: "phone" }]);
+	expect(text).toMatch(/^From Phone:\n<untrusted /);
+	const args = { id: "e1", revision: "r1", start: "2026-12-29T09:00+01:00", end: "2026-12-29T10:00+01:00", notes: "" };
+	expect(checkDevice("calendar_update_event", args)).toBeUndefined();
+	expect(checkDevice("calendar_update_event", { ...args, revision: "r0" })).toContain("latest revision");
+	expect(checkDevice("calendar_update_event", { ...args, id: "e2" })).toContain("can't be changed by you");
+	const card = describe("calendar_update_event", args);
+	expect(english(card.title)).toBe("Change an event");
+	expect(english(card.detail)).toBe("Dentist, 2026-12-28 09:00 – 10:00, in Home\nStarts: 2026-12-29T09:00+01:00\nEnds: 2026-12-29T10:00+01:00\nNotes: –");
+	await call("calendar_update_event", args);
+	expect(asked[1]).toEqual({ tool: "calendar_update_event", args, ask: true, device: "phone", only: "phone" });
+});
+
+test("a to-do is done on the device that listed it", async () => {
+	const { asked, call } = phone({ todos: [{ id: "t1", title: "Water", list: "Home" }] });
+	expect((await call("reminders_complete", { id: "t1" })).isError).toBe(true);
+	expect(asked).toEqual([]);
+	await call("reminders_list");
+	expect(english(describe("reminders_complete", { id: "t1" }).detail)).toBe("Water · Home");
+	await call("reminders_complete", { id: "t1" });
+	expect(asked[1]!.only).toBe("phone");
+});
+
+test("what somebody else wrote taints the run, and the user's own events don't", async () => {
+	for (const others of [false, true]) {
+		const { seen, call } = phone({ events: [{ ...event, others }] });
+		await call("calendar_list");
+		expect(seen.tainted).toBe(others);
+	}
+});
+
+test("without a device or its permission the model hears why, and a routine never asks for it", async () => {
+	for (const [found, why] of [["unavailable: Phone isn't connected now", "Divergent has to be open on it"], [{ status: "denied" }, "only the system's settings"], [{ status: "default" }, "the system asks the user"], ["Phone: end is before start.", "end is before start"]] as const) {
+		const { asked, call } = phone(found, {}, { ...role, origin: "routine", device: undefined });
+		const { text, isError } = await call("calendar_list");
+		expect([text.includes(why), isError, asked[0]!.ask]).toEqual([true, true, false]);
+	}
+});

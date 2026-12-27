@@ -374,6 +374,28 @@ test("a device chooses a model among those its tier offers, or goes back to the 
 	keyed.clear();
 });
 
+test("a device's tools are the bots' until its group is turned off or the device is gone", async () => {
+	clean();
+	const a = await agent("lent");
+	const has = () => toolsFor("worker", "jarvis").includes("calendar_list");
+	expect(has()).toBe(false);
+	await a.ask({ type: "hello", client: "device:phone", serves: ["calendar_list", 7] });
+	await until("the calendar", has);
+	await until("the state", () => JSON.stringify(a.state().served) === '{"phone":["calendar_list"]}');
+	expect((await a.ask({ type: "tools-save", group: "calendar", on: false })).ok).toBe(false);
+	expect((await a.ask({ type: "tools-save", group: "weather", on: false, authenticated: true })).ok).toBe(false);
+	expect((await a.ask({ type: "tools-save", group: "calendar", on: false, policy: "ask", authenticated: true })).ok).toBe(true);
+	await until("it is off", () => !has() && (a.state().toolGroups as Record<string, boolean>).calendar === false);
+	await a.ask({ type: "tools-save", group: "calendar", on: true, authenticated: true });
+	await until("it is on", has);
+	await a.ask({ type: "devices", ids: ["phone", "mac"] });
+	expect(has()).toBe(true);
+	await a.ask({ type: "devices", ids: ["mac"] });
+	await until("it is gone", () => !has());
+	await a.app.close();
+	keyed.clear();
+});
+
 test("every bot has the same tools; a server or a host can be limited to some bots in its own settings", async () => {
 	clean();
 	const a = await agent("g");

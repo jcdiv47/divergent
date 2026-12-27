@@ -6,6 +6,7 @@
 //! every byte. Signatures are ECDSA P-256 with SHA-256, DER in base64; public keys are 65 bytes of SEC1 in base64.
 
 pub mod pair;
+pub mod proof;
 pub mod recovery;
 pub mod seal;
 pub mod versions;
@@ -323,7 +324,7 @@ fn canonical(value: &Value, out: &mut String) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use p256::ecdsa::signature::Signer;
     use serde_json::json;
@@ -340,12 +341,12 @@ mod tests {
         json!({ "signingKey": public(seed), "sealingKey": STANDARD.encode([seed; 32]) })
     }
 
-    fn sign(seed: u8, bytes: &[u8]) -> String {
+    pub(crate) fn sign(seed: u8, bytes: &[u8]) -> String {
         let signature: DerSignature = key_of(seed).sign(bytes);
         STANDARD.encode(signature.as_bytes())
     }
 
-    fn id(seed: u8) -> String {
+    pub(crate) fn id(seed: u8) -> String {
         format!("{seed:02x}").repeat(8)
     }
 
@@ -360,7 +361,7 @@ mod tests {
 
     const CODE: u8 = 200;
 
-    fn begun() -> Roster {
+    pub(crate) fn begun() -> Roster {
         let first = signed(json!({ "op": "first", "device": device(1), "recovery": code(CODE), "by": id(1) }), 1);
         Roster::from_entries(&[first]).unwrap()
     }

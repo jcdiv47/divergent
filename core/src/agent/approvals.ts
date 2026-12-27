@@ -7,8 +7,9 @@ import { bool, obj, opt } from "@earendil-works/pi-schema";
 import { native } from "../host/native.ts";
 import { PLAN_STAMP, PLANNED_TOOLS, planDataset } from "./datasets.ts";
 import { env } from "./env.ts";
-import type { RoleState } from "./state.ts";
+import type { Policy, RoleState } from "./state.ts";
 import { mcpHub } from "./mcp.ts";
+import { attended, checkDevice, describeDevice, groupOf } from "./device.ts";
 import { checkShell, describeShell, SHELL_TOOLS, shellStatus } from "./shell.ts";
 import { describeSsh, SSH_WORKSPACE, sshHub } from "./ssh.ts";
 import { botAllows, classOf } from "./tools.ts";
@@ -78,8 +79,10 @@ export function digest(name: string, args: unknown): string {
 
 type Decision = { kind: "allow" } | { kind: "block"; reason: string } | { kind: "ask"; admin: boolean; canAlways: boolean };
 
-function attended(role: RoleState): boolean {
-	return role.origin === "user" || role.origin === "worker";
+/** A group of device tools goes ahead unless its page says otherwise. */
+function devicePolicy(name: string, policies: Record<string, Policy>): Policy | undefined {
+	const group = groupOf(name);
+	return group === undefined ? undefined : (policies[group] ?? "allow");
 }
 
 export function decide(name: string, args: Record<string, unknown>, role: RoleState): Decision {
@@ -95,7 +98,7 @@ export function decide(name: string, args: Record<string, unknown>, role: RoleSt
 	const prefs = env().prefs();
 	if (prefs.grants.some((g) => g.botId === role.botId && g.tool === name)) return { kind: "allow" };
 	// An MCP server's tools follow the server's policy (default Ask); Review asks until the classifier passes it.
-	const policy = mcpHub.policy(name) ?? sshHub.policy(name, args) ?? prefs.toolPolicies[name] ?? "ask";
+	const policy = mcpHub.policy(name) ?? sshHub.policy(name, args) ?? devicePolicy(name, prefs.toolPolicies) ?? "ask";
 	if (policy === "allow" && !role.tainted) return { kind: "allow" };
 	return { kind: "ask", admin: false, canAlways: true };
 }
@@ -113,7 +116,7 @@ export function describe(name: string, args: Record<string, unknown>): { title: 
 			.join("\n");
 		return { title: said(`approval.routine.${verb}`, { id: String(args.id ?? "") }), detail: changes };
 	}
-	const ssh = describeSsh(name, args) ?? describeShell(name, args);
+	const ssh = describeSsh(name, args) ?? describeShell(name, args) ?? describeDevice(name, args);
 	if (ssh !== undefined) return ssh;
 	const owner = mcpHub.owners.get(name);
 	if (owner !== undefined) {
@@ -160,6 +163,9 @@ export const ApprovalGate = defineExtension({
 				if (refused !== undefined) return { block: refused };
 				const shellRefused = checkShell(call.name, role);
 				if (shellRefused !== undefined) return { block: shellRefused };
+				// What is refused anyway isn't asked. One that waits was checked, and its card says what was there.
+				const deviceRefused = pendingApprovals.has(`${api.taskId}:${digest(call.name, args)}`) ? undefined : checkDevice(call.name, args);
+				if (deviceRefused !== undefined && (await api.readSignal(ApprovalSignal, digest(call.name, args), context)) === undefined) return { block: deviceRefused };
 				const decision = decide(call.name, args, role);
 				if (decision.kind === "allow") return undefined;
 				if (decision.kind === "block") return { block: decision.reason };
@@ -180,7 +186,8 @@ export const ApprovalGate = defineExtension({
 						return { block: `Refused: ${error instanceof Error ? error.message : String(error)}. It was not done.` };
 					}
 				}
-				const { title, detail } = plan ?? describe(call.name, args);
+				const waiting = groupOf(call.name) === undefined ? undefined : pendingApprovals.get(id);
+				const { title, detail } = plan ?? waiting ?? describe(call.name, args);
 				const askedStamp = plan === undefined ? undefined : (await api.memo(PLAN_STAMP, plan.stamp, context));
 				// A host saved again while its call waited: the call isn't sent (capabilities.md "SSH hosts").
 				const sshHost = sshHub.host(args.host);

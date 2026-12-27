@@ -62,6 +62,7 @@ const ALLOWED: &[&str] = &[
     "ssh-save",
     "ssh-look",
     "ssh-test",
+    "tools-save",
 ];
 /// What only the space says about a message.
 const OURS: &[&str] = &["authenticated", "client", "pairedDevice", "signature"];
@@ -69,7 +70,7 @@ const OURS: &[&str] = &["authenticated", "client", "pairedDevice", "signature"];
 /// when it comes back.
 const MOST_WAITING: usize = 16 << 20;
 /// How long a signed request counts, in ms: before and after the space's own time, since clocks differ.
-const SIGNED_FOR: u64 = 10 * 60 * 1000;
+const SIGNED_FOR: u64 = divergent_roster::proof::COUNTS_FOR;
 
 /// The two fields that say what a message is, read without copying the rest: it can hold the space key.
 #[derive(Deserialize)]
@@ -336,7 +337,7 @@ fn needs_signature(kind: &str, command: &Value) -> bool {
     match kind {
         "approval" => says_yes("allow"),
         "proposal" => says_yes("accept"),
-        "mcp-save" | "ssh-save" => true,
+        "mcp-save" | "ssh-save" | "tools-save" => true,
         "bot-save" => !command["persona"].is_null() || !matches!(command["op"].as_str(), Some("create" | "edit" | "primary")),
         _ => false,
     }
@@ -477,7 +478,7 @@ pub(crate) mod tests {
         }
         // A connection's change always needs one, however it is written.
         for op in [json!("create"), json!("edit"), json!("remove"), json!(null)] {
-            for kind in ["mcp-save", "ssh-save"] {
+            for kind in ["mcp-save", "ssh-save", "tools-save"] {
                 assert_eq!(pass(json!({ "type": kind, "op": op, "authenticated": true })), Err("That needs Face ID, Touch ID or the passcode on this device."));
             }
         }
