@@ -973,6 +973,9 @@ match the guide and what others write, with plain outline icons rather than colo
   provider](architecture/routines.md#tasks-providers)), **Pause Quiet Routines** (the [Inactivity
   pause](architecture/routines.md#hygiene)), **Running** (Mac) and **Updates** ([Updates](#updates)).
 
+**Webhooks** has **Enable Webhooks**, which authenticates. Then it shows the address with **Copy Address**, the new signing key with
+**Copy Key** until the page closes, and **Disable Webhooks and Delete Key…**. The key is copied marked as a secret.
+
 **Keys** has **Model Keys** (OpenAI, OpenRouter, DeepSeek) and **Service Keys** (Brave for web search, Amap for its built-in MCP
 server): each key's state and what it unlocks, and which are provided by the administrator. A saved one opens its page; Add… opens a native secure field under the row, which
 sends the key to the space after device authentication. Where keys stay is the groups' note.

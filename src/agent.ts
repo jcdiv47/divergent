@@ -120,6 +120,8 @@ export type AppState = {
 	toolPolicies?: Record<string, string>;
 	tasksProvider?: string | null;
 	inactivityDays: number;
+	/** Where webhooks arrive and whether they are on; null where the administrator didn't make them available. */
+	webhooks?: { port: number; space: string; on: boolean } | null;
 	grants: { botId: string; tool: string; createdAt: number }[];
 	tasks: Task[];
 	routines: Routine[];
@@ -343,7 +345,7 @@ export const readAt = () => copied();
 const pending = new Map<string, { type?: string; resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 
 /** Messages about the space rather than one bot; everything else goes to the bot this window shows. */
-const DEVICE_MESSAGES = new Set(["hello", "attend", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-look", "ssh-test", "tools-save", "skills", "skill-save"]);
+const DEVICE_MESSAGES = new Set(["hello", "attend", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-look", "ssh-test", "tools-save", "webhooks-set", "skills", "skill-save"]);
 
 /** The message as sent: one for a bot is addressed to it through `bot-request` (server.md "Client protocol"). */
 function addressed(type: string, body: Record<string, unknown>, id: string, botId: string | null): string {
@@ -417,6 +419,9 @@ export async function confirmedFor<T = unknown>(botId: string | null, type: stri
 	}
 	return { result: await reply };
 }
+
+/** Copies one marked as a secret, so that no keyboard or clipboard manager shows it. */
+export const copySecret = async (text: string) => Agent.copySecret(text);
 
 /** The kind of device this is, as texts that name it are keyed ("this Mac", "this iPad", "this iPhone"). */
 export function deviceKind(): "mac" | "tablet" | "phone" {

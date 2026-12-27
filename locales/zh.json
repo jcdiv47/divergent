@@ -739,6 +739,28 @@
     "change": "更改 %{name}",
     "remove": "移除 %{name}"
   },
+  "webhooks": {
+    "about": "服务器上的程序（例如监控或构建）可以启动你的机器人的例行任务。",
+    "note": "然后告诉机器人，例如：“当 ci 事件的 status 为 failed 时，告诉我构建失败了。”",
+    "on": "启用 Webhook",
+    "onReason": "启用 Webhook",
+    "off": "停用 Webhook 并删除密钥…",
+    "offConfirm": "停用并删除密钥",
+    "offReason": "停用 Webhook",
+    "offTitle": "停用 Webhook？",
+    "offDetail": "使用此密钥的程序将无法再启动例行任务。重新启用时会生成新密钥。",
+    "address": "地址",
+    "addressNote": "在末尾加上事件名称，例如 ci。只有服务器本机上的程序可以访问。",
+    "copyAddress": "拷贝地址",
+    "addressCopied": "已拷贝地址",
+    "key": "签名密钥",
+    "keyOnce": "请立即保存：之后不会再显示。拥有它的人可以启动你的事件例行任务。",
+    "keyGone": "密钥在启用 Webhook 时显示过。如果丢失，请停用后重新启用以获取新密钥。",
+    "copyKey": "拷贝密钥",
+    "keyCopied": "已拷贝密钥",
+    "copyFailed": "未能拷贝密钥",
+    "failed": "未能更改 Webhook"
+  },
   "ssh": {
     "removeDetail": "你的机器人将无法再连接 %{destination}。已在那里运行的作业会继续运行。",
     "removeFailed": "未能移除 %{name}",

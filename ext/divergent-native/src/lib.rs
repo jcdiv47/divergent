@@ -554,6 +554,11 @@ impl Agent {
         }
     }
 
+    /// Copies a text marked as a secret.
+    pub fn copy_secret(text: String) -> Result<(), String> {
+        clip::copy(&text)
+    }
+
     /// Copies the recovery code that waits to be saved, marked as a secret.
     pub async fn space_copy_recovery() -> Result<(), String> {
         #[cfg(tailcat)]

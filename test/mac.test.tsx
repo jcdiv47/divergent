@@ -144,3 +144,28 @@ test("a server is every bot's, or only the ones chosen in its editor; the lists 
 	expect(saved()[1]!.server!.bots).toBe(null);
 	a.close();
 });
+
+test("Webhooks: the page is there where they are available, and shows a new key once", async () => {
+	const webhooks = { port: 8790, space: "s0123456789", on: false };
+	const a = agent({ deepseek: true }, [{ ...state, mcp: [], ssh: [], webhooks }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "webhooks-set" ? (m.on ? { key: "c0ffee" } : {}) : undefined), "mac");
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("Webhooks");
+	await app.press("id:webhooks-on");
+	a.push({ ...state, mcp: [], ssh: [], webhooks: { ...webhooks, on: true } });
+	await app.waitFor("text:http://127.0.0.1:8790/hooks/s0123456789/");
+	await app.waitFor("c0ffee");
+	await app.press("id:webhooks-copy-key");
+	await app.waitUntil(() => a.system.some((call) => call.name === "copySecret" && call.args[0] === "c0ffee"));
+	const sent = a.sent.map((m) => JSON.parse(m) as { type: string; on?: boolean; authenticated?: boolean }).filter((m) => m.type === "webhooks-set");
+	expect(sent.length === 1 && sent[0]!.on === true && sent[0]!.authenticated === true).toBe(true);
+	// Another look at the page doesn't bring the key back.
+	await app.press("SSH Hosts");
+	await app.press("Webhooks");
+	await app.waitFor("id:webhooks-off");
+	await app.waitFor("id:webhooks-key", { state: "gone" });
+	// Where the administrator turned them off for everybody, there is no such page.
+	a.push({ ...state, mcp: [], ssh: [], webhooks: null });
+	await app.waitFor("id:webhooks-off", { state: "gone" });
+	a.close();
+});

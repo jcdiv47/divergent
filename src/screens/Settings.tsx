@@ -18,6 +18,7 @@ import { DevicesPage } from "./Space";
 import { FinishSettingUp, toolsSeen } from "./FinishSettingUp";
 import { Skills } from "./Skills";
 import { SshPage } from "./SshHosts";
+import { WebhooksPage } from "./Webhooks";
 import { UpdatesPage } from "./Updates";
 import { AiServicePage, AiServices, serviceOpen } from "./AiService";
 import { ModelTierPage, openTier, tierEditing, TIERS } from "./ModelTier";
@@ -51,6 +52,7 @@ export function categories(): Category[] {
 		{ page: "skills", title: t("settings.category.skills"), icon: "book-open", color: "orange", group: "tools", when: offers("skills") },
 		{ page: "mcp", title: t("settings.category.mcp"), icon: "plug", color: "blue", group: "tools", when: offers("mcp") },
 		{ page: "ssh", title: t("settings.category.ssh"), icon: "server", color: "gray", group: "tools", when: offers("ssh") },
+		{ page: "webhooks", title: t("settings.category.webhooks"), icon: "link", color: "purple", group: "tools", when: spaceView()?.webhooks != null },
 		{ page: "tools", title: t("settings.category.tools"), icon: "wrench", color: "gray", group: "tools", when: offers("tools") },
 		{ page: "always", title: t("settings.category.always"), icon: "badge-check", color: "green", group: "tools", when: offers("always") },
 		{ page: "appearance", title: t("settings.appearance.title"), icon: "palette", color: "purple", group: "app" },
@@ -187,6 +189,8 @@ function PageContent(props: { page: SettingsPage }) {
 			return <DeviceTools />;
 		case "skills":
 			return <Skills />;
+		case "webhooks":
+			return <WebhooksPage />;
 		case "always":
 			return <AlwaysAllowed />;
 		case "appearance":

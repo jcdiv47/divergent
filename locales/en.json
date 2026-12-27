@@ -739,6 +739,28 @@
     "change": "Change %{name}",
     "remove": "Remove %{name}"
   },
+  "webhooks": {
+    "about": "A program on your server, such as a monitor or a build, can start one of your bots' routines.",
+    "note": "Then ask a bot, for example: “When a ci event has status failed, tell me that the build failed.”",
+    "on": "Enable Webhooks",
+    "onReason": "Turn on webhooks",
+    "off": "Disable Webhooks and Delete Key…",
+    "offConfirm": "Disable and Delete Key",
+    "offReason": "Turn off webhooks",
+    "offTitle": "Disable webhooks?",
+    "offDetail": "Programs that use this key can no longer start routines. Enabling them again makes a new key.",
+    "address": "Address",
+    "addressNote": "Add the event's name at the end, such as ci. Only programs on the server itself reach it.",
+    "copyAddress": "Copy Address",
+    "addressCopied": "Address copied",
+    "key": "Signing Key",
+    "keyOnce": "Save it now: it isn't shown again. Whoever has it can start your event routines.",
+    "keyGone": "The key was shown when webhooks were turned on. If it is lost, disable webhooks and enable them again for a new one.",
+    "copyKey": "Copy Key",
+    "keyCopied": "Key copied",
+    "copyFailed": "The key wasn't copied",
+    "failed": "Webhooks weren't changed"
+  },
   "ssh": {
     "removeDetail": "Your bots can no longer reach %{destination}. Jobs already running there keep running.",
     "removeFailed": "%{name} wasn't removed",

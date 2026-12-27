@@ -19,6 +19,7 @@ export type SettingsPage =
 	| "always"
 	| "mcp"
 	| "ssh"
+	| "webhooks"
 	| "devices"
 	| "tasks-provider"
 	| "appearance"
