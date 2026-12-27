@@ -149,6 +149,12 @@ test("Allow on a space's approval is signed, under an ID that begins with the ti
 	expect(Math.abs(Number(message.requestId.split("-")[0]) - Date.now()) < 60_000).toBe(true);
 	expect(message.command.allow).toBe(true);
 	expect(message.command.key).toBe("k1");
+	// The next one waits for an answer of its own, on a card that can be pressed.
+	says(a, { approvals: [{ ...approval, id: "a2", key: "k2", title: "Move an event" }] });
+	await app.waitFor("Move an event");
+	await app.press("id:approval-allow");
+	await app.waitUntil(() => s.calls.filter((c) => c.name === "spaceConfirm").length === 2);
+	expect(JSON.parse(String(s.calls.filter((c) => c.name === "spaceConfirm")[1]!.args[0])).command.key).toBe("k2");
 	a.close();
 });
 

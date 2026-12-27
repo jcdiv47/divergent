@@ -203,9 +203,10 @@ function OtherBotWaiting() {
 
 /** This Thread's own pending approval, above the composer. */
 function PendingApproval() {
-	const pending = () => appState()?.approvals[0];
+	const first = () => appState()?.approvals.slice(0, 1) ?? [];
 	return (
-		<If when={pending()}>
+		// Each has a card of its own: the next one isn't being answered because the one before was.
+		<Each of={first()} key={(a) => a.id}>
 			{(a) => (
 				<View class="px-3 pb-2">
 					<View class={COLUMN}>
@@ -213,7 +214,7 @@ function PendingApproval() {
 					</View>
 				</View>
 			)}
-		</If>
+		</Each>
 	);
 }
 
