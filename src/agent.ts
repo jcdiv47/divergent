@@ -69,6 +69,9 @@ export type Routine = {
 	runs: number;
 	trigger: { kind: string; at?: string; every?: string; time?: string; days?: number[] };
 	tz?: string;
+	/** The most its runs may cost in a month, where the person chose one; what they did cost; whether that paused it. */
+	capUsd?: number;
+	month?: { key: string; usd: number; reached?: true };
 };
 export type ViewNode = unknown;
 export type Artifact = {
@@ -120,6 +123,8 @@ export type AppState = {
 	toolPolicies?: Record<string, "allow" | "review" | "ask">;
 	tasksProvider?: string | null;
 	inactivityDays: number;
+	/** What today and this month cost, and the person's own limits, in dollars. */
+	spending?: { today: number; month: number; dailyUsd: number | null; routineUsd: number };
 	/** The mandate bots act under while the person is away; null without one, absent from a server that has no such thing. */
 	away?: { text: string; until: number; capUsd: number | null } | null;
 	/** Where webhooks arrive and whether they are on; null where the administrator didn't make them available. */
@@ -347,7 +352,7 @@ export const readAt = () => copied();
 const pending = new Map<string, { type?: string; resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 
 /** Messages about the space rather than one bot; everything else goes to the bot this window shows. */
-const DEVICE_MESSAGES = new Set(["hello", "attend", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-look", "ssh-test", "tools-save", "webhooks-set", "away", "away-end", "skills", "skill-save"]);
+const DEVICE_MESSAGES = new Set(["hello", "attend", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-look", "ssh-test", "tools-save", "webhooks-set", "limits-save", "away", "away-end", "skills", "skill-save"]);
 
 /** The message as sent: one for a bot is addressed to it through `bot-request` (server.md "Client protocol"). */
 function addressed(type: string, body: Record<string, unknown>, id: string, botId: string | null): string {

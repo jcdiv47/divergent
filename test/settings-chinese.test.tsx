@@ -40,7 +40,7 @@ async function chineseSettings(pages: string[], then: { press: string; shows: st
 	expect(left).toEqual({});
 }
 
-test("Settings in Chinese has no English left: the assistant", () => chineseSettings(["用量与预算", "技能"]));
+test("Settings in Chinese has no English left: the assistant", () => chineseSettings(["花费", "技能"]));
 
 test("Settings in Chinese has no English left: the Mac", () => chineseSettings(["资料库", "工具", "设备"]));
 

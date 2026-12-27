@@ -193,3 +193,30 @@ test("While You're Away: a mandate starts with authentication, shows until when,
 	await app.waitFor("id:away-text");
 	a.close();
 });
+
+test("Spending: a daily limit is chosen or typed, and a routine its limit paused is raised and resumed", async () => {
+	const month = new Date().getFullYear() + "-" + String(new Date().getMonth() + 1).padStart(2, "0");
+	const routine = (more: object) => ({ id: "r1", botId: "jarvis", name: "Brief", schedule: "Daily", status: "enabled", action: { kind: "run", instruction: "x" }, delivery: "direct", runs: 1, trigger: { kind: "every", every: "1d" }, ...more });
+	const shown = (dailyUsd: number | null, today = 0.5) => ({ ...state, mcp: [], ssh: [], spending: { today, month: 12.345, dailyUsd, routineUsd: 5 }, routines: [routine({ id: "r2", name: "A brief", month: { key: month, usd: 1.5 } }), routine({ status: "paused", month: { key: month, usd: 5.1, reached: true } }), routine({ id: "r3", name: "Stretch", action: { kind: "notify", text: "x" } })] });
+	const a = agent({ deepseek: true }, [shown(null), { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "limits-save" || m.type === "routine" ? {} : undefined), "mac");
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
+	const sent = (type: string) => a.sent.map((m) => JSON.parse(m) as { type: string; command?: { type: string } }).map((m) => (m.command ?? m) as { type: string; [key: string]: unknown }).filter((m) => m.type === type);
+	await app.press("id:nav-settings");
+	await app.press("Spending");
+	await app.waitFor("$12.35");
+	await app.press("id:daily-limit");
+	await app.waitUntil(() => sent("limits-save").at(-1)?.dailyUsd === 2);
+	a.push(shown(2, 2.2));
+	await app.waitFor("Reached. Routines are skipped until tomorrow");
+	await app.press("Other…");
+	await app.type("id:daily-other", "7.5");
+	await app.press("id:daily-other-save");
+	await app.waitUntil(() => sent("limits-save").at(-1)?.dailyUsd === 7.5);
+	await app.waitFor("$1.50 of $5 this month");
+	expect(app.count("text:Stretch")).toBe(0);
+	await app.press("id:limit-r1");
+	await app.type("id:limit-amount-r1", "10");
+	await app.press("id:limit-amount-r1-save");
+	await app.waitUntil(() => sent("routine").some((m) => m.op === "limit" && m.capUsd === 10 && m.id === "r1"));
+	a.close();
+});

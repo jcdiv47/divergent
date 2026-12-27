@@ -19,6 +19,7 @@ import { FinishSettingUp, toolsSeen } from "./FinishSettingUp";
 import { Skills } from "./Skills";
 import { SshPage } from "./SshHosts";
 import { AwayPage } from "./Away";
+import { dollars, SpendingPage } from "./Spending";
 import { WebhooksPage } from "./Webhooks";
 import { UpdatesPage } from "./Updates";
 import { AiServicePage, AiServices, serviceOpen } from "./AiService";
@@ -181,9 +182,16 @@ function PageContent(props: { page: SettingsPage }) {
 		case "ai":
 			return <AiServices />;
 		case "models":
-			return <Models />;
+			return (
+				<>
+					<Models />
+					<If when={offers("usage")}>
+						<Usage />
+					</If>
+				</>
+			);
 		case "usage":
-			return <Usage />;
+			return <SpendingPage />;
 		case "vault":
 			return <Vault />;
 		case "tools":
@@ -303,7 +311,6 @@ function Usage() {
 		Object.entries(usage()?.models ?? {})
 			.map(([model, u]) => ({ model, cost: u.cost?.total ?? 0, tokens: (u.input ?? 0) + (u.output ?? 0) }))
 			.sort((a, b) => b.cost - a.cost);
-	const dollars = (n: number) => (n > 0 && n < 0.01 ? "< $0.01" : `$${n.toLocaleString(formatLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 	return (
 		<Group title={t("settings.usage.title")} note={t("settings.usage.note")}>
 			<If when={usage()} else={<View class="items-center py-6"><Spinner size={18} /></View>}>
