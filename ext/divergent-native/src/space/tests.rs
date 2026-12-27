@@ -564,8 +564,10 @@ fn at_rest() {
     let place = wait_for("the place", || phone.keys.place.lock().unwrap().clone());
     assert_eq!(place.relay, server.url);
     // Its secret stays here: the server knows only the address.
-    let kept = std::fs::read_dir(server.dir.join("server/spaces")).unwrap().map(|space| std::fs::read_to_string(space.unwrap().path().join("push.json")).unwrap()).collect::<String>();
-    assert!(kept.contains(&super::collect::address_of(&place.secret)) && !kept.contains(&place.secret), "{kept}");
+    let kept = || std::fs::read_dir(server.dir.join("server/spaces")).unwrap().filter_map(|space| std::fs::read_to_string(space.unwrap().path().join("push.json")).ok()).collect::<String>();
+    // The device knows its place before the server wrote the address down.
+    let kept = wait_for("the address", || Some(kept()).filter(|kept| kept.contains(&super::collect::address_of(&place.secret))));
+    assert!(!kept.contains(&place.secret), "{kept}");
 
     // What it shares ahead of time goes to the space as soon as that is turned on, and is gone when it is turned off.
     let shared = || phone.heard.lock().unwrap().iter().rev().find(|m| m["message"]["type"] == "state").map(|m| (m["message"]["sharing"].clone(), m["message"]["shared"].clone())).unwrap_or_default();
