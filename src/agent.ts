@@ -117,9 +117,11 @@ export type AppState = {
 	toolGroups?: Record<string, boolean>;
 	/** The tools each device lends, by its ID. */
 	served?: Record<string, string[]>;
-	toolPolicies?: Record<string, string>;
+	toolPolicies?: Record<string, "allow" | "review" | "ask">;
 	tasksProvider?: string | null;
 	inactivityDays: number;
+	/** The mandate bots act under while the person is away; null without one, absent from a server that has no such thing. */
+	away?: { text: string; until: number; capUsd: number | null } | null;
 	/** Where webhooks arrive and whether they are on; null where the administrator didn't make them available. */
 	webhooks?: { port: number; space: string; on: boolean } | null;
 	grants: { botId: string; tool: string; createdAt: number }[];
@@ -345,7 +347,7 @@ export const readAt = () => copied();
 const pending = new Map<string, { type?: string; resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 
 /** Messages about the space rather than one bot; everything else goes to the bot this window shows. */
-const DEVICE_MESSAGES = new Set(["hello", "attend", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-look", "ssh-test", "tools-save", "webhooks-set", "skills", "skill-save"]);
+const DEVICE_MESSAGES = new Set(["hello", "attend", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-look", "ssh-test", "tools-save", "webhooks-set", "away", "away-end", "skills", "skill-save"]);
 
 /** The message as sent: one for a bot is addressed to it through `bot-request` (server.md "Client protocol"). */
 function addressed(type: string, body: Record<string, unknown>, id: string, botId: string | null): string {

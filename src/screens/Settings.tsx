@@ -18,6 +18,7 @@ import { DevicesPage } from "./Space";
 import { FinishSettingUp, toolsSeen } from "./FinishSettingUp";
 import { Skills } from "./Skills";
 import { SshPage } from "./SshHosts";
+import { AwayPage } from "./Away";
 import { WebhooksPage } from "./Webhooks";
 import { UpdatesPage } from "./Updates";
 import { AiServicePage, AiServices, serviceOpen } from "./AiService";
@@ -57,6 +58,7 @@ export function categories(): Category[] {
 		{ page: "always", title: t("settings.category.always"), icon: "badge-check", color: "green", group: "tools", when: offers("always") },
 		{ page: "appearance", title: t("settings.appearance.title"), icon: "palette", color: "purple", group: "app" },
 		{ page: "notifications", title: t("settings.category.notifications"), icon: "bell", color: "orange", group: "app" },
+		{ page: "away", title: t("away.title"), icon: "clock", color: "indigo", group: "app", when: spaceView()?.away !== undefined },
 		{ page: "running", title: t("settings.category.running"), icon: "refresh-cw", color: "gray", group: "app", when: mac },
 		{ page: "quickask", title: t("settings.category.quickAsk"), icon: "command", color: "gray", group: "app", when: mac },
 		{ page: "updates", title: t("settings.category.updates"), icon: "refresh-cw", color: "blue", group: "app" },
@@ -197,6 +199,8 @@ function PageContent(props: { page: SettingsPage }) {
 			return <Appearance />;
 		case "notifications":
 			return <NotificationsPage />;
+		case "away":
+			return <AwayPage />;
 		case "quickask":
 			return <QuickAskAndShortcuts />;
 		default:
@@ -352,13 +356,13 @@ function Vault() {
 function DeviceGroup(props: { group: "calendar" | "reminders"; icon: "calendar" | "list-checks" }) {
 	const busy = signal(false);
 	const on = () => spaceView()?.toolGroups?.[props.group] !== false;
-	const policy = () => (spaceView()?.toolPolicies?.[props.group] === "ask" ? "ask" : "allow");
+	const policy = () => spaceView()?.toolPolicies?.[props.group] ?? "allow";
 	/** The devices that have it, by name, this one first. */
 	const who = () => {
 		const served = spaceView()?.served ?? {};
 		return spaceStatus().devices.filter((d) => served[d.id]?.some((tool) => tool.startsWith(`${props.group}_`)));
 	};
-	const save = async (change: { on?: boolean; policy?: "allow" | "ask" }) => {
+	const save = async (change: { on?: boolean; policy?: "allow" | "review" | "ask" }) => {
 		if (busy()) return;
 		busy.set(true);
 		try {
@@ -382,7 +386,7 @@ function DeviceGroup(props: { group: "calendar" | "reminders"; icon: "calendar" 
 				<If when={on()}>
 					<View class={`gap-2 border-t border-hairline ${pointer ? "p-3" : "p-4"}`}>
 						<Text class="text-[13px] text-muted-foreground">{t(`settings.tools.${props.group}.before`)}</Text>
-						<Segmented label={t(`settings.tools.${props.group}.before`)} options={[{ value: "allow", label: t("settings.tools.goAhead") }, { value: "ask", label: t("settings.tools.alwaysAsk") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
+						<Segmented label={t(`settings.tools.${props.group}.before`)} options={[{ value: "allow", label: t("settings.tools.goAhead") }, { value: "review", label: t("settings.tools.askIfUnsure") }, { value: "ask", label: t("settings.tools.alwaysAsk") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
 					</View>
 				</If>
 			</Group>

@@ -169,3 +169,27 @@ test("Webhooks: the page is there where they are available, and shows a new key 
 	await app.waitFor("id:webhooks-off", { state: "gone" });
 	a.close();
 });
+
+test("While You're Away: a mandate starts with authentication, shows until when, and ends without", async () => {
+	const shown = (away: object | null) => ({ ...state, mcp: [], ssh: [], away });
+	const a = agent({ deepseek: true }, [shown(null), { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "away" || m.type === "away-end" ? {} : undefined), "mac");
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("While You're Away");
+	await app.type("id:away-text", "Handle bookings");
+	await app.press("3 Hours");
+	await app.press("$5");
+	await app.press("id:away-start");
+	const sent = () => a.sent.map((m) => JSON.parse(m) as { type: string; text?: string; until?: number; capUsd?: number; authenticated?: boolean });
+	await app.waitUntil(() => sent().some((m) => m.type === "away"));
+	const away = sent().find((m) => m.type === "away")!;
+	expect(away.text === "Handle bookings" && away.capUsd === 5 && away.authenticated === true && Math.abs(away.until! - Date.now() - 3 * 3_600_000) < 60_000).toBe(true);
+	a.push(shown({ text: "Handle bookings", until: away.until, capUsd: 5 }));
+	await app.waitFor("id:away-mandate");
+	await app.waitFor("Ends when your bots have spent $5.");
+	await app.press("id:away-end");
+	await app.waitUntil(() => sent().some((m) => m.type === "away-end" && m.authenticated !== true));
+	a.push(shown(null));
+	await app.waitFor("id:away-text");
+	a.close();
+});
