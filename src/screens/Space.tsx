@@ -40,7 +40,7 @@ async function ask(title: string, description: string, label: string) {
 	return action === "go";
 }
 
-const showCode = () =>
+export const showCode = () =>
 	attempt(t("space.save.failed"), async () => {
 		const code = await space.recovery();
 		if (code) saving.set(code);
@@ -387,7 +387,7 @@ export function SaveCodeSheet() {
 								</Each>
 							</View>
 							<View class="flex-row gap-2">
-								<Button label={t("space.save.copy")} size="sm" onPress={() => void Clipboard.writeText(saving() ?? "").then(() => toast({ title: t("space.save.copied") }))} testID="save-code-copy" />
+								<Button label={t("space.save.copy")} size="sm" onPress={() => void attempt(t("space.save.failed"), async () => { await space.copyRecovery(); toast({ title: t("space.save.copied") }); })} testID="save-code-copy" />
 								<If when={platform.desktop}>
 									<Button label={t("space.save.file")} size="sm" onPress={() => void toFile()} testID="save-code-file" />
 								</If>

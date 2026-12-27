@@ -792,6 +792,10 @@ export const space = {
 	remove: async (id: string) => (await Agent.spaceRemove(id)) as boolean,
 	/** Null when authentication was cancelled. */
 	recovery: async () => (await Agent.spaceRecovery()) as string | null,
+	/** Copies it natively, marked as a secret, so that no keyboard or clipboard manager shows it. */
+	copyRecovery: async () => {
+		await Agent.spaceCopyRecovery();
+	},
 	recoverySaved: async () => {
 		await Agent.spaceRecoverySaved();
 	},

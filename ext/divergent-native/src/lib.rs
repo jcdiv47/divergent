@@ -10,6 +10,7 @@ mod connected;
 // Only a device of a space lends it.
 #[cfg_attr(not(tailcat), allow(dead_code))]
 mod calendar;
+mod clip;
 #[cfg(target_os = "android")]
 mod java;
 mod keyfield;
@@ -541,6 +542,16 @@ impl Agent {
             let _ = path;
             Err(NO_TUNNEL.into())
         }
+    }
+
+    /// Copies the recovery code that waits to be saved, marked as a secret.
+    pub async fn space_copy_recovery() -> Result<(), String> {
+        #[cfg(tailcat)]
+        {
+            space::away(|space| clip::copy(space.recovery().ok_or("There is no code to copy.")?.as_str())).await
+        }
+        #[cfg(not(tailcat))]
+        Err(NO_TUNNEL.into())
     }
 
     /// The person saved the recovery code, so this device forgets it.

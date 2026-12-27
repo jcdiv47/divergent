@@ -36,6 +36,7 @@ function inSpaceOf(a: ReturnType<typeof agent>, first: object = none) {
 	call("spacePairCancel", () => it.set({ pairing: null }));
 	call("spaceRemove", async () => (it.set({ devices: [phone] }), true));
 	call("spaceRecovery", async () => CODE);
+	call("spaceCopyRecovery", async () => undefined);
 	call("spaceRecoverySaved", () => it.set({ unsaved: false }));
 	call("spaceNewRecovery", async () => (it.set({ unsaved: true }), true));
 	call("spaceLock", async () => it.set({ reach: "locked" }));
@@ -67,6 +68,10 @@ test("the first device joins from the welcome screen, saves its recovery code an
 	says(a);
 	await app.waitFor("id:recovery-code");
 	await app.waitFor("A6DT-RB2H");
+	// The native side copies it, marked as a secret.
+	await app.press("id:save-code-copy");
+	await app.waitFor("Recovery code copied");
+	expect(s.calls.some((c) => c.name === "spaceCopyRecovery")).toBe(true);
 	await app.press("id:save-code-commit");
 	await app.type("id:save-code-part-0", "XXXX");
 	await app.type("id:save-code-part-1", "XXXX");

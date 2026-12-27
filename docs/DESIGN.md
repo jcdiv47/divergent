@@ -392,7 +392,7 @@ The app is quiet while all is well, and never blocks what can be read.
 A sheet of three steps that reads as a letter, not a form: **Who runs this server** (its name, the administrator's, and the
 table of [who can see what](architecture/trust.md#who-can-see-what), whole and in plain words), **What you get** (the monthly
 budget, and the starter setup in full), and **Join** (primary, which authenticates). Then **Save Your Recovery Code**: the code in
-four large groups, **Copy**, **Save to a File…**, what it is for and that nobody can replace it, and a check of two groups.
+four large groups, **Copy** (marked as a secret, so that keyboards and clipboard managers don't show it), **Save to a File…**, what it is for and that nobody can replace it, and a check of two groups.
 **Later** is offered once.
 
 ### Whose page it is
