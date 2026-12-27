@@ -15,6 +15,7 @@
 //! Everything is XChaCha20-Poly1305 with random nonces. What a ciphertext is for is in its associated data, so one can't
 //! stand in for another: a wrapped key names its file, and a header names its path.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{Error, ErrorKind, Read, Seek, SeekFrom, Write};
@@ -24,10 +25,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, UNIX_EPOCH};
 
-use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+use chacha20poly1305::aead::{Aead, AeadInOut, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use divergent_key::Key;
 use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -119,7 +121,14 @@ fn random<const N: usize>() -> Io<[u8; N]> {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = Vec::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize]);
+        out.push(HEX[(b & 15) as usize]);
+    }
+    // SAFETY: `HEX` contains only ASCII bytes.
+    unsafe { String::from_utf8_unchecked(out) }
 }
 
 fn unhex(text: &str) -> Option<Vec<u8>> {
@@ -134,9 +143,13 @@ fn damaged() -> Error {
 /// The nonce, then `bytes` encrypted. `purpose` has to be the same to open it.
 fn seal(key: &[u8; 32], bytes: &[u8], purpose: &str) -> Io<Vec<u8>> {
     let nonce: [u8; NONCE] = random()?;
-    let sealed = XChaCha20Poly1305::new(key.into()).encrypt(&XNonce::from(nonce), Payload { msg: bytes, aad: purpose.as_bytes() });
-    let mut out = nonce.to_vec();
-    out.extend(sealed.map_err(|_| Error::other("Encryption failed"))?);
+    let mut out = Vec::with_capacity(NONCE + bytes.len() + 16);
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(bytes);
+    let tag = XChaCha20Poly1305::new(key.into())
+        .encrypt_inout_detached(&XNonce::from(nonce), purpose.as_bytes(), (&mut out[NONCE..]).into())
+        .map_err(|_| Error::other("Encryption failed"))?;
+    out.extend_from_slice(&tag);
     Ok(out)
 }
 
@@ -270,35 +283,104 @@ pub fn exists(dir: &Path) -> bool {
     dir.join(MARK).exists()
 }
 
+#[derive(Deserialize)]
+struct Head<'a> {
+    #[serde(borrow)]
+    path: Cow<'a, str>,
+    size: u64,
+    mtime: f64,
+    #[serde(borrow, default)]
+    db: Option<Cow<'a, str>>,
+}
+
+#[derive(Serialize)]
+struct HeadRef<'a> {
+    path: &'a str,
+    size: u64,
+    mtime: f64,
+    db: &'a Option<String>,
+}
+
+/// Parses a sealed file's header from `bytes`, returning `(path, entry, own_key, body_offset)`.
+fn parse_head_slice(bytes: &[u8], name: &str, keys: &[&Key]) -> Io<(String, Entry, OwnKey, usize)> {
+    const FIXED: usize = 2 * WRAPPED + 4;
+    if bytes.len() < FIXED {
+        return Err(damaged());
+    }
+    let own = own_key(keys, &bytes[..2 * WRAPPED], name).ok_or_else(damaged)?;
+    let length = u32::from_be_bytes([bytes[2 * WRAPPED], bytes[2 * WRAPPED + 1], bytes[2 * WRAPPED + 2], bytes[2 * WRAPPED + 3]]) as usize;
+    if length > 1 << 20 || bytes.len() < FIXED + length {
+        return Err(damaged());
+    }
+    let sealed = &bytes[FIXED..FIXED + length];
+    let plain = unseal(&own, sealed, "divergent/1 head")?;
+    let head: Head<'_> = serde_json::from_slice(&plain).map_err(|_| damaged())?;
+    let entry = Entry {
+        file: name.to_owned(),
+        size: head.size,
+        mtime: head.mtime,
+        db: head.db.map(Cow::into_owned),
+        version: sealed[..NONCE].try_into().map_err(|_| damaged())?,
+    };
+    Ok((head.path.into_owned(), entry, own, FIXED + length))
+}
+
 /// Reads what is before a sealed file's content. Leaves `file` where the content begins.
 fn read_head(file: &mut File, name: &str, keys: &[&Key]) -> Io<(String, Entry, OwnKey)> {
-    let mut fixed = [0; 2 * WRAPPED + 4];
-    file.read_exact(&mut fixed).map_err(|_| damaged())?;
-    let own = own_key(keys, &fixed[..2 * WRAPPED], name).ok_or_else(damaged)?;
-    let length = u32::from_be_bytes([0, 1, 2, 3].map(|i| fixed[2 * WRAPPED + i])) as usize;
+    const FIXED: usize = 2 * WRAPPED + 4;
+    let mut buf = [0u8; FIXED + HEADER_STEP];
+    let mut filled = 0;
+    while filled < FIXED {
+        match file.read(&mut buf[filled..])? {
+            0 => return Err(damaged()),
+            n => filled += n,
+        }
+    }
+    let length = u32::from_be_bytes([buf[2 * WRAPPED], buf[2 * WRAPPED + 1], buf[2 * WRAPPED + 2], buf[2 * WRAPPED + 3]]) as usize;
     if length > 1 << 20 {
         return Err(damaged());
     }
-    let mut sealed = vec![0; length];
-    file.read_exact(&mut sealed).map_err(|_| damaged())?;
-    let head: Json = serde_json::from_slice(&unseal(&own, &sealed, "divergent/1 head")?).map_err(|_| damaged())?;
-    let entry = Entry {
-        file: name.to_owned(),
-        size: head["size"].as_u64().ok_or_else(damaged)?,
-        mtime: head["mtime"].as_f64().ok_or_else(damaged)?,
-        db: head["db"].as_str().map(str::to_owned),
-        version: sealed[..NONCE].try_into().map_err(|_| damaged())?,
-    };
-    Ok((head["path"].as_str().ok_or_else(damaged)?.to_owned(), entry, own))
+    let total = FIXED + length;
+    if total <= buf.len() {
+        while filled < total {
+            match file.read(&mut buf[filled..total])? {
+                0 => return Err(damaged()),
+                n => filled += n,
+            }
+        }
+        let (path, entry, own, _) = parse_head_slice(&buf[..total], name, keys)?;
+        if filled > total {
+            file.seek(SeekFrom::Start(total as u64))?;
+        }
+        return Ok((path, entry, own));
+    }
+    let mut full = Vec::with_capacity(total);
+    full.extend_from_slice(&buf[..filled]);
+    full.resize(total, 0);
+    file.read_exact(&mut full[filled..]).map_err(|_| damaged())?;
+    let (path, entry, own, _) = parse_head_slice(&full, name, keys)?;
+    Ok((path, entry, own))
 }
 
 /// The header, sealed, with its length before it.
 fn make_head(own: &[u8; 32], path: &str, entry: &Entry) -> Io<Vec<u8>> {
-    let mut text = json!({ "path": path, "size": entry.size, "mtime": entry.mtime, "db": entry.db }).to_string();
-    let sealed = text.len() + NONCE + 16;
-    text.push_str(&" ".repeat(sealed.next_multiple_of(HEADER_STEP) - sealed));
-    let sealed = seal(own, text.as_bytes(), "divergent/1 head")?;
-    Ok([&(sealed.len() as u32).to_be_bytes()[..], &sealed].concat())
+    let mut text = serde_json::to_string(&HeadRef { path, size: entry.size, mtime: entry.mtime, db: &entry.db }).map_err(|e| Error::other(e.to_string()))?;
+    let sealed_len = text.len() + NONCE + 16;
+    let padded = sealed_len.next_multiple_of(HEADER_STEP);
+    text.reserve(padded - sealed_len);
+    for _ in 0..(padded - sealed_len) {
+        text.push(' ');
+    }
+    let nonce: [u8; NONCE] = random()?;
+    let mut out = Vec::with_capacity(4 + padded);
+    out.extend_from_slice(&(padded as u32).to_be_bytes());
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(text.as_bytes());
+    let tag = XChaCha20Poly1305::new(own.into())
+        .encrypt_inout_detached(&XNonce::from(nonce), b"divergent/1 head", (&mut out[4 + NONCE..]).into())
+        .map_err(|_| Error::other("Encryption failed"))?;
+    out.extend_from_slice(&tag);
+    Ok(out)
 }
 
 impl State {
@@ -309,14 +391,17 @@ impl State {
     /// The file at `path` with its content; `None` when there is none.
     fn read(&self, dir: &Path, path: &str) -> Io<Option<Zeroizing<Vec<u8>>>> {
         let Some(entry) = self.index.get(path) else { return Ok(None) };
-        let mut file = File::open(dir.join(&entry.file))?;
-        let (is, _, own) = read_head(&mut file, &entry.file, &self.keys())?;
+        let bytes = std::fs::read(dir.join(&entry.file))?;
+        let (is, _, own, body_at) = parse_head_slice(&bytes, &entry.file, &self.keys())?;
         if is != path {
             return Err(damaged());
         }
-        let mut sealed = Vec::new();
-        file.read_to_end(&mut sealed)?;
-        unseal(&own, &sealed, "divergent/1 body").map(|bytes| Some(Zeroizing::new(bytes)))
+        unseal(&own, &bytes[body_at..], "divergent/1 body").map(|bytes| Some(Zeroizing::new(bytes)))
+    }
+
+    fn has_below(&self, path: &str) -> bool {
+        let base = format!("{path}/");
+        self.index.range(base.clone()..).next().is_some_and(|(p, _)| p.starts_with(&base))
     }
 
     fn below(&self, path: &str) -> Vec<String> {
@@ -327,7 +412,7 @@ impl State {
     fn write(&mut self, dir: &Path, path: &str, bytes: &[u8], db: Option<String>) -> Io<()> {
         // A name is a file or a folder, as on any disk: an export has to be able to write the tree out.
         let above = path.match_indices('/').any(|(i, _)| self.index.contains_key(&path[..i]));
-        if above || !self.below(path).is_empty() {
+        if above || self.has_below(path) {
             return Err(Error::new(ErrorKind::NotADirectory, "A file and a folder can't have the same path"));
         }
         let before = self.index.get(path);
@@ -339,13 +424,15 @@ impl State {
         let mut entry = Entry { file: name.clone(), size: bytes.len() as u64, mtime: now_ms(), db, version: [0; NONCE] };
         let head = make_head(&own, path, &entry)?;
         entry.version = head[4..4 + NONCE].try_into().map_err(|_| damaged())?;
-        let copies = [wrap(&self.key, &own, &name)?, wrap(&self.key, &own, &name)?].concat();
+        let w0 = wrap(&self.key, &own, &name)?;
+        let w1 = wrap(&self.key, &own, &name)?;
         let body = seal(&own, bytes, "divergent/1 body")?;
-        replace(dir, &name, |file| {
-            file.write_all(&copies)?;
-            file.write_all(&head)?;
-            file.write_all(&body)
-        })?;
+        let mut out = Vec::with_capacity(w0.len() + w1.len() + head.len() + body.len());
+        out.extend_from_slice(&w0);
+        out.extend_from_slice(&w1);
+        out.extend_from_slice(&head);
+        out.extend_from_slice(&body);
+        replace(dir, &name, |file| file.write_all(&out))?;
         self.index.insert(path.to_owned(), entry);
         flush(dir)
     }
@@ -463,17 +550,49 @@ impl Space {
         };
         let old = mark.old_key(&key)?;
         let mut state = State { key, old, index: BTreeMap::new() };
+        let mut sealed_files = Vec::new();
         for name in names(dir)? {
             // Half-written when the power went or the process died.
             if name.ends_with(".tmp") {
                 std::fs::remove_file(dir.join(&name))?;
             }
-            if !is_sealed_name(&name) {
-                continue;
+            if is_sealed_name(&name) {
+                sealed_files.push(name);
             }
-            match File::open(dir.join(&name)).and_then(|mut file| read_head(&mut file, &name, &state.keys())) {
-                Ok((path, entry, _)) => drop(state.index.insert(path, entry)),
-                Err(error) => log::error!("sealed file {name}: {error}"),
+        }
+        if sealed_files.len() > 16 {
+            let keys = state.keys();
+            let threads = 8.min(sealed_files.len() / 8).max(2);
+            let chunks: Vec<Vec<(String, Entry)>> = std::thread::scope(|scope| {
+                let parts: Vec<_> = sealed_files
+                    .chunks(sealed_files.len().div_ceil(threads))
+                    .map(|part| {
+                        let keys = &keys;
+                        scope.spawn(move || {
+                            let mut found = Vec::with_capacity(part.len());
+                            for name in part {
+                                match File::open(dir.join(name)).and_then(|mut file| read_head(&mut file, name, keys)) {
+                                    Ok((path, entry, _)) => found.push((path, entry)),
+                                    Err(error) => log::error!("sealed file {name}: {error}"),
+                                }
+                            }
+                            found
+                        })
+                    })
+                    .collect();
+                parts.into_iter().map(|part| part.join().unwrap_or_default()).collect()
+            });
+            for chunk in chunks {
+                for (path, entry) in chunk {
+                    state.index.insert(path, entry);
+                }
+            }
+        } else {
+            for name in &sealed_files {
+                match File::open(dir.join(name)).and_then(|mut file| read_head(&mut file, name, &state.keys())) {
+                    Ok((path, entry, _)) => drop(state.index.insert(path, entry)),
+                    Err(error) => log::error!("sealed file {name}: {error}"),
+                }
             }
         }
         state.finish_move(dir)?;
