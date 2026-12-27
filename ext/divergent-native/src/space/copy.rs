@@ -180,6 +180,52 @@ impl Copy {
     }
 }
 
+/// What was written without a connection and waits to be sent (devices.md "The queue"). The UI says what is in it and sends
+/// it; here it is only kept, each message in a sealed file of its own, under the copy's key.
+pub struct Queue {
+    dir: PathBuf,
+    key: Key,
+}
+
+impl Queue {
+    pub fn at(dir: PathBuf, key: Key) -> Queue {
+        Queue { dir, key }
+    }
+
+    fn name(&self, id: &str) -> String {
+        Sha256::new().chain_update(*self.key).chain_update("queue/").chain_update(id).finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    /// Keeps a message, in place of the one with its ID. It is on the disk when this returns.
+    pub fn put(&self, id: &str, message: &str) -> std::io::Result<()> {
+        if !self.dir.exists() {
+            std::fs::create_dir_all(&self.dir)?;
+            keep_out_of_backups(&self.dir);
+        }
+        let name = self.name(id);
+        let new = self.dir.join(format!("{name}.new"));
+        std::fs::write(&new, seal(&self.key, &format!("queue/{name}"), message.as_bytes())?)?;
+        std::fs::File::open(&new)?.sync_all()?;
+        std::fs::rename(new, self.dir.join(name))
+    }
+
+    pub fn remove(&self, id: &str) -> std::io::Result<()> {
+        match std::fs::remove_file(self.dir.join(self.name(id))) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
+    /// All of them, in no order.
+    pub fn all(&self) -> Vec<String> {
+        let read = |path: &Path| {
+            let name = path.file_name()?.to_str().filter(|name| !name.ends_with(".new"))?;
+            String::from_utf8(open(&self.key, &format!("queue/{name}"), &std::fs::read(path).ok()?)?).ok()
+        };
+        files(&self.dir).iter().filter_map(|(_, path, _)| read(path)).collect()
+    }
+}
+
 /// Deletes a copy whose key may be gone already.
 pub fn delete(dir: &Path) {
     if let Err(error) = std::fs::remove_dir_all(dir)
@@ -326,6 +372,25 @@ mod tests {
         assert_eq!(copy.answer(&note("r2", "b")), None);
         assert_eq!(ask("r", "a", json!({ "type": "submit", "text": "x" })), None);
         assert_eq!(question(&json!({ "type": "vault", "requestId": "r" })), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_waiting_message_is_kept_sealed_until_it_is_taken_out() {
+        let dir = std::env::temp_dir().join(format!("divergent-queue-{}", std::process::id()));
+        let queue = |key: u8| Queue::at(dir.clone(), Zeroizing::new([key; 32]));
+        assert!(queue(1).all().is_empty());
+        queue(1).put("a", "to look for").unwrap();
+        queue(1).put("b", "two").unwrap();
+        queue(1).put("b", "three").unwrap();
+        let mut all = queue(1).all();
+        all.sort();
+        assert_eq!(all, ["three", "to look for"]);
+        assert!(queue(2).all().is_empty());
+        assert!(files(&dir).iter().all(|(_, path, _)| !std::fs::read(path).unwrap().windows(11).any(|part| part == b"to look for")));
+        queue(1).remove("a").unwrap();
+        queue(1).remove("a").unwrap();
+        assert_eq!(queue(1).all(), ["three"]);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

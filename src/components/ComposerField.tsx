@@ -5,7 +5,7 @@ import { effect, untracked } from "nsh";
 import { createRichEditor, defineExtension, Document, History, Paragraph, richExtension, RichEditor, RichEditorPlugin, type RichNodeJSON, type RichNodeViewProps } from "nsh/base";
 import { t } from "nsh/i18n";
 import type { Citation } from "../agent";
-import { CITATION_LIMIT, openCitation } from "../citations";
+import { CITATION_LIMIT, messageParts, openCitation } from "../citations";
 import { messageStep } from "../nav";
 import { pointer, toastError } from "../ui";
 import { CitationChip } from "./Citation";
@@ -48,13 +48,26 @@ export function messageOf(doc: RichNodeJSON): Message {
 	return { text: lines.join("\n").trim(), citations };
 }
 
+/** The draft a message was, to change it again. */
+export const docOf = ({ text, citations }: Message): RichNodeJSON => ({
+	type: "doc",
+	content: text.split("\n").map((line) => ({
+		type: "paragraph",
+		content: messageParts(line, citations.length).map((part) => {
+			if (typeof part === "string") return { type: "text", text: part };
+			const { entry, text, comment = "" } = citations[part]!;
+			return { type: "citation", attrs: { entry, text, comment } };
+		}),
+	})),
+});
+
 export type ComposerFieldRef = {
 	focus: () => void;
 	message: () => Message;
 	/** The draft as it is, to put back when sending fails. */
 	take: () => RichNodeJSON;
 	restore: (draft: RichNodeJSON) => void;
-	setText: (text: string) => void;
+	setText: (text: string, citations?: Citation[]) => void;
 	insertCitation: (citation: Citation) => void;
 };
 
@@ -114,8 +127,8 @@ export function ComposerField(props: { thread: string; ref: (field: ComposerFiel
 			keep(draft);
 			replace(draft);
 		},
-		setText: (text) => {
-			replace(text);
+		setText: (text, citations = []) => {
+			replace(citations.length > 0 ? docOf({ text, citations }) : text);
 			editor.focus();
 		},
 		insertCitation: (citation) => {

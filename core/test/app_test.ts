@@ -984,3 +984,22 @@ test("a coder with nowhere to work is refused before there is a card, and the pa
 		await app.close();
 	}
 }, 20_000);
+
+test("a message sent twice under one ID is one message", async () => {
+	clean();
+	const a = await agent("w");
+	await until("the state", () => a.bot("jarvis"));
+	a.faux.setResponses([fauxAssistantMessage("Once."), fauxAssistantMessage("Twice.")]);
+	const sent = { type: "submit", text: "Only once", requestId: "submit-once" };
+	await a.app.client(sent as never);
+	await a.app.client(sent as never);
+	await until("the run to end", () => !a.app.isBusy("jarvis") && a.bot("jarvis")?.last?.text === "Once.");
+	// And later, when it was answered long ago.
+	await a.app.client(sent as never);
+	await new Promise((r) => setTimeout(r, 200));
+	await until("no run", () => !a.app.isBusy("jarvis"));
+	expect(emitted.filter((m) => m.type === "reply" && m.requestId === "submit-once").map((m) => m.ok)).toEqual([true, true, true]);
+	const items = emitted.filter((m) => m.type === "thread").pop()!.items as { kind: string; text: string }[];
+	expect(items.map((item) => item.text)).toEqual(["Only once", "Once."]);
+	await a.app.close();
+}, 20_000);

@@ -833,7 +833,14 @@
     "tryAgain": "重试",
     "emptyBot": "告诉 %{bot} 你需要什么帮助。",
     "earlier": "载入更早的消息",
-    "earlierFailed": "无法载入更早的消息"
+    "earlierFailed": "无法载入更早的消息",
+    "queue": {
+      "waiting": "等待发送",
+      "old": "写于%{time}。现在发送吗？",
+      "refused": "未发送：%{why}",
+      "edit": "编辑",
+      "failed": "无法更改"
+    }
   },
   "task": {
     "status": {
@@ -1663,7 +1670,8 @@
       "full": "你已有八台设备，已达上限。请先移除一台。",
       "last": "无法移除这台设备。",
       "noTunnelYet": "空间的隧道尚未就绪。请重试。",
-      "noTokens": "你的服务器不接受来自设备的 MCP 服务器令牌。"
+      "noTokens": "你的服务器不接受来自设备的 MCP 服务器令牌。",
+      "notKept": "本设备无法保存这条消息。"
     },
     "cancelled": "已取消身份验证",
     "login": {

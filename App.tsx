@@ -5,6 +5,7 @@ import { lifecycle, effect, mount, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { agentFatal, inSpace, openedAlert, removedFromSpace, setAttended, space, spaceKnown, spaceView, startAgent } from "./src/agent";
+import { startQueue } from "./src/queue";
 import { onThread, place, showBot, wide } from "./src/nav";
 import { appearance } from "./src/screens/Settings";
 import { Welcome } from "./src/screens/Welcome";
@@ -17,6 +18,7 @@ import { Spinner, toast, Toaster } from "./src/ui";
 import { startUpdates } from "./src/updates";
 
 startAgent();
+startQueue();
 installMenuBar();
 installQuickAsk();
 startUpdates();

@@ -833,7 +833,14 @@
     "tryAgain": "Try Again",
     "emptyBot": "Tell %{bot} what you'd like help with.",
     "earlier": "Load Earlier",
-    "earlierFailed": "Couldn't load earlier messages"
+    "earlierFailed": "Couldn't load earlier messages",
+    "queue": {
+      "waiting": "Waiting to Send",
+      "old": "Written %{time}. Send it now?",
+      "refused": "Not sent: %{why}",
+      "edit": "Edit",
+      "failed": "Couldn't change it"
+    }
   },
   "task": {
     "status": {
@@ -1663,7 +1670,8 @@
       "full": "You have eight devices, the most there can be. Remove one first.",
       "last": "This device can't be removed.",
       "noTunnelYet": "The space has no tunnel yet. Try again.",
-      "noTokens": "Your server doesn't take tokens for MCP servers from a device."
+      "noTokens": "Your server doesn't take tokens for MCP servers from a device.",
+      "notKept": "This device can't keep the message."
     },
     "cancelled": "Authentication was cancelled",
     "login": {

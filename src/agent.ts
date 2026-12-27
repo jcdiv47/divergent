@@ -321,6 +321,13 @@ export const agentFatal = () => fatal();
 /** Whether this device belongs to a space is known. */
 export const spaceKnown = () => known();
 
+/** What this device holds of a bot's Thread. */
+export const itemsOf = (botId: string) => itemsByBot()[botId] ?? NO_ITEMS;
+
+/** The space couldn't be asked, or the connection ended before it answered: it may have done what was asked. */
+export class SpaceAwayError extends Error {}
+const AWAY = "Your server can't be reached.";
+
 let counter = 0;
 export function requestId(prefix = "ui"): string {
 	counter += 1;
@@ -355,7 +362,8 @@ export function requestOf<T = unknown>(botId: string | null, type: string, body:
 		try {
 			await Agent.spaceSend(addressed(type, body, id, botId));
 		} catch (error) {
-			pending.get(id)?.reject(error instanceof Error ? error : new Error(String(error)));
+			const said = error instanceof Error ? error.message : String(error);
+			pending.get(id)?.reject(said.includes(AWAY) || !untracked(spaceThere) ? new SpaceAwayError(said) : error instanceof Error ? error : new Error(said));
 			pending.delete(id);
 		}
 	})();
@@ -380,7 +388,7 @@ export function requestMove<T = unknown>(type: string, body: Record<string, unkn
 
 /** The connection ended, and the space's replies with it: what waits for one ends here instead of waiting for good. */
 function connectionEnded() {
-	for (const waiter of pending.values()) waiter.reject(new Error(t("host.space.away")));
+	for (const waiter of pending.values()) waiter.reject(new SpaceAwayError(t("host.space.away")));
 	pending.clear();
 }
 
@@ -823,7 +831,7 @@ export function authenticate(reason: string) {
 }
 
 /** A typed message to the Thread, with the passages its markers cite. */
-export function submit(text: string, source = "typed", citations: Citation[] = [], attachments: string[] = [], to?: string) {
-	const body = { text, source, ...(citations.length > 0 ? { citations } : {}), ...(attachments.length > 0 ? { attachments } : {}) };
+export function submit(text: string, source = "typed", citations: Citation[] = [], attachments: string[] = [], to?: string, requestId?: string) {
+	const body = { text, source, ...(requestId ? { requestId } : {}), ...(citations.length > 0 ? { citations } : {}), ...(attachments.length > 0 ? { attachments } : {}) };
 	return to ? requestOf(to, "submit", body) : request("submit", body);
 }

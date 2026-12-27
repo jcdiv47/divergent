@@ -63,14 +63,14 @@ export function AttachButton(props: { thread: string; disabled?: boolean; class?
 }
 
 /** The files of a message that was sent: their names, each opening its file. */
-export function SentFiles(props: { files: Attached[] }) {
+export function SentFiles(props: { files: Attached[]; /** In place of asking the space for it. */ onOpen?: (file: Attached) => void }) {
 	return (
 		<View class="items-end gap-1.5">
 			<Each of={props.files} key={(f) => f.id}>
 				{(file) => (
 					<Pressable
 						label={t("attachment.open", { name: file().name })}
-						onPress={() => showFile(file())}
+						onPress={() => (props.onOpen ?? showFile)(file())}
 						class={`max-w-full flex-row items-center gap-2 rounded-(--radius-md) bg-muted ${pointer ? "min-h-8 px-2.5" : "min-h-11 px-3"}`}
 						testID={`sent-file-${file().id}`}
 					>

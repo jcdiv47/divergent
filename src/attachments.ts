@@ -201,7 +201,8 @@ export const showDraft = (thread: string, draft: Draft) =>
 	openFile.set({
 		name: draft.name,
 		load: async () => (draft.kind === "photo" ? { kind: "photo", uri: pictureUri(draft.type, draft.data) } : { kind: "document", text: draft.text ?? "" }),
-		remove: () => removeDraft(thread, draft.id),
+		// One that waits with its message isn't in a composer.
+		...(thread && { remove: () => removeDraft(thread, draft.id) }),
 	});
 
 /** The small pictures already read, by device, bot and file, the latest kept: a list drawn again asks for none twice. */

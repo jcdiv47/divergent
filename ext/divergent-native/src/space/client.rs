@@ -27,7 +27,7 @@ use serde_json::{Value, json};
 use zeroize::{Zeroize, Zeroizing};
 
 use super::approver::Approver;
-use super::copy::{self, Copy};
+use super::copy::{self, Copy, Queue};
 use crate::tunnel::tailcat::{self, Conn};
 
 /// The client protocol's port inside the tunnel, and the one-time tunnel's.
@@ -55,6 +55,7 @@ const SHUT_AFTER: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// How far behind what is kept of when the space was last heard may be.
 const SEEN_EVERY: u64 = 60;
 
+const NOT_KEPT: &str = "This device can't keep the message.";
 const NO_SPACE: &str = "This device isn't connected to a server.";
 const DAMAGED: &str = "This device's keys for the server can't be read.";
 
@@ -403,6 +404,29 @@ impl SpaceClient {
             self.changed();
         }
         true
+    }
+
+    fn queue(&self) -> Option<Queue> {
+        self.inner.lock().unwrap().member.as_ref()?;
+        Some(Queue::at(self.dir.join("queue"), self.home.copy_key()?))
+    }
+
+    /// Keeps a message that waits to be sent.
+    pub fn queue_put(&self, id: &str, message: &str) -> Result<(), String> {
+        self.queue().ok_or(NOT_KEPT)?.put(id, message).map_err(|error| {
+            log::warn!("a waiting message couldn't be kept: {error}");
+            NOT_KEPT.into()
+        })
+    }
+
+    pub fn queue_remove(&self, id: &str) -> Result<(), String> {
+        self.queue().ok_or(NOT_KEPT)?.remove(id).map_err(|error| error.to_string())
+    }
+
+    /// What waits to be sent; nothing while the copy is shut.
+    pub fn queue_all(&self) -> Vec<String> {
+        let shut = self.inner.lock().unwrap().shut;
+        if shut { Vec::new() } else { self.queue().map(|queue| queue.all()).unwrap_or_default() }
     }
 
     /// How many bytes this device's copy takes.
@@ -959,6 +983,7 @@ impl SpaceClient {
             Some(copy) => copy.clear(),
             None => copy::delete(&self.dir.join("copy")),
         }
+        copy::delete(&self.dir.join("queue"));
         inner.shut = false;
         inner.reads.clear();
         inner.epoch += 1;

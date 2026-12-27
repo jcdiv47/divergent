@@ -471,9 +471,12 @@ fn a_copy() {
     assert!(!phone.client.open_copy(|| false) && !phone.heard("space-message"));
     assert!(phone.client.open_copy(|| true) && phone.heard("space-message"));
 
-    // Clearing deletes the copy, and leaving its key too.
+    // What waits to be sent outlasts the copy, and neither outlasts leaving.
+    phone.client.queue_put("q1", "waits").unwrap();
     phone.client.clear_copy();
     assert!(!dir.join("copy").exists());
+    assert_eq!(phone.client.queue_all(), ["waits"]);
     assert!(phone.client.leave("Leave").unwrap());
-    assert!(keys.copy.lock().unwrap().is_none());
+    assert!(keys.copy.lock().unwrap().is_none() && !dir.join("queue").exists());
+    assert!(phone.client.queue_put("q2", "late").is_err());
 }

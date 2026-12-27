@@ -294,6 +294,42 @@ impl Agent {
         Err(NO_TUNNEL.into())
     }
 
+    /// The messages that wait to be sent, as the UI wrote them.
+    pub async fn space_queue() -> Result<Vec<String>, String> {
+        #[cfg(tailcat)]
+        {
+            space::away(|space| Ok(space.queue_all())).await
+        }
+        #[cfg(not(tailcat))]
+        Err(NO_TUNNEL.into())
+    }
+
+    /// Keeps one, in place of the one with its ID. It is on the disk once this resolves.
+    pub async fn space_queue_put(id: String, message: String) -> Result<(), String> {
+        #[cfg(tailcat)]
+        {
+            space::away(move |space| space.queue_put(&id, &message)).await
+        }
+        #[cfg(not(tailcat))]
+        {
+            let _ = (id, message);
+            Err(NO_TUNNEL.into())
+        }
+    }
+
+    /// Forgets one that was sent or taken out.
+    pub async fn space_queue_remove(id: String) -> Result<(), String> {
+        #[cfg(tailcat)]
+        {
+            space::away(move |space| space.queue_remove(&id)).await
+        }
+        #[cfg(not(tailcat))]
+        {
+            let _ = id;
+            Err(NO_TUNNEL.into())
+        }
+    }
+
     /// How many bytes this device's copy of the space takes.
     pub async fn space_copy_size() -> Result<f64, String> {
         #[cfg(tailcat)]

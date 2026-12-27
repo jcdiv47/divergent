@@ -3,16 +3,18 @@
 
 import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, awayTitle, type Bot, currentBot, currentBotFace, currentBotRecord, liveState, loadEarlier, request, spaceAway, spaceThere, spaceView, submit, threadHasEarlier, threadItems, threadKnown } from "../agent";
-import { citing, holdsEntry, plainMessage, spotlight } from "../citations";
-import { draftsOf, dropFiles, pasteFiles, setDrafts, upload } from "../attachments";
+import { appState, type Bot, currentBot, currentBotFace, currentBotRecord, liveState, loadEarlier, request, spaceAway, spaceThere, spaceView, threadHasEarlier, threadItems, threadKnown } from "../agent";
+import { citing, holdsEntry, joinMessages, plainMessage, spotlight } from "../citations";
+import { draftsOf, dropFiles, pasteFiles, setDrafts } from "../attachments";
 import { AttachButton, DraftFiles } from "../components/Attachments";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
+import { QueuedMessage } from "../components/QueuedMessage";
 import { errorText } from "../errors";
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
 import { plainStart } from "../format";
 import { composerSeed, goToSettings, messageStep, openPlace, showBot } from "../nav";
+import { queuedFor, sendOrWait } from "../queue";
 import { say } from "../said";
 import { heldFor, type RowData, threadBusy, threadRows } from "../thread-rows";
 import { avatarOf } from "../components/look";
@@ -52,6 +54,8 @@ function ThreadRow(props: { row: RowData; /** Whether a row came while the Threa
 							const still = !props.arrives(row.id);
 							return <CardRow item={row} still={still} />;
 						}
+						case "queued":
+							return <QueuedMessage item={row} />;
 						case "handoff":
 							return <HandoffRow item={row} />;
 						case "earlier":
@@ -156,7 +160,7 @@ function EmptyThread(props: { bot: Bot }) {
 							{(s) => {
 								const words = () => t(`thread.suggestions.${s().key}`);
 								return (
-									<Pressable label={words()} onPress={() => void submit(words()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class={`flex-row items-center gap-3 rounded-(--radius-md) bg-muted ${pointer ? "min-h-10 px-3" : "min-h-13 px-4"}`}>
+									<Pressable label={words()} onPress={() => void sendOrWait(props.bot.id, words()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class={`flex-row items-center gap-3 rounded-(--radius-md) bg-muted ${pointer ? "min-h-10 px-3" : "min-h-13 px-4"}`}>
 										<Icon name={s().icon} size={pointer ? 16 : 20} tone="primary" />
 										<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{words()}</Text>
 										<Icon name="arrow-up" size={pointer ? 13 : 16} tone="faint" />
@@ -230,7 +234,9 @@ export function Composer(props: { onSent?: () => void }) {
 		const seed = composerSeed();
 		if (!seed) return;
 		untracked(() => {
-			field?.setText(seed.text);
+			const written = seed.before ? field?.message() : undefined;
+			const joined = written?.text ? joinMessages({ text: seed.text, citations: seed.citations ?? [] }, written) : seed;
+			field?.setText(joined.text, joined.citations);
 			composerSeed.set(null);
 		});
 	});
@@ -238,26 +244,23 @@ export function Composer(props: { onSent?: () => void }) {
 		const citation = citing();
 		if (!citation) return;
 		untracked(() => {
-			if (!away()) field?.insertCitation(citation);
+			field?.insertCitation(citation);
 			citing.set(null);
 		});
 	});
-	// Nothing is sent while the space can't be reached.
-	const away = () => !spaceThere();
 	const send = async () => {
 		const message = field?.message();
 		const attached = untracked(files);
-		if (!field || !message || (!message.text && attached.length === 0) || sending() || away()) return;
+		if (!field || !message || (!message.text && attached.length === 0) || sending()) return;
 		haptics.impact("light");
 		sending.set(true);
 		const from = field;
 		const previous = from.take();
-		// Its files go ahead of it, and the user may turn to another bot meanwhile.
+		// The user may turn to another bot meanwhile.
 		const to = untracked(currentBot);
 		const sender = untracked(thread);
 		try {
-			await upload(to, attached);
-			await submit(message.text, "typed", message.citations, attached.map((f) => f.id), to);
+			await sendOrWait(to, message.text, message.citations, attached);
 			setDrafts(sender, untracked(() => draftsOf(sender)).filter((f) => !attached.includes(f)));
 			props.onSent?.();
 		} catch (error) {
@@ -279,7 +282,7 @@ export function Composer(props: { onSent?: () => void }) {
 		>
 			<DraftFiles thread={thread()} disabled={sending()} />
 			<View class="flex-row items-end gap-1.5">
-				<AttachButton thread={thread()} disabled={away() || sending()} class={composerButton} />
+				<AttachButton thread={thread()} disabled={sending()} class={composerButton} />
 				{/* Switching bots replaces the history, the draft and the Board together: each bot
 				    has a field of its own, with what was left in it, so undo never brings back another's draft. */}
 				<Each of={[thread()]} key={(bot) => bot}>
@@ -291,19 +294,18 @@ export function Composer(props: { onSent?: () => void }) {
 								field = f;
 								untracked(() => hasWords.set(false));
 								// With a keyboard, a Thread that opens is ready to be written to.
-								if (platform.desktop) setTimeout(() => field === f && !untracked(away) && f.focus(), 0);
+								if (platform.desktop) setTimeout(() => field === f && f.focus(), 0);
 							}}
 							onChange={(has) => hasWords.set(has)}
 							onSubmit={() => void send()}
-							placeholder={spaceAway() ? awayTitle() : threadBusy() ? t("thread.redirect") : t("thread.placeholder", { bot: currentBotFace().name })}
-							disabled={away()}
+							placeholder={threadBusy() ? t("thread.redirect") : t("thread.placeholder", { bot: currentBotFace().name })}
 						/>
 					)}
 				</Each>
 				{/* Send and Stop take each other's place: the one that comes grows in. */}
 				<If when={threadBusy()}>
 					<Appear still={!opened} class={composerButton}>
-						<IconButton icon="square-filled" label={t("thread.stop")} variant="secondary" shape="round" tone="default" onPress={stop} testID="stop" />
+						<IconButton icon="square-filled" label={t("thread.stop")} variant="secondary" shape="round" tone="default" disabled={!spaceThere()} onPress={stop} testID="stop" />
 					</Appear>
 				</If>
 				<If when={!threadBusy() || hasDraft()}>
@@ -313,7 +315,7 @@ export function Composer(props: { onSent?: () => void }) {
 							label={t("common.send")}
 							variant="primary"
 							shape="round"
-							disabled={!hasDraft() || away()}
+							disabled={!hasDraft()}
 							loading={sending()}
 							onPress={() => void send()}
 							testID="send"
@@ -350,7 +352,7 @@ export function ThreadView(props: { topInset?: number }) {
 	});
 	/** There are rows to show. Until the agent sent the Thread that isn't known, and neither they nor the greeting show. */
 	const shown = () => threadKnown() && !empty();
-	const empty = () => threadItems().length === 0 && !threadBusy();
+	const empty = () => threadItems().length === 0 && queuedFor(currentBot()).length === 0 && !threadBusy();
 	/** A Thread the agent had yet to send fades in as it comes; one that is at hand is just there. */
 	let waited = false;
 	effect(() => {

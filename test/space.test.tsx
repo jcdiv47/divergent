@@ -249,3 +249,92 @@ test("Settings → Devices clears this device's copy", async () => {
 	await app.waitUntil(() => cleared === 1);
 	a.close();
 });
+
+/** A space that can go away, and answers what is sent to it while it is there. */
+function reachable(a: ReturnType<typeof agent>, s: ReturnType<typeof inSpaceOf>, refuse: (text: string) => string | undefined = () => undefined) {
+	const got: { type: string; id: string; text?: string }[] = [];
+	const items: object[] = [];
+	(a.modules["divergent-native"] as Record<string, unknown>)["Agent.spaceSend"] = (message: string) => {
+		const m = JSON.parse(message) as { requestId: string; command?: { type: string; text?: string } };
+		if (!m.command) return;
+		if (s.status.reach !== "connected") throw new Error("Your server can't be reached.");
+		got.push({ type: m.command.type, id: m.requestId, text: m.command.text });
+		const error = m.command.type === "submit" ? refuse(m.command.text!) : undefined;
+		if (m.command.type === "submit" && !error) a.push({ type: "thread", botId: "house", items: [...items, items.push({ kind: "user", id: `u${items.length + 1}`, text: m.command.text, source: "typed" }) && items.at(-1)!].slice(0, items.length), hasEarlier: false });
+		a.push({ type: "reply", requestId: m.requestId, ok: !error, ...(error ? { error } : {}) });
+	};
+	return got;
+}
+
+test("what is written without a connection waits, can be changed, and goes in order", async () => {
+	const a = agent({ deepseek: true }, []);
+	const s = inSpaceOf(a, { ...member, reach: "unreachable" });
+	const got = reachable(a, s, (text) => (text === "Bad" ? "Too much" : undefined));
+	const old = { kind: "queued", id: "submit-old", bot: "house", text: "Order lunch", citations: [], files: [], at: Date.now() - 2 * 86_400_000 };
+	a.waiting.set(old.id, JSON.stringify(old));
+	says(a);
+	const app = await open("../App.tsx", { modules: a.modules });
+	const write = async (text: string) => {
+		await app.type("id:composer-input", text);
+		await app.press("id:send");
+		await app.waitFor(text);
+	};
+	await write("First");
+	await write("Second");
+	await write("Bad");
+	await app.waitUntil(() => app.texts().filter((text) => text === "Waiting to Send").length === 3);
+	expect([...a.waiting.values()].map((text) => JSON.parse(text).text)).toEqual(["Order lunch", "First", "Second", "Bad"]);
+	expect(got).toEqual([]);
+
+	// One is taken out to change it.
+	await app.type("id:composer-input", "Fourth");
+	await app.press("label:Second, Waiting to Send");
+	await app.press("id:queued-edit");
+	await app.waitUntil(() => app.value("id:composer-input") === "Second\nFourth");
+	expect(a.waiting.size).toBe(3);
+	// Reading the status again brings nothing back.
+	s.set({ lastSeen: 2 });
+	await app.type("id:composer-input", ", then third");
+	await app.press("id:send");
+	await app.waitUntil(() => a.waiting.size === 4);
+
+	s.set({ reach: "connected" });
+	await app.waitUntil(() => got.filter((m) => m.type === "submit").length === 3);
+	expect(got.filter((m) => m.type === "submit").map((m) => m.text)).toEqual(["First", "Bad", "Second\nFourth, then third"]);
+	// The refused one says why, and the old one asks first.
+	await app.waitFor("Not sent: Too much");
+	await app.waitUntil(() => a.waiting.size === 2 && !app.texts().includes("Waiting to Send"));
+	expect(app.texts().some((text) => text.startsWith("Written"))).toBe(true);
+	await app.press("id:queued-send >> nth=0");
+	await app.waitUntil(() => got.some((m) => m.text === "Order lunch" && m.id === "submit-old"));
+	a.close();
+});
+
+test("a message the connection ended on is sent again under its own ID", async () => {
+	const a = agent({ deepseek: true }, []);
+	const s = inSpaceOf(a, member);
+	says(a);
+	const got = reachable(a, s);
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const answers = native["Agent.spaceSend"];
+	const lost: string[] = [];
+	native["Agent.spaceSend"] = (message: string) => {
+		const m = JSON.parse(message) as { requestId: string; command?: { type: string } };
+		if (m.command?.type !== "submit" || lost.length > 0) return (answers as (message: string) => void)(message);
+		lost.push(m.requestId);
+	};
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.type("id:composer-input", "Are you there?");
+	await app.press("id:send");
+	await app.waitUntil(() => lost.length === 1);
+	s.set({ reach: "unreachable" });
+	a.push({ type: "space-gone" });
+	await app.waitFor("Waiting to Send");
+	s.set({ reach: "connected" });
+	await app.waitUntil(() => got.length === 1);
+	expect(got[0]!.id).toBe(lost[0]!);
+	await app.waitUntil(() => a.waiting.size === 0 && !app.texts().includes("Waiting to Send"));
+	// The Thread's own takes the place of the one that waited.
+	await app.waitUntil(() => app.texts().filter((text) => text === "Are you there?").length === 1);
+	a.close();
+});

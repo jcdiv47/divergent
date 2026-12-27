@@ -29,6 +29,8 @@ export function agent(_keys: Record<string, boolean>, messages: unknown[], repli
 	const queue: string[] = messages.flatMap(lines);
 
 	const sent: string[] = [];
+	/** The messages the native side keeps until they are sent. */
+	const waiting = new Map<string, string>();
 	/** Each language the native side was told the app shows. */
 	const languages: string[] = [];
 	const loginState = { available: true, keepRunning: false, managed: true };
@@ -44,6 +46,7 @@ export function agent(_keys: Record<string, boolean>, messages: unknown[], repli
 	return {
 		location,
 		sent,
+		waiting,
 		languages,
 		system,
 		drawn,
@@ -60,6 +63,9 @@ export function agent(_keys: Record<string, boolean>, messages: unknown[], repli
 				"Agent.start": { ...device, kind, platform: kind === "mac" ? "macos" : kind === "android" ? "android" : "ios", ...(kind === "android" && { kind: "phone" }) },
 				"Agent.spaceStatus": () => ({ ...inSpace }),
 				"Agent.spaceWake": () => undefined,
+				"Agent.spaceQueue": async () => [...waiting.values()],
+				"Agent.spaceQueuePut": async (id: string, message: string) => void waiting.set(id, message),
+				"Agent.spaceQueueRemove": async (id: string) => void waiting.delete(id),
 				"Agent.spaceCopySize": async () => 2048,
 				"Agent.spaceClearCopy": async () => undefined,
 				"Agent.spaceOpenCopy": async () => true,

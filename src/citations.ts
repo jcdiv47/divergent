@@ -22,6 +22,14 @@ export function messageParts(text: string, count: number): (string | number)[] {
 		.filter((part) => part !== "");
 }
 
+type Message = { text: string; citations: Citation[] };
+
+/** Two messages as one: the second's markers count on from the first's citations. */
+export const joinMessages = (first: Message, second: Message): Message => ({
+	text: [first.text, messageParts(second.text, second.citations.length).map((part) => (typeof part === "number" ? `[^${part + 1 + first.citations.length}]` : part)).join("")].filter(Boolean).join("\n"),
+	citations: [...first.citations, ...second.citations],
+});
+
 /** A message as words alone, each citation as its passage in quotes. */
 export const plainMessage = (text: string, citations: Citation[] = []) =>
 	messageParts(text, citations.length)

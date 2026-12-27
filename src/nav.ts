@@ -175,7 +175,7 @@ export function showMainWindow() {
 }
 
 /** A draft to put in the composer (Ask About This). */
-export const composerSeed = signal<{ text: string; at: number } | null>(null);
+export const composerSeed = signal<{ text: string; citations?: Citation[]; /** Goes before what is written there, instead of replacing it. */ before?: boolean; at: number } | null>(null);
 
 /** Previous Message or Next Message was chosen in the Go menu: the Thread goes there, then clears it. */
 export const messageStep = signal<{ to: "previous" | "next" } | null>(null);
