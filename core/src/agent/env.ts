@@ -3,7 +3,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { Harness } from "@earendil-works/pi-durable";
 import type { ModelSetup } from "./models.ts";
-import type { Prefs, RoleState } from "./state.ts";
+import type { Away, Prefs, RoleState } from "./state.ts";
 import type { Vault } from "./vault.ts";
 import type { Said } from "./said.ts";
 
@@ -56,6 +56,10 @@ export interface AppEnv {
 	recallSearch(botId: string, query: string, limit: number): Promise<{ id: string; date: string; who: string; text: string }[]>;
 	/** One archived message of a bot's Thread in full, with its neighbours, as text. */
 	recallZoom(botId: string, id: string): Promise<string | undefined>;
+	/** The mandate away mode runs under now, if it does (trust.md "Away mode"). Time and spending end it here. */
+	away(): Promise<Away | undefined>;
+	/** Something a routine did under the mandate, or that nobody answered in time, for the return brief. */
+	awayDid(title: Said, how: "done" | "expired"): Promise<void>;
 	log(message: string): void;
 }
 

@@ -15,8 +15,9 @@ import { CodemodeStoreDoc } from "@earendil-works/pi-durable/codemode";
 import { obj } from "@earendil-works/pi-schema";
 import { CHECK_MODEL, checkCode, checkResult } from "./checks.ts";
 import { env } from "./env.ts";
+import { holds } from "./judge.ts";
 import { nextDue } from "./schedule.ts";
-import { CheckStoreDoc, PrefsDoc, RoleDoc, type RoutineEvent, RoutinesDoc, type TaskRecord, TasksDoc } from "./state.ts";
+import { CheckStoreDoc, PrefsDoc, RoleDoc, isReminder, type RoutineEvent, type RoutineRecord, RoutinesDoc, type TaskRecord, TasksDoc } from "./state.ts";
 import { briefText, fence, offeredFor, reportText, ROLES, toolsFor } from "./tools.ts";
 import { type Said, said } from "./said.ts";
 
@@ -141,7 +142,7 @@ async function deliver(
 // ---- routines -------------------------------------------------------------
 
 /** One run: when it was due, the event that started it, and what its check found (`tainted`: where others can write). */
-type Due = { at: number; event?: RoutineEvent; found?: { payload: any; tainted: boolean } };
+type Due = { at: number; event?: RoutineEvent; found?: { payload: any; tainted: boolean }; screened?: true };
 type RoutineState = { phase: "wait" } | ({ phase: "fire" } & Due) | ({ phase: "check"; conversationId: number } & Due) | ({ phase: "deliver"; conversationId: number } & Due);
 
 export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, RoutineState, null>({
@@ -168,7 +169,7 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 			await runtime.sleepUntil(routine.nextAt, { phase: "fire", at: routine.nextAt }, context);
 		},
 		fire: async (task, runtime, context) => {
-			const { at, found, ...due } = task.state.checkpoint as Due;
+			const { at, found, screened, ...due } = task.state.checkpoint as Due;
 			let event = due.event;
 			const state = await runtime.snapshot(RoutinesDoc, context);
 			const routine = state?.routines[task.input.routineId];
@@ -190,7 +191,7 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 			const prefs = (await runtime.snapshot(PrefsDoc, context)) ?? e.prefs();
 			const lastMessage = prefs.lastUserMessageAt[routine.botId] ?? Date.now();
 			// A reminder never pauses; one that waits for its check isn't a reminder.
-			const inactive = (routine.action.kind === "run" || routine.check !== undefined) && Date.now() - lastMessage > prefs.inactivityDays * 86_400_000;
+			const inactive = !isReminder(routine as RoutineRecord) && Date.now() - lastMessage > prefs.inactivityDays * 86_400_000;
 			if (routine.check !== undefined && found === undefined && !inactive) {
 				await runtime.commit(async (tx) => {
 					const conversation = await tx.createConversation({ ownership: { kind: "task", taskId: runtime.taskId } });
@@ -208,9 +209,17 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 				}, context);
 				return;
 			}
+			if (routine.screen !== undefined && screened === undefined && !inactive) {
+				if (!(await holds(e.threadOf(routine.botId), routine.screen, found?.payload ?? event?.payload))) {
+					await finishRun(task, runtime, context, at, said("outcome.nothing"));
+					return;
+				}
+				await runtime.commit(() => ({ status: "running", checkpoint: { phase: "fire", at, screened: true, ...(event ? { event } : {}), ...(found ? { found } : {}) } }), context);
+				return;
+			}
 			if (routine.action.kind === "notify" && !inactive) {
 				await e.postCard(routine.botId, { type: "reminder", routineId: routine.id, text: routine.action.text, at }, `reminder:${routine.id}:${at}`);
-				e.notify(routine.botId, routine.name === routine.action.text ? said("card.reminder") : routine.name, routine.action.text, routine.check === undefined ? "reminder" : "routine", `reminder:${routine.id}@${at}`);
+				e.notify(routine.botId, routine.name === routine.action.text ? said("card.reminder") : routine.name, routine.action.text, isReminder(routine as RoutineRecord) ? "reminder" : "routine", `reminder:${routine.id}@${at}`);
 				await finishRun(task, runtime, context, at, said("outcome.reminded"));
 				return;
 			}

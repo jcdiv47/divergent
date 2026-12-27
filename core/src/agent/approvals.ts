@@ -7,13 +7,14 @@ import { bool, obj, opt } from "@earendil-works/pi-schema";
 import { native } from "../host/native.ts";
 import { PLAN_STAMP, PLANNED_TOOLS, planDataset } from "./datasets.ts";
 import { env } from "./env.ts";
-import type { Policy, RoleState } from "./state.ts";
+import { asked, ownWords } from "./judge.ts";
+import { type Policy, type RoleState, TasksDoc } from "./state.ts";
 import { mcpHub } from "./mcp.ts";
 import { attended, checkDevice, describeDevice, groupOf } from "./device.ts";
 import { checkShell, describeShell, SHELL_TOOLS, shellStatus } from "./shell.ts";
 import { describeSsh, SSH_WORKSPACE, sshHub } from "./ssh.ts";
 import { botAllows, classOf } from "./tools.ts";
-import { said, type Said } from "./said.ts";
+import { english, said, type Said } from "./said.ts";
 
 export const ApprovalSignal = defineSignal({ name: "app.approval", version: 1, schema: obj({ allow: bool(), always: opt(bool()) }) });
 
@@ -77,7 +78,7 @@ export function digest(name: string, args: unknown): string {
 	return native.sha256Hex(JSON.stringify([name, sortKeys(args)]));
 }
 
-type Decision = { kind: "allow" } | { kind: "block"; reason: string } | { kind: "ask"; admin: boolean; canAlways: boolean };
+type Decision = { kind: "allow" } | { kind: "block"; reason: string } | { kind: "ask"; admin: boolean; canAlways: boolean; /** What may answer in the user's place: their words in this run, or the mandate they left. */ review?: "own" | "mandate" };
 
 /** A group of device tools goes ahead unless its page says otherwise. */
 function devicePolicy(name: string, policies: Record<string, Policy>): Policy | undefined {
@@ -94,13 +95,21 @@ export function decide(name: string, args: Record<string, unknown>, role: RoleSt
 	}
 	// write
 	if (ALWAYS_ASK.has(name)) return { kind: "ask", admin: false, canAlways: false };
-	if (!attended(role)) return { kind: "ask", admin: false, canAlways: false };
+	if (!attended(role)) return { kind: "ask", admin: false, canAlways: false, ...(role.origin === "routine" ? { review: "mandate" as const } : {}) };
 	const prefs = env().prefs();
-	if (prefs.grants.some((g) => g.botId === role.botId && g.tool === name)) return { kind: "allow" };
-	// An MCP server's tools follow the server's policy (default Ask); Review asks until the classifier passes it.
+	const granted = prefs.grants.some((g) => g.botId === role.botId && g.tool === name);
+	// An MCP server's tools follow the server's policy (default Ask).
 	const policy = mcpHub.policy(name) ?? sshHub.policy(name, args) ?? devicePolicy(name, prefs.toolPolicies) ?? "ask";
-	if (policy === "allow" && !role.tainted) return { kind: "allow" };
-	return { kind: "ask", admin: false, canAlways: true };
+	const goes = granted || policy === "allow";
+	if (goes && !role.tainted) return { kind: "allow" };
+	return { kind: "ask", admin: false, canAlways: true, ...(goes || policy === "review" ? { review: "own" as const } : {}) };
+}
+
+/** The user's own words that a run goes back to: those in the Thread's run, or for a task those it was delegated on. */
+async function wordsFor(conversationId: number, role: RoleState): Promise<string> {
+	if (role.taskId === undefined) return ownWords(conversationId);
+	const e = env();
+	return (await e.harness.snapshot(TasksDoc, e.context))?.tasks[role.taskId]?.asked ?? "";
 }
 
 /** What the card says: the exact action, in readable words. */
@@ -172,6 +181,17 @@ export const ApprovalGate = defineExtension({
 				const key = digest(call.name, args);
 				const id = `${api.taskId}:${key}`;
 				const state = await api.readSignal(ApprovalSignal, key, context);
+				if (decision.review !== undefined && state === undefined && !pendingApprovals.has(id)) {
+					// Once per call: a restart finds the answer there was.
+					let passed = await api.memo<boolean>(`review.${key}`, context);
+					if (passed === undefined) {
+						const words = decision.review === "own" ? await wordsFor(api.conversationId as number, role) : ((await e.away())?.text ?? "");
+						const action = describe(call.name, args);
+						passed = await api.memo(`review.${key}`, await asked(api.conversationId as number, words, `${call.name}: ${english(action.title)}\n${english(action.detail)}`, decision.review === "mandate"), context);
+						if (passed && decision.review === "mandate") await e.awayDid(action.title, "done");
+					}
+					if (passed) return undefined;
+				}
 				const until = await api.memo(`approval.until.${key}`, api.now() + (attended(role) ? 24 * 3600_000 : 30 * 60_000), context);
 				// A dataset change is checked before it asks, so you never confirm one that can't be done, and again after:
 				// the approval covers what the card showed (an import's rows, the rows to delete), not only the arguments.
@@ -228,6 +248,7 @@ export const ApprovalGate = defineExtension({
 				const allowed = state.kind === "value" && state.value.allow;
 				answeredApprovals.set(id, { title, detail, allowed });
 				e.changed();
+				if (state.kind !== "value" && role.origin === "routine") await e.awayDid(title, "expired");
 				if (state.kind !== "value") return { block: "No answer in time, so it was not done. Tell the user it wasn't done; don't retry." };
 				if (!state.value.allow) return { block: "The user declined this. It was not done; don't retry." };
 				if (plan !== undefined && plan.stamp !== askedStamp) return { block: "The data changed while this waited, so it was not done. Ask the user before trying again." };

@@ -195,6 +195,7 @@
       },
       "on": "On %{names}",
       "goAhead": "Go Ahead",
+      "askIfUnsure": "Ask If Unsure",
       "alwaysAsk": "Always Ask Me",
       "saveFailed": "That wasn't changed"
     },
@@ -350,6 +351,7 @@
       "mcp": "server connector tools home assistant",
       "ssh": "server host remote",
       "webhooks": "hook event http signing",
+      "away": "away mode vacation holiday mandate leave",
       "tools": "weather web search shell calendar reminders location location weather gps permission",
       "always": "grants permission approval revoke allow",
       "appearance": "dark light theme mode language chinese english",
@@ -738,6 +740,29 @@
     "add": "Add %{name}",
     "change": "Change %{name}",
     "remove": "Remove %{name}"
+  },
+  "away": {
+    "title": "While You're Away",
+    "what": "What your bots may do",
+    "placeholder": "I'm on a flight until 6. Handle routine stuff; only bug me for anything with money or people.",
+    "note": "Your routines do what this clearly covers without asking, and ask about anything else. Changing events and other sensitive actions always ask. It ends with your next message.",
+    "length": "For",
+    "for": {
+      "3": "3 Hours",
+      "8": "8 Hours",
+      "24": "1 Day",
+      "72": "3 Days",
+      "168": "1 Week"
+    },
+    "cap": "Spending limit meanwhile",
+    "noCap": "None",
+    "start": "Start",
+    "reason": "Let your bots act while you're away",
+    "until": "Away until %{time}",
+    "activeNote": "Your next message to a bot ends this. A card then says what happened.",
+    "capped": "Ends when your bots have spent %{amount}.",
+    "end": "I'm Back",
+    "failed": "That wasn't changed"
   },
   "webhooks": {
     "about": "A program on your server, such as a monitor or a build, can start one of your bots' routines.",
@@ -1569,6 +1594,20 @@
     "card": {
       "reminder": "Reminder",
       "here": "Your location"
+    },
+    "back": {
+      "title": "While You Were Away",
+      "quiet": "Nothing happened that needs you.",
+      "cap": "It ended early: the spending limit was reached.",
+      "ran": "Ran: %{list}",
+      "done": "Done without asking: %{list}",
+      "expired": "Not done, since nobody answered: %{list}",
+      "waiting": "Waiting for you: %{count}"
+    },
+    "away": {
+      "text": "Say what your bots may do, in up to 2,000 characters.",
+      "until": "Choose a time within the next 31 days.",
+      "cap": "Choose an amount above zero."
     },
     "outcome": {
       "checkFailed": "The check failed",

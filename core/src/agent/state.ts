@@ -121,6 +121,8 @@ export type TaskRecord = {
 	delivered: number[];
 	latestStep?: string;
 	tainted?: boolean;
+	/** What the user themselves wrote in the run that delegated it, for `review` (trust.md "Policy matrix"). */
+	asked?: string;
 	costUsd?: number;
 };
 
@@ -175,6 +177,8 @@ export type RoutineRecord = {
 	tz: string;
 	/** `notify` posts the text with no model; `run` has a routine worker follow the instruction. */
 	action: { kind: "notify"; text: string } | { kind: "run"; instruction: string; tier?: Tier };
+	/** A question about what it found, or the event: it acts only on a yes (judge.ts). */
+	screen?: string;
 	/** A script that decides whether it acts at all, and on what (checks.ts). */
 	check?: string;
 	delivery: "direct" | "assistant" | "silent";
@@ -199,6 +203,29 @@ export const CheckStoreDoc = defineDoc<{ values: Record<string, Record<string, a
 	version: 1,
 	scope: "session",
 	initial: () => ({ values: {} }),
+	checkpointWhen: never,
+});
+
+/** Whether it is a plain reminder: its time alone decides, so a phone can show it by itself. */
+export const isReminder = (r: RoutineRecord): boolean => r.action.kind === "notify" && r.check === undefined && r.screen === undefined;
+
+/** Away mode (trust.md "Away mode"): the mandate, verbatim, and what happened under it. `ended`: it has no authority any
+ * more, and waits to be told about when the user is back. */
+export type Away = {
+	text: string;
+	from: number;
+	until: number;
+	/** What may be spent meanwhile, and what had been when it began, in dollars. */
+	capUsd?: number;
+	spentUsd: number;
+	ended?: "time" | "cap";
+	acts: { title: Said; how: "done" | "expired"; at: number }[];
+};
+export const AwayDoc = defineDoc<{ current?: Away; [key: string]: any }>({
+	kind: "app.away",
+	version: 1,
+	scope: "session",
+	initial: () => ({}),
 	checkpointWhen: never,
 });
 

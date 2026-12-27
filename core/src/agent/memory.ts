@@ -346,14 +346,14 @@ export async function cheapCall(
 	ref: ModelRef,
 	thinking: string,
 	prompt: string,
-	options: { maxTokens: number; signal?: AbortSignal; sessionId?: string },
+	options: { maxTokens: number; signal?: AbortSignal; sessionId?: string; system?: string },
 ): Promise<{ text: string; message: AssistantMessage }> {
 	const model = models.getModel(ref.provider, ref.modelId);
 	if (model === undefined) throw new Error(`Model ${ref.provider}/${ref.modelId} is not available`);
 	const now = Date.now();
 	const message = await models.completeSimple(
 		model,
-		{ systemPrompt: MEMORY_SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: prompt }], timestamp: now }] },
+		{ systemPrompt: options.system ?? MEMORY_SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: prompt }], timestamp: now }] },
 		{
 			maxTokens: Math.min(options.maxTokens, model.maxTokens > 0 ? model.maxTokens : options.maxTokens),
 			...(options.signal ? { signal: options.signal } : {}),

@@ -50,7 +50,7 @@ import {
 	RoleDoc,
 	type RoleState,
 	type RoutineRecord,
-	CheckStoreDoc, RoutinesDoc,
+	type Away, AwayDoc, CheckStoreDoc, isReminder, RoutinesDoc,
 	type RoutinesState,
 	SeenDoc,
 	type SeenState,
@@ -159,6 +159,7 @@ export class App implements AppEnv {
 	 * app's own windows; a paired device has its client address (devices.md "Using a hub's bots"). */
 	/** Where webhooks arrive, and whether they are on; null when they aren't available. */
 	private webhooks: { port: number; space: string; on: boolean } | null = null;
+	private awayNow: Away | undefined;
 	/** Runs the scripts; a test's own in its place. */
 	sandbox: CodemodeSandboxBase = codemodeSandbox;
 	private readonly attending = new Map<string, { on: boolean; botId?: string }>();
@@ -490,7 +491,7 @@ export class App implements AppEnv {
 
 	/** When the next routine is due that needs the agent. The system shows reminders by itself (host.md "Reminders"). */
 	private nextRun(): number | null {
-		const due = Object.values(this.routines.routines).flatMap((r) => (r.status === "enabled" && (r.action.kind !== "notify" || r.check !== undefined) && r.trigger.kind !== "event" && r.nextAt !== undefined ? [r.nextAt] : []));
+		const due = Object.values(this.routines.routines).flatMap((r) => (r.status === "enabled" && !isReminder(r as never) && r.trigger.kind !== "event" && r.nextAt !== undefined ? [r.nextAt] : []));
 		return due.length > 0 ? Math.min(...due) : null;
 	}
 
@@ -557,6 +558,8 @@ export class App implements AppEnv {
 			await tx.doc(DeliveriesDoc);
 			await tx.doc(ApprovalsDoc);
 			await tx.doc(MemoryDoc);
+			await tx.doc(AwayDoc);
+			await tx.doc(CheckStoreDoc);
 			await tx.doc(SeenDoc);
 			await tx.doc(LibraryDoc);
 			await tx.doc(RoomsDoc, this.rootId as never);
@@ -593,9 +596,10 @@ export class App implements AppEnv {
 			if (!mcp.servers.some((s) => s.builtin === "amap") && native.hasSecret("amap"))
 				mcp.servers.unshift({ id: "amap", name: "Amap", kind: "http", policy: "ask", enabled: false, builtin: "amap", createdAt: 0 });
 			mcp.index = {};
+			delete (await tx.doc(AwayDoc)).current;
 		}, context);
 		this.prefsCache = ((await this.harness.snapshot(PrefsDoc, context)) as Prefs | undefined) ?? this.prefsCache;
-		native.log("info", "restored store: grants cleared, SSH hosts set to Ask, MCP servers turned off");
+		native.log("info", "restored store: grants and away mode cleared, SSH hosts set to Ask, MCP servers turned off");
 	}
 
 	private async watch(): Promise<void> {
@@ -610,6 +614,7 @@ export class App implements AppEnv {
 					this.artifactViews.retain(v.artifacts);
 				},
 			],
+			[AwayDoc, (v: { current?: Away }) => (this.awayNow = v.current)],
 			[HandoffsDoc, (v) => (this.handoffs = v)],
 			[MemoryDoc, (v) => (this.memory = v)],
 			[McpDoc, (v) => (mcpHub.state = v)],
@@ -907,6 +912,8 @@ export class App implements AppEnv {
 				} catch {}
 			}
 		}
+		const away = this.awayNow;
+		if (role.origin === "routine" && away !== undefined && away.ended === undefined && away.until > now) lines.push(`the user is away until ${localIso(away.until)}. What they left you to do meanwhile, in their words:\n---\n${away.text}\n---\nWhat it clearly covers is done without asking. Anything else waits for them.`);
 		if (folded && role.role === "orchestrator") lines.push("FOLD_RECOVERY: older messages were compacted into the summary above; where it disagrees with this note about tasks, approvals, routines or open threads, trust this note.");
 		return `<turn-note>\n${lines.join("\n")}\n</turn-note>`;
 	}
@@ -1200,7 +1207,7 @@ export class App implements AppEnv {
 		const now = Date.now();
 		const reminders: { id: string; at: number; title: Said; body: string; botId: string }[] = [];
 		for (const r of Object.values(this.routines.routines)) {
-			if (r.status !== "enabled" || r.action.kind !== "notify" || r.check !== undefined) continue;
+			if (r.status !== "enabled" || r.action.kind !== "notify" || !isReminder(r as never)) continue;
 			let at = r.nextAt;
 			let n = 0;
 			while (at !== undefined && at < now + 7 * 86_400_000 && reminders.length < 48 && n < 48) {
@@ -1264,6 +1271,7 @@ export class App implements AppEnv {
 			tasksProvider: prefs.tasksProvider ?? null,
 			inactivityDays: prefs.inactivityDays,
 			webhooks: this.webhooks,
+			away: this.awayNow && this.awayNow.ended === undefined && this.awayNow.until > Date.now() ? { text: this.awayNow.text, until: this.awayNow.until, capUsd: this.awayNow.capUsd ?? null } : null,
 			grants: prefs.grants,
 			tasks: Object.values(this.tasks.tasks)
 				.sort((a, b) => b.updatedAt - a.updatedAt)
@@ -1326,6 +1334,54 @@ export class App implements AppEnv {
 		this.changed();
 	}
 
+	/** What was spent so far, by every bot, in dollars. */
+	private async spent(): Promise<number> {
+		const usage = await this.harness.usage(context);
+		return [...Object.values(usage.models), ...Object.values(usage.tools)].reduce((sum, one) => sum + ((one as { cost?: { total?: number } }).cost?.total ?? 0), 0);
+	}
+
+	async away(): Promise<Away | undefined> {
+		const now = (await this.harness.snapshot(AwayDoc, context))?.current as Away | undefined;
+		if (now === undefined || now.ended !== undefined) return undefined;
+		const ended = now.until <= Date.now() ? "time" : now.capUsd !== undefined && (await this.spent()) - now.spentUsd >= now.capUsd ? "cap" : undefined;
+		if (ended === undefined) return now;
+		await this.harness.commit(async (tx) => {
+			const doc = await tx.doc(AwayDoc);
+			if (doc.current?.from === now.from) doc.current.ended = ended;
+		}, context);
+		this.changed();
+		return undefined;
+	}
+
+	async awayDid(title: Said, how: "done" | "expired"): Promise<void> {
+		await this.harness.commit(async (tx) => {
+			(await tx.doc(AwayDoc)).current?.acts.push({ title, how, at: Date.now() });
+		}, context);
+	}
+
+	/** The user is back: the mandate ends at once, and a card says what happened and what waits for them. */
+	private async back(botId: string): Promise<void> {
+		const away = await this.harness.commit(async (tx) => {
+			const doc = await tx.doc(AwayDoc);
+			const was = doc.current === undefined ? undefined : (JSON.parse(JSON.stringify(doc.current)) as Away);
+			delete doc.current;
+			return was;
+		}, context);
+		if (away === undefined) return;
+		const list = (how: string) => away.acts.filter((a) => a.how === how).map((a) => a.title).slice(-20);
+		const ran = Object.values(this.routines.routines).filter((r) => (r.lastAt ?? 0) >= away.from).map((r) => r.name);
+		const waiting = pendingApprovals.size + pendingDecisions.size;
+		const lines = [
+			away.ended === "cap" && said("back.cap"),
+			ran.length > 0 && said("back.ran", { list: { list: ran } }),
+			list("done").length > 0 && said("back.done", { list: { list: list("done") } }),
+			list("expired").length > 0 && said("back.expired", { list: { list: list("expired") } }),
+			waiting > 0 && said("back.waiting", { count: waiting }),
+		].filter((line): line is Said => line !== false);
+		await this.postCard(botId, { type: "notice", title: said("back.title"), text: lines.length > 0 ? { lines } : said("back.quiet"), tone: "neutral" }, `back:${away.from}`);
+		this.changed();
+	}
+
 	private async receipt(requestId: string | undefined): Promise<boolean> {
 		if (requestId === undefined) return true;
 		return this.harness.commit((tx) => once(tx, requestId), context);
@@ -1369,6 +1425,24 @@ export class App implements AppEnv {
 				await this.configureBots();
 				return;
 			}
+			case "away": {
+				if (m.authenticated !== true) throw new Error("Away mode needs device authentication");
+				const text = String(m.text ?? "").trim();
+				const until = Number(m.until);
+				const cap = m.capUsd === undefined || m.capUsd === null ? undefined : Number(m.capUsd);
+				if (!text || text.length > 2_000) throw refuse("away.text");
+				if (!(until > Date.now() && until <= Date.now() + 31 * 86_400_000)) throw refuse("away.until");
+				if (cap !== undefined && !(cap > 0 && cap <= 10_000)) throw refuse("away.cap");
+				const spentUsd = await this.spent();
+				await this.harness.commit(async (tx) => {
+					(await tx.doc(AwayDoc)).current = { text, from: Date.now(), until, ...(cap === undefined ? {} : { capUsd: cap }), spentUsd, acts: [] };
+				}, context);
+				this.changed();
+				return;
+			}
+			case "away-end":
+				await this.back(botId);
+				return;
 			case "webhooks":
 				// Only from the space's own process: where a webhook can arrive (routines.md "Event sources").
 				this.webhooks = (m.webhooks ?? null) as typeof this.webhooks;
@@ -1380,7 +1454,7 @@ export class App implements AppEnv {
 				const group = String(m.group ?? "");
 				if (!Object.hasOwn(DEVICE_GROUPS, group)) throw new Error("There is no such group of tools");
 				const policy = m.policy as Policy | undefined;
-				if (policy !== undefined && !["allow", "ask"].includes(policy)) throw refuse("mcp.badPolicy");
+				if (policy !== undefined && !["allow", "review", "ask"].includes(policy)) throw refuse("mcp.badPolicy");
 				await this.harness.commit(async (tx) => {
 					const prefs = await tx.doc(PrefsDoc);
 					if (typeof m.on === "boolean") prefs.toolGroups[group] = m.on;
@@ -1458,6 +1532,7 @@ export class App implements AppEnv {
 			}
 			case "submit": {
 				await this.usedOn(m.client);
+				await this.back(botId);
 				const text = String(m.text ?? "").trim();
 				if (!text && !(Array.isArray(m.attachments) && m.attachments.length > 0)) throw refuse("error.nothingToSend");
 				const citations = readCitations(m.citations);

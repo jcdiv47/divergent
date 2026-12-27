@@ -11,6 +11,7 @@ import { act, actionNames, artifactView, derive, changed, editHtml, prepare, val
 import { checkRows, dataset, type ConfirmedImport, type DefineArgs, declarationText, importFiles, PLAN_STAMP, planDefine, planRemove, previewImport, queryDataset, ROWS_LIMIT } from "./datasets.ts";
 import { addRule } from "./persona.ts";
 import { env, type Card } from "./env.ts";
+import { ownWords } from "./judge.ts";
 import { BLUEPRINTS } from "./prompts.ts";
 import { describeTrigger, nextDue, parseTrigger } from "./schedule.ts";
 import { firstError, isSchema } from "./schema.ts";
@@ -864,6 +865,7 @@ const routine = defineTool({
 		notify: opt(str({ description: "Reminder text: posts this with no model" })),
 		instruction: opt(str({ description: "What the routine worker does each time (for briefs and checks)" })),
 		check: opt(str({ description: "JavaScript run at each due time with no model, before `notify` or `instruction`: for 'tell me when …'. The body of an async function, as in codemode: it calls read tools (`await tools.web_fetch({ url })`; `ssh_exec` only on read-only hosts), keeps what it has seen with store(key, value) and load(key), and gets a webhook's payload as `event`. Return null when there is nothing to do, else a small JSON value, which the run is given. Try it with op test. For edit, an empty text removes it" })),
+		screen: opt(str({ description: "A yes-or-no question about what the check found or the event, for conditions code can't decide ('Is this alert serious?'). One small model call; it acts only on a yes. For edit, an empty text removes it" })),
 		delivery: opt(oneOf(["direct", "assistant", "silent"])),
 	}),
 	replay: "safe",
@@ -879,6 +881,7 @@ const routine = defineTool({
 		if (args.op === "create") {
 			const trigger = parseTrigger({ at: args.at, every: args.every, time: args.time, days: args.days, event: args.event as never });
 			if (typeof trigger === "string") return text(`Refused: ${trigger}`, true);
+			if (args.screen?.trim() && !args.check?.trim() && trigger.kind !== "event") return text("Refused: a screen needs something to look at: a check, or an event.", true);
 			if (trigger.kind === "event" && !webhooks) return text(`Refused: ${NO_WEBHOOKS}.`, true);
 			if (!args.notify && !args.instruction) return text("Refused: give `notify` text for a reminder or an `instruction` to run.", true);
 			const memoed = await api.memo<string>("routine.id", context);
@@ -895,6 +898,7 @@ const routine = defineTool({
 					tz: prefsTz,
 					action: args.notify ? { kind: "notify", text: args.notify } : { kind: "run", instruction: args.instruction! },
 					...(args.check?.trim() ? { check: args.check } : {}),
+					...(args.screen?.trim() ? { screen: args.screen } : {}),
 					delivery: args.delivery ?? (args.notify ? "direct" : "direct"),
 					status: attended(role) ? "enabled" : "draft",
 					createdBy: role.origin,
@@ -934,6 +938,10 @@ const routine = defineTool({
 				if (args.check !== undefined) {
 					if (args.check.trim()) r.check = args.check;
 					else delete r.check;
+				}
+				if (args.screen !== undefined) {
+					if (args.screen.trim()) r.screen = args.screen;
+					else delete r.screen;
 				}
 				if (args.delivery) r.delivery = args.delivery;
 				const trigger = args.at || args.every || args.time || args.event ? parseTrigger({ at: args.at, every: args.every, time: args.time, days: args.days, event: args.event as never }) : r.trigger;
@@ -1048,6 +1056,7 @@ const delegate = defineTool({
 		const model = e.models.resolve(e.prefs(), tier);
 		if (model === undefined) return text("No model key is set, so no worker can run.", true);
 		const existing = await api.memo<string>("delegate.task", context);
+		const own = attended(role) ? await ownWords(api.conversationId as number) : "";
 		// Refused before there is a card: such a task could only come back blocked. One already started stays.
 		if (existing === undefined && args.role === "coder" && args.host === undefined && !shellStatus().enabled) return text(NO_WORKSPACE, true);
 		const taskId = await api.commit(async (tx) => {
@@ -1085,6 +1094,7 @@ const delegate = defineTool({
 				updatedAt: now,
 				delivered: [],
 				tainted: role.tainted === true,
+				...(own ? { asked: own } : {}),
 			}) as never;
 			return id;
 		}, context);
@@ -1148,6 +1158,14 @@ const steerTask = defineTool({
 		if (["done", "failed", "stopped"].includes(record.status)) return text(`That task already ended (${record.status}).`, true);
 		const conversation = await api.conversation(record.conversationId as never, context);
 		if (conversation === undefined) return text("The task's conversation is gone.", true);
+		// What the user has said since counts for the task too; the message is the assistant's words.
+		const own = attended(await roleOf(api)) ? await ownWords(api.conversationId as number) : "";
+		if (own && record.asked !== own) {
+			await api.commit(async (tx) => {
+				const t = (await tx.doc(TasksDoc)).tasks[args.taskId]!;
+				t.asked = [t.asked, own].filter(Boolean).join("\n\n");
+			}, context);
+		}
 		if (record.status === "running" || record.status === "queued") {
 			await conversation.submit({ type: "input", content: args.message, whenBusy: "steer", requestId: `steer:${api.taskId}` }, context);
 			return text("Sent to the task.");

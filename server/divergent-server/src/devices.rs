@@ -63,6 +63,8 @@ const ALLOWED: &[&str] = &[
     "ssh-look",
     "ssh-test",
     "tools-save",
+    "away",
+    "away-end",
 ];
 /// What only the space says about a message.
 const OURS: &[&str] = &["authenticated", "client", "pairedDevice", "signature"];
@@ -344,7 +346,7 @@ fn needs_signature(kind: &str, command: &Value) -> bool {
     match kind {
         "approval" => says_yes("allow"),
         "proposal" => says_yes("accept"),
-        "mcp-save" | "ssh-save" | "tools-save" => true,
+        "mcp-save" | "ssh-save" | "tools-save" | "away" => true,
         "bot-save" => !command["persona"].is_null() || !matches!(command["op"].as_str(), Some("create" | "edit" | "primary")),
         _ => false,
     }

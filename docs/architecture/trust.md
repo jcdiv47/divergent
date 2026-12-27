@@ -46,7 +46,7 @@ Applied by a `beforeTool` hook on every call (direct, or nested inside codemode)
 
 - **Connector policy.** Every connector's Settings page (each MCP server, each SSH host, and each group of the device's tools in **Settings → What Bots Can Do**) sets its write policy. Settings names each by what happens: `allow` is **Go Ahead**, `review` is **Ask If Unsure** and `ask` is **Always Ask Me**. Defaults: device tool groups `allow` (their [always-ask](#always-ask) tools still ask), MCP servers `ask`, SSH hosts `ask`. An SSH host can instead be marked `read`, a read-only account ([SSH hosts](capabilities.md#ssh-hosts)).
 - `ask` parks the call behind an approval card.
-- `review` sends the call and the original request to the `classifier` tier ("does this action match what the user asked for?"). A clear yes passes; anything else becomes `ask`.
+- `review` sends the call and the original request to the `classifier` tier ("does this action match what the user asked for?"). The original request is what you wrote in this run, and for a task what you had written when it was delegated or steered: never the assistant's brief. A clear yes passes; anything else becomes `ask`, also when the classifier can't be asked.
 - Some calls **always ask**, whatever the policy ([below](#always-ask)).
 - **`admin` calls never get automatic approval**: a confirm card in attended runs, blocked from every other origin. Which `admin` changes a tool can ask for, and which happen only in Settings, is in [Settings changes](#settings-changes).
 - **Routines**: listing is `read`; creating, pausing and **Test Now** are `draft` (an attended create is enabled at once with an Undo card, an unattended one waits as a draft for you to enable); editing, enabling a draft, resuming and deleting are `admin` ([Routines](routines.md#who-can-create-routines)).
@@ -162,7 +162,8 @@ The server holds everyone's assistant, and unlocked spaces are readable to whoev
 
 You hand over with a mandate in your own words: "I'm on a flight until 6. Handle routine stuff; only bug me for anything with money or people."
 
-- The mandate is stored **verbatim** with a time bound and an optional spend cap. It is not parsed into rules. Unattended runs see it at the end of their context.
+- You start it in **Settings → While You're Away**, on any device, with device authentication, since it lets routines act without you. Ending it needs none.
+- The mandate is stored **verbatim** with a time bound, at most 31 days, and an optional spend cap. It is not parsed into rules. Unattended runs see it at the end of their context.
 - During away mode, `write` calls from routines may be auto-allowed **only** through `review` against the mandate. The [always-ask](#always-ask) list still applies. Anything else queues as cards.
 - Reaching the spend cap ends away mode, as the time bound does; unattended work then asks again ([Runtime](runtime.md#cost-controls)).
-- Your first message back archives the mandate, which immediately revokes its authority, and triggers a short **return brief**: what happened, what's waiting for you.
+- Your first message back archives the mandate, which immediately revokes its authority, and triggers a short **return brief**, a card made without a model: which routines ran, what was done under the mandate, what was not done because nobody answered in time, and what still waits for you.
