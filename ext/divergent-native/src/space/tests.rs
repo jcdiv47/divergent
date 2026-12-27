@@ -196,6 +196,9 @@ impl Home for Own {
     fn serves(&self) -> Vec<&'static str> {
         vec!["location_current"]
     }
+    fn search_photos(&self, on: bool) {
+        self.0.shared.lock().unwrap().push(format!("photos {on}"));
+    }
     fn keep_fresh(&self, on: bool) {
         self.0.shared.lock().unwrap().push(format!("fresh {on}"));
     }

@@ -10,6 +10,8 @@ import type { Said } from "./said.ts";
 export type Card =
 	| { type: "weather"; place: Said; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[] }
 	| { type: "task"; taskId: string }
+	/** What a search of a device's photos was for, which that device can do again and show. */
+	| { type: "photos"; count: number; device: string; deviceId: string; ask: { query: string } }
 	| { type: "routine-created"; routineId: string; name: string; schedule: Said; draft: boolean; /** The devices' data it reads. */ needs?: string[] }
 	| { type: "reminder"; routineId: string; text: string; at: number }
 	| { type: "routine-result"; routineId: string; name: string; text: string; at: number }

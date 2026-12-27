@@ -84,6 +84,8 @@ export const TOOL_CLASS: Record<string, ToolClass> = {
 	alarms_list: "read",
 	alarms_set: "write",
 	alarms_cancel: "write",
+	// Reads, but what it tells leaves the device only with the user's word each time.
+	photos_search: "write",
 };
 
 /** Whether a bot may use a tool. All bots have the same ones, but for the servers limited to some. Enforced by the gate
@@ -1016,7 +1018,7 @@ export const ROLES: Record<string, { tier: Tier; maxTurns: number; tools: string
 		maxTurns: 30,
 		tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "reminders_list", "alarms_list", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"],
 	},
-	worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "alarms_list", "alarms_set", "alarms_cancel", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
+	worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "alarms_list", "alarms_set", "alarms_cancel", "photos_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
 	researcher: { tier: "smart", maxTurns: 30, tools: ["codemode", "tool_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "report"] },
 	reader: { tier: "cheap", maxTurns: 10, tools: ["web_fetch", "report"] },
 	operator: { tier: "smart", maxTurns: 40, tools: ["codemode", "tool_search", "shell_bash", "shell_read", "shell_edit", "ssh_exec", "ssh_job", "ssh_bash", "ssh_read", "ssh_edit", "vault_search", "vault_read", "vault_query", "report"] },

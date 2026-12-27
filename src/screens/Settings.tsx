@@ -27,7 +27,7 @@ import { ModelTierPage, openTier, tierEditing, TIERS } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
 import { bytes, dayAndTime, sentence, shortDate } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
-import { type SettingsPage, settingsPage } from "../nav";
+import { push, type SettingsPage, settingsPage } from "../nav";
 import { locationAccess } from "../location";
 import { askBattery, batteryAllows, notificationAccess, setStaysConnected, staysConnected, turnOnNotifications } from "../notifications";
 import { Badge, Button, Empty, Field, gliding, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, type TileColor, toast, toastError, transition } from "../ui";
@@ -395,10 +395,10 @@ function ShareRow(props: { kind: Shareable }) {
 
 /** One group of the devices' tools: whether bots have it, and whether they ask before they add something. It shows once a
  * device has it. */
-function DeviceGroup(props: { group: "calendar" | "reminders" | "alarms"; icon: "calendar" | "list-checks" | "alarm-clock" }) {
+function DeviceGroup(props: { group: "calendar" | "reminders" | "alarms" | "photos"; icon: "calendar" | "list-checks" | "alarm-clock" | "image" }) {
 	const busy = signal(false);
 	const on = () => spaceView()?.toolGroups?.[props.group] !== false;
-	const choice = () => (props.group === "alarms" ? null : props.group);
+	const choice = () => (props.group === "alarms" || props.group === "photos" ? null : props.group);
 	const policy = () => spaceView()?.toolPolicies?.[props.group] ?? "allow";
 	/** The devices that have it, by name, this one first. */
 	const who = () => {
@@ -426,7 +426,10 @@ function DeviceGroup(props: { group: "calendar" | "reminders" | "alarms"; icon: 
 					icon={props.icon}
 					action={<Switch hideLabel label={t(`settings.tools.${props.group}.title`)} checked={on()} onChange={(next) => void save({ on: next })} testID={`tools-${props.group}-on`} />}
 				/>
-				{/* An alarm always asks, and there is nothing to share. */}
+				<If when={props.group === "photos" && on() && platform.os === "ios"}>
+					<Row title={t("photos.open")} icon="search" iconTone="primary" chevron onPress={() => push({ name: "photo-search" })} testID="open-photo-search" />
+				</If>
+				{/* Alarms and photos always ask, and have nothing to share. */}
 				<If when={on() && choice()}>
 					<View class={`gap-2 border-t border-hairline ${pointer ? "p-3" : "p-4"}`}>
 						<Text class="text-[13px] text-muted-foreground">{t(`settings.tools.${choice()!}.before`)}</Text>
@@ -468,6 +471,7 @@ function DeviceTools() {
 			<DeviceGroup group="calendar" icon="calendar" />
 			<DeviceGroup group="reminders" icon="list-checks" />
 			<DeviceGroup group="alarms" icon="alarm-clock" />
+			<DeviceGroup group="photos" icon="image" />
 		</>
 	);
 }

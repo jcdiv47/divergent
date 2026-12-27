@@ -214,13 +214,13 @@ Turn off **Health** in Divergent to stop new requests. Manage individual permiss
 
 ### iPhone and iPad photo search
 
-In the packaged app, enable **Settings → What Bots Can Do → Photos** and tap **Open Photo Search**. Keep the app open on Wi-Fi while it downloads [Apple’s MobileCLIP-S2 encoders](https://huggingface.co/apple/coreml-mobileclip) and a tokenizer from Hugging Face (about 200 MiB). Choose specific photos or allow library access. You can change the selection later.
+Enable **Settings → What Bots Can Do → Photos** and tap **Open Photo Search**. Choose specific photos or allow library access; you can change that later. Keep the app open while it looks at your photos the first time: it goes on where it stopped.
 
-Try a short description like “a blue car”. The device ranks nearby visual matches, so a result may appear even if there is no exact match. You can open each preview on the device. Hidden photos are excluded and the indexer uses only images available locally.
+Photos are found by the text in them, such as on a receipt, a ticket or a screenshot, and by common things on them, like “dog” or “beach”. It doesn't know colors, moods or people. Hidden photos and those only iCloud has aren't searched.
 
-Local searches stay on the device. Your assistant can also search from the Thread. Each request asks before sending ranked dates and search coverage to the model provider. Photos and their identifiers stay on the device, which has to be connected.
+Your own searches stay on the device. Your assistant can also search from the Thread: “Find my photo of the Starbucks receipt.” Each request asks before sending how many match, and from when, to the model provider. A card in the Thread then shows the photos on that device, which has to be connected.
 
-Turning off **Photos** removes the index. Use **Manage Model** to delete the download too. Manage the system permission separately in the system Settings app under **Apps → Divergent → Photos**.
+Turning off **Photos** deletes what was kept about them. Manage the system permission separately in the system Settings app under **Apps → Divergent → Photos**.
 
 ### Alarms
 

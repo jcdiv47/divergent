@@ -65,6 +65,8 @@ export function agent(_keys: Record<string, boolean>, messages: unknown[], repli
 				"Agent.spaceWake": () => undefined,
 				"Agent.spaceRest": asked("spaceRest", undefined),
 				"Agent.spaceShare": asked("spaceShare", undefined),
+				"Agent.photosPage": asked("photosPage", { status: "granted", looked: 0, total: 0, photos: [] }),
+				"Agent.photosPicture": asked("photosPicture", null),
 				"Agent.copySecret": asked("copySecret", undefined),
 				"Agent.spaceNoticed": asked("spaceNoticed", undefined),
 				"Agent.stayConnected": async (on: boolean) => void system.push({ name: "stayConnected", args: [on] }),

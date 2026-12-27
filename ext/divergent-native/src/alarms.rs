@@ -168,8 +168,7 @@ pub fn run(folder: Option<PathBuf>, tool: &str, args: &Value, here: bool) -> Res
 /// AlarmKit, through `ios/Alarms.swift`.
 #[cfg(target_os = "ios")]
 mod apple {
-    use std::ffi::{CStr, CString, c_char, c_void};
-    use std::sync::mpsc::{Sender, channel};
+    use std::ffi::{c_char, c_void};
     use std::time::Duration;
 
     use super::*;
@@ -187,23 +186,8 @@ mod apple {
         unsafe { divergent_alarms_available() }
     }
 
-    extern "C" fn done(context: *mut c_void, said: *const c_char) {
-        // SAFETY: the sender `ask` gave away, given back once, and a text that is there during the call.
-        let (sender, said) = unsafe { (Box::from_raw(context.cast::<Sender<String>>()), CStr::from_ptr(said)) };
-        let _ = sender.send(said.to_string_lossy().into_owned());
-    }
-
     fn ask(request: Value) -> Result<Value, String> {
-        let request = CString::new(request.to_string()).map_err(|e| e.to_string())?;
-        let (sender, said) = channel::<String>();
-        // SAFETY: Swift copies the request before it returns, and calls `done` once with the sender.
-        unsafe { divergent_alarms_ask(request.as_ptr(), Box::into_raw(Box::new(sender)).cast(), done) };
-        let said: Value = said.recv_timeout(WITHIN).ok().and_then(|said| serde_json::from_str(&said).ok()).ok_or("iOS didn't answer.")?;
-        match said["error"].as_str() {
-            Some(error) if error.contains("maximumLimitReached") => Err("iOS takes no more alarms from this app. Cancel one first.".into()),
-            Some(error) => Err(format!("iOS refused: {}", error.chars().take(200).collect::<String>())),
-            None => Ok(said),
-        }
+        crate::swift::ask(divergent_alarms_ask, &request, WITHIN).map_err(|error| if error.contains("maximumLimitReached") { "iOS takes no more alarms from this app. Cancel one first.".into() } else { error })
     }
 
     pub struct Kit;

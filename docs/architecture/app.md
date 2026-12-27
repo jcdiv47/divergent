@@ -94,6 +94,7 @@ The one list of card types. Each has one component, the same on every device; ot
 | **Routine result** | What a routine found or did, delivered `direct` ([Routines](routines.md#delivery)). |
 | **Routine draft / Undo** | A routine you asked for in an attended run is enabled at once, with **Undo**; one created by an unattended run is a draft awaiting your **Enable** ([Routines](routines.md#who-can-create-routines)). |
 | **Reminder** | A reminder firing, from a routine that needs no model. |
+| **Photos** | How many photos a search found and its words, with **Show Photos** on the device that has them ([Device tools](capabilities.md#device-tools)). |
 | **Weather** | The place and its local time, current conditions, then each day's date, temperature range and conditions, with the provider's source link. Only attended weather reads add a card. |
 | **Music** | A past playback action and the track details there are (an anonymous result still shows the action). Playback runs in a worker and the card lands in the bot that asked. Only attended Threads get one: denied requests, device errors, mismatched acknowledgements, Board taps and routines show none. The text is plain and searchable. |
 | **Suggested for Persona** | A standing rule the bot proposes, with **Add** and **Dismiss** ([Memory](memory.md)). |

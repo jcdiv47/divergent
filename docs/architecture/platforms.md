@@ -141,7 +141,7 @@ Tool names are neutral (`calendar_list`, `reminders_create`, `music_play`, …).
 | `location_current` | Core Location | Core Location | The system's `LocationManager` |
 | `music_*` | Music app on the Mac (plays there) | MusicKit (Apple Music) | Media intents (`PLAY_FROM_SEARCH`) + `MediaController` |
 | `health_query` | — | HealthKit | Health Connect |
-| `photos_search` | — | MobileCLIP index | MediaStore + an on-device CLIP model (later) |
+| `photos_search` | — | Photos and Vision: the text and things in a photo | MediaStore + on-device recognition (later) |
 | `maps_open` (directions) | Apple Maps / Amap URL | Apple Maps / Amap URL | `geo:` / Amap intent |
 | `alarms_*` | — | AlarmKit | `AlarmClock` intents (set and dismiss), while the app is on screen; the list is what the app had set |
 | Dictation (in the app) | NSH `Speech` | NSH `Speech` | NSH `Speech` |

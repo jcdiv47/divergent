@@ -194,6 +194,7 @@
         "before": "Before adding or checking off a to-do"
       },
       "alarms": {"title": "Alarms", "note": "Bots set and cancel alarms on this phone or tablet. They always ask you first."},
+      "photos": {"title": "Photos", "note": "Bots find photos by the text in them and common things on them, and ask you each time. They hear only how many match and from when; the photos stay on that device."},
       "on": "On %{names}",
       "goAhead": "Go Ahead",
       "askIfUnsure": "Ask If Unsure",
@@ -760,6 +761,31 @@
     "add": "Add %{name}",
     "change": "Change %{name}",
     "remove": "Remove %{name}"
+  },
+  "photos": {
+    "title": "Photo Search",
+    "open": "Open Photo Search",
+    "search": "Receipt, ticket, beach…",
+    "of": "Photo, %{date}",
+    "undated": "No date",
+    "away": "This photo is only in iCloud. Open it in Photos first.",
+    "ask": "Find photos by what's on them",
+    "askDetail": "Divergent reads the text and recognizes common things in your photos, on this device. The photos don't leave it.",
+    "allow": "Choose Photos…",
+    "denied": "Divergent can't see your photos",
+    "deniedDetail": "Allow it in the Settings app under Apps → Divergent → Photos.",
+    "progress": "Looked at %{looked} of %{total} photos. Keep the app open to go on.",
+    "limited": "Only the photos you chose are searched.",
+    "none": "No photos match",
+    "noneDetail": "Try the words that are written on it, or a simpler name for what you see.",
+    "start": "Search your photos",
+    "startDetail": "Words on a receipt or a screenshot, or a thing such as dog, food or car.",
+    "card": {
+      "one": "%{count} photo found",
+      "other": "%{count} photos found",
+      "there": "Open this on %{device} to see them.",
+      "show": "Show Photos"
+    }
   },
   "spending": {
     "month": "This month",
@@ -1394,6 +1420,7 @@
       "todos": "Looking at your to-dos",
       "addTodo": "Adding the to-do “%{title}”",
       "alarms": "Looking at your alarms",
+      "photos": "Searching photos",
       "setAlarm": "Setting the alarm “%{title}”",
       "cancelAlarm": "Canceling an alarm",
       "completeTodo": "Completing a to-do"
@@ -1594,6 +1621,10 @@
       "event": {
         "create": "Add to your calendar",
         "change": "Change an event",
+        "photos": "Search your photos",
+        "looking": "Looking for: %{value}",
+        "taken": "Taken: %{value}",
+        "onlyDates": "Your AI service hears how many match and when they were taken, not what is on them.",
         "rings": "Rings: %{value}",
         "alarm": "Set an alarm",
         "noAlarm": "Cancel an alarm",
@@ -1830,6 +1861,7 @@
       "refused": "The server refused that.",
       "noCode": "A code can't be made.",
       "noSaved": "There is no code to save.",
+      "noPhotos": "Photos are searched on an iPhone or iPad only.",
       "noCopied": "There is no code to copy.",
       "spent": "That code is no longer good. Show a new one.",
       "usedUp": "That code is used up. Show a new one.",

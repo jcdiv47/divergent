@@ -119,3 +119,19 @@ test("alarms are off until the user turns them on, and every one set or cancelle
 	await call("alarms_cancel", { id: "a1" });
 	expect(asked.at(-1)).toMatchObject({ tool: "alarms_cancel", args: { id: "a1" }, only: "phone" });
 });
+
+test("a search of photos is asked about each time, and its card leads to the device that has them", async () => {
+	const found = { results: [{ rank: 1, date: "2026-12-20" }, { rank: 2, date: null }], limitedAccess: false, partial: true };
+	expect((phone(found, { served: { phone: ["photos_search"] } }), toolsFor("worker", "jarvis")).includes("photos_search")).toBe(false);
+	const prefs = { served: { phone: ["photos_search"] }, toolGroups: { photos: true }, grants: [{ botId: "jarvis", tool: "photos_search", createdAt: 0 }] };
+	const { call } = phone(found, prefs);
+	expect(decide("photos_search", {}, role).kind).toBe("ask");
+	const cards: unknown[] = [];
+	const { env, setEnv: set } = await import("../src/agent/env.ts");
+	set({ ...env(), postCard: async (_: string, card: unknown) => void cards.push(card) } as never);
+	const args = { query: "Starbucks receipt", also: ["invoice"], from: "2026-12-01", limit: 4 };
+	expect(english(describe("photos_search", args).detail)).toBe("Looking for: Starbucks receipt (invoice)\nTaken: 2026-12-01 – …\nYour AI service hears how many match and when they were taken, not what is on them.");
+	const { text } = await call("photos_search", args);
+	expect(text).toContain("2026-12-20");
+	expect(cards).toEqual([{ type: "photos", count: 2, device: "Phone", deviceId: "phone", ask: { query: "Starbucks receipt", also: ["invoice"], from: "2026-12-01" } }]);
+});

@@ -82406,6 +82406,7 @@ text("${FOUND}" + __found);`;
       todos: "Looking at your to-dos",
       addTodo: "Adding the to-do \u201C%{title}\u201D",
       alarms: "Looking at your alarms",
+      photos: "Searching photos",
       setAlarm: "Setting the alarm \u201C%{title}\u201D",
       cancelAlarm: "Canceling an alarm",
       completeTodo: "Completing a to-do"
@@ -82606,6 +82607,10 @@ text("${FOUND}" + __found);`;
       event: {
         create: "Add to your calendar",
         change: "Change an event",
+        photos: "Search your photos",
+        looking: "Looking for: %{value}",
+        taken: "Taken: %{value}",
+        onlyDates: "Your AI service hears how many match and when they were taken, not what is on them.",
         rings: "Rings: %{value}",
         alarm: "Set an alarm",
         noAlarm: "Cancel an alarm",
@@ -89335,9 +89340,10 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
   var DEVICE_GROUPS = {
     calendar: ["calendar_list", "calendar_create_event", "calendar_update_event"],
     reminders: ["reminders_list", "reminders_create", "reminders_complete"],
-    alarms: ["alarms_list", "alarms_set", "alarms_cancel"]
+    alarms: ["alarms_list", "alarms_set", "alarms_cancel"],
+    photos: ["photos_search"]
   };
-  var OFF_AT_FIRST = /* @__PURE__ */ new Set(["alarms"]);
+  var OFF_AT_FIRST = /* @__PURE__ */ new Set(["alarms", "photos"]);
   var groupOn = /* @__PURE__ */ __name((prefs, group) => prefs.toolGroups[group] ?? !OFF_AT_FIRST.has(group), "groupOn");
   var GROUP_OF = new Map(Object.entries(DEVICE_GROUPS).flatMap(([group, tools]) => tools.map((tool) => [tool, group])));
   var groupOf = /* @__PURE__ */ __name((tool) => GROUP_OF.get(tool), "groupOf");
@@ -89412,6 +89418,13 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
       case "reminders_create":
         for (const [key, name] of [["title", "title"], ["due", "due"], ["notes", "notes"], ["list", "list"]]) line(key, name);
         return { title: said2("approval.event.todo"), detail: { lines: lines2 } };
+      case "photos_search": {
+        const also = Array.isArray(args.also) && args.also.length > 0 ? ` (${args.also.join(", ")})` : "";
+        lines2.push(said2("approval.event.looking", { value: `${text5("query") ?? ""}${also}` }));
+        if (text5("from") || text5("to")) lines2.push(said2("approval.event.taken", { value: `${text5("from") ?? "\u2026"} \u2013 ${text5("to") ?? "\u2026"}` }));
+        lines2.push(said2("approval.event.onlyDates"));
+        return { title: said2("approval.event.photos"), detail: { lines: lines2 } };
+      }
       case "alarms_set":
         line("title", "title");
         line("rings", "at");
@@ -89438,6 +89451,8 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
         return { label: said2("step.addEvent", { title }), icon: "calendar" };
       case "calendar_update_event":
         return { label: said2("step.changeEvent"), icon: "calendar" };
+      case "photos_search":
+        return { label: said2("step.photos"), icon: "image" };
       case "alarms_list":
         return { label: said2("step.alarms"), icon: "alarm-clock" };
       case "alarms_set":
@@ -89459,7 +89474,7 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
   async function run2(tool, args, api, context2, only) {
     const role = await env().role(api.conversationId);
     const group = groupOf(tool);
-    const what = group === "calendar" ? "calendar" : group === "alarms" ? "alarms" : "to-dos";
+    const what = group === "calendar" ? "calendar" : group === "alarms" ? "alarms" : group === "photos" ? "photos" : "to-dos";
     let from;
     try {
       from = await onDevice(role, tool, args, context2.abortSignal, only);
@@ -89475,6 +89490,10 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
     for (const alarm of result.alarms ?? (result.alarm ? [result.alarm] : [])) keep(alarm.id, { deviceId, alarm });
     if (result.events?.some((event) => event.others)) await markTainted(api, context2);
     const { status: _2, ...found } = result;
+    if (tool === "photos_search" && result.results?.length) {
+      const { limit: _limit, ...ask4 } = args;
+      await env().postCard(role.botId, { type: "photos", count: result.results.length, device, deviceId, ask: ask4 }, `photos:${String(api.taskId ?? Date.now())}`);
+    }
     return text2(`From ${device}${ageOf(from)}:
 ${fence(`${what} on ${device}`, JSON.stringify(found))}`);
   }
@@ -89556,7 +89575,22 @@ ${fence(`${what} on ${device}`, JSON.stringify(found))}`);
     parameters: obj({ id: str() }),
     execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("alarms_cancel", args, api, context2, listed.get(args.id)?.deviceId), "execute")
   });
-  var DEVICE_TOOL_LIST = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete, alarmsList, alarmsSet, alarmsCancel];
+  var photosSearch = defineTool({
+    name: "photos_search",
+    description: "Find photos on the user's iPhone or iPad by the text in them (receipts, tickets, screenshots) and common things on them (dog, beach, food). Asks the user every time. You get only how many match and when they were taken; the user sees them on that device, from a card in this conversation. Matches by words: it can't judge colors, moods or who is on a photo.",
+    parameters: obj({
+      query: str({ description: "The few words that matter, in the language they are written in on the photo, e.g. 'Starbucks receipt'" }),
+      also: opt(arr(str(), { description: "Other words for the same, any of which will do. Things are known by English names, so for \u201C\u6211\u5BB6\u72D7\u201D give dog, puppy" })),
+      from: opt(str({ description: "Taken on or after this day, YYYY-MM-DD" })),
+      to: opt(str({ description: "Taken on or before this day" })),
+      favoritesOnly: opt(bool()),
+      screenshotsOnly: opt(bool()),
+      limit: opt(num({ description: "1 to 24, default 8" }))
+    }),
+    replay: "safe",
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("photos_search", args, api, context2), "execute")
+  });
+  var DEVICE_TOOL_LIST = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete, alarmsList, alarmsSet, alarmsCancel, photosSearch];
 
   // src/agent/ssh.ts
   init_native();
@@ -90428,7 +90462,9 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
     reminders_complete: "write",
     alarms_list: "read",
     alarms_set: "write",
-    alarms_cancel: "write"
+    alarms_cancel: "write",
+    // Reads, but what it tells leaves the device only with the user's word each time.
+    photos_search: "write"
   };
   function botAllows(botId, tool) {
     const owner = mcpHub.owners.get(tool);
@@ -91309,7 +91345,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
       maxTurns: 30,
       tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "reminders_list", "alarms_list", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"]
     },
-    worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "alarms_list", "alarms_set", "alarms_cancel", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
+    worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "alarms_list", "alarms_set", "alarms_cancel", "photos_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
     researcher: { tier: "smart", maxTurns: 30, tools: ["codemode", "tool_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "report"] },
     reader: { tier: "cheap", maxTurns: 10, tools: ["web_fetch", "report"] },
     operator: { tier: "smart", maxTurns: 40, tools: ["codemode", "tool_search", "shell_bash", "shell_read", "shell_edit", "ssh_exec", "ssh_job", "ssh_bash", "ssh_read", "ssh_edit", "vault_search", "vault_read", "vault_query", "report"] },

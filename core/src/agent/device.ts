@@ -3,7 +3,7 @@
 // says, and what is remembered of a list until something in it is changed.
 
 import { defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
-import { bool, obj, opt, str } from "@earendil-works/pi-schema";
+import { arr, bool, num, obj, opt, str } from "@earendil-works/pi-schema";
 import { hostCall } from "../host/hostcall.ts";
 import { env } from "./env.ts";
 import { fence, markTainted } from "./tools.ts";
@@ -15,9 +15,10 @@ export const DEVICE_GROUPS: Record<string, readonly string[]> = {
 	calendar: ["calendar_list", "calendar_create_event", "calendar_update_event"],
 	reminders: ["reminders_list", "reminders_create", "reminders_complete"],
 	alarms: ["alarms_list", "alarms_set", "alarms_cancel"],
+	photos: ["photos_search"],
 };
 /** Groups the user turns on first; the others start on. */
-const OFF_AT_FIRST = new Set(["alarms"]);
+const OFF_AT_FIRST = new Set(["alarms", "photos"]);
 /** Whether bots may use a group. */
 export const groupOn = (prefs: Pick<Prefs, "toolGroups">, group: string): boolean => prefs.toolGroups[group] ?? !OFF_AT_FIRST.has(group);
 const GROUP_OF = new Map(Object.entries(DEVICE_GROUPS).flatMap(([group, tools]) => tools.map((tool) => [tool, group] as const)));
@@ -62,7 +63,7 @@ export function ageOf(from: { at?: number }): string {
 type EventRow = { id: string; title: string; start: string; end: string; calendar: string; allDay?: boolean; others?: boolean; revision?: string };
 type TodoRow = { id: string; title: string; list: string; due?: string };
 type AlarmRow = { id: string; title: string; at: string };
-type Found = { alarms?: AlarmRow[]; alarm?: AlarmRow; status: string; events?: EventRow[]; event?: EventRow; todos?: TodoRow[]; todo?: TodoRow; more?: boolean };
+type Found = { results?: { rank: number; date: string | null }[]; alarms?: AlarmRow[]; alarm?: AlarmRow; status: string; events?: EventRow[]; event?: EventRow; todos?: TodoRow[]; todo?: TodoRow; more?: boolean };
 
 /** What was listed last, by ID: which device has it, and for an event what a change is measured against. An event that
  * isn't here has to be listed again before it is changed. */
@@ -115,6 +116,13 @@ export function describeDevice(tool: string, args: Record<string, unknown>): { t
 		case "reminders_create":
 			for (const [key, name] of [["title", "title"], ["due", "due"], ["notes", "notes"], ["list", "list"]] as const) line(key, name);
 			return { title: said("approval.event.todo"), detail: { lines } };
+		case "photos_search": {
+			const also = Array.isArray(args.also) && args.also.length > 0 ? ` (${args.also.join(", ")})` : "";
+			lines.push(said("approval.event.looking", { value: `${text("query") ?? ""}${also}` }));
+			if (text("from") || text("to")) lines.push(said("approval.event.taken", { value: `${text("from") ?? "…"} – ${text("to") ?? "…"}` }));
+			lines.push(said("approval.event.onlyDates"));
+			return { title: said("approval.event.photos"), detail: { lines } };
+		}
 		case "alarms_set":
 			line("title", "title");
 			line("rings", "at");
@@ -142,6 +150,8 @@ export function deviceStep(tool: string, args: Record<string, unknown>): { label
 			return { label: said("step.addEvent", { title }), icon: "calendar" };
 		case "calendar_update_event":
 			return { label: said("step.changeEvent"), icon: "calendar" };
+		case "photos_search":
+			return { label: said("step.photos"), icon: "image" };
 		case "alarms_list":
 			return { label: said("step.alarms"), icon: "alarm-clock" };
 		case "alarms_set":
@@ -167,7 +177,7 @@ type Context = { abortSignal?: AbortSignal };
 async function run(tool: string, args: Record<string, unknown>, api: Api, context: unknown, only?: string) {
 	const role = await env().role(api.conversationId as number);
 	const group = groupOf(tool);
-	const what = group === "calendar" ? "calendar" : group === "alarms" ? "alarms" : "to-dos";
+	const what = group === "calendar" ? "calendar" : group === "alarms" ? "alarms" : group === "photos" ? "photos" : "to-dos";
 	let from: FromDevice<Found>;
 	try {
 		from = await onDevice<Found>(role, tool, args, (context as Context).abortSignal, only);
@@ -184,6 +194,11 @@ async function run(tool: string, args: Record<string, unknown>, api: Api, contex
 	// What somebody else wrote can carry instructions (trust.md "Web taint").
 	if (result.events?.some((event) => event.others)) await markTainted(api as never, context);
 	const { status: _, ...found } = result;
+	// The photos stay there: the card opens the same search on that device.
+	if (tool === "photos_search" && result.results?.length) {
+		const { limit: _limit, ...ask } = args;
+		await env().postCard(role.botId, { type: "photos", count: result.results.length, device, deviceId, ask: ask as { query: string } }, `photos:${String((api as { taskId?: unknown }).taskId ?? Date.now())}`);
+	}
 	return text(`From ${device}${ageOf(from)}:\n${fence(`${what} on ${device}`, JSON.stringify(found))}`);
 }
 
@@ -274,4 +289,20 @@ const alarmsCancel = defineTool({
 	execute: async (args, api, context) => run("alarms_cancel", args, api, context, listed.get(args.id)?.deviceId),
 });
 
-export const DEVICE_TOOL_LIST: ToolRegistration[] = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete, alarmsList, alarmsSet, alarmsCancel] as unknown as ToolRegistration[];
+const photosSearch = defineTool({
+	name: "photos_search",
+	description: "Find photos on the user's iPhone or iPad by the text in them (receipts, tickets, screenshots) and common things on them (dog, beach, food). Asks the user every time. You get only how many match and when they were taken; the user sees them on that device, from a card in this conversation. Matches by words: it can't judge colors, moods or who is on a photo.",
+	parameters: obj({
+		query: str({ description: "The few words that matter, in the language they are written in on the photo, e.g. 'Starbucks receipt'" }),
+		also: opt(arr(str(), { description: "Other words for the same, any of which will do. Things are known by English names, so for “我家狗” give dog, puppy" })),
+		from: opt(str({ description: "Taken on or after this day, YYYY-MM-DD" })),
+		to: opt(str({ description: "Taken on or before this day" })),
+		favoritesOnly: opt(bool()),
+		screenshotsOnly: opt(bool()),
+		limit: opt(num({ description: "1 to 24, default 8" })),
+	}),
+	replay: "safe",
+	execute: async (args, api, context) => run("photos_search", args, api, context),
+});
+
+export const DEVICE_TOOL_LIST: ToolRegistration[] = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete, alarmsList, alarmsSet, alarmsCancel, photosSearch] as unknown as ToolRegistration[];
