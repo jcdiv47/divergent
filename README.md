@@ -37,6 +37,8 @@ On iPhone the app opens in the Thread of the bot you used last (your primary bot
 
 Tap the name at the top of a Thread for the bot's page. It holds everything of that bot's: its [**Library**](#library), **Board**, **Tasks** and **Notes**, then its **Routines**, persona and memory. Swiping right always takes you back to where you came from. The search button (top right) searches the Thread you are in.
 
+The time shows above a message that starts a new day or comes after a pause. On a phone or a tablet, swipe left on the Thread and hold to see when each message was sent.
+
 To keep a bot at the top of the list, press and hold it and choose **Pin to Top**, or tap the pin on its page.
 
 On the Mac, the sidebar has your bots beside the Thread, and under them the places of the one shown; the menu bar's **Go** menu reaches the places with ⌘1–⌘6 and ⌘F, and the **Bot** menu switches bots with ⌃1–⌃9. **Settings…** is ⌘,.

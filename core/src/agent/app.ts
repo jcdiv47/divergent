@@ -232,7 +232,9 @@ export class App implements AppEnv {
 	 * hold every committed write. */
 	private heldCards: Parameters<App["postCard"]>[] | undefined = [];
 
-	async postCard(botId: string, card: Card, requestId: string): Promise<void> {
+	async postCard(botId: string, posted: Card & { at?: number }, requestId: string): Promise<void> {
+		// When it came, for the Thread: an entry keeps no time of its own.
+		const card = { ...posted, at: posted.at ?? Date.now() };
 		if (this.heldCards !== undefined) {
 			this.heldCards.push([botId, card, requestId]);
 			return;

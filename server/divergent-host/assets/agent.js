@@ -93414,6 +93414,8 @@ ${body}`)}`
   };
   function threadRows(entries2, running2, botName) {
     const items = [];
+    let at2;
+    const timed = /* @__PURE__ */ __name((time = at2) => time === void 0 ? {} : { at: time }, "timed");
     let group;
     const stepsByCall = /* @__PURE__ */ new Map();
     const flush = /* @__PURE__ */ __name(() => {
@@ -93422,35 +93424,36 @@ ${body}`)}`
       if (!group.hidden && (text5 !== "" || group.steps.length > 0 || group.preamble)) {
         if (text5 === "NO_REPLY" && !group.preamble) {
         } else {
-          items.push({ kind: "answer", id: group.id, preamble: group.preamble, preambleEntry: group.preambleEntry, steps: mergeSteps(group.steps), text: text5 === "NO_REPLY" ? "" : text5, entry: group.entry, ...group.forBot && { forBot: true } });
+          items.push({ kind: "answer", id: group.id, preamble: group.preamble, preambleEntry: group.preambleEntry, steps: mergeSteps(group.steps), text: text5 === "NO_REPLY" ? "" : text5, entry: group.entry, ...timed(group.at), ...group.forBot && { forBot: true } });
         }
       }
       group = void 0;
     }, "flush");
     const start = /* @__PURE__ */ __name((entry2, forBot = false) => {
       flush();
-      group = { id: `a${entry2.id}`, steps: [], text: "", sawTool: false, firstEntry: entry2.id, hidden: false, forBot };
+      group = { id: `a${entry2.id}`, steps: [], text: "", at: at2, sawTool: false, firstEntry: entry2.id, hidden: false, forBot };
     }, "start");
     for (const entry2 of entries2) {
       const message2 = entry2.model?.[0];
+      at2 = message2?.timestamp ?? at2;
       if (entry2.kind === "app.input" || entry2.kind === "pi.user") {
         const data = entry2.data ?? {};
         const origin2 = data.origin ?? "user";
         start(entry2, origin2 === "bot");
         if (origin2 === "user") {
           const text5 = data.text ?? textOf4(message2?.content);
-          items.push({ kind: "user", id: `u${entry2.id}`, text: text5, source: data.source ?? "typed", ...data.citations?.length ? { citations: data.citations } : {}, ...data.attachments?.length ? { attachments: data.attachments } : {} });
+          items.push({ kind: "user", id: `u${entry2.id}`, text: text5, source: data.source ?? "typed", ...timed(), ...data.citations?.length ? { citations: data.citations } : {}, ...data.attachments?.length ? { attachments: data.attachments } : {} });
         } else if (origin2 === "bot" && data.roomId !== void 0) {
-          items.push({ kind: "handoff", id: `h${entry2.id}`, from: "room", fromName: data.roomName ?? said2("room.aRoom"), text: data.text ?? "", roomId: data.roomId });
+          items.push({ kind: "handoff", id: `h${entry2.id}`, from: "room", fromName: data.roomName ?? said2("room.aRoom"), text: data.text ?? "", roomId: data.roomId, ...timed() });
         } else if (origin2 === "bot" && data.from !== void 0) {
-          items.push({ kind: "handoff", id: `h${entry2.id}`, from: data.from, fromName: botName(data.from), text: data.text ?? "" });
+          items.push({ kind: "handoff", id: `h${entry2.id}`, from: data.from, fromName: botName(data.from), text: data.text ?? "", ...timed() });
         }
         continue;
       }
       if (entry2.kind === "app.card") {
         if (group?.entry !== void 0) flush();
         const card = currentCard(entry2.data);
-        if (card !== void 0) items.push({ kind: "card", id: `c${entry2.id}`, card });
+        if (card !== void 0) items.push({ kind: "card", id: `c${entry2.id}`, card, ...timed(card?.at) });
         continue;
       }
       if (entry2.kind === "pi.assistant" && message2) {
@@ -93470,6 +93473,7 @@ ${body}`)}`
             } else {
               g4.text = block.text;
               g4.entry = entry2.id;
+              g4.at = at2;
             }
           } else if (block.type === "toolCall") {
             g4.sawTool = true;
@@ -93874,7 +93878,8 @@ ${recent.join("\n")}`
     /** Cards posted while the agent opens. Posting one starts the harness's waiting runs, so they are held until the files
      * hold every committed write. */
     heldCards = [];
-    async postCard(botId, card, requestId) {
+    async postCard(botId, posted, requestId) {
+      const card = { ...posted, at: posted.at ?? Date.now() };
       if (this.heldCards !== void 0) {
         this.heldCards.push([botId, card, requestId]);
         return;

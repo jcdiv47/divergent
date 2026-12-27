@@ -226,3 +226,59 @@ test("a search result opens its message on a page of its own, marked", async () 
 	}
 	a.close();
 });
+
+/** A local time `days` ago. */
+const at = (days: number, hour: number, minute: number) => {
+	const d = new Date();
+	d.setDate(d.getDate() - days);
+	return d.setHours(hour, minute, 0, 0);
+};
+const timed = [
+	{ kind: "user", id: "u1", text: "First", source: "typed", at: at(2, 9, 0) },
+	{ kind: "answer", id: "a1", steps: [], text: "Answer one", at: at(2, 9, 1) },
+	{ kind: "user", id: "u2", text: "Soon after", source: "typed", at: at(2, 9, 20) },
+	{ kind: "user", id: "u3", text: "After a pause", source: "typed", at: at(2, 10, 20) },
+	// A card came just before your first message of the next day.
+	{ kind: "card", id: "c4", card: { type: "reminder", routineId: "r1", text: "Stretch", at: at(1, 19, 40) }, at: at(1, 19, 40) },
+	{ kind: "user", id: "u5", text: "Next day", source: "typed", at: at(1, 19, 47) },
+	{ kind: "answer", id: "a5", steps: [], text: "Answer two", at: at(1, 19, 48) },
+	{ kind: "user", id: "u6", text: "No time known", source: "typed" },
+];
+
+test("the time shows above a message that starts a day or follows a pause, not above every one", async () => {
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: timed, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
+	const app = await open("../App.tsx", { platform: "ios", width: 393, height: 1400, modules: a.modules });
+	await app.waitFor("Next day");
+	expect(app.count("id:time-above")).toBe(3);
+	await app.waitFor("text:/^Yesterday, 7:47/");
+	a.close();
+});
+
+test("on a phone, each row's time waits past the screen's edge, and a swipe for it scrolls and presses nothing", async () => {
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: timed, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
+	const app = await open("../App.tsx", { platform: "ios", width: 393, height: 1400, modules: a.modules });
+	await app.waitFor("Next day");
+	// Layout leaves out transforms: where the swipe brings them shows only on a real platform.
+	const waiting = () => {
+		const box = app.layout("id:time-u5")!;
+		return box.x >= 393 - 16 && box.x + box.width <= 393 + 76;
+	};
+	expect(waiting()).toBe(true);
+	expect(app.count("id:time-a5")).toBe(1);
+	expect(app.count("id:time-c4")).toBe(1);
+	expect(app.count("id:time-u6")).toBe(0);
+	const row = app.layout("text:Next day");
+	await app.drag("id:thread-times", { x: -200, y: 0 });
+	expect(app.layout("text:Next day")).toEqual(row);
+	expect(app.count("id:thread")).toBe(1);
+	a.close();
+});
+
+test("on the Mac, times show above messages and no swipe moves the rows", async () => {
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: timed, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined, "mac");
+	const app = await open("../App.tsx", { platform: "macos", width: 1180, height: 1400, modules: a.modules });
+	await app.waitFor("Next day");
+	expect(app.count("id:time-above")).toBe(3);
+	expect(app.count("id:time-u5")).toBe(0);
+	a.close();
+});
