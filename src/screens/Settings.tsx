@@ -15,6 +15,7 @@ const request = <T = unknown>(type: string, body: Record<string, unknown> = {}) 
 import { Page } from "../components/Page";
 import { McpPage } from "./McpServers";
 import { DevicesPage } from "./Space";
+import { FinishSettingUp, toolsSeen } from "./FinishSettingUp";
 import { Skills } from "./Skills";
 import { SshPage } from "./SshHosts";
 import { UpdatesPage } from "./Updates";
@@ -118,6 +119,7 @@ export function SettingsIndex(props: { open: (page: SettingsPage) => void }) {
 					</If>
 				}
 			>
+				<FinishSettingUp open={props.open} />
 				<DeviceCard onPress={() => props.open("devices")} />
 				<Each of={SETTINGS_GROUPS.filter((g) => categories().some((c) => c.group === g))}>
 					{(group) => (
@@ -181,6 +183,7 @@ function PageContent(props: { page: SettingsPage }) {
 		case "vault":
 			return <Vault />;
 		case "tools":
+			toolsSeen();
 			return <DeviceTools />;
 		case "skills":
 			return <Skills />;

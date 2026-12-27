@@ -316,6 +316,15 @@
       "create": "Create Room",
       "members": "Members"
     },
+    "finish": {
+      "title": "Finish Setting Up",
+      "save": "Save",
+      "ai": "Connect an AI Service",
+      "connect": "Connect",
+      "tools": "Choose What Bots Can Do",
+      "choose": "Choose",
+      "notifications": "Turn On Notifications"
+    },
     "notifications": {
       "note": "Answers you didn't wait for, approvals, decisions, reminders and routine results arrive as notifications while the Thread isn't on screen.",
       "denied": "Turned off in system settings",

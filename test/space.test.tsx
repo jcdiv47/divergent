@@ -177,6 +177,28 @@ test("a locked space says so in place of its bot, and a removed device goes back
 	a.close();
 });
 
+test("Settings leads with what is left to set up, until all of it is done", async () => {
+	const a = agent({ deepseek: false }, []);
+	const s = inSpaceOf(a, { ...member, unsaved: true });
+	const app = await open("../App.tsx", { modules: a.modules });
+	says(a, { keyed: [] });
+	await app.back();
+	await app.press("id:open-settings");
+	await app.waitFor("id:finish-setting-up");
+	// One button, on the step that matters now.
+	expect(app.count("id:finish-code-go")).toBe(1);
+	expect(app.count("id:finish-ai-go")).toBe(0);
+	s.set({ unsaved: false });
+	await app.waitFor("id:finish-ai-go");
+	says(a, { keyed: ["openai"] });
+	await app.waitFor("id:finish-tools-go");
+	await app.press("id:finish-tools-go");
+	await app.waitFor("Built In");
+	await app.back();
+	await app.waitFor("id:finish-tools-go", { state: "gone" });
+	a.close();
+});
+
 test("the space's pages are Chinese in Chinese", async () => {
 	const a = chineseAgent({}, "phone");
 	const s = inSpaceOf(a, { ...member, devices: [{ ...phone, name: "手机" }, { ...mac, name: "电脑" }], unsaved: true });

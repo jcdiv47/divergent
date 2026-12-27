@@ -316,6 +316,15 @@
       "create": "创建讨论组",
       "members": "成员"
     },
+    "finish": {
+      "title": "完成设置",
+      "save": "保存",
+      "ai": "连接 AI 服务",
+      "connect": "连接",
+      "tools": "选择机器人能做什么",
+      "choose": "选择",
+      "notifications": "开启通知"
+    },
     "notifications": {
       "note": "对话不在屏幕上时，你没有等到的回答、审批、待定事项、提醒和自动化结果会以通知送达。",
       "denied": "已在系统设置中关闭",
