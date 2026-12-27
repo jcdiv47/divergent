@@ -1713,6 +1713,7 @@
       "refused": "The server refused that.",
       "noCode": "A code can't be made.",
       "noSaved": "There is no code to save.",
+      "noCopied": "There is no code to copy.",
       "spent": "That code is no longer good. Show a new one.",
       "usedUp": "That code is used up. Show a new one.",
       "stranger": "The device that came didn't have this code, so it wasn't added.",
