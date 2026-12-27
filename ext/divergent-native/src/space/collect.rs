@@ -247,6 +247,24 @@ mod service {
         }
     }
 
+    /// How old what this phone shares ahead of time may get while the app is closed.
+    const FRESH: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+    /// Android keeps the phone awake for no longer.
+    const WITHIN: std::time::Duration = std::time::Duration::from_secs(25);
+
+    /// Shares it anew if that is due. Whether it began to, for which the phone has to stay awake. Only while the app was
+    /// opened since its process began: this service by itself has no key that reaches the space.
+    #[unsafe(no_mangle)]
+    extern "system" fn Java_dev_divergent_Connected_freshen(_: JNIEnv<'_>, _: JClass<'_>) -> jboolean {
+        let Some(space) = crate::space::get().ok().filter(|space| space.is_stale(FRESH)) else { return 0 };
+        std::thread::spawn(move || {
+            if !space.freshen(WITHIN) {
+                log::info!("nothing was shared in the background");
+            }
+        });
+        1
+    }
+
     #[unsafe(no_mangle)]
     extern "system" fn Java_dev_divergent_Connected_end(_: JNIEnv<'_>, _: JClass<'_>) {
         COLLECTOR.stop();

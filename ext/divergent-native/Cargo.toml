@@ -64,6 +64,7 @@ dispatch2 = "0.3"
 # The camera that scans a pairing code.
 objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "objc2-core-foundation", "objc2-quartz-core", "AVAnimation", "AVCaptureDevice", "AVCaptureInput", "AVCaptureMetadataOutput", "AVCaptureOutputBase", "AVCaptureSession", "AVCaptureVideoPreviewLayer", "AVMediaFormat", "AVMetadataObject"] }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "UIApplication", "UIResponder", "UIView", "UIControl", "UITextField", "UITextInputTraits", "UITextInput", "UIColor", "UIInterface", "UIFont"] }
+objc2-background-tasks = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "BGTask", "BGTaskRequest", "BGTaskScheduler"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationRequest", "UNNotificationContent", "UNNotificationTrigger", "UNNotificationSound"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
@@ -75,6 +76,11 @@ rxing = { version = "0.9", default-features = false, features = ["encoding_rs", 
 # The tunnel's library (build.rs makes its package), and what only the system starts (android/src, built by android/build.sh): the receiver of reminders' alarms, and the service
 # that keeps a run going after you leave the app, and the one that stays connected for notifications; and what answers through a class, which only Java can define: the scanner's camera and the approval key's prompt. An alarm at the exact time needs
 # USE_EXACT_ALARM from Android 13 and SCHEDULE_EXACT_ALARM on 12, both granted at install; before, none.
+# What iOS allows only an app that says so: a refresh in the background (src/refresh.rs).
+[package.metadata.nsh.ios.infoPlist]
+UIBackgroundModes = ["fetch"]
+BGTaskSchedulerPermittedIdentifiers = ["dev.divergent.refresh"]
+
 [package.metadata.nsh.macos.entitlements]
 "com.apple.security.personal-information.calendars" = true
 

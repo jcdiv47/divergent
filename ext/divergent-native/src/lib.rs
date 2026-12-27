@@ -20,6 +20,8 @@ mod page_picture;
 pub mod pdf;
 mod qr;
 mod reason;
+#[cfg(all(tailcat, target_os = "ios"))]
+mod refresh;
 mod reminders;
 #[cfg(target_os = "ios")]
 mod scanner;
@@ -45,6 +47,8 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 #[native_module("divergent-native")]
 fn native(registry: &mut Registry) {
     registry.module::<Agent>();
+    #[cfg(all(tailcat, target_os = "ios"))]
+    refresh::install();
 }
 
 /// The secure key field on the Mac (`nativeComponent("divergent.key-field")` in TSX).
@@ -81,6 +85,16 @@ fn events() -> &'static (UnboundedSender<String>, tokio::sync::Mutex<UnboundedRe
         let (sender, receiver) = unbounded_channel();
         (sender, tokio::sync::Mutex::new(receiver))
     })
+}
+
+/// Starts the client of the space on its folder, once: the UI does, or on iPhone and iPad a refresh that has none.
+#[cfg(tailcat)]
+fn open_space(dir: PathBuf) {
+    secrets::set_fallback_dir(dir.clone());
+    let sender = events().0.clone();
+    space::init(dir, move |message| {
+        let _ = sender.send(message);
+    });
 }
 
 fn home() -> PathBuf {
@@ -133,14 +147,10 @@ impl Agent {
         }
         let dir = nsh_core::data_dir().unwrap_or_else(|| home().join(".divergent")).join("space");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        secrets::set_fallback_dir(dir.clone());
+        #[cfg(all(tailcat, target_os = "ios"))]
+        refresh::started(&dir);
         #[cfg(tailcat)]
-        {
-            let sender = events().0.clone();
-            space::init(dir, move |message| {
-                let _ = sender.send(message);
-            });
-        }
+        open_space(dir);
         let platform = if cfg!(target_os = "macos") { "macos" } else if cfg!(target_os = "android") { "android" } else { "ios" };
         Ok(serde_json::json!({
             "kind": options.get("kind").and_then(|kind| kind.as_str()).unwrap_or(if platform == "macos" { "mac" } else { "phone" }),

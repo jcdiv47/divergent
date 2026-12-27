@@ -85,6 +85,9 @@ pub trait Home: Send + Sync {
     /// What it shares ahead of time of one kind: the next events, the open to-dos, where it is. `ask`: the person just
     /// turned that on here, so the system may ask them.
     fn ahead(&self, kind: &str, ask: bool) -> Result<Value, String>;
+    /// Whether this device shares something that can be read while the app isn't on screen, so that the system should let
+    /// it run now and then (iPhone and iPad).
+    fn keep_fresh(&self, on: bool);
     /// The IANA name of its time zone now.
     fn zone(&self) -> Option<String>;
     /// Runs one of them, which can take a while. `here`: the person asked on this device, so it may ask them something.
@@ -253,6 +256,12 @@ struct Inner {
     shared: Option<Instant>,
     /// Something looks from time to time whether to share again.
     share_watched: bool,
+    /// How many are reading what to share now.
+    reading: usize,
+    /// It connected by itself to share, with the app off the screen.
+    background: bool,
+    /// What was last said to [`Home::keep_fresh`].
+    fresh: Option<bool>,
     /// The approvals that were used, and until when each is remembered.
     allowed: HashMap<String, u64>,
 }
@@ -316,7 +325,7 @@ fn answer(conn: &Conn) -> Option<Value> {
 impl SpaceClient {
     pub fn open(dir: PathBuf, home: Box<dyn Home>, emit: Box<dyn Fn(Value) + Send + Sync>) -> Arc<SpaceClient> {
         let member = std::fs::read(dir.join("space.json")).ok().and_then(|text| Member::read(&text));
-        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false, copy: None, shut: false, collects: None, relay: None, resting: false, lending: HashSet::new(), rest_due: false, reads: HashMap::new(), allowed: HashMap::new(), off: Vec::new(), sharing: Vec::new(), shared: None, share_watched: false };
+        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false, copy: None, shut: false, collects: None, relay: None, resting: false, lending: HashSet::new(), rest_due: false, reads: HashMap::new(), allowed: HashMap::new(), off: Vec::new(), sharing: Vec::new(), shared: None, share_watched: false, reading: 0, background: false, fresh: None };
         let client = Arc::new(SpaceClient { dir, home, emit, inner: Mutex::new(inner), wake: Condvar::new(), secrets: Mutex::new(()), count: AtomicU64::new(0) });
         let seen = client.inner.lock().unwrap().member.as_ref().map(|member| member.seen);
         if let Some(seen) = seen {
@@ -675,6 +684,10 @@ impl SpaceClient {
     pub fn wake(self: &Arc<Self>) {
         let mut inner = self.inner.lock().unwrap();
         (inner.resting, inner.rest_due) = (false, false);
+        if std::mem::take(&mut inner.background) {
+            // What can be read only now was left out.
+            inner.shared = None;
+        }
         if inner.conn.is_none() && inner.member.is_some() {
             inner.woken = true;
             self.wake.notify_all();
@@ -701,11 +714,13 @@ impl SpaceClient {
         }
         let kinds: Vec<String> = {
             let mut inner = self.inner.lock().unwrap();
-            let kinds: Vec<String> = inner.sharing.iter().filter(|kind| !inner.off.contains(kind)).cloned().collect();
+            // The system gives no position while the app isn't on screen.
+            let kinds: Vec<String> = inner.sharing.iter().filter(|kind| !inner.off.contains(kind) && !(inner.background && *kind == "location")).cloned().collect();
             if kinds.is_empty() {
                 return;
             }
             inner.shared = Some(Instant::now());
+            inner.reading += 1;
             kinds
         };
         let client = self.clone();
@@ -721,7 +736,56 @@ impl SpaceClient {
                     Err(error) => log::info!("nothing to share of {kind}: {error}"),
                 }
             }
+            client.inner.lock().unwrap().reading -= 1;
         });
+    }
+
+    /// Whether something that can be read in the background was shared longer ago than `after`, and the app isn't
+    /// connected, which would see to it.
+    pub fn is_stale(&self, after: Duration) -> bool {
+        let inner = self.inner.lock().unwrap();
+        inner.conn.is_none() && inner.sharing.iter().any(|kind| kind != "location" && !inner.off.contains(kind)) && inner.shared.is_none_or(|at| at.elapsed() >= after)
+    }
+
+    /// Connects for a moment to share anew, with the app off the screen, and rests again if it did before. Resolves
+    /// whether it shared.
+    pub fn freshen(self: &Arc<Self>, within: Duration) -> bool {
+        let rested = {
+            let mut inner = self.inner.lock().unwrap();
+            if inner.member.is_none() || inner.background {
+                return false;
+            }
+            inner.background = true;
+            inner.shared = None;
+            let rested = std::mem::take(&mut inner.resting);
+            if inner.conn.is_none() {
+                inner.woken = true;
+                self.wake.notify_all();
+            }
+            rested
+        };
+        // Connected already: no word of the space's will start it.
+        self.share(false);
+        let until = Instant::now() + within;
+        let done = loop {
+            let inner = self.inner.lock().unwrap();
+            if !inner.background {
+                // The app is back, and goes on by itself.
+                return true;
+            }
+            if inner.shared.is_some() && inner.reading == 0 {
+                break true;
+            }
+            drop(inner);
+            if Instant::now() > until {
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        if std::mem::take(&mut self.inner.lock().unwrap().background) && rested {
+            self.rest();
+        }
+        done
     }
 
     /// Takes in what the space says this device shares. `first`: it is the first word of a connection.
@@ -734,6 +798,12 @@ impl SpaceClient {
             inner.sharing = now;
             let watch = !inner.sharing.is_empty() && !inner.share_watched;
             inner.share_watched |= watch;
+            let fresh = inner.sharing.iter().any(|kind| kind != "location" && !inner.off.contains(kind));
+            let said = inner.fresh.replace(fresh) != Some(fresh);
+            drop(inner);
+            if said {
+                self.home.keep_fresh(fresh);
+            }
             (more, watch)
         };
         if more {
@@ -1257,6 +1327,8 @@ impl SpaceClient {
         // The key too: what of it a disk may still hold opens with nothing.
         self.home.forget_copy_key();
         self.home.keep_place(None);
+        self.home.keep_fresh(false);
+        (inner.sharing, inner.shared, inner.fresh) = (Vec::new(), None, None);
         (inner.relay, inner.resting, inner.rest_due) = (None, false, false);
         match inner.copy.take() {
             Some(copy) => copy.clear(),

@@ -150,6 +150,8 @@ struct Keys {
     place: Mutex<Option<super::collect::Place>>,
     /// Its tools wait, as while the system asks the person something.
     held: Mutex<bool>,
+    /// What it was asked to share, and whether the system should let it run for that.
+    shared: Mutex<Vec<String>>,
 }
 
 struct Own(Arc<Keys>, &'static str);
@@ -194,7 +196,11 @@ impl Home for Own {
     fn serves(&self) -> Vec<&'static str> {
         vec!["location_current"]
     }
+    fn keep_fresh(&self, on: bool) {
+        self.0.shared.lock().unwrap().push(format!("fresh {on}"));
+    }
     fn ahead(&self, kind: &str, ask: bool) -> Result<Value, String> {
+        self.0.shared.lock().unwrap().push(kind.into());
         Ok(json!({ "status": "granted", "latitude": 31.2, "longitude": 121.5, "accuracy": 40.0, "kind": kind, "asked": ask }))
     }
     fn zone(&self) -> Option<String> {
@@ -428,7 +434,7 @@ fn recovered() {
         let dir = server.dir.join(reach);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("space.json"), other.to_string()).unwrap();
-        let keys = Keys { secrets: Mutex::new(new.keys.secrets.lock().unwrap().clone()), approval: Mutex::new(*new.keys.approval.lock().unwrap()), copy: Mutex::default(), place: Mutex::default(), held: Mutex::default() };
+        let keys = Keys { secrets: Mutex::new(new.keys.secrets.lock().unwrap().clone()), approval: Mutex::new(*new.keys.approval.lock().unwrap()), copy: Mutex::default(), place: Mutex::default(), held: Mutex::default(), shared: Mutex::default() };
         let doubting = Device::open(dir, "New", Arc::new(keys));
         doubting.reaches(reach);
         assert!(doubting.client.send(json!({ "type": "submit", "requestId": "x", "text": "Hi" })).is_err());
@@ -561,12 +567,13 @@ fn at_rest() {
     // What it shares ahead of time goes to the space as soon as that is turned on, and is gone when it is turned off.
     let shared = || phone.heard.lock().unwrap().iter().rev().find(|m| m["message"]["type"] == "state").map(|m| (m["message"]["sharing"].clone(), m["message"]["shared"].clone())).unwrap_or_default();
     let id = phone.client.status()["deviceId"].as_str().unwrap().to_owned();
-    let share = |on: bool, request: &str| {
+    let share_kind = |kind: &str, on: bool, request: &str| {
         let request = format!("{}-{request}", std::time::UNIX_EPOCH.elapsed().unwrap().as_millis());
-        assert!(phone.client.send_signed(json!({ "type": "share-save", "group": "location", "on": on, "name": "Phone", "requestId": request }), "Share").unwrap());
+        assert!(phone.client.send_signed(json!({ "type": "share-save", "group": kind, "on": on, "name": "Phone", "requestId": request }), "Share").unwrap());
         assert_eq!(phone.answer(&request)["ok"], true);
     };
     wait_for("nothing shared", || (shared().1 == json!({})).then_some(()));
+    let share = |on: bool, request: &str| share_kind("location", on, request);
     share(true, "on");
     wait_for("its location", || shared().1[&id]["location"].is_u64().then_some(()));
     share(false, "off");
@@ -590,8 +597,32 @@ fn at_rest() {
     assert_eq!(phone.client.status()["reach"], "connected");
     *phone.keys.held.lock().unwrap() = false;
 
-    // At rest it isn't connected, and nothing is wrong. The server restarts and waits to be unlocked.
+    // At rest it isn't connected, and nothing is wrong.
     phone.reaches("connecting");
+    // Now and then it connects for a moment to share anew: not where it is, which no system tells an app out of sight.
+    phone.client.wake();
+    phone.reaches("connected");
+    share(true, "on again");
+    share_kind("calendar", true, "calendar");
+    wait_for("both", || (shared().1[&id].as_object()?.len() == 2).then_some(()));
+    assert!(!phone.client.is_stale(Duration::ZERO));
+    let before = shared().1[&id].clone();
+    phone.client.rest();
+    phone.reaches("connecting");
+    assert!(phone.client.is_stale(Duration::ZERO) && !phone.client.is_stale(Duration::from_secs(60)));
+    phone.keys.shared.lock().unwrap().clear();
+    assert!(phone.client.freshen(Duration::from_secs(30)));
+    assert_eq!(*phone.keys.shared.lock().unwrap(), ["calendar"]);
+    phone.reaches("connecting");
+    phone.client.wake();
+    wait_for("a newer calendar", || (shared().1[&id]["calendar"].as_u64()? > before["calendar"].as_u64()?).then_some(()));
+    phone.reaches("connected");
+    share_kind("calendar", false, "no calendar");
+    share(false, "off again");
+    wait_for("nothing to stay fresh for", || phone.keys.shared.lock().unwrap().iter().any(|one| one == "fresh false").then_some(()));
+    phone.client.rest();
+    phone.reaches("connecting");
+    // The server restarts and waits to be unlocked.
     server.stop();
     server.start();
     let collector = super::collect::Collector::new();

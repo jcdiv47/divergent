@@ -175,7 +175,7 @@ The bots run on the server, so nothing depends on a device staying awake. What t
 | --- | --- | --- | --- |
 | Notifications | The app, over its tunnel | Sealed push ([Notifications](devices.md#notifications)) | A foreground service that stays connected ([Notifications](devices.md#notifications)) |
 | Reminders on time | The space's | The space's, mirrored as local notifications ([Reminders](server.md#reminders)) | The space's, mirrored as exact alarms ([Reminders](server.md#reminders)) |
-| Serving tools | Keep Running: a LaunchAgent keeps the app up | While the app is open and shortly after; what is [shared ahead of time](server.md#device-tools) goes out whenever the app runs, Background App Refresh included | The same, and while the service that stays connected runs |
+| Serving tools | Keep Running: a LaunchAgent keeps the app up | While the app is open and shortly after; what is [shared ahead of time](server.md#device-tools) goes out whenever the app runs, Background App Refresh included, which iOS grants when it sees fit, at most every 30 minutes | The same, and about once an hour while the service that stays connected runs, if the app was opened since that began |
 | Sending what waits in the queue | At once | A background task when you leave (about 30 s), then the next time the app runs | The same service |
 | Keep a Live Conversation going | — | Live Activity + audio background mode (iPhone) | — |
 

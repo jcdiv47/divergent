@@ -126,6 +126,13 @@ impl Home for App {
         location.into_iter().chain(crate::calendar::serves()).collect()
     }
 
+    fn keep_fresh(&self, on: bool) {
+        #[cfg(target_os = "ios")]
+        crate::refresh::ask(on);
+        #[cfg(not(target_os = "ios"))]
+        let _ = on;
+    }
+
     fn ahead(&self, kind: &str, ask: bool) -> Result<serde_json::Value, String> {
         match kind {
             "location" => Ok(crate::host::runtime().block_on(crate::location::current(ask))),

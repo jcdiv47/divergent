@@ -40,6 +40,8 @@ public final class Connected extends Service {
     private static final long EVERY = 10 * 60_000;
     /** Long enough to open and show one, for a phone that would go back to sleep at once. */
     private static final long AWAKE = 10_000;
+    /** Long enough to connect and send what is shared ahead of time. */
+    private static final long FRESHEN = 30_000;
 
     private static final String PREFERENCES = "dev.divergent.connected";
     private static final String FOLDER = "folder";
@@ -56,6 +58,9 @@ public final class Connected extends Service {
 
     /** A connection that went quiet is opened again; with {@code anew} any. */
     private static native void nudge(boolean anew);
+
+    /** Has what this phone shares ahead of time sent anew if it is due; says whether that began. */
+    private static native boolean freshen();
 
     /** The app was swiped away: from now on what is for this phone is collected here. */
     private static native void swiped();
@@ -115,8 +120,18 @@ public final class Connected extends Service {
         }
         schedule();
         if (collecting == null) begin();
-        else if (intent != null && TICK.equals(intent.getAction())) nudge(false);
+        else if (intent != null && TICK.equals(intent.getAction())) {
+            nudge(false);
+            if (freshen()) stayAwake();
+        }
         return START_STICKY;
+    }
+
+    /** Until the calendar was read and sent; the lock ends by itself. */
+    private void stayAwake() {
+        PowerManager.WakeLock awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "divergent:sharing");
+        awake.setReferenceCounted(false);
+        awake.acquire(FRESHEN);
     }
 
     private void begin() {
