@@ -181,3 +181,71 @@ test("the space's pages are Chinese in Chinese", async () => {
 	for (const reach of ["locked", "no-key", "replaced", "tampered", "unreachable"]) s.set({ reach });
 	a.close();
 });
+
+test("without its space the app shows its copy, says how old it is, and searches it", async () => {
+	const at = Math.floor(Date.now() / 1000) - 3600;
+	const a = agent({ deepseek: true }, []);
+	const s = inSpaceOf(a, { ...member, reach: "unreachable", lastSeen: at });
+	a.push({ ...state, bots: [bot], primary: "house", approvals: [approval] });
+	a.push({ type: "thread", botId: "house", items: [{ kind: "user", id: "u1", text: "Where is the ryokan?", source: "typed" }, { kind: "answer", id: "a2", steps: [], text: "In Kyoto, by the river.", entry: 2 }], hasEarlier: false });
+	// The native side answers a read from the copy, with when the space gave it.
+	(a.modules["divergent-native"] as Record<string, unknown>)["Agent.spaceSend"] = (message: string) => {
+		const m = JSON.parse(message) as { requestId: string; command?: { type: string } };
+		if (!m.command) return;
+		if (m.command.type !== "notes") throw new Error("Your server can't be reached.");
+		a.push({ type: "reply", requestId: m.requestId, ok: true, result: [{ id: "n1", title: "Kyoto", excerpt: "Book it", tags: [], mtime: Date.now() }], copiedAt: at - 3 * 86_400 });
+	};
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.waitFor("In Kyoto, by the river.");
+	const line = () => app.texts().find((text) => text.startsWith("Offline"));
+	await app.waitUntil(() => line() !== undefined);
+	const today = line();
+	expect(today).toContain("Updated");
+	// It opens without the space.
+	await app.press("id:open-search");
+	await app.type("label:Search this Thread", "kyoto");
+	await app.waitFor("id:result-2");
+	await app.waitFor("id:search-copy");
+	// Notes were read earlier than the space was last heard, so their page says the older time.
+	await app.back();
+	await app.press("id:about-bot");
+	await app.press("Notes");
+	await app.waitFor("Kyoto");
+	await app.waitUntil(() => app.texts().some((text) => text.startsWith("Offline") && text !== today));
+	s.set({ reach: "locked" });
+	await app.waitFor("id:space-line-unlock");
+	s.set({ reach: "connected" });
+	await app.waitFor("id:space-line", { state: "gone" });
+	a.close();
+});
+
+test("a copy that is a month old shows once its owner authenticated", async () => {
+	const a = agent({ deepseek: true }, []);
+	const s = inSpaceOf(a, { ...member, reach: "unreachable", copyShut: true });
+	(a.modules["divergent-native"] as Record<string, unknown>)["Agent.spaceOpenCopy"] = async () => {
+		says(a);
+		s.set({ copyShut: false });
+		return true;
+	};
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.press("id:open-copy");
+	await app.waitFor("id:composer-input");
+	await app.waitFor("id:space-line");
+	a.close();
+});
+
+test("Settings → Devices clears this device's copy", async () => {
+	const a = agent({ deepseek: true }, ready, () => ({}), "mac");
+	inSpaceOf(a, member);
+	let cleared = 0;
+	(a.modules["divergent-native"] as Record<string, unknown>)["Agent.spaceClearCopy"] = async () => void cleared++;
+	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
+	app.onDialog(() => "Clear");
+	says(a);
+	await app.press("id:nav-settings");
+	await app.press("Devices");
+	await app.waitFor("2.0 KB");
+	await app.press("id:space-clear-copy");
+	await app.waitUntil(() => cleared === 1);
+	a.close();
+});

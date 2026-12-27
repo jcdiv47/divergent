@@ -6,6 +6,7 @@
 
 pub mod approver;
 pub mod client;
+pub mod copy;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -22,6 +23,8 @@ use approver::Approver;
 use client::{Home, SpaceClient};
 
 const SECRETS: &str = "space";
+/// The key of this device's copy.
+const COPY: &str = "space-copy";
 /// The approval key's handle on a Mac, or a software key.
 #[cfg(not(any(target_os = "android", all(target_os = "ios", not(target_abi = "sim")))))]
 const APPROVAL: &str = "space-approval";
@@ -174,6 +177,25 @@ impl Home for App {
         approver::keystore::KeystoreApprover::delete();
         #[cfg(not(any(target_os = "android", all(target_os = "ios", not(target_abi = "sim")))))]
         let _ = keys::delete(APPROVAL);
+    }
+
+    fn copy_key(&self) -> Option<copy::Key> {
+        use base64::Engine;
+        use base64::engine::general_purpose::STANDARD;
+        // One that can't be read now isn't replaced: the copy opens with no other.
+        if let Some(text) = keys::read(COPY).ok()?.map(Zeroizing::new)
+            && let Some(key) = STANDARD.decode(text.as_bytes()).ok().map(Zeroizing::new).and_then(|bytes| <[u8; 32]>::try_from(bytes.as_slice()).ok())
+        {
+            return Some(Zeroizing::new(key));
+        }
+        let mut key = Zeroizing::new([0u8; 32]);
+        getrandom::fill(&mut *key).ok()?;
+        keys::set(COPY, &Zeroizing::new(STANDARD.encode(*key))).inspect_err(|error| log::warn!("no key for this device's copy: {error}")).ok()?;
+        Some(key)
+    }
+
+    fn forget_copy_key(&self) {
+        let _ = keys::delete(COPY);
     }
 
     fn name(&self) -> String {

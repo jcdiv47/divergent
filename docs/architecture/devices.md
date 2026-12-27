@@ -72,8 +72,8 @@ A device keeps a copy of what it shows, so the app opens at once and stays reada
 
 - **What it holds**: the list of bots; the latest 500 items of each Thread and any older page you opened; the Board and each page's last view; tasks, routines, notes and the Library's list; small pictures; attachments you opened, up to 200 MB with the oldest dropped first.
 - **Encrypted** under a key of its own in the Keychain, apart from the system's protection, and left out of the system's backups. Deleting the app, removing the device or **Clear This Device's Copy** (**Settings → Devices**) deletes it.
-- **It is a copy and never the truth.** The app changes it only from what the space sends, and drops it whole when a snapshot arrives. Nothing in it can be merged back.
-- **Staleness shows.** While not connected, the app says **Offline · Updated 14:05**, with the reason in plain words. Search looks through the copy and says that older messages need a connection. An approval shows but can't be answered.
+- **It is a copy and never the truth.** The app changes it only from what the space sends, and drops it whole when a snapshot arrives. Nothing in it can be merged back. What a page asked for itself (notes, the Library's list, an older page of a Thread, a file) stays until it is read again.
+- **Staleness shows.** While not connected, the app says **Offline · Updated 14:05**, with the reason in plain words. A page whose own content is older says that time. Search looks through the copy and says that older messages need a connection. An approval shows but can't be answered.
 
 ## The queue
 

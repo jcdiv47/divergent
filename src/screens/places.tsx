@@ -4,7 +4,7 @@
 import { AlertDialog } from "nsh/base";
 import { batch, effect, type InputRef, keyboardFrame, keymap, platform, resource, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, type Bot, currentBot, currentBotRecord, inOrder, request, requestMove, requestOf, type Routine, selectBot, spaceView, type Task, timesReached } from "../agent";
+import { appState, type Bot, currentBot, currentBotRecord, type Found, inOrder, request, requestMove, type Routine, searchThread, selectBot, spaceThere, spaceView, type Task, timesReached } from "../agent";
 import { errorText } from "../errors";
 import { ArtifactBody } from "../components/ArtifactView";
 import { HtmlPage } from "../components/HtmlPage";
@@ -364,7 +364,7 @@ export function Notes() {
 	};
 	const create = () => push({ name: "note" });
 	return (
-		<Page title={t("place.notes")} heading={() => <BotTitle place={t("place.notes")} />} grouped trailing={<IconButton icon="square-pen" label={t("notes.new")} onPress={create} testID="new-note" />} iosItems={[{ key: "new-note", symbol: "square.and.pencil", label: t("notes.new"), onPress: create }]} testID="notes">
+		<Page title={t("place.notes")} heading={() => <BotTitle place={t("place.notes")} />} grouped trailing={<IconButton icon="square-pen" label={t("notes.new")} onPress={create} testID="new-note" />} iosItems={[{ key: "new-note", symbol: "square.and.pencil", label: t("notes.new"), onPress: create }]} reads="notes" testID="notes">
 			<If when={notes().length > 0}>
 				<SearchField value={query()} onChange={query.set} placeholder={t("notes.search")} label={t("notes.search")} />
 			</If>
@@ -482,6 +482,7 @@ export function NotePage(props: { id?: string }) {
 		<Page
 			title={props.id ? t("notes.fallback") : t("notes.new")}
 			scroll={false}
+			reads={props.id && "note"}
 			underHeader={!editing()}
 			trailing={
 				<If when={changeable()}>
@@ -556,7 +557,7 @@ export function SearchPage() {
 	const query = signal("");
 	const debounced = signal("");
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const results = resource(debounced, (q) => (q.trim() ? request<{ entryId: number; text: string; role: string }[]>("search", { query: q }) : Promise.resolve([])));
+	const results = resource(debounced, (q) => (q.trim() ? searchThread(untracked(currentBot), q) : Promise.resolve([])));
 	return (
 		<Page title={t("place.search")} heading={() => <BotTitle place={t("place.search")} />} grouped testID="search">
 			<SearchField
@@ -597,12 +598,14 @@ export function SearchPage() {
 						</If>
 					)}
 				</If>
+				<If when={!spaceThere()}>
+					<Text class="px-4 text-[13px] text-muted-foreground" testID="search-copy">{t("search.copy")}</Text>
+				</If>
 			</If>
 		</Page>
 	);
 }
 
-type Found = { entryId: number; text: string; role: string };
 type Searched = { bot: Bot; found: Found[] };
 /** A bot's Thread shows this many matches until all are asked for. */
 const SHOWN = 3;
@@ -621,7 +624,7 @@ export function SearchAllPage() {
 		const missed: string[] = [];
 		const threads = await Promise.all(
 			untracked(() => inOrder(spaceView())).map(async (bot): Promise<Searched> => {
-				const found = await requestOf<Found[]>(bot.id, "search", { query: q }).catch(() => (missed.push(bot.name), []));
+				const found = await searchThread(bot.id, q).catch(() => (missed.push(bot.name), []));
 				return { bot, found };
 			}),
 		);
@@ -693,6 +696,9 @@ export function SearchAllPage() {
 							</If>
 						</>
 					)}
+				</If>
+				<If when={!spaceThere()}>
+					<Text class="px-4 text-[13px] text-muted-foreground" testID="search-copy">{t("search.copy")}</Text>
 				</If>
 			</If>
 		</Page>

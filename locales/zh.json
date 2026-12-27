@@ -606,6 +606,20 @@
     "lastSeen": "%{message}上次连接：%{ago}。",
     "platform": {
       "ios": "iPhone 或 iPad"
+    },
+    "offline": "离线 · 更新于%{time}",
+    "copy": {
+      "title": "本设备上的副本",
+      "size": "供离线阅读",
+      "note": "本设备显示过的助手内容，加密保存在这里。你的服务器上有全部内容。",
+      "clear": "清除…",
+      "clearTitle": "清除本设备上的副本？",
+      "clearDetail": "服务器上的内容不会删除。没有连接时，本设备在再次连上服务器之前不会显示任何内容。",
+      "commit": "清除",
+      "clearFailed": "无法清除副本",
+      "open": "显示本设备上的内容",
+      "openFailed": "无法显示",
+      "shut": "本设备已有一个月没有连上你的服务器。验证身份后，才会显示之前的内容。"
     }
   },
   "bots": {
@@ -1133,7 +1147,8 @@
     "allDetail": "搜索范围为机器人的名称和它们对话中的内容。",
     "onMac": "%{mac} 上的 %{bot}",
     "more": "还有 %{count} 条",
-    "missed": "以下未能连接，因此没有搜索：%{names}"
+    "missed": "以下未能连接，因此没有搜索：%{names}",
+    "copy": "显示的是本设备上的内容。更早的消息需要连接。"
   },
   "interval": {
     "minutes": "%{count} 分钟",
@@ -1480,7 +1495,8 @@
     "newRecovery": "生成新的恢复码",
     "leaveServer": "离开你的服务器",
     "saveKey": "保存 %{service} 密钥",
-    "removeKey": "移除 %{service} 密钥"
+    "removeKey": "移除 %{service} 密钥",
+    "openCopy": "显示本设备上的助手内容"
   },
   "host": {
     "notRunning": "助手未在运行",

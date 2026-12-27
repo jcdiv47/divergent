@@ -606,6 +606,20 @@
     "lastSeen": "%{message} Last seen %{ago}.",
     "platform": {
       "ios": "iPhone or iPad"
+    },
+    "offline": "Offline · Updated %{time}",
+    "copy": {
+      "title": "This Device's Copy",
+      "size": "Kept for reading offline",
+      "note": "What this device showed of your bots, encrypted on it. Your server has all of it.",
+      "clear": "Clear…",
+      "clearTitle": "Clear This Device's Copy?",
+      "clearDetail": "Nothing is deleted on your server. Without a connection this device shows nothing until it has reached the server again.",
+      "commit": "Clear",
+      "clearFailed": "Couldn't clear the copy",
+      "open": "Show What This Device Has",
+      "openFailed": "Couldn't show it",
+      "shut": "This device hasn't reached your server for a month. What it has from before shows once you unlock it."
     }
   },
   "bots": {
@@ -1133,7 +1147,8 @@
     "allDetail": "Search looks at bots' names and at what was said in their Threads.",
     "onMac": "%{bot} on %{mac}",
     "more": "%{count} More",
-    "missed": "Not searched, because they couldn't be reached: %{names}"
+    "missed": "Not searched, because they couldn't be reached: %{names}",
+    "copy": "Showing what this device has. Older messages need a connection."
   },
   "interval": {
     "minutes": "%{count}m",
@@ -1480,7 +1495,8 @@
     "newRecovery": "Make a new recovery code",
     "leaveServer": "Leave your server",
     "saveKey": "Save the %{service} key",
-    "removeKey": "Remove the %{service} key"
+    "removeKey": "Remove the %{service} key",
+    "openCopy": "Show what this device has of your bots"
   },
   "host": {
     "notRunning": "The agent is not running",

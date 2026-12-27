@@ -270,6 +270,27 @@ export async function loadEarlier(): Promise<void> {
 	}
 	if (around <= 0) loadedEarlier.update((all) => ({ ...all, [key]: { items: all[key]?.items ?? [], done: true } }));
 }
+/** What a search found in a Thread: the entry it is in, and the text around it. */
+export type Found = { entryId: number; text: string; role: string };
+
+/** Search over a bot's Thread; without a connection, over what this device has of it. */
+export function searchThread(botId: string, query: string): Promise<Found[]> {
+	if (untracked(spaceThere)) return requestOf<Found[]>(botId, "search", { query });
+	const words = query.toLowerCase().trim();
+	const items = untracked(() => [...(loadedEarlier()[botId]?.items ?? []), ...(itemsByBot()[botId] ?? NO_ITEMS)]);
+	const found = new Map<number, Found>();
+	for (const item of items) {
+		if (item.kind !== "user" && item.kind !== "answer") continue;
+		const at = item.text.toLowerCase().indexOf(words);
+		const entryId = item.kind === "answer" ? (item.entry ?? entryOf(item)) : entryOf(item);
+		if (at < 0 || !words || !Number.isFinite(entryId)) continue;
+		const start = Math.max(0, at - 60);
+		found.set(entryId, { entryId, text: `${start > 0 ? "…" : ""}${item.text.slice(start, start + 180)}`, role: item.kind === "user" ? "user" : "assistant" });
+	}
+	// The latest first, as the space gives them.
+	return Promise.resolve([...found.values()].reverse().slice(0, 30));
+}
+
 /** Another bot's run leaves it the same object. */
 const shownLive = computed(() => liveByBot()[selectedBot()] ?? IDLE);
 /** The live run: progress, streaming text, a failure. */
@@ -306,7 +327,11 @@ export function requestId(prefix = "ui"): string {
 	return `${prefix}-${Date.now().toString(36)}-${counter.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-const pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+/** When the space gave what a page shows of this device's copy, in seconds, by the read it asked with. */
+const copied = signal<Record<string, number>>({});
+export const readAt = () => copied();
+
+const pending = new Map<string, { type?: string; resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 
 /** Messages about the space rather than one bot; everything else goes to the bot this window shows. */
 const DEVICE_MESSAGES = new Set(["hello", "attend", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-test", "skills", "skill-save"]);
@@ -325,7 +350,7 @@ export function request<T = unknown>(type: string, body: Record<string, unknown>
 /** As `request`, for any bot, or for `SPACE`. */
 export function requestOf<T = unknown>(botId: string | null, type: string, body: Record<string, unknown> = {}): Promise<T> {
 	const id = (body.requestId as string | undefined) ?? requestId(type);
-	const reply = answerTo<T>(id);
+	const reply = answerTo<T>(id, type);
 	void (async () => {
 		try {
 			await Agent.spaceSend(addressed(type, body, id, botId));
@@ -337,8 +362,8 @@ export function requestOf<T = unknown>(botId: string | null, type: string, body:
 	return reply;
 }
 
-function answerTo<T>(id: string): Promise<T> {
-	return new Promise<T>((resolve, reject) => pending.set(id, { resolve: resolve as (value: unknown) => void, reject }));
+function answerTo<T>(id: string, type?: string): Promise<T> {
+	return new Promise<T>((resolve, reject) => pending.set(id, { type, resolve: resolve as (value: unknown) => void, reject }));
 }
 
 /** Until when the agent's next state may hold what the user just moved, added or removed. */
@@ -505,6 +530,8 @@ function hear(message: { type: string; [key: string]: unknown }) {
 			const waiter = pending.get(String(message.requestId));
 			if (!waiter) return;
 			pending.delete(String(message.requestId));
+			// This device answered from its copy: the space can't be asked.
+			if (waiter.type && typeof message.copiedAt === "number") copied.update((all) => ({ ...all, [waiter.type!]: message.copiedAt as number }));
 			if (message.ok) waiter.resolve(message.result);
 			else waiter.reject(new Error(message.error ? say(message.error as Said) : t("agent.requestFailed")));
 			return;
@@ -657,6 +684,8 @@ export type SpaceStatus = {
 	reach?: SpaceReach;
 	problem?: string | null;
 	lastSeen?: number | null;
+	/** This device's copy hasn't reached the space for a month, and shows once the owner authenticated. */
+	copyShut?: boolean;
 	spaceId?: string;
 	deviceId?: string;
 	devices: SpaceDevice[];
@@ -759,6 +788,12 @@ export const space = {
 		await Agent.spaceUnlock();
 	},
 	leave: async () => (await Agent.spaceLeave()) as boolean,
+	/** Shows a copy that is shut. False when authentication was cancelled. */
+	openCopy: async () => (await Agent.spaceOpenCopy()) as boolean,
+	copySize: async () => (await Agent.spaceCopySize()) as number,
+	clearCopy: async () => {
+		await Agent.spaceClearCopy();
+	},
 };
 
 export type LoginStatus = { available: boolean; keepRunning: boolean; managed: boolean };

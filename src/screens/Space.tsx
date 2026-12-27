@@ -9,7 +9,7 @@ import { t } from "nsh/i18n";
 import { space, type SpaceDevice, spaceLink, spaceStatus } from "../agent";
 import { Page } from "../components/Page";
 import { errorText, hostText } from "../errors";
-import { ago } from "../format";
+import { ago, bytes } from "../format";
 import { Button, CodeScanner, Field, FormSheet, Group, pointer, Row, toast, toastError } from "../ui";
 
 const adding = signal(false);
@@ -84,6 +84,15 @@ function SpaceGroups() {
 			if (await space.newRecovery()) await showCode();
 		});
 	};
+	const cleared = signal(0);
+	const copySize = resource(cleared, () => space.copySize().catch(() => 0));
+	const clearCopy = async () => {
+		if (!(await ask(t("space.copy.clearTitle"), t("space.copy.clearDetail"), t("space.copy.commit")))) return;
+		await attempt(t("space.copy.clearFailed"), async () => {
+			await space.clearCopy();
+			cleared.update((n) => n + 1);
+		});
+	};
 	const leave = async () => {
 		if (!(await ask(t("space.leave.title"), there() ? t("space.leave.detail") : t("space.leave.awayDetail"), t("space.leave.commit")))) return;
 		await attempt(t("space.leave.failed"), async () => {
@@ -122,6 +131,16 @@ function SpaceGroups() {
 				<If when={known()}>
 					<Row title={t("space.add.button")} icon="plus" chevron onPress={() => adding.set(true)} testID="space-add" />
 				</If>
+			</Group>
+			<Group title={t("space.copy.title")} note={t("space.copy.note")}>
+				<Row
+					first
+					title={t("space.copy.size")}
+					detail={bytes(copySize() ?? 0)}
+					icon="hard-drive"
+					action={<Button label={t("space.copy.clear")} size="sm" variant="secondary" onPress={() => void clearCopy()} testID="space-clear-copy" />}
+					testID="space-copy"
+				/>
 			</Group>
 			<Group note={known() ? undefined : t("space.needsConnection")}>
 				<If when={known()}>

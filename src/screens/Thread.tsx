@@ -17,6 +17,7 @@ import { say } from "../said";
 import { heldFor, type RowData, threadBusy, threadRows } from "../thread-rows";
 import { avatarOf } from "../components/look";
 import { SpaceAway } from "../components/SpaceAway";
+import { SpaceLine } from "../components/SpaceLine";
 import { Appear, Arrive, BotAvatar, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, Spinner, TickRail, tickRailWidth, toast, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
@@ -334,6 +335,9 @@ export function ThreadView(props: { topInset?: number }) {
 		return true;
 	});
 	const dock = signal(120);
+	/** The height of the line about the connection, under the header while it shows. */
+	const line = signal(0);
+	const top = () => (props.topInset ?? 0) + line();
 	let lastOffset = 0;
 	let lastMost = 0;
 	// Another bot's Thread has other rows: nothing measured in the last one holds.
@@ -469,7 +473,7 @@ export function ThreadView(props: { topInset?: number }) {
 			going = undefined;
 			wheeled = undefined;
 			atEnd.set(false);
-			list?.scrollToIndex({ index, viewPosition: 0, viewOffset: -((props.topInset ?? 0) + 8) });
+			list?.scrollToIndex({ index, viewPosition: 0, viewOffset: -(top() + 8) });
 		});
 	});
 	/** The row Jump to Latest adds to the dock: nothing fades behind it. */
@@ -526,7 +530,7 @@ export function ThreadView(props: { topInset?: number }) {
 										}
 										lastOffset = offset.y;
 									}}
-									contentStyle={{ paddingTop: (props.topInset ?? 0) + 8, paddingBottom: dock() + 16 }}
+									contentStyle={{ paddingTop: top() + 8, paddingBottom: dock() + 16 }}
 									class="flex-1"
 									testID="thread"
 								>
@@ -539,9 +543,12 @@ export function ThreadView(props: { topInset?: number }) {
 			</If>
 			{/* What scrolls under the header and the composer dissolves into the page, so neither is read through text. */}
 			<If when={shown()}>
-				<ScrollEdge height={props.topInset ?? 0} fade={pointer ? 14 : 20} visible />
+				<ScrollEdge height={top()} fade={pointer ? 14 : 20} visible />
 				<ScrollEdge edge="bottom" height={Math.max(0, dock() - jumpRow() - 12)} fade={28} visible />
 			</If>
+			<View class="absolute right-0 left-0" style={{ top: props.topInset ?? 0 }} onLayout={({ bounds }) => line.set(bounds.size.height)}>
+				<SpaceLine class="px-4" />
+			</View>
 			<If when={railShown()}>
 				{/* Its height is its own: the dock grows in the column, never in the margin, and ticks that moved with it would
 				    slip from under the pointer. */}

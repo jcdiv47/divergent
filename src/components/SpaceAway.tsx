@@ -4,7 +4,8 @@
 import { cleanup, signal, View } from "nsh";
 import { t } from "nsh/i18n";
 import { awayTitle, space, spaceAway, spaceStatus } from "../agent";
-import { Button, Empty, Spinner } from "../ui";
+import { errorText } from "../errors";
+import { Button, Empty, Spinner, toastError } from "../ui";
 
 /** What is there soon shows no spinner. */
 const LATE = 1500;
@@ -19,6 +20,9 @@ export function SpaceAway() {
 		const why = reach();
 		return why === "locked" || why === "no-key" || why === "replaced" || why === "tampered" ? t(`space.reach.${why}.detail`) : t("space.awayDetail");
 	};
+	/** A month without the space: what this device has shows only to its owner. */
+	const shut = () => spaceStatus().copyShut === true;
+	const openCopy = () => void space.openCopy().catch((error) => toastError(t("space.copy.openFailed"), errorText(error)));
 	return (
 		<View class="flex-1 items-center justify-center py-8">
 			<If when={spaceAway()} else={<If when={late()}><Spinner size={22} label={reach() === "unlocking" ? t("space.unlocking") : t("common.connecting")} /></If>}>
@@ -26,8 +30,8 @@ export function SpaceAway() {
 					<Empty
 						icon={locked() ? "lock" : "monitor"}
 						title={awayTitle()}
-						description={detail()}
-						action={<If when={locked()}><Button label={t("space.unlock")} variant="primary" onPress={() => void space.unlock()} testID="space-unlock-here" /></If>}
+						description={shut() ? t("space.copy.shut") : detail()}
+						action={<If when={locked()} else={<If when={shut()}><Button label={t("space.copy.open")} variant="primary" onPress={openCopy} testID="open-copy" /></If>}><Button label={t("space.unlock")} variant="primary" onPress={() => void space.unlock()} testID="space-unlock-here" /></If>}
 					/>
 				</View>
 			</If>

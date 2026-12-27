@@ -8,6 +8,7 @@ import { t } from "nsh/i18n";
 import { back, placeNav, wide } from "../nav";
 import { severalBots, spaceView } from "../agent";
 import { SpaceAway } from "./SpaceAway";
+import { SpaceLine } from "./SpaceLine";
 import { type Action, IconButton, liquidGlass, pointer, ScrollEdge, StandingContext } from "../ui";
 
 export const TITLE_BAR = 52;
@@ -106,6 +107,8 @@ export function Page(props: {
 	scroll?: boolean;
 	/** One of a bot's places: its title where there are several bots, saying whose it is (`BotTitle`). */
 	heading?: () => JSX.Element;
+	/** What it asks the space for, where that isn't part of what the space sends by itself: how old it is shows on top. */
+	reads?: string;
 	/** What it holds scrolls under the header (default: as `scroll`), for a page that lays out its own scrolling. */
 	underHeader?: boolean;
 	testID?: string;
@@ -113,11 +116,16 @@ export function Page(props: {
 	onBack?: () => void;
 }) {
 	const ground = () => groundOf(props.grouped);
+	const fromSpace = () => props.heading !== undefined || props.reads !== undefined;
 	const content = () =>
 		props.scroll === false ? (
-			<View class="flex-1">{props.children}</View>
+			<View class="flex-1">
+				<If when={fromSpace()}><SpaceLine reads={props.reads} class="px-4" /></If>
+				{props.children}
+			</View>
 		) : (
 			<PageScroll wide={props.wide}>
+				<If when={fromSpace()}><SpaceLine reads={props.reads} /></If>
 				{/* A place has nothing to show, not even that it is empty, until the space has sent it. */}
 				<If when={props.heading !== undefined && spaceView() === null} else={props.children}>
 					<SpaceAway />

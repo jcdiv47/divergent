@@ -5,7 +5,7 @@ import { Clipboard, computed, createMotion, effect, cleanup, fontScale, Image, t
 import type { TextViewRef } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { type Approval, appState, type Artifact, type Card, confirmed, currentBot, type Item, type Live, offers, request, spaceView, type Step, type Task, threadItems } from "../agent";
+import { type Approval, appState, type Artifact, type Card, confirmed, currentBot, type Item, type Live, offers, request, spaceThere, spaceView, type Step, type Task, threadItems } from "../agent";
 import { errorText } from "../errors";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { cite, messageParts, openCitation, spotlight } from "../citations";
@@ -465,7 +465,8 @@ export function ApprovalBody(props: { approval: Approval }) {
 						<Text class={`select-text font-mono ${pointer ? "text-xs" : "text-[13px]"} leading-relaxed text-foreground`}>{say(props.approval.detail)}</Text>
 					</Scroll>
 				</If>
-				<View class="flex-row flex-wrap gap-2">
+				{/* Answering needs the space: pressed without it, it says so. */}
+				<View class={`flex-row flex-wrap gap-2 ${spaceThere() ? "" : "opacity-50"}`} testID="approval-answers">
 					<Button label={t("approval.deny")} variant="secondary" size="md" class={half} loading={busy() === "deny"} disabled={busy() !== null && busy() !== "deny"} onPress={() => void answer(false)} testID="approval-deny" />
 					<Button label={props.approval.admin ? t("approval.confirm") : t("policy.allow")} variant="primary" size="md" class={half} loading={busy() === "allow"} disabled={busy() !== null && busy() !== "allow"} onPress={() => void answer(true)} testID="approval-allow" />
 					<If when={props.approval.canAlways}>

@@ -106,7 +106,7 @@ export function Library() {
 	};
 	const nothing = () => (query().trim() ? "noMatch" : shown() === "starred" ? "noStars" : "empty");
 	return (
-		<Page title={t("place.library")} heading={() => <BotTitle place={t("place.library")} />} grouped testID="library">
+		<Page title={t("place.library")} heading={() => <BotTitle place={t("place.library")} />} grouped reads="library" testID="library">
 			<View class="gap-3">
 				<SearchField value={query()} onChange={query.set} placeholder={t("library.search")} label={t("library.search")} testID="library-search" />
 				<Filters label={t("library.show")} options={KINDS.map((kind) => ({ value: kind, label: t(`library.kind.${kind}`) }))} value={shown()} onChange={choose} testID="library-kind" />

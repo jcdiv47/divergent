@@ -282,6 +282,38 @@ impl Agent {
         {}
     }
 
+    /// Shows this device's copy after a month without its space, once the owner authenticated. `false` when that was
+    /// cancelled.
+    pub async fn space_open_copy() -> Result<bool, String> {
+        #[cfg(tailcat)]
+        {
+            let reason = reason::reason("openCopy", &[]);
+            space::away(move |space| Ok(space.open_copy(|| host::runtime().block_on(auth::authenticate(reason))))).await
+        }
+        #[cfg(not(tailcat))]
+        Err(NO_TUNNEL.into())
+    }
+
+    /// How many bytes this device's copy of the space takes.
+    pub async fn space_copy_size() -> Result<f64, String> {
+        #[cfg(tailcat)]
+        {
+            space::away(|space| Ok(space.copy_size() as f64)).await
+        }
+        #[cfg(not(tailcat))]
+        Err(NO_TUNNEL.into())
+    }
+
+    /// Clear This Device's Copy.
+    pub async fn space_clear_copy() -> Result<(), String> {
+        #[cfg(tailcat)]
+        {
+            space::away(|space| Ok(space.clear_copy())).await
+        }
+        #[cfg(not(tailcat))]
+        Err(NO_TUNNEL.into())
+    }
+
     /// Sends one client message to the space. None that carries a key, changes the roster or claims authentication goes
     /// this way.
     pub fn space_send(message: String) -> Result<(), String> {

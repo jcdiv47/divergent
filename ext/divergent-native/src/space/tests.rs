@@ -137,6 +137,7 @@ impl Drop for Server {
 struct Keys {
     secrets: Mutex<Option<String>>,
     approval: Mutex<Option<[u8; 32]>>,
+    copy: Mutex<Option<[u8; 32]>>,
 }
 
 struct Own(Arc<Keys>, &'static str);
@@ -163,6 +164,16 @@ impl Home for Own {
     }
     fn forget_approver(&self) {
         *self.0.approval.lock().unwrap() = None;
+    }
+    fn copy_key(&self) -> Option<super::copy::Key> {
+        Some(Zeroizing::new(*self.0.copy.lock().unwrap().get_or_insert_with(|| {
+            let mut key = [0; 32];
+            getrandom::fill(&mut key).unwrap();
+            key
+        })))
+    }
+    fn forget_copy_key(&self) {
+        *self.0.copy.lock().unwrap() = None;
     }
     fn name(&self) -> String {
         self.1.into()
@@ -388,7 +399,7 @@ fn recovered() {
         let dir = server.dir.join(reach);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("space.json"), other.to_string()).unwrap();
-        let keys = Keys { secrets: Mutex::new(new.keys.secrets.lock().unwrap().clone()), approval: Mutex::new(*new.keys.approval.lock().unwrap()) };
+        let keys = Keys { secrets: Mutex::new(new.keys.secrets.lock().unwrap().clone()), approval: Mutex::new(*new.keys.approval.lock().unwrap()), copy: Mutex::default() };
         let doubting = Device::open(dir, "New", Arc::new(keys));
         doubting.reaches(reach);
         assert!(doubting.client.send(json!({ "type": "submit", "requestId": "x", "text": "Hi" })).is_err());
@@ -409,4 +420,60 @@ fn other_roster() -> Value {
     let mut entry = json!({ "op": "first", "by": device["id"], "device": device, "recovery": RecoveryCode::new(Whose::Person).unwrap().public() });
     entry["signature"] = json!(STANDARD.encode(approver.sign(&divergent_roster::entry_bytes(&entry), "").unwrap().unwrap()));
     json!([entry])
+}
+
+#[test]
+fn a_device_shows_its_copy_without_its_space() {
+    in_child("space::tests::a_copy");
+}
+
+#[test]
+#[ignore = "runs in a child process (a_device_shows_its_copy_without_its_space)"]
+fn a_copy() {
+    let mut server = Server::new("copy");
+    let phone = server.device("Phone");
+    let (link, _lines) = server.set_up();
+    phone.client.join(&link).unwrap();
+    phone.reaches("connected");
+    assert_eq!(phone.sends("n1", note())["ok"], true);
+    let notes = phone.sends("n2", json!({ "type": "notes" }));
+    assert!(notes["result"].to_string().contains("Kyoto") && notes["copiedAt"].is_null(), "{notes}");
+    wait_for("the Thread", || phone.heard.lock().unwrap().iter().any(|m| m["message"]["type"] == "thread").then_some(()));
+    let (dir, keys) = (phone.dir.clone(), phone.keys.clone());
+    // What came last is written a moment later.
+    wait_for("the copy", || (phone.client.copy_size() > 0).then_some(()));
+    std::thread::sleep(Duration::from_secs(2));
+    server.stop();
+    drop(phone);
+
+    // It opens with what it had, before anything answers.
+    let phone = Device::open(dir.clone(), "Phone", keys.clone());
+    let kinds: Vec<_> = phone.heard.lock().unwrap().iter().map(|m| [&m["type"], &m["message"]["type"]].map(|kind| kind.as_str().unwrap_or_default().to_owned())).collect();
+    assert_eq!(kinds[..3], [["space-status", ""], ["space-message", "state"], ["space-message", "thread"]].map(|kinds| kinds.map(str::to_owned)));
+    let again = phone.sends("n3", json!({ "type": "notes" }));
+    assert_eq!(again["result"], notes["result"]);
+    assert!(again["copiedAt"].as_u64().is_some());
+    // What was never read, and what changes something, need the space.
+    for refused in [json!({ "type": "notes", "other": 1 }), note()] {
+        assert!(phone.client.send(json!({ "type": "bot-request", "botId": "jarvis", "requestId": "n4", "command": refused })).is_err());
+    }
+    drop(phone);
+
+    // After a month it asks who it is first.
+    let kept = dir.join("space.json");
+    let mut member: Value = serde_json::from_slice(&std::fs::read(&kept).unwrap()).unwrap();
+    member["seen"] = json!(member["seen"].as_u64().unwrap() - 31 * 24 * 60 * 60);
+    std::fs::write(&kept, member.to_string()).unwrap();
+    let phone = Device::open(dir.clone(), "Phone", keys.clone());
+    assert_eq!(phone.client.status()["copyShut"], true);
+    assert!(!phone.heard("space-message"));
+    assert!(phone.client.send(json!({ "type": "bot-request", "botId": "jarvis", "requestId": "n5", "command": { "type": "notes" } })).is_err());
+    assert!(!phone.client.open_copy(|| false) && !phone.heard("space-message"));
+    assert!(phone.client.open_copy(|| true) && phone.heard("space-message"));
+
+    // Clearing deletes the copy, and leaving its key too.
+    phone.client.clear_copy();
+    assert!(!dir.join("copy").exists());
+    assert!(phone.client.leave("Leave").unwrap());
+    assert!(keys.copy.lock().unwrap().is_none());
 }

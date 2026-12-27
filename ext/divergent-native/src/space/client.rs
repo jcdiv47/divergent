@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 use zeroize::{Zeroize, Zeroizing};
 
 use super::approver::Approver;
+use super::copy::{self, Copy};
 use crate::tunnel::tailcat::{self, Conn};
 
 /// The client protocol's port inside the tunnel, and the one-time tunnel's.
@@ -49,6 +50,11 @@ const OWN: &str = "native-";
 const NATIVE: [&str; 10] = ["hello", "ping", "unlock", "lock", "secret", "roster", "devices", "device-change", "pair", "pair-answer"];
 
 const AWAY: &str = "Your server can't be reached.";
+/// A copy that hasn't reached its space for so long shows only once the owner authenticated.
+const SHUT_AFTER: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+/// How far behind what is kept of when the space was last heard may be.
+const SEEN_EVERY: u64 = 60;
+
 const NO_SPACE: &str = "This device isn't connected to a server.";
 const DAMAGED: &str = "This device's keys for the server can't be read.";
 
@@ -61,6 +67,9 @@ pub trait Home: Send + Sync {
     /// The approval key of this device, or with `new` one that was never used.
     fn approver(&self, new: bool) -> Result<Arc<dyn Approver>, String>;
     fn forget_approver(&self);
+    /// The key of this device's copy, made when there is none; `None` when it can't be read now.
+    fn copy_key(&self) -> Option<copy::Key>;
+    fn forget_copy_key(&self);
     fn name(&self) -> String;
     fn platform(&self) -> &'static str;
 }
@@ -192,6 +201,12 @@ struct Inner {
     stay_locked: bool,
     unsaved: bool,
     woken: bool,
+    /// Once its key was read.
+    copy: Option<Arc<Copy>>,
+    /// The copy is older than [`SHUT_AFTER`], so the person has to authenticate before it shows.
+    shut: bool,
+    /// Reads that are being answered, by request: what was asked.
+    reads: HashMap<String, String>,
 }
 
 pub struct SpaceClient {
@@ -253,9 +268,17 @@ fn answer(conn: &Conn) -> Option<Value> {
 impl SpaceClient {
     pub fn open(dir: PathBuf, home: Box<dyn Home>, emit: Box<dyn Fn(Value) + Send + Sync>) -> Arc<SpaceClient> {
         let member = std::fs::read(dir.join("space.json")).ok().and_then(|text| Member::read(&text));
-        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false };
+        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false, copy: None, shut: false, reads: HashMap::new() };
         let client = Arc::new(SpaceClient { dir, home, emit, inner: Mutex::new(inner), wake: Condvar::new(), secrets: Mutex::new(()), count: AtomicU64::new(0) });
-        if client.inner.lock().unwrap().member.is_some() {
+        let seen = client.inner.lock().unwrap().member.as_ref().map(|member| member.seen);
+        if let Some(seen) = seen {
+            // Before the UI asks, so that what it shows starts from the copy.
+            let shut = seen.is_some_and(|seen| now().saturating_sub(Duration::from_secs(seen)) > SHUT_AFTER);
+            client.inner.lock().unwrap().shut = shut;
+            client.changed();
+            if !shut {
+                client.show_copy();
+            }
             client.start();
         }
         client
@@ -263,7 +286,7 @@ impl SpaceClient {
 
     // ---- what the UI sees ------------------------------------------------------------------------------------------
 
-    /// `{ member, reach?, problem?, lastSeen?, spaceId?, deviceId?, devices, unsaved, joining, pairing }`.
+    /// `{ member, reach?, problem?, lastSeen?, copyShut?, spaceId?, deviceId?, devices, unsaved, joining, pairing }`.
     pub fn status(&self) -> Value {
         let inner = self.inner.lock().unwrap();
         let joining = match &inner.joining {
@@ -288,7 +311,7 @@ impl SpaceClient {
         let mut devices: Vec<_> = member.roster.devices().iter().map(|device| json!({ "id": device.id, "name": device.name, "platform": device.platform, "own": device.id == member.id() })).collect();
         devices.sort_by_key(|device| device["own"] != true);
         json!({
-            "member": true, "reach": inner.reach.name(), "problem": inner.problem, "lastSeen": member.seen, "spaceId": member.roster.space(),
+            "member": true, "reach": inner.reach.name(), "problem": inner.problem, "lastSeen": member.seen, "copyShut": inner.shut, "spaceId": member.roster.space(),
             "deviceId": member.id(), "devices": devices, "unsaved": inner.unsaved, "joining": joining, "pairing": pairing,
         })
     }
@@ -339,6 +362,100 @@ impl SpaceClient {
         if let Some(member) = &mut inner.member {
             change(member);
             self.keep(member);
+        }
+    }
+
+    // ---- this device's copy ----------------------------------------------------------------------------------------
+
+    fn copy(&self) -> Option<Arc<Copy>> {
+        {
+            let inner = self.inner.lock().unwrap();
+            inner.member.as_ref()?;
+            if let Some(copy) = &inner.copy {
+                return Some(copy.clone());
+            }
+        }
+        // Off the lock: the key store can take a while.
+        let key = self.home.copy_key()?;
+        let mut inner = self.inner.lock().unwrap();
+        inner.member.as_ref()?;
+        Some(inner.copy.get_or_insert_with(|| Copy::open(self.dir.join("copy"), key)).clone())
+    }
+
+    /// Tells the UI what the space last showed, as if it said it again.
+    fn show_copy(&self) {
+        for message in self.copy().map(|copy| copy.shown()).unwrap_or_default() {
+            (self.emit)(json!({ "type": "space-message", "message": message }));
+        }
+    }
+
+    /// Shows a copy that was shut, once the owner authenticated. `false` when that was cancelled.
+    pub fn open_copy(&self, authenticate: impl FnOnce() -> bool) -> bool {
+        if !self.inner.lock().unwrap().shut {
+            return true;
+        }
+        if !authenticate() {
+            return false;
+        }
+        // The space may have been reached meanwhile, and what it sent is newer.
+        if std::mem::take(&mut self.inner.lock().unwrap().shut) {
+            self.show_copy();
+            self.changed();
+        }
+        true
+    }
+
+    /// How many bytes this device's copy takes.
+    pub fn copy_size(&self) -> u64 {
+        self.copy().map_or(0, |copy| copy.size())
+    }
+
+    /// Clear This Device's Copy. What is on screen stays until the app closes.
+    pub fn clear_copy(&self) {
+        if let Some(copy) = self.copy() {
+            copy.clear();
+        }
+    }
+
+    /// The answer this device has to a read, when the space can't be asked.
+    fn answer_from_copy(&self, message: &Value) -> bool {
+        let inner = self.inner.lock().unwrap();
+        if inner.shut || inner.member.is_none() {
+            return false;
+        }
+        drop(inner);
+        let kept = copy::question(message).and_then(|question| self.copy()?.answer(&question));
+        let Some((result, at)) = kept else { return false };
+        (self.emit)(json!({ "type": "space-message", "message": { "type": "reply", "requestId": message["requestId"], "ok": true, "result": result, "copiedAt": at } }));
+        true
+    }
+
+    /// Keeps what the space showed or answered.
+    fn keep_copy(&self, kind: &str, message: &Value) {
+        if !matches!(kind, "state" | "thread" | "reply") {
+            return;
+        }
+        let at = now().as_secs();
+        let question = {
+            let mut inner = self.inner.lock().unwrap();
+            if let Some(member) = inner.member.as_mut().filter(|member| member.seen.is_none_or(|seen| seen + SEEN_EVERY <= at)) {
+                member.seen = Some(at);
+                self.keep(member);
+            }
+            if kind == "reply" { inner.reads.remove(message["requestId"].as_str().unwrap_or_default()) } else { None }
+        };
+        match question {
+            Some(question) if message["ok"] == true => {
+                if let Some(copy) = self.copy() {
+                    copy.answered(&question, &message["result"], at);
+                }
+            }
+            None if kind != "reply" => {
+                if let Some(copy) = self.copy() {
+                    copy.heard(message);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -466,6 +583,7 @@ impl SpaceClient {
         }
         inner.conn = None;
         inner.waiting.clear();
+        inner.reads.clear();
         if matches!(inner.pairing, Pairing::Starting | Pairing::Waiting(..) | Pairing::Confirm(..)) {
             inner.pairing = Pairing::Ended;
         }
@@ -549,10 +667,11 @@ impl SpaceClient {
                     session.open = true;
                     {
                         let mut inner = self.inner.lock().unwrap();
-                        (inner.stay_locked, inner.problem) = (false, None);
+                        (inner.stay_locked, inner.problem, inner.shut) = (false, None, false);
                     }
                     self.set_reach(Reach::Connected);
                 }
+                self.keep_copy(kind, &message);
                 (self.emit)(json!({ "type": "space-message", "message": message }));
             }
         }
@@ -729,7 +848,15 @@ impl SpaceClient {
     /// Sends a message of the UI. What it claims about authentication is dropped: only a signature counts.
     pub fn send(&self, mut message: Value) -> Result<(), String> {
         clean(&mut message)?;
-        self.put(&*self.conn()?, &message)
+        let there = self.inner.lock().unwrap().reach == Reach::Connected;
+        if !there && self.answer_from_copy(&message) {
+            return Ok(());
+        }
+        let conn = self.conn()?;
+        if let (Some(question), Some(id)) = (copy::question(&message), message["requestId"].as_str()) {
+            self.inner.lock().unwrap().reads.insert(id.to_owned(), question);
+        }
+        self.put(&conn, &message)
     }
 
     /// Allow, or another message that needs a signature, once the owner authenticated. Resolves whether it was sent. Its
@@ -826,6 +953,14 @@ impl SpaceClient {
         let _ = std::fs::remove_file(self.dir.join("space.json"));
         self.home.erase();
         self.home.forget_approver();
+        // The key too: what of it a disk may still hold opens with nothing.
+        self.home.forget_copy_key();
+        match inner.copy.take() {
+            Some(copy) => copy.clear(),
+            None => copy::delete(&self.dir.join("copy")),
+        }
+        inner.shut = false;
+        inner.reads.clear();
         inner.epoch += 1;
         (inner.member, inner.pairing, inner.unsaved, inner.problem) = (None, Pairing::None, false, None);
         inner.waiting.clear();

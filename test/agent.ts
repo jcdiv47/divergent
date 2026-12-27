@@ -60,6 +60,9 @@ export function agent(_keys: Record<string, boolean>, messages: unknown[], repli
 				"Agent.start": { ...device, kind, platform: kind === "mac" ? "macos" : kind === "android" ? "android" : "ios", ...(kind === "android" && { kind: "phone" }) },
 				"Agent.spaceStatus": () => ({ ...inSpace }),
 				"Agent.spaceWake": () => undefined,
+				"Agent.spaceCopySize": async () => 2048,
+				"Agent.spaceClearCopy": async () => undefined,
+				"Agent.spaceOpenCopy": async () => true,
 				"Agent.locationAccess": async () => location.access,
 				"Agent.setLanguage": (language: string) => void languages.push(language),
 				"Agent.spaceSend": (message: string) => {
