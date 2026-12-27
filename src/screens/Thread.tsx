@@ -1,7 +1,7 @@
 // The Thread: one long conversation with the bot (docs/architecture/app.md "Surfaces"). Rows are keyed and recycled;
 // the live run sits at the end; the composer floats on glass over the end of the list and follows the keyboard.
 
-import { cleanup, computed, effect, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
+import { type AnimatedNode, cleanup, computed, createAnimatedValue, effect, fontScale, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { appState, type Bot, currentBot, currentBotFace, currentBotRecord, liveState, loadEarlier, request, spaceAway, spaceThere, spaceView, threadHasEarlier, threadItems, threadKnown } from "../agent";
 import { citing, holdsEntry, joinMessages, plainMessage, spotlight } from "../citations";
@@ -12,15 +12,15 @@ import { ComposerField, type ComposerFieldRef } from "../components/ComposerFiel
 import { QueuedMessage } from "../components/QueuedMessage";
 import { errorText } from "../errors";
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
-import { plainStart } from "../format";
+import { clock, dayAndTime, plainStart } from "../format";
 import { composerSeed, goToSettings, messageStep, openPlace, showBot } from "../nav";
 import { queuedFor, sendOrWait } from "../queue";
 import { say } from "../said";
-import { heldFor, type RowData, threadBusy, threadRows } from "../thread-rows";
+import { heldFor, type RowData, threadBusy, threadRows, timeAbove, timeOf, today } from "../thread-rows";
 import { avatarOf } from "../components/look";
 import { SpaceAway } from "../components/SpaceAway";
 import { SpaceLine } from "../components/SpaceLine";
-import { Appear, Arrive, BotAvatar, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, Spinner, TickRail, tickRailWidth, toast, toastError } from "../ui";
+import { Appear, Arrive, BotAvatar, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, Spinner, spring, TickRail, tickRailWidth, toast, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
 const COLUMN_WIDTH = 768;
@@ -39,10 +39,23 @@ const OPENING = 1000;
 /** The wait for a Thread the agent has yet to send that starts to show. */
 const LATE = 1500;
 
-function ThreadRow(props: { row: RowData; /** Whether a row came while the Thread was open and is drawn for the first time. */ arrives: (id: string) => boolean }) {
+/** How far a swipe to the left moves the rows on a phone: the room a time takes. */
+const timesWidth = () => Math.round(76 * Math.max(1, fontScale()));
+
+/** The time above a message that starts a stretch of the conversation. */
+function TimeAbove(props: { at: number }) {
+	const words = () => {
+		today();
+		return dayAndTime(props.at);
+	};
+	return <Text class={`pt-2 pb-3 text-center ${pointer ? "text-[11px]" : "text-xs"} text-muted-foreground`} testID="time-above">{words()}</Text>;
+}
+
+function ThreadRow(props: { row: RowData; /** Where the swipe that shows the times has the rows. */ shift: AnimatedNode; /** Whether a row came while the Thread was open and is drawn for the first time. */ arrives: (id: string) => boolean }) {
 	return (
 		<View class={`px-4 ${pointer ? "py-2.5" : "py-2"}`}>
-			<View class={COLUMN}>
+			<If when={timeAbove(props.row)}>{(at) => <TimeAbove at={at()} />}</If>
+			<View class={COLUMN} style={pointer ? undefined : { transform: [{ translateX: props.shift }] }}>
 				{(() => {
 					const row = props.row;
 					switch (row.kind) {
@@ -68,6 +81,14 @@ function ThreadRow(props: { row: RowData; /** Whether a row came while the Threa
 							return null;
 					}
 				})()}
+				{/* Past the screen's edge until a swipe brings it in, beside the row's first line. */}
+				<If when={pointer ? undefined : timeOf(props.row)}>
+					{(at) => (
+						<View class={`absolute items-end ${props.row.kind === "answer" ? "top-1" : "top-3"}`} style={{ right: -timesWidth(), width: timesWidth(), pointerEvents: "none" }}>
+							<Text class="text-xs tabular-nums text-muted-foreground line-clamp-1" testID={`time-${props.row.id}`}>{clock(at())}</Text>
+						</View>
+					)}
+				</If>
 			</View>
 		</View>
 	);
@@ -338,6 +359,17 @@ export function ThreadView(props: { topInset?: number }) {
 		return true;
 	});
 	const dock = signal(120);
+	// ---- a swipe to the left shows when each row came (phones and tablets; DESIGN.md "Times in the Thread") ----
+	const drag = createAnimatedValue(0);
+	const shift = drag.interpolate({ inputRange: [-timesWidth(), 0], outputRange: [-timesWidth(), 0] });
+	const settleTimes = (at: number | undefined) => {
+		if (reduceMotion()) return drag.set(0);
+		// Pulled further than the rows go: they come back at once.
+		if (at !== undefined && at < -timesWidth()) drag.set(-timesWidth());
+		void drag.spring(0, spring.snappy);
+	};
+	const days = setInterval(() => today.set(new Date().toDateString()), 60_000);
+	cleanup(() => clearInterval(days));
 	/** The height of the line about the connection, under the header while it shows. */
 	const line = signal(0);
 	const top = () => (props.topInset ?? 0) + line();
@@ -506,6 +538,14 @@ export function ThreadView(props: { topInset?: number }) {
 						const still = !waited;
 						return (
 							<Arrive from={0} still={still} class="flex-1">
+								<View
+									class="flex-1"
+									pan={pointer ? undefined : { x: drag }}
+									// A swipe to the right goes back, and up or down scrolls.
+									panActivation={pointer ? undefined : { direction: "left", activeOffsetX: 12, failOffsetY: 10 }}
+									onPanEnd={pointer ? undefined : (e) => settleTimes(e.value?.x)}
+									testID="thread-times"
+								>
 								<List
 									ref={list}
 									each={threadRows()}
@@ -537,8 +577,9 @@ export function ThreadView(props: { topInset?: number }) {
 									class="flex-1"
 									testID="thread"
 								>
-									{(row) => <ThreadRow row={row()} arrives={arrives} />}
+									{(row) => <ThreadRow row={row()} shift={shift} arrives={arrives} />}
 								</List>
+								</View>
 							</Arrive>
 						);
 					}}

@@ -77,3 +77,16 @@ test("a Thread followed as it streams has the view a new build gives, and builds
 	chef = "Cook";
 	expect(view(third, {}).items[0]).toMatchObject({ kind: "handoff", fromName: "Cook" });
 });
+
+test("each row says when it was sent or came: an answer by its last words, a card by its own time", () => {
+	const entries = [
+		{ id: 1, kind: "app.input", data: { origin: "user", text: "Remind me" }, model: [{ role: "user", content: "Remind me", timestamp: 1000 }] },
+		{ id: 2, kind: "pi.assistant", model: [{ role: "assistant", timestamp: 2000, content: [{ type: "toolCall", id: "a", name: "routine_create", arguments: {} }] }] },
+		{ id: 3, kind: "pi.assistant", model: [{ role: "assistant", timestamp: 3000, content: "Done." }] },
+		{ id: 4, kind: "app.card", data: { type: "notice", at: 9000 } },
+		{ id: 5, kind: "app.card", data: { type: "notice" } },
+	];
+	const at = (from: object[]) => buildThread(from as never, undefined, false, undefined).items.map((item) => item.at);
+	expect(at(entries)).toEqual([1000, 3000, 9000, 3000]);
+	expect("at" in buildThread([{ id: 1, kind: "pi.user", data: { text: "Hi" } }], undefined, false, undefined).items[0]!).toBe(false);
+});
