@@ -4170,18 +4170,39 @@
   var zone_exports = {};
   __export(zone_exports, {
     localZone: () => localZone,
-    setLocalZone: () => setLocalZone
+    setLocalZone: () => setLocalZone,
+    zoneOffset: () => zoneOffset
   });
   function setLocalZone(zone) {
     theirs = zone;
   }
-  var theirs, localZone;
+  function zoneOffset(zone, epochMs) {
+    if (zone === "UTC" || zone === "Etc/UTC" || zone === "GMT") return 0;
+    const minute = Math.floor(epochMs / 6e4);
+    const key = `${zone}\0${minute}`;
+    const hit = offsetCache.get(key);
+    if (hit !== void 0) return hit;
+    const offset = native.zoneOffset(zone, epochMs);
+    if (offsetCache.size >= 64) offsetCache.clear();
+    offsetCache.set(key, offset);
+    return offset;
+  }
+  var theirs, systemZone, localZone, offsetCache;
   var init_zone = __esm({
     "src/host/zone.ts"() {
       "use strict";
       init_native();
-      localZone = /* @__PURE__ */ __name(() => theirs ?? (native.localTimeZone() || "UTC"), "localZone");
+      localZone = /* @__PURE__ */ __name(() => {
+        if (theirs !== void 0) return theirs;
+        const now = Date.now();
+        if (systemZone !== void 0 && now - systemZone.at < 6e4) return systemZone.value;
+        const value2 = native.localTimeZone() || "UTC";
+        systemZone = { value: value2, at: now };
+        return value2;
+      }, "localZone");
       __name(setLocalZone, "setLocalZone");
+      offsetCache = /* @__PURE__ */ new Map();
+      __name(zoneOffset, "zoneOffset");
     }
   });
 
@@ -58449,7 +58470,6 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
   init_native();
 
   // src/host/intl.ts
-  init_native();
   init_zone();
   var g2 = globalThis;
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -58463,8 +58483,7 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
   }
   __name(localZone2, "localZone");
   function offsetMinutes(zone, epoch) {
-    if (zone === "UTC" || zone === "Etc/UTC" || zone === "GMT") return 0;
-    return native.zoneOffset(zone, epoch);
+    return zoneOffset(zone, epoch);
   }
   __name(offsetMinutes, "offsetMinutes");
   function pad(n2, width = 2) {
@@ -59204,39 +59223,44 @@ ${value2.stack}` : ""}`;
   define("URL", import_url.default);
   define("URLSearchParams", import_url_search_params.default);
   var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  var B64_LOOKUP = new Map([...B64].map((c2, i2) => [c2, i2]));
+  var B64_TABLE = new Int8Array(128).fill(-1);
+  for (let i2 = 0; i2 < B64.length; i2++) B64_TABLE[B64.charCodeAt(i2)] = i2;
   define("btoa", (input) => {
     const s2 = String(input);
-    let out = "";
+    const chunks = [];
     for (let i2 = 0; i2 < s2.length; i2 += 3) {
       const a2 = s2.charCodeAt(i2);
-      const b2 = s2.charCodeAt(i2 + 1);
-      const c2 = s2.charCodeAt(i2 + 2);
+      const b2 = i2 + 1 < s2.length ? s2.charCodeAt(i2 + 1) : 0;
+      const c2 = i2 + 2 < s2.length ? s2.charCodeAt(i2 + 2) : 0;
       if (a2 > 255 || b2 > 255 || c2 > 255) throw new DOMExceptionPolyfill("Invalid character", "InvalidCharacterError");
-      const n2 = a2 << 16 | (b2 || 0) << 8 | (c2 || 0);
-      out += B64[n2 >> 18 & 63] + B64[n2 >> 12 & 63];
-      out += i2 + 1 < s2.length ? B64[n2 >> 6 & 63] : "=";
-      out += i2 + 2 < s2.length ? B64[n2 & 63] : "=";
+      const n2 = a2 << 16 | b2 << 8 | c2;
+      chunks.push(
+        B64[n2 >> 18 & 63] + B64[n2 >> 12 & 63] + (i2 + 1 < s2.length ? B64[n2 >> 6 & 63] : "=") + (i2 + 2 < s2.length ? B64[n2 & 63] : "=")
+      );
     }
-    return out;
+    return chunks.join("");
   });
   define("atob", (input) => {
     const s2 = String(input).replace(/[\t\n\f\r ]/g, "").replace(/=+$/, "");
     if (s2.length % 4 === 1) throw new DOMExceptionPolyfill("Invalid base64", "InvalidCharacterError");
-    let out = "";
+    const bytes2 = new Uint8Array(Math.floor(s2.length * 3 / 4));
     let buffer = 0;
     let bits = 0;
-    for (const c2 of s2) {
-      const v2 = B64_LOOKUP.get(c2);
-      if (v2 === void 0) throw new DOMExceptionPolyfill("Invalid base64", "InvalidCharacterError");
+    let out = 0;
+    for (let i2 = 0; i2 < s2.length; i2++) {
+      const code = s2.charCodeAt(i2);
+      const v2 = code < 128 ? B64_TABLE[code] : -1;
+      if (v2 < 0) throw new DOMExceptionPolyfill("Invalid base64", "InvalidCharacterError");
       buffer = buffer << 6 | v2;
       bits += 6;
       if (bits >= 8) {
         bits -= 8;
-        out += String.fromCharCode(buffer >> bits & 255);
+        bytes2[out++] = buffer >> bits & 255;
       }
     }
-    return out;
+    let text5 = "";
+    for (let i2 = 0; i2 < out; i2 += 32768) text5 += String.fromCharCode(...bytes2.subarray(i2, Math.min(out, i2 + 32768)));
+    return text5;
   });
   var BufferPolyfill = class _BufferPolyfill extends Uint8Array {
     static {
@@ -83998,71 +84022,9 @@ text("${FOUND}" + __found);`;
 
   // src/host/sqlite.ts
   init_native();
-  function encodeParams(params) {
-    if (params.length === 0) return "";
-    return JSON.stringify(
-      params.map((value2) => {
-        if (value2 instanceof Uint8Array) return { $b: bytesToBase64(value2) };
-        if (typeof value2 === "bigint") return { $i: value2.toString() };
-        if (typeof value2 === "boolean") return value2 ? 1 : 0;
-        if (value2 === void 0) return null;
-        return value2;
-      })
-    );
-  }
-  __name(encodeParams, "encodeParams");
-  function reviveRow(row) {
-    for (const key in row) {
-      const value2 = row[key];
-      if (value2 !== null && typeof value2 === "object") {
-        const tagged = value2;
-        if (tagged.$b !== void 0) row[key] = base64ToBytes(tagged.$b);
-        else if (tagged.$i !== void 0) row[key] = BigInt(tagged.$i);
-      }
-    }
-    return row;
-  }
-  __name(reviveRow, "reviveRow");
-  function decodeRow(json) {
-    return json === "" ? void 0 : reviveRow(JSON.parse(json));
-  }
-  __name(decodeRow, "decodeRow");
-  function decodeRows(json) {
-    return JSON.parse(json).map(reviveRow);
-  }
-  __name(decodeRows, "decodeRows");
   var B642 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  function bytesToBase64(bytes2) {
-    let out = "";
-    for (let i2 = 0; i2 < bytes2.length; i2 += 3) {
-      const a2 = bytes2[i2], b2 = bytes2[i2 + 1], c2 = bytes2[i2 + 2];
-      out += B642[a2 >> 2] + B642[(a2 & 3) << 4 | (b2 ?? 0) >> 4];
-      out += b2 === void 0 ? "=" : B642[(b2 & 15) << 2 | (c2 ?? 0) >> 6];
-      out += c2 === void 0 ? "=" : B642[c2 & 63];
-    }
-    return out;
-  }
-  __name(bytesToBase64, "bytesToBase64");
   var SIX_BITS = new Int8Array(128).fill(-1);
   for (let i2 = 0; i2 < B642.length; i2++) SIX_BITS[B642.charCodeAt(i2)] = i2;
-  function base64ToBytes(text5) {
-    let end = text5.length;
-    while (end > 0 && text5.charCodeAt(end - 1) === 61) end--;
-    const out = new Uint8Array(Math.floor(end * 3 / 4));
-    let bits = 0, value2 = 0, index = 0;
-    for (let i2 = 0; i2 < end; i2++) {
-      const code = text5.charCodeAt(i2);
-      if (code >= 55296 && code < 56320 && i2 + 1 < end && (text5.charCodeAt(i2 + 1) & 64512) === 56320) i2++;
-      value2 = value2 << 6 | (code < 128 ? SIX_BITS[code] : -1);
-      bits += 6;
-      if (bits >= 8) {
-        bits -= 8;
-        out[index++] = value2 >> bits & 255;
-      }
-    }
-    return out;
-  }
-  __name(base64ToBytes, "base64ToBytes");
   var ignore2 = /* @__PURE__ */ __name(() => {
   }, "ignore");
   var SerialOperationQueue = class {
@@ -84117,17 +84079,17 @@ text("${FOUND}" + __found);`;
     }
     run(sql, ...params) {
       return this.runOperation(() => {
-        native.sqliteRun(this.handle, sql, encodeParams(params));
+        native.sqliteRun(this.handle, sql, params);
       });
     }
     runCounted(sql, ...params) {
-      return this.runOperation(() => native.sqliteRun(this.handle, sql, encodeParams(params)));
+      return this.runOperation(() => native.sqliteRun(this.handle, sql, params));
     }
     get(sql, ...params) {
-      return this.runOperation(() => decodeRow(native.sqliteGet(this.handle, sql, encodeParams(params))));
+      return this.runOperation(() => native.sqliteGet(this.handle, sql, params));
     }
     all(sql, ...params) {
-      return this.runOperation(() => decodeRows(native.sqliteAll(this.handle, sql, encodeParams(params))));
+      return this.runOperation(() => native.sqliteAll(this.handle, sql, params));
     }
   };
   var HostSqliteTransaction = class extends HostSqliteExecutor {
@@ -84139,9 +84101,13 @@ text("${FOUND}" + __found);`;
     static {
       __name(this, "HostSqliteTransaction");
     }
-    async runOperation(operation) {
-      if (!this.scope.active) throw new Error("SQLite transaction handle is no longer active");
-      return operation();
+    runOperation(operation) {
+      if (!this.scope.active) return Promise.reject(new Error("SQLite transaction handle is no longer active"));
+      try {
+        return Promise.resolve(operation());
+      } catch (error) {
+        return Promise.reject(error);
+      }
     }
   };
   var HostSqliteDatabase = class extends HostSqliteExecutor {
@@ -84337,6 +84303,8 @@ ${lines2.join("\n")}
     }
     /** Where the last look through a bot's `assets/` found each file, by ID: only where to look first for one of them. */
     assetPaths = /* @__PURE__ */ new Map();
+    /** Where the last look through a bot's `notes/` found each note, by ID: only where to look first for one of them. */
+    notePaths = /* @__PURE__ */ new Map();
     location() {
       return native2.vaultLocation("vault");
     }
@@ -84375,10 +84343,19 @@ ${lines2.join("\n")}
      */
     materialize(entries2) {
       const conflicts = [];
-      for (const [i2, entry2] of entries2.entries()) {
+      for (let i2 = 0; i2 < entries2.length; i2++) {
+        const entry2 = entries2[i2];
         const current2 = native2.vaultRead("vault", entry2.path);
         const currentHash = hash(current2);
-        if (entries2.slice(i2 + 1).some((later) => later.path === entry2.path && hash(later.content) === currentHash)) continue;
+        let superseded = false;
+        for (let j2 = i2 + 1; j2 < entries2.length; j2++) {
+          const later = entries2[j2];
+          if (later.path === entry2.path && hash(later.content) === currentHash) {
+            superseded = true;
+            break;
+          }
+        }
+        if (superseded) continue;
         if (currentHash === hash(entry2.content)) continue;
         if (current2 !== null && currentHash !== entry2.baseHash) {
           if (entry2.content === null) continue;
@@ -84437,7 +84414,37 @@ ${lines2.join("\n")}
         seen.add(path4);
         if (content !== null) notes.push({ note: this.parseNote(path4, content, at2), text: content });
       }
-      return notes.sort((a2, b2) => b2.note.mtime - a2.note.mtime);
+      notes.sort((a2, b2) => b2.note.mtime - a2.note.mtime);
+      const found = /* @__PURE__ */ new Map();
+      for (const { note: note2 } of notes) if (!found.has(note2.id)) found.set(note2.id, note2.path);
+      this.notePaths.set(botId, found);
+      return notes;
+    }
+    /** Remembers where a note's file lives so a single-note read or save checks there first. */
+    rememberNote(botId, id, path4) {
+      let map2 = this.notePaths.get(botId);
+      if (map2 === void 0) this.notePaths.set(botId, map2 = /* @__PURE__ */ new Map());
+      map2.set(id, path4);
+    }
+    /** One of the bot's notes, with the text its version hashes. Checks where it was last seen before scanning all notes. */
+    noteFile(botId, id, pending3 = []) {
+      const folder = `${this.folderOf(botId)}/notes`;
+      const path4 = this.notePaths.get(botId)?.get(id);
+      if (path4 !== void 0 && path4.startsWith(`${folder}/`) && path4.endsWith(".md") && !/\(conflict /.test(path4)) {
+        const text5 = this.read(path4, pending3);
+        if (text5 !== null) {
+          let mtime = 0;
+          const pendingHit = [...pending3].reverse().find((e2) => e2.path === path4);
+          if (pendingHit !== void 0) mtime = pendingHit.at;
+          else {
+            const stat = native2.vaultStat("vault", path4);
+            if (stat !== "") mtime = JSON.parse(stat).mtime;
+          }
+          const note2 = this.parseNote(path4, text5, mtime);
+          if (note2.id === id) return { note: note2, text: text5 };
+        }
+      }
+      return this.noteFiles(botId, pending3).find(({ note: note2 }) => note2.id === id);
     }
     parseNote(path4, text5, mtime) {
       const { meta, lists, body } = parseFrontmatter(text5);
@@ -84875,7 +84882,7 @@ ${d2.description.trim()}
     } else {
       const handle = native.sqliteOpen(`import/${name}`, true);
       try {
-        const all = /* @__PURE__ */ __name((sql) => decodeRows(native.sqliteAll(handle, sql, "")), "all");
+        const all = /* @__PURE__ */ __name((sql) => native.sqliteAll(handle, sql), "all");
         tables = all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name").map((r2) => String(r2.name));
         if (from === void 0 && tables.length === 1) from = tables[0];
         if (from === void 0) return { file: name, tables, headers, rows, hash: "" };
@@ -84923,8 +84930,8 @@ ${d2.description.trim()}
     try {
       return use2({
         exec: /* @__PURE__ */ __name((sql) => native.sqliteExec(handle, sql), "exec"),
-        run: /* @__PURE__ */ __name((sql, params) => native.sqliteRun(handle, sql, encodeParams(params)), "run"),
-        all: /* @__PURE__ */ __name((sql, params = []) => decodeRows(native.sqliteAll(handle, sql, encodeParams(params))), "all")
+        run: /* @__PURE__ */ __name((sql, params) => native.sqliteRun(handle, sql, params), "run"),
+        all: /* @__PURE__ */ __name((sql, params = []) => native.sqliteAll(handle, sql, params), "all")
       });
     } finally {
       native.sqliteClose(handle);
@@ -89215,7 +89222,16 @@ ${lines2.join("\n")}`;
 
   // src/agent/shell.ts
   init_native();
-  var shellHere = /* @__PURE__ */ __name(() => JSON.parse(globalThis.__hostBoot).device.platform === "macos", "shellHere");
+  var bootRaw;
+  var bootPlatform;
+  var shellHere = /* @__PURE__ */ __name(() => {
+    const raw = globalThis.__hostBoot;
+    if (raw !== bootRaw) {
+      bootRaw = raw;
+      bootPlatform = JSON.parse(raw).device.platform;
+    }
+    return bootPlatform === "macos";
+  }, "shellHere");
   var SHELL_TOOLS = /* @__PURE__ */ new Set(["shell_bash", "shell_read", "shell_edit", "shell_worktree"]);
   function shellStatus() {
     try {
@@ -90397,7 +90413,9 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
     if (role === "reader") return base;
     const readsOnly = role === "orchestrator" || role === "researcher" || role === "check";
     const mcp = role === "coder" ? [] : mcpHub.tools().filter((t2) => (!readsOnly || t2.readOnly) && botAllows(botId, t2.name));
-    const listed2 = base.filter((t2) => (sshHub.enabled || !SSH_TOOLS.has(t2)) && (shellHere() || !SHELL_TOOLS.has(t2)) && deviceHas(t2));
+    const hasSsh = sshHub.enabled;
+    const hasShell = shellHere();
+    const listed2 = base.filter((t2) => (hasSsh || !SSH_TOOLS.has(t2)) && (hasShell || !SHELL_TOOLS.has(t2)) && deviceHas(t2));
     return [...listed2, ...mcp.map((t2) => t2.name)];
   }
   __name(toolsFor, "toolsFor");
@@ -92593,8 +92611,12 @@ ${passages.join("\n\n")}`;
       const resolved = this.models.getModel(model2.provider, model2.modelId);
       return resolved === void 0 ? level : clampThinkingLevel(resolved, level);
     }
+    availableCache = /* @__PURE__ */ new Map();
     /** What each tier offers the keyed providers, in catalog order, for its model page. */
     available(keyed = this.keyed()) {
+      const cacheKey = keyed.join(",");
+      const cached = this.availableCache.get(cacheKey);
+      if (cached !== void 0) return cached;
       const offers = /* @__PURE__ */ __name((tier) => keyed.flatMap(
         (provider2) => tierSetups(tier, provider2).flatMap((setup) => {
           const ref = { provider: provider2, modelId: setupModelId(tier, setup) };
@@ -92616,7 +92638,9 @@ ${passages.join("\n\n")}`;
           ];
         })
       ), "offers");
-      return { fast: offers("fast"), smart: offers("smart"), cheap: offers("cheap"), classifier: offers("classifier") };
+      const result = { fast: offers("fast"), smart: offers("smart"), cheap: offers("cheap"), classifier: offers("classifier") };
+      this.availableCache.set(cacheKey, result);
+      return result;
     }
     modelName(ref) {
       if (ref === void 0) return "";
@@ -92846,26 +92870,59 @@ ${passages.join("\n\n")}`;
   var Recall = class {
     constructor(db) {
       this.db = db;
-      db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS recall USING fts5(text, conversation UNINDEXED, entry UNINDEXED, who UNINDEXED, at UNINDEXED, tokenize = 'trigram');
+      const hasDocs = db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recall_docs'", []).length > 0;
+      if (!hasDocs) {
+        db.exec("DROP TABLE IF EXISTS recall; DROP TABLE IF EXISTS recall_progress;");
+      }
+      db.exec(`CREATE TABLE IF NOT EXISTS recall_docs (id INTEGER PRIMARY KEY, conversation INTEGER NOT NULL, entry INTEGER NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS recall_docs_ce ON recall_docs(conversation, entry);
+CREATE VIRTUAL TABLE IF NOT EXISTS recall USING fts5(text, content='recall_docs', content_rowid='id', tokenize = 'trigram');
+CREATE TRIGGER IF NOT EXISTS recall_docs_ai AFTER INSERT ON recall_docs BEGIN INSERT INTO recall(rowid, text) VALUES (new.id, new.text); END;
 CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, last INTEGER NOT NULL, head INTEGER NOT NULL);`);
     }
     db;
     static {
       __name(this, "Recall");
     }
+    progressCache = /* @__PURE__ */ new Map();
+    headRowCache = /* @__PURE__ */ new Map();
     /** Empties the index, which then rebuilds from the transcripts (after a restore replaced them). */
     reset() {
-      this.db.exec("DELETE FROM recall; DELETE FROM recall_progress;");
+      this.db.exec("DELETE FROM recall_docs; INSERT INTO recall(recall) VALUES ('rebuild'); DELETE FROM recall_progress;");
+      this.progressCache.clear();
+      this.headRowCache.clear();
     }
     /** The newest entry indexed for a conversation, and the first entry its model context still holds. */
     progress(conversation) {
-      const row = this.db.all("SELECT last, head FROM recall_progress WHERE conversation = ?", [conversation])[0];
-      return { last: Number(row?.last ?? 0), head: Number(row?.head ?? 0) };
+      let cached = this.progressCache.get(conversation);
+      if (cached === void 0) {
+        const row = this.db.all("SELECT last, head FROM recall_progress WHERE conversation = ?", [conversation])[0];
+        cached = { last: Number(row?.last ?? 0), head: Number(row?.head ?? 0) };
+        this.progressCache.set(conversation, cached);
+      }
+      return cached;
+    }
+    /** The highest `recall_docs.id` before `head` for `conversation`, so FTS5 skips newer rows. */
+    maxRowBeforeHead(conversation, head) {
+      const cached = this.headRowCache.get(conversation);
+      if (cached !== void 0 && cached.head === head) return cached.maxRow;
+      const row = this.db.all("SELECT max(id) AS m FROM recall_docs WHERE conversation = ? AND entry < ?", [conversation, head])[0];
+      const maxRow = Number(row?.m ?? 0);
+      this.headRowCache.set(conversation, { head, maxRow });
+      return maxRow;
     }
     /** Indexes entries newer than the last indexed, in ascending order; a compaction summary moves the head. */
     add(conversation, entries2) {
       const progress = this.progress(conversation);
       let { last, head } = progress;
+      let hasNew = false;
+      for (let i2 = 0; i2 < entries2.length; i2++) {
+        if (entries2[i2].id > last) {
+          hasNew = true;
+          break;
+        }
+      }
+      if (!hasNew) return;
       this.db.exec("BEGIN");
       try {
         for (const entry2 of entries2) {
@@ -92873,10 +92930,12 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
           last = entry2.id;
           if (entry2.kind === "pi.compaction" && entry2.head !== void 0) head = Math.max(head, entry2.head);
           const doc = recallDoc(entry2);
-          if (doc !== void 0) this.db.run("INSERT INTO recall (text, conversation, entry, who, at) VALUES (?, ?, ?, ?, ?)", [doc.text, conversation, doc.entry, doc.who, doc.at]);
+          if (doc !== void 0) this.db.run("INSERT OR IGNORE INTO recall_docs (conversation, entry, who, at, text) VALUES (?, ?, ?, ?, ?)", [conversation, doc.entry, doc.who, doc.at, doc.text]);
         }
         if (last !== progress.last || head !== progress.head) this.db.run("INSERT OR REPLACE INTO recall_progress (conversation, last, head) VALUES (?, ?, ?)", [conversation, last, head]);
         this.db.exec("COMMIT");
+        this.progressCache.set(conversation, { last, head });
+        if (head !== progress.head) this.headRowCache.delete(conversation);
       } catch (error) {
         this.db.exec("ROLLBACK");
         throw error;
@@ -92887,15 +92946,17 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
       const terms = recallTerms(input);
       const { head } = this.progress(conversation);
       if (terms.length === 0 || head === 0) return [];
+      const maxRow = this.maxRowBeforeHead(conversation, head);
+      if (maxRow === 0) return [];
       const rows = this.db.all(
-        "SELECT text, entry, who, at FROM recall WHERE recall MATCH ? AND conversation = ? AND entry < ? ORDER BY bm25(recall) LIMIT ?",
-        [ftsQuery(terms), conversation, head, limit3]
+        "SELECT d.text, d.entry, d.who, d.at FROM recall CROSS JOIN recall_docs d ON d.id = recall.rowid WHERE recall MATCH ? AND recall.rowid <= ? AND d.conversation = ? AND d.entry < ? ORDER BY bm25(recall) LIMIT ?",
+        [ftsQuery(terms), maxRow, conversation, head, limit3]
       );
       return rows.map((r2) => ({ id: `r${Number(r2.entry)}`, entry: Number(r2.entry), who: String(r2.who), at: Number(r2.at), text: excerpt(String(r2.text), terms, chars) }));
     }
     /** The originals that hold a text (three characters or more), the latest first. */
     holding(conversation, part, limit3) {
-      return this.db.all("SELECT text, entry, who, at FROM recall WHERE recall MATCH ? AND conversation = ? ORDER BY entry DESC LIMIT ?", [ftsQuery([part]), conversation, limit3]).map((r2) => ({ entry: Number(r2.entry), who: String(r2.who), at: Number(r2.at), text: String(r2.text) }));
+      return this.db.all("SELECT d.text, d.entry, d.who, d.at FROM recall CROSS JOIN recall_docs d ON d.id = recall.rowid WHERE recall MATCH ? AND d.conversation = ? ORDER BY recall.rowid DESC LIMIT ?", [ftsQuery([part]), conversation, limit3]).map((r2) => ({ entry: Number(r2.entry), who: String(r2.who), at: Number(r2.at), text: String(r2.text) }));
     }
     /** An archived original by its excerpt ID, with the message before and after it. */
     zoom(conversation, id) {
@@ -92905,10 +92966,10 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
         const row = this.db.all(sql, [conversation, entry2])[0];
         return row === void 0 ? void 0 : { entry: Number(row.entry), who: String(row.who), at: Number(row.at), text: String(row.text) };
       }, "read");
-      const doc = read2("SELECT text, entry, who, at FROM recall WHERE conversation = ? AND entry = ?");
+      const doc = read2("SELECT text, entry, who, at FROM recall_docs WHERE conversation = ? AND entry = ?");
       if (doc === void 0) return void 0;
-      const before = read2("SELECT text, entry, who, at FROM recall WHERE conversation = ? AND entry < ? ORDER BY entry DESC LIMIT 1");
-      const after = read2("SELECT text, entry, who, at FROM recall WHERE conversation = ? AND entry > ? ORDER BY entry ASC LIMIT 1");
+      const before = read2("SELECT text, entry, who, at FROM recall_docs WHERE conversation = ? AND entry < ? ORDER BY entry DESC LIMIT 1");
+      const after = read2("SELECT text, entry, who, at FROM recall_docs WHERE conversation = ? AND entry > ? ORDER BY entry ASC LIMIT 1");
       return { before, doc, after };
     }
   };
@@ -93633,9 +93694,10 @@ ${recent.join("\n")}`
     return [...Object.values(usage.models), ...Object.values(usage.tools)].reduce((sum, one) => sum + (one.cost?.total ?? 0), 0);
   }
   __name(dollars, "dollars");
+  var BLUEPRINT_VIEWS = BLUEPRINTS.map((b2) => ({ name: b2.name, description: b2.description, title: b2.definition.title, icon: b2.definition.icon }));
   function localIso(now) {
     const tz = localZone();
-    const offset = native.zoneOffset(tz, now);
+    const offset = zoneOffset(tz, now);
     const local = new Date(now + offset * 6e4).toISOString().slice(0, 19);
     const sign = offset >= 0 ? "+" : "-";
     const abs = Math.abs(offset);
@@ -93695,6 +93757,8 @@ ${recent.join("\n")}`
     recall;
     /** Each Thread's indexing for recall, so two never run at once. */
     indexing = /* @__PURE__ */ new Map();
+    /** When `lastUserMessageAt` was last committed for each bot, so rapid turns avoid rewriting `PrefsDoc`. */
+    lastUserAt = /* @__PURE__ */ new Map();
     constructor() {
       this.vault = new Vault((botId) => this.botFolder(botId));
     }
@@ -93866,8 +93930,8 @@ ${recent.join("\n")}`
         const handle = native.sqliteOpen("store/recall.sqlite");
         this.recall = new Recall({
           exec: /* @__PURE__ */ __name((sql) => native.sqliteExec(handle, sql), "exec"),
-          run: /* @__PURE__ */ __name((sql, params) => void native.sqliteRun(handle, sql, encodeParams(params)), "run"),
-          all: /* @__PURE__ */ __name((sql, params) => decodeRows(native.sqliteAll(handle, sql, encodeParams(params))), "all")
+          run: /* @__PURE__ */ __name((sql, params) => void native.sqliteRun(handle, sql, params), "run"),
+          all: /* @__PURE__ */ __name((sql, params) => native.sqliteAll(handle, sql, params), "all")
         });
         if (JSON.parse(globalThis.__hostBoot).restored === true) this.recall.reset();
       } catch (error) {
@@ -93881,8 +93945,8 @@ ${recent.join("\n")}`
         const handle = native.sqliteOpen("store/shared.sqlite");
         this.shared = new Shared({
           exec: /* @__PURE__ */ __name((sql) => native.sqliteExec(handle, sql), "exec"),
-          run: /* @__PURE__ */ __name((sql, params) => void native.sqliteRun(handle, sql, encodeParams(params)), "run"),
-          all: /* @__PURE__ */ __name((sql, params) => decodeRows(native.sqliteAll(handle, sql, encodeParams(params))), "all")
+          run: /* @__PURE__ */ __name((sql, params) => void native.sqliteRun(handle, sql, params), "run"),
+          all: /* @__PURE__ */ __name((sql, params) => native.sqliteAll(handle, sql, params), "all")
         });
         this.tidyShared();
       } catch (error) {
@@ -93904,8 +93968,16 @@ ${recent.join("\n")}`
       const running2 = this.indexing.get(conversationId);
       const next3 = (running2 ?? Promise.resolve()).then(async () => {
         const recall2 = this.recall;
-        const conversation = recall2 && await this.harness.conversation(conversationId, context);
-        if (!recall2 || !conversation) return;
+        if (!recall2) return;
+        let conversation;
+        for (const t2 of this.threads.values()) {
+          if (t2.conversation.id === conversationId) {
+            conversation = t2.conversation;
+            break;
+          }
+        }
+        conversation ??= await this.harness.conversation(conversationId, context);
+        if (!conversation) return;
         const from = recall2.progress(conversationId).last + 1;
         let cursor;
         do {
@@ -94221,7 +94293,17 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
     }
     // ---- prompt -------------------------------------------------------------
     promptExtension() {
-      const roleOf2 = /* @__PURE__ */ __name(async (input) => await input.read.snapshot(RoleDoc, input.conversationId, context) ?? RoleDoc.definition.initial(), "roleOf");
+      const roleCache = /* @__PURE__ */ new WeakMap();
+      const roleOf2 = /* @__PURE__ */ __name((input) => {
+        let pending3 = roleCache.get(input.read);
+        if (pending3 === void 0) {
+          pending3 = input.read.snapshot(RoleDoc, input.conversationId, context).then(
+            (r2) => r2 ?? RoleDoc.definition.initial()
+          );
+          roleCache.set(input.read, pending3);
+        }
+        return pending3;
+      }, "roleOf");
       const bot = /* @__PURE__ */ __name((botId) => this.prefsCache.bots.find((b2) => b2.id === botId), "bot");
       return defineExtension({
         name: "divergent.prompt",
@@ -94435,8 +94517,8 @@ ${lines2.join("\n")}
       const run3 = /* @__PURE__ */ __name(async () => {
         do {
           this.materializeAgain = false;
-          await this.writeFiles();
-          await this.writeDatasets();
+          const hasData = await this.writeFiles();
+          if (hasData) await this.writeDatasets();
         } while (this.materializeAgain);
       }, "run");
       this.materializing = run3().finally(() => this.materializing = void 0);
@@ -94479,17 +94561,22 @@ ${lines2.join("\n")}
       try {
         const outbox = await this.harness.snapshot(OutboxDoc, context);
         const entries2 = outbox?.entries ?? [];
-        if (entries2.length === 0) return;
+        const hasData = (outbox?.data?.length ?? 0) > 0;
+        if (entries2.length === 0) return hasData;
         const conflicts = this.vault.materialize(entries2);
         const done = new Set(entries2.map((e2) => e2.id));
+        let moreData = hasData;
         await this.harness.commit(async (tx) => {
           const doc = await tx.doc(OutboxDoc);
           doc.entries = doc.entries.filter((e2) => !done.has(e2.id));
+          moreData = (doc.data?.length ?? 0) > 0;
         }, context);
         for (const c2 of conflicts) await this.postCard(c2.botId, { type: "vault-conflict", path: c2.path, copy: c2.copy }, `conflict:${c2.copy}`);
         emit({ type: "memory-changed" });
+        return moreData;
       } catch (error) {
         native.log("error", `materialize: ${String(error)}`);
+        return true;
       }
     }
     async pendingOutbox() {
@@ -94610,7 +94697,7 @@ ${error.stack}` : String(error)}`);
         state2.sentItems = thread.items;
         if (itemsJson !== state2.lastItemsJson) {
           state2.lastItemsJson = itemsJson;
-          emit({ type: "thread", botId, items: thread.items, hasEarlier: thread.hasEarlier });
+          native.emit(`{"type":"thread","botId":${JSON.stringify(botId)},"items":${itemsJson},"hasEarlier":${thread.hasEarlier}}`);
           const { last, arrived } = lastSaid(thread.items, value2?.entries ?? [], (card) => this.cardText(card));
           state2.last = last;
           state2.arrived = arrived;
@@ -94759,7 +94846,7 @@ ${error.stack}` : String(error)}`);
         reminders,
         refreshAt: this.nextRun(),
         vault: { location: this.vault.location() },
-        blueprints: BLUEPRINTS.map((b2) => ({ name: b2.name, description: b2.description, title: b2.definition.title, icon: b2.definition.icon }))
+        blueprints: BLUEPRINT_VIEWS
       };
     }
     // ---- client protocol --------------------------------------------------
@@ -94814,14 +94901,23 @@ ${error.stack}` : ""}`);
     async meter() {
       const total = await this.spent();
       const day = localIso(Date.now()).slice(0, 10);
-      const { was, now } = await this.harness.commit(async (tx) => {
-        const spend = await tx.doc(SpendDoc);
-        if (spend.day?.key !== day) spend.day = { key: day, from: total };
-        if (spend.month?.key !== this.month()) spend.month = { key: this.month(), from: total };
-        return { was: spend.day.from, now: spend.month.from };
-      }, context);
+      const month = this.month();
+      const current2 = await this.harness.snapshot(SpendDoc, context);
+      let was;
+      let now;
+      if (current2?.day?.key === day && current2?.month?.key === month) {
+        was = current2.day.from;
+        now = current2.month.from;
+      } else {
+        ({ was, now } = await this.harness.commit(async (tx) => {
+          const spend = await tx.doc(SpendDoc);
+          if (spend.day?.key !== day) spend.day = { key: day, from: total };
+          if (spend.month?.key !== month) spend.month = { key: month, from: total };
+          return { was: spend.day.from, now: spend.month.from };
+        }, context));
+      }
       const cost = { today: Math.max(0, total - was), month: Math.max(0, total - now) };
-      if (JSON.stringify(cost) !== JSON.stringify(this.cost)) {
+      if (cost.today !== this.cost.today || cost.month !== this.cost.month) {
         this.cost = cost;
         this.changed();
       }
@@ -94858,12 +94954,14 @@ ${error.stack}` : ""}`);
     }
     /** The user is back: the mandate ends at once, and a card says what happened and what waits for them. */
     async back(botId) {
+      if (this.awayNow === void 0) return;
       const away = await this.harness.commit(async (tx) => {
         const doc = await tx.doc(AwayDoc);
         const was = doc.current === void 0 ? void 0 : JSON.parse(JSON.stringify(doc.current));
         delete doc.current;
         return was;
       }, context);
+      this.awayNow = void 0;
       if (away === void 0) return;
       const list = /* @__PURE__ */ __name((how) => away.acts.filter((a2) => a2.how === how).map((a2) => a2.title).slice(-20), "list");
       const ran = Object.values(this.routines.routines).filter((r2) => (r2.lastAt ?? 0) >= away.from).map((r2) => r2.name);
@@ -94926,9 +95024,11 @@ ${error.stack}` : ""}`);
           if (!(until > Date.now() && until <= Date.now() + 31 * 864e5)) throw refuse("away.until");
           if (cap !== void 0 && !(cap > 0 && cap <= 1e4)) throw refuse("away.cap");
           const spentUsd = await this.spent();
+          const nextAway = { text: text5, from: Date.now(), until, ...cap === void 0 ? {} : { capUsd: cap }, spentUsd, acts: [] };
           await this.harness.commit(async (tx) => {
-            (await tx.doc(AwayDoc)).current = { text: text5, from: Date.now(), until, ...cap === void 0 ? {} : { capUsd: cap }, spentUsd, acts: [] };
+            (await tx.doc(AwayDoc)).current = nextAway;
           }, context);
+          this.awayNow = nextAway;
           this.changed();
           return;
         }
@@ -95100,17 +95200,25 @@ ${error.stack}` : ""}`);
             if (before && !tainted) await taint3(true);
             throw error;
           });
-          await this.harness.commit(async (tx) => {
-            (await tx.doc(PrefsDoc)).lastUserMessageAt[botId] = Date.now();
-            (await tx.doc(HandoffsDoc)).hops = 0;
-            const device = typeof m2.pairedDevice === "string" ? m2.pairedDevice : void 0;
-            if (!fromBot && (role.origin !== "user" || role.device !== device)) {
-              const now = await tx.doc(RoleDoc, root.id);
-              now.origin = "user";
-              if (device === void 0) delete now.device;
-              else now.device = device;
-            }
-          }, context);
+          const now = Date.now();
+          const device = typeof m2.pairedDevice === "string" ? m2.pairedDevice : void 0;
+          const prevUserAt = Math.max(this.prefsCache.lastUserMessageAt[botId] ?? 0, this.lastUserAt.get(botId) ?? 0);
+          const needLast = now - prevUserAt >= 6e4;
+          const needHops = this.handoffs.hops !== 0;
+          const needRole = !fromBot && (role.origin !== "user" || role.device !== device);
+          if (needLast || needHops || needRole) {
+            await this.harness.commit(async (tx) => {
+              if (needLast) (await tx.doc(PrefsDoc)).lastUserMessageAt[botId] = now;
+              if (needHops) (await tx.doc(HandoffsDoc)).hops = 0;
+              if (needRole) {
+                const current2 = await tx.doc(RoleDoc, root.id);
+                current2.origin = "user";
+                if (device === void 0) delete current2.device;
+                else current2.device = device;
+              }
+            }, context);
+            if (needLast) this.lastUserAt.set(botId, now);
+          }
           return;
         }
         case "stop":
@@ -95288,7 +95396,7 @@ ${error.stack}` : ""}`);
         }
         case "note": {
           const pending3 = await this.pendingOutbox();
-          const found = this.vault.noteFiles(botId, pending3).find(({ note: note2 }) => note2.id === m2.id);
+          const found = this.vault.noteFile(botId, String(m2.id ?? ""), pending3);
           if (found === void 0) throw refuse("error.noteGone");
           return { ...found.note, version: hash(found.text) };
         }
@@ -95301,10 +95409,11 @@ ${error.stack}` : ""}`);
             if (!await once(tx, m2.requestId)) return { duplicate: true };
             const outbox = await tx.doc(OutboxDoc);
             const entries2 = outbox.entries;
-            const existing = typeof m2.id === "string" ? this.vault.notes(botId, entries2).find((n2) => n2.id === m2.id) : void 0;
+            const existingFound = typeof m2.id === "string" ? this.vault.noteFile(botId, m2.id, entries2) : void 0;
+            const existing = existingFound?.note;
             const id = existing?.id ?? (waited && typeof m2.id === "string" ? m2.id : typeof m2.draftId === "string" ? m2.draftId : `n${shortId()}`);
             const path4 = existing?.path ?? this.vault.notePath(botId, title, id, entries2);
-            const current2 = this.vault.read(path4, entries2);
+            const current2 = existingFound ? existingFound.text : this.vault.read(path4, entries2);
             const base = existing && typeof m2.version === "string" ? m2.version : hash(current2);
             if (hash(current2) !== base) {
               if (!waited) throw refuse("error.noteChanged");
@@ -95312,10 +95421,12 @@ ${error.stack}` : ""}`);
               const beside = `n${shortId()}`;
               const copy2 = this.vault.notePath(botId, `${title} conflict ${day}`, beside, entries2);
               await this.vault.queue(tx, botId, copy2, this.vault.noteText({ id: beside, title: `${title} (conflict ${day})`, tags, body }));
+              this.vault.rememberNote(botId, beside, copy2);
               return { id, version: base, conflict: { path: path4, copy: copy2 } };
             }
             const text5 = this.vault.noteText({ id, title, tags, created: existing?.created, body });
             await this.vault.queue(tx, botId, path4, text5, base);
+            this.vault.rememberNote(botId, id, path4);
             return { id, version: hash(text5) };
           }, context);
           await this.materialize();
@@ -95325,8 +95436,8 @@ ${error.stack}` : ""}`);
         case "note-delete": {
           await this.harness.commit(async (tx) => {
             const outbox = await tx.doc(OutboxDoc);
-            const note2 = this.vault.notes(botId, outbox.entries).find((n2) => n2.id === m2.id);
-            if (note2) await this.vault.queue(tx, botId, note2.path, null);
+            const found = this.vault.noteFile(botId, String(m2.id ?? ""), outbox.entries);
+            if (found) await this.vault.queue(tx, botId, found.note.path, null);
           }, context);
           await this.materialize();
           return;
@@ -95382,6 +95493,20 @@ ${error.stack}` : ""}`);
         case "search": {
           const query = String(m2.query ?? "").toLowerCase().trim();
           if (!query) return [];
+          if ([...query].length >= 3 && this.recall !== void 0) {
+            const conversationId = root.id;
+            await this.indexRecall(conversationId);
+            const hits = this.recall.holding(conversationId, query, 60);
+            const results2 = [];
+            for (const hit of hits) {
+              const index = hit.text.toLowerCase().indexOf(query);
+              if (index < 0) continue;
+              const start = Math.max(0, index - 60);
+              results2.push({ entryId: hit.entry, text: `${start > 0 ? "\u2026" : ""}${hit.text.slice(start, start + 180)}`, role: hit.who === "you" ? "user" : "assistant" });
+              if (results2.length >= 30) break;
+            }
+            return results2;
+          }
           const results = [];
           let cursor;
           for (let page2 = 0; page2 < 8 && results.length < 30; page2++) {

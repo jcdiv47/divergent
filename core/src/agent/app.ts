@@ -24,8 +24,8 @@ import { CHECK_MODEL } from "./checks.ts";
 import { MOST_SHARED, SHAREABLE, type Shareable, Shared } from "./shared.ts";
 import { codemodeSandbox, sandboxEvent } from "../host/sandboxes.ts";
 import { native } from "../host/native.ts";
-import { localZone, setLocalZone } from "../host/zone.ts";
-import { decodeRows, encodeParams, openHostSqliteDatabase } from "../host/sqlite.ts";
+import { localZone, setLocalZone, zoneOffset } from "../host/zone.ts";
+import { openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
 import { readCitations } from "./citations.ts";
 import { actionNames, ArtifactViews, logicContext } from "./artifacts.ts";
@@ -127,9 +127,11 @@ function dollars(usage: { models: Record<string, unknown>; tools: Record<string,
 	return [...Object.values(usage.models), ...Object.values(usage.tools)].reduce<number>((sum, one) => sum + ((one as { cost?: { total?: number } }).cost?.total ?? 0), 0);
 }
 
+const BLUEPRINT_VIEWS = BLUEPRINTS.map((b) => ({ name: b.name, description: b.description, title: b.definition.title, icon: b.definition.icon }));
+
 function localIso(now: number): string {
 	const tz = localZone();
-	const offset = native.zoneOffset(tz, now);
+	const offset = zoneOffset(tz, now);
 	const local = new Date(now + offset * 60_000).toISOString().slice(0, 19);
 	const sign = offset >= 0 ? "+" : "-";
 	const abs = Math.abs(offset);
@@ -188,6 +190,8 @@ export class App implements AppEnv {
 	private recall: Recall | undefined;
 	/** Each Thread's indexing for recall, so two never run at once. */
 	private readonly indexing = new Map<number, Promise<void>>();
+	/** When `lastUserMessageAt` was last committed for each bot, so rapid turns avoid rewriting `PrefsDoc`. */
+	private readonly lastUserAt = new Map<string, number>();
 
 	constructor() {
 		this.vault = new Vault((botId) => this.botFolder(botId));
@@ -385,8 +389,8 @@ export class App implements AppEnv {
 			const handle = native.sqliteOpen("store/recall.sqlite");
 			this.recall = new Recall({
 				exec: (sql) => native.sqliteExec(handle, sql),
-				run: (sql, params) => void native.sqliteRun(handle, sql, encodeParams(params)),
-				all: (sql, params) => decodeRows(native.sqliteAll(handle, sql, encodeParams(params))),
+				run: (sql, params) => void native.sqliteRun(handle, sql, params),
+				all: (sql, params) => native.sqliteAll(handle, sql, params),
 			});
 			if (JSON.parse(globalThis.__hostBoot).restored === true) this.recall.reset();
 		} catch (error) {
@@ -401,8 +405,8 @@ export class App implements AppEnv {
 			const handle = native.sqliteOpen("store/shared.sqlite");
 			this.shared = new Shared({
 				exec: (sql) => native.sqliteExec(handle, sql),
-				run: (sql, params) => void native.sqliteRun(handle, sql, encodeParams(params)),
-				all: (sql, params) => decodeRows(native.sqliteAll(handle, sql, encodeParams(params))),
+				run: (sql, params) => void native.sqliteRun(handle, sql, params),
+				all: (sql, params) => native.sqliteAll(handle, sql, params),
 			});
 			this.tidyShared();
 		} catch (error) {
@@ -427,8 +431,16 @@ export class App implements AppEnv {
 		const running = this.indexing.get(conversationId);
 		const next = (running ?? Promise.resolve()).then(async () => {
 			const recall = this.recall;
-			const conversation = recall && (await this.harness.conversation(conversationId as never, context));
-			if (!recall || !conversation) return;
+			if (!recall) return;
+			let conversation: Conversation | undefined;
+			for (const t of this.threads.values()) {
+				if ((t.conversation.id as number) === conversationId) {
+					conversation = t.conversation;
+					break;
+				}
+			}
+			conversation ??= await this.harness.conversation(conversationId as never, context);
+			if (!conversation) return;
 			const from = recall.progress(conversationId).last + 1;
 			let cursor: unknown;
 			do {
@@ -770,9 +782,17 @@ export class App implements AppEnv {
 	// ---- prompt -------------------------------------------------------------
 
 	private promptExtension() {
-		const roleOf = async (input: { conversationId: number; read: { snapshot: (...args: never[]) => Promise<unknown> } }) =>
-			((await (input.read.snapshot as (t: unknown, id: unknown, c: unknown) => Promise<RoleState | undefined>)(RoleDoc, input.conversationId, context)) ??
-				RoleDoc.definition.initial()) as RoleState;
+		const roleCache = new WeakMap<object, Promise<RoleState>>();
+		const roleOf = (input: { conversationId: number; read: { snapshot: (...args: never[]) => Promise<unknown> } }) => {
+			let pending = roleCache.get(input.read);
+			if (pending === undefined) {
+				pending = (input.read.snapshot as (t: unknown, id: unknown, c: unknown) => Promise<RoleState | undefined>)(RoleDoc, input.conversationId, context).then(
+					(r) => (r ?? RoleDoc.definition.initial()) as RoleState,
+				);
+				roleCache.set(input.read, pending);
+			}
+			return pending;
+		};
 		const bot = (botId: string) => this.prefsCache.bots.find((b) => b.id === botId);
 		return defineExtension({
 			name: "divergent.prompt",
@@ -976,8 +996,8 @@ export class App implements AppEnv {
 		const run = async () => {
 			do {
 				this.materializeAgain = false;
-				await this.writeFiles();
-				await this.writeDatasets();
+				const hasData = await this.writeFiles();
+				if (hasData) await this.writeDatasets();
 			} while (this.materializeAgain);
 		};
 		this.materializing = run().finally(() => (this.materializing = undefined));
@@ -1019,21 +1039,26 @@ export class App implements AppEnv {
 		return { status: outbox?.data?.some((e) => e.id === id) ? "waiting" : "written" };
 	}
 
-	private async writeFiles(): Promise<void> {
+	private async writeFiles(): Promise<boolean> {
 		try {
 			const outbox = await this.harness.snapshot(OutboxDoc, context);
 			const entries = (outbox?.entries ?? []) as OutboxEntry[];
-			if (entries.length === 0) return;
+			const hasData = (outbox?.data?.length ?? 0) > 0;
+			if (entries.length === 0) return hasData;
 			const conflicts = this.vault.materialize(entries);
 			const done = new Set(entries.map((e) => e.id));
+			let moreData = hasData;
 			await this.harness.commit(async (tx) => {
 				const doc = await tx.doc(OutboxDoc);
 				doc.entries = (doc.entries as OutboxEntry[]).filter((e) => !done.has(e.id)) as never;
+				moreData = (doc.data?.length ?? 0) > 0;
 			}, context);
 			for (const c of conflicts) await this.postCard(c.botId, { type: "vault-conflict", path: c.path, copy: c.copy }, `conflict:${c.copy}`);
 			emit({ type: "memory-changed" });
+			return moreData;
 		} catch (error) {
 			native.log("error", `materialize: ${String(error)}`);
+			return true;
 		}
 	}
 
@@ -1161,7 +1186,7 @@ export class App implements AppEnv {
 			state.sentItems = thread.items;
 			if (itemsJson !== state.lastItemsJson) {
 				state.lastItemsJson = itemsJson;
-				emit({ type: "thread", botId, items: thread.items, hasEarlier: thread.hasEarlier });
+				native.emit(`{"type":"thread","botId":${JSON.stringify(botId)},"items":${itemsJson},"hasEarlier":${thread.hasEarlier}}`);
 				const { last, arrived } = lastSaid(thread.items, (value?.entries ?? []) as never, (card) => this.cardText(card));
 				state.last = last;
 				state.arrived = arrived;
@@ -1336,7 +1361,7 @@ export class App implements AppEnv {
 			reminders,
 			refreshAt: this.nextRun(),
 			vault: { location: this.vault.location() },
-			blueprints: BLUEPRINTS.map((b) => ({ name: b.name, description: b.description, title: b.definition.title, icon: b.definition.icon })),
+			blueprints: BLUEPRINT_VIEWS,
 		};
 	}
 
@@ -1399,14 +1424,23 @@ export class App implements AppEnv {
 	private async meter(): Promise<{ today: number; month: number }> {
 		const total = await this.spent();
 		const day = localIso(Date.now()).slice(0, 10);
-		const { was, now } = await this.harness.commit(async (tx) => {
-			const spend = await tx.doc(SpendDoc);
-			if (spend.day?.key !== day) spend.day = { key: day, from: total };
-			if (spend.month?.key !== this.month()) spend.month = { key: this.month(), from: total };
-			return { was: spend.day.from, now: spend.month.from };
-		}, context);
+		const month = this.month();
+		const current = (await this.harness.snapshot(SpendDoc, context)) as Spend | undefined;
+		let was: number;
+		let now: number;
+		if (current?.day?.key === day && current?.month?.key === month) {
+			was = current.day.from;
+			now = current.month.from;
+		} else {
+			({ was, now } = await this.harness.commit(async (tx) => {
+				const spend = await tx.doc(SpendDoc);
+				if (spend.day?.key !== day) spend.day = { key: day, from: total };
+				if (spend.month?.key !== month) spend.month = { key: month, from: total };
+				return { was: spend.day.from, now: spend.month.from };
+			}, context));
+		}
 		const cost = { today: Math.max(0, total - was), month: Math.max(0, total - now) };
-		if (JSON.stringify(cost) !== JSON.stringify(this.cost)) {
+		if (cost.today !== this.cost.today || cost.month !== this.cost.month) {
 			this.cost = cost;
 			this.changed();
 		}
@@ -1447,12 +1481,14 @@ export class App implements AppEnv {
 
 	/** The user is back: the mandate ends at once, and a card says what happened and what waits for them. */
 	private async back(botId: string): Promise<void> {
+		if (this.awayNow === undefined) return;
 		const away = await this.harness.commit(async (tx) => {
 			const doc = await tx.doc(AwayDoc);
 			const was = doc.current === undefined ? undefined : (JSON.parse(JSON.stringify(doc.current)) as Away);
 			delete doc.current;
 			return was;
 		}, context);
+		this.awayNow = undefined;
 		if (away === undefined) return;
 		const list = (how: string) => away.acts.filter((a) => a.how === how).map((a) => a.title).slice(-20);
 		const ran = Object.values(this.routines.routines).filter((r) => (r.lastAt ?? 0) >= away.from).map((r) => r.name);
@@ -1521,9 +1557,11 @@ export class App implements AppEnv {
 				if (!(until > Date.now() && until <= Date.now() + 31 * 86_400_000)) throw refuse("away.until");
 				if (cap !== undefined && !(cap > 0 && cap <= 10_000)) throw refuse("away.cap");
 				const spentUsd = await this.spent();
+				const nextAway: Away = { text, from: Date.now(), until, ...(cap === undefined ? {} : { capUsd: cap }), spentUsd, acts: [] };
 				await this.harness.commit(async (tx) => {
-					(await tx.doc(AwayDoc)).current = { text, from: Date.now(), until, ...(cap === undefined ? {} : { capUsd: cap }), spentUsd, acts: [] };
+					(await tx.doc(AwayDoc)).current = nextAway;
 				}, context);
+				this.awayNow = nextAway;
 				this.changed();
 				return;
 			}
@@ -1707,17 +1745,25 @@ export class App implements AppEnv {
 					if (before && !tainted) await taint(true);
 					throw error;
 				});
-				await this.harness.commit(async (tx) => {
-					(await tx.doc(PrefsDoc)).lastUserMessageAt[botId] = Date.now();
-					(await tx.doc(HandoffsDoc)).hops = 0;
-					const device = typeof m.pairedDevice === "string" ? m.pairedDevice : undefined;
-					if (!fromBot && (role.origin !== "user" || role.device !== device)) {
-						const now = (await tx.doc(RoleDoc, root.id)) as RoleState;
-						now.origin = "user";
-						if (device === undefined) delete now.device;
-						else now.device = device;
-					}
-				}, context);
+				const now = Date.now();
+				const device = typeof m.pairedDevice === "string" ? m.pairedDevice : undefined;
+				const prevUserAt = Math.max(this.prefsCache.lastUserMessageAt[botId] ?? 0, this.lastUserAt.get(botId) ?? 0);
+				const needLast = now - prevUserAt >= 60_000;
+				const needHops = this.handoffs.hops !== 0;
+				const needRole = !fromBot && (role.origin !== "user" || role.device !== device);
+				if (needLast || needHops || needRole) {
+					await this.harness.commit(async (tx) => {
+						if (needLast) (await tx.doc(PrefsDoc)).lastUserMessageAt[botId] = now;
+						if (needHops) (await tx.doc(HandoffsDoc)).hops = 0;
+						if (needRole) {
+							const current = (await tx.doc(RoleDoc, root.id)) as RoleState;
+							current.origin = "user";
+							if (device === undefined) delete current.device;
+							else current.device = device;
+						}
+					}, context);
+					if (needLast) this.lastUserAt.set(botId, now);
+				}
 				return;
 			}
 			case "stop":
@@ -1903,7 +1949,7 @@ export class App implements AppEnv {
 			}
 			case "note": {
 				const pending = await this.pendingOutbox();
-				const found = this.vault.noteFiles(botId, pending).find(({ note }) => note.id === m.id);
+				const found = this.vault.noteFile(botId, String(m.id ?? ""), pending);
 				if (found === undefined) throw refuse("error.noteGone");
 				return { ...found.note, version: hash(found.text) };
 			}
@@ -1918,10 +1964,11 @@ export class App implements AppEnv {
 					if (!(await once(tx, m.requestId))) return { duplicate: true };
 					const outbox = await tx.doc(OutboxDoc);
 					const entries = outbox.entries as OutboxEntry[];
-					const existing = typeof m.id === "string" ? this.vault.notes(botId, entries).find((n) => n.id === m.id) : undefined;
+					const existingFound = typeof m.id === "string" ? this.vault.noteFile(botId, m.id, entries) : undefined;
+					const existing = existingFound?.note;
 					const id = existing?.id ?? (waited && typeof m.id === "string" ? m.id : typeof m.draftId === "string" ? m.draftId : `n${shortId()}`);
 					const path = existing?.path ?? this.vault.notePath(botId, title, id, entries);
-					const current = this.vault.read(path, entries);
+					const current = existingFound ? existingFound.text : this.vault.read(path, entries);
 					const base = existing && typeof m.version === "string" ? m.version : hash(current);
 					if (hash(current) !== base) {
 						if (!waited) throw refuse("error.noteChanged");
@@ -1929,10 +1976,12 @@ export class App implements AppEnv {
 						const beside = `n${shortId()}`;
 						const copy = this.vault.notePath(botId, `${title} conflict ${day}`, beside, entries);
 						await this.vault.queue(tx, botId, copy, this.vault.noteText({ id: beside, title: `${title} (conflict ${day})`, tags, body }));
+						this.vault.rememberNote(botId, beside, copy);
 						return { id, version: base, conflict: { path, copy } };
 					}
 					const text = this.vault.noteText({ id, title, tags, created: existing?.created, body });
 					await this.vault.queue(tx, botId, path, text, base);
+					this.vault.rememberNote(botId, id, path);
 					return { id, version: hash(text) };
 				}, context);
 				await this.materialize();
@@ -1942,8 +1991,8 @@ export class App implements AppEnv {
 			case "note-delete": {
 				await this.harness.commit(async (tx) => {
 					const outbox = await tx.doc(OutboxDoc);
-					const note = this.vault.notes(botId, outbox.entries as OutboxEntry[]).find((n) => n.id === m.id);
-					if (note) await this.vault.queue(tx, botId, note.path, null);
+					const found = this.vault.noteFile(botId, String(m.id ?? ""), outbox.entries as OutboxEntry[]);
+					if (found) await this.vault.queue(tx, botId, found.note.path, null);
 				}, context);
 				await this.materialize();
 				return;
@@ -2001,6 +2050,21 @@ export class App implements AppEnv {
 			case "search": {
 				const query = String(m.query ?? "").toLowerCase().trim();
 				if (!query) return [];
+				// Three characters or more: the recall trigram index already holds every user message and assistant answer.
+				if ([...query].length >= 3 && this.recall !== undefined) {
+					const conversationId = root.id as number;
+					await this.indexRecall(conversationId);
+					const hits = this.recall.holding(conversationId, query, 60);
+					const results: { entryId: number; text: string; role: string }[] = [];
+					for (const hit of hits) {
+						const index = hit.text.toLowerCase().indexOf(query);
+						if (index < 0) continue;
+						const start = Math.max(0, index - 60);
+						results.push({ entryId: hit.entry, text: `${start > 0 ? "…" : ""}${hit.text.slice(start, start + 180)}`, role: hit.who === "you" ? "user" : "assistant" });
+						if (results.length >= 30) break;
+					}
+					return results;
+				}
 				const results: { entryId: number; text: string; role: string }[] = [];
 				let cursor: unknown;
 				for (let page = 0; page < 8 && results.length < 30; page++) {

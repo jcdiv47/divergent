@@ -63,6 +63,17 @@ test("zoom returns the original with its neighbours; reset empties the index", (
 	expect(recall.zoom(1, "r2")).toBeUndefined();
 });
 
+test("an earlier recall schema is replaced cleanly and holding returns latest first", () => {
+	const d = db();
+	d.exec("CREATE VIRTUAL TABLE recall USING fts5(text, conversation UNINDEXED, entry UNINDEXED, who UNINDEXED, at UNINDEXED, tokenize = 'trigram'); CREATE TABLE recall_progress (conversation INTEGER PRIMARY KEY, last INTEGER NOT NULL, head INTEGER NOT NULL);");
+	d.run("INSERT INTO recall VALUES (?, ?, ?, ?, ?)", ["stale", 1, 1, "you", 1000]);
+	d.run("INSERT INTO recall_progress VALUES (?, ?, ?)", [1, 1, 0]);
+	const recall = new Recall(d);
+	expect(recall.progress(1)).toEqual({ last: 0, head: 0 });
+	recall.add(1, [user(1, "Kyoto ramen"), answer(2, "Osaka ramen"), user(5, "Tokyo ramen")]);
+	expect(recall.holding(1, "ramen", 2).map((r) => r.entry)).toEqual([5, 2]);
+});
+
 test("an excerpt is cut around the first match", () => {
 	const text = `${"a ".repeat(200)}the Ichiran ramen place ${"b ".repeat(200)}`;
 	const cut = excerpt(text, ["ichiran"], 60);

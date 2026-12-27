@@ -6,8 +6,8 @@
 //! (`data/…`) or, read-only, a file in the vault's `Import` folder
 //! (`import/…`). The space's [`Files`] know where each is and open it.
 //!
-//! Values cross as JSON: a blob is `{"$b": base64}`, an integer past 2^53 is
-//! `{"$i": "digits"}`.
+//! Parameters and rows cross directly as QuickJS values (`Uint8Array` for
+//! blobs, `BigInt` for integers past 2^53), avoiding JSON and base64 overhead.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -15,13 +15,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
-use rquickjs::{Ctx, Function, Object};
+use rquickjs::prelude::Opt;
+use rquickjs::{Array, Atom, BigInt, Ctx, Function, Object, String as JsString, TypedArray, Value};
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::limits::Limit;
 use rusqlite::Connection;
 use serde_json::{Map, Value as Json};
 
+use super::bytes_of;
 use super::files::{Files, Open};
 use super::throw;
 
@@ -34,6 +36,7 @@ thread_local! {
 }
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
+const MAX_SAFE_INT: f64 = 9_007_199_254_740_991.0; // 2^53 - 1
 
 fn to_sql(value: &Json) -> Result<SqlValue, String> {
     Ok(match value {
@@ -76,12 +79,77 @@ fn from_sql(value: ValueRef<'_>) -> Json {
     }
 }
 
-fn params(json: &str) -> Result<Vec<SqlValue>, String> {
-    if json.is_empty() {
+fn js_to_sql<'js>(value: Value<'js>) -> Result<SqlValue, String> {
+    if value.is_null() || value.is_undefined() {
+        return Ok(SqlValue::Null);
+    }
+    if let Some(b) = value.as_bool() {
+        return Ok(SqlValue::Integer(b as i64));
+    }
+    if let Some(i) = value.as_int() {
+        return Ok(SqlValue::Integer(i as i64));
+    }
+    if let Some(f) = value.as_float() {
+        if f.is_finite() && f.fract() == 0.0 && (-MAX_SAFE_INT..=MAX_SAFE_INT).contains(&f) {
+            return Ok(SqlValue::Integer(f as i64));
+        }
+        return Ok(SqlValue::Real(f));
+    }
+    if let Some(s) = value.as_string() {
+        return Ok(SqlValue::Text(s.to_string().map_err(|e| e.to_string())?));
+    }
+    if let Some(b) = value.as_big_int() {
+        let i = b.clone().to_i64().map_err(|e| e.to_string())?;
+        return Ok(SqlValue::Integer(i));
+    }
+    if let Ok(bytes) = TypedArray::<u8>::from_value(value) {
+        return Ok(SqlValue::Blob(bytes_of(&bytes)));
+    }
+    Err("Unsupported SQLite parameter".into())
+}
+
+fn sql_to_js<'js>(ctx: &Ctx<'js>, value: ValueRef<'_>) -> rquickjs::Result<Value<'js>> {
+    match value {
+        ValueRef::Null => Ok(Value::new_null(ctx.clone())),
+        ValueRef::Integer(i) => {
+            if i >= i32::MIN as i64 && i <= i32::MAX as i64 {
+                Ok(Value::new_int(ctx.clone(), i as i32))
+            } else if i.unsigned_abs() <= (1u64 << 53) {
+                Ok(Value::new_float(ctx.clone(), i as f64))
+            } else {
+                Ok(BigInt::from_i64(ctx.clone(), i)?.into_value())
+            }
+        }
+        ValueRef::Real(f) => Ok(Value::new_float(ctx.clone(), f)),
+        ValueRef::Text(t) => match std::str::from_utf8(t) {
+            Ok(s) => Ok(JsString::from_str(ctx.clone(), s)?.into_value()),
+            Err(_) => Ok(JsString::from_str(ctx.clone(), &String::from_utf8_lossy(t))?.into_value()),
+        },
+        ValueRef::Blob(b) => Ok(TypedArray::<u8>::new(ctx.clone(), b)?.into_value()),
+    }
+}
+
+fn params_js<'js>(args: Opt<Value<'js>>) -> Result<Vec<SqlValue>, String> {
+    let Some(value) = args.0 else { return Ok(Vec::new()) };
+    if value.is_undefined() || value.is_null() {
         return Ok(Vec::new());
     }
-    let values: Vec<Json> = serde_json::from_str(json).map_err(|e| e.to_string())?;
-    values.iter().map(to_sql).collect()
+    if let Some(arr) = value.as_array() {
+        let mut out = Vec::with_capacity(arr.len());
+        for item in arr.iter::<Value>() {
+            out.push(js_to_sql(item.map_err(|e| e.to_string())?)?);
+        }
+        return Ok(out);
+    }
+    if let Some(s) = value.as_string() {
+        let json = s.to_string().map_err(|e| e.to_string())?;
+        if json.is_empty() {
+            return Ok(Vec::new());
+        }
+        let values: Vec<Json> = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+        return values.iter().map(to_sql).collect();
+    }
+    Err("Unsupported SQLite parameters".into())
 }
 
 fn with<R>(handle: u32, f: impl FnOnce(&Connection) -> Result<R, String>) -> Result<R, String> {
@@ -92,22 +160,46 @@ fn with<R>(handle: u32, f: impl FnOnce(&Connection) -> Result<R, String>) -> Res
     })
 }
 
-fn query(connection: &Connection, sql: &str, args: &[SqlValue], limit: Option<usize>) -> Result<Vec<Json>, String> {
+fn query_all<'js>(ctx: &Ctx<'js>, connection: &Connection, sql: &str, args: &[SqlValue]) -> Result<Array<'js>, String> {
     let mut statement = connection.prepare_cached(sql).map_err(|e| e.to_string())?;
-    let names: Vec<String> = statement.column_names().iter().map(|s| s.to_string()).collect();
+    let atoms: Vec<Atom<'js>> = statement
+        .column_names()
+        .iter()
+        .map(|s| Atom::from_str(ctx.clone(), s).map_err(|e| e.to_string()))
+        .collect::<Result<_, _>>()?;
     let mut rows = statement.query(rusqlite::params_from_iter(args.iter())).map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
+    let out = Array::new(ctx.clone()).map_err(|e| e.to_string())?;
+    let mut row_idx = 0usize;
     while let Some(row) = rows.next().map_err(|e| e.to_string())? {
-        let mut object = Map::new();
-        for (index, name) in names.iter().enumerate() {
-            object.insert(name.clone(), from_sql(row.get_ref(index).map_err(|e| e.to_string())?));
+        let object = Object::new(ctx.clone()).map_err(|e| e.to_string())?;
+        for (index, atom) in atoms.iter().enumerate() {
+            let val = sql_to_js(ctx, row.get_ref(index).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            object.set(atom.clone(), val).map_err(|e| e.to_string())?;
         }
-        out.push(Json::Object(object));
-        if limit.is_some_and(|limit| out.len() >= limit) {
-            break;
-        }
+        out.set(row_idx, object).map_err(|e| e.to_string())?;
+        row_idx += 1;
     }
     Ok(out)
+}
+
+fn query_get<'js>(ctx: &Ctx<'js>, connection: &Connection, sql: &str, args: &[SqlValue]) -> Result<Value<'js>, String> {
+    let mut statement = connection.prepare_cached(sql).map_err(|e| e.to_string())?;
+    let atoms: Vec<Atom<'js>> = statement
+        .column_names()
+        .iter()
+        .map(|s| Atom::from_str(ctx.clone(), s).map_err(|e| e.to_string()))
+        .collect::<Result<_, _>>()?;
+    let mut rows = statement.query(rusqlite::params_from_iter(args.iter())).map_err(|e| e.to_string())?;
+    if let Some(row) = rows.next().map_err(|e| e.to_string())? {
+        let object = Object::new(ctx.clone()).map_err(|e| e.to_string())?;
+        for (index, atom) in atoms.iter().enumerate() {
+            let val = sql_to_js(ctx, row.get_ref(index).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            object.set(atom.clone(), val).map_err(|e| e.to_string())?;
+        }
+        Ok(object.into_value())
+    } else {
+        Ok(Value::new_undefined(ctx.clone()))
+    }
 }
 
 /// Runs one query a model wrote against one database file (`vault_query`). Opening it read-only isn't enough: SQL can
@@ -177,7 +269,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, native: &Object<'js>, files: Arc<dyn Files>)
                 // A dataset stays one ordinary file: no write-ahead log beside it.
                 files.open_dataset(name, how).map(|c| (c, if how == Open::Write { "PRAGMA journal_mode = DELETE; PRAGMA synchronous = FULL;" } else { "" }))
             } else {
-                files.open_store(&path, how).map(|c| (c, if how == Open::Write { "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;" } else { "" }))
+                files.open_store(&path, how).map(|c| (c, if how == Open::Write { "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY;" } else { "PRAGMA temp_store = MEMORY;" }))
             };
             let (connection, settings) = opened.map_err(|e| throw(&ctx, e))?;
             connection.execute_batch(settings).map_err(|e| throw(&ctx, e))?;
@@ -195,14 +287,23 @@ pub fn install<'js>(ctx: &Ctx<'js>, native: &Object<'js>, files: Arc<dyn Files>)
     native.set(
         "sqliteExec",
         Function::new(ctx.clone(), |ctx: Ctx<'js>, handle: u32, sql: String| -> rquickjs::Result<()> {
-            with(handle, |c| c.execute_batch(&sql).map_err(|e| e.to_string())).map_err(|e| throw(&ctx, e))
+            with(handle, |c| {
+                if matches!(sql.as_str(), "BEGIN" | "BEGIN IMMEDIATE" | "BEGIN DEFERRED" | "BEGIN EXCLUSIVE" | "COMMIT" | "ROLLBACK") {
+                    let mut statement = c.prepare_cached(&sql).map_err(|e| e.to_string())?;
+                    statement.execute([]).map_err(|e| e.to_string())?;
+                    Ok(())
+                } else {
+                    c.execute_batch(&sql).map_err(|e| e.to_string())
+                }
+            })
+            .map_err(|e| throw(&ctx, e))
         })?,
     )?;
     native.set(
         "sqliteRun",
-        Function::new(ctx.clone(), |ctx: Ctx<'js>, handle: u32, sql: String, args: String| -> rquickjs::Result<f64> {
+        Function::new(ctx.clone(), |ctx: Ctx<'js>, handle: u32, sql: String, args: Opt<Value<'js>>| -> rquickjs::Result<f64> {
             with(handle, |c| {
-                let args = params(&args)?;
+                let args = params_js(args)?;
                 let mut statement = c.prepare_cached(&sql).map_err(|e| e.to_string())?;
                 let changed = statement.execute(rusqlite::params_from_iter(args.iter())).map_err(|e| e.to_string())?;
                 Ok(changed as f64)
@@ -212,21 +313,20 @@ pub fn install<'js>(ctx: &Ctx<'js>, native: &Object<'js>, files: Arc<dyn Files>)
     )?;
     native.set(
         "sqliteAll",
-        Function::new(ctx.clone(), |ctx: Ctx<'js>, handle: u32, sql: String, args: String| -> rquickjs::Result<String> {
+        Function::new(ctx.clone(), |ctx: Ctx<'js>, handle: u32, sql: String, args: Opt<Value<'js>>| -> rquickjs::Result<Array<'js>> {
             with(handle, |c| {
-                let args = params(&args)?;
-                Ok(Json::Array(query(c, &sql, &args, None)?).to_string())
+                let args = params_js(args)?;
+                query_all(&ctx, c, &sql, &args)
             })
             .map_err(|e| throw(&ctx, e))
         })?,
     )?;
     native.set(
         "sqliteGet",
-        Function::new(ctx.clone(), |ctx: Ctx<'js>, handle: u32, sql: String, args: String| -> rquickjs::Result<String> {
+        Function::new(ctx.clone(), |ctx: Ctx<'js>, handle: u32, sql: String, args: Opt<Value<'js>>| -> rquickjs::Result<Value<'js>> {
             with(handle, |c| {
-                let args = params(&args)?;
-                let mut rows = query(c, &sql, &args, Some(1))?;
-                Ok(rows.pop().map(|row| row.to_string()).unwrap_or_default())
+                let args = params_js(args)?;
+                query_get(&ctx, c, &sql, &args)
             })
             .map_err(|e| throw(&ctx, e))
         })?,

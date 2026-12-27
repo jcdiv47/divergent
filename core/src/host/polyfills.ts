@@ -508,41 +508,49 @@ define("URLSearchParams", URLSearchParamsPolyfill);
 // ---- base64 --------------------------------------------------------------
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const B64_LOOKUP = new Map<string, number>([...B64].map((c, i) => [c, i]));
+const B64_TABLE = new Int8Array(128).fill(-1);
+for (let i = 0; i < B64.length; i++) B64_TABLE[B64.charCodeAt(i)] = i;
 
 define("btoa", (input: string) => {
 	const s = String(input);
-	let out = "";
+	const chunks: string[] = [];
 	for (let i = 0; i < s.length; i += 3) {
 		const a = s.charCodeAt(i);
-		const b = s.charCodeAt(i + 1);
-		const c = s.charCodeAt(i + 2);
+		const b = i + 1 < s.length ? s.charCodeAt(i + 1) : 0;
+		const c = i + 2 < s.length ? s.charCodeAt(i + 2) : 0;
 		if (a > 255 || b > 255 || c > 255) throw new DOMExceptionPolyfill("Invalid character", "InvalidCharacterError");
-		const n = (a << 16) | ((b || 0) << 8) | (c || 0);
-		out += B64[(n >> 18) & 63]! + B64[(n >> 12) & 63]!;
-		out += i + 1 < s.length ? B64[(n >> 6) & 63]! : "=";
-		out += i + 2 < s.length ? B64[n & 63]! : "=";
+		const n = (a << 16) | (b << 8) | c;
+		chunks.push(
+			B64[(n >> 18) & 63]! +
+				B64[(n >> 12) & 63]! +
+				(i + 1 < s.length ? B64[(n >> 6) & 63]! : "=") +
+				(i + 2 < s.length ? B64[n & 63]! : "="),
+		);
 	}
-	return out;
+	return chunks.join("");
 });
 
 define("atob", (input: string) => {
 	const s = String(input).replace(/[\t\n\f\r ]/g, "").replace(/=+$/, "");
 	if (s.length % 4 === 1) throw new DOMExceptionPolyfill("Invalid base64", "InvalidCharacterError");
-	let out = "";
+	const bytes = new Uint8Array(Math.floor((s.length * 3) / 4));
 	let buffer = 0;
 	let bits = 0;
-	for (const c of s) {
-		const v = B64_LOOKUP.get(c);
-		if (v === undefined) throw new DOMExceptionPolyfill("Invalid base64", "InvalidCharacterError");
+	let out = 0;
+	for (let i = 0; i < s.length; i++) {
+		const code = s.charCodeAt(i);
+		const v = code < 128 ? B64_TABLE[code]! : -1;
+		if (v < 0) throw new DOMExceptionPolyfill("Invalid base64", "InvalidCharacterError");
 		buffer = (buffer << 6) | v;
 		bits += 6;
 		if (bits >= 8) {
 			bits -= 8;
-			out += String.fromCharCode((buffer >> bits) & 0xff);
+			bytes[out++] = (buffer >> bits) & 0xff;
 		}
 	}
-	return out;
+	let text = "";
+	for (let i = 0; i < out; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, Math.min(out, i + 0x8000)));
+	return text;
 });
 
 // ---- Buffer ----------------------------------------------------------------

@@ -371,11 +371,15 @@ fn install<'js>(
     native.set(
         "utf8Decode",
         Function::new(ctx.clone(), |bytes: TypedArray<'js, u8>, fatal: Opt<bool>| -> Option<String> {
-            let bytes = bytes_of(&bytes);
+            let slice: &[u8] = match bytes.as_raw() {
+                // SAFETY: the view is alive for this call and never mutated while borrowed.
+                Some(raw) => unsafe { raw.as_ref() },
+                None => &[],
+            };
             if fatal.0.unwrap_or(false) {
-                String::from_utf8(bytes).ok()
+                std::str::from_utf8(slice).ok().map(str::to_owned)
             } else {
-                Some(String::from_utf8_lossy(&bytes).into_owned())
+                Some(String::from_utf8_lossy(slice).into_owned())
             }
         })?,
     )?;
@@ -400,7 +404,15 @@ fn install<'js>(
         "sha256Hex",
         Function::new(ctx.clone(), |text: String| {
             use sha2::Digest;
-            sha2::Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>()
+            const HEX: &[u8; 16] = b"0123456789abcdef";
+            let digest = sha2::Sha256::digest(text.as_bytes());
+            let mut out = [0u8; 64];
+            for (i, byte) in digest.iter().enumerate() {
+                out[2 * i] = HEX[(byte >> 4) as usize];
+                out[2 * i + 1] = HEX[(byte & 15) as usize];
+            }
+            // SAFETY: `HEX` contains only ASCII bytes.
+            unsafe { String::from_utf8_unchecked(out.to_vec()) }
         })?,
     )?;
 

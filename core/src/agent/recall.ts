@@ -82,26 +82,62 @@ export function excerpt(text: string, terms: readonly string[], chars = EXCERPT_
 }
 
 export class Recall {
+	private readonly progressCache = new Map<number, { last: number; head: number }>();
+	private readonly headRowCache = new Map<number, { head: number; maxRow: number }>();
+
 	constructor(private readonly db: RecallDb) {
-		db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS recall USING fts5(text, conversation UNINDEXED, entry UNINDEXED, who UNINDEXED, at UNINDEXED, tokenize = 'trigram');
+		const hasDocs = db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recall_docs'", []).length > 0;
+		if (!hasDocs) {
+			// Derived index: drop any earlier schema so it rebuilds cleanly from transcripts.
+			db.exec("DROP TABLE IF EXISTS recall; DROP TABLE IF EXISTS recall_progress;");
+		}
+		db.exec(`CREATE TABLE IF NOT EXISTS recall_docs (id INTEGER PRIMARY KEY, conversation INTEGER NOT NULL, entry INTEGER NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS recall_docs_ce ON recall_docs(conversation, entry);
+CREATE VIRTUAL TABLE IF NOT EXISTS recall USING fts5(text, content='recall_docs', content_rowid='id', tokenize = 'trigram');
+CREATE TRIGGER IF NOT EXISTS recall_docs_ai AFTER INSERT ON recall_docs BEGIN INSERT INTO recall(rowid, text) VALUES (new.id, new.text); END;
 CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, last INTEGER NOT NULL, head INTEGER NOT NULL);`);
 	}
 
 	/** Empties the index, which then rebuilds from the transcripts (after a restore replaced them). */
 	reset(): void {
-		this.db.exec("DELETE FROM recall; DELETE FROM recall_progress;");
+		this.db.exec("DELETE FROM recall_docs; INSERT INTO recall(recall) VALUES ('rebuild'); DELETE FROM recall_progress;");
+		this.progressCache.clear();
+		this.headRowCache.clear();
 	}
 
 	/** The newest entry indexed for a conversation, and the first entry its model context still holds. */
 	progress(conversation: number): { last: number; head: number } {
-		const row = this.db.all("SELECT last, head FROM recall_progress WHERE conversation = ?", [conversation])[0];
-		return { last: Number(row?.last ?? 0), head: Number(row?.head ?? 0) };
+		let cached = this.progressCache.get(conversation);
+		if (cached === undefined) {
+			const row = this.db.all("SELECT last, head FROM recall_progress WHERE conversation = ?", [conversation])[0];
+			cached = { last: Number(row?.last ?? 0), head: Number(row?.head ?? 0) };
+			this.progressCache.set(conversation, cached);
+		}
+		return cached;
+	}
+
+	/** The highest `recall_docs.id` before `head` for `conversation`, so FTS5 skips newer rows. */
+	private maxRowBeforeHead(conversation: number, head: number): number {
+		const cached = this.headRowCache.get(conversation);
+		if (cached !== undefined && cached.head === head) return cached.maxRow;
+		const row = this.db.all("SELECT max(id) AS m FROM recall_docs WHERE conversation = ? AND entry < ?", [conversation, head])[0];
+		const maxRow = Number(row?.m ?? 0);
+		this.headRowCache.set(conversation, { head, maxRow });
+		return maxRow;
 	}
 
 	/** Indexes entries newer than the last indexed, in ascending order; a compaction summary moves the head. */
 	add(conversation: number, entries: readonly RecallEntry[]): void {
 		const progress = this.progress(conversation);
 		let { last, head } = progress;
+		let hasNew = false;
+		for (let i = 0; i < entries.length; i++) {
+			if (entries[i]!.id > last) {
+				hasNew = true;
+				break;
+			}
+		}
+		if (!hasNew) return;
 		this.db.exec("BEGIN");
 		try {
 			for (const entry of entries) {
@@ -109,10 +145,12 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
 				last = entry.id;
 				if (entry.kind === "pi.compaction" && entry.head !== undefined) head = Math.max(head, entry.head);
 				const doc = recallDoc(entry);
-				if (doc !== undefined) this.db.run("INSERT INTO recall (text, conversation, entry, who, at) VALUES (?, ?, ?, ?, ?)", [doc.text, conversation, doc.entry, doc.who, doc.at]);
+				if (doc !== undefined) this.db.run("INSERT OR IGNORE INTO recall_docs (conversation, entry, who, at, text) VALUES (?, ?, ?, ?, ?)", [conversation, doc.entry, doc.who, doc.at, doc.text]);
 			}
 			if (last !== progress.last || head !== progress.head) this.db.run("INSERT OR REPLACE INTO recall_progress (conversation, last, head) VALUES (?, ?, ?)", [conversation, last, head]);
 			this.db.exec("COMMIT");
+			this.progressCache.set(conversation, { last, head });
+			if (head !== progress.head) this.headRowCache.delete(conversation);
 		} catch (error) {
 			this.db.exec("ROLLBACK");
 			throw error;
@@ -124,9 +162,11 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
 		const terms = recallTerms(input);
 		const { head } = this.progress(conversation);
 		if (terms.length === 0 || head === 0) return [];
+		const maxRow = this.maxRowBeforeHead(conversation, head);
+		if (maxRow === 0) return [];
 		const rows = this.db.all(
-			"SELECT text, entry, who, at FROM recall WHERE recall MATCH ? AND conversation = ? AND entry < ? ORDER BY bm25(recall) LIMIT ?",
-			[ftsQuery(terms), conversation, head, limit],
+			"SELECT d.text, d.entry, d.who, d.at FROM recall CROSS JOIN recall_docs d ON d.id = recall.rowid WHERE recall MATCH ? AND recall.rowid <= ? AND d.conversation = ? AND d.entry < ? ORDER BY bm25(recall) LIMIT ?",
+			[ftsQuery(terms), maxRow, conversation, head, limit],
 		);
 		return rows.map((r) => ({ id: `r${Number(r.entry)}`, entry: Number(r.entry), who: String(r.who), at: Number(r.at), text: excerpt(String(r.text), terms, chars) }));
 	}
@@ -134,7 +174,7 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
 	/** The originals that hold a text (three characters or more), the latest first. */
 	holding(conversation: number, part: string, limit: number): RecallDoc[] {
 		return this.db
-			.all("SELECT text, entry, who, at FROM recall WHERE recall MATCH ? AND conversation = ? ORDER BY entry DESC LIMIT ?", [ftsQuery([part]), conversation, limit])
+			.all("SELECT d.text, d.entry, d.who, d.at FROM recall CROSS JOIN recall_docs d ON d.id = recall.rowid WHERE recall MATCH ? AND d.conversation = ? ORDER BY recall.rowid DESC LIMIT ?", [ftsQuery([part]), conversation, limit])
 			.map((r) => ({ entry: Number(r.entry), who: String(r.who) as RecallDoc["who"], at: Number(r.at), text: String(r.text) }));
 	}
 
@@ -146,10 +186,10 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
 			const row = this.db.all(sql, [conversation, entry])[0];
 			return row === undefined ? undefined : { entry: Number(row.entry), who: String(row.who) as RecallDoc["who"], at: Number(row.at), text: String(row.text) };
 		};
-		const doc = read("SELECT text, entry, who, at FROM recall WHERE conversation = ? AND entry = ?");
+		const doc = read("SELECT text, entry, who, at FROM recall_docs WHERE conversation = ? AND entry = ?");
 		if (doc === undefined) return undefined;
-		const before = read("SELECT text, entry, who, at FROM recall WHERE conversation = ? AND entry < ? ORDER BY entry DESC LIMIT 1");
-		const after = read("SELECT text, entry, who, at FROM recall WHERE conversation = ? AND entry > ? ORDER BY entry ASC LIMIT 1");
+		const before = read("SELECT text, entry, who, at FROM recall_docs WHERE conversation = ? AND entry < ? ORDER BY entry DESC LIMIT 1");
+		const after = read("SELECT text, entry, who, at FROM recall_docs WHERE conversation = ? AND entry > ? ORDER BY entry ASC LIMIT 1");
 		return { before, doc, after };
 	}
 }

@@ -105,7 +105,9 @@ export function toolsFor(role: string, botId: string): string[] {
 	if (role === "reader") return base;
 	const readsOnly = role === "orchestrator" || role === "researcher" || role === "check";
 	const mcp = role === "coder" ? [] : mcpHub.tools().filter((t) => (!readsOnly || t.readOnly) && botAllows(botId, t.name));
-	const listed = base.filter((t) => (sshHub.enabled || !SSH_TOOLS.has(t)) && (shellHere() || !SHELL_TOOLS.has(t)) && deviceHas(t));
+	const hasSsh = sshHub.enabled;
+	const hasShell = shellHere();
+	const listed = base.filter((t) => (hasSsh || !SSH_TOOLS.has(t)) && (hasShell || !SHELL_TOOLS.has(t)) && deviceHas(t));
 	return [...listed, ...mcp.map((t) => t.name)];
 }
 
