@@ -102,3 +102,13 @@ test("a new Android app is offered once the device has a space, so nothing cover
 	expect(await offered(false)).toBe(0);
 	expect(await offered(true)).toBe(1);
 });
+
+test("Android doesn't stay connected while notifications are off, and takes away what was seen elsewhere", async () => {
+	const { a, app: opening } = start(state);
+	const app = await opening;
+	const calls = (name: string) => a.system.filter((call) => call.name === name).map((call) => call.args[0]);
+	await app.waitUntil(() => calls("stayConnected").at(-1) === false);
+	a.push({ type: "notice", id: "n1", kind: "seen", botId: "homelab" });
+	await app.waitUntil(() => calls("clearAlerts").includes("homelab"));
+	a.close();
+});

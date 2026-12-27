@@ -8,7 +8,7 @@ import { Agent } from "divergent-native";
 import { type Said, say } from "./said";
 import { errorText } from "./errors";
 import { plainExcerpt } from "./format";
-import { type AlertKind, keepWorking, notificationAccess, onAlertPress, reminderChannel, showAlert, watchNotificationAccess } from "./notifications";
+import { type AlertKind, followStaying, keepWorking, notificationAccess, onAlertPress, reminderChannel, showAlert, watchNotificationAccess } from "./notifications";
 import { recallPins } from "./pins";
 import { glideNextLayout } from "./ui/motion";
 
@@ -544,18 +544,25 @@ function hear(message: { type: string; [key: string]: unknown }) {
 			else waiter.reject(new Error(message.error ? say(message.error as Said) : t("agent.requestFailed")));
 			return;
 		}
-		case "notify":
-			void notify(say((message.title as Said) ?? "Divergent"), say(message.body as Said), (message.kind ?? "answer") as AlertKind, String(message.botId ?? ""));
+		case "notice": {
+			const botId = String(message.botId ?? "");
+			// Seen on another device.
+			if (message.kind === "seen") {
+				if (platform.os === "android") Agent.clearAlerts(botId);
+				return;
+			}
+			void notify(String(message.id ?? ""), say((message.title as Said) ?? "Divergent"), say((message.body as Said) ?? ""), (message.kind ?? "answer") as AlertKind, botId);
 			return;
+		}
 	}
 }
 
-async function notify(title: string, body: string, kind: AlertKind, botId: string) {
+async function notify(id: string, title: string, body: string, kind: AlertKind, botId: string) {
 	if (attended && kind !== "reminder") return;
 	// A mirrored reminder is the system's to show.
 	if (kind === "reminder" && mirrors) return;
 	// What a model wrote is Markdown, which a notification would show as it is.
-	await showAlert({ kind, botId, title, body: kind === "answer" || kind === "routine" ? plainExcerpt(body) : body }).catch(() => {});
+	await showAlert({ id, kind, botId, title, body: kind === "answer" || kind === "routine" ? plainExcerpt(body) : body }).catch(() => {});
 }
 
 /** The bot whose notification was pressed, until the window turns to its Thread. */
@@ -649,6 +656,7 @@ export function startAgent() {
 		return s?.bots.find((b) => b.busy || s.tasks.some((task) => task.botId === b.id && (task.status === "running" || task.status === "queued")));
 	});
 	watchNotificationAccess();
+	followStaying(inSpace);
 	// Reminders scheduled while notifications were off never show: schedule them again once they are on.
 	effect(() => {
 		if (notificationAccess() !== "granted") return;

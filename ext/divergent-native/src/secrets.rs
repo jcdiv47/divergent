@@ -259,6 +259,12 @@ pub fn set_fallback_dir(dir: std::path::PathBuf) {
     fallback::set_dir(dir);
 }
 
+/// The folder they are in.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn folder() -> Option<&'static std::path::PathBuf> {
+    fallback::dir()
+}
+
 /// Development builds that keep keys in a file keep these there too.
 pub fn read(name: &str) -> Result<Option<String>, Unreadable> {
     if fallback::enabled() { fallback::read(name) } else { place::read(name) }

@@ -25,7 +25,7 @@ import { bytes, sentence, shortDate } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
 import { type SettingsPage, settingsPage } from "../nav";
 import { locationAccess } from "../location";
-import { notificationAccess, turnOnNotifications } from "../notifications";
+import { askBattery, batteryAllows, notificationAccess, setStaysConnected, staysConnected, turnOnNotifications } from "../notifications";
 import { Badge, Button, Empty, Field, gliding, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, type TileColor, toast, toastError, transition } from "../ui";
 import type { IconName } from "../ui";
 
@@ -439,6 +439,17 @@ function NotificationsPage() {
 					</If>
 				}
 			/>
+			<If when={platform.os === "android" && permission() === "granted"}>
+				<Row
+					title={t("notifications.stay.title")}
+					detail={staysConnected() ? t("notifications.stay.detail") : t("notifications.stay.off")}
+					icon="refresh-cw"
+					action={<Switch label={t("notifications.stay.title")} hideLabel checked={staysConnected()} onChange={setStaysConnected} testID="stay-connected" />}
+				/>
+				<If when={staysConnected() && !batteryAllows()}>
+					<Row title={t("notifications.stay.battery")} detail={t("notifications.stay.batteryDetail")} icon="triangle-alert" iconTone="warning" action={<Button label={t("notifications.stay.allow")} size="sm" onPress={askBattery} testID="allow-battery" />} />
+				</If>
+			</If>
 		</Group>
 	);
 }

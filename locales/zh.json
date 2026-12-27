@@ -1186,7 +1186,8 @@
   },
   "said": {
     "notice": {
-      "dataset": "对“%{dataset}”的更改未保存"
+      "dataset": "对“%{dataset}”的更改未保存",
+      "decision": "需要你决定"
     },
     "ssh": {
       "hostKey": "这台 Mac 不信任 %{host} 的主机密钥。请与服务器所有者核对指纹，然后将它添加到 Mac 上的 known_hosts。",
@@ -1720,12 +1721,30 @@
       "approvals": "审批",
       "routines": "自动化结果",
       "reminders": "提醒",
-      "working": "进行中的工作"
+      "working": "进行中的工作",
+      "connected": "与助手的连接"
     },
     "offer": "通知已关闭，这条提醒只会显示在对话中。",
     "working": {
       "title": "%{bot} 正在工作",
       "detail": "完成后会通知你。"
+    },
+    "locked": {
+      "title": "点按以解锁你的助手",
+      "detail": "你的服务器已重新启动。打开 Divergent 后，助手会继续工作。"
+    },
+    "connected": {
+      "title": "已连接到你的助手",
+      "away": "正在等待连接",
+      "detail": "这样助手的通知会立即送达。"
+    },
+    "stay": {
+      "title": "保持连接",
+      "detail": "即使关闭 App，通知也会立即送达。Android 会显示它正在运行，并会消耗一些电量。",
+      "off": "关闭时，通知只在 App 打开时送达。提醒仍会准时出现。",
+      "battery": "这部手机可能会延迟通知",
+      "batteryDetail": "有些手机静置时会为省电而中断连接。",
+      "allow": "允许"
     }
   },
   "library": {

@@ -9,6 +9,8 @@ use serde_json::Value;
 const EN: &str = include_str!("../../../locales/en.json");
 const ZH: &str = include_str!("../../../locales/zh.json");
 
+const LANGUAGE: &str = "language";
+
 static CHINESE: Mutex<bool> = Mutex::new(false);
 
 /// The language the app shows, as its locale files name it; English for one there is no file of.
@@ -16,11 +18,31 @@ pub fn set_language(language: &str) {
     *CHINESE.lock().unwrap() = language == "zh";
 }
 
-/// The texts under `reason` and `said`.
+/// Keeps the language for a process no UI runs in, which shows notifications.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn keep_language(folder: &std::path::Path) {
+    let now = if *CHINESE.lock().unwrap() { "zh" } else { "en" };
+    let file = folder.join(LANGUAGE);
+    if std::fs::read_to_string(&file).ok().as_deref() != Some(now)
+        && let Err(error) = std::fs::write(&file, now)
+    {
+        log::warn!("the language couldn't be kept: {error}");
+    }
+}
+
+/// Shows the language kept last.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn recall_language(folder: &std::path::Path) {
+    if let Ok(kept) = std::fs::read_to_string(folder.join(LANGUAGE)) {
+        set_language(&kept);
+    }
+}
+
+/// The texts under `reason`, `said` and `notifications`.
 fn texts(chinese: bool) -> &'static Value {
     static TEXTS: OnceLock<[Value; 2]> = OnceLock::new();
     let both = TEXTS.get_or_init(|| {
-        [EN, ZH].map(|text| serde_json::from_str::<Value>(text).map(|mut v| serde_json::json!({ "reason": v["reason"].take(), "said": v["said"].take() })).unwrap_or_default())
+        [EN, ZH].map(|text| serde_json::from_str::<Value>(text).map(|mut v| serde_json::json!({ "reason": v["reason"].take(), "said": v["said"].take(), "notifications": v["notifications"].take() })).unwrap_or_default())
     });
     &both[usize::from(chinese)]
 }
@@ -46,6 +68,11 @@ fn write(chinese: bool, key: &str, values: &[(&str, &str)]) -> String {
 pub fn reason(key: &str, values: &[(&str, &str)]) -> String {
     let chinese = *CHINESE.lock().unwrap();
     write(chinese, &format!("reason.{key}"), values)
+}
+
+/// The text `key`, in the app's language.
+pub fn text(key: &str) -> String {
+    write(*CHINESE.lock().unwrap(), key, &[])
 }
 
 /// What the agent says (`{ key, values }`, or text as it is), for a notification no UI is there to word. A value with a

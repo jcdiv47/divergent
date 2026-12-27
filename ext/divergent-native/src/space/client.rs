@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 use zeroize::{Zeroize, Zeroizing};
 
 use super::approver::Approver;
+use super::collect::{self, Place};
 use super::copy::{self, Copy, Queue};
 use crate::tunnel::tailcat::{self, Conn};
 
@@ -48,7 +49,7 @@ const LONGEST: usize = 32 << 20;
 /// What the IDs of this side's own requests begin with.
 const OWN: &str = "native-";
 /// What only this side sends: the messages that carry a key, or change who is on the roster.
-const NATIVE: [&str; 10] = ["hello", "ping", "unlock", "lock", "secret", "roster", "devices", "device-change", "pair", "pair-answer"];
+const NATIVE: [&str; 12] = ["push", "noticed", "hello", "ping", "unlock", "lock", "secret", "roster", "devices", "device-change", "pair", "pair-answer"];
 
 const AWAY: &str = "Your server can't be reached.";
 /// A copy that hasn't reached its space for so long shows only once the owner authenticated.
@@ -72,6 +73,8 @@ pub trait Home: Send + Sync {
     /// The key of this device's copy, made when there is none; `None` when it can't be read now.
     fn copy_key(&self) -> Option<copy::Key>;
     fn forget_copy_key(&self);
+    /// Keeps where this device collects notifications and begins to, or with `None` ends that. Whether it could.
+    fn keep_place(&self, place: Option<&Place>) -> bool;
     fn name(&self) -> String;
     fn platform(&self) -> &'static str;
 }
@@ -93,11 +96,14 @@ struct Secrets {
     /// The recovery code, until the person saved it.
     #[serde(default)]
     recovery: Option<String>,
+    /// What this device collects its notifications with, from the relay.
+    #[serde(default)]
+    push: Option<String>,
 }
 
 impl Drop for Secrets {
     fn drop(&mut self) {
-        for secret in [&mut self.tunnel, &mut self.sealing, &mut self.notification, &mut self.address, &mut self.key].into_iter().chain(&mut self.before).chain(&mut self.next).chain(&mut self.recovery) {
+        for secret in [&mut self.tunnel, &mut self.sealing, &mut self.notification, &mut self.address, &mut self.key].into_iter().chain(&mut self.before).chain(&mut self.next).chain(&mut self.recovery).chain(&mut self.push) {
             secret.zeroize();
         }
     }
@@ -212,6 +218,13 @@ struct Inner {
     copy: Option<Arc<Copy>>,
     /// The copy is older than [`SHUT_AFTER`], so the person has to authenticate before it shows.
     shut: bool,
+    /// This device collects its notifications from the relay while it isn't connected (Android).
+    /// `None` until the UI said whether it is wanted.
+    collects: Option<bool>,
+    /// Where the relay is, as the space said when it was reached.
+    relay: Option<String>,
+    /// The app is out of sight and what comes is collected: no connection until it is back.
+    resting: bool,
     /// Reads that are being answered, by request: what was asked.
     reads: HashMap<String, String>,
 }
@@ -275,7 +288,7 @@ fn answer(conn: &Conn) -> Option<Value> {
 impl SpaceClient {
     pub fn open(dir: PathBuf, home: Box<dyn Home>, emit: Box<dyn Fn(Value) + Send + Sync>) -> Arc<SpaceClient> {
         let member = std::fs::read(dir.join("space.json")).ok().and_then(|text| Member::read(&text));
-        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false, copy: None, shut: false, reads: HashMap::new() };
+        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false, copy: None, shut: false, collects: None, relay: None, resting: false, reads: HashMap::new() };
         let client = Arc::new(SpaceClient { dir, home, emit, inner: Mutex::new(inner), wake: Condvar::new(), secrets: Mutex::new(()), count: AtomicU64::new(0) });
         let seen = client.inner.lock().unwrap().member.as_ref().map(|member| member.seen);
         if let Some(seen) = seen {
@@ -369,6 +382,68 @@ impl SpaceClient {
         if let Some(member) = &mut inner.member {
             change(member);
             self.keep(member);
+        }
+    }
+
+    // ---- notifications ---------------------------------------------------------------------------------------------
+
+    /// Collects this device's notifications from the relay while it isn't connected, or no longer.
+    pub fn collect(&self, on: bool) {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            if inner.collects.replace(on) == Some(on) {
+                return;
+            }
+        }
+        self.settle();
+    }
+
+    /// Tells the space where this device collects, as it is wanted now, and keeps what that takes.
+    fn settle(&self) {
+        let (member, on, relay) = {
+            let inner = self.inner.lock().unwrap();
+            let Some(member) = inner.member.clone() else { return };
+            let Some(on) = inner.collects else { return };
+            (member, on, inner.relay.clone())
+        };
+        let there = self.conn().ok();
+        if !on {
+            self.home.keep_place(None);
+            if let Some(conn) = there {
+                let _ = self.put(&conn, &json!({ "type": "push", "requestId": self.own_id(), "address": null }));
+            }
+            return;
+        }
+        // Until it is there: a server without a relay has none to name.
+        let Some((conn, relay)) = there.zip(relay) else { return };
+        let Some(secrets) = self.load() else { return };
+        let secret = match &secrets.push {
+            Some(secret) => secret.clone(),
+            None => {
+                let Ok(new) = random_key() else { return };
+                if self.change_secrets(|secrets| secrets.push = Some(new.to_string())).is_err() {
+                    return;
+                }
+                new.to_string()
+            }
+        };
+        let place = Place { relay, secret, private: secrets.notification.clone(), space: member.roster.space().to_owned(), device: member.id().to_owned() };
+        let said = self.put(&conn, &json!({ "type": "push", "requestId": self.own_id(), "address": collect::address_of(&place.secret) }));
+        if said.is_ok() {
+            self.home.keep_place(Some(&place));
+        }
+    }
+
+    /// The app left the screen: what is said to this device from now on is collected, and the tunnel can rest.
+    pub fn rest(&self) {
+        let mut inner = self.inner.lock().unwrap();
+        // Only once somebody else listens.
+        if inner.collects != Some(true) || inner.relay.is_none() {
+            return;
+        }
+        inner.resting = true;
+        if let Some(conn) = inner.conn.take() {
+            conn.close();
         }
     }
 
@@ -512,6 +587,12 @@ impl SpaceClient {
     fn run(self: Arc<Self>, epoch: u64) {
         let mut wait = Duration::from_secs(1);
         while self.is_now(epoch) {
+            {
+                let resting = self.wake.wait_while(self.inner.lock().unwrap(), |inner| inner.resting && inner.epoch == epoch).unwrap();
+                if resting.epoch != epoch {
+                    return;
+                }
+            }
             let reached = self.connect(epoch);
             let mut inner = self.inner.lock().unwrap();
             if inner.epoch != epoch {
@@ -543,6 +624,7 @@ impl SpaceClient {
     /// The app is on screen again: dials at once instead of waiting.
     pub fn wake(&self) {
         let mut inner = self.inner.lock().unwrap();
+        inner.resting = false;
         if inner.conn.is_none() && inner.member.is_some() {
             inner.woken = true;
             self.wake.notify_all();
@@ -568,7 +650,7 @@ impl SpaceClient {
         };
         {
             let mut inner = self.inner.lock().unwrap();
-            if inner.epoch != epoch {
+            if inner.epoch != epoch || inner.resting {
                 return false;
             }
             inner.conn = Some(conn.clone());
@@ -617,7 +699,8 @@ impl SpaceClient {
             inner.pairing = Pairing::Ended;
         }
         if matches!(inner.reach, Reach::Connecting | Reach::Connected | Reach::Unlocking) {
-            inner.reach = Reach::Unreachable;
+            // At rest nothing is wrong: it is dialed as the app comes back.
+            inner.reach = if inner.resting { Reach::Connecting } else { Reach::Unreachable };
         }
         if let Some(member) = inner.member.as_mut().filter(|_| heard) {
             member.seen = Some(now().as_secs());
@@ -687,6 +770,9 @@ impl SpaceClient {
                     return self.hello(conn).is_ok();
                 }
             }
+            "welcome" => {
+                self.inner.lock().unwrap().relay = message["relay"].as_str().map(str::to_owned);
+            }
             "space-key" => self.new_key(conn, session, message["sealed"].as_str().unwrap_or_default()),
             "reply" if message["requestId"].as_str().is_some_and(|id| id.starts_with(OWN) || self.inner.lock().unwrap().waiting.contains_key(id)) => {
                 let id = message["requestId"].as_str().unwrap_or_default();
@@ -700,12 +786,19 @@ impl SpaceClient {
             "pair-ready" | "pair-request" | "pair-ended" => self.pairing_step(conn, kind, &message),
             _ => {
                 if kind == "state" {
-                    session.open = true;
+                    let first = !std::mem::replace(&mut session.open, true);
                     {
                         let mut inner = self.inner.lock().unwrap();
                         (inner.stay_locked, inner.problem, inner.shut) = (false, None, false);
                     }
                     self.set_reach(Reach::Connected);
+                    if first {
+                        self.settle();
+                    }
+                }
+                if kind == "notice" {
+                    // Otherwise it comes sealed through the relay as well.
+                    let _ = self.put(conn, &json!({ "type": "noticed", "id": message["id"] }));
                 }
                 self.keep_copy(kind, &message);
                 (self.emit)(json!({ "type": "space-message", "message": message }));
@@ -991,6 +1084,8 @@ impl SpaceClient {
         self.home.forget_approver();
         // The key too: what of it a disk may still hold opens with nothing.
         self.home.forget_copy_key();
+        self.home.keep_place(None);
+        (inner.relay, inner.resting) = (None, false);
         match inner.copy.take() {
             Some(copy) => copy.clear(),
             None => copy::delete(&self.dir.join("copy")),

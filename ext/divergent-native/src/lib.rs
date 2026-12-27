@@ -6,6 +6,8 @@ mod auth;
 #[cfg(target_os = "ios")]
 mod background;
 #[cfg(target_os = "android")]
+mod connected;
+#[cfg(target_os = "android")]
 mod java;
 mod keyfield;
 mod location;
@@ -348,6 +350,44 @@ impl Agent {
         }
         #[cfg(not(tailcat))]
         Err(NO_TUNNEL.into())
+    }
+
+    /// Collects this device's notifications from the relay while the app isn't connected, on Android with a service that
+    /// shows itself, or no longer.
+    pub async fn stay_connected(on: bool) -> Result<(), String> {
+        #[cfg(tailcat)]
+        {
+            space::away(move |space| Ok(space.collect(on && cfg!(target_os = "android")))).await
+        }
+        #[cfg(not(tailcat))]
+        {
+            let _ = on;
+            Err(NO_TUNNEL.into())
+        }
+    }
+
+    /// The app left the screen: where notifications are collected, the tunnel rests until `space_wake`.
+    pub fn space_rest() {
+        #[cfg(tailcat)]
+        if let Ok(space) = space::get() {
+            space.rest();
+        }
+    }
+
+    /// Whether the app is free of Android's limits for saving battery, which some makers make stricter; true elsewhere.
+    pub fn battery_unrestricted() -> bool {
+        #[cfg(target_os = "android")]
+        {
+            connected::unrestricted()
+        }
+        #[cfg(not(target_os = "android"))]
+        true
+    }
+
+    /// Asks for that on the system's own prompt.
+    pub fn ask_battery() {
+        #[cfg(target_os = "android")]
+        connected::ask();
     }
 
     /// Sends one client message to the space. None that carries a key, changes the roster or claims authentication goes

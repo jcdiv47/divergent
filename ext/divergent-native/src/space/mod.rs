@@ -6,6 +6,8 @@
 
 pub mod approver;
 pub mod client;
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub mod collect;
 pub mod copy;
 
 use std::path::PathBuf;
@@ -25,6 +27,8 @@ use client::{Home, SpaceClient};
 const SECRETS: &str = "space";
 /// The key of this device's copy.
 const COPY: &str = "space-copy";
+/// Where this device collects its notifications, and what opens them ([`collect::Place`]).
+pub const PLACE: &str = "space-push";
 /// The approval key's handle on a Mac, or a software key.
 #[cfg(not(any(target_os = "android", all(target_os = "ios", not(target_abi = "sim")))))]
 const APPROVAL: &str = "space-approval";
@@ -192,6 +196,21 @@ impl Home for App {
         getrandom::fill(&mut *key).ok()?;
         keys::set(COPY, &Zeroizing::new(STANDARD.encode(*key))).inspect_err(|error| log::warn!("no key for this device's copy: {error}")).ok()?;
         Some(key)
+    }
+
+    fn keep_place(&self, place: Option<&collect::Place>) -> bool {
+        let kept = keys::read(PLACE).ok().flatten().map(Zeroizing::new);
+        let next = place.and_then(|place| serde_json::to_string(place).ok()).map(Zeroizing::new);
+        if kept != next {
+            let done = next.as_ref().map_or_else(|| keys::delete(PLACE), |next| keys::set(PLACE, next));
+            if let Err(error) = done {
+                log::warn!("where this device collects notifications couldn't be kept: {error}");
+                return false;
+            }
+        }
+        #[cfg(target_os = "android")]
+        crate::connected::run(place.is_some());
+        true
     }
 
     fn forget_copy_key(&self) {

@@ -1186,7 +1186,8 @@
   },
   "said": {
     "notice": {
-      "dataset": "A change to %{dataset} wasn't saved"
+      "dataset": "A change to %{dataset} wasn't saved",
+      "decision": "Decision needed"
     },
     "ssh": {
       "hostKey": "The Mac doesn't trust %{host}'s host key. Verify its fingerprint with the server's owner, then add it to known_hosts on the Mac.",
@@ -1720,12 +1721,30 @@
       "approvals": "Approvals",
       "routines": "Routine Results",
       "reminders": "Reminders",
-      "working": "Work in Progress"
+      "working": "Work in Progress",
+      "connected": "Connection to Your Bots"
     },
     "offer": "Notifications are off, so this reminder shows only in the Thread.",
     "working": {
       "title": "%{bot} is working",
       "detail": "You'll be notified when it's done."
+    },
+    "locked": {
+      "title": "Tap to unlock your bots",
+      "detail": "Your server started again. They go on once you open Divergent."
+    },
+    "connected": {
+      "title": "Connected to your bots",
+      "away": "Waiting for a connection",
+      "detail": "So their notifications come at once."
+    },
+    "stay": {
+      "title": "Stay Connected",
+      "detail": "Notifications come at once, with the app closed too. Android shows that it runs, and it uses some battery.",
+      "off": "Off: they come while the app is open. Reminders still come on time.",
+      "battery": "This phone may hold them back",
+      "batteryDetail": "Some phones end the connection to save battery while they lie still.",
+      "allow": "Allow"
     }
   },
   "library": {

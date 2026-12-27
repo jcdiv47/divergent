@@ -71,12 +71,12 @@ ndk-context = "0.1.1"
 rxing = { version = "0.9", default-features = false, features = ["encoding_rs", "decoders", "qrcode"] }
 
 # The tunnel's library (build.rs makes its package), and what only the system starts (android/src, built by android/build.sh): the receiver of reminders' alarms, and the service
-# that keeps a run going after you leave the app; and what answers through a class, which only Java can define: the scanner's camera and the approval key's prompt. An alarm at the exact time needs
+# that keeps a run going after you leave the app, and the one that stays connected for notifications; and what answers through a class, which only Java can define: the scanner's camera and the approval key's prompt. An alarm at the exact time needs
 # USE_EXACT_ALARM from Android 13 and SCHEDULE_EXACT_ALARM on 12, both granted at install; before, none.
 [package.metadata.nsh.android]
 libraries = ["android/alerts.jar", "android/tailcat.aar"]
-permissions = ["CAMERA", "USE_BIOMETRIC", "USE_EXACT_ALARM", "SCHEDULE_EXACT_ALARM", "RECEIVE_BOOT_COMPLETED", "FOREGROUND_SERVICE", "WAKE_LOCK"]
-application = ["""<receiver android:name="dev.divergent.Alerts" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter></receiver>""", """<service android:name="dev.divergent.Working" android:exported="false" android:foregroundServiceType="shortService"/>"""]
+permissions = ["CAMERA", "USE_BIOMETRIC", "USE_EXACT_ALARM", "SCHEDULE_EXACT_ALARM", "RECEIVE_BOOT_COMPLETED", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "WAKE_LOCK"]
+application = ["""<receiver android:name="dev.divergent.Alerts" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter></receiver>""", """<service android:name="dev.divergent.Working" android:exported="false" android:foregroundServiceType="shortService"/>""", """<service android:name="dev.divergent.Connected" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Holds one connection to the user's own relay, over which end-to-end encrypted notifications of their own server come. The app uses no push service of Google's."/></service>"""]
 
 # Photos are decoded and scaled at release speed in tests and debug runs too.
 [profile.dev.package.image]

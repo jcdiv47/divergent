@@ -225,7 +225,8 @@ export function JoinSpaceSheet() {
 		>
 			<View class="gap-4">
 				<If when={step() === "link"}>
-					<CodeScanner label={t("scanner.label")} onCode={start} onOther={() => error.set(t("space.join.other"))} testID="join-scanner" />
+					{/* A link that opened the app starts by itself: the camera isn't asked for. */}
+					<If when={spaceLink() === ""}><CodeScanner label={t("scanner.label")} onCode={start} onOther={() => error.set(t("space.join.other"))} testID="join-scanner" /></If>
 					<Field label={t("space.join.link")} value={link()} onChange={(v) => { link.set(v); error.set(null); }} placeholder="divergent://pair#…" autoCapitalize="none" autoComplete="off" testID="join-link" />
 				</If>
 				<If when={step() === "confirm"}>

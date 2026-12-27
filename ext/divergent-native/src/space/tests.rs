@@ -83,6 +83,7 @@ impl Server {
         for service in ["OPENAI", "OPENROUTER", "DEEPSEEK", "BRAVE", "AMAP"] {
             command.env_remove(format!("{service}_API_KEY"));
         }
+        command.env("DIVERGENT_DEV_LOCKED_AFTER", "1");
         if let Some(versions) = versions {
             command.env("DIVERGENT_DEV_VERSIONS", versions);
         }
@@ -146,6 +147,7 @@ struct Keys {
     secrets: Mutex<Option<String>>,
     approval: Mutex<Option<[u8; 32]>>,
     copy: Mutex<Option<[u8; 32]>>,
+    place: Mutex<Option<super::collect::Place>>,
 }
 
 struct Own(Arc<Keys>, &'static str);
@@ -179,6 +181,10 @@ impl Home for Own {
             getrandom::fill(&mut key).unwrap();
             key
         })))
+    }
+    fn keep_place(&self, place: Option<&super::collect::Place>) -> bool {
+        *self.0.place.lock().unwrap() = place.cloned();
+        true
     }
     fn forget_copy_key(&self) {
         *self.0.copy.lock().unwrap() = None;
@@ -407,7 +413,7 @@ fn recovered() {
         let dir = server.dir.join(reach);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("space.json"), other.to_string()).unwrap();
-        let keys = Keys { secrets: Mutex::new(new.keys.secrets.lock().unwrap().clone()), approval: Mutex::new(*new.keys.approval.lock().unwrap()), copy: Mutex::default() };
+        let keys = Keys { secrets: Mutex::new(new.keys.secrets.lock().unwrap().clone()), approval: Mutex::new(*new.keys.approval.lock().unwrap()), copy: Mutex::default(), place: Mutex::default() };
         let doubting = Device::open(dir, "New", Arc::new(keys));
         doubting.reaches(reach);
         assert!(doubting.client.send(json!({ "type": "submit", "requestId": "x", "text": "Hi" })).is_err());
@@ -515,4 +521,45 @@ fn other_versions() {
     phone.client.wake();
     phone.reaches("connected");
     assert_eq!(phone.sends("n1", note())["ok"], true);
+}
+
+#[test]
+fn a_device_at_rest_collects_what_it_is_told_from_the_relay() {
+    in_child("space::tests::at_rest");
+}
+
+#[test]
+#[ignore = "runs in a child process (a_device_at_rest_collects_what_it_is_told_from_the_relay)"]
+fn at_rest() {
+    let mut server = Server::new("rest");
+    let phone = server.device("Phone");
+    let (link, _lines) = server.set_up();
+    phone.client.collect(true);
+    phone.client.join(&link).unwrap();
+    phone.reaches("connected");
+    let place = wait_for("the place", || phone.keys.place.lock().unwrap().clone());
+    assert_eq!(place.relay, server.url);
+    // Its secret stays here: the server knows only the address.
+    let kept = std::fs::read_dir(server.dir.join("server/spaces")).unwrap().map(|space| std::fs::read_to_string(space.unwrap().path().join("push.json")).unwrap()).collect::<String>();
+    assert!(kept.contains(&super::collect::address_of(&place.secret)) && !kept.contains(&place.secret), "{kept}");
+
+    // At rest it isn't connected, and nothing is wrong. The server restarts and waits to be unlocked.
+    phone.client.rest();
+    phone.reaches("connecting");
+    server.stop();
+    server.start();
+    let collector = super::collect::Collector::new();
+    let next = || server._runtime.block_on(async { tokio::time::timeout(Duration::from_secs(40), collector.next(|| Some(place.clone()))).await.expect("nothing came") }).unwrap();
+    assert_eq!(next(), json!({ "connected": true }));
+    assert_eq!(next()["show"]["id"], "locked");
+    // The app opens, which unlocks the space: that takes the notification away.
+    phone.client.wake();
+    phone.reaches("connected");
+    assert_eq!(next(), json!({ "clear": "" }));
+
+    // Turned off, or gone from the space, nothing is kept for it.
+    phone.client.collect(false);
+    wait_for("no place", || phone.keys.place.lock().unwrap().is_none().then_some(()));
+    phone.client.rest();
+    assert_eq!(phone.client.status()["reach"], "connected");
 }
