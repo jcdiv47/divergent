@@ -262,11 +262,11 @@ fn two_devices() {
         assert!(phone.client.send(refused.clone()).is_err(), "{refused}");
     }
     let allow = json!({ "type": "approval", "id": "gone", "key": "k", "allow": true, "always": false, "authenticated": true });
-    assert!(phone.sends("a1", allow.clone())["error"].to_string().contains("Allow needs"));
+    assert!(phone.sends("a1", allow.clone())["error"].to_string().contains("That needs Face ID"));
     let id = format!("{}-a2", std::time::UNIX_EPOCH.elapsed().unwrap().as_millis());
     assert!(phone.client.send_signed(json!({ "type": "bot-request", "botId": "jarvis", "requestId": id, "command": allow }), "Allow").unwrap());
     let signed = phone.answer(&id).to_string();
-    assert!(!signed.contains("Allow needs") && !signed.contains("too old"), "{signed}");
+    assert!(!signed.contains("That needs Face ID") && !signed.contains("too old"), "{signed}");
 
     // A key goes to the space from this side only, signed, and is removed the same way.
     assert!(phone.client.send(json!({ "type": "secret", "service": "brave", "value": "x" })).is_err());
