@@ -139,6 +139,8 @@ export type RoleState = {
 	routineId?: string;
 	/** An operator's or coder's SSH host, by alias: its SSH tools work only there (absent: a coder works locally). */
 	host?: string;
+	/** The device the user's latest message came from: its tools are asked first. */
+	device?: string;
 	/** Set once web or other untrusted content entered this conversation (trust.md "Web taint"). */
 	tainted?: boolean;
 	[key: string]: any;

@@ -17,7 +17,7 @@ pub type Answer = Pin<Box<dyn Future<Output = Result<Json, String>> + Send>>;
 
 /// What the device around the host offers. Everything has an answer for a machine that offers nothing, as a server.
 pub trait Device: Send + Sync {
-    /// Runs the device tool `name` (`location.current`), or `None` when this device has no such tool.
+    /// Runs what `name` stands for (`device.tool`), or `None` when this device has no such tool.
     fn call(&self, _name: &str, _args: Json) -> Option<Answer> {
         None
     }

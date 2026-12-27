@@ -89015,27 +89015,33 @@ ${body}
     96: "Thunderstorm with hail",
     99: "Thunderstorm with hail"
   };
+  function onDevice(role, tool, args, signal) {
+    return hostCall("device.tool", { tool, args, ...role.device ? { device: role.device } : {} }, signal);
+  }
+  __name(onDevice, "onDevice");
   async function here(role, signal) {
-    const found = await hostCall("location.current", { ask: attended(role) }, signal).catch(() => ({ status: "unavailable" }));
-    if (found.status === "granted" && "latitude" in found) return found;
-    const why = found.status === "denied" ? "The user doesn't let the app read this device's location, and only the system's settings change that." : found.status === "default" ? "The user hasn't said yet whether the app may read this device's location." : "This device's location isn't available now.";
+    const ask3 = attended(role);
+    const { device, result: found } = await onDevice(role, "location_current", { ask: ask3 }, signal).catch(() => ({ device: "", result: { status: "none" } }));
+    const { latitude, longitude, accuracy } = found;
+    if (found.status === "granted" && [latitude, longitude, accuracy].every(Number.isFinite)) return { device, latitude, longitude, accuracy };
+    const why = found.status === "denied" ? `The user doesn't let the app read the location of ${device}, and only the system's settings change that.` : found.status === "default" ? `The user hasn't said yet whether the app may read the location of ${device}.` : found.status === "none" ? "None of the user's devices is connected with the app open, so their location isn't known." : `The location of ${device} isn't available now.`;
     return `${why} Use a place they told you about, or ask them which city.`;
   }
   __name(here, "here");
   var locationCurrent = defineTool({
     name: "location_current",
-    description: "Where this device is now, as coordinates, for what is near the user. The first time, the system asks the user to allow it. Use it only when the request is about where they are.",
+    description: "Where the user's device is now, as coordinates, for what is near the user. The first time, the system asks the user to allow it. Use it only when the request is about where they are.",
     parameters: obj({}),
     replay: "safe",
     async execute(_args, api, context2) {
       const found = await here(await roleOf(api), context2.abortSignal);
       if (typeof found === "string") return text3(found, true);
-      return text3(`latitude ${found.latitude.toFixed(4)}, longitude ${found.longitude.toFixed(4)}, within ${Math.round(found.accuracy)} m`);
+      return text3(`latitude ${found.latitude.toFixed(4)}, longitude ${found.longitude.toFixed(4)}, within ${Math.round(found.accuracy)} m, says ${found.device}`);
     }
   });
   var weather = defineTool({
     name: "weather",
-    description: "Current conditions and a daily forecast for a named place, or for where this device is when no place is named.",
+    description: "Current conditions and a daily forecast for a named place, or for where the user's device is when no place is named.",
     parameters: obj({
       place: opt(str({ description: "A city or place name, e.g. 'Hangzhou' or 'Paris, France'. Name it when the user did, or when they told you where they live and mean that. Omit it for where they are now: the first time, the system asks them to allow it." })),
       days: opt(num({ minimum: 1, maximum: 7, description: "Days of forecast, 1\u20137 (default 3)" }))
@@ -89843,7 +89849,7 @@ ${JSON.stringify(record.resultSchema)}`;
           maxTurns: ROLES[args.role].maxTurns
         });
         const workerRole = await tx.doc(RoleDoc, conversation.id);
-        Object.assign(workerRole, { role: args.role, botId: role.botId, origin: role.origin, taskId: id, tainted: role.tainted === true, ...args.host !== void 0 ? { host: sshHub.host(args.host).alias } : {} });
+        Object.assign(workerRole, { role: args.role, botId: role.botId, origin: role.origin, taskId: id, tainted: role.tainted === true, ...role.device ? { device: role.device } : {}, ...args.host !== void 0 ? { host: sshHub.host(args.host).alias } : {} });
         tasks.tasks[id] = stored({
           id,
           botId: role.botId,
@@ -93724,7 +93730,13 @@ ${error.stack}` : ""}`);
           await this.harness.commit(async (tx) => {
             (await tx.doc(PrefsDoc)).lastUserMessageAt[botId] = Date.now();
             (await tx.doc(HandoffsDoc)).hops = 0;
-            if (!fromBot && role.origin !== "user") Object.assign(await tx.doc(RoleDoc, root.id), { origin: "user" });
+            const device = typeof m2.pairedDevice === "string" ? m2.pairedDevice : void 0;
+            if (!fromBot && (role.origin !== "user" || role.device !== device)) {
+              const now = await tx.doc(RoleDoc, root.id);
+              now.origin = "user";
+              if (device === void 0) delete now.device;
+              else now.device = device;
+            }
           }, context);
           return;
         }

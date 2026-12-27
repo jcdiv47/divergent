@@ -364,8 +364,6 @@ function DeviceTools() {
 					}
 					testID="location-row"
 				/>
-				<Row title={t("settings.tools.calendar")} icon="calendar" value={t("settings.tools.later")} />
-				<Row title={t("settings.tools.reminders")} icon="list-checks" value={t("settings.tools.later")} />
 			</Group>
 		</>
 	);

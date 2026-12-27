@@ -152,30 +152,40 @@ const WMO: Record<number, string> = {
 	95: "Thunderstorm", 96: "Thunderstorm with hail", 99: "Thunderstorm with hail",
 };
 
-/** Where this device is, or why that isn't known, in words for the model. Only a run the user is there for may bring up
- * the system's question (capabilities.md "Location"). */
-async function here(role: RoleState, signal: AbortSignal | undefined): Promise<{ latitude: number; longitude: number; accuracy: number } | string> {
-	const found = await hostCall<{ status: string; latitude: number; longitude: number; accuracy: number }>("location.current", { ask: attended(role) }, signal).catch(() => ({ status: "unavailable" as const }));
-	if (found.status === "granted" && "latitude" in found) return found;
-	const why = found.status === "denied" ? "The user doesn't let the app read this device's location, and only the system's settings change that." : found.status === "default" ? "The user hasn't said yet whether the app may read this device's location." : "This device's location isn't available now.";
+/** Runs a tool of one of the user's devices, the one they asked on if it has it (server.md "Device tools"). Resolves the
+ * device's name and what it found; throws when none answers. */
+function onDevice<T>(role: RoleState, tool: string, args: Record<string, unknown>, signal: AbortSignal | undefined): Promise<{ device: string; result: T }> {
+	return hostCall("device.tool", { tool, args, ...(role.device ? { device: role.device } : {}) }, signal);
+}
+
+type Position = { latitude: number; longitude: number; accuracy: number };
+
+/** Where the user's device is, or why that isn't known, in words for the model. Only a run the user is there for may bring
+ * up the system's question (capabilities.md "Location"). */
+async function here(role: RoleState, signal: AbortSignal | undefined): Promise<(Position & { device: string }) | string> {
+	const ask = attended(role);
+	const { device, result: found } = await onDevice<{ status: string } & Partial<Position>>(role, "location_current", { ask }, signal).catch(() => ({ device: "", result: { status: "none" } as { status: string } & Partial<Position> }));
+	const { latitude, longitude, accuracy } = found;
+	if (found.status === "granted" && [latitude, longitude, accuracy].every(Number.isFinite)) return { device, latitude: latitude!, longitude: longitude!, accuracy: accuracy! };
+	const why = found.status === "denied" ? `The user doesn't let the app read the location of ${device}, and only the system's settings change that.` : found.status === "default" ? `The user hasn't said yet whether the app may read the location of ${device}.` : found.status === "none" ? "None of the user's devices is connected with the app open, so their location isn't known." : `The location of ${device} isn't available now.`;
 	return `${why} Use a place they told you about, or ask them which city.`;
 }
 
 const locationCurrent = defineTool({
 	name: "location_current",
-	description: "Where this device is now, as coordinates, for what is near the user. The first time, the system asks the user to allow it. Use it only when the request is about where they are.",
+	description: "Where the user's device is now, as coordinates, for what is near the user. The first time, the system asks the user to allow it. Use it only when the request is about where they are.",
 	parameters: obj({}),
 	replay: "safe",
 	async execute(_args, api, context) {
 		const found = await here(await roleOf(api), context.abortSignal);
 		if (typeof found === "string") return text(found, true);
-		return text(`latitude ${found.latitude.toFixed(4)}, longitude ${found.longitude.toFixed(4)}, within ${Math.round(found.accuracy)} m`);
+		return text(`latitude ${found.latitude.toFixed(4)}, longitude ${found.longitude.toFixed(4)}, within ${Math.round(found.accuracy)} m, says ${found.device}`);
 	},
 });
 
 const weather = defineTool({
 	name: "weather",
-	description: "Current conditions and a daily forecast for a named place, or for where this device is when no place is named.",
+	description: "Current conditions and a daily forecast for a named place, or for where the user's device is when no place is named.",
 	parameters: obj({
 		place: opt(str({ description: "A city or place name, e.g. 'Hangzhou' or 'Paris, France'. Name it when the user did, or when they told you where they live and mean that. Omit it for where they are now: the first time, the system asks them to allow it." })),
 		days: opt(num({ minimum: 1, maximum: 7, description: "Days of forecast, 1–7 (default 3)" })),
@@ -1045,7 +1055,7 @@ const delegate = defineTool({
 				maxTurns: ROLES[args.role]!.maxTurns,
 			});
 			const workerRole = await tx.doc(RoleDoc, conversation.id);
-			Object.assign(workerRole, { role: args.role, botId: role.botId, origin: role.origin, taskId: id, tainted: role.tainted === true, ...(args.host !== undefined ? { host: sshHub.host(args.host)!.alias } : {}) });
+			Object.assign(workerRole, { role: args.role, botId: role.botId, origin: role.origin, taskId: id, tainted: role.tainted === true, ...(role.device ? { device: role.device } : {}), ...(args.host !== undefined ? { host: sshHub.host(args.host)!.alias } : {}) });
 			tasks.tasks[id] = stored({
 				id,
 				botId: role.botId,

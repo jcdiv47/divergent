@@ -49,7 +49,7 @@ const LONGEST: usize = 32 << 20;
 /// What the IDs of this side's own requests begin with.
 const OWN: &str = "native-";
 /// What only this side sends: the messages that carry a key, or change who is on the roster.
-const NATIVE: [&str; 12] = ["push", "noticed", "hello", "ping", "unlock", "lock", "secret", "roster", "devices", "device-change", "pair", "pair-answer"];
+const NATIVE: [&str; 13] = ["tool-result", "push", "noticed", "hello", "ping", "unlock", "lock", "secret", "roster", "devices", "device-change", "pair", "pair-answer"];
 
 const AWAY: &str = "Your server can't be reached.";
 /// A copy that hasn't reached its space for so long shows only once the owner authenticated.
@@ -75,6 +75,10 @@ pub trait Home: Send + Sync {
     fn forget_copy_key(&self);
     /// Keeps where this device collects notifications and begins to, or with `None` ends that. Whether it could.
     fn keep_place(&self, place: Option<&Place>) -> bool;
+    /// The names of the tools this device lends to its person's bots.
+    fn serves(&self) -> Vec<&'static str>;
+    /// Runs one of them, which can take a while. `here`: the person asked on this device, so it may ask them something.
+    fn run_tool(&self, tool: &str, args: &Value, here: bool) -> Result<Value, String>;
     fn name(&self) -> String;
     fn platform(&self) -> &'static str;
 }
@@ -712,7 +716,7 @@ impl SpaceClient {
     }
 
     fn hello(&self, conn: &Conn) -> Result<(), String> {
-        self.put(conn, &json!({ "type": "hello", "versions": versions::ours(), "streamUpdates": true }))
+        self.put(conn, &json!({ "type": "hello", "versions": versions::ours(), "serves": self.home.serves(), "streamUpdates": true }))
     }
 
     fn put(&self, conn: &Conn, message: &Value) -> Result<(), String> {
@@ -783,6 +787,9 @@ impl SpaceClient {
                     let _ = waiter.send(result);
                 }
             }
+            "tool-call" => self.lend(message),
+            // Whatever it finds by then is dropped there.
+            "tool-cancel" => {}
             "pair-ready" | "pair-request" | "pair-ended" => self.pairing_step(conn, kind, &message),
             _ => {
                 if kind == "state" {
@@ -805,6 +812,26 @@ impl SpaceClient {
             }
         }
         true
+    }
+
+    /// Runs a tool of this device for its person's bots (server.md "Device tools"), beside whatever else comes. One it
+    /// doesn't lend is refused, whoever asks.
+    fn lend(self: &Arc<Self>, call: Value) {
+        let client = self.clone();
+        std::thread::spawn(move || {
+            let tool = call["tool"].as_str().unwrap_or_default();
+            let lent = client.home.serves().contains(&tool);
+            let done = if lent { client.home.run_tool(tool, &call["args"], call["here"] == true) } else { Err(format!("unavailable: this device has no {tool}")) };
+            let mut answer = json!({ "type": "tool-result", "callId": call["callId"] });
+            match done {
+                Ok(result) => answer["result"] = result,
+                Err(error) => answer["error"] = json!(error),
+            }
+            // On the connection there is now: the space knows whom it asked.
+            if let Ok(conn) = client.conn() {
+                let _ = client.put(&conn, &answer);
+            }
+        });
     }
 
     /// The space names the server's generation and its roster (devices.md "The roster", server.md "Moving the server").

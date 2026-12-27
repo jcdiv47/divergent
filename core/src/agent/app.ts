@@ -1416,7 +1416,13 @@ export class App implements AppEnv {
 				await this.harness.commit(async (tx) => {
 					(await tx.doc(PrefsDoc)).lastUserMessageAt[botId] = Date.now();
 					(await tx.doc(HandoffsDoc)).hops = 0;
-					if (!fromBot && role.origin !== "user") Object.assign(await tx.doc(RoleDoc, root.id), { origin: "user" });
+					const device = typeof m.pairedDevice === "string" ? m.pairedDevice : undefined;
+					if (!fromBot && (role.origin !== "user" || role.device !== device)) {
+						const now = (await tx.doc(RoleDoc, root.id)) as RoleState;
+						now.origin = "user";
+						if (device === undefined) delete now.device;
+						else now.device = device;
+					}
 				}, context);
 				return;
 			}

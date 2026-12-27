@@ -18,6 +18,7 @@
 mod devices;
 mod handover;
 mod keeper;
+mod lend;
 #[cfg(feature = "tunnel")]
 mod link;
 mod lines;
@@ -799,6 +800,8 @@ fn run(data: &Path, reach: Reach) {
     // Few, so that a client which sends more than the space can take waits.
     let (events, next) = sync_channel(16);
     let mut devices = Devices::new(data, &reach, &clients, &events);
+    let lent = lend::Lent::new(clients.clone(), devices.members.clone());
+    divergent_host::services::use_device(lend::Lending(lent.clone()));
     if let Some(open) = &unlocked {
         devices.check(&open.space);
         devices.renew_key(&open.space, keeper.as_mut());
@@ -840,6 +843,7 @@ fn run(data: &Path, reach: Reach) {
                     open.host.client(json!({ "type": "bye", "client": session.client() }).to_string());
                 }
                 devices.notices.gone(session.device());
+                lent.gone(session.device());
                 #[cfg(feature = "tunnel")]
                 if devices.pairing.as_ref().is_some_and(|pairing| pairing.is_left_by(&session)) {
                     devices.end_pairing(false);
@@ -946,6 +950,12 @@ fn run(data: &Path, reach: Reach) {
                     devices.notices.noticed(session.device(), message["id"].as_str().unwrap_or_default());
                 }
             }
+            // What a tool of the device found.
+            ("tool-result", _) => {
+                if let From::Device(session) = &from {
+                    lent.answered(session.device(), &mut message);
+                }
+            }
             ("devices", _) => {
                 clients.answer(&from, &clients.roster_message(&devices.members.now()));
                 clients.reply(&from, &message, Ok(()));
@@ -1003,7 +1013,7 @@ fn run(data: &Path, reach: Reach) {
                 From::Local => open.host.client(String::from_utf8_lossy(&line).into_owned()),
                 From::Device(session) => {
                     if kind == "hello" {
-                        session.greet();
+                        session.greet(&message["serves"]);
                         devices.greet(&from, version);
                     }
                     let roster = devices.members.now();

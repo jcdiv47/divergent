@@ -147,7 +147,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `roster { generation, entries }` | The server's [generation](#moving-the-server) and the whole roster, after `hello` and each time it changes, for the device to check |
 | `snapshot`, `change` | What the screens show: bots with the last thing said and what is unread, Threads, artifacts, tasks, routines, reminders to come, limits and usage |
 | `stream { text, botId }` | The live answer |
-| `tool-call { callId, tool, args, approval? }`, `tool-cancel` | Asks this device to run one of its tools |
+| `tool-call { callId, tool, args, here, approval? }`, `tool-cancel` | Asks this device to run one of its tools, and says with `here` whether the request came from it: only then may the device ask the person something |
 | `notice { id, kind, botId, title, body }` | What a notification says, while the device is connected; with the kind `seen`, that those of a bot can go |
 | Replies | Answers to requests, to the client that asked |
 
@@ -163,7 +163,7 @@ Input `source` values: `typed`, `voice`, `quick-ask`, `share`, `notification-rep
 
 Some tools come from a device: `location_current`, `calendar_*` and `reminders_*`, `music_*`, `health_query`, `maps_open`, `photos_search`, `alarms_*`, and on a Mac Shortcuts, Messages, the local shell, local MCP programs and [SSH through that Mac](capabilities.md#ssh-hosts) ([Platforms](platforms.md#device-tools-across-platforms)). A connected device names in `hello` the ones it offers, and the space calls them with `tool-call`; the device runs them under its own system permissions and returns a typed result.
 
-- **Which device.** For a request from a device that offers the tool, that device. Otherwise the device chosen for the tool's group in **Settings → What Bots Can Do**, else the one of the person's devices that is connected and offers it. A result names the device it came from. The model never picks: a tool's name and arguments are the same whichever device serves it.
+- **Which device.** For a request from a device that offers the tool, that device. Otherwise the device chosen for the tool's group in **Settings → What Bots Can Do**, else the one of the person's devices that offers it and connected last. A result names the device it came from. The model never picks: a tool's name and arguments are the same whichever device serves it.
 - **A person's devices serve that person only.** A space can call only devices on its own [roster](devices.md#the-roster).
 - **When no device answers**, because none is connected, the group is off, or the system's permission is missing, the call returns `unavailable` with the reason and when the device was last there. The run copes: it says so or uses what it knows. A phone is reachable while its app is open and for the short time after; the space never counts on waking it.
 - **Shared ahead of time.** For routines, a device can share **Calendar**, **Reminders** and **Location** with the space whenever its app runs: the events of the next 14 days, the open to-dos, the last position. Each is a switch on the tool's page, off at first, and says what it stores. When the device isn't there, the matching read tool answers from this copy and says how old it is; the copy is replaced each time and deleted when the switch goes off. Health isn't shared this way: its [collector](vault.md#collectors) writes a dataset.

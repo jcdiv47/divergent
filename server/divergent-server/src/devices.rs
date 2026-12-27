@@ -87,6 +87,8 @@ pub struct Session {
     waiting: AtomicUsize,
     /// It said `hello` to the open space, so it gets what every client shows.
     greeted: AtomicBool,
+    /// The tools it lends, and which hello of all of them was its last.
+    lends: Mutex<(Vec<String>, u64)>,
     /// It speaks no version of the protocol that this server does, so nothing else is exchanged.
     foreign: AtomicBool,
     close: Box<dyn Fn() + Send + Sync>,
@@ -96,7 +98,7 @@ impl Session {
     /// A session, and what is to be written to its device. Whoever writes a line then calls [`Session::written`].
     pub fn new(device: &str, close: impl Fn() + Send + Sync + 'static) -> (Arc<Session>, mpsc::Receiver<String>) {
         let (sender, lines) = mpsc::channel();
-        let session = Session { device: device.into(), lines: Mutex::new(Some(sender)), waiting: AtomicUsize::new(0), greeted: AtomicBool::new(false), foreign: AtomicBool::new(false), close: Box::new(close) };
+        let session = Session { device: device.into(), lines: Mutex::new(Some(sender)), waiting: AtomicUsize::new(0), greeted: AtomicBool::new(false), lends: Mutex::default(), foreign: AtomicBool::new(false), close: Box::new(close) };
         (Arc::new(session), lines)
     }
 
@@ -108,7 +110,11 @@ impl Session {
         format!("device:{}", self.device)
     }
 
-    pub fn greet(&self) {
+    /// It said hello, with the names of the tools it lends.
+    pub fn greet(&self, serves: &Value) {
+        static HELLOS: AtomicU64 = AtomicU64::new(1);
+        let names = serves.as_array().into_iter().flatten().filter_map(Value::as_str).filter(|name| name.len() <= 40).take(64).map(str::to_owned).collect();
+        *self.lends.lock().unwrap() = (names, HELLOS.fetch_add(1, Ordering::Relaxed));
         self.greeted.store(true, Ordering::Relaxed);
     }
 
@@ -198,6 +204,16 @@ impl Clients {
     /// The device's connection, once it said hello.
     pub fn session(&self, device: &str) -> Option<Arc<Session>> {
         self.0.lock().unwrap().get(device).filter(|session| session.greeted.load(Ordering::Relaxed)).cloned()
+    }
+
+    /// The connection of a device that lends `tool`: `first` if it does, else the one that said hello last.
+    pub fn lends(&self, tool: &str, first: Option<&str>) -> Option<Arc<Session>> {
+        let sessions = self.0.lock().unwrap();
+        let rank = |session: &&Arc<Session>| {
+            let lends = session.lends.lock().unwrap();
+            lends.0.iter().any(|name| name == tool).then(|| (first == Some(&session.device), lends.1))
+        };
+        sessions.values().filter(|session| session.greeted.load(Ordering::Relaxed)).filter_map(|session| Some((rank(&session)?, session))).max_by_key(|(rank, _)| *rank).map(|(_, session)| session.clone())
     }
 
     /// Sends a message of the agent to the clients it is for.
@@ -400,7 +416,7 @@ impl Gate {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn connected(clients: &Clients, device: &str) -> (Arc<Session>, mpsc::Receiver<String>, Arc<AtomicBool>) {
@@ -416,7 +432,7 @@ mod tests {
     use p256::ecdsa::signature::Signer;
     use p256::ecdsa::{DerSignature, SigningKey};
 
-    const PHONE: &str = "0101010101010101";
+    pub(crate) const PHONE: &str = "0101010101010101";
     const NOW: u64 = 1_800_000_000_000;
 
     fn sign(bytes: &[u8]) -> String {
@@ -424,7 +440,7 @@ mod tests {
         STANDARD.encode(signature.as_bytes())
     }
 
-    fn roster() -> Roster {
+    pub(crate) fn roster() -> Roster {
         let public = |seed: u8| STANDARD.encode(SigningKey::from_slice(&[seed; 32]).unwrap().verifying_key().to_sec1_bytes());
         let device = json!({ "id": PHONE, "name": "Phone", "platform": "ios", "tunnelKey": format!("nodekey:{}", "01".repeat(32)), "approvalKey": public(1), "notificationKey": STANDARD.encode([1; 32]), "sealingKey": STANDARD.encode([1; 32]) });
         let mut first = json!({ "op": "first", "device": device, "recovery": { "signingKey": public(2), "sealingKey": STANDARD.encode([2; 32]) }, "by": PHONE });
@@ -509,13 +525,30 @@ mod tests {
         let clients = Clients::default();
         let (phone, to_phone, _) = connected(&clients, "phone");
         let (_tablet, to_tablet, _) = connected(&clients, "tablet");
-        phone.greet();
+        phone.greet(&Value::Null);
         clients.say(r#"{"type":"stream","text":"a"}"#);
         clients.say(r#"{"type":"reply","client":"device:tablet","ok":true}"#);
         clients.say(r#"{"type":"reply","client":"device:nobody","ok":true}"#);
         clients.say(r#"{"type":"log","text":"for this process only"}"#);
         assert_eq!(to_phone.try_iter().collect::<Vec<_>>(), [r#"{"type":"stream","text":"a"}"#]);
         assert_eq!(to_tablet.try_iter().collect::<Vec<_>>(), [r#"{"type":"reply","client":"device:tablet","ok":true}"#]);
+    }
+
+    #[test]
+    fn a_tool_is_the_asking_devices_else_the_latest_that_has_it() {
+        let clients = Clients::default();
+        let (phone, ..) = connected(&clients, "phone");
+        let (tablet, ..) = connected(&clients, "tablet");
+        let (mac, ..) = connected(&clients, "mac");
+        let lends = |tool: &str, first: Option<&str>| clients.lends(tool, first).map(|session| session.device().to_owned());
+        assert_eq!(lends("location_current", None), None);
+        phone.greet(&json!(["location_current", 7]));
+        tablet.greet(&json!(["location_current"]));
+        mac.greet(&json!(["shell_bash"]));
+        for (first, device) in [(None, "tablet"), (Some("phone"), "phone"), (Some("mac"), "tablet"), (Some("gone"), "tablet")] {
+            assert_eq!(lends("location_current", first).as_deref(), Some(device), "{first:?}");
+        }
+        assert_eq!(lends("calendar_list", Some("phone")), None);
     }
 
     #[test]

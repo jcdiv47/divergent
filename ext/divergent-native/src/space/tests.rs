@@ -189,6 +189,12 @@ impl Home for Own {
     fn forget_copy_key(&self) {
         *self.0.copy.lock().unwrap() = None;
     }
+    fn serves(&self) -> Vec<&'static str> {
+        vec!["location_current"]
+    }
+    fn run_tool(&self, _: &str, args: &Value, here: bool) -> Result<Value, String> {
+        Ok(json!({ "args": args, "here": here }))
+    }
     fn name(&self) -> String {
         self.1.into()
     }

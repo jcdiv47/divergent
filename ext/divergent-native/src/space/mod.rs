@@ -120,6 +120,18 @@ fn software(new: bool) -> Result<Arc<dyn Approver>, String> {
 struct App;
 
 impl Home for App {
+    fn serves(&self) -> Vec<&'static str> {
+        // Where the app can't read a position at all, another device is asked.
+        if crate::location::available() { vec![crate::location::TOOL] } else { Vec::new() }
+    }
+
+    fn run_tool(&self, tool: &str, args: &serde_json::Value, here: bool) -> Result<serde_json::Value, String> {
+        match tool {
+            crate::location::TOOL => Ok(crate::host::runtime().block_on(crate::location::current(here && args["ask"] == true))),
+            _ => Err(format!("unavailable: this device has no {tool}")),
+        }
+    }
+
     fn read(&self) -> Result<Option<Zeroizing<String>>, ()> {
         keys::read(SECRETS).map(|text| text.map(Zeroizing::new)).map_err(drop)
     }
