@@ -442,6 +442,16 @@ in the Thread, in order and evenly spaced: a way back to something you asked wit
   it answers; Next past your last message goes to the end. The ticks are buttons named by their message for screen
   readers, but not stops of the Tab key.
 
+### Times in the Thread
+
+- **Above your messages**, not every one: the day and time (**Yesterday, 7:47 PM**), small, muted and centered, over a
+  message that starts a stretch of the conversation. That is the first, your first of a day, and one that comes an hour
+  or more after what is above it.
+- **A swipe to the left** on a phone or a tablet moves the rows aside and shows when each was sent or came, at the right
+  edge beside its first line. The times above messages stay where they are. Let go, and the rows come back. Up or
+  down still scrolls, a swipe to the right still goes back, and a table wider than the column scrolls under the finger instead.
+- A row whose time isn't known shows none.
+
 ## Motion tokens
 
 | Token | Value | For |
@@ -498,6 +508,7 @@ a view that changes height is laid out again with a layout animation.
 | List grows at the end | the list stays at the end while you are there; the Thread also returns it to the end after any change while you read there (an approval card leaving as rows arrive) | same |
 | You send a message | the list scrolls to it (animated), then follows the answer | jumps |
 | Jump to Latest appears (scrolled more than 80pt from the end) / leaves | a down-arrow icon button, named Jump to Latest (Follow Reply while reviewing a live answer) for screen readers, in a separate row of the dock above the composer keeps messages unobscured. While reviewing a live answer, reserve this row with Follow Reply before the end scrolls away. The button rises 4pt and fades in, `slow`, ease-out; leaves at once as you reach the end | appears / disappears |
+| Swipe to the left on the Thread ([times](#times-in-the-thread)) | the rows follow the finger until the times are in; let go, they come back on a spring without overshoot | they follow the finger, and are back at once |
 | Pointer moves along the [message rail](#message-rail) (Mac) | ticks lengthen by distance from it and shorten behind it, `instant`, ease-out (a transform, never layout) | lengths change at once |
 | The rail's preview card appears / changes / leaves | fades in, `instant`; then its text and place change at once, with the pointer; leaves at once | appears |
 | The rail wakes (scrolling, pointer on it) / rests a second after | opacity between half and full, `base` | instant |

@@ -61,7 +61,7 @@ import {
 } from "./state.ts";
 import { MCP_LIMITS, McpDoc, mcpHub, type McpServer, type McpState } from "./mcp.ts";
 import { applies, type Kit, type KitContext, planKit, summary } from "./kits.ts";
-import { DEVICE_GROUPS } from "./device.ts";
+import { DEVICE_GROUPS, groupOn } from "./device.ts";
 import { SshDoc, sshHub, sshResult, type SshState } from "./ssh.ts";
 import { shellResult, shellHere, shellStatus } from "./shell.ts";
 import { setWebhooks, ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
@@ -236,7 +236,9 @@ export class App implements AppEnv {
 	 * hold every committed write. */
 	private heldCards: Parameters<App["postCard"]>[] | undefined = [];
 
-	async postCard(botId: string, card: Card, requestId: string): Promise<void> {
+	async postCard(botId: string, posted: Card & { at?: number }, requestId: string): Promise<void> {
+		// When it came, for the Thread: an entry keeps no time of its own.
+		const card = { ...posted, at: posted.at ?? Date.now() };
 		if (this.heldCards !== undefined) {
 			this.heldCards.push([botId, card, requestId]);
 			return;
@@ -416,7 +418,7 @@ export class App implements AppEnv {
 
 	/** Deletes the copies nobody shares any more. */
 	private tidyShared(prefs = this.prefsCache): void {
-		this.shared?.keepOnly((device, kind) => prefs.sharing?.[device]?.includes(kind) === true && prefs.toolGroups[kind] !== false);
+		this.shared?.keepOnly((device, kind) => prefs.sharing?.[device]?.includes(kind) === true && groupOn(prefs, kind));
 		this.sharedAt = this.shared?.times() ?? {};
 		this.changed();
 	}
@@ -1334,7 +1336,7 @@ export class App implements AppEnv {
 			models: this.models.available(keyed),
 			seesImages: this.seesImages(keyed),
 			primaryProvider: prefs.primaryProvider ?? null,
-			toolGroups: Object.fromEntries(Object.keys(DEVICE_GROUPS).map((group) => [group, prefs.toolGroups[group] !== false])),
+			toolGroups: Object.fromEntries(Object.keys(DEVICE_GROUPS).map((group) => [group, groupOn(prefs, group)])),
 			served: prefs.served ?? {},
 			sharing: prefs.sharing ?? {},
 			shared: this.sharedAt,
@@ -1609,7 +1611,7 @@ export class App implements AppEnv {
 				const device = deviceOf(m);
 				const group = String(m.group ?? "") as Shareable;
 				// It may have been on its way as the switch went off.
-				if (device === undefined || this.prefsCache.sharing?.[device]?.includes(group) !== true || this.prefsCache.toolGroups[group] === false) return;
+				if (device === undefined || this.prefsCache.sharing?.[device]?.includes(group) !== true || !groupOn(this.prefsCache, group)) return;
 				const { status, ...data } = (m.result ?? {}) as { status?: string };
 				if (status === "granted" && JSON.stringify(data).length <= MOST_SHARED) this.shared?.put(device, group, Date.now(), { status, ...data });
 				// The person took the permission back.

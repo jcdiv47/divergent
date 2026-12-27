@@ -37,6 +37,8 @@ On iPhone the app opens in the Thread of the bot you used last (your primary bot
 
 Tap the name at the top of a Thread for the bot's page. It holds everything of that bot's: its [**Library**](#library), **Board**, **Tasks** and **Notes**, then its **Routines**, persona and memory. Swiping right always takes you back to where you came from. The search button (top right) searches the Thread you are in.
 
+The time shows above a message that starts a new day or comes after a pause. On a phone or a tablet, swipe left on the Thread and hold to see when each message was sent.
+
 To keep a bot at the top of the list, press and hold it and choose **Pin to Top**, or tap the pin on its page.
 
 On the Mac, the sidebar has your bots beside the Thread, and under them the places of the one shown; the menu bar's **Go** menu reaches the places with ⌘1–⌘6 and ⌘F, and the **Bot** menu switches bots with ⌃1–⌃9. **Settings…** is ⌘,.
@@ -204,27 +206,27 @@ Turn on **Settings → What Bots Can Do → Calendar** on a device that has your
 
 You can rename an event, change its dates or times, or replace or clear its location or notes. Edits always ask. If the event has changed since it was listed, ask the assistant to find it again. Recurring events, detached occurrences, events with attendees and read-only calendars are excluded.
 
-### iPhone and iPad fitness and sleep
+### Fitness and sleep
 
-In the packaged iPhone or iPad app, turn on **Settings → What Bots Can Do → Health**. Ask for one metric at a time for up to 31 days. For example, “How far did I walk or run each day last week?”
+Turn on **Settings → What Bots Can Do → Health**. It reads Apple Health on iPhone and iPad, and Health Connect on Android 14 or later. Ask for one metric at a time for up to 31 days. For example, “How far did I walk or run each day last week?”
 
-Review the metric and dates before approving. Keep Divergent open for the first request so iOS can ask for access to that metric. Keep the app open while you ask, since the values come from this device. Daily values go to the assistant and its model provider and may remain in conversation history. Divergent cannot write to Apple Health. A missing reading means there was no readable data. [Apple keeps read permission private](https://developer.apple.com/documentation/healthkit/protecting-user-privacy), so a missing reading can also mean access was declined.
+Review the metric and dates before approving. Keep Divergent open for the first request so the system can ask for access to that metric. Keep the app open while you ask, since the values come from this device. Daily values go to the assistant and its model provider and may remain in conversation history. Divergent cannot write health data. A missing reading means there was no readable data. [Apple keeps read permission private](https://developer.apple.com/documentation/healthkit/protecting-user-privacy), so on iPhone and iPad a missing reading can also mean access was declined. On Android, your fitness apps have to share their data with Health Connect first.
 
-Turn off **Health** in Divergent to stop new requests. Manage individual permissions in **Health → your profile → Apps → Divergent**.
+Turn off **Health** in Divergent to stop new requests. Manage individual permissions in **Health → your profile → Apps → Divergent**, or on Android in **Health Connect → App permissions → Divergent**.
 
 ### iPhone and iPad photo search
 
-In the packaged app, enable **Settings → What Bots Can Do → Photos** and tap **Open Photo Search**. Keep the app open on Wi-Fi while it downloads [Apple’s MobileCLIP-S2 encoders](https://huggingface.co/apple/coreml-mobileclip) and a tokenizer from Hugging Face (about 200 MiB). Choose specific photos or allow library access. You can change the selection later.
+Enable **Settings → What Bots Can Do → Photos** and tap **Open Photo Search**. Choose specific photos or allow library access; you can change that later. Keep the app open while it looks at your photos the first time: it goes on where it stopped.
 
-Try a short description like “a blue car”. The device ranks nearby visual matches, so a result may appear even if there is no exact match. You can open each preview on the device. Hidden photos are excluded and the indexer uses only images available locally.
+Photos are found by the text in them, such as on a receipt, a ticket or a screenshot, and by common things on them, like “dog” or “beach”. It doesn't know colors, moods or people. Hidden photos and those only iCloud has aren't searched.
 
-Local searches stay on the device. Your assistant can also search from the Thread. Each request asks before sending ranked dates and search coverage to the model provider. Photos and their identifiers stay on the device, which has to be connected.
+Your own searches stay on the device. Your assistant can also search from the Thread: “Find my photo of the Starbucks receipt.” Each request asks before sending how many match, and from when, to the model provider. A card in the Thread then shows the photos on that device, which has to be connected.
 
-Turning off **Photos** removes the index. Use **Manage Model** to delete the download too. Manage the system permission separately in the system Settings app under **Apps → Divergent → Photos**.
+Turning off **Photos** deletes what was kept about them. Manage the system permission separately in the system Settings app under **Apps → Divergent → Photos**.
 
-### iPhone and iPad alarms
+### Alarms
 
-Enable **Settings → What Bots Can Do → Alarms**. Keep Divergent open for the first permission prompt. If access is off, open the system Settings app and choose **Apps → Divergent → Alarms**. You can ask for a one-time alarm up to a year ahead. Setting or canceling one requires approval. Listing and canceling cover only alarms scheduled through Divergent. Turning access off blocks new requests and leaves existing alarms in place.
+Enable **Settings → What Bots Can Do → Alarms**. Keep Divergent open for the first permission prompt. If access is off, open the system Settings app and choose **Apps → Divergent → Alarms**. You can ask for a one-time alarm up to a year ahead. Setting or canceling one requires approval. Listing and canceling cover only alarms scheduled through Divergent. Turning access off blocks new requests and leaves existing alarms in place. On Android they go to your phone's clock app, for the next 24 hours, while Divergent is on screen; look there for what is really set.
 
 ### Interactive Board pages
 

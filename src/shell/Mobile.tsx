@@ -21,6 +21,7 @@ import { McpEditor } from "../screens/McpServers";
 import { SshEditor } from "../screens/SshHosts";
 import { ModelTierPage } from "../screens/ModelTier";
 import { AiServicePage } from "../screens/AiService";
+import { PhotoSearchPage } from "../screens/PhotoSearch";
 import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
@@ -127,6 +128,8 @@ function page(route: Route) {
 			return <ModelTierPage tier={route.tier} />;
 		case "ai-service":
 			return <AiServicePage service={route.service} />;
+		case "photo-search":
+			return <PhotoSearchPage ask={route.ask} />;
 	}
 }
 

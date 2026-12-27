@@ -88,6 +88,9 @@
     "permissions": ["REQUEST_INSTALL_PACKAGES"]
   },
   "ios": {
+    "entitlements": {
+      "com.apple.developer.healthkit": true
+    },
     "infoPlist": {
       "ITSAppUsesNonExemptEncryption": false,
       "NSHealthShareUsageDescription": "Your assistant reads the health data you choose, such as steps and sleep, to answer when you ask.",
@@ -99,6 +102,9 @@
       "NSRemindersFullAccessUsageDescription": "Your assistant looks at your to-dos, adds to them and checks them off when you ask.",
       "NSRemindersUsageDescription": "Your assistant looks at your to-dos, adds to them and checks them off when you ask.",
       "NSLocationWhenInUseUsageDescription": "Your assistant uses your location for weather and nearby places when you ask.",
+      "NSPhotoLibraryUsageDescription": "Divergent looks at your photos on this device, so that you and your assistant can find one by what is on it.",
+      "NSAppleMusicUsageDescription": "Your assistant plays music from your library and Apple Music when you ask.",
+      "NSAlarmKitUsageDescription": "Your assistant sets and cancels alarms when you ask and allow it.",
       "NSMicrophoneUsageDescription": "Dictation turns what you say into a message.",
       "NSSpeechRecognitionUsageDescription": "Dictation turns what you say into a message.",
       "UIFileSharingEnabled": true,
@@ -115,6 +121,9 @@
         "NSRemindersFullAccessUsageDescription": "在你提出要求时，助手会查看、添加和勾选待办事项。",
         "NSRemindersUsageDescription": "在你提出要求时，助手会查看、添加和勾选待办事项。",
         "NSLocationWhenInUseUsageDescription": "你询问天气和附近地点时，助手会使用你的位置。",
+        "NSPhotoLibraryUsageDescription": "Divergent 会在本设备上查看你的照片，方便你和助手按内容查找。",
+        "NSAppleMusicUsageDescription": "在你提出要求时，助手会播放你的资料库和 Apple Music 中的音乐。",
+        "NSAlarmKitUsageDescription": "在你提出要求并允许后，助手会设置和取消闹钟。",
         "NSMicrophoneUsageDescription": "听写会把你说的话转成消息。",
         "NSSpeechRecognitionUsageDescription": "听写会把你说的话转成消息。"
       }

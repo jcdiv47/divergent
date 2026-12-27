@@ -27,7 +27,7 @@ import { ModelTierPage, openTier, tierEditing, TIERS } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
 import { bytes, dayAndTime, sentence, shortDate } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
-import { type SettingsPage, settingsPage } from "../nav";
+import { push, type SettingsPage, settingsPage } from "../nav";
 import { locationAccess } from "../location";
 import { askBattery, batteryAllows, notificationAccess, setStaysConnected, staysConnected, turnOnNotifications } from "../notifications";
 import { Badge, Button, Empty, Field, gliding, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, type TileColor, toast, toastError, transition } from "../ui";
@@ -395,9 +395,12 @@ function ShareRow(props: { kind: Shareable }) {
 
 /** One group of the devices' tools: whether bots have it, and whether they ask before they add something. It shows once a
  * device has it. */
-function DeviceGroup(props: { group: "calendar" | "reminders"; icon: "calendar" | "list-checks" }) {
+function DeviceGroup(props: { group: "calendar" | "reminders" | "alarms" | "photos" | "music" | "maps" | "health"; icon: "calendar" | "list-checks" | "alarm-clock" | "image" | "volume-2" | "map" | "activity" }) {
 	const busy = signal(false);
 	const on = () => spaceView()?.toolGroups?.[props.group] !== false;
+	/** Whether it can ask or not before it does something: alarms and photos always do, and a map only shows. */
+	const choice = () => (props.group === "calendar" || props.group === "reminders" || props.group === "music" ? props.group : null);
+	const shares = () => (props.group === "calendar" || props.group === "reminders" ? props.group : null);
 	const policy = () => spaceView()?.toolPolicies?.[props.group] ?? "allow";
 	/** The devices that have it, by name, this one first. */
 	const who = () => {
@@ -425,12 +428,15 @@ function DeviceGroup(props: { group: "calendar" | "reminders"; icon: "calendar" 
 					icon={props.icon}
 					action={<Switch hideLabel label={t(`settings.tools.${props.group}.title`)} checked={on()} onChange={(next) => void save({ on: next })} testID={`tools-${props.group}-on`} />}
 				/>
-				<If when={on()}>
+				<If when={props.group === "photos" && on() && platform.os === "ios"}>
+					<Row title={t("photos.open")} icon="search" iconTone="primary" chevron onPress={() => push({ name: "photo-search" })} testID="open-photo-search" />
+				</If>
+				<If when={on() && choice()}>
 					<View class={`gap-2 border-t border-hairline ${pointer ? "p-3" : "p-4"}`}>
-						<Text class="text-[13px] text-muted-foreground">{t(`settings.tools.${props.group}.before`)}</Text>
-						<Segmented label={t(`settings.tools.${props.group}.before`)} options={[{ value: "allow", label: t("settings.tools.goAhead") }, { value: "review", label: t("settings.tools.askIfUnsure") }, { value: "ask", label: t("settings.tools.alwaysAsk") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
+						<Text class="text-[13px] text-muted-foreground">{t(`settings.tools.${choice()!}.before`)}</Text>
+						<Segmented label={t(`settings.tools.${choice()!}.before`)} options={[{ value: "allow", label: t("settings.tools.goAhead") }, { value: "review", label: t("settings.tools.askIfUnsure") }, { value: "ask", label: t("settings.tools.alwaysAsk") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
 					</View>
-					<ShareRow kind={props.group} />
+					<If when={shares()}>{(kind) => <ShareRow kind={kind()} />}</If>
 				</If>
 			</Group>
 		</If>
@@ -465,6 +471,11 @@ function DeviceTools() {
 			</Group>
 			<DeviceGroup group="calendar" icon="calendar" />
 			<DeviceGroup group="reminders" icon="list-checks" />
+			<DeviceGroup group="alarms" icon="alarm-clock" />
+			<DeviceGroup group="photos" icon="image" />
+			<DeviceGroup group="music" icon="volume-2" />
+			<DeviceGroup group="maps" icon="map" />
+			<DeviceGroup group="health" icon="activity" />
 		</>
 	);
 }

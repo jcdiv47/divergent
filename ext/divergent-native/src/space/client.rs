@@ -85,6 +85,8 @@ pub trait Home: Send + Sync {
     /// What it shares ahead of time of one kind: the next events, the open to-dos, where it is. `ask`: the person just
     /// turned that on here, so the system may ask them.
     fn ahead(&self, kind: &str, ask: bool) -> Result<Value, String>;
+    /// Whether bots may search this device's photos: what is kept for that goes when they may not.
+    fn search_photos(&self, on: bool);
     /// Whether this device shares something that can be read while the app isn't on screen, so that the system should let
     /// it run now and then (iPhone and iPad).
     fn keep_fresh(&self, on: bool);
@@ -262,6 +264,8 @@ struct Inner {
     background: bool,
     /// What was last said to [`Home::keep_fresh`].
     fresh: Option<bool>,
+    /// What was last said to [`Home::search_photos`].
+    photos: Option<bool>,
     /// The approvals that were used, and until when each is remembered.
     allowed: HashMap<String, u64>,
 }
@@ -325,7 +329,7 @@ fn answer(conn: &Conn) -> Option<Value> {
 impl SpaceClient {
     pub fn open(dir: PathBuf, home: Box<dyn Home>, emit: Box<dyn Fn(Value) + Send + Sync>) -> Arc<SpaceClient> {
         let member = std::fs::read(dir.join("space.json")).ok().and_then(|text| Member::read(&text));
-        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false, copy: None, shut: false, collects: None, relay: None, resting: false, lending: HashSet::new(), rest_due: false, reads: HashMap::new(), allowed: HashMap::new(), off: Vec::new(), sharing: Vec::new(), shared: None, share_watched: false, reading: 0, background: false, fresh: None };
+        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false, copy: None, shut: false, collects: None, relay: None, resting: false, lending: HashSet::new(), rest_due: false, reads: HashMap::new(), allowed: HashMap::new(), off: Vec::new(), sharing: Vec::new(), shared: None, share_watched: false, reading: 0, background: false, fresh: None, photos: None };
         let client = Arc::new(SpaceClient { dir, home, emit, inner: Mutex::new(inner), wake: Condvar::new(), secrets: Mutex::new(()), count: AtomicU64::new(0) });
         let seen = client.inner.lock().unwrap().member.as_ref().map(|member| member.seen);
         if let Some(seen) = seen {
@@ -992,6 +996,11 @@ impl SpaceClient {
                         self.settle();
                     }
                     self.hear_sharing(&message, first);
+                    // Off until the space says it is on.
+                    let photos = message["toolGroups"]["photos"] == true;
+                    if self.inner.lock().unwrap().photos.replace(photos) != Some(photos) {
+                        self.home.search_photos(photos);
+                    }
                 }
                 self.keep_copy(kind, &message);
                 (self.emit)(json!({ "type": "space-message", "message": message }));
@@ -1328,7 +1337,8 @@ impl SpaceClient {
         self.home.forget_copy_key();
         self.home.keep_place(None);
         self.home.keep_fresh(false);
-        (inner.sharing, inner.shared, inner.fresh) = (Vec::new(), None, None);
+        self.home.search_photos(false);
+        (inner.sharing, inner.shared, inner.fresh, inner.photos) = (Vec::new(), None, None, None);
         (inner.relay, inner.resting, inner.rest_due) = (None, false, false);
         match inner.copy.take() {
             Some(copy) => copy.clear(),

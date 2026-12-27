@@ -129,6 +129,14 @@ pub fn run(tool: &str, args: &Value, here: bool) -> Result<Value, String> {
     }
 }
 
+/// Seconds east of UTC here, at an instant in ms.
+#[cfg(target_os = "android")]
+pub use android::zone;
+#[cfg(target_os = "ios")]
+pub fn zone(at: i64) -> i64 {
+    crate::host::services::zone_offset_minutes(String::new(), at as f64) as i64 * 60
+}
+
 /// How far ahead events are shared.
 const AHEAD: i64 = 14 * DAY;
 

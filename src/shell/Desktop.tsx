@@ -18,6 +18,7 @@ import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
 import { ModelTierPage, tierEditing } from "../screens/ModelTier";
 import { AiServicePage, serviceOpen } from "../screens/AiService";
+import { PhotoSearchPage } from "../screens/PhotoSearch";
 import { FileSheet } from "../components/Attachments";
 import { PdfReview } from "../components/PdfReview";
 import { aboutBot, BotDetails, BotPage, BotSheet, newBot, newRoom, RoomSheet } from "../screens/Bots";
@@ -160,6 +161,8 @@ function PlacePage(props: { route: Route }) {
 			return <ModelTierPage tier={r.tier} />;
 		case "ai-service":
 			return <AiServicePage service={r.service} />;
+		case "photo-search":
+			return <PhotoSearchPage ask={r.ask} />;
 		case "settings":
 			return <SettingsIndex open={(page) => push({ name: "settings-page", page })} />;
 		default:

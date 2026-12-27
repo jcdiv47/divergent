@@ -296,3 +296,53 @@ test("with very large text, a row's value goes under its words instead of squeez
 	expect(app.layout("id:tier-fast >> text:Your bots' answers, quick lookups, routines")!.width).toBeGreaterThan(row.width / 2);
 	a.close();
 });
+
+test("Photo Search on an iPhone asks first, shows how far it is, and opens a photo; a bot's search opens with its words", async () => {
+	const card = { type: "photos", count: 2, device: "Ana's iPhone", deviceId: "0101010101010101", ask: { query: "receipt", also: ["invoice"] } };
+	const a = agent({ deepseek: true }, [{ ...state, mcp: [], ssh: [] }, { type: "thread", items: [{ kind: "card", id: "c1", card }, { kind: "card", id: "c2", card: { ...card, device: "Sam's iPad", deviceId: "other" } }], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined);
+	const native = a.modules["divergent-native"] as Record<string, unknown>;
+	const asks: { query: string; also?: string[]; ask: boolean }[] = [];
+	let allowed = false;
+	native["Agent.photosPage"] = async (ask: { query: string; ask: boolean }) => {
+		asks.push(ask);
+		allowed ||= ask.ask;
+		return allowed ? { status: "limited", looked: 40, total: 1200, photos: ask.query ? [{ id: "p1", date: Date.UTC(2026, 11, 20, 12) }, { id: "p2", date: null }] : [] } : { status: "default", looked: 0, total: 0, photos: [] };
+	};
+	native["Agent.photosPicture"] = async (id: string, side: number) => (id === "p1" || side < 1000 ? "aGk=" : null);
+	const app = await open("../App.tsx", { platform: "ios", modules: a.modules });
+	await app.waitFor("Open this on Sam's iPad to see them.");
+	expect(app.count("id:photos-show")).toBe(1);
+	await app.press("id:photos-show");
+	await app.waitFor("id:photos-allow");
+	await app.press("id:photos-allow");
+	await app.waitFor("Looked at 40 of 1,200 photos. Keep the app open to go on.");
+	await app.waitFor("Only the photos you chose are searched.");
+	expect(asks.at(-1)!.query === "receipt" && asks.at(-1)!.also?.[0] === "invoice").toBe(true);
+	await app.press("id:photo-p1");
+	await app.waitFor("id:photo-preview");
+	await app.press("id:photo-close");
+	await app.press("id:photo-p2");
+	await app.waitFor("This photo is only in iCloud. Open it in Photos first.");
+	await app.press("id:photo-close");
+	// Other words are the person's own search.
+	await app.type("id:photos-query", " tea");
+	await app.waitUntil(() => asks.at(-1)!.query === "receipt tea" && asks.at(-1)!.also === undefined);
+	a.close();
+});
+
+test("Music and maps have their switches, music its choice of asking, and a playback shows as a record", async () => {
+	const tools = ["music_play", "music_control", "music_now", "maps_open", "health_query"];
+	const a = agent({ deepseek: true }, [{ ...state, mcp: [], ssh: [], served: { "0101010101010101": tools }, toolPolicies: {} }, { type: "thread", items: [{ kind: "card", id: "c1", card: { type: "music", action: "play", title: "So What", artist: "Miles Davis", device: "Ana's iPhone" } }, { kind: "card", id: "c2", card: { type: "music", action: "pause", device: "Pixel" } }], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "tools-save" ? {} : undefined), "mac");
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
+	await app.waitFor("Miles Davis · Ana's iPhone");
+	await app.waitFor("Paused the music");
+	await app.press("id:nav-settings");
+	await app.press("Tools");
+	await app.waitFor("Bots open directions on the device you ask from.");
+	await app.waitFor("id:tools-health-on");
+	expect(app.count("text:Before playing or pausing")).toBe(1);
+	expect(app.count("text:Share for Routines")).toBe(0);
+	await app.press("id:tools-maps-on");
+	await app.waitUntil(() => a.sent.some((m) => m.includes('"tools-save"') && m.includes('"maps"') && m.includes('"on":false')));
+	a.close();
+});

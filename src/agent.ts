@@ -19,15 +19,19 @@ export type Citation = { entry: number; text: string; comment?: string };
 /** A photo or a document a message carried, by its ID in the vault. */
 export type Attached = { id: string; name: string; kind: "photo" | "document" };
 
-export type Item =
+/** `at`: when it was sent, or came. An older space leaves it out. */
+export type Item = { at?: number } & (
 	| { kind: "user"; id: string; text: string; source: string; citations?: Citation[]; attachments?: Attached[] }
 	| { kind: "handoff"; id: string; from: string; fromName: Said; text: string; roomId?: string }
 	| { kind: "answer"; id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number }
-	| { kind: "card"; id: string; card: Card };
+	| { kind: "card"; id: string; card: Card }
+);
 
 export type Card =
 	| { type: "weather"; place: Said; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[] }
 	| { type: "task"; taskId: string }
+	| { type: "music"; action: string; title?: string; artist?: string; device: string }
+	| { type: "photos"; count: number; device: string; deviceId: string; ask: import("./nav").PhotoAsk }
 	| { type: "routine-created"; routineId: string; name: string; schedule: Said; draft: boolean; needs?: ("calendar" | "reminders" | "location")[] }
 	| { type: "reminder"; routineId: string; text: string; at: number }
 	| { type: "routine-result"; routineId: string; name: string; text: string; at: number }

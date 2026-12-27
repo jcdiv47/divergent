@@ -324,7 +324,7 @@ pub fn tunnel_ip(public_key: &str) -> Option<std::net::Ipv6Addr> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use std::process::{Child, Command};
+    use std::process::Command;
 
     /// Runs `name` again in a child test process with tailcat's DERP-over-HTTP switch, which Go reads at load.
     pub fn in_child(name: &str) {
@@ -344,7 +344,7 @@ pub(crate) mod tests {
     }
 
     /// A DERP server on loopback (`derper -dev`: plain HTTP on 3340, STUN on 3478), built from the pinned module.
-    pub struct Derper(Child);
+    pub struct Derper(std::process::Child, #[allow(dead_code)] std::fs::File);
 
     impl Drop for Derper {
         fn drop(&mut self) {
@@ -363,10 +363,13 @@ pub(crate) mod tests {
         let binary = std::env::temp_dir().join("divergent-test-derper");
         let built = Command::new("go").current_dir(&module).args(["build", "-o"]).arg(&binary).arg("tailscale.com/cmd/derper").status().unwrap();
         assert!(built.success(), "building derper");
+        // The server's tests use the same ports.
+        let lock = std::fs::File::create(std::env::temp_dir().join("divergent-test-derper.lock")).unwrap();
+        lock.lock().unwrap();
         let child = Command::new(&binary).args(["-dev"]).args(flags).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
         for _ in 0..100 {
             if std::net::TcpStream::connect("127.0.0.1:3340").is_ok() {
-                return Derper(child);
+                return Derper(child, lock);
             }
             std::thread::sleep(Duration::from_millis(50));
         }

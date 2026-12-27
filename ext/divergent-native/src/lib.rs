@@ -9,6 +9,8 @@ mod background;
 mod connected;
 // Only a device of a space lends it.
 #[cfg_attr(not(tailcat), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
+mod alarms;
 mod calendar;
 mod clip;
 #[cfg(target_os = "android")]
@@ -22,7 +24,16 @@ mod qr;
 mod reason;
 #[cfg(all(tailcat, target_os = "ios"))]
 mod refresh;
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+mod photos;
+#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
+mod health;
+#[cfg_attr(not(tailcat), allow(dead_code))]
+mod maps;
+mod music;
 mod reminders;
+#[cfg(target_os = "ios")]
+mod swift;
 #[cfg(target_os = "ios")]
 mod scanner;
 #[cfg(target_os = "android")]
@@ -95,6 +106,14 @@ fn open_space(dir: PathBuf) {
     space::init(dir, move |message| {
         let _ = sender.send(message);
     });
+}
+
+/// Runs what blocks on a thread of its own.
+#[cfg(target_os = "ios")]
+async fn off_the_ui<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || sender.send(work()));
+    receiver.await.map_err(|e| e.to_string())?
 }
 
 fn home() -> PathBuf {
@@ -292,6 +311,8 @@ impl Agent {
         {
             if let Ok(space) = space::get() {
                 space.wake();
+                #[cfg(target_os = "ios")]
+                photos::device::back();
             }
         }
         #[cfg(not(tailcat))]
@@ -569,6 +590,29 @@ impl Agent {
         #[cfg(tailcat)]
         if let Ok(space) = space::get() {
             space.share(true);
+        }
+    }
+
+    /// Photo Search on iPhone and iPad: `{ status, looked, total, photos: { id, date }[] }` for `{ query, also?, from?, to?,
+    /// favoritesOnly?, screenshotsOnly? }`, or only how far the index is without words. `ask`: the system may ask the person.
+    pub async fn photos_page(ask: JsonValue) -> Result<JsonValue, String> {
+        #[cfg(target_os = "ios")]
+        return off_the_ui(move || photos::device::page(&ask)).await;
+        #[cfg(not(target_os = "ios"))]
+        {
+            let _ = ask;
+            Err("Photos are searched on an iPhone or iPad only.".into())
+        }
+    }
+
+    /// One of its photos as JPEG in base64, at most `side` pixels; null while only iCloud has it.
+    pub async fn photos_picture(id: String, side: u32) -> Result<JsonValue, String> {
+        #[cfg(target_os = "ios")]
+        return off_the_ui(move || photos::device::picture(&id, side)).await;
+        #[cfg(not(target_os = "ios"))]
+        {
+            let _ = (id, side);
+            Err("Photos are searched on an iPhone or iPad only.".into())
         }
     }
 

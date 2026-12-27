@@ -123,7 +123,14 @@ impl Home for App {
     fn serves(&self) -> Vec<&'static str> {
         // Where the app can't read a position at all, another device is asked.
         let location = crate::location::available().then_some(crate::location::TOOL);
-        location.into_iter().chain(crate::calendar::serves()).collect()
+        location.into_iter().chain(crate::calendar::serves()).chain(crate::alarms::serves()).chain(cfg!(target_os = "ios").then_some(crate::photos::TOOL)).chain(crate::music::serves()).chain(crate::maps::HERE.then_some(crate::maps::TOOL)).chain(crate::health::here().then_some(crate::health::TOOL)).collect()
+    }
+
+    fn search_photos(&self, on: bool) {
+        #[cfg(target_os = "ios")]
+        crate::photos::device::turn(on);
+        #[cfg(not(target_os = "ios"))]
+        let _ = on;
     }
 
     fn keep_fresh(&self, on: bool) {
@@ -150,6 +157,12 @@ impl Home for App {
     fn run_tool(&self, tool: &str, args: &serde_json::Value, here: bool) -> Result<serde_json::Value, String> {
         match tool {
             crate::location::TOOL => Ok(crate::host::runtime().block_on(crate::location::current(here))),
+            #[cfg(target_os = "ios")]
+            crate::photos::TOOL => crate::photos::device::run(args, here),
+            crate::maps::TOOL => crate::maps::run(args),
+            crate::health::TOOL => crate::health::run(args, here),
+            _ if crate::music::TOOLS.contains(&tool) => crate::music::run(tool, args, here),
+            _ if crate::alarms::TOOLS.contains(&tool) => crate::alarms::run(crate::secrets::folder().cloned(), tool, args, here),
             _ => crate::calendar::run(tool, args, here),
         }
     }

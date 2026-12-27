@@ -5,7 +5,7 @@ import { Clipboard, computed, createMotion, effect, cleanup, fontScale, Image, t
 import type { TextViewRef } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { type Approval, appState, type Artifact, type Card, confirmed, currentBot, type Item, type Live, offers, request, spaceThere, spaceView, type Step, type Task, threadItems } from "../agent";
+import { spaceStatus, type Approval, appState, type Artifact, type Card, confirmed, currentBot, type Item, type Live, offers, request, spaceThere, spaceView, type Step, type Task, threadItems } from "../agent";
 import { errorText } from "../errors";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { cite, messageParts, openCitation, spotlight } from "../citations";
@@ -304,6 +304,36 @@ function weatherIcon(code: number): IconName {
 /** The weather now in words: the sky, what it feels like, the wind. */
 function weatherNow(now: NonNullable<Extract<Card, { type: "weather" }>["current"]>): string {
 	return [sky(now.code, now.label), now.feels !== undefined ? t("weather.feelsLike", { temp: now.feels }) : null, now.wind !== undefined ? t("weather.wind", { speed: now.wind }) : null].filter(Boolean).join(" · ");
+}
+
+const MUSIC = ["play", "pause", "resume", "next", "previous"] as const;
+
+/** Something that was done with the music: a record, with nothing to press (DESIGN.md "Music in the Thread"). */
+function MusicCard(props: { card: Extract<Card, { type: "music" }> }) {
+	const action = () => MUSIC.find((one) => one === props.card.action) ?? "play";
+	return (
+		<CardFrame testID="music-card">
+			<CardHeader icon="volume-2" title={t(`music.${action()}`)} />
+			<If when={props.card.title}>
+				<Text class="select-text text-[15px] text-foreground">{props.card.title}</Text>
+			</If>
+			<Text class="select-text text-[13px] text-muted-foreground">{[props.card.artist, props.card.device].filter(Boolean).join(" · ")}</Text>
+		</CardFrame>
+	);
+}
+
+/** A search of a device's photos: they show on that device alone, on a page of its own. */
+function PhotosCard(props: { card: Extract<Card, { type: "photos" }> }) {
+	const here = () => spaceStatus().deviceId === props.card.deviceId;
+	return (
+		<CardFrame testID="photos-card">
+			<CardHeader icon="image" title={t(`photos.card.${plural(props.card.count)}`, { count: props.card.count })} />
+			<Text class="text-[13px] text-muted-foreground">{`“${props.card.ask.query}”`}</Text>
+			<If when={here()} else={<Text class="text-[13px] text-muted-foreground">{t("photos.card.there", { device: props.card.device })}</Text>}>
+				<Button label={t("photos.card.show")} variant="secondary" size="sm" onPress={() => push({ name: "photo-search", ask: props.card.ask })} class="self-start" testID="photos-show" />
+			</If>
+		</CardFrame>
+	);
 }
 
 function WeatherCard(props: { card: Extract<Card, { type: "weather" }> }) {
@@ -637,6 +667,10 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }>; still?: 
 				switch (c.type) {
 					case "weather":
 						return <WeatherCard card={c} />;
+					case "music":
+						return <MusicCard card={c} />;
+					case "photos":
+						return <PhotosCard card={c} />;
 					case "task":
 						return <TaskCard taskId={c.taskId} />;
 					case "approval":

@@ -18,16 +18,17 @@ pub struct Server {
     pub child: Child,
     said: Receiver<Value>,
     asked: usize,
+    log: PathBuf,
 }
 
 impl Server {
     pub fn start(mut command: Command, log: &Path) -> Server {
-        let log = std::fs::File::options().create(true).append(true).open(log).unwrap();
-        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(log).spawn().unwrap();
+        let to = std::fs::File::options().create(true).append(true).open(log).unwrap();
+        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(to).spawn().unwrap();
         let (sender, said) = channel();
         let out = BufReader::new(child.stdout.take().unwrap());
         std::thread::spawn(move || out.lines().map_while(Result::ok).for_each(|line| drop(sender.send(serde_json::from_str(&line).unwrap()))));
-        Server { child, said, asked: 0 }
+        Server { child, said, asked: 0, log: log.to_owned() }
     }
 
     /// Alone, and locked.
@@ -58,7 +59,10 @@ impl Server {
 
     pub fn next(&self, wanted: impl Fn(&Value) -> bool) -> Value {
         loop {
-            let message = self.said.recv_timeout(Duration::from_secs(20)).expect("the server went silent");
+            let message = self.said.recv_timeout(Duration::from_secs(20)).unwrap_or_else(|_| {
+                // What it logged says why, and is gone with the folder.
+                panic!("{} went silent:\n{}", self.log.display(), std::fs::read_to_string(&self.log).unwrap_or_default())
+            });
             assert!(message["type"] != "fatal" && message["type"] != "unhandled-rejection", "{message}");
             if wanted(&message) {
                 return message;
@@ -187,7 +191,7 @@ pub fn files(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// Its ports are fixed, so the tests that run at the same time share one.
-pub struct Derper(Child);
+pub struct Derper(Child, #[allow(dead_code)] std::fs::File);
 
 impl Derper {
     pub fn shared(flags: &[&str]) -> Arc<Derper> {
@@ -199,7 +203,10 @@ impl Derper {
         let module = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ext/divergent-native/tailcat");
         let program = Path::new(env!("CARGO_TARGET_TMPDIR")).join("derper");
         assert!(Command::new("go").current_dir(module).args(["build", "-o"]).arg(&program).arg("tailscale.com/cmd/derper").status().unwrap().success());
-        let derper = Arc::new(Derper(Command::new(program).arg("-dev").args(flags).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap()));
+        // Its ports are fixed, and the app's own tests use them too.
+        let lock = std::fs::File::create(std::env::temp_dir().join("divergent-test-derper.lock")).unwrap();
+        lock.lock().unwrap();
+        let derper = Arc::new(Derper(Command::new(program).arg("-dev").args(flags).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap(), lock));
         *shared = Arc::downgrade(&derper);
         wait_for(|| std::net::TcpStream::connect("127.0.0.1:3340").ok());
         derper

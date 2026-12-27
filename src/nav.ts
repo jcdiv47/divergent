@@ -51,7 +51,11 @@ export type Route =
 	| { name: "mcp-server"; id?: string; kind: "http" | "stdio" }
 	| { name: "ssh-host"; id?: string }
 	| { name: "model-tier"; tier: "fast" | "smart" | "cheap" | "classifier" }
-	| { name: "ai-service"; service: "deepseek" | "openrouter" | "openai" };
+	| { name: "ai-service"; service: "deepseek" | "openrouter" | "openai" }
+	| { name: "photo-search"; ask?: PhotoAsk };
+
+/** What to look for in this device's photos. */
+export type PhotoAsk = { query: string; also?: string[]; from?: string; to?: string; favoritesOnly?: boolean; screenshotsOnly?: boolean };
 
 export type Place = "thread" | "search" | "board" | "tasks" | "routines" | "notes" | "library" | `artifact:${string}`;
 
