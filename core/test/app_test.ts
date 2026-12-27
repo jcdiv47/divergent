@@ -396,6 +396,42 @@ test("a device's tools are the bots' until its group is turned off or the device
 	keyed.clear();
 });
 
+test("the time is that of the device the user used last, whichever connected since", async () => {
+	clean();
+	const a = await agent("zone");
+	const told = async () => {
+		await a.say("jarvis", "What time is it?", "Late.");
+		await until("the run to end", () => !a.app.isBusy("jarvis"));
+		return /now: \S+ \(\w+, ([\w/]+)\)/.exec(a.asked())?.[1];
+	};
+	expect(await told()).toBe("UTC");
+	await a.ask({ type: "hello", client: "device:phone", zone: "Asia/Singapore" });
+	expect(await told()).toBe("Asia/Singapore");
+	expect(a.asked()).toMatch(/now: \S+\+08:00/);
+	// A Mac that stays connected says hello by itself.
+	await a.ask({ type: "hello", client: "device:mac", zone: "Europe/Berlin" });
+	expect(await told()).toBe("Asia/Singapore");
+	await a.ask({ type: "attend", client: "device:mac", on: false });
+	expect(await told()).toBe("Asia/Singapore");
+	await a.ask({ type: "attend", client: "device:mac", on: true });
+	expect(await told()).toBe("Europe/Berlin");
+	// Writing from the other one counts as well.
+	a.faux.setResponses([() => fauxAssistantMessage("Here.")]);
+	await a.ask({ type: "submit", text: "Back on the phone", client: "device:phone" });
+	await until("the run to end", () => !a.app.isBusy("jarvis"));
+	expect(await told()).toBe("Asia/Singapore");
+	// One that doesn't say changes nothing, and it holds after a restart.
+	await a.ask({ type: "hello", client: "device:old", zone: null });
+	await a.ask({ type: "attend", client: "device:old", on: true });
+	await a.app.close();
+	const again = await agent("zone2");
+	await again.say("jarvis", "And now?", "Still late.");
+	await until("the run to end", () => !again.app.isBusy("jarvis"));
+	expect(again.asked()).toContain("Asia/Singapore");
+	await again.app.close();
+	keyed.clear();
+});
+
 test("every bot has the same tools; a server or a host can be limited to some bots in its own settings", async () => {
 	clean();
 	const a = await agent("g");

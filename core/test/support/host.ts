@@ -70,7 +70,7 @@ globalThis.__native = {
 	now: () => performance.now(),
 	randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),
 	localTimeZone: () => "UTC",
-	zoneOffset: () => 0,
+	zoneOffset: (zone: string) => (zone === "Asia/Singapore" ? 480 : 0),
 	sha256Hex: (text: string) => createHash("sha256").update(text).digest("hex"),
 	vaultRead: (root: Root, path: string) => {
 		asked.reads++;

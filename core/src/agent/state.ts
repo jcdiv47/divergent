@@ -53,6 +53,8 @@ export type Prefs = {
 	toolGroups: Record<string, boolean>;
 	/** The tools each of the user's devices named when it last said hello, by device. */
 	served?: Record<string, string[]>;
+	/** The time zone of the device the user used last, once one has said its own. */
+	zone?: string;
 	/** Grants made with "Always Allow This for …": tool names, per bot. */
 	grants: { botId: string; tool: string; createdAt: number }[];
 	/** The last time the user wrote, per bot (the Inactivity pause). */

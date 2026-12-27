@@ -3,6 +3,7 @@
 // a word and grapheme `Segmenter`, and plain `NumberFormat`, `PluralRules` and `Collator`. Anything else throws.
 
 import { native } from "./native.ts";
+import { localZone as theirZone } from "./zone.ts";
 
 const g = globalThis as Record<string, unknown>;
 
@@ -29,7 +30,7 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 
 function localZone(): string {
 	try {
-		return native.localTimeZone() || "UTC";
+		return theirZone();
 	} catch {
 		return "UTC";
 	}

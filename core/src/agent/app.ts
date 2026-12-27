@@ -21,6 +21,7 @@ import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-searc
 import { programEvent } from "../host/process.ts";
 import { codemodeSandbox, sandboxEvent } from "../host/sandboxes.ts";
 import { native } from "../host/native.ts";
+import { localZone, setLocalZone } from "../host/zone.ts";
 import { decodeRows, encodeParams, openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
 import { readCitations } from "./citations.ts";
@@ -116,7 +117,7 @@ function emit(message: Record<string, unknown>): void {
 }
 
 function localIso(now: number): string {
-	const tz = native.localTimeZone();
+	const tz = localZone();
 	const offset = native.zoneOffset(tz, now);
 	const local = new Date(now + offset * 60_000).toISOString().slice(0, 19);
 	const sign = offset >= 0 ? "+" : "-";
@@ -155,6 +156,8 @@ export class App implements AppEnv {
 	/** What each client has on screen: `on`, a Thread or the list of bots, and the bot whose Thread it is. `app` is the
 	 * app's own windows; a paired device has its client address (devices.md "Using a hub's bots"). */
 	private readonly attending = new Map<string, { on: boolean; botId?: string }>();
+	/** The time zone each client said it is in, since this process began. */
+	private readonly zones = new Map<string, string>();
 	private seen: Record<string, number> = {};
 	private emitTimer: ReturnType<typeof setTimeout> | undefined;
 	private stateDirty = true;
@@ -312,6 +315,7 @@ export class App implements AppEnv {
 			if (prefs.homeArea !== undefined) delete prefs.homeArea;
 		}, context);
 		this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
+		setLocalZone(this.prefsCache.zone);
 		await this.watch();
 		await this.configureBots();
 		void mcpHub.refresh();
@@ -337,9 +341,9 @@ export class App implements AppEnv {
 		for (const bot of this.prefsCache.bots) void this.indexRecall(bot.conversationId);
 	}
 
-	/** At open: the nightly `stow` pass has a live sleeper, in this device's time zone. */
+	/** The nightly `stow` pass has a live sleeper, in the user's time zone. */
 	private async armStow(): Promise<void> {
-		const tz = native.localTimeZone();
+		const tz = localZone();
 		const id = this.memory.stowTaskId;
 		const task = id === undefined ? undefined : await this.harness.getTask(id as never, context);
 		if (task !== undefined && task.state.status !== "terminal" && (task.input as { tz?: string }).tz === tz) return;
@@ -871,7 +875,7 @@ export class App implements AppEnv {
 	 * the transcript, so each request carries the whole state; after a compaction it says to trust it over the summary. */
 	private turnNote(role: RoleState, open: readonly string[], recalled: readonly { id: string; date: string; who: string; text: string }[], folded: boolean): string {
 		const now = Date.now();
-		const tz = native.localTimeZone();
+		const tz = localZone();
 		const weekday = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(now);
 		const lines = [`now: ${localIso(now)} (${weekday}, ${tz})`];
 		if (role.role === "orchestrator") {
@@ -1300,6 +1304,18 @@ export class App implements AppEnv {
 		await this.configureBots();
 	}
 
+	/** The user is at this device: what is said about time from now on is in its zone. Routines there are keep theirs. */
+	private async usedOn(client: unknown): Promise<void> {
+		const zone = this.zones.get(String(client));
+		if (zone === undefined || zone === this.prefsCache.zone) return;
+		await this.harness.commit(async (tx) => {
+			(await tx.doc(PrefsDoc)).zone = zone;
+		}, context);
+		setLocalZone(zone);
+		await this.armStow();
+		this.changed();
+	}
+
 	private async receipt(requestId: string | undefined): Promise<boolean> {
 		if (requestId === undefined) return true;
 		return this.harness.commit((tx) => once(tx, requestId), context);
@@ -1359,6 +1375,11 @@ export class App implements AppEnv {
 			}
 			case "hello": {
 				await this.serves(m);
+				if (typeof m.zone === "string") {
+					this.zones.set(String(m.client), m.zone);
+					// The first one there is; after that, using a device counts, not that it connected.
+					if (this.prefsCache.zone === undefined) await this.usedOn(m.client);
+				}
 				this.hello = true;
 				for (const t of this.threads.values()) {
 					t.sentItems = undefined;
@@ -1380,6 +1401,7 @@ export class App implements AppEnv {
 				const botId = typeof m.botId === "string" && this.bot(m.botId) ? m.botId : undefined;
 				this.attending.set(client, { on: m.on === true, botId });
 				if (m.on !== true) return;
+				await this.usedOn(client);
 				if (botId !== undefined) this.markSeen(botId);
 				return;
 			}
@@ -1419,6 +1441,7 @@ export class App implements AppEnv {
 				return;
 			}
 			case "submit": {
+				await this.usedOn(m.client);
 				const text = String(m.text ?? "").trim();
 				if (!text && !(Array.isArray(m.attachments) && m.attachments.length > 0)) throw refuse("error.nothingToSend");
 				const citations = readCitations(m.citations);
@@ -1837,7 +1860,7 @@ export class App implements AppEnv {
 			const c = created.find((x) => lower(x.kit.name) === lower(name));
 			return c && { id: c.id, folder: c.folder };
 		};
-		const tz = native.localTimeZone();
+		const tz = localZone();
 		await this.harness.commit(async (tx) => {
 			const prefs = await tx.doc(PrefsDoc);
 			if (plan.fresh) {

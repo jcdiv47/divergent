@@ -192,6 +192,9 @@ impl Home for Own {
     fn serves(&self) -> Vec<&'static str> {
         vec!["location_current"]
     }
+    fn zone(&self) -> Option<String> {
+        Some("Asia/Singapore".into())
+    }
     fn run_tool(&self, _: &str, args: &Value, here: bool) -> Result<Value, String> {
         Ok(json!({ "args": args, "here": here }))
     }

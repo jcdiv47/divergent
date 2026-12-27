@@ -78,6 +78,8 @@ pub trait Home: Send + Sync {
     fn keep_place(&self, place: Option<&Place>) -> bool;
     /// The names of the tools this device lends to its person's bots.
     fn serves(&self) -> Vec<&'static str>;
+    /// The IANA name of its time zone now.
+    fn zone(&self) -> Option<String>;
     /// Runs one of them, which can take a while. `here`: the person asked on this device, so it may ask them something.
     fn run_tool(&self, tool: &str, args: &Value, here: bool) -> Result<Value, String>;
     fn name(&self) -> String;
@@ -721,7 +723,7 @@ impl SpaceClient {
     }
 
     fn hello(&self, conn: &Conn) -> Result<(), String> {
-        self.put(conn, &json!({ "type": "hello", "versions": versions::ours(), "serves": self.home.serves(), "streamUpdates": true }))
+        self.put(conn, &json!({ "type": "hello", "versions": versions::ours(), "serves": self.home.serves(), "zone": self.home.zone(), "streamUpdates": true }))
     }
 
     fn put(&self, conn: &Conn, message: &Value) -> Result<(), String> {

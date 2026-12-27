@@ -861,7 +861,7 @@ const routine = defineTool({
 	replay: "safe",
 	async execute(args, api, context) {
 		const role = await roleOf(api);
-		const prefsTz = (await import("../host/native.ts")).native.localTimeZone();
+		const prefsTz = (await import("../host/zone.ts")).localZone();
 		if (args.op === "list") {
 			const state = await api.snapshot(RoutinesDoc, context);
 			const list = Object.values(state?.routines ?? {}).filter((r) => r.botId === role.botId && r.status !== "done");

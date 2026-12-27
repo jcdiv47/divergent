@@ -106,13 +106,14 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 - **One client per device.** All windows of an app share one connection and one `attend`; each window keeps its own view state. A reply goes only to the client that asked.
 - **Bot routing.** `bot-request` is resolved against the space's bots before the command runs. An unknown `botId` is refused and never falls back to another Thread.
 - **Catching up.** Everything a client shows comes as ordered **changes**, each with a number that only grows. `hello` names the last number the client has; the space sends what came after it, or one fresh snapshot when the client is too far behind, or when the space was restored since. Changes keep coming while connected, so nothing polls.
+- **The person's time zone** is that of the device they used last: the one that last showed them a Thread or the list of bots, or sent a message. Each device names its own in `hello`. Bots tell the time and read "at 6 pm" in it, and new routines keep it; the server's own zone counts only until a device has named one. A zone the server doesn't know is ignored.
 - **Live answers** aren't changes. `stream` carries the whole partial answer each time, can be dropped or replaced, and is never written down. The committed answer arrives as a change.
 
 **Device → space**
 
 | Message | Effect |
 | --- | --- |
-| `hello { versions, resume, serves }`, `bye`, `ping` | Connects with the last change it has and the device tools it offers; leaves; asks whether the space is there |
+| `hello { versions, resume, serves, zone }`, `bye`, `ping` | Connects with the last change it has, the device tools it offers and its time zone; leaves; asks whether the space is there |
 | `unlock { key }`, `lock` | Gives the space key, as base64; locks the space. Sent by the native side: the UI never holds the key |
 | `submit { text, source, requestId, citations?, attachments? }` | Input to a Thread, as `origin: user` with the device's ID. A retry finds the same input. `citations` are passages of earlier answers, each `{ entry, text, comment? }`; `[^1]` in the text marks where the first one sits. One that names no answer of this Thread is refused ([Citing an answer](app.md#citing-an-answer)). `attachments` are IDs sent before with `attach`; with one, `text` may be empty |
 | `attach { id, name, part, parts, data, original? }` | One part of a photo or document for the next `submit`, or with `original` of the PDF its text is from, at most 256 KiB of base64, in order. The space holds the latest eight files until a message names them ([Attachments](app.md#attachments)) |

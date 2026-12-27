@@ -3,6 +3,7 @@
 // model and evaluate nothing.
 
 import { native } from "../host/native.ts";
+import { localZone } from "../host/zone.ts";
 import { BLUEPRINTS } from "./prompts.ts";
 import { firstError } from "./schema.ts";
 import type { ArtifactRecord } from "./state.ts";
@@ -55,7 +56,7 @@ function moduleBody(logic: string): string {
 type Ctx = { now: number; today: string; tz: string; locale: string };
 
 export function logicContext(now = Date.now()): Ctx {
-	const tz = native.localTimeZone();
+	const tz = localZone();
 	const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 	return { now, today, tz, locale: "en-US" };
 }

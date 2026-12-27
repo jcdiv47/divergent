@@ -1022,6 +1022,10 @@ fn run(data: &Path, reach: Reach) {
                 From::Local => open.host.client(String::from_utf8_lossy(&line).into_owned()),
                 From::Device(session) => {
                     if kind == "hello" {
+                        // One this machine doesn't know says nothing about the time there.
+                        if !message["zone"].as_str().is_some_and(divergent_host::services::zone_known) {
+                            message["zone"] = Value::Null;
+                        }
                         session.greet(&message["serves"]);
                         devices.greet(&from, version);
                     }
