@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use crate::{Roster, canonical};
 
 /// The tools of devices that run only with a proof.
-pub const PROVEN: [&str; 4] = ["calendar_update_event", "alarms_set", "alarms_cancel", "photos_search"];
+pub const PROVEN: [&str; 5] = ["calendar_update_event", "alarms_set", "alarms_cancel", "photos_search", "health_query"];
 
 /// How long a signed Allow counts, in ms: before and after its time, since clocks differ.
 pub const COUNTS_FOR: u64 = 10 * 60 * 1000;

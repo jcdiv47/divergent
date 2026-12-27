@@ -18,9 +18,12 @@ export const DEVICE_GROUPS: Record<string, readonly string[]> = {
 	photos: ["photos_search"],
 	music: ["music_play", "music_control", "music_now"],
 	maps: ["maps_open"],
+	health: ["health_query"],
 };
+/** What `health_query` reads. */
+const HEALTH = ["steps", "flights", "distance", "active_energy", "exercise", "sleep", "heart_rate", "resting_heart_rate", "weight"] as const;
 /** Groups the user turns on first; the others start on. */
-const OFF_AT_FIRST = new Set(["alarms", "photos"]);
+const OFF_AT_FIRST = new Set(["alarms", "photos", "health"]);
 /** Whether bots may use a group. */
 export const groupOn = (prefs: Pick<Prefs, "toolGroups">, group: string): boolean => prefs.toolGroups[group] ?? !OFF_AT_FIRST.has(group);
 const GROUP_OF = new Map(Object.entries(DEVICE_GROUPS).flatMap(([group, tools]) => tools.map((tool) => [tool, group] as const)));
@@ -124,6 +127,14 @@ export function describeDevice(tool: string, args: Record<string, unknown>): { t
 			return { title: said("approval.event.control"), detail: text("action") ?? "" };
 		case "maps_open":
 			return { title: said("approval.event.directions"), detail: `${text("to") ?? ""}${text("by") ? ` (${text("by")})` : ""}` };
+		case "health_query": {
+			const metric = HEALTH.find((one) => one === args.metric);
+			const days = typeof args.days === "number" ? args.days : 7;
+			return {
+				title: said("approval.event.health"),
+				detail: { lines: [metric ? said(`approval.event.metric.${metric}`) : String(args.metric ?? ""), days === 1 ? (text("end") ?? said("approval.event.today")) : text("end") ? said("approval.event.daysTo", { count: days, date: text("end")! }) : said("approval.event.days", { count: days }), said("approval.event.dailyValues")] },
+			};
+		}
 		case "photos_search": {
 			const also = Array.isArray(args.also) && args.also.length > 0 ? ` (${args.also.join(", ")})` : "";
 			lines.push(said("approval.event.looking", { value: `${text("query") ?? ""}${also}` }));
@@ -165,6 +176,8 @@ export function deviceStep(tool: string, args: Record<string, unknown>): { label
 			return { label: said("step.music"), icon: "volume-2" };
 		case "maps_open":
 			return { label: said("step.directions", { to: String(args.to ?? "").slice(0, 40) }), icon: "map" };
+		case "health_query":
+			return { label: said("step.health"), icon: "activity" };
 		case "photos_search":
 			return { label: said("step.photos"), icon: "image" };
 		case "alarms_list":
@@ -192,7 +205,7 @@ type Context = { abortSignal?: AbortSignal };
 async function run(tool: string, args: Record<string, unknown>, api: Api, context: unknown, only?: string) {
 	const role = await env().role(api.conversationId as number);
 	const group = groupOf(tool);
-	const what = group === "calendar" ? "calendar" : group === "alarms" ? "alarms" : group === "photos" ? "photos" : group === "music" ? "music" : group === "maps" ? "maps" : "to-dos";
+	const what = group === "calendar" ? "calendar" : group === "alarms" ? "alarms" : group === "photos" ? "photos" : group === "music" ? "music" : group === "maps" ? "maps" : group === "health" ? "health data" : "to-dos";
 	let from: FromDevice<Found>;
 	try {
 		from = await onDevice<Found>(role, tool, args, (context as Context).abortSignal, only);
@@ -361,4 +374,16 @@ const mapsOpen = defineTool({
 	execute: async (args, api, context) => run("maps_open", args, api, context),
 });
 
-export const DEVICE_TOOL_LIST: ToolRegistration[] = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete, alarmsList, alarmsSet, alarmsCancel, photosSearch, musicPlay, musicControl, musicNow, mapsOpen] as unknown as ToolRegistration[];
+const healthQuery = defineTool({
+	name: "health_query",
+	description: "Daily values of one health metric from the user's phone or tablet (Apple Health, or Health Connect on Android). Asks the user every time, so ask for the one metric and the days the question needs. Steps, flights, distance, active_energy and exercise are the day's total, sleep the minutes asleep, the heart rates and weight the day's average. null is a day without data, not zero.",
+	parameters: obj({
+		metric: oneOf(HEALTH),
+		days: opt(num({ description: "How many days, 1 to 31, default 7" })),
+		end: opt(str({ description: "The last of them, YYYY-MM-DD; default today" })),
+	}),
+	replay: "safe",
+	execute: async (args, api, context) => run("health_query", args, api, context),
+});
+
+export const DEVICE_TOOL_LIST: ToolRegistration[] = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete, alarmsList, alarmsSet, alarmsCancel, photosSearch, musicPlay, musicControl, musicNow, mapsOpen, healthQuery] as unknown as ToolRegistration[];

@@ -156,3 +156,21 @@ test("music leaves a record in a Thread its person is in, and a map opens withou
 	expect((await lent({ opened: "Amap", to: "Yonghui" }).call("maps_open", { to: "Yonghui" })).text).toContain("Amap");
 	expect(cards.length).toBe(1);
 });
+
+test("health data is off at first, and asked about each time with the metric and its days", async () => {
+	const served = { served: { phone: ["health_query"] } };
+	phone({}, served);
+	expect(toolsFor("worker", "jarvis").includes("health_query")).toBe(false);
+	const found = { metric: "steps", unit: "steps", days: [{ date: "2026-12-28", value: 8123 }], notes: [] };
+	const { asked, call } = phone(found, { ...served, toolGroups: { health: true }, toolPolicies: { health: "allow" }, grants: [{ botId: "jarvis", tool: "health_query", createdAt: 0 }] });
+	expect(toolsFor("worker", "jarvis").includes("health_query")).toBe(true);
+	expect(toolsFor("orchestrator", "jarvis").includes("health_query")).toBe(false);
+	expect(decide("health_query", {}, role).kind).toBe("ask");
+	const detail = (args: object) => english(describe("health_query", args as never).detail);
+	expect(detail({ metric: "resting_heart_rate" })).toBe("Resting heart rate\nLast 7 days\nYour AI service gets the value of each day, and it can stay in this conversation.");
+	expect(detail({ metric: "sleep", days: 14, end: "2026-12-20" })).toContain("Sleep\n14 days up to 2026-12-20\n");
+	expect(detail({ metric: "steps", days: 1 })).toContain("Steps\nToday\n");
+	expect((await call("health_query", { metric: "steps", days: 1 })).text).toContain("8123");
+	expect(asked).toMatchObject([{ tool: "health_query", args: { metric: "steps", days: 1 } }]);
+	expect((await phone({ status: "denied" }, { ...served, toolGroups: { health: true } }).call("health_query", { metric: "steps" })).text).toContain("doesn't let the app use the health data");
+});

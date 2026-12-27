@@ -26,6 +26,8 @@ mod reason;
 mod refresh;
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod photos;
+#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
+mod health;
 #[cfg_attr(not(tailcat), allow(dead_code))]
 mod maps;
 mod music;

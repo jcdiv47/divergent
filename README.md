@@ -206,13 +206,13 @@ Turn on **Settings → What Bots Can Do → Calendar** on a device that has your
 
 You can rename an event, change its dates or times, or replace or clear its location or notes. Edits always ask. If the event has changed since it was listed, ask the assistant to find it again. Recurring events, detached occurrences, events with attendees and read-only calendars are excluded.
 
-### iPhone and iPad fitness and sleep
+### Fitness and sleep
 
-In the packaged iPhone or iPad app, turn on **Settings → What Bots Can Do → Health**. Ask for one metric at a time for up to 31 days. For example, “How far did I walk or run each day last week?”
+Turn on **Settings → What Bots Can Do → Health**. It reads Apple Health on iPhone and iPad, and Health Connect on Android 14 or later. Ask for one metric at a time for up to 31 days. For example, “How far did I walk or run each day last week?”
 
-Review the metric and dates before approving. Keep Divergent open for the first request so iOS can ask for access to that metric. Keep the app open while you ask, since the values come from this device. Daily values go to the assistant and its model provider and may remain in conversation history. Divergent cannot write to Apple Health. A missing reading means there was no readable data. [Apple keeps read permission private](https://developer.apple.com/documentation/healthkit/protecting-user-privacy), so a missing reading can also mean access was declined.
+Review the metric and dates before approving. Keep Divergent open for the first request so the system can ask for access to that metric. Keep the app open while you ask, since the values come from this device. Daily values go to the assistant and its model provider and may remain in conversation history. Divergent cannot write health data. A missing reading means there was no readable data. [Apple keeps read permission private](https://developer.apple.com/documentation/healthkit/protecting-user-privacy), so on iPhone and iPad a missing reading can also mean access was declined. On Android, your fitness apps have to share their data with Health Connect first.
 
-Turn off **Health** in Divergent to stop new requests. Manage individual permissions in **Health → your profile → Apps → Divergent**.
+Turn off **Health** in Divergent to stop new requests. Manage individual permissions in **Health → your profile → Apps → Divergent**, or on Android in **Health Connect → App permissions → Divergent**.
 
 ### iPhone and iPad photo search
 

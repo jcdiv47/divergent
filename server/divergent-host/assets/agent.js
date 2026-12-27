@@ -82410,6 +82410,7 @@ text("${FOUND}" + __found);`;
       play: "Playing \u201C%{query}\u201D",
       music: "Checking the music",
       directions: "Opening directions to %{to}",
+      health: "Reading health data",
       setAlarm: "Setting the alarm \u201C%{title}\u201D",
       cancelAlarm: "Canceling an alarm",
       completeTodo: "Completing a to-do"
@@ -82614,6 +82615,12 @@ text("${FOUND}" + __found);`;
         play: "Play music",
         control: "Control the music",
         directions: "Open directions",
+        health: "Read your health data",
+        days: "Last %{count} days",
+        today: "Today",
+        daysTo: "%{count} days up to %{date}",
+        dailyValues: "Your AI service gets the value of each day, and it can stay in this conversation.",
+        metric: { steps: "Steps", flights: "Flights climbed", distance: "Distance", active_energy: "Active energy", exercise: "Exercise minutes", sleep: "Sleep", heart_rate: "Heart rate", resting_heart_rate: "Resting heart rate", weight: "Weight" },
         looking: "Looking for: %{value}",
         taken: "Taken: %{value}",
         onlyDates: "Your AI service hears how many match and when they were taken, not what is on them.",
@@ -89349,9 +89356,11 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
     alarms: ["alarms_list", "alarms_set", "alarms_cancel"],
     photos: ["photos_search"],
     music: ["music_play", "music_control", "music_now"],
-    maps: ["maps_open"]
+    maps: ["maps_open"],
+    health: ["health_query"]
   };
-  var OFF_AT_FIRST = /* @__PURE__ */ new Set(["alarms", "photos"]);
+  var HEALTH = ["steps", "flights", "distance", "active_energy", "exercise", "sleep", "heart_rate", "resting_heart_rate", "weight"];
+  var OFF_AT_FIRST = /* @__PURE__ */ new Set(["alarms", "photos", "health"]);
   var groupOn = /* @__PURE__ */ __name((prefs, group) => prefs.toolGroups[group] ?? !OFF_AT_FIRST.has(group), "groupOn");
   var GROUP_OF = new Map(Object.entries(DEVICE_GROUPS).flatMap(([group, tools]) => tools.map((tool) => [tool, group])));
   var groupOf = /* @__PURE__ */ __name((tool) => GROUP_OF.get(tool), "groupOf");
@@ -89432,6 +89441,14 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
         return { title: said2("approval.event.control"), detail: text5("action") ?? "" };
       case "maps_open":
         return { title: said2("approval.event.directions"), detail: `${text5("to") ?? ""}${text5("by") ? ` (${text5("by")})` : ""}` };
+      case "health_query": {
+        const metric = HEALTH.find((one) => one === args.metric);
+        const days = typeof args.days === "number" ? args.days : 7;
+        return {
+          title: said2("approval.event.health"),
+          detail: { lines: [metric ? said2(`approval.event.metric.${metric}`) : String(args.metric ?? ""), days === 1 ? text5("end") ?? said2("approval.event.today") : text5("end") ? said2("approval.event.daysTo", { count: days, date: text5("end") }) : said2("approval.event.days", { count: days }), said2("approval.event.dailyValues")] }
+        };
+      }
       case "photos_search": {
         const also = Array.isArray(args.also) && args.also.length > 0 ? ` (${args.also.join(", ")})` : "";
         lines2.push(said2("approval.event.looking", { value: `${text5("query") ?? ""}${also}` }));
@@ -89472,6 +89489,8 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
         return { label: said2("step.music"), icon: "volume-2" };
       case "maps_open":
         return { label: said2("step.directions", { to: String(args.to ?? "").slice(0, 40) }), icon: "map" };
+      case "health_query":
+        return { label: said2("step.health"), icon: "activity" };
       case "photos_search":
         return { label: said2("step.photos"), icon: "image" };
       case "alarms_list":
@@ -89495,7 +89514,7 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
   async function run2(tool, args, api, context2, only) {
     const role = await env().role(api.conversationId);
     const group = groupOf(tool);
-    const what = group === "calendar" ? "calendar" : group === "alarms" ? "alarms" : group === "photos" ? "photos" : group === "music" ? "music" : group === "maps" ? "maps" : "to-dos";
+    const what = group === "calendar" ? "calendar" : group === "alarms" ? "alarms" : group === "photos" ? "photos" : group === "music" ? "music" : group === "maps" ? "maps" : group === "health" ? "health data" : "to-dos";
     let from;
     try {
       from = await onDevice(role, tool, args, context2.abortSignal, only);
@@ -89647,7 +89666,18 @@ ${fence(`${what} on ${device}`, JSON.stringify(found))}`);
     }),
     execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("maps_open", args, api, context2), "execute")
   });
-  var DEVICE_TOOL_LIST = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete, alarmsList, alarmsSet, alarmsCancel, photosSearch, musicPlay, musicControl, musicNow, mapsOpen];
+  var healthQuery = defineTool({
+    name: "health_query",
+    description: "Daily values of one health metric from the user's phone or tablet (Apple Health, or Health Connect on Android). Asks the user every time, so ask for the one metric and the days the question needs. Steps, flights, distance, active_energy and exercise are the day's total, sleep the minutes asleep, the heart rates and weight the day's average. null is a day without data, not zero.",
+    parameters: obj({
+      metric: oneOf(HEALTH),
+      days: opt(num({ description: "How many days, 1 to 31, default 7" })),
+      end: opt(str({ description: "The last of them, YYYY-MM-DD; default today" }))
+    }),
+    replay: "safe",
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("health_query", args, api, context2), "execute")
+  });
+  var DEVICE_TOOL_LIST = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete, alarmsList, alarmsSet, alarmsCancel, photosSearch, musicPlay, musicControl, musicNow, mapsOpen, healthQuery];
 
   // src/agent/ssh.ts
   init_native();
@@ -90525,7 +90555,9 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
     music_play: "write",
     music_control: "write",
     music_now: "read",
-    maps_open: "write"
+    maps_open: "write",
+    // Reads, but what it tells leaves the device only with the user's word each time.
+    health_query: "write"
   };
   function botAllows(botId, tool) {
     const owner = mcpHub.owners.get(tool);
@@ -91406,7 +91438,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
       maxTurns: 30,
       tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "reminders_list", "alarms_list", "music_now", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"]
     },
-    worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "alarms_list", "alarms_set", "alarms_cancel", "photos_search", "music_play", "music_control", "music_now", "maps_open", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
+    worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "alarms_list", "alarms_set", "alarms_cancel", "photos_search", "music_play", "music_control", "music_now", "maps_open", "health_query", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
     researcher: { tier: "smart", maxTurns: 30, tools: ["codemode", "tool_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "report"] },
     reader: { tier: "cheap", maxTurns: 10, tools: ["web_fetch", "report"] },
     operator: { tier: "smart", maxTurns: 40, tools: ["codemode", "tool_search", "shell_bash", "shell_read", "shell_edit", "ssh_exec", "ssh_job", "ssh_bash", "ssh_read", "ssh_edit", "vault_search", "vault_read", "vault_query", "report"] },

@@ -88,6 +88,9 @@
     "permissions": ["REQUEST_INSTALL_PACKAGES"]
   },
   "ios": {
+    "entitlements": {
+      "com.apple.developer.healthkit": true
+    },
     "infoPlist": {
       "ITSAppUsesNonExemptEncryption": false,
       "NSHealthShareUsageDescription": "Your assistant reads the health data you choose, such as steps and sleep, to answer when you ask.",

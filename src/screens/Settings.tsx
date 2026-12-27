@@ -395,7 +395,7 @@ function ShareRow(props: { kind: Shareable }) {
 
 /** One group of the devices' tools: whether bots have it, and whether they ask before they add something. It shows once a
  * device has it. */
-function DeviceGroup(props: { group: "calendar" | "reminders" | "alarms" | "photos" | "music" | "maps"; icon: "calendar" | "list-checks" | "alarm-clock" | "image" | "volume-2" | "map" }) {
+function DeviceGroup(props: { group: "calendar" | "reminders" | "alarms" | "photos" | "music" | "maps" | "health"; icon: "calendar" | "list-checks" | "alarm-clock" | "image" | "volume-2" | "map" | "activity" }) {
 	const busy = signal(false);
 	const on = () => spaceView()?.toolGroups?.[props.group] !== false;
 	/** Whether it can ask or not before it does something: alarms and photos always do, and a map only shows. */
@@ -475,6 +475,7 @@ function DeviceTools() {
 			<DeviceGroup group="photos" icon="image" />
 			<DeviceGroup group="music" icon="volume-2" />
 			<DeviceGroup group="maps" icon="map" />
+			<DeviceGroup group="health" icon="activity" />
 		</>
 	);
 }
