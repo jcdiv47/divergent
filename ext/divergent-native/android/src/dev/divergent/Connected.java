@@ -57,6 +57,9 @@ public final class Connected extends Service {
     /** A connection that went quiet is opened again; with {@code anew} any. */
     private static native void nudge(boolean anew);
 
+    /** The app was swiped away: from now on what is for this phone is collected here. */
+    private static native void swiped();
+
     /** Ends the wait. */
     private static native void end();
 
@@ -181,6 +184,11 @@ public final class Connected extends Service {
 
     private void schedule() {
         getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + EVERY, tick());
+    }
+
+    @Override
+    public void onTaskRemoved(Intent root) {
+        if (collecting != null) swiped();
     }
 
     @Override

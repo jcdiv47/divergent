@@ -547,13 +547,16 @@ function hear(message: { type: string; [key: string]: unknown }) {
 			return;
 		}
 		case "notice": {
-			const botId = String(message.botId ?? "");
+			const [id, botId] = [String(message.id ?? ""), String(message.botId ?? "")];
+			// Only now: one that wasn't seen to comes through the relay.
+			const done = () => Agent.spaceNoticed(id);
 			// Seen on another device.
 			if (message.kind === "seen") {
 				if (platform.os === "android") Agent.clearAlerts(botId);
+				done();
 				return;
 			}
-			void notify(String(message.id ?? ""), say((message.title as Said) ?? "Divergent"), say((message.body as Said) ?? ""), (message.kind ?? "answer") as AlertKind, botId);
+			void notify(id, say((message.title as Said) ?? "Divergent"), say((message.body as Said) ?? ""), (message.kind ?? "answer") as AlertKind, botId).then(done, (error: unknown) => console.error("notification", error));
 			return;
 		}
 	}
@@ -564,7 +567,7 @@ async function notify(id: string, title: string, body: string, kind: AlertKind, 
 	// A mirrored reminder is the system's to show.
 	if (kind === "reminder" && mirrors) return;
 	// What a model wrote is Markdown, which a notification would show as it is.
-	await showAlert({ id, kind, botId, title, body: kind === "answer" || kind === "routine" ? plainExcerpt(body) : body }).catch(() => {});
+	await showAlert({ id, kind, botId, title, body: kind === "answer" || kind === "routine" ? plainExcerpt(body) : body });
 }
 
 /** The bot whose notification was pressed, until the window turns to its Thread. */

@@ -408,6 +408,16 @@ impl Agent {
         }
     }
 
+    /// Tells the space that a `notice` was shown, or needn't be: otherwise it comes through the relay as well.
+    pub fn space_noticed(id: String) {
+        #[cfg(tailcat)]
+        if let Ok(space) = space::get() {
+            space.noticed(&id);
+        }
+        #[cfg(not(tailcat))]
+        let _ = id;
+    }
+
     /// Allow, or another message that needs it, signed with the approval key once the owner authenticated. Resolves
     /// whether it was sent.
     pub async fn space_confirm(message: String, reason: String) -> Result<bool, String> {

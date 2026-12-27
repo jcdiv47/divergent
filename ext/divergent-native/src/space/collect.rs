@@ -239,6 +239,14 @@ mod service {
         COLLECTOR.nudge(anew != 0);
     }
 
+    /// The app was swiped away, and its UI with it, which would have let the tunnel rest.
+    #[unsafe(no_mangle)]
+    extern "system" fn Java_dev_divergent_Connected_swiped(_: JNIEnv<'_>, _: JClass<'_>) {
+        if let Ok(space) = crate::space::get() {
+            space.rest();
+        }
+    }
+
     #[unsafe(no_mangle)]
     extern "system" fn Java_dev_divergent_Connected_end(_: JNIEnv<'_>, _: JClass<'_>) {
         COLLECTOR.stop();

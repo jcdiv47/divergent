@@ -134,7 +134,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `secret { service, origin?, value? }` | A key or token typed in the native secure field, from Rust to Rust: JavaScript never has it on either side ([Secrets](trust.md#secrets)). An MCP server's token comes with the `origin` it is for. Without `value` the one there is is removed. Signed either way, and answered once a model key was [tried](runtime.md#providers-and-keys) |
 | `mirror { … }` | File changes from a Mac that [mirrors the vault](vault.md#the-mac-mirror) |
 | `tool-result { callId, … }`, `tool-data { … }` | The answer to a device tool; data a device shares ahead of time ([Device tools](#device-tools)) |
-| `push { address }`, `noticed { id }` | Where this device collects sealed notifications, or with null that it doesn't; that it has a `notice` |
+| `push { address }`, `noticed { id }` | Where this device collects sealed notifications, or with null that it doesn't; that it has seen to a `notice` |
 | `limit-request { amount, note? }` | Asks the administrator for more budget ([Budgets](administration.md#budgets)) |
 | `bot-request { botId, command }` | One of the above for a named bot |
 
@@ -184,7 +184,7 @@ A reminder (`action: notify`, [Routines](routines.md#reminders-and-todos)) needs
 
 ## Notifications
 
-The space decides what is worth a notification: answers you didn't wait for (or that there is none because the run failed, not one you stopped), approvals, decision cards, routine results, reminders, and that it is locked. It sends it to each of the person's devices, unless one of them has that Thread on screen. A connected device gets it over the tunnel and says that it has it. One that isn't connected, or stays silent for ten seconds, as a phone that went to sleep does, gets it as sealed push through the relay ([Notifications to a device](devices.md#notifications)). That the space is locked is told once a minute has passed after a restart and no device opened it, and not when somebody chose **Lock Now**. Reading it on one device withdraws it on the others when they next hear from the space.
+The space decides what is worth a notification: answers you didn't wait for (or that there is none because the run failed, not one you stopped), approvals, decision cards, routine results, reminders, and that it is locked. It sends it to each of the person's devices, unless one of them has that Thread on screen. A connected device gets it over the tunnel, and once it has shown it, or found that it needn't, says so. One that isn't connected, or stays silent for ten seconds, as a phone that went to sleep does, gets it as sealed push through the relay ([Notifications to a device](devices.md#notifications)). That the space is locked is told once a minute has passed after a restart and no device opened it, and not when somebody chose **Lock Now**. Reading it on one device withdraws it on the others when they next hear from the space.
 
 A press opens the Thread. An approval notification opens the review; it never allows or denies by itself ([App](app.md#notifications)). An answer too long to show whole comes with a summary from the `cheap` tier, starting "Summary · ", or its beginning when that fails.
 

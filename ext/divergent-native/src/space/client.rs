@@ -467,6 +467,14 @@ impl SpaceClient {
         }
     }
 
+    /// The UI saw to a notice of the space's. Until then the space takes it for lost, and sends it through the relay: the
+    /// UI may be gone while the connection isn't.
+    pub fn noticed(&self, id: &str) {
+        if let Ok(conn) = self.conn() {
+            let _ = self.put(&conn, &json!({ "type": "noticed", "id": id }));
+        }
+    }
+
     /// A call of this device's tools was answered, or nobody waits for it any more.
     fn lent(&self, call: &str) {
         let mut inner = self.inner.lock().unwrap();
@@ -829,10 +837,6 @@ impl SpaceClient {
                     if first {
                         self.settle();
                     }
-                }
-                if kind == "notice" {
-                    // Otherwise it comes sealed through the relay as well.
-                    let _ = self.put(conn, &json!({ "type": "noticed", "id": message["id"] }));
                 }
                 self.keep_copy(kind, &message);
                 (self.emit)(json!({ "type": "space-message", "message": message }));

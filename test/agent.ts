@@ -64,6 +64,7 @@ export function agent(_keys: Record<string, boolean>, messages: unknown[], repli
 				"Agent.spaceStatus": () => ({ ...inSpace }),
 				"Agent.spaceWake": () => undefined,
 				"Agent.spaceRest": asked("spaceRest", undefined),
+				"Agent.spaceNoticed": asked("spaceNoticed", undefined),
 				"Agent.stayConnected": async (on: boolean) => void system.push({ name: "stayConnected", args: [on] }),
 				"Agent.batteryUnrestricted": () => false,
 				"Agent.askBattery": asked("askBattery", undefined),

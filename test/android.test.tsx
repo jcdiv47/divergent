@@ -109,6 +109,9 @@ test("Android doesn't stay connected while notifications are off, and takes away
 	const calls = (name: string) => a.system.filter((call) => call.name === name).map((call) => call.args[0]);
 	await app.waitUntil(() => calls("stayConnected").at(-1) === false);
 	a.push({ type: "notice", id: "n1", kind: "seen", botId: "homelab" });
-	await app.waitUntil(() => calls("clearAlerts").includes("homelab"));
+	await app.waitUntil(() => calls("clearAlerts").includes("homelab") && calls("spaceNoticed").includes("n1"));
+	// Nothing shows with notifications off, which is seen to as well: the space needn't send it another way.
+	a.push({ type: "notice", id: "n2", kind: "answer", botId: "homelab", title: "Homelab", body: "Done." });
+	await app.waitUntil(() => calls("spaceNoticed").includes("n2"));
 	a.close();
 });
