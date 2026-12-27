@@ -3,7 +3,7 @@
 //! `link.rs` lists, and it refuses the rest.
 //!
 //! It has one local socket. A space connects to it and is told apart by its system account; `divergent-server setup`,
-//! `status`, `pair`, `reset`, `backup` and `restore` do, as the system's administrator or the manager's own account.
+//! `status`, `pair`, `reset`, `open`, `close`, `backup` and `restore` do, as the system's administrator or the manager's own account.
 
 pub mod backup;
 mod launcher;
@@ -35,6 +35,8 @@ use store::Store;
 pub const SOCKET: &str = "/run/divergent/manager.sock";
 /// More than a space's devices, the last ones it removed, its own and a code's.
 const MOST_KEYS: usize = 32;
+/// How many addresses at home can be open to one space.
+const MOST_OPENED: usize = 32;
 /// How often it is looked whether a backup is due.
 const LOOK: Duration = Duration::from_secs(10);
 /// How long spaces have to connect after the manager started, before a backup goes on without them.
@@ -323,6 +325,10 @@ impl Manager {
                     Some(id) => self.pair(connection, id.into(), true),
                     None => connection.fail("There is no such space. divergent-server status lists them."),
                 },
+                Some("open" | "close") => match self.open(&message) {
+                    Ok(()) => connection.say(&self.status()),
+                    Err(error) => connection.fail(&error),
+                },
                 Some("backup") => {
                     if let Err(error) = self.choose_backups(&message).and_then(|()| self.back_up_for(&connection)) {
                         connection.fail(&error);
@@ -394,7 +400,7 @@ impl Manager {
         }
         let restore = self.store.server["people"].as_array().into_iter().flatten().find(|person| person["id"] == *id).map_or(Value::Null, |person| person["restore"].clone());
         if restore.is_null() {
-            connection.say(&json!({ "type": "tunnel", "config": tunnel, "generation": self.store.server["generation"], "relay": self.store.server["relay"]["url"] }));
+            connection.say(&self.tunnel_of(&id));
         } else {
             // First what was in it. Its devices come when that is there.
             match self.backup_folder().and_then(|folder| backup::newest_of_space(&folder, &id, restore["until"].as_str())) {
@@ -409,6 +415,46 @@ impl Manager {
         if self.pairing.as_ref().is_some_and(|waiting| waiting.space == id) {
             self.ask_for_code();
         }
+    }
+
+    /// What a space needs to be reached, and what it may reach at home.
+    fn tunnel_of(&self, id: &str) -> Value {
+        json!({ "type": "tunnel", "config": self.store.secrets["tunnels"][id], "generation": self.store.server["generation"], "relay": self.store.server["relay"]["url"], "home": self.home_of(id) })
+    }
+
+    /// The addresses in the home network that the administrator opened to a space.
+    fn home_of(&self, id: &str) -> Vec<Value> {
+        let person = self.store.server["people"].as_array().into_iter().flatten().find(|person| person["id"] == id);
+        person.and_then(|person| person["home"].as_array().cloned()).unwrap_or_default()
+    }
+
+    /// Opens an address in the home network to one space, or closes it again.
+    fn open(&mut self, message: &Value) -> Result<(), String> {
+        let id = match message["space"].as_str() {
+            Some(id) => id.to_owned(),
+            None => self.store.administrator().ok_or("Set the server up first: divergent-server setup.")?,
+        };
+        let address = divergent_host::home::address(message["address"].as_str().unwrap_or_default())?;
+        let before = self.home_of(&id);
+        let mut home = before.clone();
+        home.retain(|one| *one != address);
+        if message["type"] == "open" {
+            if home.len() >= MOST_OPENED {
+                return Err(format!("{MOST_OPENED} addresses are open to this space. Close one first."));
+            }
+            home.push(json!(address));
+        } else if home.len() == before.len() {
+            return Err(format!("{address} isn't open."));
+        }
+        self.store.person(&id).ok_or("There is no such space. divergent-server status lists them.")?["home"] = json!(home);
+        if let Err(error) = self.store.save() {
+            if let Some(person) = self.store.person(&id) {
+                person["home"] = json!(before);
+            }
+            return Err(error);
+        }
+        self.tell(&id, &json!({ "type": "home", "home": home }));
+        Ok(())
     }
 
     /// Resolves whether the space is there to hear it.
@@ -473,7 +519,7 @@ impl Manager {
                 let _ = self.store.save().inspect_err(|error| log::error!("{error}"));
                 log::info!("space {id} has its backup");
                 // Whether it had it before, or starts over now and asks again.
-                self.tell(id, &json!({ "type": "tunnel", "config": self.store.secrets["tunnels"][id], "generation": self.store.server["generation"], "relay": self.store.server["relay"]["url"] }));
+                self.tell(id, &self.tunnel_of(id));
             }
             Some("restore-failed") => drop(self.not_restored.insert(id.into(), "its backup is damaged".into())),
             // For somebody who left meanwhile.
@@ -675,7 +721,7 @@ impl Manager {
         let spaces: Vec<Value> = people
             .map(|person| {
                 let space = person["id"].as_str().and_then(|id| self.spaces.get(id));
-                json!({ "name": person["name"], "id": person["id"], "running": space.is_some_and(|space| space.connection.is_some()), "health": space.map(|space| &space.health), "backup": person["backup"], "restoring": !person["restore"].is_null(), "notRestored": person["id"].as_str().and_then(|id| self.not_restored.get(id)) })
+                json!({ "name": person["name"], "id": person["id"], "running": space.is_some_and(|space| space.connection.is_some()), "health": space.map(|space| &space.health), "home": person["home"], "backup": person["backup"], "restoring": !person["restore"].is_null(), "notRestored": person["id"].as_str().and_then(|id| self.not_restored.get(id)) })
             })
             .collect();
         let relay = match &self.relayed {
@@ -689,7 +735,7 @@ impl Manager {
 
 // ---- the command ----------------------------------------------------------------------------------------------------
 
-/// `setup`, `status`, `pair`, `reset`, `backup` and `restore`: asks the running manager.
+/// `setup`, `status`, `pair`, `reset`, `open`, `close`, `backup` and `restore`: asks the running manager.
 pub fn command(what: &[&str]) -> Result<(), String> {
     let (what, socket) = match what {
         [rest @ .., "--socket", socket] => (rest, PathBuf::from(socket)),
@@ -717,6 +763,15 @@ pub fn command(what: &[&str]) -> Result<(), String> {
             next(&mut ask(json!({ "type": "setup", "relay": relay, "name": name, "token": token.trim() }))?)?;
             println!("{name} is set up. Connect your first device:");
             pair(&mut ask(json!({ "type": "pair" }))?, next)
+        }
+        [what @ ("open" | "close"), address, rest @ ..] => {
+            let space = match rest {
+                [] => None,
+                ["--space", space] => Some(*space),
+                _ => return Err(crate::USAGE.into()),
+            };
+            print_status(&next(&mut ask(json!({ "type": what, "address": address, "space": space }))?)?);
+            Ok(())
         }
         ["pair"] => pair(&mut ask(json!({ "type": "pair" }))?, next),
         ["reset", id] => {
@@ -902,6 +957,10 @@ fn print_status(status: &Value) {
             _ => "locked",
         };
         println!("{} ({}): {state}, {} devices, {} connected", text(&space["name"]), text(&space["id"]), health["devices"].as_u64().unwrap_or(0), health["connected"].as_u64().unwrap_or(0));
+        let home: Vec<&str> = space["home"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        if !home.is_empty() {
+            println!("  Open at home: {}", home.join(", "));
+        }
         if space["restoring"] == true {
             println!("  {}", space["notRestored"].as_str().map_or("Its backup is being restored.".to_owned(), |why| format!("It isn't restored: {why}.")));
         }

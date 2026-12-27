@@ -14,6 +14,7 @@ mod bundle;
 mod codemode;
 mod fetch;
 pub mod files;
+pub mod home;
 pub mod backup;
 pub mod photo;
 // This and `ssh` run on the Mac; elsewhere they only refuse.

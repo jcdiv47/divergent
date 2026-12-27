@@ -7,8 +7,8 @@
 //!   process and still has it. The first key a new space gets is the one it is sealed under.
 //! - `divergent-server --data <folder> --manager <socket> --id <id>` is a space of a server: the manager gives it its
 //!   tunnel, and it says nothing of what is in it, neither on its output nor in what it logs.
-//! - `divergent-server manage` is the manager ([`manage`]); `setup`, `status`, `pair`, `reset`, `backup`
-//!   and `restore` ask it.
+//! - `divergent-server manage` is the manager ([`manage`]); `setup`, `status`, `pair`, `reset`, `open`, `close`,
+//!   `backup` and `restore` ask it.
 //! - `divergent-server backup --data <folder> --to <file>` and `restore --data <folder> --from <file>` copy a space that
 //!   isn't running. Neither needs the key.
 //! - `divergent-server tunnel new --region <file> --to <file>` makes what `--tunnel` takes, `tunnel first` names the device
@@ -61,6 +61,7 @@ const RESTORED: &str = "restored";
 pub const USAGE: &str = "Usage: divergent-server setup --relay <address> --name <the server's name> [--socket <file>]
        divergent-server status|pair [--socket <file>]
        divergent-server reset <space> [--socket <file>]
+       divergent-server open|close <address:port> [--space <space>] [--socket <file>]
        divergent-server backup [--folder <folder> | --new-code] [--socket <file>]
        divergent-server restore --folder <folder> [--until <date>] [--socket <file>]
        divergent-server manage --data <folder> --launcher systemd|systemd-user|direct [--key <file>] [--socket <file>] [--unit <name>] [--backups <folder>]
@@ -143,7 +144,7 @@ fn main() {
         }
         // After those of a single space, two of which have the same names.
         #[cfg(feature = "tunnel")]
-        ["setup" | "status" | "pair" | "reset" | "backup" | "restore", ..] => {
+        ["setup" | "status" | "pair" | "reset" | "open" | "close" | "backup" | "restore", ..] => {
             if let Err(error) = manage::command(&arguments) {
                 stop(&error);
             }
@@ -433,6 +434,10 @@ impl Devices {
         if let Some(relay) = message["relay"].as_str() {
             self.notices.set_relay(relay);
         }
+        if let Some(opened) = message["home"].as_array() {
+            let opened: Vec<String> = opened.iter().filter_map(|address| address.as_str().map(str::to_owned)).collect();
+            divergent_host::home::close(&opened);
+        }
         if let Some(generation) = message["generation"].as_u64() {
             self.clients.set_generation(generation);
         }
@@ -448,6 +453,8 @@ impl Devices {
             },
             // It has that one already.
             Some("tunnel") => {}
+            // Read above.
+            Some("home") => {}
             Some("pair-first") => {
                 if let Err(error) = self.pair_first(events) {
                     self.tell_manager(&json!({ "type": "pair-ended", "error": error }));
@@ -740,6 +747,13 @@ fn told_after() -> Duration {
     Duration::from_secs(said.and_then(|text| text.parse().ok()).unwrap_or(60))
 }
 
+/// The addresses at home that are open without a manager to say so: none but in a debug build, which takes them from
+/// `DIVERGENT_DEV_HOME`, separated by commas.
+fn opened_for_development() -> Vec<String> {
+    let said = if cfg!(debug_assertions) { std::env::var("DIVERGENT_DEV_HOME").ok() } else { None };
+    said.iter().flat_map(|text| text.split(',')).map(str::to_owned).collect()
+}
+
 fn run(data: &Path, reach: Reach) {
     #[cfg(feature = "tunnel")]
     if matches!(reach, Reach::Manager(..)) {
@@ -751,6 +765,8 @@ fn run(data: &Path, reach: Reach) {
         // Without its keeper it would go on with a key nobody can take back.
         divergent_key::end_with_parent(libc::SIGKILL).unwrap_or_else(|error| stop(&format!("The keeper can't be watched: {error}")));
     }
+    // Before the agent does anything. What the administrator opened comes from the manager.
+    divergent_host::home::close(&opened_for_development());
     // Held until the process ends.
     let _mark = claim(data).unwrap_or_else(|error| stop(&error));
     // Of a copy that was cut off by a crash or by locking.

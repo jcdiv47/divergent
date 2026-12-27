@@ -193,6 +193,14 @@ fn a_server_is_set_up_and_its_first_device_and_the_next_come_through_the_relay()
     wait_for(|| server.status().contains("unlocked, 1 devices, 1 connected").then_some(()));
     assert!(server.status().contains("Relay: http://127.0.0.1") && server.status().contains(", ok"));
 
+    // An address at home is open once the administrator says so, and to which space.
+    assert!(server.refused(&["open", "nas.local"], "").contains("with its port") && server.refused(&["close", "nas.local:80"], "").contains("isn't open"));
+    assert!(server.refused(&["open", "nas.local:80", "--space", "s0"], "").contains("no such space"));
+    let done = |arguments: &[&str]| server.ask(arguments, "").0.iter().collect::<Vec<_>>().join("\n");
+    assert!(done(&["open", "NAS.local:80", "--space", &server.space()]).contains("Open at home: nas.local:80"));
+    assert!(done(&["open", "192.168.1.9:8123"]).contains("nas.local:80, 192.168.1.9:8123"));
+    assert!(!done(&["close", "nas.local:80"]).contains("nas.local"));
+
     // The phone adds another, whose one-time keys the relay has to learn too.
     writeln!(phone.child.stdin.as_mut().unwrap(), "pair").unwrap();
     let link = phone.next(|message| message["type"] == "link")["link"].as_str().unwrap().to_owned();

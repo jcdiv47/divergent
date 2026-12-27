@@ -1643,6 +1643,7 @@
       "device": "PDFs can't be read on this device."
     },
     "space": {
+      "homeClosed": "%{address} is in your server's home network, which is closed. Its administrator can open it: divergent-server open %{opens}",
       "away": "Your server can't be reached.",
       "none": "This device isn't connected to a server.",
       "noTunnel": "This app can't connect to a server.",

@@ -1643,6 +1643,7 @@
       "device": "无法在这台设备上读取 PDF。"
     },
     "space": {
+      "homeClosed": "%{address} 在你服务器的家庭网络里，而家庭网络默认不开放。管理员可以开放它：divergent-server open %{opens}",
       "away": "无法连接到你的服务器。",
       "none": "这台设备没有连接到服务器。",
       "noTunnel": "此 App 无法连接到服务器。",

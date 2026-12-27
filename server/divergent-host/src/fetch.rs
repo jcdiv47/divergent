@@ -5,8 +5,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::OnceLock;
-use std::sync::mpsc;
+use std::sync::{Arc, RwLock, mpsc};
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -14,29 +13,49 @@ use rquickjs::prelude::Opt;
 use rquickjs::{Ctx, Function, Object, TypedArray};
 
 use super::{Job, bytes_of, call_js, runtime, throw};
-use crate::secrets;
+use crate::{home, secrets};
 
 thread_local! {
     static REQUESTS: RefCell<HashMap<u32, tokio::task::AbortHandle>> = RefCell::new(HashMap::new());
 }
 
-fn client(follow_redirects: bool) -> &'static reqwest::Client {
-    static FOLLOWING: OnceLock<reqwest::Client> = OnceLock::new();
-    static KEYED: OnceLock<reqwest::Client> = OnceLock::new();
-    let cell = if follow_redirects { &FOLLOWING } else { &KEYED };
-    cell.get_or_init(|| {
-        reqwest::Client::builder()
-            .redirect(if follow_redirects {
-                reqwest::redirect::Policy::limited(10)
-            } else {
-                reqwest::redirect::Policy::none()
-            })
-            .connect_timeout(Duration::from_secs(20))
-            .tcp_keepalive(Duration::from_secs(30))
-            .user_agent("Divergent/0.1")
-            .build()
-            .expect("HTTP client")
-    })
+/// One client that follows redirects and one that doesn't, for keyed requests.
+static CLIENTS: RwLock<Option<[reqwest::Client; 2]>> = RwLock::new(None);
+
+/// Ends what the clients still have open: what may be connected to has changed.
+pub(crate) fn renew() {
+    *CLIENTS.write().unwrap() = None;
+}
+
+pub(crate) fn client(follow_redirects: bool) -> reqwest::Client {
+    if let Some(clients) = &*CLIENTS.read().unwrap() {
+        return clients[follow_redirects as usize].clone();
+    }
+    let mut clients = CLIENTS.write().unwrap();
+    clients.get_or_insert_with(|| [build(false), build(true)])[follow_redirects as usize].clone()
+}
+
+fn build(follow_redirects: bool) -> reqwest::Client {
+    let follow = reqwest::redirect::Policy::custom(|attempt| {
+        let (host, port) = (attempt.url().host_str().unwrap_or_default().to_owned(), attempt.url().port_or_known_default().unwrap_or(0));
+        if attempt.previous().len() > 10 {
+            attempt.error("too many redirects")
+        } else if let Err(refused) = home::check(&host, port) {
+            attempt.error(refused)
+        } else {
+            attempt.follow()
+        }
+    });
+    let mut client = reqwest::Client::builder()
+        .redirect(if follow_redirects { follow } else { reqwest::redirect::Policy::none() })
+        .connect_timeout(Duration::from_secs(20))
+        .tcp_keepalive(Duration::from_secs(30))
+        .user_agent("Divergent/0.1");
+    if home::is_closed() {
+        // A proxy would look names up itself, and could lead home.
+        client = client.no_proxy().dns_resolver(Arc::new(home::Resolver));
+    }
+    client.build().expect("HTTP client")
 }
 
 struct Prepared {
@@ -49,6 +68,7 @@ fn prepare(url: &str, method: &str, headers: Vec<(String, String)>, body: Option
     if parsed.scheme() != "https" && parsed.scheme() != "http" {
         return Err(format!("Unsupported protocol {}", parsed.scheme()));
     }
+    home::check(parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or(0))?;
     let (url, mut keyed) = secrets::substitute(url, &parsed)?;
     let url = reqwest::Url::parse(&url).map_err(|e| format!("Invalid URL: {e}"))?;
     let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|_| format!("Invalid method {method}"))?;
@@ -163,13 +183,19 @@ fn event_error(ctx: &Ctx<'_>, id: u32, message: String) {
     call_js(ctx, "__piHost", "fetchEvent", (id, "error", message));
 }
 
-fn error_text(error: &reqwest::Error) -> String {
+pub(crate) fn error_text(error: &reqwest::Error) -> String {
     use std::error::Error;
     let mut text = error.to_string();
     let mut source = error.source();
     while let Some(cause) = source {
+        let said = cause.to_string();
+        // It says all there is to say, and the app has it in its languages.
+        if home::is_refusal(&said) {
+            let port = error.url().and_then(|url| url.port_or_known_default()).unwrap_or(0);
+            return home::with_port(&said, port);
+        }
         text.push_str(": ");
-        text.push_str(&cause.to_string());
+        text.push_str(&said);
         source = cause.source();
     }
     text

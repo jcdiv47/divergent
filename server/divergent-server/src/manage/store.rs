@@ -22,7 +22,7 @@ pub struct Store {
     _lock: File,
     key: Option<Zeroizing<[u8; 32]>>,
     /// `{ layout, id, generation, name, relay: { url, region }, backup: { folder, code, night, at, error }, people: [{ id,
-    /// name, administrator, keys, backup: { night, at, error }, restore }] }`. `backup.code` is the public half of the
+    /// name, administrator, keys, home, backup: { night, at, error }, restore }] }`. `backup.code` is the public half of the
     /// server recovery code, and `restore` is there until the space got its backup.
     pub server: Value,
     /// `{ relayToken, tunnels: { <space>: … } }`

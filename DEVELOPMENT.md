@@ -154,6 +154,7 @@ Backups go to a folder that is new or empty, every night after 03:00. The first 
 ```sh
 sudo /usr/lib/divergent/divergent-server backup --folder /mnt/disk/divergent                        # without --folder: one more now
 sudo /usr/lib/divergent/divergent-server restore --folder /mnt/disk/divergent                       # on a new machine, in place of "setup"
+sudo /usr/lib/divergent/divergent-server open nas.local:5230                                       # an address at home the bots may use; "close" ends it
 sudo /usr/lib/divergent/divergent-server reset <the space's ID>                                     # for somebody who lost every device
 ```
 
@@ -304,6 +305,7 @@ Debug builds only; packaged builds ignore them.
 | --- | --- |
 | `DIVERGENT_DEV_SKIP_AUTH=1` | Device authentication passes without asking (unattended runs); a Mac's approval key is then made in software, as the Secure Enclave's always asks |
 | `DIVERGENT_DEV_KEYFILE=1` | Keys go to a file in the app's data folder instead of the Keychain, so a rebuilt, ad hoc signed host doesn't prompt |
+| `DIVERGENT_DEV_HOME=<address:port>,…` | A server without a manager connects to these addresses in the home network, which is closed otherwise (`127.0.0.1:8000` for a server of your own) |
 | `DIVERGENT_DEV_SSH_CONFIG=<file>` | SSH uses this configuration file (`ssh -F`) instead of the login's, so a test host's keys and known hosts stay apart |
 | `DIVERGENT_DEV_SHELL_SAME_USER=1` | The local shell accepts the app's own account, and its helper runs in it (set it for both); for testing without a second account |
 
