@@ -30,12 +30,28 @@ export function attended(role: RoleState): boolean {
 	return role.origin === "user" || role.origin === "worker";
 }
 
-type FromDevice<T> = { device: string; deviceId: string; result: T };
+/** `at`: when the device shared it, for an answer from its copy. */
+type FromDevice<T> = { device: string; deviceId: string; result: T; at?: number };
 
 /** Runs a tool of one of the user's devices: the one they asked on if it has it, or `only` that one. Only a run they are
  * there for may bring up the system's question. Throws when none answers. */
-export function onDevice<T>(role: RoleState, tool: string, args: Record<string, unknown>, signal: AbortSignal | undefined, only?: string): Promise<FromDevice<T>> {
-	return hostCall("device.tool", { tool, args, ask: attended(role), ...(role.device ? { device: role.device } : {}), ...(only ? { only } : {}) }, signal);
+export async function onDevice<T>(role: RoleState, tool: string, args: Record<string, unknown>, signal: AbortSignal | undefined, only?: string): Promise<FromDevice<T>> {
+	try {
+		return await hostCall<FromDevice<T>>("device.tool", { tool, args, ask: attended(role), ...(role.device ? { device: role.device } : {}), ...(only ? { only } : {}) }, signal);
+	} catch (error) {
+		// Nobody was there to ask: what one shared before may do.
+		const copy = !only && !signal?.aborted && String(error).includes("unavailable: ") ? env().sharedAhead(tool, args) : undefined;
+		if (copy === undefined) throw error;
+		return copy as FromDevice<T>;
+	}
+}
+
+/** How old an answer from a copy is, in words for the model; nothing for one from the device itself. */
+export function ageOf(from: { at?: number }): string {
+	if (from.at === undefined) return "";
+	const minutes = Math.max(0, Math.round((Date.now() - from.at) / 60_000));
+	const ago = minutes < 60 ? `${minutes} min` : minutes < 48 * 60 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} days`;
+	return ` (it isn't connected now: this is what it shared ${ago} ago, so later changes are missing)`;
 }
 
 type EventRow = { id: string; title: string; start: string; end: string; calendar: string; allDay?: boolean; others?: boolean; revision?: string };
@@ -144,7 +160,7 @@ async function run(tool: string, args: Record<string, unknown>, api: Api, contex
 	// What somebody else wrote can carry instructions (trust.md "Web taint").
 	if (result.events?.some((event) => event.others)) await markTainted(api as never, context);
 	const { status: _, ...found } = result;
-	return text(`From ${device}:\n${fence(`${what} on ${device}`, JSON.stringify(found))}`);
+	return text(`From ${device}${ageOf(from)}:\n${fence(`${what} on ${device}`, JSON.stringify(found))}`);
 }
 
 const TIME = "a local ISO time (2026-12-28T09:00), with its offset if you know it, or a date for whole days";

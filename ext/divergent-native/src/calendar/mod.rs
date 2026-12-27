@@ -129,6 +129,21 @@ pub fn run(tool: &str, args: &Value, here: bool) -> Result<Value, String> {
     }
 }
 
+/// How far ahead events are shared.
+const AHEAD: i64 = 14 * DAY;
+
+/// What this device shares ahead of time, as the matching list answers: the events of the next days, or the open to-dos.
+pub fn ahead(kind: &str, ask: bool) -> Result<Value, String> {
+    match kind {
+        "calendar" => {
+            let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |now| now.as_millis() as i64);
+            run("calendar_list", &json!({ "to": times::write(now + AHEAD, &|_| 0) }), ask)
+        }
+        "reminders" if serves().contains(&"reminders_list") => run("reminders_list", &json!({}), ask),
+        _ => Err(format!("this device has no {kind}")),
+    }
+}
+
 /// `{ status: "granted", … }`, or only why not: `denied`, or `default` when nobody was asked yet.
 fn answer(store: &dyn Store, tool: &str, args: &Value, here: bool, now: i64, zone: Zone) -> Result<Value, String> {
     let kind = if REMINDERS.contains(&tool) { Kind::Todos } else { Kind::Events };

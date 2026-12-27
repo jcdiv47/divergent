@@ -55,6 +55,10 @@ export type Prefs = {
 	served?: Record<string, string[]>;
 	/** The time zone of the device the user used last, once one has said its own. */
 	zone?: string;
+	/** What each device shares ahead of time, by device (shared.ts). */
+	sharing?: Record<string, string[]>;
+	/** Names of the devices that share, for when they aren't there. */
+	deviceNames?: Record<string, string>;
 	/** Grants made with "Always Allow This for …": tool names, per bot. */
 	grants: { botId: string; tool: string; createdAt: number }[];
 	/** The last time the user wrote, per bot (the Inactivity pause). */

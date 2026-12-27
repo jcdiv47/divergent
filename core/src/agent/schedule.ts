@@ -50,8 +50,8 @@ function partsIn(epoch: number, tz: string): { y: number; mo: number; d: number;
 	return { y: local.getUTCFullYear(), mo: local.getUTCMonth(), d: local.getUTCDate(), h: local.getUTCHours(), mi: local.getUTCMinutes(), dow: local.getUTCDay() };
 }
 
-/** The instant of a wall-clock time in a zone (two passes settle a DST change). */
-function instantOf(y: number, mo: number, d: number, h: number, mi: number, tz: string): number {
+/** The instant of a wall-clock time in a zone, `mo` from 0 (two passes settle a DST change). */
+export function instantOf(y: number, mo: number, d: number, h: number, mi: number, tz: string): number {
 	const guess = Date.UTC(y, mo, d, h, mi);
 	let t = guess - native.zoneOffset(tz, guess) * 60_000;
 	t = guess - native.zoneOffset(tz, t) * 60_000;

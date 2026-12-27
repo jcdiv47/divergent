@@ -30534,10 +30534,10 @@ ${underline}`);
             let responseBody = null;
             let request2 = client.responses.create(body, { ...options, signal: this.controller.signal });
             if (request2 instanceof APIPromise) {
-              request2 = request2._thenUnwrap((events, props) => {
+              request2 = request2._thenUnwrap((events2, props) => {
                 prepared = props.options;
                 responseBody = props.response.body;
-                return events;
+                return events2;
               });
             }
             stream5 = await request2;
@@ -53728,18 +53728,18 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
         }
         /** Ends the stream and returns the remaining events, including a last one the stream ended without a blank line. */
         end() {
-          const events = this.decodeText(this.decoder.decode());
+          const events2 = this.decodeText(this.decoder.decode());
           if (this.pendingLine)
             this.decodeLine(this.pendingLine);
           this.pendingLine = "";
           this.skipLeadingLf = false;
           const last = this.flush();
           if (last)
-            events.push(last);
-          return events;
+            events2.push(last);
+          return events2;
         }
         decodeText(text5) {
-          const events = [];
+          const events2 = [];
           let start = this.skipLeadingLf && text5.startsWith("\n") ? 1 : 0;
           if (text5.length > 0)
             this.skipLeadingLf = false;
@@ -53749,7 +53749,7 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
               continue;
             const event = this.decodeLine(this.pendingLine + text5.slice(start, i2));
             if (event)
-              events.push(event);
+              events2.push(event);
             this.pendingLine = "";
             if (char === "\r") {
               if (i2 + 1 === text5.length)
@@ -53760,7 +53760,7 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
             start = i2 + 1;
           }
           this.pendingLine += text5.slice(start);
-          return events;
+          return events2;
         }
         decodeLine(line) {
           if (line === "")
@@ -75977,8 +75977,8 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       });
     }, "flush");
     try {
-      const events = runtime.models.streamSimple(model2, { messages: [...messages] }, options);
-      for await (const event of events) {
+      const events2 = runtime.models.streamSimple(model2, { messages: [...messages] }, options);
+      for await (const event of events2) {
         if (event.type === "done" || event.type === "error" || event.partial.content.length === 0)
           continue;
         changes.observe(event);
@@ -75986,7 +75986,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
         if (timer === void 0 && inFlight === void 0)
           timer = runtime.setTimer(flush, interval);
       }
-      return await events.result();
+      return await events2.result();
     } finally {
       stopped = true;
       timer?.();
@@ -82310,6 +82310,610 @@ text("${FOUND}" + __found);`;
   }
   __name(checkResult, "checkResult");
 
+  // src/agent/shared.ts
+  init_zone();
+  init_native();
+
+  // src/agent/schedule.ts
+  init_native();
+
+  // ../locales/en.json
+  var said = {
+    notice: {
+      dayLimit: "Today's limit for routines is reached",
+      dayLimitDetail: "Routines that use an AI model are skipped until tomorrow: %{amount} is spent. You can go on chatting. Change it in Settings \u2192 Spending.",
+      routineLimit: "%{name} is paused",
+      routineLimitDetail: "It reached its limit of %{amount} for this month. Raise it in Settings \u2192 Spending to go on.",
+      check: "The check of %{name} failed",
+      dataset: "A change to %{dataset} wasn't saved",
+      decision: "Decision needed"
+    },
+    ssh: {
+      hostKey: "%{host} shows another key than the one you trusted, so nothing was sent. If you know why, choose Look Again on its page in SSH Hosts and compare the new fingerprint.",
+      unexpected: "%{host} answered, but not as expected (exit %{code}). Its login shell may print extra text.",
+      refused: "%{host} refused the login. Check the user, and that the account's authorized_keys has your bots' key.",
+      failed: "ssh failed: %{error}",
+      unreachable: "Your server can't reach %{host}: %{error}",
+      notFound: "Your server can't find %{host}. Check the address.",
+      timedOut: "%{host} didn't answer in time.",
+      signedIn: "Signed in to %{host}.",
+      taken: "%{host} is already saved.",
+      gone: "That host no longer exists.",
+      badAlias: "Enter the host's address: letters, digits, dots, dashes and colons only.",
+      badUser: "Enter a user name: letters, digits, dots, dashes and underscores only.",
+      badPort: "Enter a port from 1 to 65535.",
+      badPolicy: "Choose Read Only, Allow, Ask or Review.",
+      badId: "That host ID can't be used.",
+      limit: "You can add up to 32 hosts.",
+      needsUser: "Enter the user your bots sign in as.",
+      needsKey: "Look at the host's fingerprint first, then save."
+    },
+    step: {
+      onHost: "On %{host}: %{command}",
+      askBot: "Asking %{bot}",
+      onThisMac: "On this Mac: %{command}",
+      worktree: "Making a worktree of %{repository}",
+      append: "Adding to %{dataset}",
+      query: "Querying %{dataset}",
+      findTools: "Finding tools for \u201C%{query}\u201D",
+      delegate: "Starting \u201C%{title}\u201D",
+      saveNote: "Saving \u201C%{title}\u201D",
+      search: "Searching \u201C%{query}\u201D",
+      createArtifact: "Creating \u201C%{title}\u201D",
+      checkJob: "Checking a job on %{host}",
+      readFile: "Reading %{path}",
+      editFile: "Editing %{path}",
+      readHost: "Reading %{page}",
+      weatherIn: "Weather in %{place}",
+      codemode: "Looking things up",
+      weather: "Checking the weather",
+      aPage: "a page",
+      searchNotes: "Searching notes",
+      readNote: "Reading a note",
+      import: "Importing a file",
+      define: "Setting up a dataset",
+      deleteRows: "Deleting rows",
+      savePersona: "Updating the persona",
+      remember: "Remembering",
+      recall: "Looking back in the conversation",
+      openArtifact: "Opening an artifact",
+      updateArtifact: "Updating an artifact",
+      pin: "Pinning to the Board",
+      unpin: "Unpinning",
+      archive: "Archiving",
+      checkRoutines: "Checking routines",
+      setReminder: "Setting a reminder",
+      createRoutine: "Creating a routine",
+      updateRoutine: "Updating a routine",
+      ask: "Asking you",
+      await: "Waiting for results",
+      steer: "Updating a task",
+      stopTask: "Stopping a task",
+      report: "Reporting",
+      readSkill: "Reading a skill",
+      saveSkill: "Saving a skill",
+      thought: "Thought process",
+      note: "a note",
+      aDataset: "a dataset",
+      aTask: "a task",
+      aFile: "a file",
+      aHost: "a host",
+      aRepository: "a repository",
+      location: "Finding where you are",
+      calendar: "Looking at your calendar",
+      addEvent: "Adding \u201C%{title}\u201D to your calendar",
+      changeEvent: "Changing an event",
+      todos: "Looking at your to-dos",
+      addTodo: "Adding the to-do \u201C%{title}\u201D",
+      completeTodo: "Completing a to-do"
+    },
+    dataset: {
+      replaces: "%{count} of them replace rows already there with the same id",
+      newColumn: "New column %{table}.%{column} (%{type}, optional)",
+      leftOut: "Left out: %{columns}",
+      more: "and %{count} more",
+      newTitle: "New title: %{title}",
+      column: "%{name} (%{type})",
+      columnOptional: "%{name} (%{type}, optional)",
+      table: "%{table}: %{columns}",
+      newTable: "New table %{table}: %{columns}",
+      import: {
+        one: "Import %{count} row from %{file} into %{table}",
+        other: "Import %{count} rows from %{file} into %{table}"
+      },
+      create: "Create the dataset \u201C%{title}\u201D",
+      change: "Change the dataset \u201C%{title}\u201D",
+      delete: {
+        one: "Delete %{count} row from \u201C%{title}\u201D (%{table})",
+        other: "Delete %{count} rows from \u201C%{title}\u201D (%{table})"
+      }
+    },
+    mcp: {
+      tooMany: "The server lists more than %{count} tools or 256 KiB, so its tools were skipped.",
+      longDescription: "Keep the description under %{count} characters.",
+      reference: "Set %{name} to a key reference, such as pi-host-key:amap.",
+      longName: "Keep the name under %{count} characters.",
+      limit: "You can add up to %{count} servers.",
+      http: "The server answered HTTP %{status}.",
+      args: "Use at most %{count} arguments.",
+      taken: "%{name} already uses that name.",
+      variable: "%{name} isn't a valid variable name.",
+      signIn: "The server asked for sign-in. Check the Authorization token.",
+      refused: "The server refused the Authorization token.",
+      notFound: "Nothing answers at that address. Check the path, often /mcp.",
+      credential: "The server's tool list contains what looks like a credential, so its tools were skipped.",
+      closed: "The connection closed.",
+      amapStays: "The Amap server comes with the Amap key. Remove the key instead.",
+      gone: "That server no longer exists.",
+      badPolicy: "Choose Allow, Ask or Review.",
+      needsName: "Give the server a name.",
+      macOnly: "Local programs run only on the Mac.",
+      keepOut: "Keep credentials out of addresses, arguments and descriptions: put a token in the Authorization field, or a key reference on the Mac.",
+      badId: "That server ID can't be used.",
+      fullAddress: "Enter the server's full address, starting with https://.",
+      scheme: "The address must start with https:// or http://.",
+      addressCredential: "Keep credentials out of the address: paste the token in the Authorization field.",
+      addressReference: "Key references go in the Authorization field, not the address.",
+      path: "Enter the absolute path to the program, starting with /."
+    },
+    room: {
+      notice: {
+        off: "%{bot} isn't answering other bots now, so the discussion stopped.",
+        busy: "%{bot} is busy elsewhere, so the discussion stopped. Try again later."
+      },
+      aRoom: "a room",
+      end: {
+        silent: "Discussion ended: a silent round.",
+        rounds: "Discussion ended: four rounds.",
+        done: "Discussion ended.",
+        turns: "Discussion ended: eight turns.",
+        handoffs: "Discussion ended: a member turned handoffs off.",
+        busy: "Discussion ended: a member is busy.",
+        gone: "Discussion ended: a member is gone.",
+        removed: "Discussion ended: a member was removed.",
+        stopped: "Discussion stopped."
+      },
+      aMember: "A member"
+    },
+    kit: {
+      credential: "This setup kit has what looks like a password or key in %{field}, so it can't be used.",
+      signInTo: "Sign in to %{service}",
+      notAdded: "%{bot} isn't being added",
+      noJarvis: "There is no Jarvis on this device",
+      unusable: "This isn't a setup kit this app can use.",
+      group: {
+        calendar: "Calendar",
+        reminders: "Reminders",
+        location: "Location",
+        health: "Apple Health",
+        photos: "Photo Search",
+        alarms: "Alarms",
+        music: "Music",
+        maps: "Maps",
+        shortcuts: "Shortcuts",
+        messages: "Messages"
+      },
+      existing: "Already set on this device",
+      provider: "Provider",
+      unknownModel: "This app doesn't know this model, so the tier keeps its default",
+      models: "Models",
+      keys: "Keys",
+      keyIncluded: "Key included",
+      keyExists: "This device already has a key for it",
+      persona: "Persona",
+      botExists: "A bot with this name is already here",
+      botLimit: "This device has as many bots as it keeps",
+      handoffsOff: "Handoffs off",
+      bots: "Bots",
+      skills: "Skills",
+      skillExists: "A skill with this name is already here",
+      routineExists: "A routine with this name is already here",
+      resume: "Resume the routines you want in Routines",
+      routines: "Routines",
+      tools: "Tools",
+      tasksProvider: "Tasks Provider",
+      signIn: "Sign in on this device",
+      serverExists: "A server with this name is already here",
+      serverLimit: "This device has as many servers as it keeps",
+      reviewServers: "Review each MCP server in Settings before turning it on",
+      servers: "MCP Servers",
+      untitled: "Setup kit",
+      personaText: "Persona: %{text}",
+      notOnMac: "Not on the Mac",
+      notOnMobile: "Not on iPhone or iPad",
+      notOnAndroid: "Not on Android",
+      writesAsk: "Writes: Ask",
+      writesReview: "Writes: Review",
+      tier: {
+        fast: "Fast tier",
+        smart: "Smart tier",
+        cheap: "Cheap tier",
+        classifier: "Classifier tier"
+      },
+      set: "%{section}: %{items}"
+    },
+    error: {
+      citations: "Those citations can't be read",
+      citationLimit: "A message holds up to %{count} citations",
+      passageLimit: "A citation holds up to %{count} characters",
+      commentLimit: "A comment holds up to %{count} characters",
+      citedElsewhere: "A cited answer isn't in this Thread",
+      postLimit: "A post holds up to %{count} characters",
+      roomSize: "Choose %{min} to %{max} bots",
+      botTaken: "There is already a bot named %{name}",
+      botGone: "That bot is gone",
+      noBot: "There is no such bot",
+      noModel: "That model isn't offered any more. Choose another.",
+      nothingToSend: "Nothing to send",
+      needsKey: "Connect an AI service in Settings \u2192 AI Service to start.",
+      notWaiting: "That request is no longer waiting",
+      suggestionAnswered: "That suggestion was already answered",
+      questionClosed: "That question is no longer open",
+      noArtifact: "No such artifact",
+      routineLimit: "It reached its limit for this month. Raise it in Settings \u2192 Spending.",
+      noRoutine: "No such routine",
+      noTask: "No such task",
+      linksUnavailable: "This Library can't be read right now.",
+      noteGone: "That note is gone",
+      noteChanged: "This note changed since you opened it. Copy your edits, then reopen it.",
+      memoryChanged: "Memory changed since you opened it; your text is kept. Reload to see the change.",
+      factEmpty: "The fact is empty",
+      skillName: "Use a short name like ferry-check: lowercase letters, digits and hyphens",
+      botName: "Give the bot a name of up to 32 characters",
+      botLetters: "Use letters or digits in the name",
+      botLimit: "This device has nine bots, the most it keeps",
+      roomName: "Give the room a name of up to 40 characters",
+      roomClosed: "That room is closed",
+      nothingToPost: "Nothing to post",
+      handoffsOff: "Turn on Ask and Answer Other Bots for %{bots} first",
+      primaryStays: "%{name} is the primary bot. Make another bot primary first.",
+      attachment: "The file didn't arrive whole. Send it again.",
+      attachmentSize: "A photo holds up to 1 MB",
+      attachmentLimit: "A message holds up to %{count} photos and documents",
+      documentSize: "A document holds up to %{count} KB of text",
+      notText: "%{name} isn't a text document",
+      noPhotos: "The model in use can't see photos. Choose another in Settings.",
+      fileGone: "That file is no longer in the vault"
+    },
+    approval: {
+      sshBash: "Run in ~/Divergent on %{host}",
+      skill: "Save the skill \u201C%{name}\u201D",
+      sshWorktree: "Make a worktree on %{host}",
+      shellRun: "Run as %{user} on this Mac",
+      shellWorktree: "Make a worktree as %{user}",
+      sshRead: "Read a file on %{host}",
+      sshEdit: "Edit a file on %{host}",
+      sshJob: "Check a job on %{host}",
+      shellRead: "Read a file as %{user}",
+      shellEdit: "Edit a file as %{user}",
+      sshRun: "Run on %{host}",
+      persona: "Add to the Persona",
+      noValues: "(no values)",
+      confirm: "Confirm a change",
+      needed: "Approval needed",
+      dedicated: "the dedicated account",
+      edit: "%{path}\n\nReplace:\n%{old}\n\nWith:\n%{new}",
+      atHead: "%{repository} at HEAD",
+      routine: {
+        delete: "Delete routine %{id}",
+        resume: "Resume routine %{id}",
+        edit: "Change routine %{id}",
+        update: "Update routine %{id}"
+      },
+      event: {
+        create: "Add to your calendar",
+        change: "Change an event",
+        todo: "Add a to-do",
+        done: "Mark a to-do as done",
+        now: "%{title}, %{when}, in %{calendar}",
+        title: "Title: %{value}",
+        starts: "Starts: %{value}",
+        ends: "Ends: %{value}",
+        place: "Place: %{value}",
+        notes: "Notes: %{value}",
+        calendar: "Calendar: %{value}",
+        list: "List: %{value}",
+        due: "Due: %{value}"
+      }
+    },
+    artifact: {
+      none: "No artifact %{id}",
+      archived: "This artifact is archived",
+      noActions: "This artifact has no actions"
+    },
+    by: {
+      youName: "You"
+    },
+    bot: {
+      another: "another bot",
+      removed: "A removed bot"
+    },
+    failure: {
+      model_error: "The model couldn't answer",
+      no_model: "No model is set up for this",
+      aborted: "Stopped",
+      interrupted: "The answer was interrupted",
+      restart_limit: "The run kept failing and was stopped",
+      turn_limit: "This reached its step limit",
+      faulted: "Something went wrong in the assistant",
+      orphaned: "The run was lost",
+      nothing_to_answer: "There was nothing to continue",
+      reset: "The conversation was reset",
+      other: "The run ended without an answer"
+    },
+    live: {
+      waiting: "Waiting for model",
+      thinking: "Thinking",
+      answering: "Answering",
+      working: "Working"
+    },
+    vault: {
+      secret: "That text looks like it contains a password or key; Divergent never stores those in plain text"
+    },
+    card: {
+      reminder: "Reminder",
+      here: "Your location"
+    },
+    back: {
+      title: "While You Were Away",
+      quiet: "Nothing happened that needs you.",
+      cap: "It ended early: the spending limit was reached.",
+      ran: "Ran: %{list}",
+      done: "Done without asking: %{list}",
+      expired: "Not done, since nobody answered: %{list}",
+      waiting: "Waiting for you: %{count}"
+    },
+    away: {
+      text: "Say what your bots may do, in up to 2,000 characters.",
+      until: "Choose a time within the next 31 days.",
+      cap: "Choose an amount above zero."
+    },
+    outcome: {
+      checkFailed: "The check failed",
+      dayLimit: "Skipped: today's limit is reached",
+      reminded: "Reminded",
+      paused: "Paused: no messages lately",
+      noKey: "No model key",
+      nothing: "Nothing to report",
+      delivered: "Delivered"
+    },
+    schedule: {
+      at: "%{when}",
+      every: "Every %{interval}",
+      event: "When a %{source} event arrives",
+      eventWith: "When a %{source} event arrives with %{filter}",
+      daily: "Daily at %{time}",
+      weekdays: "Weekdays at %{time}",
+      weekends: "Weekends at %{time}",
+      days: "%{days} at %{time}"
+    }
+  };
+
+  // src/agent/said.ts
+  init_zone();
+  function said2(key, values) {
+    return values === void 0 ? { key } : { key, values };
+  }
+  __name(said2, "said");
+  function parts(...all) {
+    return { parts: all.filter((p2) => p2 !== void 0 && p2 !== false && p2 !== "") };
+  }
+  __name(parts, "parts");
+  var DAYS2 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  function clock(hhmm) {
+    const [h2, m2] = hhmm.split(":").map(Number);
+    return `${h2 % 12 || 12}:${String(m2).padStart(2, "0")} ${h2 < 12 ? "AM" : "PM"}`;
+  }
+  __name(clock, "clock");
+  function valueText2(value2) {
+    if (typeof value2 === "string" || typeof value2 === "number") return String(value2);
+    if ("time" in value2) return clock(value2.time);
+    if ("weekday" in value2) return DAYS2[value2.weekday] ?? "";
+    if ("instant" in value2) return new Intl.DateTimeFormat("en-US", { timeZone: localZone(), weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.parse(value2.instant));
+    if ("interval" in value2) return value2.interval;
+    if ("list" in value2) return value2.list.map(valueText2).join(", ");
+    return english(value2);
+  }
+  __name(valueText2, "valueText");
+  function english(text5) {
+    if (typeof text5 === "string") return text5;
+    if ("lines" in text5) return text5.lines.map(english).join("\n");
+    if ("parts" in text5) return text5.parts.map(english).join(" \xB7 ");
+    const found = text5.key.split(".").reduce((at2, name) => at2?.[name], said);
+    if (typeof found !== "string") return text5.key;
+    return found.replace(/%\{(\w+)\}/g, (pattern, name) => text5.values?.[name] === void 0 ? pattern : valueText2(text5.values[name]));
+  }
+  __name(english, "english");
+  var Refusal = class extends Error {
+    static {
+      __name(this, "Refusal");
+    }
+    said;
+    constructor(text5) {
+      super(english(text5));
+      this.name = "Refusal";
+      this.said = text5;
+    }
+  };
+  var refuse = /* @__PURE__ */ __name((key, values) => new Refusal(said2(key, values)), "refuse");
+  function saidOf(error) {
+    if (error instanceof Refusal) return error.said;
+    return error instanceof Error ? error.message : String(error);
+  }
+  __name(saidOf, "saidOf");
+
+  // src/agent/schedule.ts
+  var UNIT = { m: 6e4, h: 36e5, d: 864e5, w: 7 * 864e5 };
+  function parseInterval(text5) {
+    const m2 = /^\s*(\d+(?:\.\d+)?)\s*(m|min|h|hr|d|day|w|wk)s?\s*$/i.exec(text5);
+    if (m2 === null) return void 0;
+    const unit = m2[2].toLowerCase()[0];
+    return Number(m2[1]) * UNIT[unit];
+  }
+  __name(parseInterval, "parseInterval");
+  function parseTrigger(input) {
+    if (input.event) {
+      const source = String(input.event.source ?? "");
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(source)) return "Give the event source as 1\u201364 letters, digits, underscores or hyphens";
+      const filter = {};
+      for (const [k2, v2] of Object.entries(input.event.filter ?? {})) {
+        if (typeof v2 !== "string" && typeof v2 !== "number" && typeof v2 !== "boolean") return `The filter compares top-level fields with text values; ${k2} isn't one`;
+        filter[k2] = String(v2);
+      }
+      return Object.keys(filter).length ? { kind: "event", source, filter } : { kind: "event", source };
+    }
+    if (input.at) {
+      const t2 = Date.parse(input.at);
+      if (!Number.isFinite(t2)) return `Can't read the time ${input.at}; use ISO 8601 like 2026-12-20T17:00:00+08:00`;
+      return { kind: "at", at: new Date(t2).toISOString() };
+    }
+    if (input.time) {
+      if (!/^\d{1,2}:\d{2}$/.test(input.time)) return "Give the time as HH:MM";
+      const days = input.days?.filter((d2) => Number.isInteger(d2) && d2 >= 0 && d2 <= 6);
+      return days?.length ? { kind: "cron", time: input.time.padStart(5, "0"), days } : { kind: "cron", time: input.time.padStart(5, "0") };
+    }
+    if (input.every) {
+      const ms = parseInterval(input.every);
+      if (ms === void 0 || ms < 6e4) return "Give the interval like 30m, 2h, 1d or 1w (at least a minute)";
+      return { kind: "every", every: input.every };
+    }
+    return "Give `at` for one time, `time` (and `days`) for a clock time, or `every` for an interval";
+  }
+  __name(parseTrigger, "parseTrigger");
+  function partsIn(epoch, tz) {
+    const offset = native.zoneOffset(tz, epoch);
+    const local = new Date(epoch + offset * 6e4);
+    return { y: local.getUTCFullYear(), mo: local.getUTCMonth(), d: local.getUTCDate(), h: local.getUTCHours(), mi: local.getUTCMinutes(), dow: local.getUTCDay() };
+  }
+  __name(partsIn, "partsIn");
+  function instantOf(y2, mo, d2, h2, mi, tz) {
+    const guess = Date.UTC(y2, mo, d2, h2, mi);
+    let t2 = guess - native.zoneOffset(tz, guess) * 6e4;
+    t2 = guess - native.zoneOffset(tz, t2) * 6e4;
+    return t2;
+  }
+  __name(instantOf, "instantOf");
+  function nextDue(trigger, tz, after, lastAt) {
+    if (trigger.kind === "event") return void 0;
+    if (trigger.kind === "at") {
+      const t2 = Date.parse(trigger.at);
+      return t2 > (lastAt ?? -Infinity) && (lastAt === void 0 || t2 > lastAt) ? t2 : void 0;
+    }
+    if (trigger.kind === "every") {
+      const ms = parseInterval(trigger.every) ?? 864e5;
+      const base = lastAt ?? after;
+      return Math.max(base + ms, after + 1e3);
+    }
+    if (trigger.kind !== "cron") return void 0;
+    const [hh, mm] = trigger.time.split(":").map(Number);
+    const now = partsIn(after, tz);
+    for (let offset = 0; offset < 9; offset++) {
+      const day = new Date(Date.UTC(now.y, now.mo, now.d + offset));
+      const t2 = instantOf(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hh, mm, tz);
+      if (t2 <= after) continue;
+      if (trigger.days && !trigger.days.includes(day.getUTCDay())) continue;
+      return t2;
+    }
+    return void 0;
+  }
+  __name(nextDue, "nextDue");
+  function matchesEvent(trigger, source, payload) {
+    if (trigger.kind !== "event" || trigger.source !== source) return false;
+    return Object.entries(trigger.filter ?? {}).every(([k2, v2]) => {
+      const field = payload[k2];
+      return (typeof field === "string" || typeof field === "number" || typeof field === "boolean") && String(field) === v2;
+    });
+  }
+  __name(matchesEvent, "matchesEvent");
+  function describeTrigger(trigger) {
+    if (trigger.kind === "at") return said2("schedule.at", { when: { instant: trigger.at } });
+    if (trigger.kind === "every") return said2("schedule.every", { interval: { interval: trigger.every } });
+    if (trigger.kind === "event") {
+      const filter = Object.entries(trigger.filter ?? {}).map(([k2, v2]) => `${k2} = ${v2}`).join(", ");
+      return filter ? said2("schedule.eventWith", { source: trigger.source, filter }) : said2("schedule.event", { source: trigger.source });
+    }
+    const time = { time: trigger.time };
+    if (!trigger.days || trigger.days.length === 7) return said2("schedule.daily", { time });
+    const days = [...trigger.days].sort();
+    if (days.join() === "1,2,3,4,5") return said2("schedule.weekdays", { time });
+    if (days.join() === "0,6") return said2("schedule.weekends", { time });
+    return said2("schedule.days", { days: { list: days.map((weekday) => ({ weekday })) }, time });
+  }
+  __name(describeTrigger, "describeTrigger");
+
+  // src/agent/shared.ts
+  var SHAREABLE = ["calendar", "reminders", "location"];
+  var GROUP = { calendar_list: "calendar", reminders_list: "reminders", location_current: "location" };
+  var MOST_SHARED = 512 * 1024;
+  var Shared = class {
+    constructor(db) {
+      this.db = db;
+      db.exec("PRAGMA secure_delete = ON; CREATE TABLE IF NOT EXISTS copies (device TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (device, kind))");
+    }
+    db;
+    static {
+      __name(this, "Shared");
+    }
+    put(device, kind, at2, data) {
+      this.db.run("INSERT OR REPLACE INTO copies (device, kind, at, data) VALUES (?, ?, ?, ?)", [device, kind, at2, JSON.stringify(data)]);
+    }
+    remove(device, kind) {
+      this.db.run("DELETE FROM copies WHERE device = ? AND kind = ?", [device, kind]);
+    }
+    /** Keeps only the copies that are still wanted. */
+    keepOnly(wanted) {
+      for (const { device, kind } of this.db.all("SELECT device, kind FROM copies", [])) if (!wanted(String(device), String(kind))) this.remove(String(device), kind);
+    }
+    /** When each device last shared what. */
+    times() {
+      const times = {};
+      for (const { device, kind, at: at2 } of this.db.all("SELECT device, kind, at FROM copies", [])) (times[String(device)] ??= {})[String(kind)] = Number(at2);
+      return times;
+    }
+    /** Answers a read from the newest copy there is; undefined when none can. */
+    answer(tool, args) {
+      const kind = GROUP[tool];
+      if (kind === void 0) return void 0;
+      const [row] = this.db.all("SELECT device, at, data FROM copies WHERE kind = ? ORDER BY at DESC LIMIT 1", [kind]);
+      if (row === void 0) return void 0;
+      const data = JSON.parse(String(row.data));
+      const result = kind === "calendar" ? events(data, args) : kind === "reminders" ? todos(data, args) : data;
+      return result && { deviceId: String(row.device), at: Number(row.at), result };
+    }
+  };
+  var localDay = /* @__PURE__ */ __name((epoch) => new Date(epoch + native.zoneOffset(localZone(), epoch) * 6e4).toISOString().slice(0, 10), "localDay");
+  function midnight(day, after = 0) {
+    const [y2, m2, d2] = day.split("-").map(Number);
+    return instantOf(y2, m2 - 1, d2 + after, 0, 0, localZone());
+  }
+  __name(midnight, "midnight");
+  function moment(value2, after = 0) {
+    const text5 = String(value2 ?? "").trim();
+    if (!text5) return void 0;
+    if (/^\d{4}-\d\d-\d\d$/.test(text5)) return midnight(text5, after);
+    const local = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)(?::\d\d(?:\.\d+)?)?$/.exec(text5);
+    const [y2, m2, d2, h2, min] = (local ?? []).slice(1, 6).map(Number);
+    const at2 = local ? instantOf(y2, m2 - 1, d2, h2, min, localZone()) : Date.parse(text5);
+    return Number.isFinite(at2) ? at2 : void 0;
+  }
+  __name(moment, "moment");
+  function events(data, args) {
+    const from = moment(args.from) ?? Date.now();
+    const to2 = moment(args.to, 1) ?? midnight(localDay(from), 7);
+    const [first, last] = [moment(data.from) ?? 0, moment(data.to, 1) ?? 0];
+    if (to2 <= from || from >= last || to2 <= first) return void 0;
+    const found = (data.events ?? []).filter((e2) => (moment(e2.start) ?? 0) < to2 && (moment(e2.end, 1) ?? 0) > from);
+    return { ...data, events: found, ...from < first || to2 > last ? { covers: `only ${String(data.from)} to ${String(data.to)}` } : {} };
+  }
+  __name(events, "events");
+  function todos(data, args) {
+    if (args.completed === true) return void 0;
+    const before = moment(args.due_before, 1);
+    const list = String(args.list ?? "").toLowerCase();
+    return { ...data, todos: (data.todos ?? []).filter((t2) => (!list || t2.list?.toLowerCase() === list) && (before === void 0 || t2.due !== void 0 && (moment(t2.due) ?? Infinity) < before)) };
+  }
+  __name(todos, "todos");
+
   // node_modules/@earendil-works/pi-codemode/dist/runtime/protocol.js
   function isWorkerToHostMessage(value2) {
     if (typeof value2 !== "object" || value2 === null)
@@ -82465,11 +83069,11 @@ text("${FOUND}" + __found);`;
         store: options.store,
         ...options.deterministic ? { deterministic: options.deterministic } : {}
       };
-      const events = {
+      const events2 = {
         message: /* @__PURE__ */ __name((message2) => this.receive(message2), "message"),
         failure: /* @__PURE__ */ __name((error) => this.finish(error), "failure")
       };
-      new Promise((resolve2) => resolve2(options.launch(data, events))).then((channel) => {
+      new Promise((resolve2) => resolve2(options.launch(data, events2))).then((channel) => {
         if (this.finished) {
           void channel.stop().catch(() => void 0);
           return;
@@ -83372,9 +83976,9 @@ text("${FOUND}" + __found);`;
     }
   }
   __name(sandboxEvent, "sandboxEvent");
-  var launch = /* @__PURE__ */ __name((data, events) => {
+  var launch = /* @__PURE__ */ __name((data, events2) => {
     const id = next2++;
-    handlers.set(id, (message2) => events.message(message2));
+    handlers.set(id, (message2) => events2.message(message2));
     native.sandboxStart(id, JSON.stringify({ ...data, fingerprint: `${FINGERPRINT}, heap ${data.memoryLimitBytes ?? "none"}` }), PRELUDE_SOURCE);
     return {
       post(message2) {
@@ -83597,433 +84201,6 @@ text("${FOUND}" + __found);`;
 
   // src/agent/vault.ts
   init_native();
-
-  // ../locales/en.json
-  var said = {
-    notice: {
-      dayLimit: "Today's limit for routines is reached",
-      dayLimitDetail: "Routines that use an AI model are skipped until tomorrow: %{amount} is spent. You can go on chatting. Change it in Settings \u2192 Spending.",
-      routineLimit: "%{name} is paused",
-      routineLimitDetail: "It reached its limit of %{amount} for this month. Raise it in Settings \u2192 Spending to go on.",
-      check: "The check of %{name} failed",
-      dataset: "A change to %{dataset} wasn't saved",
-      decision: "Decision needed"
-    },
-    ssh: {
-      hostKey: "%{host} shows another key than the one you trusted, so nothing was sent. If you know why, choose Look Again on its page in SSH Hosts and compare the new fingerprint.",
-      unexpected: "%{host} answered, but not as expected (exit %{code}). Its login shell may print extra text.",
-      refused: "%{host} refused the login. Check the user, and that the account's authorized_keys has your bots' key.",
-      failed: "ssh failed: %{error}",
-      unreachable: "Your server can't reach %{host}: %{error}",
-      notFound: "Your server can't find %{host}. Check the address.",
-      timedOut: "%{host} didn't answer in time.",
-      signedIn: "Signed in to %{host}.",
-      taken: "%{host} is already saved.",
-      gone: "That host no longer exists.",
-      badAlias: "Enter the host's address: letters, digits, dots, dashes and colons only.",
-      badUser: "Enter a user name: letters, digits, dots, dashes and underscores only.",
-      badPort: "Enter a port from 1 to 65535.",
-      badPolicy: "Choose Read Only, Allow, Ask or Review.",
-      badId: "That host ID can't be used.",
-      limit: "You can add up to 32 hosts.",
-      needsUser: "Enter the user your bots sign in as.",
-      needsKey: "Look at the host's fingerprint first, then save."
-    },
-    step: {
-      onHost: "On %{host}: %{command}",
-      askBot: "Asking %{bot}",
-      onThisMac: "On this Mac: %{command}",
-      worktree: "Making a worktree of %{repository}",
-      append: "Adding to %{dataset}",
-      query: "Querying %{dataset}",
-      findTools: "Finding tools for \u201C%{query}\u201D",
-      delegate: "Starting \u201C%{title}\u201D",
-      saveNote: "Saving \u201C%{title}\u201D",
-      search: "Searching \u201C%{query}\u201D",
-      createArtifact: "Creating \u201C%{title}\u201D",
-      checkJob: "Checking a job on %{host}",
-      readFile: "Reading %{path}",
-      editFile: "Editing %{path}",
-      readHost: "Reading %{page}",
-      weatherIn: "Weather in %{place}",
-      codemode: "Looking things up",
-      weather: "Checking the weather",
-      aPage: "a page",
-      searchNotes: "Searching notes",
-      readNote: "Reading a note",
-      import: "Importing a file",
-      define: "Setting up a dataset",
-      deleteRows: "Deleting rows",
-      savePersona: "Updating the persona",
-      remember: "Remembering",
-      recall: "Looking back in the conversation",
-      openArtifact: "Opening an artifact",
-      updateArtifact: "Updating an artifact",
-      pin: "Pinning to the Board",
-      unpin: "Unpinning",
-      archive: "Archiving",
-      checkRoutines: "Checking routines",
-      setReminder: "Setting a reminder",
-      createRoutine: "Creating a routine",
-      updateRoutine: "Updating a routine",
-      ask: "Asking you",
-      await: "Waiting for results",
-      steer: "Updating a task",
-      stopTask: "Stopping a task",
-      report: "Reporting",
-      readSkill: "Reading a skill",
-      saveSkill: "Saving a skill",
-      thought: "Thought process",
-      note: "a note",
-      aDataset: "a dataset",
-      aTask: "a task",
-      aFile: "a file",
-      aHost: "a host",
-      aRepository: "a repository",
-      location: "Finding where you are",
-      calendar: "Looking at your calendar",
-      addEvent: "Adding \u201C%{title}\u201D to your calendar",
-      changeEvent: "Changing an event",
-      todos: "Looking at your to-dos",
-      addTodo: "Adding the to-do \u201C%{title}\u201D",
-      completeTodo: "Completing a to-do"
-    },
-    dataset: {
-      replaces: "%{count} of them replace rows already there with the same id",
-      newColumn: "New column %{table}.%{column} (%{type}, optional)",
-      leftOut: "Left out: %{columns}",
-      more: "and %{count} more",
-      newTitle: "New title: %{title}",
-      column: "%{name} (%{type})",
-      columnOptional: "%{name} (%{type}, optional)",
-      table: "%{table}: %{columns}",
-      newTable: "New table %{table}: %{columns}",
-      import: {
-        one: "Import %{count} row from %{file} into %{table}",
-        other: "Import %{count} rows from %{file} into %{table}"
-      },
-      create: "Create the dataset \u201C%{title}\u201D",
-      change: "Change the dataset \u201C%{title}\u201D",
-      delete: {
-        one: "Delete %{count} row from \u201C%{title}\u201D (%{table})",
-        other: "Delete %{count} rows from \u201C%{title}\u201D (%{table})"
-      }
-    },
-    mcp: {
-      tooMany: "The server lists more than %{count} tools or 256 KiB, so its tools were skipped.",
-      longDescription: "Keep the description under %{count} characters.",
-      reference: "Set %{name} to a key reference, such as pi-host-key:amap.",
-      longName: "Keep the name under %{count} characters.",
-      limit: "You can add up to %{count} servers.",
-      http: "The server answered HTTP %{status}.",
-      args: "Use at most %{count} arguments.",
-      taken: "%{name} already uses that name.",
-      variable: "%{name} isn't a valid variable name.",
-      signIn: "The server asked for sign-in. Check the Authorization token.",
-      refused: "The server refused the Authorization token.",
-      notFound: "Nothing answers at that address. Check the path, often /mcp.",
-      credential: "The server's tool list contains what looks like a credential, so its tools were skipped.",
-      closed: "The connection closed.",
-      amapStays: "The Amap server comes with the Amap key. Remove the key instead.",
-      gone: "That server no longer exists.",
-      badPolicy: "Choose Allow, Ask or Review.",
-      needsName: "Give the server a name.",
-      macOnly: "Local programs run only on the Mac.",
-      keepOut: "Keep credentials out of addresses, arguments and descriptions: put a token in the Authorization field, or a key reference on the Mac.",
-      badId: "That server ID can't be used.",
-      fullAddress: "Enter the server's full address, starting with https://.",
-      scheme: "The address must start with https:// or http://.",
-      addressCredential: "Keep credentials out of the address: paste the token in the Authorization field.",
-      addressReference: "Key references go in the Authorization field, not the address.",
-      path: "Enter the absolute path to the program, starting with /."
-    },
-    room: {
-      notice: {
-        off: "%{bot} isn't answering other bots now, so the discussion stopped.",
-        busy: "%{bot} is busy elsewhere, so the discussion stopped. Try again later."
-      },
-      aRoom: "a room",
-      end: {
-        silent: "Discussion ended: a silent round.",
-        rounds: "Discussion ended: four rounds.",
-        done: "Discussion ended.",
-        turns: "Discussion ended: eight turns.",
-        handoffs: "Discussion ended: a member turned handoffs off.",
-        busy: "Discussion ended: a member is busy.",
-        gone: "Discussion ended: a member is gone.",
-        removed: "Discussion ended: a member was removed.",
-        stopped: "Discussion stopped."
-      },
-      aMember: "A member"
-    },
-    kit: {
-      credential: "This setup kit has what looks like a password or key in %{field}, so it can't be used.",
-      signInTo: "Sign in to %{service}",
-      notAdded: "%{bot} isn't being added",
-      noJarvis: "There is no Jarvis on this device",
-      unusable: "This isn't a setup kit this app can use.",
-      group: {
-        calendar: "Calendar",
-        reminders: "Reminders",
-        location: "Location",
-        health: "Apple Health",
-        photos: "Photo Search",
-        alarms: "Alarms",
-        music: "Music",
-        maps: "Maps",
-        shortcuts: "Shortcuts",
-        messages: "Messages"
-      },
-      existing: "Already set on this device",
-      provider: "Provider",
-      unknownModel: "This app doesn't know this model, so the tier keeps its default",
-      models: "Models",
-      keys: "Keys",
-      keyIncluded: "Key included",
-      keyExists: "This device already has a key for it",
-      persona: "Persona",
-      botExists: "A bot with this name is already here",
-      botLimit: "This device has as many bots as it keeps",
-      handoffsOff: "Handoffs off",
-      bots: "Bots",
-      skills: "Skills",
-      skillExists: "A skill with this name is already here",
-      routineExists: "A routine with this name is already here",
-      resume: "Resume the routines you want in Routines",
-      routines: "Routines",
-      tools: "Tools",
-      tasksProvider: "Tasks Provider",
-      signIn: "Sign in on this device",
-      serverExists: "A server with this name is already here",
-      serverLimit: "This device has as many servers as it keeps",
-      reviewServers: "Review each MCP server in Settings before turning it on",
-      servers: "MCP Servers",
-      untitled: "Setup kit",
-      personaText: "Persona: %{text}",
-      notOnMac: "Not on the Mac",
-      notOnMobile: "Not on iPhone or iPad",
-      notOnAndroid: "Not on Android",
-      writesAsk: "Writes: Ask",
-      writesReview: "Writes: Review",
-      tier: {
-        fast: "Fast tier",
-        smart: "Smart tier",
-        cheap: "Cheap tier",
-        classifier: "Classifier tier"
-      },
-      set: "%{section}: %{items}"
-    },
-    error: {
-      citations: "Those citations can't be read",
-      citationLimit: "A message holds up to %{count} citations",
-      passageLimit: "A citation holds up to %{count} characters",
-      commentLimit: "A comment holds up to %{count} characters",
-      citedElsewhere: "A cited answer isn't in this Thread",
-      postLimit: "A post holds up to %{count} characters",
-      roomSize: "Choose %{min} to %{max} bots",
-      botTaken: "There is already a bot named %{name}",
-      botGone: "That bot is gone",
-      noBot: "There is no such bot",
-      noModel: "That model isn't offered any more. Choose another.",
-      nothingToSend: "Nothing to send",
-      needsKey: "Connect an AI service in Settings \u2192 AI Service to start.",
-      notWaiting: "That request is no longer waiting",
-      suggestionAnswered: "That suggestion was already answered",
-      questionClosed: "That question is no longer open",
-      noArtifact: "No such artifact",
-      routineLimit: "It reached its limit for this month. Raise it in Settings \u2192 Spending.",
-      noRoutine: "No such routine",
-      noTask: "No such task",
-      linksUnavailable: "This Library can't be read right now.",
-      noteGone: "That note is gone",
-      noteChanged: "This note changed since you opened it. Copy your edits, then reopen it.",
-      memoryChanged: "Memory changed since you opened it; your text is kept. Reload to see the change.",
-      factEmpty: "The fact is empty",
-      skillName: "Use a short name like ferry-check: lowercase letters, digits and hyphens",
-      botName: "Give the bot a name of up to 32 characters",
-      botLetters: "Use letters or digits in the name",
-      botLimit: "This device has nine bots, the most it keeps",
-      roomName: "Give the room a name of up to 40 characters",
-      roomClosed: "That room is closed",
-      nothingToPost: "Nothing to post",
-      handoffsOff: "Turn on Ask and Answer Other Bots for %{bots} first",
-      primaryStays: "%{name} is the primary bot. Make another bot primary first.",
-      attachment: "The file didn't arrive whole. Send it again.",
-      attachmentSize: "A photo holds up to 1 MB",
-      attachmentLimit: "A message holds up to %{count} photos and documents",
-      documentSize: "A document holds up to %{count} KB of text",
-      notText: "%{name} isn't a text document",
-      noPhotos: "The model in use can't see photos. Choose another in Settings.",
-      fileGone: "That file is no longer in the vault"
-    },
-    approval: {
-      sshBash: "Run in ~/Divergent on %{host}",
-      skill: "Save the skill \u201C%{name}\u201D",
-      sshWorktree: "Make a worktree on %{host}",
-      shellRun: "Run as %{user} on this Mac",
-      shellWorktree: "Make a worktree as %{user}",
-      sshRead: "Read a file on %{host}",
-      sshEdit: "Edit a file on %{host}",
-      sshJob: "Check a job on %{host}",
-      shellRead: "Read a file as %{user}",
-      shellEdit: "Edit a file as %{user}",
-      sshRun: "Run on %{host}",
-      persona: "Add to the Persona",
-      noValues: "(no values)",
-      confirm: "Confirm a change",
-      needed: "Approval needed",
-      dedicated: "the dedicated account",
-      edit: "%{path}\n\nReplace:\n%{old}\n\nWith:\n%{new}",
-      atHead: "%{repository} at HEAD",
-      routine: {
-        delete: "Delete routine %{id}",
-        resume: "Resume routine %{id}",
-        edit: "Change routine %{id}",
-        update: "Update routine %{id}"
-      },
-      event: {
-        create: "Add to your calendar",
-        change: "Change an event",
-        todo: "Add a to-do",
-        done: "Mark a to-do as done",
-        now: "%{title}, %{when}, in %{calendar}",
-        title: "Title: %{value}",
-        starts: "Starts: %{value}",
-        ends: "Ends: %{value}",
-        place: "Place: %{value}",
-        notes: "Notes: %{value}",
-        calendar: "Calendar: %{value}",
-        list: "List: %{value}",
-        due: "Due: %{value}"
-      }
-    },
-    artifact: {
-      none: "No artifact %{id}",
-      archived: "This artifact is archived",
-      noActions: "This artifact has no actions"
-    },
-    by: {
-      youName: "You"
-    },
-    bot: {
-      another: "another bot",
-      removed: "A removed bot"
-    },
-    failure: {
-      model_error: "The model couldn't answer",
-      no_model: "No model is set up for this",
-      aborted: "Stopped",
-      interrupted: "The answer was interrupted",
-      restart_limit: "The run kept failing and was stopped",
-      turn_limit: "This reached its step limit",
-      faulted: "Something went wrong in the assistant",
-      orphaned: "The run was lost",
-      nothing_to_answer: "There was nothing to continue",
-      reset: "The conversation was reset",
-      other: "The run ended without an answer"
-    },
-    live: {
-      waiting: "Waiting for model",
-      thinking: "Thinking",
-      answering: "Answering",
-      working: "Working"
-    },
-    vault: {
-      secret: "That text looks like it contains a password or key; Divergent never stores those in plain text"
-    },
-    card: {
-      reminder: "Reminder",
-      here: "Your location"
-    },
-    back: {
-      title: "While You Were Away",
-      quiet: "Nothing happened that needs you.",
-      cap: "It ended early: the spending limit was reached.",
-      ran: "Ran: %{list}",
-      done: "Done without asking: %{list}",
-      expired: "Not done, since nobody answered: %{list}",
-      waiting: "Waiting for you: %{count}"
-    },
-    away: {
-      text: "Say what your bots may do, in up to 2,000 characters.",
-      until: "Choose a time within the next 31 days.",
-      cap: "Choose an amount above zero."
-    },
-    outcome: {
-      checkFailed: "The check failed",
-      dayLimit: "Skipped: today's limit is reached",
-      reminded: "Reminded",
-      paused: "Paused: no messages lately",
-      noKey: "No model key",
-      nothing: "Nothing to report",
-      delivered: "Delivered"
-    },
-    schedule: {
-      at: "%{when}",
-      every: "Every %{interval}",
-      event: "When a %{source} event arrives",
-      eventWith: "When a %{source} event arrives with %{filter}",
-      daily: "Daily at %{time}",
-      weekdays: "Weekdays at %{time}",
-      weekends: "Weekends at %{time}",
-      days: "%{days} at %{time}"
-    }
-  };
-
-  // src/agent/said.ts
-  init_zone();
-  function said2(key, values) {
-    return values === void 0 ? { key } : { key, values };
-  }
-  __name(said2, "said");
-  function parts(...all) {
-    return { parts: all.filter((p2) => p2 !== void 0 && p2 !== false && p2 !== "") };
-  }
-  __name(parts, "parts");
-  var DAYS2 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  function clock(hhmm) {
-    const [h2, m2] = hhmm.split(":").map(Number);
-    return `${h2 % 12 || 12}:${String(m2).padStart(2, "0")} ${h2 < 12 ? "AM" : "PM"}`;
-  }
-  __name(clock, "clock");
-  function valueText2(value2) {
-    if (typeof value2 === "string" || typeof value2 === "number") return String(value2);
-    if ("time" in value2) return clock(value2.time);
-    if ("weekday" in value2) return DAYS2[value2.weekday] ?? "";
-    if ("instant" in value2) return new Intl.DateTimeFormat("en-US", { timeZone: localZone(), weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.parse(value2.instant));
-    if ("interval" in value2) return value2.interval;
-    if ("list" in value2) return value2.list.map(valueText2).join(", ");
-    return english(value2);
-  }
-  __name(valueText2, "valueText");
-  function english(text5) {
-    if (typeof text5 === "string") return text5;
-    if ("lines" in text5) return text5.lines.map(english).join("\n");
-    if ("parts" in text5) return text5.parts.map(english).join(" \xB7 ");
-    const found = text5.key.split(".").reduce((at2, name) => at2?.[name], said);
-    if (typeof found !== "string") return text5.key;
-    return found.replace(/%\{(\w+)\}/g, (pattern, name) => text5.values?.[name] === void 0 ? pattern : valueText2(text5.values[name]));
-  }
-  __name(english, "english");
-  var Refusal = class extends Error {
-    static {
-      __name(this, "Refusal");
-    }
-    said;
-    constructor(text5) {
-      super(english(text5));
-      this.name = "Refusal";
-      this.said = text5;
-    }
-  };
-  var refuse = /* @__PURE__ */ __name((key, values) => new Refusal(said2(key, values)), "refuse");
-  function saidOf(error) {
-    if (error instanceof Refusal) return error.said;
-    return error instanceof Error ? error.message : String(error);
-  }
-  __name(saidOf, "saidOf");
-
-  // src/agent/vault.ts
   var native2 = { ...native, vaultRead: /* @__PURE__ */ __name((root, path4) => native.vaultRead(root, path4) ?? null, "vaultRead") };
   var OutboxDoc = defineDoc({
     kind: "app.outbox",
@@ -86572,106 +86749,6 @@ ${moduleBody(logic)}
     delete (await tx.doc(MemoryDoc)).reviews;
   }
   __name(foldDirections, "foldDirections");
-
-  // src/agent/schedule.ts
-  init_native();
-  var UNIT = { m: 6e4, h: 36e5, d: 864e5, w: 7 * 864e5 };
-  function parseInterval(text5) {
-    const m2 = /^\s*(\d+(?:\.\d+)?)\s*(m|min|h|hr|d|day|w|wk)s?\s*$/i.exec(text5);
-    if (m2 === null) return void 0;
-    const unit = m2[2].toLowerCase()[0];
-    return Number(m2[1]) * UNIT[unit];
-  }
-  __name(parseInterval, "parseInterval");
-  function parseTrigger(input) {
-    if (input.event) {
-      const source = String(input.event.source ?? "");
-      if (!/^[A-Za-z0-9_-]{1,64}$/.test(source)) return "Give the event source as 1\u201364 letters, digits, underscores or hyphens";
-      const filter = {};
-      for (const [k2, v2] of Object.entries(input.event.filter ?? {})) {
-        if (typeof v2 !== "string" && typeof v2 !== "number" && typeof v2 !== "boolean") return `The filter compares top-level fields with text values; ${k2} isn't one`;
-        filter[k2] = String(v2);
-      }
-      return Object.keys(filter).length ? { kind: "event", source, filter } : { kind: "event", source };
-    }
-    if (input.at) {
-      const t2 = Date.parse(input.at);
-      if (!Number.isFinite(t2)) return `Can't read the time ${input.at}; use ISO 8601 like 2026-12-20T17:00:00+08:00`;
-      return { kind: "at", at: new Date(t2).toISOString() };
-    }
-    if (input.time) {
-      if (!/^\d{1,2}:\d{2}$/.test(input.time)) return "Give the time as HH:MM";
-      const days = input.days?.filter((d2) => Number.isInteger(d2) && d2 >= 0 && d2 <= 6);
-      return days?.length ? { kind: "cron", time: input.time.padStart(5, "0"), days } : { kind: "cron", time: input.time.padStart(5, "0") };
-    }
-    if (input.every) {
-      const ms = parseInterval(input.every);
-      if (ms === void 0 || ms < 6e4) return "Give the interval like 30m, 2h, 1d or 1w (at least a minute)";
-      return { kind: "every", every: input.every };
-    }
-    return "Give `at` for one time, `time` (and `days`) for a clock time, or `every` for an interval";
-  }
-  __name(parseTrigger, "parseTrigger");
-  function partsIn(epoch, tz) {
-    const offset = native.zoneOffset(tz, epoch);
-    const local = new Date(epoch + offset * 6e4);
-    return { y: local.getUTCFullYear(), mo: local.getUTCMonth(), d: local.getUTCDate(), h: local.getUTCHours(), mi: local.getUTCMinutes(), dow: local.getUTCDay() };
-  }
-  __name(partsIn, "partsIn");
-  function instantOf(y2, mo, d2, h2, mi, tz) {
-    const guess = Date.UTC(y2, mo, d2, h2, mi);
-    let t2 = guess - native.zoneOffset(tz, guess) * 6e4;
-    t2 = guess - native.zoneOffset(tz, t2) * 6e4;
-    return t2;
-  }
-  __name(instantOf, "instantOf");
-  function nextDue(trigger, tz, after, lastAt) {
-    if (trigger.kind === "event") return void 0;
-    if (trigger.kind === "at") {
-      const t2 = Date.parse(trigger.at);
-      return t2 > (lastAt ?? -Infinity) && (lastAt === void 0 || t2 > lastAt) ? t2 : void 0;
-    }
-    if (trigger.kind === "every") {
-      const ms = parseInterval(trigger.every) ?? 864e5;
-      const base = lastAt ?? after;
-      return Math.max(base + ms, after + 1e3);
-    }
-    if (trigger.kind !== "cron") return void 0;
-    const [hh, mm] = trigger.time.split(":").map(Number);
-    const now = partsIn(after, tz);
-    for (let offset = 0; offset < 9; offset++) {
-      const day = new Date(Date.UTC(now.y, now.mo, now.d + offset));
-      const t2 = instantOf(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hh, mm, tz);
-      if (t2 <= after) continue;
-      if (trigger.days && !trigger.days.includes(day.getUTCDay())) continue;
-      return t2;
-    }
-    return void 0;
-  }
-  __name(nextDue, "nextDue");
-  function matchesEvent(trigger, source, payload) {
-    if (trigger.kind !== "event" || trigger.source !== source) return false;
-    return Object.entries(trigger.filter ?? {}).every(([k2, v2]) => {
-      const field = payload[k2];
-      return (typeof field === "string" || typeof field === "number" || typeof field === "boolean") && String(field) === v2;
-    });
-  }
-  __name(matchesEvent, "matchesEvent");
-  function describeTrigger(trigger) {
-    if (trigger.kind === "at") return said2("schedule.at", { when: { instant: trigger.at } });
-    if (trigger.kind === "every") return said2("schedule.every", { interval: { interval: trigger.every } });
-    if (trigger.kind === "event") {
-      const filter = Object.entries(trigger.filter ?? {}).map(([k2, v2]) => `${k2} = ${v2}`).join(", ");
-      return filter ? said2("schedule.eventWith", { source: trigger.source, filter }) : said2("schedule.event", { source: trigger.source });
-    }
-    const time = { time: trigger.time };
-    if (!trigger.days || trigger.days.length === 7) return said2("schedule.daily", { time });
-    const days = [...trigger.days].sort();
-    if (days.join() === "1,2,3,4,5") return said2("schedule.weekdays", { time });
-    if (days.join() === "0,6") return said2("schedule.weekends", { time });
-    return said2("schedule.days", { days: { list: days.map((weekday) => ({ weekday })) }, time });
-  }
-  __name(describeTrigger, "describeTrigger");
 
   // src/agent/connections.ts
   function serves(connection, botId) {
@@ -89266,10 +89343,23 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
     return role.origin === "user" || role.origin === "worker";
   }
   __name(attended, "attended");
-  function onDevice(role, tool, args, signal, only) {
-    return hostCall("device.tool", { tool, args, ask: attended(role), ...role.device ? { device: role.device } : {}, ...only ? { only } : {} }, signal);
+  async function onDevice(role, tool, args, signal, only) {
+    try {
+      return await hostCall("device.tool", { tool, args, ask: attended(role), ...role.device ? { device: role.device } : {}, ...only ? { only } : {} }, signal);
+    } catch (error) {
+      const copy2 = !only && !signal?.aborted && String(error).includes("unavailable: ") ? env().sharedAhead(tool, args) : void 0;
+      if (copy2 === void 0) throw error;
+      return copy2;
+    }
   }
   __name(onDevice, "onDevice");
+  function ageOf(from) {
+    if (from.at === void 0) return "";
+    const minutes = Math.max(0, Math.round((Date.now() - from.at) / 6e4));
+    const ago = minutes < 60 ? `${minutes} min` : minutes < 48 * 60 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} days`;
+    return ` (it isn't connected now: this is what it shared ${ago} ago, so later changes are missing)`;
+  }
+  __name(ageOf, "ageOf");
   var listed = /* @__PURE__ */ new Map();
   var KEPT = 1e3;
   function keep(id, one) {
@@ -89359,7 +89449,7 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
     for (const todo of result.todos ?? (result.todo ? [result.todo] : [])) keep(todo.id, { deviceId, todo });
     if (result.events?.some((event) => event.others)) await markTainted(api, context2);
     const { status: _2, ...found } = result;
-    return text2(`From ${device}:
+    return text2(`From ${device}${ageOf(from)}:
 ${fence(`${what} on ${device}`, JSON.stringify(found))}`);
   }
   __name(run2, "run");
@@ -90378,9 +90468,9 @@ ${body}
     99: "Thunderstorm with hail"
   };
   async function here(role, signal) {
-    const { device, result: found } = await onDevice(role, "location_current", {}, signal).catch(() => ({ device: "", result: { status: "none" } }));
+    const { device, result: found, at: at2 } = await onDevice(role, "location_current", {}, signal).catch(() => ({ device: "", result: { status: "none" } }));
     const { latitude, longitude, accuracy } = found;
-    if (found.status === "granted" && [latitude, longitude, accuracy].every(Number.isFinite)) return { device, latitude, longitude, accuracy };
+    if (found.status === "granted" && [latitude, longitude, accuracy].every(Number.isFinite)) return { device, latitude, longitude, accuracy, ...at2 === void 0 ? {} : { at: at2 } };
     const why = found.status === "denied" ? `The user doesn't let the app read the location of ${device}, and only the system's settings change that.` : found.status === "default" ? `The user hasn't said yet whether the app may read the location of ${device}.` : found.status === "none" ? "None of the user's devices is connected with the app open, so their location isn't known." : `The location of ${device} isn't available now.`;
     return `${why} Use a place they told you about, or ask them which city.`;
   }
@@ -90393,7 +90483,7 @@ ${body}
     async execute(_args, api, context2) {
       const found = await here(await roleOf(api), context2.abortSignal);
       if (typeof found === "string") return text4(found, true);
-      return text4(`latitude ${found.latitude.toFixed(4)}, longitude ${found.longitude.toFixed(4)}, within ${Math.round(found.accuracy)} m, says ${found.device}`);
+      return text4(`latitude ${found.latitude.toFixed(4)}, longitude ${found.longitude.toFixed(4)}, within ${Math.round(found.accuracy)} m, says ${found.device}${ageOf(found)}`);
     }
   });
   var weather = defineTool({
@@ -91036,6 +91126,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
       notify: opt(str({ description: "Reminder text: posts this with no model" })),
       instruction: opt(str({ description: "What the routine worker does each time (for briefs and checks)" })),
       check: opt(str({ description: "JavaScript run at each due time with no model, before `notify` or `instruction`: for 'tell me when \u2026'. The body of an async function, as in codemode: it calls read tools (`await tools.web_fetch({ url })`; `ssh_exec` only on read-only hosts), keeps what it has seen with store(key, value) and load(key), and gets a webhook's payload as `event`. Return null when there is nothing to do, else a small JSON value, which the run is given. Try it with op test. For edit, an empty text removes it" })),
+      needs: opt(arr(oneOf(["calendar", "reminders", "location"]), { description: "Which of the user's devices' data it reads each time" })),
       screen: opt(str({ description: "A yes-or-no question about what the check found or the event, for conditions code can't decide ('Is this alert serious?'). One small model call; it acts only on a yes. For edit, an empty text removes it" })),
       delivery: opt(oneOf(["direct", "assistant", "silent"]))
     }),
@@ -91084,7 +91175,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
         await env().rearmRoutine(id);
         const state3 = await api.snapshot(RoutinesDoc, context2);
         const record2 = state3.routines[id];
-        await env().postCard(role.botId, { type: "routine-created", routineId: id, name: record2.name, schedule: describeTrigger(record2.trigger), draft: record2.status === "draft" }, `routine-created:${id}`);
+        await env().postCard(role.botId, { type: "routine-created", routineId: id, name: record2.name, schedule: describeTrigger(record2.trigger), draft: record2.status === "draft", ...args.needs?.length ? { needs: [...new Set(args.needs)] } : {} }, `routine-created:${id}`);
         return text4(`${record2.status === "draft" ? "Drafted" : "Created"} ${id}: ${record2.name}, ${english(describeTrigger(record2.trigger))}${record2.nextAt ? `, first at ${new Date(record2.nextAt).toISOString()}` : ""}.`);
       }
       if (!args.id) return text4("Refused: give the routine's id.", true);
@@ -92996,10 +93087,10 @@ ${body}`)}`
 
   // src/agent/stow.ts
   var STOW_TIME = "04:00";
-  function localDay(at2, tz) {
+  function localDay2(at2, tz) {
     return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(at2);
   }
-  __name(localDay, "localDay");
+  __name(localDay2, "localDay");
   var StowTask = defineTask({
     name: "app.stow",
     version: 1,
@@ -93022,7 +93113,7 @@ ${body}`)}`
           return;
         }
         try {
-          await stowBot(bot.id, localDay(Date.now(), task.input.tz));
+          await stowBot(bot.id, localDay2(Date.now(), task.input.tz));
         } catch (error) {
           e2.log(`stow ${bot.id}: ${error instanceof Error ? error.message : String(error)}`);
         }
@@ -93537,6 +93628,7 @@ ${recent.join("\n")}`
     native.emit(JSON.stringify(message2));
   }
   __name(emit, "emit");
+  var deviceOf = /* @__PURE__ */ __name((m2) => typeof m2.client === "string" && m2.client.startsWith("device:") ? m2.client.slice("device:".length) : void 0, "deviceOf");
   function dollars(usage) {
     return [...Object.values(usage.models), ...Object.values(usage.tools)].reduce((sum, one) => sum + (one.cost?.total ?? 0), 0);
   }
@@ -93719,6 +93811,7 @@ ${recent.join("\n")}`
         commit: /* @__PURE__ */ __name((change) => this.harness.commit(async (tx) => change(await tx.doc(SshDoc)), context), "commit"),
         changed: /* @__PURE__ */ __name(() => this.changed(), "changed")
       });
+      this.openShared();
       await this.levelBots();
       await this.harness.commit(async (tx) => {
         await foldDirections(tx, this.vault);
@@ -93780,6 +93873,31 @@ ${recent.join("\n")}`
       } catch (error) {
         native.log("warn", `recall: ${String(error)}`);
       }
+    }
+    shared;
+    sharedAt = {};
+    openShared() {
+      try {
+        const handle = native.sqliteOpen("store/shared.sqlite");
+        this.shared = new Shared({
+          exec: /* @__PURE__ */ __name((sql) => native.sqliteExec(handle, sql), "exec"),
+          run: /* @__PURE__ */ __name((sql, params) => void native.sqliteRun(handle, sql, encodeParams(params)), "run"),
+          all: /* @__PURE__ */ __name((sql, params) => decodeRows(native.sqliteAll(handle, sql, encodeParams(params))), "all")
+        });
+        this.tidyShared();
+      } catch (error) {
+        native.log("warn", `shared data: ${String(error)}`);
+      }
+    }
+    /** Deletes the copies nobody shares any more. */
+    tidyShared(prefs = this.prefsCache) {
+      this.shared?.keepOnly((device, kind) => prefs.sharing?.[device]?.includes(kind) === true && prefs.toolGroups[kind] !== false);
+      this.sharedAt = this.shared?.times() ?? {};
+      this.changed();
+    }
+    sharedAhead(tool, args) {
+      const found = this.shared?.answer(tool, args);
+      return found && { ...found, device: this.prefsCache.deviceNames?.[found.deviceId] ?? "the user's device" };
     }
     /** Brings a Thread's recall index up to date with its transcript. */
     indexRecall(conversationId) {
@@ -94621,6 +94739,8 @@ ${error.stack}` : String(error)}`);
         primaryProvider: prefs.primaryProvider ?? null,
         toolGroups: Object.fromEntries(Object.keys(DEVICE_GROUPS).map((group) => [group, prefs.toolGroups[group] !== false])),
         served: prefs.served ?? {},
+        sharing: prefs.sharing ?? {},
+        shared: this.sharedAt,
         toolPolicies: prefs.toolPolicies,
         tasksProvider: prefs.tasksProvider ?? null,
         inactivityDays: prefs.inactivityDays,
@@ -94658,7 +94778,7 @@ ${error.stack}` : ""}`);
     }
     /** Keeps which tools a device lends, so they are offered while it is away too. */
     async serves(m2) {
-      const id = typeof m2.client === "string" && m2.client.startsWith("device:") ? m2.client.slice("device:".length) : void 0;
+      const id = deviceOf(m2);
       if (id === void 0) return;
       const tools = (Array.isArray(m2.serves) ? m2.serves : []).filter((t2) => typeof t2 === "string" && t2.length <= 40).slice(0, 64);
       if (JSON.stringify(this.prefsCache.served?.[id] ?? []) === JSON.stringify(tools)) return;
@@ -94788,11 +94908,12 @@ ${error.stack}` : ""}`);
           return;
         case "devices": {
           const ids = new Set((Array.isArray(m2.ids) ? m2.ids : []).map(String));
-          if (Object.keys(this.prefsCache.served ?? {}).every((id) => ids.has(id))) return;
+          if (Object.keys({ ...this.prefsCache.served, ...this.prefsCache.sharing }).every((id) => ids.has(id))) return;
           await this.harness.commit(async (tx) => {
             const prefs = await tx.doc(PrefsDoc);
-            prefs.served = Object.fromEntries(Object.entries(prefs.served ?? {}).filter(([id]) => ids.has(id)));
+            for (const field of ["served", "sharing", "deviceNames"]) prefs[field] = Object.fromEntries(Object.entries(prefs[field] ?? {}).filter(([id]) => ids.has(id)));
           }, context);
+          this.tidyShared(await this.harness.snapshot(PrefsDoc, context));
           await this.configureBots();
           return;
         }
@@ -94834,6 +94955,32 @@ ${error.stack}` : ""}`);
           setWebhooks(this.webhooks?.on === true);
           this.changed();
           return;
+        case "share-save": {
+          if (m2.authenticated !== true) throw new Error("Sharing a device's data needs device authentication.");
+          const device = deviceOf(m2);
+          const group = String(m2.group ?? "");
+          if (device === void 0 || !SHAREABLE.includes(group)) throw new Error("There is nothing to share");
+          await this.harness.commit(async (tx) => {
+            const prefs = await tx.doc(PrefsDoc);
+            const rest = (prefs.sharing?.[device] ?? []).filter((one) => one !== group);
+            prefs.sharing = { ...prefs.sharing, [device]: m2.on === true ? [...rest, group] : rest };
+            prefs.deviceNames = { ...prefs.deviceNames, [device]: String(m2.name ?? "").slice(0, 80) || "the user's device" };
+          }, context);
+          this.tidyShared(await this.harness.snapshot(PrefsDoc, context));
+          return;
+        }
+        case "tool-data": {
+          const device = deviceOf(m2);
+          const group = String(m2.group ?? "");
+          if (device === void 0 || this.prefsCache.sharing?.[device]?.includes(group) !== true || this.prefsCache.toolGroups[group] === false) return;
+          const { status, ...data } = m2.result ?? {};
+          if (status === "granted" && JSON.stringify(data).length <= MOST_SHARED) this.shared?.put(device, group, Date.now(), { status, ...data });
+          else if (status === "denied") this.shared?.remove(device, group);
+          else return;
+          this.sharedAt = this.shared?.times() ?? {};
+          this.changed();
+          return;
+        }
         case "tools-save": {
           if (m2.authenticated !== true) throw new Error("Changing what bots can use needs device authentication.");
           const group = String(m2.group ?? "");
@@ -94845,6 +94992,7 @@ ${error.stack}` : ""}`);
             if (typeof m2.on === "boolean") prefs.toolGroups[group] = m2.on;
             if (policy !== void 0) prefs.toolPolicies[group] = policy;
           }, context);
+          this.tidyShared(await this.harness.snapshot(PrefsDoc, context));
           await this.configureBots();
           return;
         }

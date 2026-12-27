@@ -194,6 +194,9 @@ impl Home for Own {
     fn serves(&self) -> Vec<&'static str> {
         vec!["location_current"]
     }
+    fn ahead(&self, kind: &str, ask: bool) -> Result<Value, String> {
+        Ok(json!({ "status": "granted", "latitude": 31.2, "longitude": 121.5, "accuracy": 40.0, "kind": kind, "asked": ask }))
+    }
     fn zone(&self) -> Option<String> {
         Some("Asia/Singapore".into())
     }
@@ -554,6 +557,20 @@ fn at_rest() {
     // Its secret stays here: the server knows only the address.
     let kept = std::fs::read_dir(server.dir.join("server/spaces")).unwrap().map(|space| std::fs::read_to_string(space.unwrap().path().join("push.json")).unwrap()).collect::<String>();
     assert!(kept.contains(&super::collect::address_of(&place.secret)) && !kept.contains(&place.secret), "{kept}");
+
+    // What it shares ahead of time goes to the space as soon as that is turned on, and is gone when it is turned off.
+    let shared = || phone.heard.lock().unwrap().iter().rev().find(|m| m["message"]["type"] == "state").map(|m| (m["message"]["sharing"].clone(), m["message"]["shared"].clone())).unwrap_or_default();
+    let id = phone.client.status()["deviceId"].as_str().unwrap().to_owned();
+    let share = |on: bool, request: &str| {
+        let request = format!("{}-{request}", std::time::UNIX_EPOCH.elapsed().unwrap().as_millis());
+        assert!(phone.client.send_signed(json!({ "type": "share-save", "group": "location", "on": on, "name": "Phone", "requestId": request }), "Share").unwrap());
+        assert_eq!(phone.answer(&request)["ok"], true);
+    };
+    wait_for("nothing shared", || (shared().1 == json!({})).then_some(()));
+    share(true, "on");
+    wait_for("its location", || shared().1[&id]["location"].is_u64().then_some(()));
+    share(false, "off");
+    wait_for("no copy", || (shared() == (json!({ &id: [] }), json!({}))).then_some(()));
 
     // The system asks something over the app for one of its tools: it rests once that is answered,
     // unless the app is back by then.

@@ -21,6 +21,7 @@ import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-searc
 import { programEvent } from "../host/process.ts";
 import type { CodemodeSandboxBase } from "@earendil-works/pi-codemode/portable";
 import { CHECK_MODEL } from "./checks.ts";
+import { MOST_SHARED, SHAREABLE, type Shareable, Shared } from "./shared.ts";
 import { codemodeSandbox, sandboxEvent } from "../host/sandboxes.ts";
 import { native } from "../host/native.ts";
 import { localZone, setLocalZone } from "../host/zone.ts";
@@ -117,6 +118,9 @@ type BotThread = {
 function emit(message: Record<string, unknown>): void {
 	native.emit(JSON.stringify(message));
 }
+
+/** The device a message came from; its connection says so, not the message. */
+const deviceOf = (m: ClientMessage) => (typeof m.client === "string" && m.client.startsWith("device:") ? m.client.slice("device:".length) : undefined);
 
 /** What a ledger adds up to, in dollars. */
 function dollars(usage: { models: Record<string, unknown>; tools: Record<string, unknown> }): number {
@@ -321,6 +325,7 @@ export class App implements AppEnv {
 			commit: (change) => this.harness.commit(async (tx) => change((await tx.doc(SshDoc)) as SshState), context),
 			changed: () => this.changed(),
 		});
+		this.openShared();
 		await this.levelBots();
 		await this.harness.commit(async (tx) => {
 			await foldDirections(tx, this.vault);
@@ -387,6 +392,34 @@ export class App implements AppEnv {
 		} catch (error) {
 			native.log("warn", `recall: ${String(error)}`);
 		}
+	}
+
+	private shared: Shared | undefined;
+	private sharedAt: Record<string, Record<string, number>> = {};
+	private openShared(): void {
+		try {
+			const handle = native.sqliteOpen("store/shared.sqlite");
+			this.shared = new Shared({
+				exec: (sql) => native.sqliteExec(handle, sql),
+				run: (sql, params) => void native.sqliteRun(handle, sql, encodeParams(params)),
+				all: (sql, params) => decodeRows(native.sqliteAll(handle, sql, encodeParams(params))),
+			});
+			this.tidyShared();
+		} catch (error) {
+			native.log("warn", `shared data: ${String(error)}`);
+		}
+	}
+
+	/** Deletes the copies nobody shares any more. */
+	private tidyShared(prefs = this.prefsCache): void {
+		this.shared?.keepOnly((device, kind) => prefs.sharing?.[device]?.includes(kind) === true && prefs.toolGroups[kind] !== false);
+		this.sharedAt = this.shared?.times() ?? {};
+		this.changed();
+	}
+
+	sharedAhead(tool: string, args: Record<string, unknown>) {
+		const found = this.shared?.answer(tool, args);
+		return found && { ...found, device: this.prefsCache.deviceNames?.[found.deviceId] ?? "the user's device" };
 	}
 
 	/** Brings a Thread's recall index up to date with its transcript. */
@@ -1278,6 +1311,8 @@ export class App implements AppEnv {
 			primaryProvider: prefs.primaryProvider ?? null,
 			toolGroups: Object.fromEntries(Object.keys(DEVICE_GROUPS).map((group) => [group, prefs.toolGroups[group] !== false])),
 			served: prefs.served ?? {},
+			sharing: prefs.sharing ?? {},
+			shared: this.sharedAt,
 			toolPolicies: prefs.toolPolicies,
 			tasksProvider: prefs.tasksProvider ?? null,
 			inactivityDays: prefs.inactivityDays,
@@ -1323,7 +1358,7 @@ export class App implements AppEnv {
 
 	/** Keeps which tools a device lends, so they are offered while it is away too. */
 	private async serves(m: ClientMessage): Promise<void> {
-		const id = typeof m.client === "string" && m.client.startsWith("device:") ? m.client.slice("device:".length) : undefined;
+		const id = deviceOf(m);
 		if (id === undefined) return;
 		const tools = (Array.isArray(m.serves) ? m.serves : []).filter((t): t is string => typeof t === "string" && t.length <= 40).slice(0, 64);
 		if (JSON.stringify(this.prefsCache.served?.[id] ?? []) === JSON.stringify(tools)) return;
@@ -1468,11 +1503,12 @@ export class App implements AppEnv {
 			case "devices": {
 				// Only from the space's own process: the devices there are, when that may have changed.
 				const ids = new Set((Array.isArray(m.ids) ? m.ids : []).map(String));
-				if (Object.keys(this.prefsCache.served ?? {}).every((id) => ids.has(id))) return;
+				if (Object.keys({ ...this.prefsCache.served, ...this.prefsCache.sharing }).every((id) => ids.has(id))) return;
 				await this.harness.commit(async (tx) => {
 					const prefs = await tx.doc(PrefsDoc);
-					prefs.served = Object.fromEntries(Object.entries(prefs.served ?? {}).filter(([id]) => ids.has(id)));
+					for (const field of ["served", "sharing", "deviceNames"] as const) prefs[field] = Object.fromEntries(Object.entries(prefs[field] ?? {}).filter(([id]) => ids.has(id))) as never;
 				}, context);
+				this.tidyShared((await this.harness.snapshot(PrefsDoc, context)) as Prefs);
 				await this.configureBots();
 				return;
 			}
@@ -1516,6 +1552,35 @@ export class App implements AppEnv {
 				setWebhooks(this.webhooks?.on === true);
 				this.changed();
 				return;
+			case "share-save": {
+				// A device's own switch: what it shares ahead of time.
+				if (m.authenticated !== true) throw new Error("Sharing a device's data needs device authentication.");
+				const device = deviceOf(m);
+				const group = String(m.group ?? "");
+				if (device === undefined || !(SHAREABLE as readonly string[]).includes(group)) throw new Error("There is nothing to share");
+				await this.harness.commit(async (tx) => {
+					const prefs = await tx.doc(PrefsDoc);
+					const rest = (prefs.sharing?.[device] ?? []).filter((one) => one !== group);
+					prefs.sharing = { ...prefs.sharing, [device]: m.on === true ? [...rest, group] : rest };
+					prefs.deviceNames = { ...prefs.deviceNames, [device]: String(m.name ?? "").slice(0, 80) || "the user's device" };
+				}, context);
+				this.tidyShared((await this.harness.snapshot(PrefsDoc, context)) as Prefs);
+				return;
+			}
+			case "tool-data": {
+				const device = deviceOf(m);
+				const group = String(m.group ?? "") as Shareable;
+				// It may have been on its way as the switch went off.
+				if (device === undefined || this.prefsCache.sharing?.[device]?.includes(group) !== true || this.prefsCache.toolGroups[group] === false) return;
+				const { status, ...data } = (m.result ?? {}) as { status?: string };
+				if (status === "granted" && JSON.stringify(data).length <= MOST_SHARED) this.shared?.put(device, group, Date.now(), { status, ...data });
+				// The person took the permission back.
+				else if (status === "denied") this.shared?.remove(device, group);
+				else return;
+				this.sharedAt = this.shared?.times() ?? {};
+				this.changed();
+				return;
+			}
 			case "tools-save": {
 				if (m.authenticated !== true) throw new Error("Changing what bots can use needs device authentication.");
 				const group = String(m.group ?? "");
@@ -1527,6 +1592,7 @@ export class App implements AppEnv {
 					if (typeof m.on === "boolean") prefs.toolGroups[group] = m.on;
 					if (policy !== undefined) prefs.toolPolicies[group] = policy;
 				}, context);
+				this.tidyShared((await this.harness.snapshot(PrefsDoc, context)) as Prefs);
 				await this.configureBots();
 				return;
 			}

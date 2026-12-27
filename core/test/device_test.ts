@@ -20,7 +20,7 @@ function phone(found: object | string, prefs: Partial<Prefs> = {}, now: RoleStat
 		asked.push(JSON.parse(json));
 		queueMicrotask(() => settleHostCall(id, typeof found !== "string", typeof found === "string" ? found : JSON.stringify({ device: "Phone", deviceId: "phone", result: { status: "granted", ...found } })));
 	};
-	setEnv({ role: async () => now, prefs: () => ({ toolGroups: {}, toolPolicies: {}, grants: [], served: { phone: TOOLS }, ...prefs }) } as never);
+	setEnv({ role: async () => now, sharedAhead: () => undefined, prefs: () => ({ toolGroups: {}, toolPolicies: {}, grants: [], served: { phone: TOOLS }, ...prefs }) } as never);
 	const call = async (name: string, args: object = {}) => {
 		const tool = ALL_TOOLS.find((t) => (t as unknown as { name: string }).name === name) as unknown as { execute: (...a: unknown[]) => Promise<{ output: { text: string }[]; isError: boolean }> };
 		const api = { conversationId: 1, commit: async (change: (tx: unknown) => Promise<void>) => change({ doc: async () => seen }) };

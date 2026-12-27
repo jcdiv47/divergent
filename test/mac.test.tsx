@@ -1,6 +1,6 @@
 // Settings on the Mac: servers and hosts, the shell, webhooks, backups, Keep Running and Quick Ask.
 import { expect, open, test } from "nsh/test";
-import { agent, state, twoBots } from "./agent";
+import { inSpace, agent, state, twoBots } from "./agent";
 
 const mcpState = {
 	...state,
@@ -218,5 +218,24 @@ test("Spending: a daily limit is chosen or typed, and a routine its limit paused
 	await app.type("id:limit-amount-r1", "10");
 	await app.press("id:limit-amount-r1-save");
 	await app.waitUntil(() => sent("routine").some((m) => m.op === "limit" && m.capUsd === 10 && m.id === "r1"));
+	a.close();
+});
+
+test("Share for Routines: this device's switch authenticates, shares at once, and says when it last did", async () => {
+	const tools = ["calendar_list", "location_current"];
+	const shown = (more: object) => ({ ...state, mcp: [], ssh: [], served: { [inSpace.deviceId]: tools, other: ["reminders_list"] }, ...more });
+	const a = agent({ deepseek: true }, [shown({}), { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "share-save" ? {} : undefined), "mac");
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("Tools");
+	await app.waitFor("id:share-calendar");
+	await app.waitFor("id:share-location");
+	expect(app.count("id:share-reminders")).toBe(0);
+	await app.press("id:share-calendar");
+	await app.waitUntil(() => a.system.some((call) => call.name === "spaceShare"));
+	const sent = a.sent.map((m) => JSON.parse(m) as { type: string; group?: string; on?: boolean; authenticated?: boolean }).find((m) => m.type === "share-save")!;
+	expect(sent.group === "calendar" && sent.on === true && sent.authenticated === true).toBe(true);
+	a.push(shown({ sharing: { [inSpace.deviceId]: ["calendar"] }, shared: { [inSpace.deviceId]: { calendar: new Date().setHours(9, 5) } } }));
+	await app.waitFor("text:Last shared: Today, 9:05 AM");
 	a.close();
 });

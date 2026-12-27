@@ -7,7 +7,7 @@ import { platform, resource, setColorScheme, signal, Storage, Text, View } from 
 import { Application } from "nsh/desktop";
 import { AppSettings } from "nsh/mobile";
 import { t } from "nsh/i18n";
-import { authenticate, awayTitle, confirmedFor, currentDevice, deviceKind, deviceWording, keyState, login, type LoginStatus, offers, primaryBot, requestOf, SPACE, space, spaceAway, spaceStatus, spaceView } from "../agent";
+import { authenticate, awayTitle, confirmedFor, currentDevice, deviceKind, deviceWording, keyState, login, type LoginStatus, offers, primaryBot, requestOf, SPACE, space, spaceAway, spaceStatus, spaceView, shareNow } from "../agent";
 import { errorText } from "../errors";
 import { avatarOf } from "../components/look";
 
@@ -25,7 +25,7 @@ import { UpdatesPage } from "./Updates";
 import { AiServicePage, AiServices, serviceOpen } from "./AiService";
 import { ModelTierPage, openTier, tierEditing, TIERS } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
-import { bytes, sentence, shortDate } from "../format";
+import { bytes, dayAndTime, sentence, shortDate } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
 import { type SettingsPage, settingsPage } from "../nav";
 import { locationAccess } from "../location";
@@ -358,6 +358,41 @@ function Vault() {
 	);
 }
 
+type Shareable = "calendar" | "reminders" | "location";
+
+/** Whether this device shares one of its tools' data ahead of time, for when it isn't connected (server.md "Device tools"). */
+function ShareRow(props: { kind: Shareable }) {
+	const busy = signal(false);
+	const id = () => spaceStatus().deviceId ?? "";
+	const on = () => spaceView()?.sharing?.[id()]?.includes(props.kind) === true;
+	const at = () => spaceView()?.shared?.[id()]?.[props.kind];
+	const tool = () => (props.kind === "location" ? "location_current" : `${props.kind}_list`);
+	const save = async (next: boolean) => {
+		if (busy()) return;
+		busy.set(true);
+		try {
+			const name = spaceStatus().devices.find((d) => d.id === id())?.name ?? deviceName();
+			const done = await confirmedFor(SPACE, "share-save", { group: props.kind, on: next, name }, t(next ? "settings.share.onReason" : "settings.share.offReason", { what: t(`settings.share.${props.kind}.what`) }));
+			// At once, and the system may ask now: the person is here.
+			if (done && next) shareNow();
+		} catch (e) {
+			toastError(t("settings.tools.saveFailed"), errorText(e));
+		} finally {
+			busy.set(false);
+		}
+	};
+	return (
+		<If when={spaceView()?.served?.[id()]?.includes(tool())}>
+			<Row
+				title={t("settings.share.title")}
+				detail={on() ? (at() ? t("settings.share.last", { time: dayAndTime(at()!) }) : t("settings.share.none")) : t(`settings.share.${props.kind}.detail`)}
+				icon="share"
+				action={<Switch hideLabel label={t("settings.share.title")} checked={on()} disabled={busy()} onChange={(next) => void save(next)} testID={`share-${props.kind}`} />}
+			/>
+		</If>
+	);
+}
+
 /** One group of the devices' tools: whether bots have it, and whether they ask before they add something. It shows once a
  * device has it. */
 function DeviceGroup(props: { group: "calendar" | "reminders"; icon: "calendar" | "list-checks" }) {
@@ -395,6 +430,7 @@ function DeviceGroup(props: { group: "calendar" | "reminders"; icon: "calendar" 
 						<Text class="text-[13px] text-muted-foreground">{t(`settings.tools.${props.group}.before`)}</Text>
 						<Segmented label={t(`settings.tools.${props.group}.before`)} options={[{ value: "allow", label: t("settings.tools.goAhead") }, { value: "review", label: t("settings.tools.askIfUnsure") }, { value: "ask", label: t("settings.tools.alwaysAsk") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
 					</View>
+					<ShareRow kind={props.group} />
 				</If>
 			</Group>
 		</If>
@@ -425,6 +461,7 @@ function DeviceTools() {
 					}
 					testID="location-row"
 				/>
+				<ShareRow kind="location" />
 			</Group>
 			<DeviceGroup group="calendar" icon="calendar" />
 			<DeviceGroup group="reminders" icon="list-checks" />

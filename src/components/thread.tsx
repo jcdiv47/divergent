@@ -561,6 +561,8 @@ function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-create
 	const routine = () => appState()?.routines.find((r) => r.id === props.card.routineId);
 	/** One for a single time is gone once it ran: what it posted tells it from one that was removed. */
 	const ran = computed(() => routine() === undefined && threadItems().some((item) => item.kind === "card" && (item.card.type === "reminder" || item.card.type === "routine-result") && item.card.routineId === props.card.routineId));
+	/** What it reads of the devices that none shares ahead of time: it does without while they are away. */
+	const unshared = () => (props.card.needs ?? []).filter((kind) => !Object.values(spaceView()?.sharing ?? {}).some((kinds) => kinds.includes(kind)));
 	/** A reminder of this device's that can't reach you. */
 	const silent = () => routine()?.action.kind === "notify" && routine()?.status === "enabled" && (notificationAccess() === "default" || notificationAccess() === "denied");
 	return (
@@ -571,6 +573,12 @@ function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-create
 				<View class="flex-row items-center gap-3" testID="notifications-offer">
 					<Text class="flex-1 text-[13px] leading-snug text-warning-foreground">{t("notifications.offer")}</Text>
 					<Button label={t("settings.notifications.turnOn")} variant="tinted" size="sm" onPress={() => void turnOnNotifications()} testID="offer-turn-on" />
+				</View>
+			</If>
+			<If when={routine() && unshared().length > 0}>
+				<View class="flex-row items-center gap-3" testID="share-offer">
+					<Text class="flex-1 text-[13px] leading-snug text-muted-foreground">{t("routine.needs", { what: unshared().map((kind) => t(`settings.share.${kind}.what`)).join(t("list.separator")) })}</Text>
+					<Button label={t("routine.share")} variant="tinted" size="sm" onPress={() => goToSettings("tools")} testID="offer-share" />
 				</View>
 			</If>
 			<If when={routine() && routine()!.status !== "done"}>

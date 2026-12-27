@@ -126,6 +126,13 @@ impl Home for App {
         location.into_iter().chain(crate::calendar::serves()).collect()
     }
 
+    fn ahead(&self, kind: &str, ask: bool) -> Result<serde_json::Value, String> {
+        match kind {
+            "location" => Ok(crate::host::runtime().block_on(crate::location::current(ask))),
+            _ => crate::calendar::ahead(kind, ask),
+        }
+    }
+
     fn zone(&self) -> Option<String> {
         #[cfg(target_os = "android")]
         return crate::java::time_zone();

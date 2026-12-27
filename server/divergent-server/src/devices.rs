@@ -64,6 +64,8 @@ const ALLOWED: &[&str] = &[
     "ssh-test",
     "tools-save",
     "limits-save",
+    "share-save",
+    "tool-data",
     "away",
     "away-end",
 ];
@@ -347,7 +349,7 @@ fn needs_signature(kind: &str, command: &Value) -> bool {
     match kind {
         "approval" => says_yes("allow"),
         "proposal" => says_yes("accept"),
-        "mcp-save" | "ssh-save" | "tools-save" | "away" => true,
+        "mcp-save" | "ssh-save" | "tools-save" | "share-save" | "away" => true,
         "bot-save" => !command["persona"].is_null() || !matches!(command["op"].as_str(), Some("create" | "edit" | "primary")),
         _ => false,
     }

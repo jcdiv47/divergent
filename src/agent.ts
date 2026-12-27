@@ -28,7 +28,7 @@ export type Item =
 export type Card =
 	| { type: "weather"; place: Said; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[] }
 	| { type: "task"; taskId: string }
-	| { type: "routine-created"; routineId: string; name: string; schedule: Said; draft: boolean }
+	| { type: "routine-created"; routineId: string; name: string; schedule: Said; draft: boolean; needs?: ("calendar" | "reminders" | "location")[] }
 	| { type: "reminder"; routineId: string; text: string; at: number }
 	| { type: "routine-result"; routineId: string; name: string; text: string; at: number }
 	| { type: "decision"; decisionId: string }
@@ -123,6 +123,9 @@ export type AppState = {
 	toolPolicies?: Record<string, "allow" | "review" | "ask">;
 	tasksProvider?: string | null;
 	inactivityDays: number;
+	/** The kinds of data each device shares ahead of time, and when it last did, by device. */
+	sharing?: Record<string, string[]>;
+	shared?: Record<string, Record<string, number>>;
 	/** What today and this month cost, and the person's own limits, in dollars. */
 	spending?: { today: number; month: number; dailyUsd: number | null; routineUsd: number };
 	/** The mandate bots act under while the person is away; null without one, absent from a server that has no such thing. */
@@ -352,7 +355,7 @@ export const readAt = () => copied();
 const pending = new Map<string, { type?: string; resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 
 /** Messages about the space rather than one bot; everything else goes to the bot this window shows. */
-const DEVICE_MESSAGES = new Set(["hello", "attend", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-look", "ssh-test", "tools-save", "webhooks-set", "limits-save", "away", "away-end", "skills", "skill-save"]);
+const DEVICE_MESSAGES = new Set(["hello", "attend", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-look", "ssh-test", "tools-save", "webhooks-set", "share-save", "limits-save", "away", "away-end", "skills", "skill-save"]);
 
 /** The message as sent: one for a bot is addressed to it through `bot-request` (server.md "Client protocol"). */
 function addressed(type: string, body: Record<string, unknown>, id: string, botId: string | null): string {
@@ -426,6 +429,11 @@ export async function confirmedFor<T = unknown>(botId: string | null, type: stri
 	}
 	return { result: await reply };
 }
+
+/** Shares this device's data ahead of time now, as that was turned on: the system may ask for it. */
+export const shareNow = () => {
+	if (canJoin()) Agent.spaceShare();
+};
 
 /** Copies one marked as a secret, so that no keyboard or clipboard manager shows it. */
 export const copySecret = async (text: string) => Agent.copySecret(text);

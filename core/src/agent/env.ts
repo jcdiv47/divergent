@@ -10,7 +10,7 @@ import type { Said } from "./said.ts";
 export type Card =
 	| { type: "weather"; place: Said; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[] }
 	| { type: "task"; taskId: string }
-	| { type: "routine-created"; routineId: string; name: string; schedule: Said; draft: boolean }
+	| { type: "routine-created"; routineId: string; name: string; schedule: Said; draft: boolean; /** The devices' data it reads. */ needs?: string[] }
 	| { type: "reminder"; routineId: string; text: string; at: number }
 	| { type: "routine-result"; routineId: string; name: string; text: string; at: number }
 	| { type: "decision"; decisionId: string }
@@ -60,6 +60,8 @@ export interface AppEnv {
 	away(): Promise<Away | undefined>;
 	/** Something a routine did under the mandate, or that nobody answered in time, for the return brief. */
 	awayDid(title: Said, how: "done" | "expired"): Promise<void>;
+	/** A device's read answered from what one shared ahead of time, when none is there (shared.ts). */
+	sharedAhead(tool: string, args: Record<string, unknown>): { device: string; deviceId: string; at: number; result: Record<string, unknown> } | undefined;
 	/** Whether the user's daily limit for routines is reached; says so in the bot's Thread, once a day. */
 	dayIsSpent(botId: string): Promise<boolean>;
 	/** What a conversation's own model calls cost, in dollars. */

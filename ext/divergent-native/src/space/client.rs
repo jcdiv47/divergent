@@ -33,6 +33,10 @@ use super::collect::{self, Place};
 use super::copy::{self, Copy, Queue};
 use crate::tunnel::tailcat::{self, Conn};
 
+/// How often what is shared ahead of time is sent again while connected, and how soon after a connection or the app came
+/// back.
+const SHARE_EVERY: Duration = Duration::from_secs(15 * 60);
+const SHARE_SOON: Duration = Duration::from_secs(60);
 /// The client protocol's port inside the tunnel, and the one-time tunnel's.
 const PORT: u16 = 7331;
 const PAIR_PORT: u16 = 7332;
@@ -50,7 +54,7 @@ const LONGEST: usize = 32 << 20;
 /// What the IDs of this side's own requests begin with.
 const OWN: &str = "native-";
 /// What only this side sends: the messages that carry a key, or change who is on the roster.
-const NATIVE: [&str; 13] = ["tool-result", "push", "noticed", "hello", "ping", "unlock", "lock", "secret", "roster", "devices", "device-change", "pair", "pair-answer"];
+const NATIVE: [&str; 14] = ["tool-result", "tool-data", "push", "noticed", "hello", "ping", "unlock", "lock", "secret", "roster", "devices", "device-change", "pair", "pair-answer"];
 
 const AWAY: &str = "Your server can't be reached.";
 /// A copy that hasn't reached its space for so long shows only once the owner authenticated.
@@ -78,6 +82,9 @@ pub trait Home: Send + Sync {
     fn keep_place(&self, place: Option<&Place>) -> bool;
     /// The names of the tools this device lends to its person's bots.
     fn serves(&self) -> Vec<&'static str>;
+    /// What it shares ahead of time of one kind: the next events, the open to-dos, where it is. `ask`: the person just
+    /// turned that on here, so the system may ask them.
+    fn ahead(&self, kind: &str, ask: bool) -> Result<Value, String>;
     /// The IANA name of its time zone now.
     fn zone(&self) -> Option<String>;
     /// Runs one of them, which can take a while. `here`: the person asked on this device, so it may ask them something.
@@ -241,6 +248,11 @@ struct Inner {
     reads: HashMap<String, String>,
     /// The groups of tools the person turned off.
     off: Vec<String>,
+    /// The kinds of data this device shares ahead of time, as the space says, and when it last did.
+    sharing: Vec<String>,
+    shared: Option<Instant>,
+    /// Something looks from time to time whether to share again.
+    share_watched: bool,
     /// The approvals that were used, and until when each is remembered.
     allowed: HashMap<String, u64>,
 }
@@ -304,7 +316,7 @@ fn answer(conn: &Conn) -> Option<Value> {
 impl SpaceClient {
     pub fn open(dir: PathBuf, home: Box<dyn Home>, emit: Box<dyn Fn(Value) + Send + Sync>) -> Arc<SpaceClient> {
         let member = std::fs::read(dir.join("space.json")).ok().and_then(|text| Member::read(&text));
-        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false, copy: None, shut: false, collects: None, relay: None, resting: false, lending: HashSet::new(), rest_due: false, reads: HashMap::new(), allowed: HashMap::new(), off: Vec::new() };
+        let inner = Inner { member, epoch: 0, reach: Reach::Connecting, problem: None, conn: None, joining: Joining::None, attempt: 0, join_conn: None, typed: None, pairing: Pairing::None, waiting: HashMap::new(), stay_locked: false, unsaved: false, woken: false, copy: None, shut: false, collects: None, relay: None, resting: false, lending: HashSet::new(), rest_due: false, reads: HashMap::new(), allowed: HashMap::new(), off: Vec::new(), sharing: Vec::new(), shared: None, share_watched: false };
         let client = Arc::new(SpaceClient { dir, home, emit, inner: Mutex::new(inner), wake: Condvar::new(), secrets: Mutex::new(()), count: AtomicU64::new(0) });
         let seen = client.inner.lock().unwrap().member.as_ref().map(|member| member.seen);
         if let Some(seen) = seen {
@@ -660,12 +672,84 @@ impl SpaceClient {
     }
 
     /// The app is on screen again: dials at once instead of waiting.
-    pub fn wake(&self) {
+    pub fn wake(self: &Arc<Self>) {
         let mut inner = self.inner.lock().unwrap();
         (inner.resting, inner.rest_due) = (false, false);
         if inner.conn.is_none() && inner.member.is_some() {
             inner.woken = true;
             self.wake.notify_all();
+        }
+        drop(inner);
+        self.share_after(SHARE_SOON);
+    }
+
+    // ---- what this device shares ahead of time (server.md "Device tools") --------------------------------------------
+
+    /// Shares again when the last time is longer ago than this.
+    fn share_after(self: &Arc<Self>, after: Duration) {
+        let due = self.inner.lock().unwrap().shared.is_none_or(|at| at.elapsed() >= after);
+        if due {
+            self.share(false);
+        }
+    }
+
+    /// Reads what the person has this device share, and sends it. `ask`: they just turned it on here.
+    pub fn share(self: &Arc<Self>, ask: bool) {
+        // Without a connection it is tried again with the next one.
+        if self.conn().is_err() {
+            return;
+        }
+        let kinds: Vec<String> = {
+            let mut inner = self.inner.lock().unwrap();
+            let kinds: Vec<String> = inner.sharing.iter().filter(|kind| !inner.off.contains(kind)).cloned().collect();
+            if kinds.is_empty() {
+                return;
+            }
+            inner.shared = Some(Instant::now());
+            kinds
+        };
+        let client = self.clone();
+        // The person may take a while to answer, and a position to be found.
+        std::thread::spawn(move || {
+            for kind in kinds {
+                match client.home.ahead(&kind, ask) {
+                    Ok(result) => {
+                        if let Ok(conn) = client.conn() {
+                            let _ = client.put(&conn, &json!({ "type": "tool-data", "group": kind, "result": result }));
+                        }
+                    }
+                    Err(error) => log::info!("nothing to share of {kind}: {error}"),
+                }
+            }
+        });
+    }
+
+    /// Takes in what the space says this device shares. `first`: it is the first word of a connection.
+    fn hear_sharing(self: &Arc<Self>, state: &Value, first: bool) {
+        let (more, watch) = {
+            let mut inner = self.inner.lock().unwrap();
+            let Some(id) = inner.member.as_ref().map(|member| member.id().to_owned()) else { return };
+            let now: Vec<String> = state["sharing"][&id].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+            let more = now.iter().any(|kind| !inner.sharing.contains(kind));
+            inner.sharing = now;
+            let watch = !inner.sharing.is_empty() && !inner.share_watched;
+            inner.share_watched |= watch;
+            (more, watch)
+        };
+        if more {
+            self.share(false);
+        } else {
+            self.share_after(if first { SHARE_SOON } else { SHARE_EVERY });
+        }
+        if watch {
+            let client = Arc::downgrade(self);
+            std::thread::spawn(move || {
+                loop {
+                    std::thread::sleep(SHARE_SOON);
+                    let Some(client) = client.upgrade() else { return };
+                    client.share_after(SHARE_EVERY);
+                }
+            });
         }
     }
 
@@ -837,6 +921,7 @@ impl SpaceClient {
                     if first {
                         self.settle();
                     }
+                    self.hear_sharing(&message, first);
                 }
                 self.keep_copy(kind, &message);
                 (self.emit)(json!({ "type": "space-message", "message": message }));

@@ -554,6 +554,14 @@ impl Agent {
         }
     }
 
+    /// Shares what this device shares ahead of time now, as the person turned that on: the system may ask them.
+    pub fn space_share() {
+        #[cfg(tailcat)]
+        if let Ok(space) = space::get() {
+            space.share(true);
+        }
+    }
+
     /// Copies a text marked as a secret.
     pub fn copy_secret(text: String) -> Result<(), String> {
         clip::copy(&text)

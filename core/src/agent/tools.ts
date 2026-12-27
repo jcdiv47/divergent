@@ -33,7 +33,7 @@ import {
 import { serves } from "./connections.ts";
 import { mcpHub } from "./mcp.ts";
 import { SHELL_TOOL_LIST, SHELL_TOOLS, shellHere, shellStatus } from "./shell.ts";
-import { attended, DEVICE_TOOL_LIST, deviceHas, deviceStep, onDevice } from "./device.ts";
+import { ageOf, attended, DEVICE_TOOL_LIST, deviceHas, deviceStep, onDevice } from "./device.ts";
 import { SSH_TOOL_LIST, SSH_TOOLS, sshHub } from "./ssh.ts";
 import { hash, OutboxDoc, type OutboxEntry, queueData, parseFacts, serializeFacts, shortId } from "./vault.ts";
 import { WorkerTask } from "./workers.ts";
@@ -159,10 +159,10 @@ type Position = { latitude: number; longitude: number; accuracy: number };
 
 /** Where the user's device is, or why that isn't known, in words for the model. Only a run the user is there for may bring
  * up the system's question (capabilities.md "Location"). */
-async function here(role: RoleState, signal: AbortSignal | undefined): Promise<(Position & { device: string }) | string> {
-	const { device, result: found } = await onDevice<{ status: string } & Partial<Position>>(role, "location_current", {}, signal).catch(() => ({ device: "", result: { status: "none" } as { status: string } & Partial<Position> }));
+async function here(role: RoleState, signal: AbortSignal | undefined): Promise<(Position & { device: string; at?: number }) | string> {
+	const { device, result: found, at }: { device: string; result: { status: string } & Partial<Position>; at?: number } = await onDevice<{ status: string } & Partial<Position>>(role, "location_current", {}, signal).catch(() => ({ device: "", result: { status: "none" } as { status: string } & Partial<Position> }));
 	const { latitude, longitude, accuracy } = found;
-	if (found.status === "granted" && [latitude, longitude, accuracy].every(Number.isFinite)) return { device, latitude: latitude!, longitude: longitude!, accuracy: accuracy! };
+	if (found.status === "granted" && [latitude, longitude, accuracy].every(Number.isFinite)) return { device, latitude: latitude!, longitude: longitude!, accuracy: accuracy!, ...(at === undefined ? {} : { at }) };
 	const why = found.status === "denied" ? `The user doesn't let the app read the location of ${device}, and only the system's settings change that.` : found.status === "default" ? `The user hasn't said yet whether the app may read the location of ${device}.` : found.status === "none" ? "None of the user's devices is connected with the app open, so their location isn't known." : `The location of ${device} isn't available now.`;
 	return `${why} Use a place they told you about, or ask them which city.`;
 }
@@ -175,7 +175,7 @@ const locationCurrent = defineTool({
 	async execute(_args, api, context) {
 		const found = await here(await roleOf(api), context.abortSignal);
 		if (typeof found === "string") return text(found, true);
-		return text(`latitude ${found.latitude.toFixed(4)}, longitude ${found.longitude.toFixed(4)}, within ${Math.round(found.accuracy)} m, says ${found.device}`);
+		return text(`latitude ${found.latitude.toFixed(4)}, longitude ${found.longitude.toFixed(4)}, within ${Math.round(found.accuracy)} m, says ${found.device}${ageOf(found)}`);
 	},
 });
 
@@ -865,6 +865,7 @@ const routine = defineTool({
 		notify: opt(str({ description: "Reminder text: posts this with no model" })),
 		instruction: opt(str({ description: "What the routine worker does each time (for briefs and checks)" })),
 		check: opt(str({ description: "JavaScript run at each due time with no model, before `notify` or `instruction`: for 'tell me when …'. The body of an async function, as in codemode: it calls read tools (`await tools.web_fetch({ url })`; `ssh_exec` only on read-only hosts), keeps what it has seen with store(key, value) and load(key), and gets a webhook's payload as `event`. Return null when there is nothing to do, else a small JSON value, which the run is given. Try it with op test. For edit, an empty text removes it" })),
+		needs: opt(arr(oneOf(["calendar", "reminders", "location"]), { description: "Which of the user's devices' data it reads each time" })),
 		screen: opt(str({ description: "A yes-or-no question about what the check found or the event, for conditions code can't decide ('Is this alert serious?'). One small model call; it acts only on a yes. For edit, an empty text removes it" })),
 		delivery: opt(oneOf(["direct", "assistant", "silent"])),
 	}),
@@ -913,7 +914,7 @@ const routine = defineTool({
 			await env().rearmRoutine(id);
 			const state = await api.snapshot(RoutinesDoc, context);
 			const record = state!.routines[id]!;
-			await env().postCard(role.botId, { type: "routine-created", routineId: id, name: record.name, schedule: describeTrigger(record.trigger), draft: record.status === "draft" }, `routine-created:${id}`);
+			await env().postCard(role.botId, { type: "routine-created", routineId: id, name: record.name, schedule: describeTrigger(record.trigger), draft: record.status === "draft", ...(args.needs?.length ? { needs: [...new Set(args.needs)] } : {}) }, `routine-created:${id}`);
 			return text(`${record.status === "draft" ? "Drafted" : "Created"} ${id}: ${record.name}, ${english(describeTrigger(record.trigger))}${record.nextAt ? `, first at ${new Date(record.nextAt).toISOString()}` : ""}.`);
 		}
 		if (!args.id) return text("Refused: give the routine's id.", true);

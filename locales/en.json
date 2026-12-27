@@ -199,6 +199,25 @@
       "alwaysAsk": "Always Ask Me",
       "saveFailed": "That wasn't changed"
     },
+    "share": {
+      "title": "Share for Routines",
+      "last": "Last shared: %{time}",
+      "none": "On. Nothing shared yet",
+      "onReason": "Share %{what} for routines",
+      "offReason": "Stop sharing %{what}",
+      "calendar": {
+        "what": "your calendar",
+        "detail": "Your server keeps the next 14 days, so routines can read them while this device is away. It is replaced each time, and deleted when you turn this off."
+      },
+      "reminders": {
+        "what": "your to-dos",
+        "detail": "Your server keeps your open to-dos, so routines can read them while this device is away. They are replaced each time, and deleted when you turn this off."
+      },
+      "location": {
+        "what": "your location",
+        "detail": "Your server keeps only the last place, so routines can use it while this device is away. It is replaced each time, and deleted when you turn this off."
+      }
+    },
     "shortcuts": {
       "thread": "Thread",
       "board": "Board",
@@ -1052,6 +1071,8 @@
     "coder": "coder"
   },
   "routine": {
+    "needs": "Reads %{what} while one of your devices is connected.",
+    "share": "Share It…",
     "next": "Next: %{time}",
     "last": "Last: %{outcome}",
     "paused": "Paused",
