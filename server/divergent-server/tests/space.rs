@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 
 use base64::Engine;
 use common::*;
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[test]
 fn a_space_starts_locked_and_opens_with_its_key_only() {
@@ -339,6 +339,109 @@ fn an_mcp_server_at_home_is_used_once_it_is_open_and_has_its_token() {
     clean(&data);
 }
 
+/// An SSH server for this account alone, on a port of its own, that takes one key and runs nothing but `sh -s`.
+struct Sshd {
+    child: std::process::Child,
+    dir: std::path::PathBuf,
+}
+
+impl Sshd {
+    fn start(name: &str, port: u16, trusts: &str) -> Sshd {
+        let dir = folder(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-f"]).arg(dir.join("key")).status().unwrap().success());
+        std::fs::write(dir.join("authorized"), trusts).unwrap();
+        let at = |name: &str| dir.join(name).display().to_string();
+        std::fs::write(dir.join("config"), format!("ListenAddress 127.0.0.1\nPort {port}\nHostKey {}\nAuthorizedKeysFile {}\nPidFile none\nStrictModes no\nUsePAM no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitUserRC no\nForceCommand /bin/sh -s\n", at("key"), at("authorized"))).unwrap();
+        // It starts itself again, so it takes its full path.
+        let child = Command::new("/usr/sbin/sshd").args(["-D", "-f"]).arg(dir.join("config")).arg("-E").arg(dir.join("log")).spawn().expect("this test needs OpenSSH's server");
+        wait_for(|| std::net::TcpStream::connect(("127.0.0.1", port)).ok());
+        Sshd { child, dir }
+    }
+
+    fn fingerprint(&self) -> String {
+        let shown = Command::new("ssh-keygen").arg("-lf").arg(self.dir.join("key.pub")).output().unwrap();
+        String::from_utf8(shown.stdout).unwrap().split(' ').nth(1).unwrap().to_owned()
+    }
+}
+
+impl Drop for Sshd {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[test]
+fn a_host_is_reached_with_the_spaces_key_and_only_while_it_shows_its_own() {
+    let data = folder("ssh");
+    // Below those the system gives out: nothing else may answer there while the host is away.
+    let port = (0..).map(|n| 20_000 + ((std::process::id() + n) % 10_000) as u16).find(|port| std::net::TcpListener::bind(("127.0.0.1", *port)).is_ok()).unwrap();
+    let start = |open: &str| {
+        let mut command = command(&data);
+        command.env("DIVERGENT_DEV_HOME", open);
+        let mut server = Server::start(command, &data.with_extension("log"));
+        assert_eq!(server.unlock(KEY)["ok"], true);
+        assert!(server.is_open());
+        server
+    };
+    let host = json!({ "id": "nas00001", "alias": "127.0.0.1", "user": std::env::var("USER").unwrap(), "port": port.to_string() });
+    let look = json!({ "type": "ssh-look", "host": host });
+    let test = json!({ "type": "ssh-test", "id": "nas00001" });
+
+    // The space's key is there before any host is, and stays the same.
+    let mut server = start("");
+    let ours = |server: &mut Server| server.ask(json!({ "type": "ssh-look", "host": {} }))["result"]["publicKey"].as_str().unwrap().to_owned();
+    let key = ours(&mut server);
+    assert!(key.starts_with("ssh-ed25519 AAAA") && key.ends_with(" divergent"));
+    assert!(server.ask(look.clone())["error"].as_str().unwrap().contains("is in your server's home network"));
+    drop(server);
+
+    let mut server = start(&format!("127.0.0.1:{port}"));
+    assert_eq!(ours(&mut server), key);
+    assert!(server.ask(look.clone())["error"].as_str().unwrap().contains("can't reach 127.0.0.1"));
+    let sshd = Sshd::start("sshd", port, &key);
+    let answer = server.ask(look.clone());
+    assert_eq!(answer["ok"], true, "{answer}");
+    let shown = answer["result"].clone();
+    assert_eq!(shown["fingerprint"], sshd.fingerprint());
+
+    // Nothing is saved without the key somebody saw.
+    let save = |op: &str, host_key: &Value| {
+        let mut host = host.clone();
+        if !host_key.is_null() {
+            host["hostKey"] = host_key.clone();
+        }
+        json!({ "type": "ssh-save", "op": op, "authenticated": true, "host": host })
+    };
+    assert_eq!(server.ask(save("create", &Value::Null))["ok"], false);
+    assert_eq!(server.ask(save("create", &json!("ssh-ed25519 AAAA")))["ok"], false);
+    assert_eq!(server.ask(save("create", &shown["hostKey"]))["ok"], true);
+    let tested = server.ask(test.clone())["result"].clone();
+    assert_eq!(tested["ok"], true, "{tested}");
+
+    // Somebody else at that address, who would take any key: refused, until their key is trusted.
+    drop(sshd);
+    let other = Sshd::start("sshd-other", port, &key);
+    let refused = server.ask(test.clone())["result"].to_string();
+    assert!(refused.contains("ssh.hostKey"), "{refused}");
+    assert!(!std::fs::read_to_string(other.dir.join("log")).unwrap().contains("Accepted"));
+    let shown = server.ask(look)["result"].clone();
+    assert_eq!(server.ask(save("edit", &shown["hostKey"]))["ok"], true);
+    assert_eq!(server.ask(test.clone())["result"]["ok"], true);
+    // Its account no longer has the space's key.
+    std::fs::write(other.dir.join("authorized"), "").unwrap();
+    assert!(server.ask(test)["result"].to_string().contains("ssh.refused"));
+    drop((server, other));
+
+    for file in files(&data).into_iter().chain([data.with_extension("log")]) {
+        let bytes = std::fs::read(&file).unwrap();
+        assert!(!bytes.windows(11).any(|part| part == b"ssh-ed25519"), "{}", file.display());
+    }
+    clean(&data);
+}
+
 #[test]
 fn a_space_has_one_writer() {
     let data = folder("writer");
@@ -375,7 +478,7 @@ mod tunnel {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use serde_json::Value;
+
 
     use super::*;
     use divergent_roster::versions;

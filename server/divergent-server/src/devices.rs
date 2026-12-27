@@ -59,6 +59,9 @@ const ALLOWED: &[&str] = &[
     "room",
     "mcp-save",
     "mcp-reconnect",
+    "ssh-save",
+    "ssh-look",
+    "ssh-test",
 ];
 /// What only the space says about a message.
 const OURS: &[&str] = &["authenticated", "client", "pairedDevice", "signature"];
@@ -317,7 +320,7 @@ fn needs_signature(kind: &str, command: &Value) -> bool {
     match kind {
         "approval" => says_yes("allow"),
         "proposal" => says_yes("accept"),
-        "mcp-save" => true,
+        "mcp-save" | "ssh-save" => true,
         "bot-save" => !command["persona"].is_null() || !matches!(command["op"].as_str(), Some("create" | "edit" | "primary")),
         _ => false,
     }
@@ -458,10 +461,12 @@ mod tests {
         }
         // A connection's change always needs one, however it is written.
         for op in [json!("create"), json!("edit"), json!("remove"), json!(null)] {
-            assert_eq!(pass(json!({ "type": "mcp-save", "op": op, "authenticated": true })), Err("That needs Face ID, Touch ID or the passcode on this device."));
+            for kind in ["mcp-save", "ssh-save"] {
+                assert_eq!(pass(json!({ "type": kind, "op": op, "authenticated": true })), Err("That needs Face ID, Touch ID or the passcode on this device."));
+            }
         }
         assert!(pass(json!({ "type": "mcp-reconnect" })).is_ok());
-        for refused in ["ssh-save", "kit-apply", "setup", "keys-changed"] {
+        for refused in ["kit-apply", "setup", "keys-changed"] {
             assert!(pass(json!({ "type": refused })).is_err(), "{refused}");
         }
         // A device that isn't on the list any more.

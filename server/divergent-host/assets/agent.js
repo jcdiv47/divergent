@@ -59059,13 +59059,13 @@ ${value2.stack}` : ""}`;
     encode(input = "") {
       return native.utf8Encode(String(input));
     }
-    encodeInto(input, destination) {
+    encodeInto(input, destination2) {
       let read2 = 0;
       let written = 0;
       for (const ch of String(input)) {
         const bytes2 = native.utf8Encode(ch);
-        if (written + bytes2.length > destination.length) break;
-        destination.set(bytes2, written);
+        if (written + bytes2.length > destination2.length) break;
+        destination2.set(bytes2, written);
         written += bytes2.length;
         read2 += ch.length;
       }
@@ -59899,22 +59899,22 @@ ${value2.stack}` : ""}`;
       copiedRoot = shallowCopy(root);
       owned.add(copiedRoot);
     }
-    let destination = copiedRoot;
+    let destination2 = copiedRoot;
     for (let index = 0; index < length; index++) {
       const segment = path4[index];
-      const child = read(destination, segment);
+      const child = read(destination2, segment);
       if (!isContainer(child))
         throw new TypeError("Trusted operation path is not a container");
       if (owned.has(child)) {
-        destination = child;
+        destination2 = child;
         continue;
       }
       const copy2 = shallowCopy(child);
-      defineData2(destination, segment, copy2);
+      defineData2(destination2, segment, copy2);
       owned.add(copy2);
-      destination = copy2;
+      destination2 = copy2;
     }
-    return { root: copiedRoot, target: destination };
+    return { root: copiedRoot, target: destination2 };
   }
   __name(copyPath, "copyPath");
   function shallowCopy(value2) {
@@ -62543,28 +62543,28 @@ ${value2.stack}` : ""}`;
       copiedRoot = copy2(root);
       owned.add(copiedRoot);
     }
-    let destination = copiedRoot;
+    let destination2 = copiedRoot;
     for (const segment of path4) {
-      if (!Object.hasOwn(destination, segment))
+      if (!Object.hasOwn(destination2, segment))
         throw new PathError(path4);
-      if (Array.isArray(destination) && typeof segment !== "number")
+      if (Array.isArray(destination2) && typeof segment !== "number")
         throw new UnsafePathError(segment);
-      const child = destination[segment];
+      const child = destination2[segment];
       if (!isObj(child))
         throw new PathError(path4);
       if (owned.has(child)) {
-        destination = child;
+        destination2 = child;
         continue;
       }
       const copiedChild = copy2(child);
-      Object.defineProperty(destination, segment, {
+      Object.defineProperty(destination2, segment, {
         value: copiedChild,
         writable: true,
         enumerable: true,
         configurable: true
       });
       owned.add(copiedChild);
-      destination = copiedChild;
+      destination2 = copiedChild;
     }
     return copiedRoot;
   }
@@ -67280,12 +67280,12 @@ ${value2.stack}` : ""}`;
       this.#host = host2;
     }
     /** Admit a part: register its keys, queue it, and send it at once unless a call is in flight. */
-    admit(spec) {
+    admit(spec2) {
       const outcome = Promise.withResolvers();
       outcome.promise.catch(() => {
       });
       const part = {
-        ...spec,
+        ...spec2,
         outcome: outcome.promise,
         settle: {
           resolve: /* @__PURE__ */ __name(() => {
@@ -67300,7 +67300,7 @@ ${value2.stack}` : ""}`;
         done: false,
         gate: Promise.withResolvers()
       };
-      for (const key of spec.keys)
+      for (const key of spec2.keys)
         this.#unpublished.set(key, part);
       this.#newest = part;
       this.#queue.push(part);
@@ -75647,9 +75647,9 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
           return endAnsweredCutOff(runtime, task, run2.answer, context2);
         const prepared = [];
         await runtime.hooks.each("afterRun", async (hook2) => {
-          const asked = await hook2(run2, runtime, context2);
-          if (asked !== void 0)
-            prepareHookTasks(runtime, asked.tasks, prepared);
+          const asked2 = await hook2(run2, runtime, context2);
+          if (asked2 !== void 0)
+            prepareHookTasks(runtime, asked2.tasks, prepared);
         });
         if (prepared.length === 0)
           return endAnsweredRun(runtime, run2.answer, context2);
@@ -76265,9 +76265,9 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     const { results } = await roundSlots(runtime, context2);
     const prepared = [];
     await runtime.hooks.each("afterTools", async (hook2) => {
-      const asked = await hook2(assistant, results, runtime, context2);
-      if (asked !== void 0)
-        prepareHookTasks(runtime, asked.tasks, prepared);
+      const asked2 = await hook2(assistant, results, runtime, context2);
+      if (asked2 !== void 0)
+        prepareHookTasks(runtime, asked2.tasks, prepared);
     });
     if (prepared.length === 0)
       return endToolRound(runtime, assistant, tools, false, context2);
@@ -83037,23 +83037,24 @@ ${loaded.map((name) => {
       decision: "Decision needed"
     },
     ssh: {
-      hostKey: "The Mac doesn't trust %{host}'s host key. Verify its fingerprint with the server's owner, then add it to known_hosts on the Mac.",
+      hostKey: "%{host} shows another key than the one you trusted, so nothing was sent. If you know why, choose Look Again on its page in SSH Hosts and compare the new fingerprint.",
       unexpected: "%{host} answered, but not as expected (exit %{code}). Its login shell may print extra text.",
-      refused: "%{host} refused the login. Check the saved user and which SSH key that account accepts.",
+      refused: "%{host} refused the login. Check the user, and that the account's authorized_keys has your bots' key.",
       failed: "ssh failed: %{error}",
-      unreachable: "The Mac can't reach %{host}: %{error}",
-      notFound: "The Mac can't find %{host}. Check the alias or address.",
+      unreachable: "Your server can't reach %{host}: %{error}",
+      notFound: "Your server can't find %{host}. Check the address.",
       timedOut: "%{host} didn't answer in time.",
       signedIn: "Signed in to %{host}.",
       taken: "%{host} is already saved.",
-      macOnly: "SSH runs only on the Mac.",
       gone: "That host no longer exists.",
-      badAlias: "Enter a host alias or address: letters, digits, dots, dashes and colons only.",
+      badAlias: "Enter the host's address: letters, digits, dots, dashes and colons only.",
       badUser: "Enter a user name: letters, digits, dots, dashes and underscores only.",
       badPort: "Enter a port from 1 to 65535.",
       badPolicy: "Choose Read Only, Allow, Ask or Review.",
       badId: "That host ID can't be used.",
-      limit: "You can add up to 32 hosts."
+      limit: "You can add up to 32 hosts.",
+      needsUser: "Enter the user your bots sign in as.",
+      needsKey: "Look at the host's fingerprint first, then save."
     },
     step: {
       onHost: "On %{host}: %{command}",
@@ -84104,17 +84105,17 @@ ${d2.description.trim()}
     return { file: name, tables, ...from !== void 0 ? { from } : {}, headers, rows, hash: native.sha256Hex(JSON.stringify([from ?? "", headers, rows])) };
   }
   __name(readImport, "readImport");
-  function importRows(d2, spec, source) {
-    const columns = tableOf(d2, spec.table);
+  function importRows(d2, spec2, source) {
+    const columns = tableOf(d2, spec2.table);
     const at2 = /* @__PURE__ */ new Map();
-    for (const [name, header] of Object.entries(spec.columns)) {
-      if (name !== "id" && own(columns, name) === void 0) throw new DatasetError(`${spec.table} has no column ${name} to import into`);
+    for (const [name, header] of Object.entries(spec2.columns)) {
+      if (name !== "id" && own(columns, name) === void 0) throw new DatasetError(`${spec2.table} has no column ${name} to import into`);
       const index = source.headers.indexOf(String(header));
       if (index < 0) throw new DatasetError(`${source.file} has no column ${JSON.stringify(header)}; it has ${source.headers.join(", ")}`);
       at2.set(name, index);
     }
     const missing = Object.entries(columns).find(([name, c2]) => !c2.nullable && !at2.has(name));
-    if (missing !== void 0) throw new DatasetError(`${spec.table}.${missing[0]} must have a value, so map a column of ${source.file} to it`);
+    if (missing !== void 0) throw new DatasetError(`${spec2.table}.${missing[0]} must have a value, so map a column of ${source.file} to it`);
     const seen = /* @__PURE__ */ new Set();
     return source.rows.map((row, i2) => {
       const where2 = `${source.file} row ${i2 + 2}`;
@@ -84275,30 +84276,30 @@ ${description}`)) throw new DatasetError("the description looks like it contains
           if (wrong !== void 0) throw new DatasetError(`the dataset's file doesn't match its declaration: ${wrong}`);
         }
       });
-    let spec;
+    let spec2;
     if (args.import !== void 0) {
       const { file, from, table, columns } = args.import;
       const source = readImport(String(file ?? ""), from);
       if (source.hash === "") throw new DatasetError(`${source.file} has several tables (${source.tables.join(", ")}); name one with import.from`);
-      spec = { file: source.file, ...source.from !== void 0 ? { from: source.from } : {}, table: String(table ?? ""), columns: Object.fromEntries(Object.entries(columns ?? {}).map(([k2, v2]) => [k2, String(v2)])), hash: source.hash, replaces: digest([]) };
-      const rows = importRows(declaration, spec, source);
+      spec2 = { file: source.file, ...source.from !== void 0 ? { from: source.from } : {}, table: String(table ?? ""), columns: Object.fromEntries(Object.entries(columns ?? {}).map(([k2, v2]) => [k2, String(v2)])), hash: source.hash, replaces: digest([]) };
+      const rows = importRows(declaration, spec2, source);
       if (rows.length === 0) throw new DatasetError(`${source.file} has no rows`);
-      const mapped = Object.keys(spec.columns);
-      const target = spec.table;
+      const mapped = Object.keys(spec2.columns);
+      const target = spec2.table;
       if (exists(name)) {
         const updated = withDb(name, true, (db) => hasTable(db, target) ? replacedIds(db, target, rows) : []);
-        spec.replaces = digest(updated);
+        spec2.replaces = digest(updated);
         if (updated.length > 0) lines2.push(said2("dataset.replaces", { count: updated.length.toLocaleString("en-US") }));
       }
-      lines2.push(said2(rows.length === 1 ? "dataset.import.one" : "dataset.import.other", { count: rows.length.toLocaleString("en-US"), file: `${source.file}${source.from ? ` (${source.from})` : ""}`, table: spec.table }));
-      lines2.push(mapped.map((c2) => `${c2} \u2190 ${spec.columns[c2]}`).join(", "));
-      const unused = source.headers.filter((h2) => !Object.values(spec.columns).includes(h2));
+      lines2.push(said2(rows.length === 1 ? "dataset.import.one" : "dataset.import.other", { count: rows.length.toLocaleString("en-US"), file: `${source.file}${source.from ? ` (${source.from})` : ""}`, table: spec2.table }));
+      lines2.push(mapped.map((c2) => `${c2} \u2190 ${spec2.columns[c2]}`).join(", "));
+      const unused = source.headers.filter((h2) => !Object.values(spec2.columns).includes(h2));
       if (unused.length) lines2.push(said2("dataset.leftOut", { columns: unused.join(", ") }));
       lines2.push(...rows.slice(0, 3).map((r2) => mapped.map((c2) => short(r2[c2])).join(" \xB7 ")));
     }
     if (lines2.length === 0) throw new DatasetError("that changes nothing");
-    const stamp = digest([known, declarationText(declaration), spec?.hash ?? null, spec?.replaces ?? null]);
-    return { title: said2(before === void 0 ? "dataset.create" : "dataset.change", { title }), detail: { lines: lines2 }, stamp, declaration, before: known === null ? null : digest(known), ...spec !== void 0 ? { import: spec } : {} };
+    const stamp = digest([known, declarationText(declaration), spec2?.hash ?? null, spec2?.replaces ?? null]);
+    return { title: said2(before === void 0 ? "dataset.create" : "dataset.change", { title }), detail: { lines: lines2 }, stamp, declaration, before: known === null ? null : digest(known), ...spec2 !== void 0 ? { import: spec2 } : {} };
   }
   __name(planDefine, "planDefine");
   function planRemove(args) {
@@ -84356,10 +84357,10 @@ ${description}`)) throw new DatasetError("the description looks like it contains
       const d2 = parseDeclaration(entry2.declaration);
       const current2 = native.vaultRead("data", `${entry2.dataset}.md`) ?? null;
       if (current2 !== entry2.declaration && (current2 === null ? null : digest(current2)) !== entry2.before) throw new DatasetError("the dataset changed after you confirmed this");
-      const { import: spec } = entry2;
-      const source = spec && `import:${spec.file}`;
-      const imported = /* @__PURE__ */ __name((db) => hasTable(db, spec.table) && db.all(`SELECT 1 FROM ${quote(spec.table)} WHERE "source" = ? AND "updated_at" = ? LIMIT 1`, [source, at2]).length > 0, "imported");
-      const done = spec !== void 0 && exists(entry2.dataset) && withDb(entry2.dataset, true, imported);
+      const { import: spec2 } = entry2;
+      const source = spec2 && `import:${spec2.file}`;
+      const imported = /* @__PURE__ */ __name((db) => hasTable(db, spec2.table) && db.all(`SELECT 1 FROM ${quote(spec2.table)} WHERE "source" = ? AND "updated_at" = ? LIMIT 1`, [source, at2]).length > 0, "imported");
+      const done = spec2 !== void 0 && exists(entry2.dataset) && withDb(entry2.dataset, true, imported);
       let rows = [];
       if (entry2.import !== void 0 && !done) {
         const source2 = readImport(entry2.import.file, entry2.import.from);
@@ -84375,9 +84376,9 @@ ${description}`)) throw new DatasetError("the description looks like it contains
           const wrong = mismatch(db, table, columns2);
           if (wrong !== void 0) throw new DatasetError(`the dataset's file doesn't match its declaration: ${wrong}`);
         }
-        if (spec !== void 0 && !done) {
-          if (digest(replacedIds(db, spec.table, rows)) !== spec.replaces) throw new DatasetError("rows with the same ids were added or removed after you confirmed the import");
-          put2(db, spec.table, rows, source, at2);
+        if (spec2 !== void 0 && !done) {
+          if (digest(replacedIds(db, spec2.table, rows)) !== spec2.replaces) throw new DatasetError("rows with the same ids were added or removed after you confirmed the import");
+          put2(db, spec2.table, rows, source, at2);
         }
       });
       native.vaultWrite("data", `${entry2.dataset}.md`, entry2.declaration);
@@ -88032,6 +88033,7 @@ Facts you don't name stay as they are. Write NONE when nothing needs to change.`
 
   // core/src/agent/shell.ts
   init_native();
+  var shellHere = /* @__PURE__ */ __name(() => JSON.parse(globalThis.__hostBoot).device.platform === "macos", "shellHere");
   var SHELL_TOOLS = /* @__PURE__ */ new Set(["shell_bash", "shell_read", "shell_edit", "shell_worktree"]);
   function shellStatus() {
     try {
@@ -88162,12 +88164,17 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
     settle3?.(JSON.parse(json));
   }
   __name(sshResult, "sshResult");
-  function runOnHost(id, script, timeoutMs) {
+  function asked(ask3) {
     return new Promise((resolve2, reject2) => {
       const handle = nextHandle2++;
-      waiting2.set(handle, (result) => "error" in result ? reject2(new Error(result.error)) : resolve2(result));
-      native.sshRun(handle, id, script, timeoutMs);
+      waiting2.set(handle, (result) => "error" in result ? reject2(new Error(String(result.error))) : resolve2(result));
+      ask3(handle);
     });
+  }
+  __name(asked, "asked");
+  var spec = /* @__PURE__ */ __name(({ alias, user, port, hostKey }) => JSON.stringify({ alias, user, port, hostKey }), "spec");
+  function runOnHost(host2, script, timeoutMs) {
+    return asked((handle) => native.sshRun(handle, spec(host2), script, timeoutMs));
   }
   __name(runOnHost, "runOnHost");
   function sshFailure(result, alias) {
@@ -88311,6 +88318,17 @@ ${eof}_ARGS
     return trimmed2;
   }
   __name(relative, "relative");
+  function destination(input) {
+    const alias = String(input.alias ?? "").trim();
+    if (!/^[A-Za-z0-9._:-]{1,253}$/.test(alias) || alias.startsWith("-")) throw refuse("ssh.badAlias");
+    const user = String(input.user ?? "").trim();
+    if (user && (!/^[A-Za-z0-9._-]{1,64}$/.test(user) || user.startsWith("-"))) throw refuse("ssh.badUser");
+    const portText = String(input.port ?? "").trim();
+    const port = portText ? Number(portText) : void 0;
+    if (port !== void 0 && (!Number.isInteger(port) || port < 1 || port > 65535)) throw refuse("ssh.badPort");
+    return { alias, user, ...port !== void 0 ? { port } : {} };
+  }
+  __name(destination, "destination");
   var SshHub = class {
     static {
       __name(this, "SshHub");
@@ -88321,7 +88339,7 @@ ${eof}_ARGS
     }, "changed");
     enabled = false;
     attach(options) {
-      this.enabled = options.platform === "macos";
+      this.enabled = options.platform === "server";
       this.commit = options.commit;
       this.changed = options.changed;
     }
@@ -88346,14 +88364,14 @@ ${eof}_ARGS
      * its task's host, and workspace tools run only in a run the user started (and only `ssh_read` on a read host). */
     check(tool, args, role) {
       if (!SSH_TOOLS.has(tool)) return void 0;
-      if (!this.enabled) return "SSH runs only on the Mac.";
+      if (!this.enabled) return "SSH isn't available here.";
       const host2 = this.host(args.host);
       if (host2 === void 0) return `There's no SSH host named ${String(args.host ?? "")}. The user adds hosts in Settings \u2192 SSH Hosts.`;
       if (!serves(host2, role.botId)) return `The user limited ${host2.alias} to other bots. They can change that on its page in Settings \u2192 SSH Hosts.`;
       const bound2 = role.host;
       if ((role.role === "coder" || role.role === "operator") && bound2 !== void 0 && this.host(bound2)?.id !== host2.id)
         return `This task works on ${bound2}; it can't switch to another host.`;
-      if (role.role === "coder" && bound2 === void 0) return "This task works in the local Mac workspace, not on an SSH host.";
+      if (role.role === "coder" && bound2 === void 0) return "This task has no SSH host.";
       if (SSH_WORKSPACE.has(tool)) {
         if (role.origin !== "user") return "Workspace tools work only in a request the user started. It was not done.";
         if (host2.policy === "read" && tool !== "ssh_read") return `${host2.alias} is a read-only host: only ssh_read works there.`;
@@ -88373,11 +88391,11 @@ ${eof}_ARGS
       return this.state.prefixes[botId] ?? fresh;
     }
     view() {
-      return this.state.hosts.map((h2) => ({ id: h2.id, alias: h2.alias, user: h2.user ?? null, port: h2.port ?? null, policy: h2.policy, bots: h2.bots ?? null, rev: h2.rev }));
+      return this.state.hosts.map((h2) => ({ id: h2.id, alias: h2.alias, user: h2.user, port: h2.port ?? null, fingerprint: h2.fingerprint, policy: h2.policy, bots: h2.bots ?? null, rev: h2.rev }));
     }
     /** One Settings change: create, edit or remove a host (each needs device authentication). */
     async save(message2, authenticated) {
-      if (!this.enabled) throw refuse("ssh.macOnly");
+      if (!this.enabled) throw new Error("SSH isn't available here.");
       if (!authenticated) throw new Error("Changing SSH hosts needs device authentication.");
       const op = String(message2.op ?? "");
       const input = message2.host ?? {};
@@ -88388,16 +88406,14 @@ ${eof}_ARGS
         await this.commit((state2) => {
           state2.hosts = state2.hosts.filter((h2) => h2.id !== id);
         });
-        native.sshForget(id);
         return { id };
       }
-      const alias = String(input.alias ?? "").trim();
-      if (!/^[A-Za-z0-9._:%-]{1,253}$/.test(alias) || alias.startsWith("-")) throw refuse("ssh.badAlias");
-      const user = String(input.user ?? "").trim();
-      if (user && (!/^[A-Za-z0-9._-]{1,64}$/.test(user) || user.startsWith("-"))) throw refuse("ssh.badUser");
-      const portText = String(input.port ?? "").trim();
-      const port = portText ? Number(portText) : void 0;
-      if (port !== void 0 && (!Number.isInteger(port) || port < 1 || port > 65535)) throw refuse("ssh.badPort");
+      const { alias, user, port } = destination(input);
+      if (!user) throw refuse("ssh.needsUser");
+      const hostKey = String(input.hostKey ?? existing?.hostKey ?? "").trim();
+      if (!hostKey) throw refuse("ssh.needsKey");
+      if (input.hostKey === void 0 && existing !== void 0 && (existing.alias !== alias || (existing.port ?? 22) !== (port ?? 22))) throw refuse("ssh.needsKey");
+      const fingerprint = native.sshFingerprint(hostKey);
       const policy = String(input.policy ?? "ask");
       if (!["read", "allow", "ask", "review"].includes(policy)) throw refuse("ssh.badPolicy");
       const taken = this.state.hosts.find((h2) => h2.id !== id && h2.alias.toLowerCase() === alias.toLowerCase());
@@ -88408,7 +88424,7 @@ ${eof}_ARGS
       } else if (op !== "edit" || existing === void 0) {
         throw refuse("ssh.gone");
       }
-      const record = { id, alias, ...user ? { user } : {}, ...port !== void 0 ? { port } : {}, policy, ...limitedTo(input.bots), createdAt: existing?.createdAt ?? Date.now(), rev: (existing?.rev ?? 0) + 1 };
+      const record = { id, alias, user, ...port !== void 0 ? { port } : {}, hostKey, fingerprint, policy, ...limitedTo(input.bots), createdAt: existing?.createdAt ?? Date.now(), rev: (existing?.rev ?? 0) + 1 };
       await this.commit((state2) => {
         const at2 = state2.hosts.findIndex((h2) => h2.id === id);
         if (at2 >= 0) state2.hosts[at2] = record;
@@ -88416,13 +88432,19 @@ ${eof}_ARGS
       });
       return { id };
     }
+    /** What the page of a host shows before it is saved. */
+    look(input) {
+      if (!this.enabled) throw new Error("SSH isn't available here.");
+      const host2 = String(input.alias ?? "").trim() ? destination(input) : { alias: "" };
+      return asked((handle) => native.sshLook(handle, spec(host2)));
+    }
     /** Test Connection: a fixed `printf` through `sh -s`; the exact reply and a clean exit within 15 seconds. */
     async test(id) {
       const host2 = this.state.hosts.find((h2) => h2.id === id);
       if (host2 === void 0) throw refuse("ssh.gone");
       const nonce = shortId();
       try {
-        const result = await runOnHost(id, `printf 'divergent-ok %s\\n' '${nonce}'
+        const result = await runOnHost(host2, `printf 'divergent-ok %s\\n' '${nonce}'
 `, 15e3);
         const failure = sshFailure(result, host2.alias);
         if (failure) return { ok: false, message: failure, rev: host2.rev };
@@ -88451,10 +88473,10 @@ ${fence(`ssh ${host2.alias}`, outcome.output)}` : "";
     return `${workspace ? "The workspace call" : "The job"} failed on ${host2.alias}: ${outcome.output}`;
   }
   __name(jobReport, "jobReport");
-  var hostParam = str({ description: "The SSH host, by its alias in Settings \u2192 SSH Hosts" });
+  var hostParam = str({ description: "The SSH host, by its address in Settings \u2192 SSH Hosts" });
   var waitParam = opt(num({ description: "Seconds to wait for it to finish, 1 to 120 (default 45); it keeps running after" }));
   async function runJob(host2, script, wait) {
-    const result = await runOnHost(host2.id, script, (wait + 30) * 1e3);
+    const result = await runOnHost(host2, script, (wait + 30) * 1e3);
     const failure = sshFailure(result, host2.alias);
     if (failure) return { state: "error", output: english(failure) };
     return parseJob(result.stdout);
@@ -88524,7 +88546,7 @@ ${args.command}`).slice(0, 16)}`;
     }
   });
   async function fileCall(host2, args) {
-    const result = await runOnHost(host2.id, fileScript(args), 3e4);
+    const result = await runOnHost(host2, fileScript(args), 3e4);
     const failure = sshFailure(result, host2.alias);
     if (failure) return { error: english(failure) };
     try {
@@ -88573,7 +88595,7 @@ ${args.command}`).slice(0, 16)}`;
       if (repo === void 0) return text2("Use a folder inside ~/Divergent, without .. or a leading /.", true);
       const folder = await api.memo("ssh.worktree", `worktree-${native.sha256Hex(`${api.taskId}${repo}`).slice(0, 8)}`, context2);
       await taint2(api, context2);
-      const result = await runOnHost(host2.id, worktreeScript(repo, folder), 12e4);
+      const result = await runOnHost(host2, worktreeScript(repo, folder), 12e4);
       const failure = sshFailure(result, host2.alias);
       if (failure) return text2(english(failure), true);
       const line = result.stdout.trim().split("\n").pop() ?? "";
@@ -88919,7 +88941,7 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
     if (role === "reader") return base;
     const readsOnly = role === "orchestrator" || role === "researcher";
     const mcp = role === "coder" ? [] : mcpHub.tools().filter((t2) => (!readsOnly || t2.readOnly) && botAllows(botId, t2.name));
-    const listed = sshHub.enabled ? base : base.filter((t2) => !SSH_TOOLS.has(t2) && !SHELL_TOOLS.has(t2));
+    const listed = base.filter((t2) => (sshHub.enabled || !SSH_TOOLS.has(t2)) && (shellHere() || !SHELL_TOOLS.has(t2)));
     return [...listed, ...mcp.map((t2) => t2.name)];
   }
   __name(toolsFor, "toolsFor");
@@ -89786,7 +89808,7 @@ ${JSON.stringify(record.resultSchema)}`;
     description: "Start a task for a worker in the background and get its task ID at once. Workers see no history: give a full brief.",
     parameters: obj({
       role: oneOf(["worker", "researcher", "reader", "operator", "coder"], { description: "worker: errands, building things, and all work on artifacts and their pages, code included; researcher: multi-source research with citations; reader: digest a page or long text; operator: homelab and terminal work on SSH hosts; coder: code changes in a Git repository on disk" }),
-      host: opt(str({ description: "operator or coder: the SSH host it works on, by alias (a coder without one works in the local Mac workspace)" })),
+      host: opt(str({ description: "operator or coder: the SSH host it works on, by its address (a coder without one works in the local Mac workspace)" })),
       title: str({ description: "A short title the user sees on the task card" }),
       brief: str({ description: "Intent: the user's words verbatim. Spec: what to do and what to return." }),
       result_schema: opt(anyObject("JSON Schema the result must match when you need structured data back")),
@@ -89798,7 +89820,7 @@ ${JSON.stringify(record.resultSchema)}`;
       if (role.role !== "orchestrator") return text3("Workers cannot delegate further.", true);
       if (args.result_schema !== void 0 && !isSchema(args.result_schema)) return text3("Refused: result_schema must be a JSON Schema object.", true);
       if (args.host !== void 0 && args.role !== "operator" && args.role !== "coder") return text3("Only an operator or coder task takes a host.", true);
-      if (args.host !== void 0 && sshHub.host(args.host) === void 0) return text3(`There's no SSH host named ${args.host}. The user adds hosts in Settings \u2192 SSH Hosts on the Mac.`, true);
+      if (args.host !== void 0 && sshHub.host(args.host) === void 0) return text3(`There's no SSH host named ${args.host}. The user adds hosts in Settings \u2192 SSH Hosts.`, true);
       const e2 = env();
       const tier = args.tier ?? ROLES[args.role].tier;
       const model2 = e2.models.resolve(e2.prefs(), tier);
@@ -93093,15 +93115,15 @@ ${note2}`;
             const hosts = sshHub.state.hosts.filter((h2) => serves(h2, role.botId));
             if (hosts.length === 0) return void 0;
             const policy = { read: "read-only account, commands run without asking", allow: "runs without asking in requests the user starts", ask: "asks each time", review: "asks unless the call clearly matches the request" };
-            const lines2 = hosts.map((h2) => `- ${h2.alias}${h2.user ? ` (as ${h2.user})` : ""}: ${policy[h2.policy]}`);
+            const lines2 = hosts.map((h2) => `- ${h2.alias} (as ${h2.user}): ${policy[h2.policy]}`);
             const note2 = role.role === "orchestrator" ? "Delegate work on them to an operator (homelab and terminal work) or a coder (code changes), with the host." : role.host ? `This task works on ${role.host}.` : "";
-            return `SSH hosts on this Mac:
+            return `SSH hosts the user added:
 ${lines2.join("\n")}${note2 ? `
 ${note2}` : ""}`;
           }),
           section("local_shell", async (input) => {
             const role = await roleOf2(input);
-            if (!sshHub.enabled || role.role !== "operator" && role.role !== "coder") return void 0;
+            if (!shellHere() || role.role !== "operator" && role.role !== "coder") return void 0;
             const shell = shellStatus();
             if (!shell.enabled) return "The local Mac shell is off; shell_* tools are refused.";
             return `The local Mac shell is on: shell_* tools work as the dedicated account ${shell.user}, in its ~/Divergent workspace.`;
@@ -93523,7 +93545,7 @@ ${error.stack}` : String(error)}`);
         primary: this.primaryBot(),
         mcp: mcpHub.view(),
         ssh: sshHub.enabled ? sshHub.view() : null,
-        shell: sshHub.enabled ? { enabled: shellStatus().enabled, user: shellStatus().user } : null,
+        shell: shellHere() ? { enabled: shellStatus().enabled, user: shellStatus().user } : null,
         rooms: Object.values(this.rooms.rooms).filter((r2) => r2.status === "open").map((r2) => ({
           id: r2.id,
           name: r2.name,
@@ -93649,6 +93671,8 @@ ${error.stack}` : ""}`);
           return;
         case "ssh-save":
           return sshHub.save(m2, m2.authenticated === true);
+        case "ssh-look":
+          return sshHub.look(m2.host ?? {});
         case "ssh-test":
           return sshHub.test(String(m2.id ?? ""));
         case "mcp-reconnect":
@@ -94360,8 +94384,8 @@ ${error.stack}` : ""}`);
   }
   __name(drain, "drain");
   function isThumb(message2) {
-    const asked = message2.type === "bot-request" ? message2.command : message2;
-    return asked?.type === "asset" && asked.thumb === true;
+    const asked2 = message2.type === "bot-request" ? message2.command : message2;
+    return asked2?.type === "asset" && asked2.thumb === true;
   }
   __name(isThumb, "isThumb");
   async function answer2(message2) {

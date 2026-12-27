@@ -17,7 +17,7 @@ pub mod files;
 pub mod home;
 pub mod backup;
 pub mod photo;
-// This and `ssh` run on the Mac; elsewhere they only refuse.
+// Runs on the Mac; elsewhere it only refuses.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code, unused_imports))]
 pub mod program;
 mod sandbox;
@@ -28,7 +28,6 @@ pub mod secrets;
 pub mod services;
 pub mod shell;
 mod sqlite;
-#[cfg_attr(not(target_os = "macos"), allow(dead_code, unused_imports))]
 pub mod ssh;
 mod vault;
 pub mod webhook;
@@ -57,8 +56,8 @@ pub struct HostConfig {
     pub bundle: Bundle,
     /// What the core is told at boot: device kind, platform, names.
     pub boot: serde_json::Value,
-    /// Whether the agent may use what was approved on this Mac and recorded in its files: local MCP programs, SSH hosts and the
-    /// local shell. Without it there are none, whatever the folder holds: a server runs nothing on its machine.
+    /// Whether the agent may use what was approved on this Mac and recorded in its files: local MCP programs and the local
+    /// shell. Without it there are none, whatever the folder holds: a server runs nothing on its machine.
     pub mac_tools: bool,
 }
 
@@ -420,7 +419,6 @@ fn install<'js>(
     // Each reads its approvals from the files it is given, and has none without them.
     if config.mac_tools {
         program::use_files(config.files.clone());
-        ssh::use_files(config.files.clone());
         shell::use_files(config.files.clone());
     }
     program::install(ctx, &native, sender.clone())?;
@@ -477,21 +475,19 @@ mod tests {
         let tenant = std::env::temp_dir().join(format!("divergent-timers-approved-{}", std::process::id())).join("tenant");
         std::fs::create_dir_all(&tenant).unwrap();
         std::fs::write(tenant.join("approved-programs.json"), r#"{"abcdef":{"command":"/bin/echo","args":[],"env":{}}}"#).unwrap();
-        std::fs::write(tenant.join("approved-ssh-hosts.json"), r#"{"abcdef":{"alias":"localhost"}}"#).unwrap();
         std::fs::write(tenant.join("local-shell.json"), r#"{"user":"sam","uid":502,"enabled":true,"revision":"1"}"#).unwrap();
         let said = run(
             "approved",
             r#"
             Object.assign(__piHost, {
-                sshResult: (_, json) => { emit(String("error" in JSON.parse(json))); __native.shellRequest(1, "{}"); },
                 shellResult: (_, json) => { emit(String("error" in JSON.parse(json))); emit("end"); },
             });
             emit(String(JSON.parse(__native.shellStatus()).enabled));
             try { __native.programOpen(1, "abcdef"); emit("started"); } catch { emit("refused"); }
-            __native.sshRun(1, "abcdef", "true", 1000);
+            __native.shellRequest(1, "{}");
             "#,
         );
-        assert_eq!(said, ["false", "refused", "true", "true"]);
+        assert_eq!(said, ["false", "refused", "true"]);
     }
 
     #[test]

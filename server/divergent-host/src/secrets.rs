@@ -275,10 +275,15 @@ pub fn delete(service: &str) -> Result<(), String> {
     remove(service)
 }
 
-/// The app's own secrets (`private-…`: the webhook signing key, the backup key), kept in the store beside the keys.
+/// The app's own secrets (`private-…`: the webhook signing key, the backup key, the SSH key), kept in the store beside the keys.
 /// They are never services: no placeholder reaches them and `hasSecret` never reports them.
 pub fn private_get(name: &str) -> Option<String> {
     name.starts_with("private-").then(|| stored(name).ok().flatten()).flatten()
+}
+
+/// The same, telling none from one that can't be read now.
+pub fn private_read(name: &str) -> Result<Option<String>, Unreadable> {
+    if name.starts_with("private-") { stored(name) } else { Err(Unreadable) }
 }
 
 pub fn private_set(name: &str, value: &str) -> Result<(), String> {

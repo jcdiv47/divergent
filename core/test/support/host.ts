@@ -58,13 +58,14 @@ export const asked = { lists: 0, reads: 0 };
 const open = new Map<number, Database>();
 let next = 1;
 
-globalThis.__hostBoot = JSON.stringify({ device: { platform: "macos" } });
+globalThis.__hostBoot = JSON.stringify({ device: { platform: "server" } });
 globalThis.__native = {
 	log: (level: string, message: string) => void (level === "error" && console.error(message)),
 	emit: (json: string) => void emitted.push(JSON.parse(json)),
 	hasSecret: (service: string) => keyed.has(service),
 	networkOnline: () => true,
 	logicRun: () => '{"timed":false,"value":null}',
+	sshFingerprint: (key: string) => `SHA256:${key.split(" ")[1]}`,
 	shellStatus: () => JSON.stringify({ enabled: false, user: null, revision: null }),
 	now: () => performance.now(),
 	randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)),

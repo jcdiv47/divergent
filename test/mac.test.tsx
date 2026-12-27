@@ -37,17 +37,19 @@ test("MCP Servers lists servers with their state, and an editor saves a policy w
 	a.close();
 });
 
-test("SSH Hosts on the Mac: a pasted destination splits into fields, Save authenticates, Test Connection reports", async () => {
-	const host = { id: "nas0000001", alias: "nas", user: "sam", port: 2222, policy: "read", rev: 1 };
+test("SSH Hosts: a pasted destination splits into fields, Save trusts the fingerprint that was shown, Test Connection reports", async () => {
+	const host = { id: "nas0000001", alias: "nas", user: "sam", port: 2222, fingerprint: "SHA256:nas", policy: "read", rev: 1 };
 	const a = agent({ deepseek: true }, [{ ...state, mcp: [], ssh: [host] }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) =>
-		m.type === "ssh-save" ? { id: "x" } : m.type === "ssh-test" ? { ok: false, message: "The Mac doesn't trust nas's host key.", rev: 1 } : undefined, "mac");
+		m.type === "ssh-save" ? { id: "x" } : m.type === "ssh-look" ? { publicKey: "ssh-ed25519 OURS divergent", hostKey: "ssh-ed25519 THEIRS", fingerprint: "SHA256:theirs" } : m.type === "ssh-test" ? { ok: false, message: "nas refused the login.", rev: 1 } : undefined, "mac");
 	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
 	await app.press("id:nav-settings");
 	await app.press("SSH Hosts");
 	await app.waitFor("sam@nas:2222 · Read Only");
 	await app.press("id:ssh-nas0000001");
+	await app.waitFor("SHA256:nas");
+	await app.waitFor("ssh-ed25519 OURS divergent");
 	await app.press("id:ssh-test");
-	await app.waitFor("The Mac doesn't trust nas's host key.");
+	await app.waitFor("nas refused the login.");
 	await app.press("Done");
 	await app.press("id:add-ssh");
 	await app.waitFor("New SSH Host");
@@ -56,10 +58,15 @@ test("SSH Hosts on the Mac: a pasted destination splits into fields, Save authen
 	await app.waitFor("Split the host into SSH fields first, then review them.");
 	await app.press("id:ssh-split");
 	await app.press("Allow");
+	// The first Save only shows whose key it would trust.
+	await app.press("id:ssh-save");
+	await app.waitFor("SHA256:theirs");
+	await app.waitFor("Compare the fingerprint with the host's own, then save.");
+	expect(a.sent.some((m) => m.includes('"type":"ssh-save"'))).toBe(false);
 	await app.press("id:ssh-save");
 	await app.waitFor("id:ssh-editor", { state: "gone" });
 	const save = a.sent.find((m) => m.includes('"type":"ssh-save"'));
-	expect(save !== undefined && save.includes('"alias":"studio.local"') && save.includes('"user":"pi"') && save.includes('"port":"2200"') && save.includes('"policy":"allow"') && save.includes('"authenticated":true')).toBe(true);
+	expect(save !== undefined && save.includes('"alias":"studio.local"') && save.includes('"user":"pi"') && save.includes('"port":"2200"') && save.includes('"hostKey":"ssh-ed25519 THEIRS"') && save.includes('"policy":"allow"') && save.includes('"authenticated":true')).toBe(true);
 	a.close();
 });
 

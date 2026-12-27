@@ -125,6 +125,26 @@ async fn look_up(name: &str) -> Result<Vec<IpAddr>, String> {
     of_name(name, found.map(|at| at.ip()).collect())
 }
 
+/// The address at which `host` answers on `port`: what connects by itself is given that and no name.
+pub(crate) async fn reach(host: &str, port: u16) -> Result<IpAddr, String> {
+    check(host, port)?;
+    let name = plain(host);
+    let found = match name.parse() {
+        Ok(ip) => vec![ip],
+        Err(_) => match tokio::net::lookup_host((name.as_str(), 0)).await {
+            Ok(found) => of_name(&name, found.map(|at| at.ip()).collect()).map_err(|refused| with_port(&refused, port))?,
+            Err(_) => return Err(format!("Nothing is called {name}. Check the address.")),
+        },
+    };
+    for ip in found {
+        let tried = tokio::time::timeout(std::time::Duration::from_secs(8), tokio::net::TcpStream::connect((ip, port)));
+        if matches!(tried.await, Ok(Ok(_))) {
+            return Ok(ip);
+        }
+    }
+    Err(format!("Your server can't reach {name} on port {port}."))
+}
+
 /// Looks up what every connection of [`crate::fetch`] goes to.
 pub(crate) struct Resolver;
 

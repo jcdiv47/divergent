@@ -726,26 +726,39 @@
     "removed": "%{name} removed",
     "saved": "%{name} saved",
     "hosts": "Hosts",
-    "hostsNote": "The Mac signs in with your own SSH keys, agent and known hosts; it never asks for a password.",
+    "hostsNote": "Your server signs in with a key of your bots' own, day and night. It never asks for a password.",
     "add": "Add SSH Host",
     "error": {
       "split": "Split the host into SSH fields first, then review them.",
-      "alias": "Enter the host's alias or address."
+      "alias": "Enter the host's address.",
+      "user": "Enter the user your bots sign in as.",
+      "port": "Enter a port from 1 to 65535.",
+      "compare": "Compare the fingerprint with the host's own, then save."
     },
     "savedDetail": "Open it again and choose Test Connection to check the login.",
     "remove": "Remove Host",
     "new": "New SSH Host",
     "host": "Host",
-    "hostNote": "An alias from your SSH configuration, or an address. Host keys must already be trusted on this Mac; Divergent never updates known_hosts.",
+    "hostNote": "An address your server can reach. One in its home network has to be opened by the administrator first.",
     "split": "Split into SSH Fields",
     "user": "User",
-    "userPlaceholder": "From your SSH configuration",
+    "userPlaceholder": "The account your bots sign in as",
     "policy": "Policy",
     "policyNote": "Read Only runs commands without asking, so choose it only if the account itself can't change anything. Allow runs commands in requests you start; Ask asks each time; Review asks unless a command clearly matches your request. Workspace files and Bash always ask.",
     "connection": "Connection",
     "test": "Test Connection",
     "testDetail": "Signs in and runs a fixed printf; no background job",
-    "removeButton": "Remove Host…"
+    "removeButton": "Remove Host…",
+    "key": "Your Bots' Key",
+    "keyNote": "Add this line to ~/.ssh/authorized_keys of that account on the host. Removing it there ends the access.",
+    "copy": "Copy Key",
+    "copied": "Key copied",
+    "keyLoading": "Getting the key…",
+    "fingerprint": "Host's Fingerprint",
+    "fingerprintNote": "Compare it with the host's own, which ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub shows there. Save trusts exactly this key; a host that shows another is refused.",
+    "look": "Look at the Host",
+    "lookAgain": "Look Again",
+    "notLooked": "Not looked at yet"
   },
   "menu": {
     "approvals": {
@@ -1190,23 +1203,24 @@
       "decision": "Decision needed"
     },
     "ssh": {
-      "hostKey": "The Mac doesn't trust %{host}'s host key. Verify its fingerprint with the server's owner, then add it to known_hosts on the Mac.",
+      "hostKey": "%{host} shows another key than the one you trusted, so nothing was sent. If you know why, choose Look Again on its page in SSH Hosts and compare the new fingerprint.",
       "unexpected": "%{host} answered, but not as expected (exit %{code}). Its login shell may print extra text.",
-      "refused": "%{host} refused the login. Check the saved user and which SSH key that account accepts.",
+      "refused": "%{host} refused the login. Check the user, and that the account's authorized_keys has your bots' key.",
       "failed": "ssh failed: %{error}",
-      "unreachable": "The Mac can't reach %{host}: %{error}",
-      "notFound": "The Mac can't find %{host}. Check the alias or address.",
+      "unreachable": "Your server can't reach %{host}: %{error}",
+      "notFound": "Your server can't find %{host}. Check the address.",
       "timedOut": "%{host} didn't answer in time.",
       "signedIn": "Signed in to %{host}.",
       "taken": "%{host} is already saved.",
-      "macOnly": "SSH runs only on the Mac.",
       "gone": "That host no longer exists.",
-      "badAlias": "Enter a host alias or address: letters, digits, dots, dashes and colons only.",
+      "badAlias": "Enter the host's address: letters, digits, dots, dashes and colons only.",
       "badUser": "Enter a user name: letters, digits, dots, dashes and underscores only.",
       "badPort": "Enter a port from 1 to 65535.",
       "badPolicy": "Choose Read Only, Allow, Ask or Review.",
       "badId": "That host ID can't be used.",
-      "limit": "You can add up to 32 hosts."
+      "limit": "You can add up to 32 hosts.",
+      "needsUser": "Enter the user your bots sign in as.",
+      "needsKey": "Look at the host's fingerprint first, then save."
     },
     "step": {
       "onHost": "On %{host}: %{command}",
@@ -1589,12 +1603,17 @@
       "didntStart": "%{path} didn't start: %{error}"
     },
     "ssh": {
-      "macOnly": "SSH runs only on the Mac.",
-      "badAlias": "Enter a host alias or address: letters, digits, dots, dashes and colons only.",
+      "badAddress": "Enter the host's address: letters, digits, dots, dashes and colons only.",
       "badUser": "Enter a user name: letters, digits, dots, dashes and underscores only.",
       "badPort": "Enter a port from 1 to 65535.",
-      "badId": "That host ID can't be used.",
-      "notApproved": "This host isn't approved on this Mac. Open it in Settings → SSH Hosts and save it again."
+      "badKey": "That host key can't be used.",
+      "keyUnreadable": "The space's SSH key can't be read.",
+      "keyNotMade": "The space's SSH key can't be made.",
+      "incomplete": "This host's settings aren't complete. Open it in Settings → SSH Hosts and save it again.",
+      "noClient": "Your server has no SSH client. Its administrator can install OpenSSH.",
+      "noSsh": "Nothing at %{host} speaks SSH on port %{port}.",
+      "notFound": "Nothing is called %{host}. Check the address.",
+      "unreachable": "Your server can't reach %{host} on port %{port}."
     },
     "shell": {
       "macOnly": "The local shell runs only on the Mac.",

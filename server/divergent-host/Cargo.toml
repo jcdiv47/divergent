@@ -17,6 +17,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 log = "0.4"
 getrandom = "0.3"
 sha2 = "0.10"
+# The space's SSH key. TLS brings it already.
+ring = "0.17"
 aes-gcm = "0.10"
 # What sealing a space takes.
 divergent-key = { path = "../divergent-key", optional = true }

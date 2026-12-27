@@ -71,11 +71,14 @@ export interface NativeBindings {
 	programKill(handle: number): void;
 	/** Withdraws a program's approval (its server was removed). */
 	programForget(id: string): void;
-	/** Runs `script` with `sh -s` on the SSH host approved as `id` (Mac only); the outcome arrives through
-	 * `__piHost.sshResult(handle, json)`. */
-	sshRun(handle: number, id: string, script: string, timeoutMs: number): void;
-	/** Withdraws a host's approval (it was removed). */
-	sshForget(id: string): void;
+	/** Runs `script` with `sh -s` on a host, `{ alias, user, port, hostKey }` as JSON, with the space's own key; the
+	 * outcome arrives through `__piHost.sshResult(handle, json)`. */
+	sshRun(handle: number, host: string, script: string, timeoutMs: number): void;
+	/** Answers the same way with `{ publicKey, hostKey, fingerprint }`: the space's public key, made if there was none,
+	 * and what the host shows; without an alias, only the first. */
+	sshLook(handle: number, host: string): void;
+	/** A host key's fingerprint. Throws for what isn't one. */
+	sshFingerprint(hostKey: string): string;
 	/** The local shell: `{ enabled, user, revision }` as JSON (Mac only). */
 	shellStatus(): string;
 	/** Sends one request to the local shell's helper; the reply arrives through `__piHost.shellResult(handle, json)`. */

@@ -213,8 +213,8 @@ test("Settings has a page for all a server takes from a device, and none for wha
 	await app.back();
 	await app.press("id:open-settings");
 	await app.waitFor("id:settings-models");
-	for (const page of ["usage", "vault", "skills", "mcp", "always"]) expect(app.count(`id:settings-${page}`)).toBe(1);
-	for (const page of ["ssh", "tools"]) expect(app.count(`id:settings-${page}`)).toBe(0);
+	for (const page of ["usage", "vault", "skills", "mcp", "ssh", "always"]) expect(app.count(`id:settings-${page}`)).toBe(1);
+	for (const page of ["tools"]) expect(app.count(`id:settings-${page}`)).toBe(0);
 	a.close();
 });
 

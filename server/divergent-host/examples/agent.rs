@@ -62,14 +62,6 @@ fn main() {
         divergent_host::program::use_files(files.clone());
         divergent_host::program::approve(&id, &serde_json::from_str(&program).unwrap()).unwrap();
     }
-    // SSH hosts approved for this run: EXAMPLE_SSH as `{ "<id>": { alias, user?, port? }, … }`.
-    if let Ok(hosts) = std::env::var("EXAMPLE_SSH") {
-        divergent_host::ssh::use_files(files.clone());
-        let hosts: serde_json::Value = serde_json::from_str(&hosts).unwrap();
-        for (id, host) in hosts.as_object().unwrap() {
-            divergent_host::ssh::approve(id, host).unwrap();
-        }
-    }
     // The local shell for this run (its helper must be running): EXAMPLE_SHELL_USER.
     if let Ok(user) = std::env::var("EXAMPLE_SHELL_USER") {
         divergent_host::shell::use_files(files.clone());

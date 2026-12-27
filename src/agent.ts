@@ -101,7 +101,7 @@ export type AppState = {
 	/** The primary bot: at the top of the list, and the one what is outside the window goes to. */
 	primary?: string;
 	mcp: McpServer[];
-	/** The Mac's SSH hosts; null on iPhone and iPad. */
+	/** The SSH hosts the server reaches. */
 	ssh: SshHost[] | null;
 	/** The Mac's local shell; null on iPhone and iPad. */
 	shell: { enabled: boolean; user: string | null } | null;
@@ -157,7 +157,7 @@ export type McpServer = {
 	hasToken: boolean;
 	plainHttp: boolean;
 };
-export type SshHost = { id: string; alias: string; user: string | null; port: number | null; policy: "read" | "allow" | "ask" | "review"; /** As a server's. */ bots: string[] | null; rev: number };
+export type SshHost = { id: string; alias: string; user: string; port: number | null; /** Of the key it has to show. */ fingerprint: string; policy: "read" | "allow" | "ask" | "review"; /** As a server's. */ bots: string[] | null; rev: number };
 /** `look`: the color and symbol chosen for it; none until then (`src/components/look.ts` draws one from its ID). */
 export type Bot = {
 	id: string;
@@ -341,7 +341,7 @@ export const readAt = () => copied();
 const pending = new Map<string, { type?: string; resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 
 /** Messages about the space rather than one bot; everything else goes to the bot this window shows. */
-const DEVICE_MESSAGES = new Set(["hello", "attend", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-test", "skills", "skill-save"]);
+const DEVICE_MESSAGES = new Set(["hello", "attend", "bot-save", "room", "usage", "vault", "mcp-save", "mcp-reconnect", "ssh-save", "ssh-look", "ssh-test", "skills", "skill-save"]);
 
 /** The message as sent: one for a bot is addressed to it through `bot-request` (server.md "Client protocol"). */
 function addressed(type: string, body: Record<string, unknown>, id: string, botId: string | null): string {
@@ -761,7 +761,7 @@ export const explained = (reach?: SpaceReach): reach is "locked" | "no-key" | "r
 /** What a server takes from a device beside the bots' Threads and places (server.md "Client protocol"). A page for
  * something it refuses isn't shown. */
 export type Offer = "bots" | "rooms" | "memory" | "models" | "usage" | "vault" | "skills" | "mcp" | "ssh" | "tools" | "always";
-export const offered = signal<readonly Offer[]>(["bots", "rooms", "memory", "models", "usage", "vault", "skills", "mcp", "always"]);
+export const offered = signal<readonly Offer[]>(["bots", "rooms", "memory", "models", "usage", "vault", "skills", "mcp", "ssh", "always"]);
 export const offers = (what: Offer) => offered().includes(what);
 
 /** The keys, the space's address and what is signed stay on the native side; the recovery code comes here only to be

@@ -7,7 +7,7 @@ import { agent, englishIn, state } from "./agent";
 async function chineseSettings(pages: string[], then: { press: string; shows: string }[] = []) {
 	const own = {
 		mcp: [{ id: "ha", name: "Home Assistant", kind: "http", builtin: null, url: "https://ha.local/mcp", description: "", policy: "ask", enabled: true, status: "online", toolCount: 1, hasToken: true, tools: [{ name: "lights", title: null, readOnly: true }] }],
-		ssh: [{ id: "studio", alias: "studio.local", user: "sam", policy: "read", rev: 1 }],
+		ssh: [{ id: "studio", alias: "studio.local", user: "sam", port: null, fingerprint: "SHA256:studio", policy: "read", rev: 1 }],
 	};
 	const vault = { location: "/tmp/vault", datasets: "/tmp/data", files: 3, bytes: 2048, datasetList: [{ name: "lunch", title: "Lunch", rows: 1, bytes: 512, tables: [] }] };
 	const memory = { facts: [{ id: "f1", tag: "perishable", until: "2026-01-09", date: "2026-01-05", text: "Peanuts" }], revision: "1" };
@@ -18,7 +18,7 @@ async function chineseSettings(pages: string[], then: { press: string; shows: st
 	await app.press("id:nav-settings");
 	await app.waitFor("id:settings-window");
 	/** Names, addresses and what the user typed; and the tool groups, which the agent names (DESIGN.md "Language"). */
-	const names = ["OpenAI", "OpenRouter", "DeepSeek", "deepseek-chat", "Brave Search", "Brave", "Amap", "Home Assistant", "lights", "Peanuts", "ferry-check", "Ferry times", "Ana's iPhone", "1. Look", "Lunch", "studio.local", "sam@", "Facts.md", "Open-Meteo", "Import", "Finder", "divergent-relay token", "divergent-shell", "Shell", "known_hosts", "printf", "Bash", "Bearer <token>", "Token", "token", "Option-Command-J", "Control-C", "Touch ID", "Face ID", "TestFlight", "App Store", "SHA256", "/tmp/vault", "https://ha.local/mcp", "Studio", "Old iPad", "Android", "English"];
+	const names = ["OpenAI", "OpenRouter", "DeepSeek", "deepseek-chat", "Brave Search", "Brave", "Amap", "Home Assistant", "lights", "Peanuts", "ferry-check", "Ferry times", "Ana's iPhone", "1. Look", "Lunch", "studio.local", "sam@", "Facts.md", "Open-Meteo", "Import", "Finder", "divergent-relay token", "divergent-shell", "Shell", "known_hosts", "printf", "Bash", "Bearer <token>", "Token", "token", "Option-Command-J", "Control-C", "Touch ID", "Face ID", "TestFlight", "App Store", "SHA256:studio", "SHA256", "~/.ssh/authorized_keys", "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub", "/tmp/vault", "https://ha.local/mcp", "Studio", "Old iPad", "Android", "English"];
 	const english = () => englishIn(app, names);
 	const left: Record<string, string[]> = {};
 	const look = (page: string) => {

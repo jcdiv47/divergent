@@ -31,7 +31,7 @@ import {
 } from "./state.ts";
 import { serves } from "./connections.ts";
 import { mcpHub } from "./mcp.ts";
-import { SHELL_TOOL_LIST, SHELL_TOOLS, shellStatus } from "./shell.ts";
+import { SHELL_TOOL_LIST, SHELL_TOOLS, shellHere, shellStatus } from "./shell.ts";
 import { SSH_TOOL_LIST, SSH_TOOLS, sshHub } from "./ssh.ts";
 import { hash, OutboxDoc, type OutboxEntry, queueData, parseFacts, serializeFacts, shortId } from "./vault.ts";
 import { WorkerTask } from "./workers.ts";
@@ -98,8 +98,7 @@ export function toolsFor(role: string, botId: string): string[] {
 	if (role === "reader") return base;
 	const readsOnly = role === "orchestrator" || role === "researcher";
 	const mcp = role === "coder" ? [] : mcpHub.tools().filter((t) => (!readsOnly || t.readOnly) && botAllows(botId, t.name));
-	// SSH tools exist only on the Mac.
-	const listed = sshHub.enabled ? base : base.filter((t) => !SSH_TOOLS.has(t) && !SHELL_TOOLS.has(t));
+	const listed = base.filter((t) => (sshHub.enabled || !SSH_TOOLS.has(t)) && (shellHere() || !SHELL_TOOLS.has(t)));
 	return [...listed, ...mcp.map((t) => t.name)];
 }
 
@@ -1010,7 +1009,7 @@ const delegate = defineTool({
 	description: "Start a task for a worker in the background and get its task ID at once. Workers see no history: give a full brief.",
 	parameters: obj({
 		role: oneOf(["worker", "researcher", "reader", "operator", "coder"], { description: "worker: errands, building things, and all work on artifacts and their pages, code included; researcher: multi-source research with citations; reader: digest a page or long text; operator: homelab and terminal work on SSH hosts; coder: code changes in a Git repository on disk" }),
-		host: opt(str({ description: "operator or coder: the SSH host it works on, by alias (a coder without one works in the local Mac workspace)" })),
+		host: opt(str({ description: "operator or coder: the SSH host it works on, by its address (a coder without one works in the local Mac workspace)" })),
 		title: str({ description: "A short title the user sees on the task card" }),
 		brief: str({ description: "Intent: the user's words verbatim. Spec: what to do and what to return." }),
 		result_schema: opt(anyObject("JSON Schema the result must match when you need structured data back")),
@@ -1022,7 +1021,7 @@ const delegate = defineTool({
 		if (role.role !== "orchestrator") return text("Workers cannot delegate further.", true);
 		if (args.result_schema !== undefined && !isSchema(args.result_schema)) return text("Refused: result_schema must be a JSON Schema object.", true);
 		if (args.host !== undefined && args.role !== "operator" && args.role !== "coder") return text("Only an operator or coder task takes a host.", true);
-		if (args.host !== undefined && sshHub.host(args.host) === undefined) return text(`There's no SSH host named ${args.host}. The user adds hosts in Settings → SSH Hosts on the Mac.`, true);
+		if (args.host !== undefined && sshHub.host(args.host) === undefined) return text(`There's no SSH host named ${args.host}. The user adds hosts in Settings → SSH Hosts.`, true);
 		const e = env();
 		const tier: Tier = (args.tier as Tier | undefined) ?? ROLES[args.role]!.tier;
 		const model = e.models.resolve(e.prefs(), tier);

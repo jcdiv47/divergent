@@ -347,7 +347,7 @@ test("there is always one primary bot: it can be renamed and replaced, and remov
 });
 
 const mcpServer = { id: "house0001", name: "House", kind: "http", url: "https://ha.local/mcp", policy: "ask" };
-const sshHost = { id: "studio001", alias: "studio", policy: "ask" };
+const sshHost = { id: "studio001", alias: "studio", user: "sam", hostKey: "ssh-ed25519 AAAA", policy: "ask" };
 type Connections = { mcp: { id: string; bots: string[] | null }[]; ssh: { id: string; bots: string[] | null }[] };
 
 test("a device chooses a model among those its tier offers, or goes back to the default, and nothing else is saved", async () => {

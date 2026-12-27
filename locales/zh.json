@@ -726,26 +726,39 @@
     "removed": "已移除 %{name}",
     "saved": "已保存 %{name}",
     "hosts": "主机",
-    "hostsNote": "这台 Mac 使用你自己的 SSH 密钥、代理和已知主机登录，不会要求输入密码。",
+    "hostsNote": "你的服务器使用机器人自己的密钥登录，全天可用，从不询问密码。",
     "add": "添加 SSH 主机",
     "error": {
       "split": "请先将主机拆分为 SSH 字段，然后检查。",
-      "alias": "请输入主机的别名或地址。"
+      "alias": "请输入主机地址。",
+      "user": "请输入机器人登录时使用的用户名。",
+      "port": "请输入 1 到 65535 之间的端口。",
+      "compare": "请与主机自己的指纹核对，然后保存。"
     },
     "savedDetail": "再次打开并选择“测试连接”来检查登录。",
     "remove": "移除主机",
     "new": "新建 SSH 主机",
     "host": "主机",
-    "hostNote": "SSH 配置中的别名，或一个地址。主机密钥必须已在这台 Mac 上受信任；Divergent 不会更新 known_hosts。",
+    "hostNote": "你的服务器能连接到的地址。家庭网络中的地址需要管理员先开放。",
     "split": "拆分为 SSH 字段",
     "user": "用户",
-    "userPlaceholder": "来自你的 SSH 配置",
+    "userPlaceholder": "机器人登录时使用的账户",
     "policy": "策略",
     "policyNote": "“只读”运行命令时不会询问，因此仅在该账户本身无法更改任何内容时选择。“允许”会在你发起的请求中运行命令；“询问”每次都询问；“自动审核”在命令明显符合你的请求时放行，否则询问。工作区文件和 Bash 始终询问。",
     "connection": "连接",
     "test": "测试连接",
-    "testDetail": "登录并运行一条固定的 printf，不启动后台作业",
-    "removeButton": "移除主机…"
+    "testDetail": "登录并运行一条固定的 printf，不创建后台任务",
+    "removeButton": "移除主机…",
+    "key": "机器人的密钥",
+    "keyNote": "将这一行添加到主机上该账户的 ~/.ssh/authorized_keys。在那里删除它即可终止访问。",
+    "copy": "拷贝密钥",
+    "copied": "密钥已拷贝",
+    "keyLoading": "正在获取密钥…",
+    "fingerprint": "主机指纹",
+    "fingerprintNote": "请与主机自己的指纹核对，在主机上运行 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub 即可看到。保存后只信任这一个密钥；出示其他密钥的主机会被拒绝。",
+    "look": "查看主机",
+    "lookAgain": "重新查看",
+    "notLooked": "尚未查看"
   },
   "menu": {
     "approvals": {
@@ -1190,23 +1203,24 @@
       "decision": "需要你决定"
     },
     "ssh": {
-      "hostKey": "这台 Mac 不信任 %{host} 的主机密钥。请与服务器所有者核对指纹，然后将它添加到 Mac 上的 known_hosts。",
+      "hostKey": "%{host} 出示的密钥与你信任的不同，因此没有发送任何内容。如果你知道原因，请在“SSH 主机”中打开它，选择“重新查看”，并核对新的指纹。",
       "unexpected": "%{host} 有响应，但与预期不符（退出码 %{code}）。它的登录 shell 可能输出了额外文字。",
-      "refused": "%{host} 拒绝了登录。请检查保存的用户，以及该账户接受哪把 SSH 密钥。",
+      "refused": "%{host} 拒绝了登录。请检查用户名，并确认该账户的 authorized_keys 中有机器人的密钥。",
       "failed": "ssh 失败：%{error}",
-      "unreachable": "这台 Mac 无法连接 %{host}：%{error}",
-      "notFound": "这台 Mac 找不到 %{host}。请检查别名或地址。",
+      "unreachable": "你的服务器无法连接 %{host}：%{error}",
+      "notFound": "你的服务器找不到 %{host}。请检查地址。",
       "timedOut": "%{host} 未及时响应。",
       "signedIn": "已登录 %{host}。",
       "taken": "%{host} 已保存过。",
-      "macOnly": "SSH 仅在 Mac 上运行。",
       "gone": "该主机已不存在。",
-      "badAlias": "请输入主机别名或地址：只能包含字母、数字、点、连字符和冒号。",
+      "badAlias": "请输入主机地址：只能包含字母、数字、点、短横线和冒号。",
       "badUser": "请输入用户名：只能包含字母、数字、点、连字符和下划线。",
       "badPort": "请输入 1 到 65535 之间的端口。",
       "badPolicy": "请选择“只读”“允许”“询问”或“自动审核”。",
       "badId": "无法使用该主机 ID。",
-      "limit": "最多可添加 32 台主机。"
+      "limit": "最多可添加 32 台主机。",
+      "needsUser": "请输入机器人登录时使用的用户名。",
+      "needsKey": "请先查看主机的指纹，然后再保存。"
     },
     "step": {
       "onHost": "在 %{host} 上：%{command}",
@@ -1589,12 +1603,17 @@
       "didntStart": "%{path} 未能启动：%{error}"
     },
     "ssh": {
-      "macOnly": "SSH 仅在 Mac 上运行。",
-      "badAlias": "请输入主机别名或地址：只能包含字母、数字、点、连字符和冒号。",
-      "badUser": "请输入用户名：只能包含字母、数字、点、连字符和下划线。",
+      "badAddress": "请输入主机地址：只能包含字母、数字、点、短横线和冒号。",
+      "badUser": "请输入用户名：只能包含字母、数字、点、短横线和下划线。",
       "badPort": "请输入 1 到 65535 之间的端口。",
-      "badId": "无法使用该主机 ID。",
-      "notApproved": "此主机尚未在这台 Mac 上获准。请在“设置 → SSH 主机”中打开并重新保存。"
+      "badKey": "无法使用该主机密钥。",
+      "keyUnreadable": "无法读取空间的 SSH 密钥。",
+      "keyNotMade": "无法创建空间的 SSH 密钥。",
+      "incomplete": "该主机的设置不完整。请在“设置 → SSH 主机”中打开它并重新保存。",
+      "noClient": "你的服务器没有 SSH 客户端。管理员可以安装 OpenSSH。",
+      "noSsh": "%{host} 的端口 %{port} 上没有 SSH 服务。",
+      "notFound": "找不到名为 %{host} 的主机。请检查地址。",
+      "unreachable": "你的服务器无法连接 %{host} 的端口 %{port}。"
     },
     "shell": {
       "macOnly": "本地 Shell 仅在 Mac 上运行。",

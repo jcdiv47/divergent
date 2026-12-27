@@ -137,7 +137,7 @@ examples/device dial phone phone/address
 ./divergent-server status --socket /tmp/divergent.sock
 ```
 
-As system services, from `server/` after `cargo build --release`:
+SSH hosts need OpenSSH's client on the machine (`openssh-client`, `openssh-clients` or `openssh`). As system services, from `server/` after `cargo build --release`:
 
 ```sh
 sudo install -Dm755 -t /usr/lib/divergent target/release/divergent-server target/release/divergent-keeper
@@ -306,7 +306,6 @@ Debug builds only; packaged builds ignore them.
 | `DIVERGENT_DEV_SKIP_AUTH=1` | Device authentication passes without asking (unattended runs); a Mac's approval key is then made in software, as the Secure Enclave's always asks |
 | `DIVERGENT_DEV_KEYFILE=1` | Keys go to a file in the app's data folder instead of the Keychain, so a rebuilt, ad hoc signed host doesn't prompt |
 | `DIVERGENT_DEV_HOME=<address:port>,…` | A server without a manager connects to these addresses in the home network, which is closed otherwise (`127.0.0.1:8000` for a server of your own) |
-| `DIVERGENT_DEV_SSH_CONFIG=<file>` | SSH uses this configuration file (`ssh -F`) instead of the login's, so a test host's keys and known hosts stay apart |
 | `DIVERGENT_DEV_SHELL_SAME_USER=1` | The local shell accepts the app's own account, and its helper runs in it (set it for both); for testing without a second account |
 
 The iOS Simulator always keeps keys in that file: its ad hoc builds have no Keychain entitlement.

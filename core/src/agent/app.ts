@@ -57,7 +57,7 @@ import {
 import { MCP_LIMITS, McpDoc, mcpHub, type McpServer, type McpState } from "./mcp.ts";
 import { applies, type Kit, type KitContext, planKit, summary } from "./kits.ts";
 import { SshDoc, sshHub, sshResult, type SshState } from "./ssh.ts";
-import { shellResult, shellStatus } from "./shell.ts";
+import { shellResult, shellHere, shellStatus } from "./shell.ts";
 import { ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
 import { serves } from "./connections.ts";
 import { addUsage, applyFlush, compacted, compactionHooks, FACTS_BUDGET, type Flush, MemoryDoc, type MemoryState, OPEN_LIMIT } from "./memory.ts";
@@ -763,13 +763,13 @@ export class App implements AppEnv {
 					const hosts = sshHub.state.hosts.filter((h) => serves(h, role.botId));
 					if (hosts.length === 0) return undefined;
 					const policy = { read: "read-only account, commands run without asking", allow: "runs without asking in requests the user starts", ask: "asks each time", review: "asks unless the call clearly matches the request" };
-					const lines = hosts.map((h) => `- ${h.alias}${h.user ? ` (as ${h.user})` : ""}: ${policy[h.policy]}`);
+					const lines = hosts.map((h) => `- ${h.alias} (as ${h.user}): ${policy[h.policy]}`);
 					const note = role.role === "orchestrator" ? "Delegate work on them to an operator (homelab and terminal work) or a coder (code changes), with the host." : role.host ? `This task works on ${role.host}.` : "";
-					return `SSH hosts on this Mac:\n${lines.join("\n")}${note ? `\n${note}` : ""}`;
+					return `SSH hosts the user added:\n${lines.join("\n")}${note ? `\n${note}` : ""}`;
 				}),
 				section("local_shell", async (input) => {
 					const role = await roleOf(input as never);
-					if (!sshHub.enabled || (role.role !== "operator" && role.role !== "coder")) return undefined;
+					if (!shellHere() || (role.role !== "operator" && role.role !== "coder")) return undefined;
 					const shell = shellStatus();
 					if (!shell.enabled) return "The local Mac shell is off; shell_* tools are refused.";
 					return `The local Mac shell is on: shell_* tools work as the dedicated account ${shell.user}, in its ~/Divergent workspace.`;
@@ -1213,7 +1213,7 @@ export class App implements AppEnv {
 			primary: this.primaryBot(),
 			mcp: mcpHub.view(),
 			ssh: sshHub.enabled ? sshHub.view() : null,
-			shell: sshHub.enabled ? { enabled: shellStatus().enabled, user: shellStatus().user } : null,
+			shell: shellHere() ? { enabled: shellStatus().enabled, user: shellStatus().user } : null,
 			rooms: Object.values(this.rooms.rooms)
 				.filter((r) => r.status === "open")
 				.map((r) => ({
@@ -1360,6 +1360,8 @@ export class App implements AppEnv {
 				return;
 			case "ssh-save":
 				return sshHub.save(m, m.authenticated === true);
+			case "ssh-look":
+				return sshHub.look((m.host ?? {}) as Record<string, unknown>);
 			case "ssh-test":
 				return sshHub.test(String(m.id ?? ""));
 			case "mcp-reconnect":
