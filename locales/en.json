@@ -1015,7 +1015,11 @@
     "loadingPage": "Opening the page",
     "pageFailed": "The page couldn't be opened",
     "noAction": "The page asked for “%{action}”, which it doesn't have. Ask your assistant to fix it.",
-    "tooOften": "This page saves too often, so some changes weren't kept"
+    "tooOften": "This page saves too often, so some changes weren't kept",
+    "waiting": {
+      "one": "%{count} change waiting to send",
+      "other": "%{count} changes waiting to send"
+    }
   },
   "quickAsk": {
     "question": "Question for %{bot}",
@@ -1141,7 +1145,12 @@
     "tags": "Tags",
     "tagsPlaceholder": "travel, ideas",
     "text": "Text",
-    "textPlaceholder": "Write in Markdown…"
+    "textPlaceholder": "Write in Markdown…",
+    "waiting": "Waiting to Send",
+    "notSaved": "Not saved: %{why}",
+    "kept": "Saved on this device",
+    "keptDetail": "It goes to your server once that is reached.",
+    "deleteFailed": "Couldn't delete the note"
   },
   "search": {
     "thread": "Search this Thread",

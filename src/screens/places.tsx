@@ -14,6 +14,7 @@ import { headerMenu, Page, PageScroll } from "../components/Page";
 import { ago, dayAndTime, elapsed, plainExcerpt, plainStart, sentence } from "../format";
 import { avatarOf } from "../components/look";
 import { back, composerSeed, openArtifact, openPlace, push, showBot } from "../nav";
+import { notesSaved, saveOrWait, takeOut, waitingNotes } from "../queue";
 import { type Said, say } from "../said";
 import { type Action, ActionMenu, Badge, Button, Empty, Field, gliding, Group, Icon, type IconName, IconButton, KeyValue, Markdown, pointer, Pressable, Row, SearchField, Segmented, Separator, Spinner, Switch, TextArea, toast, toastError } from "../ui";
 import { TIERS } from "./ModelTier";
@@ -80,7 +81,7 @@ export function ArtifactPage(props: { id: string }) {
 		return [headerMenu(t("artifact.more"), actions()), ...(p ? [{ key: "pin", symbol: p.symbol!, label: p.label, onPress: () => p.onSelect() }] : [])];
 	};
 	return (
-		<Page title={artifact()?.title ?? t("artifact.fallback")} trailing={trailing()} iosItems={iosItems()} scroll={false} underHeader={!web()} testID="artifact-page">
+		<Page title={artifact()?.title ?? t("artifact.fallback")} trailing={trailing()} iosItems={iosItems()} scroll={false} reads={web() ? "artifact-page" : ""} underHeader={!web()} testID="artifact-page">
 			<If when={!web()} else={<If when={artifact()}>{(a) => <HtmlPage artifact={a()} />}</If>}>
 				<PageScroll>
 					<If when={artifact()} else={<Empty icon="layout-grid" title={t("artifact.gone")} />}>
@@ -354,10 +355,18 @@ export function Notes() {
 	const query = signal("");
 	const attempt = signal(0);
 	const loaded = resource(
-		() => `${notesVersion()}/${attempt()}/${timesReached()}`,
+		() => `${notesVersion()}/${attempt()}/${timesReached()}/${notesSaved()}`,
 		() => request<NoteSummary[]>("notes").then((notes) => ({ notes, failed: null }), (error) => ({ notes: null, failed: errorText(error) })),
 	);
-	const notes = () => loaded()?.notes ?? [];
+	/** The edits that wait stand in for the notes they change, first. */
+	const notes = (): (Omit<NoteSummary, "version"> & { waiting?: string })[] => {
+		const waiting = waitingNotes(currentBot());
+		const edited = new Set(waiting.map((w) => w.note));
+		return [
+			...waiting.map((w) => ({ id: w.note, title: w.title || t("notes.untitled"), excerpt: w.body.slice(0, 640), tags: w.tags, mtime: w.at, waiting: w.error ? t("notes.notSaved", { why: w.error }) : t("notes.waiting") })),
+			...(loaded()?.notes ?? []).filter((n) => !edited.has(n.id)),
+		];
+	};
 	const filtered = () => {
 		const q = query().toLowerCase();
 		return notes().filter((n) => !q || n.title.toLowerCase().includes(q) || n.excerpt.toLowerCase().includes(q) || n.tags.some((t) => t.toLowerCase().includes(q)));
@@ -369,11 +378,11 @@ export function Notes() {
 				<SearchField value={query()} onChange={query.set} placeholder={t("notes.search")} label={t("notes.search")} />
 			</If>
 			<If when={loaded()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
-				<If when={loaded()?.failed == null} else={<LoadFailed title={t("notes.loadFailed")} why={loaded()?.failed ?? ""} onRetry={() => attempt.update((n) => n + 1)} />}>
+				<If when={loaded()?.failed == null || notes().length > 0} else={<LoadFailed title={t("notes.loadFailed")} why={loaded()?.failed ?? ""} onRetry={() => attempt.update((n) => n + 1)} />}>
 					<If when={filtered().length > 0} else={<Empty icon="notebook" title={query() ? t("notes.noMatch") : t("notes.empty")} description={query() ? undefined : t("notes.emptyDetail", { bot: currentBotRecord()?.name ?? "Jarvis" })} action={<Button label={t("notes.new")} variant="primary" icon="square-pen" onPress={create} />} />}>
 						<Group>
 							<Each of={filtered()} key={(n) => n.id}>
-								{(n, i) => <Row first={i() === 0} title={n().title} titleLines={1} detail={[ago(n().mtime), plainStart(withoutTitle(n().excerpt, n().title), 160)].filter(Boolean).join(" · ")} detailLines={pointer ? 1 : 2} action={n().tags[0] ? <Badge label={`#${n().tags[0]}`} /> : undefined} icon="file-text" chevron onPress={() => push({ name: "note", id: n().id })} />}
+								{(n, i) => <Row first={i() === 0} title={n().title} titleLines={1} detail={[n().waiting ?? ago(n().mtime), plainStart(withoutTitle(n().excerpt, n().title), 160)].filter(Boolean).join(" · ")} detailLines={pointer ? 1 : 2} action={n().tags[0] ? <Badge label={`#${n().tags[0]}`} /> : undefined} icon="file-text" chevron onPress={() => push({ name: "note", id: n().id })} />}
 							</Each>
 						</Group>
 					</If>
@@ -408,9 +417,12 @@ export function NotePage(props: { id?: string }) {
 	const editing = signal(props.id === undefined || drafts.has(key));
 	/** The note as it was last saved: nothing to save until something differs from it. */
 	const original = signal<string | null>(props.id ? null : JSON.stringify(["", "", ""]));
+	const bot = untracked(currentBot);
+	/** This note's edit, while it waits for the space. */
+	const waiting = () => waitingNotes(bot).find((w) => w.note === props.id);
 	const load = async () => {
 		try {
-			const note = await request<{ title: string; body: string; tags: string[]; version: string }>("note", { id: props.id });
+			const note = untracked(waiting) ?? (await request<{ title: string; body: string; tags: string[]; version: string }>("note", { id: props.id }));
 			const saved = { title: note.title, body: withoutTitle(note.body, note.title), tags: note.tags.join(", ") };
 			batch(() => {
 				original.set(JSON.stringify([saved.title, saved.body, saved.tags]));
@@ -451,10 +463,10 @@ export function NotePage(props: { id?: string }) {
 		if (!changed() || saving()) return;
 		saving.set(true);
 		try {
-			await request("note-save", { id: props.id, draftId, title: title(), body: body(), tags: splitTags(tags()), version: version() });
+			const there = await saveOrWait({ bot, note: props.id ?? draftId, fresh: props.id === undefined, title: title(), body: body(), tags: splitTags(tags()), version: version() });
 			drafts.delete(key);
 			notesVersion.update((v) => v + 1);
-			toast({ title: t("common.saved") });
+			toast(there ? { title: t("common.saved") } : { title: t("notes.kept"), description: t("notes.keptDetail") });
 			back();
 		} catch (error) {
 			toastError(t("notes.saveFailed"), errorText(error));
@@ -472,7 +484,14 @@ export function NotePage(props: { id?: string }) {
 			],
 		});
 		if (action !== "delete") return;
-		await request("note-delete", { id: props.id });
+		try {
+			const edit = untracked(waiting);
+			// One the space never had is only here.
+			if (!edit?.fresh) await request("note-delete", { id: props.id });
+			if (edit) await takeOut(edit);
+		} catch (error) {
+			return void toastError(t("notes.deleteFailed"), errorText(error));
+		}
 		drafts.delete(key);
 		notesVersion.update((v) => v + 1);
 		back();

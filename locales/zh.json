@@ -1015,7 +1015,11 @@
     "loadingPage": "正在打开页面",
     "pageFailed": "无法打开页面",
     "noAction": "页面请求了“%{action}”，但它没有这项操作。请让助手修复。",
-    "tooOften": "此页面保存过于频繁，部分更改未保存"
+    "tooOften": "此页面保存过于频繁，部分更改未保存",
+    "waiting": {
+      "one": "%{count} 项更改等待发送",
+      "other": "%{count} 项更改等待发送"
+    }
   },
   "quickAsk": {
     "question": "向 %{bot} 提的问题",
@@ -1141,7 +1145,12 @@
     "tags": "标签",
     "tagsPlaceholder": "旅行, 想法",
     "text": "正文",
-    "textPlaceholder": "用 Markdown 书写…"
+    "textPlaceholder": "用 Markdown 书写…",
+    "waiting": "等待发送",
+    "notSaved": "未保存：%{why}",
+    "kept": "已保存在本设备上",
+    "keptDetail": "连上服务器后会自动发送。",
+    "deleteFailed": "无法删除笔记"
   },
   "search": {
     "thread": "搜索此对话",

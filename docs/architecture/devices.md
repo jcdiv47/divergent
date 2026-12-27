@@ -80,8 +80,8 @@ A device keeps a copy of what it shows, so the app opens at once and stays reada
 What you do without a connection waits on the device, encrypted, and goes in order once the space is there.
 
 - **Messages with their attachments** show in the Thread as **Waiting to Send**. Until one is taken you can edit it, copy it or take it out. Its request ID is made when you send it, so it arrives once however often the connection drops.
-- **Taps on a page**, such as ticking a box, wait too, drawn as done with a small clock. If the page changed meanwhile the space decides, and what it sends replaces what the device drew.
-- **Edits of notes** wait with the version they began from, so a note changed elsewhere gets a conflict copy, never an overwrite.
+- **Taps on a page**, such as ticking a box, wait too, drawn as done with a small clock. A choice made again replaces the one that waits, and ticking a box again takes it back. Each counts for the time it was made. If the page changed meanwhile the space decides, and what it sends replaces what the device drew. A tap that asks the bot something needs a connection.
+- **Edits of notes** wait with the version they began from, so a note changed elsewhere gets a [conflict copy](vault.md#the-vault-layer), never an overwrite. A note has one waiting edit, the latest.
 - **Nothing else waits**: approvals, decisions, Settings, new routines and stopping a run need a connection and say so. A queued message older than a day asks before it is sent, since what it asked for may be past.
 
 ## Device notes

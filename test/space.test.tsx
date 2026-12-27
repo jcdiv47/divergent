@@ -338,3 +338,89 @@ test("a message the connection ended on is sent again under its own ID", async (
 	await app.waitUntil(() => app.texts().filter((text) => text === "Are you there?").length === 1);
 	a.close();
 });
+
+const list = { id: "p1", botId: "house", title: "Groceries", icon: "list", status: "active", rev: 1, tainted: false, updatedAt: 1, summary: "2 left", pin: { order: 0, size: "medium" }, model: { items: [{ id: "i1", text: "Oat milk", done: false }, { id: "i2", text: "Rice", done: false }], loud: false }, views: { card: { Stack: [
+	{ List: { each: "$.items", row: { Check: { value: "$.done", label: "$.text", action: { run: "toggle", args: { id: "$.id" } } } } } },
+	{ Toggle: { value: "$.loud", label: "Loud", action: { run: "loud" } } },
+	{ TextField: { placeholder: "Add an item", action: { run: "add" } } },
+] } } };
+
+test("taps on a page wait drawn as done, are taken back or replaced, and go with their time", async () => {
+	const a = agent({ deepseek: true }, []);
+	const s = inSpaceOf(a, { ...member, reach: "unreachable" });
+	const got: Record<string, unknown>[] = [];
+	(a.modules["divergent-native"] as Record<string, unknown>)["Agent.spaceSend"] = (message: string) => {
+		const m = JSON.parse(message) as { requestId: string; command?: Record<string, unknown> };
+		if (!m.command) return;
+		if (s.status.reach !== "connected") throw new Error("Your server can't be reached.");
+		if (m.command.type === "act") got.push(m.command);
+		const refused = (m.command.args as { value?: string } | undefined)?.value === "Eggs";
+		a.push({ type: "reply", requestId: m.requestId, ok: !refused, ...(refused ? { error: "That page is archived" } : {}) });
+	};
+	says(a, { artifacts: [list] });
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.press("id:about-bot");
+	await app.press("id:place-board");
+	const waits = () => [...a.waiting.values()].map((text) => JSON.parse(text) as { action: string; base: object; extra: object });
+	await app.press("label:Oat milk");
+	await app.waitFor("1 change waiting to send");
+	expect(app.count("id:tap-waiting")).toBe(1);
+	// Again takes it back.
+	await app.press("label:Oat milk");
+	await app.waitUntil(() => waits().length === 0 && app.count("id:tap-waiting") === 0);
+	await app.press("label:Rice");
+	await app.press("label:Loud");
+	await app.press("label:Loud");
+	await app.press("label:Loud");
+	await app.type("label:Add an item", "Eggs");
+	await app.keyboard.press("enter");
+	await app.waitFor("3 changes waiting to send");
+	expect(waits().map(({ action, base, extra }) => ({ action, base, extra }))).toEqual([
+		{ action: "toggle", base: { id: "i2" }, extra: {} },
+		{ action: "loud", base: {}, extra: { value: true } },
+		{ action: "add", base: {}, extra: { value: "Eggs", text: "Eggs" } },
+	]);
+	s.set({ reach: "connected" });
+	await app.waitUntil(() => got.length === 3 && a.waiting.size === 0, { timeout: 8000 });
+	expect(got.map((m) => m.action)).toEqual(["toggle", "loud", "add"]);
+	expect(got.every((m) => typeof m.at === "number")).toBe(true);
+	await app.waitFor("That page is archived");
+	a.close();
+});
+
+test("a note written and edited without a connection waits once, and is saved from the version it began from", async () => {
+	const at = Math.floor(Date.now() / 1000) - 60;
+	const a = agent({ deepseek: true }, []);
+	const s = inSpaceOf(a, { ...member, reach: "unreachable" });
+	const saves: Record<string, unknown>[] = [];
+	(a.modules["divergent-native"] as Record<string, unknown>)["Agent.spaceSend"] = (message: string) => {
+		const m = JSON.parse(message) as { requestId: string; command?: Record<string, unknown> };
+		if (!m.command) return;
+		const { type } = m.command;
+		const there = s.status.reach === "connected";
+		if (!there && type !== "notes" && type !== "note") throw new Error("Your server can't be reached.");
+		if (type === "note-save") saves.push(m.command);
+		const result = type === "notes" ? [{ id: "n1", title: "Kyoto", excerpt: "Book it", tags: [], mtime: 1, version: "v1" }] : type === "note" ? { title: "Kyoto", body: "Book it", tags: [], version: "v1" } : { id: "n1", version: "v2" };
+		a.push({ type: "reply", requestId: m.requestId, ok: true, result, ...(there ? {} : { copiedAt: at }) });
+	};
+	says(a);
+	const app = await open("../App.tsx", { modules: a.modules });
+	await app.press("id:about-bot");
+	await app.press("Notes");
+	for (const more of [" now", " today"]) {
+		await app.press("text:/^Kyoto$/");
+		await app.waitFor("id:note-reader");
+		await app.press("id:note-mode");
+		await app.type("id:note-body", more);
+		await app.press("id:save-note");
+		await app.waitFor("text:/Waiting to Send/");
+	}
+	const kept = [...a.waiting.values()].map((text) => JSON.parse(text) as Record<string, unknown>);
+	expect(kept.length).toBe(1);
+	expect(kept[0]).toMatchObject({ kind: "note", note: "n1", body: "Book it now today", version: "v1", fresh: false });
+	s.set({ reach: "connected" });
+	await app.waitUntil(() => a.waiting.size === 0);
+	expect(saves).toMatchObject([{ id: "n1", body: "Book it now today", version: "v1", waited: true }]);
+	await app.waitFor("text:/Waiting to Send/", { state: "gone" });
+	a.close();
+});
