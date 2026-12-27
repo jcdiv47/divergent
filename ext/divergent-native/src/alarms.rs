@@ -219,6 +219,12 @@ mod apple {
     }
 }
 
+/// Whether the app is on screen: Android lets no other start an app.
+#[cfg(target_os = "android")]
+pub fn on_screen() -> bool {
+    crate::java::with_class("dev.divergent.Clock", |env, _, class| env.call_static_method(class, "onScreen", "()Z", &[])?.z()).unwrap_or(false)
+}
+
 /// The phone's clock, through `android/src/dev/divergent/Clock.java`.
 #[cfg(target_os = "android")]
 mod android {
@@ -239,8 +245,7 @@ mod android {
     }
 
     fn on_screen() -> Result<(), String> {
-        let there = crate::java::with_class(CLASS, |env, _, class| env.call_static_method(class, "onScreen", "()Z", &[])?.z());
-        if there.unwrap_or(false) { Ok(()) } else { Err("unavailable: Android lets an app reach the clock only while it is on screen, and Divergent isn't on this phone's".into()) }
+        if super::on_screen() { Ok(()) } else { Err("unavailable: Android lets an app reach the clock only while it is on screen, and Divergent isn't on this phone's".into()) }
     }
 
     impl Clock for Phone {

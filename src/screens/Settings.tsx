@@ -395,10 +395,12 @@ function ShareRow(props: { kind: Shareable }) {
 
 /** One group of the devices' tools: whether bots have it, and whether they ask before they add something. It shows once a
  * device has it. */
-function DeviceGroup(props: { group: "calendar" | "reminders" | "alarms" | "photos"; icon: "calendar" | "list-checks" | "alarm-clock" | "image" }) {
+function DeviceGroup(props: { group: "calendar" | "reminders" | "alarms" | "photos" | "music" | "maps"; icon: "calendar" | "list-checks" | "alarm-clock" | "image" | "volume-2" | "map" }) {
 	const busy = signal(false);
 	const on = () => spaceView()?.toolGroups?.[props.group] !== false;
-	const choice = () => (props.group === "alarms" || props.group === "photos" ? null : props.group);
+	/** Whether it can ask or not before it does something: alarms and photos always do, and a map only shows. */
+	const choice = () => (props.group === "calendar" || props.group === "reminders" || props.group === "music" ? props.group : null);
+	const shares = () => (props.group === "calendar" || props.group === "reminders" ? props.group : null);
 	const policy = () => spaceView()?.toolPolicies?.[props.group] ?? "allow";
 	/** The devices that have it, by name, this one first. */
 	const who = () => {
@@ -429,13 +431,12 @@ function DeviceGroup(props: { group: "calendar" | "reminders" | "alarms" | "phot
 				<If when={props.group === "photos" && on() && platform.os === "ios"}>
 					<Row title={t("photos.open")} icon="search" iconTone="primary" chevron onPress={() => push({ name: "photo-search" })} testID="open-photo-search" />
 				</If>
-				{/* Alarms and photos always ask, and have nothing to share. */}
 				<If when={on() && choice()}>
 					<View class={`gap-2 border-t border-hairline ${pointer ? "p-3" : "p-4"}`}>
 						<Text class="text-[13px] text-muted-foreground">{t(`settings.tools.${choice()!}.before`)}</Text>
 						<Segmented label={t(`settings.tools.${choice()!}.before`)} options={[{ value: "allow", label: t("settings.tools.goAhead") }, { value: "review", label: t("settings.tools.askIfUnsure") }, { value: "ask", label: t("settings.tools.alwaysAsk") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
 					</View>
-					<ShareRow kind={choice()!} />
+					<If when={shares()}>{(kind) => <ShareRow kind={kind()} />}</If>
 				</If>
 			</Group>
 		</If>
@@ -472,6 +473,8 @@ function DeviceTools() {
 			<DeviceGroup group="reminders" icon="list-checks" />
 			<DeviceGroup group="alarms" icon="alarm-clock" />
 			<DeviceGroup group="photos" icon="image" />
+			<DeviceGroup group="music" icon="volume-2" />
+			<DeviceGroup group="maps" icon="map" />
 		</>
 	);
 }

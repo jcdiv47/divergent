@@ -26,6 +26,9 @@ mod reason;
 mod refresh;
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod photos;
+#[cfg_attr(not(tailcat), allow(dead_code))]
+mod maps;
+mod music;
 mod reminders;
 #[cfg(target_os = "ios")]
 mod swift;

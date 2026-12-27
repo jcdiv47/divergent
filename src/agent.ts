@@ -28,6 +28,7 @@ export type Item =
 export type Card =
 	| { type: "weather"; place: Said; source: string; sourceUrl: string; localTime: string; current?: { temp: number; code: number; label: string; wind?: number; feels?: number }; days: { date: string; min: number; max: number; code: number; label: string; rain?: number }[] }
 	| { type: "task"; taskId: string }
+	| { type: "music"; action: string; title?: string; artist?: string; device: string }
 	| { type: "photos"; count: number; device: string; deviceId: string; ask: import("./nav").PhotoAsk }
 	| { type: "routine-created"; routineId: string; name: string; schedule: Said; draft: boolean; needs?: ("calendar" | "reminders" | "location")[] }
 	| { type: "reminder"; routineId: string; text: string; at: number }

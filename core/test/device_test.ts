@@ -135,3 +135,24 @@ test("a search of photos is asked about each time, and its card leads to the dev
 	expect(text).toContain("2026-12-20");
 	expect(cards).toEqual([{ type: "photos", count: 2, device: "Phone", deviceId: "phone", ask: { query: "Starbucks receipt", also: ["invoice"], from: "2026-12-01" } }]);
 });
+
+test("music leaves a record in a Thread its person is in, and a map opens without one", async () => {
+	const names = ["music_play", "music_control", "music_now", "maps_open"];
+	const cards: unknown[] = [];
+	const { env, setEnv: set } = await import("../src/agent/env.ts");
+	const lent = (found: object, now: RoleState = role) => {
+		const p = phone(found, { served: { phone: names } }, now);
+		set({ ...env(), postCard: async (_: string, card: unknown) => void cards.push(card) } as never);
+		return p;
+	};
+	const { call } = lent({ action: "play", title: "So What", artist: "Miles Davis" });
+	expect(toolsFor("worker", "jarvis").filter((t) => names.includes(t))).toEqual(names);
+	expect(names.map((name) => decide(name, {}, role).kind)).toEqual(["allow", "allow", "allow", "allow"]);
+	expect(names.map((name) => decide(name, {}, { ...role, origin: "routine" }).kind)).toEqual(["ask", "ask", "allow", "ask"]);
+	await call("music_play", { query: "So What" });
+	await call("music_now");
+	expect(cards).toEqual([{ type: "music", action: "play", title: "So What", artist: "Miles Davis", device: "Phone" }]);
+	await lent({ action: "play", title: "So What" }, { ...role, origin: "routine" }).call("music_play", { query: "So What" });
+	expect((await lent({ opened: "Amap", to: "Yonghui" }).call("maps_open", { to: "Yonghui" })).text).toContain("Amap");
+	expect(cards.length).toBe(1);
+});

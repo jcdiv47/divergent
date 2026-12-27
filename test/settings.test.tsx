@@ -329,3 +329,19 @@ test("Photo Search on an iPhone asks first, shows how far it is, and opens a pho
 	await app.waitUntil(() => asks.at(-1)!.query === "receipt tea" && asks.at(-1)!.also === undefined);
 	a.close();
 });
+
+test("Music and maps have their switches, music its choice of asking, and a playback shows as a record", async () => {
+	const tools = ["music_play", "music_control", "music_now", "maps_open"];
+	const a = agent({ deepseek: true }, [{ ...state, mcp: [], ssh: [], served: { "0101010101010101": tools }, toolPolicies: {} }, { type: "thread", items: [{ kind: "card", id: "c1", card: { type: "music", action: "play", title: "So What", artist: "Miles Davis", device: "Ana's iPhone" } }, { kind: "card", id: "c2", card: { type: "music", action: "pause", device: "Pixel" } }], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "tools-save" ? {} : undefined), "mac");
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
+	await app.waitFor("Miles Davis · Ana's iPhone");
+	await app.waitFor("Paused the music");
+	await app.press("id:nav-settings");
+	await app.press("Tools");
+	await app.waitFor("Bots open directions on the device you ask from.");
+	expect(app.count("text:Before playing or pausing")).toBe(1);
+	expect(app.count("text:Share for Routines")).toBe(0);
+	await app.press("id:tools-maps-on");
+	await app.waitUntil(() => a.sent.some((m) => m.includes('"tools-save"') && m.includes('"maps"') && m.includes('"on":false')));
+	a.close();
+});

@@ -195,6 +195,8 @@
       },
       "alarms": {"title": "Alarms", "note": "Bots set and cancel alarms on this phone or tablet. They always ask you first."},
       "photos": {"title": "Photos", "note": "Bots find photos by the text in them and common things on them, and ask you each time. They hear only how many match and from when; the photos stay on that device."},
+      "music": {"title": "Music", "note": "Bots play music and pause it: in the Music app on iPhone and iPad, in your music app on Android.", "before": "Before playing or pausing"},
+      "maps": {"title": "Maps", "note": "Bots open directions on the device you ask from."},
       "on": "On %{names}",
       "goAhead": "Go Ahead",
       "askIfUnsure": "Ask If Unsure",
@@ -786,6 +788,13 @@
       "there": "Open this on %{device} to see them.",
       "show": "Show Photos"
     }
+  },
+  "music": {
+    "play": "Played",
+    "pause": "Paused the music",
+    "resume": "Resumed the music",
+    "next": "Went to the next track",
+    "previous": "Went to the previous track"
   },
   "spending": {
     "month": "This month",
@@ -1421,6 +1430,9 @@
       "addTodo": "Adding the to-do “%{title}”",
       "alarms": "Looking at your alarms",
       "photos": "Searching photos",
+      "play": "Playing “%{query}”",
+      "music": "Checking the music",
+      "directions": "Opening directions to %{to}",
       "setAlarm": "Setting the alarm “%{title}”",
       "cancelAlarm": "Canceling an alarm",
       "completeTodo": "Completing a to-do"
@@ -1622,6 +1634,9 @@
         "create": "Add to your calendar",
         "change": "Change an event",
         "photos": "Search your photos",
+        "play": "Play music",
+        "control": "Control the music",
+        "directions": "Open directions",
         "looking": "Looking for: %{value}",
         "taken": "Taken: %{value}",
         "onlyDates": "Your AI service hears how many match and when they were taken, not what is on them.",

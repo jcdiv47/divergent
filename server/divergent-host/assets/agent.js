@@ -82407,6 +82407,9 @@ text("${FOUND}" + __found);`;
       addTodo: "Adding the to-do \u201C%{title}\u201D",
       alarms: "Looking at your alarms",
       photos: "Searching photos",
+      play: "Playing \u201C%{query}\u201D",
+      music: "Checking the music",
+      directions: "Opening directions to %{to}",
       setAlarm: "Setting the alarm \u201C%{title}\u201D",
       cancelAlarm: "Canceling an alarm",
       completeTodo: "Completing a to-do"
@@ -82608,6 +82611,9 @@ text("${FOUND}" + __found);`;
         create: "Add to your calendar",
         change: "Change an event",
         photos: "Search your photos",
+        play: "Play music",
+        control: "Control the music",
+        directions: "Open directions",
         looking: "Looking for: %{value}",
         taken: "Taken: %{value}",
         onlyDates: "Your AI service hears how many match and when they were taken, not what is on them.",
@@ -89341,7 +89347,9 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
     calendar: ["calendar_list", "calendar_create_event", "calendar_update_event"],
     reminders: ["reminders_list", "reminders_create", "reminders_complete"],
     alarms: ["alarms_list", "alarms_set", "alarms_cancel"],
-    photos: ["photos_search"]
+    photos: ["photos_search"],
+    music: ["music_play", "music_control", "music_now"],
+    maps: ["maps_open"]
   };
   var OFF_AT_FIRST = /* @__PURE__ */ new Set(["alarms", "photos"]);
   var groupOn = /* @__PURE__ */ __name((prefs, group) => prefs.toolGroups[group] ?? !OFF_AT_FIRST.has(group), "groupOn");
@@ -89418,6 +89426,12 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
       case "reminders_create":
         for (const [key, name] of [["title", "title"], ["due", "due"], ["notes", "notes"], ["list", "list"]]) line(key, name);
         return { title: said2("approval.event.todo"), detail: { lines: lines2 } };
+      case "music_play":
+        return { title: said2("approval.event.play"), detail: `${text5("query") ?? ""}${text5("kind") ? ` (${text5("kind")})` : ""}` };
+      case "music_control":
+        return { title: said2("approval.event.control"), detail: text5("action") ?? "" };
+      case "maps_open":
+        return { title: said2("approval.event.directions"), detail: `${text5("to") ?? ""}${text5("by") ? ` (${text5("by")})` : ""}` };
       case "photos_search": {
         const also = Array.isArray(args.also) && args.also.length > 0 ? ` (${args.also.join(", ")})` : "";
         lines2.push(said2("approval.event.looking", { value: `${text5("query") ?? ""}${also}` }));
@@ -89451,6 +89465,13 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
         return { label: said2("step.addEvent", { title }), icon: "calendar" };
       case "calendar_update_event":
         return { label: said2("step.changeEvent"), icon: "calendar" };
+      case "music_play":
+        return { label: said2("step.play", { query: String(args.query ?? "").slice(0, 40) }), icon: "volume-2" };
+      case "music_control":
+      case "music_now":
+        return { label: said2("step.music"), icon: "volume-2" };
+      case "maps_open":
+        return { label: said2("step.directions", { to: String(args.to ?? "").slice(0, 40) }), icon: "map" };
       case "photos_search":
         return { label: said2("step.photos"), icon: "image" };
       case "alarms_list":
@@ -89474,7 +89495,7 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
   async function run2(tool, args, api, context2, only) {
     const role = await env().role(api.conversationId);
     const group = groupOf(tool);
-    const what = group === "calendar" ? "calendar" : group === "alarms" ? "alarms" : group === "photos" ? "photos" : "to-dos";
+    const what = group === "calendar" ? "calendar" : group === "alarms" ? "alarms" : group === "photos" ? "photos" : group === "music" ? "music" : group === "maps" ? "maps" : "to-dos";
     let from;
     try {
       from = await onDevice(role, tool, args, context2.abortSignal, only);
@@ -89490,6 +89511,11 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
     for (const alarm of result.alarms ?? (result.alarm ? [result.alarm] : [])) keep(alarm.id, { deviceId, alarm });
     if (result.events?.some((event) => event.others)) await markTainted(api, context2);
     const { status: _2, ...found } = result;
+    if ((tool === "music_play" || tool === "music_control") && attended(role)) {
+      const music = result;
+      const title = music.title ?? music.asked;
+      await env().postCard(role.botId, { type: "music", action: String(music.action ?? "play"), ...title ? { title } : {}, ...music.artist ? { artist: music.artist } : {}, device }, `music:${String(api.taskId ?? Date.now())}`);
+    }
     if (tool === "photos_search" && result.results?.length) {
       const { limit: _limit, ...ask4 } = args;
       await env().postCard(role.botId, { type: "photos", count: result.results.length, device, deviceId, ask: ask4 }, `photos:${String(api.taskId ?? Date.now())}`);
@@ -89590,7 +89616,38 @@ ${fence(`${what} on ${device}`, JSON.stringify(found))}`);
     replay: "safe",
     execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("photos_search", args, api, context2), "execute")
   });
-  var DEVICE_TOOL_LIST = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete, alarmsList, alarmsSet, alarmsCancel, photosSearch];
+  var musicPlay = defineTool({
+    name: "music_play",
+    description: "Play music on the user's phone or tablet: the Music app on iPhone and iPad, their music app on Android. For a mood or genre (\u201Csome jazz\u201D) use kind playlist.",
+    parameters: obj({ query: str({ description: "Title and artist, or the playlist's name, e.g. 'So What Miles Davis'" }), kind: opt(oneOf(["song", "album", "artist", "playlist"])), shuffle: opt(bool()) }),
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("music_play", args, api, context2), "execute")
+  });
+  var musicControl = defineTool({
+    name: "music_control",
+    description: "Pause or resume the music on the user's phone or tablet, or go to the next or previous track.",
+    parameters: obj({ action: oneOf(["pause", "resume", "next", "previous"]) }),
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("music_control", args, api, context2), "execute")
+  });
+  var musicNow = defineTool({
+    name: "music_now",
+    description: "What is on in the Music app of the user's iPhone or iPad.",
+    parameters: obj({}),
+    replay: "safe",
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("music_now", args, api, context2), "execute")
+  });
+  var mapsOpen = defineTool({
+    name: "maps_open",
+    description: "Open directions from where the user is in a map app on the device they ask from. Find the place first when they didn't name one (\u201Cnearest supermarket\u201D): location_current, then the Amap tools or web_search. If it can't open there, you get a link to give them.",
+    parameters: obj({
+      to: str({ description: "The place's name with its street and city" }),
+      amap_latitude: opt(num({ description: "With amap_longitude: only as an Amap tool gave them, since Amap's positions differ from others'" })),
+      amap_longitude: opt(num()),
+      by: opt(oneOf(["car", "foot", "transit", "bike"])),
+      app: opt(oneOf(["apple", "google", "amap"], { description: "Only when the user wants that one" }))
+    }),
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("maps_open", args, api, context2), "execute")
+  });
+  var DEVICE_TOOL_LIST = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete, alarmsList, alarmsSet, alarmsCancel, photosSearch, musicPlay, musicControl, musicNow, mapsOpen];
 
   // src/agent/ssh.ts
   init_native();
@@ -90464,7 +90521,11 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
     alarms_set: "write",
     alarms_cancel: "write",
     // Reads, but what it tells leaves the device only with the user's word each time.
-    photos_search: "write"
+    photos_search: "write",
+    music_play: "write",
+    music_control: "write",
+    music_now: "read",
+    maps_open: "write"
   };
   function botAllows(botId, tool) {
     const owner = mcpHub.owners.get(tool);
@@ -91343,9 +91404,9 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
     orchestrator: {
       tier: "fast",
       maxTurns: 30,
-      tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "reminders_list", "alarms_list", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"]
+      tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "reminders_list", "alarms_list", "music_now", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"]
     },
-    worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "alarms_list", "alarms_set", "alarms_cancel", "photos_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
+    worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "alarms_list", "alarms_set", "alarms_cancel", "photos_search", "music_play", "music_control", "music_now", "maps_open", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
     researcher: { tier: "smart", maxTurns: 30, tools: ["codemode", "tool_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "report"] },
     reader: { tier: "cheap", maxTurns: 10, tools: ["web_fetch", "report"] },
     operator: { tier: "smart", maxTurns: 40, tools: ["codemode", "tool_search", "shell_bash", "shell_read", "shell_edit", "ssh_exec", "ssh_job", "ssh_bash", "ssh_read", "ssh_edit", "vault_search", "vault_read", "vault_query", "report"] },

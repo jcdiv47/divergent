@@ -139,10 +139,10 @@ Tool names are neutral (`calendar_list`, `reminders_create`, `music_play`, …).
 | `reminders_*` | EventKit (Apple Reminders), or a Tasks provider (Google Tasks, CalDAV `VTODO`) | The same | A Tasks provider |
 | `weather` | Open-Meteo by default, native WeatherKit on provisioned builds | The same | Open-Meteo |
 | `location_current` | Core Location | Core Location | The system's `LocationManager` |
-| `music_*` | Music app on the Mac (plays there) | MusicKit (Apple Music) | Media intents (`PLAY_FROM_SEARCH`) + `MediaController` |
+| `music_*` | Music app on the Mac (plays there) | MusicKit (Apple Music) | Media intents (`PLAY_FROM_SEARCH`) + media keys |
 | `health_query` | — | HealthKit | Health Connect |
 | `photos_search` | — | Photos and Vision: the text and things in a photo | MediaStore + on-device recognition (later) |
-| `maps_open` (directions) | Apple Maps / Amap URL | Apple Maps / Amap URL | `geo:` / Amap intent |
+| `maps_open` (directions) | Apple Maps / Amap URL | Apple Maps / Amap URL | Google Maps / Amap intent |
 | `alarms_*` | — | AlarmKit | `AlarmClock` intents (set and dismiss), while the app is on screen; the list is what the app had set |
 | Dictation (in the app) | NSH `Speech` | NSH `Speech` | NSH `Speech` |
 | `shortcuts_run` | **`shortcuts run`** | — | — |
