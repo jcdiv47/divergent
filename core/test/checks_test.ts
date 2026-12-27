@@ -96,7 +96,7 @@ test("an event starts its routine where webhooks are on, and its check sees the 
 	await until("the assistant", () => a.sent.some((request) => request.includes("Build 3 failed.")));
 	expect((await a.app.role(a.app.threadOf("jarvis"))).tainted).toBe(true);
 	await until("the run to end", () => !a.app.isBusy("jarvis"));
-	const entries = (await (await a.app.harness.conversation(a.app.threadOf("jarvis") as never, context))!.entries({ order: "descending" }, 10, undefined, context)).items as { kind: string; data?: { origin?: string } }[];
+	const entries = (await (await a.app.harness.conversation(a.app.threadOf("jarvis") as never, context))!.entries({ order: "descending" }, 10, undefined, context)).items as readonly { kind: string; data?: { origin?: string } }[];
 	expect(entries.find((e) => e.kind === "app.input")?.data?.origin).toBe("event");
 	await a.ask({ type: "webhooks", webhooks: null });
 	await a.app.close();

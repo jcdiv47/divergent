@@ -24,12 +24,12 @@ export interface NativeBindings {
 	 * Returns `{ rows, truncated }` as JSON. */
 	datasetQuery(path: string, sql: string, maxRows: number, maxBytes: number): string;
 	sqliteExec(handle: number, sql: string): void;
-	/** Parameters as JSON (`{"$b": base64}` for a blob); resolves the rows it changed. */
-	sqliteRun(handle: number, sql: string, paramsJson: string): number;
-	/** One row as JSON text, or "" when none. */
-	sqliteGet(handle: number, sql: string, paramsJson: string): string;
-	/** Every row as JSON text. */
-	sqliteAll(handle: number, sql: string, paramsJson: string): string;
+	/** Runs a statement with bound parameters; resolves the rows it changed. */
+	sqliteRun(handle: number, sql: string, params?: readonly unknown[]): number;
+	/** One row as an object, or undefined when none. */
+	sqliteGet(handle: number, sql: string, params?: readonly unknown[]): Record<string, unknown> | undefined;
+	/** Every row as an array of objects. */
+	sqliteAll(handle: number, sql: string, params?: readonly unknown[]): Record<string, unknown>[];
 	sqliteClose(handle: number): void;
 	/** Vault files, relative to `vault` (the vault folder) or `data` (private datasets). */
 	vaultRead(root: "vault" | "data", path: string): string | null;

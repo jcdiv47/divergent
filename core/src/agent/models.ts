@@ -110,8 +110,13 @@ export class ModelSetup {
 		return resolved === undefined ? level : clampThinkingLevel(resolved, level);
 	}
 
+	private readonly availableCache = new Map<string, Record<Tier, AvailableModel[]>>();
+
 	/** What each tier offers the keyed providers, in catalog order, for its model page. */
 	available(keyed: readonly ModelProvider[] = this.keyed()): Record<Tier, AvailableModel[]> {
+		const cacheKey = keyed.join(",");
+		const cached = this.availableCache.get(cacheKey);
+		if (cached !== undefined) return cached;
 		const offers = (tier: Tier): AvailableModel[] =>
 			keyed.flatMap((provider) =>
 				tierSetups(tier, provider).flatMap((setup) => {
@@ -134,7 +139,9 @@ export class ModelSetup {
 					];
 				}),
 			);
-		return { fast: offers("fast"), smart: offers("smart"), cheap: offers("cheap"), classifier: offers("classifier") };
+		const result = { fast: offers("fast"), smart: offers("smart"), cheap: offers("cheap"), classifier: offers("classifier") };
+		this.availableCache.set(cacheKey, result);
+		return result;
 	}
 
 	modelName(ref: ModelRef | undefined): string {

@@ -130,17 +130,17 @@ abstract class HostSqliteExecutor implements SqliteExecutor {
 	}
 	run(sql: string, ...params: SqliteValue[]): Promise<void> {
 		return this.runOperation(() => {
-			native.sqliteRun(this.handle, sql, encodeParams(params));
+			native.sqliteRun(this.handle, sql, params);
 		});
 	}
 	runCounted(sql: string, ...params: SqliteValue[]): Promise<number> {
-		return this.runOperation(() => native.sqliteRun(this.handle, sql, encodeParams(params)));
+		return this.runOperation(() => native.sqliteRun(this.handle, sql, params));
 	}
 	get<T extends object>(sql: string, ...params: SqliteValue[]): Promise<T | undefined> {
-		return this.runOperation(() => decodeRow(native.sqliteGet(this.handle, sql, encodeParams(params))) as T | undefined);
+		return this.runOperation(() => native.sqliteGet(this.handle, sql, params) as T | undefined);
 	}
 	all<T extends object>(sql: string, ...params: SqliteValue[]): Promise<T[]> {
-		return this.runOperation(() => decodeRows(native.sqliteAll(this.handle, sql, encodeParams(params))) as T[]);
+		return this.runOperation(() => native.sqliteAll(this.handle, sql, params) as T[]);
 	}
 }
 
@@ -151,9 +151,13 @@ class HostSqliteTransaction extends HostSqliteExecutor {
 	) {
 		super(handle);
 	}
-	protected async runOperation<T>(operation: () => T): Promise<T> {
-		if (!this.scope.active) throw new Error("SQLite transaction handle is no longer active");
-		return operation();
+	protected runOperation<T>(operation: () => T): Promise<T> {
+		if (!this.scope.active) return Promise.reject(new Error("SQLite transaction handle is no longer active"));
+		try {
+			return Promise.resolve(operation());
+		} catch (error) {
+			return Promise.reject(error);
+		}
 	}
 }
 

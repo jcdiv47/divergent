@@ -119,11 +119,11 @@ globalThis.__native = {
 		return JSON.stringify({ rows: rows.slice(0, maxRows), truncated: rows.length > maxRows });
 	},
 	sqliteExec: (handle: number, sql: string) => void open.get(handle)!.exec(sql),
-	sqliteRun: (handle: number, sql: string, params: string) => open.get(handle)!.query(sql).run(...(params ? JSON.parse(params) : [])).changes,
-	sqliteAll: (handle: number, sql: string, params: string) => JSON.stringify(open.get(handle)!.query(sql).all(...(params ? JSON.parse(params) : []))),
-	sqliteGet: (handle: number, sql: string, params: string) => {
-		const row = open.get(handle)!.query(sql).get(...(params ? JSON.parse(params) : []));
-		return row === null ? "" : JSON.stringify(row);
+	sqliteRun: (handle: number, sql: string, params?: readonly unknown[]) => open.get(handle)!.query(sql).run(...((params ?? []).map((v) => (typeof v === "boolean" ? (v ? 1 : 0) : v === undefined ? null : v)) as never[])).changes,
+	sqliteAll: (handle: number, sql: string, params?: readonly unknown[]) => open.get(handle)!.query(sql).all(...((params ?? []).map((v) => (typeof v === "boolean" ? (v ? 1 : 0) : v === undefined ? null : v)) as never[])) as Record<string, unknown>[],
+	sqliteGet: (handle: number, sql: string, params?: readonly unknown[]) => {
+		const row = open.get(handle)!.query(sql).get(...((params ?? []).map((v) => (typeof v === "boolean" ? (v ? 1 : 0) : v === undefined ? null : v)) as never[]));
+		return row === null ? undefined : (row as Record<string, unknown>);
 	},
 	sqliteClose: (handle: number) => {
 		open.get(handle)?.close();
