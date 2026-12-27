@@ -8,6 +8,7 @@ import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { native } from "../host/native.ts";
+import { checkProvider } from "./checks.ts";
 import { listedModels, ROUTE_MARK, setupModelId, type Setup, tierSetup, tierSetups } from "./catalog.ts";
 import { curated } from "./curated.ts";
 import type { ModelRef, Prefs, Tier } from "./state.ts";
@@ -60,6 +61,7 @@ export class ModelSetup {
 			},
 			identity: { attribution: { name: "Divergent", url: "https://divergent.dev" } },
 		});
+		this.models.setProvider(checkProvider());
 		this.models.setProvider(curated(deepseekProvider()));
 		this.models.setProvider(curated(openaiProvider()));
 		this.models.setProvider(curated(openrouterProvider()));

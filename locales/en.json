@@ -1219,6 +1219,7 @@
   },
   "said": {
     "notice": {
+      "check": "The check of %{name} failed",
       "dataset": "A change to %{dataset} wasn't saved",
       "decision": "Decision needed"
     },
@@ -1548,6 +1549,7 @@
       "here": "Your location"
     },
     "outcome": {
+      "checkFailed": "The check failed",
       "reminded": "Reminded",
       "paused": "Paused: no messages lately",
       "noKey": "No model key",

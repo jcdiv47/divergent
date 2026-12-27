@@ -5568,6 +5568,9 @@ ${json}`
   });
 
   // node_modules/@earendil-works/pi-ai/dist/utils/event-stream.js
+  function createAssistantMessageEventStream() {
+    return new AssistantMessageEventStream();
+  }
   var FifoQueue, EventStream, AssistantMessageEventStream;
   var init_event_stream = __esm({
     "node_modules/@earendil-works/pi-ai/dist/utils/event-stream.js"() {
@@ -5687,6 +5690,7 @@ ${json}`
           message2.durationMs = Math.max(0, Math.round(performance.now() - this.#startedAtMonotonic));
         }
       };
+      __name(createAssistantMessageEventStream, "createAssistantMessageEventStream");
     }
   });
 
@@ -81763,6 +81767,549 @@ ${loaded.map((name) => {
   }
   __name(openProgram, "openProgram");
 
+  // node_modules/@earendil-works/pi-ai/dist/providers/faux.js
+  init_models();
+  init_event_stream();
+  init_streaming_json();
+  init_text();
+  var DEFAULT_API = "faux";
+  var DEFAULT_PROVIDER = "faux";
+  var DEFAULT_MODEL_ID = "faux-1";
+  var DEFAULT_MODEL_NAME = "Faux Model";
+  var DEFAULT_BASE_URL = "http://localhost:0";
+  var DEFAULT_MIN_TOKEN_SIZE = 3;
+  var DEFAULT_MAX_TOKEN_SIZE = 5;
+  var DEFAULT_USAGE = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+  };
+  function fauxText(text5) {
+    return { type: "text", text: text5 };
+  }
+  __name(fauxText, "fauxText");
+  function fauxToolCall(name, arguments_, options = {}) {
+    return {
+      type: "toolCall",
+      id: options.id ?? randomId("tool"),
+      name,
+      arguments: arguments_
+    };
+  }
+  __name(fauxToolCall, "fauxToolCall");
+  function normalizeFauxAssistantContent(content) {
+    if (typeof content === "string") {
+      return [fauxText(content)];
+    }
+    return Array.isArray(content) ? content : [content];
+  }
+  __name(normalizeFauxAssistantContent, "normalizeFauxAssistantContent");
+  function fauxAssistantMessage(content, options = {}) {
+    return {
+      role: "assistant",
+      content: normalizeFauxAssistantContent(content),
+      api: DEFAULT_API,
+      provider: DEFAULT_PROVIDER,
+      model: DEFAULT_MODEL_ID,
+      usage: DEFAULT_USAGE,
+      stopReason: options.stopReason ?? "stop",
+      ...options.deferred === void 0 ? {} : { deferred: options.deferred },
+      ...options.errorMessage === void 0 ? {} : { errorMessage: options.errorMessage },
+      ...options.responseId === void 0 ? {} : { responseId: options.responseId },
+      timestamp: options.timestamp ?? Date.now()
+    };
+  }
+  __name(fauxAssistantMessage, "fauxAssistantMessage");
+  function estimateTokens(text5) {
+    return Math.ceil(text5.length / 4);
+  }
+  __name(estimateTokens, "estimateTokens");
+  function randomId(prefix) {
+    return `${prefix}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+  }
+  __name(randomId, "randomId");
+  function contentToText(content) {
+    if (typeof content === "string") {
+      return content;
+    }
+    return content.map((block) => {
+      if (block.type === "text") {
+        return block.text;
+      }
+      return `[image:${block.mimeType}:${block.data.length}]`;
+    }).join("\n");
+  }
+  __name(contentToText, "contentToText");
+  function assistantContentToText(content) {
+    return content.map((block) => {
+      if (block.type === "text") {
+        return block.text;
+      }
+      if (block.type === "thinking") {
+        return block.thinking;
+      }
+      return `${block.name}:${JSON.stringify(block.arguments)}`;
+    }).join("\n");
+  }
+  __name(assistantContentToText, "assistantContentToText");
+  function toolResultToText(message2) {
+    return [message2.toolName, ...message2.content.map((block) => contentToText([block]))].join("\n");
+  }
+  __name(toolResultToText, "toolResultToText");
+  function messageToText(message2) {
+    if (message2.role === "system") {
+      return [
+        getSystemMessageText(message2),
+        ...message2.toolsRemoved?.map((tool) => `tool-:${JSON.stringify(tool)}`) ?? [],
+        ...message2.toolsAdded?.map((tool) => `tool+:${JSON.stringify(tool)}`) ?? []
+      ].filter((part) => part.length > 0).join("\n");
+    }
+    if (message2.role === "user") {
+      return contentToText(message2.content);
+    }
+    if (message2.role === "assistant") {
+      return assistantContentToText(message2.content);
+    }
+    return toolResultToText(message2);
+  }
+  __name(messageToText, "messageToText");
+  function joinedLength(messages, count = messages.length) {
+    let length = count > 0 ? (count - 1) * 2 : 0;
+    for (let index = 0; index < count; index++)
+      length += messages[index].length;
+    return length;
+  }
+  __name(joinedLength, "joinedLength");
+  function commonPromptPrefixLength(previous, current2) {
+    let index = 0;
+    while (index < previous.length && index < current2.length && previous[index] === current2[index])
+      index++;
+    const rest = /* @__PURE__ */ __name((messages) => index === messages.length ? "" : (index > 0 ? "\n\n" : "") + messages.slice(index).join("\n\n"), "rest");
+    return joinedLength(previous, index) + commonPrefixLength(rest(previous), rest(current2));
+  }
+  __name(commonPromptPrefixLength, "commonPromptPrefixLength");
+  function commonPrefixLength(a2, b2) {
+    const length = Math.min(a2.length, b2.length);
+    let index = 0;
+    while (index < length && a2[index] === b2[index]) {
+      index++;
+    }
+    return index;
+  }
+  __name(commonPrefixLength, "commonPrefixLength");
+  function withUsageEstimate(message2, context2, options, promptCache) {
+    const prompt = context2.messages.map((message3) => `${message3.role}:${messageToText(message3)}`);
+    const promptLength = joinedLength(prompt);
+    const promptTokens = Math.ceil(promptLength / 4);
+    const outputTokens = estimateTokens(assistantContentToText(message2.content));
+    let input = promptTokens;
+    let cacheRead = 0;
+    let cacheWrite = 0;
+    const sessionId = options?.sessionId;
+    if (sessionId && options?.cacheRetention !== "none") {
+      const previousPrompt = promptCache.get(sessionId);
+      if (previousPrompt) {
+        const cachedChars = commonPromptPrefixLength(previousPrompt, prompt);
+        cacheRead = Math.ceil(cachedChars / 4);
+        cacheWrite = Math.max(0, promptTokens - cacheRead);
+      } else {
+        cacheWrite = promptTokens;
+      }
+      input = 0;
+      promptCache.set(sessionId, prompt);
+    }
+    return {
+      ...message2,
+      usage: {
+        input,
+        output: outputTokens,
+        cacheRead,
+        cacheWrite,
+        totalTokens: input + outputTokens + cacheRead + cacheWrite,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+      }
+    };
+  }
+  __name(withUsageEstimate, "withUsageEstimate");
+  function splitStringByTokenSize(text5, minTokenSize, maxTokenSize) {
+    const chunks = [];
+    let index = 0;
+    while (index < text5.length) {
+      const tokenSize = minTokenSize + Math.floor(Math.random() * (maxTokenSize - minTokenSize + 1));
+      const charSize = Math.max(1, tokenSize * 4);
+      chunks.push(text5.slice(index, index + charSize));
+      index += charSize;
+    }
+    return chunks.length > 0 ? chunks : [""];
+  }
+  __name(splitStringByTokenSize, "splitStringByTokenSize");
+  function cloneMessage(message2, api, provider2, modelId) {
+    const cloned = structuredClone(message2);
+    return {
+      ...cloned,
+      api,
+      provider: provider2,
+      model: modelId,
+      timestamp: cloned.timestamp ?? Date.now(),
+      usage: cloned.usage ?? DEFAULT_USAGE
+    };
+  }
+  __name(cloneMessage, "cloneMessage");
+  function createDeferredMessage(model2, handle) {
+    return {
+      role: "assistant",
+      content: [],
+      api: model2.api,
+      provider: model2.provider,
+      model: model2.id,
+      usage: DEFAULT_USAGE,
+      stopReason: "deferred",
+      deferred: handle,
+      timestamp: Date.now()
+    };
+  }
+  __name(createDeferredMessage, "createDeferredMessage");
+  function createErrorMessage(error, api, provider2, modelId) {
+    return {
+      role: "assistant",
+      content: [],
+      api,
+      provider: provider2,
+      model: modelId,
+      usage: DEFAULT_USAGE,
+      stopReason: "error",
+      errorMessage: error instanceof Error ? error.message : String(error),
+      timestamp: Date.now()
+    };
+  }
+  __name(createErrorMessage, "createErrorMessage");
+  function createAbortedMessage(partial) {
+    return {
+      ...partial,
+      stopReason: "aborted",
+      errorMessage: "Request was aborted",
+      timestamp: Date.now()
+    };
+  }
+  __name(createAbortedMessage, "createAbortedMessage");
+  function scheduleChunk(chunk, tokensPerSecond) {
+    if (!tokensPerSecond || tokensPerSecond <= 0) {
+      return new Promise((resolve2) => queueMicrotask(resolve2));
+    }
+    const delayMs = estimateTokens(chunk) / tokensPerSecond * 1e3;
+    return new Promise((resolve2) => setTimeout(resolve2, delayMs));
+  }
+  __name(scheduleChunk, "scheduleChunk");
+  async function streamWithDeltas(stream5, message2, minTokenSize, maxTokenSize, tokensPerSecond, signal) {
+    const partial = { ...message2, content: [], stopReason: "pending" };
+    if (signal?.aborted) {
+      const aborted = createAbortedMessage(partial);
+      stream5.push({ type: "error", reason: "aborted", error: aborted });
+      stream5.end(aborted);
+      return;
+    }
+    stream5.push({ type: "start", partial: { ...partial } });
+    for (let index = 0; index < message2.content.length; index++) {
+      if (signal?.aborted) {
+        const aborted = createAbortedMessage(partial);
+        stream5.push({ type: "error", reason: "aborted", error: aborted });
+        stream5.end(aborted);
+        return;
+      }
+      const block = message2.content[index];
+      if (block.type === "thinking") {
+        partial.content = [...partial.content, { type: "thinking", thinking: "" }];
+        stream5.push({ type: "thinking_start", contentIndex: index, partial: { ...partial } });
+        for (const chunk of splitStringByTokenSize(block.thinking, minTokenSize, maxTokenSize)) {
+          await scheduleChunk(chunk, tokensPerSecond);
+          if (signal?.aborted) {
+            const aborted = createAbortedMessage(partial);
+            stream5.push({ type: "error", reason: "aborted", error: aborted });
+            stream5.end(aborted);
+            return;
+          }
+          partial.content[index].thinking += chunk;
+          stream5.push({ type: "thinking_delta", contentIndex: index, delta: chunk, partial: { ...partial } });
+        }
+        stream5.push({
+          type: "thinking_end",
+          contentIndex: index,
+          content: block.thinking,
+          partial: { ...partial }
+        });
+        continue;
+      }
+      if (block.type === "text") {
+        partial.content = [...partial.content, { type: "text", text: "" }];
+        stream5.push({ type: "text_start", contentIndex: index, partial: { ...partial } });
+        for (const chunk of splitStringByTokenSize(block.text, minTokenSize, maxTokenSize)) {
+          await scheduleChunk(chunk, tokensPerSecond);
+          if (signal?.aborted) {
+            const aborted = createAbortedMessage(partial);
+            stream5.push({ type: "error", reason: "aborted", error: aborted });
+            stream5.end(aborted);
+            return;
+          }
+          partial.content[index].text += chunk;
+          stream5.push({ type: "text_delta", contentIndex: index, delta: chunk, partial: { ...partial } });
+        }
+        stream5.push({ type: "text_end", contentIndex: index, content: block.text, partial: { ...partial } });
+        continue;
+      }
+      partial.content = [...partial.content, { type: "toolCall", id: block.id, name: block.name, arguments: {} }];
+      stream5.push({ type: "toolcall_start", contentIndex: index, partial: { ...partial } });
+      const toolArguments = new ToolCallArgumentsStream();
+      for (const chunk of splitStringByTokenSize(JSON.stringify(block.arguments), minTokenSize, maxTokenSize)) {
+        await scheduleChunk(chunk, tokensPerSecond);
+        if (signal?.aborted) {
+          const aborted = createAbortedMessage(partial);
+          stream5.push({ type: "error", reason: "aborted", error: aborted });
+          stream5.end(aborted);
+          return;
+        }
+        partial.content[index].arguments = toolArguments.append(chunk);
+        stream5.push({ type: "toolcall_delta", contentIndex: index, delta: chunk, partial: { ...partial } });
+      }
+      partial.content[index].arguments = block.arguments;
+      stream5.push({ type: "toolcall_end", contentIndex: index, toolCall: block, partial: { ...partial } });
+    }
+    if (message2.stopReason === "pending") {
+      throw new Error("Faux response ended without a stop reason");
+    }
+    if (message2.stopReason === "error" || message2.stopReason === "aborted") {
+      stream5.push({ type: "error", reason: message2.stopReason, error: message2 });
+      stream5.end(message2);
+      return;
+    }
+    stream5.push({ type: "done", reason: message2.stopReason, message: message2 });
+    stream5.end(message2);
+  }
+  __name(streamWithDeltas, "streamWithDeltas");
+  function createFauxCore(options) {
+    const api = options.api ?? randomId(DEFAULT_API);
+    const provider2 = options.provider ?? DEFAULT_PROVIDER;
+    const minTokenSize = Math.max(1, Math.min(options.tokenSize?.min ?? DEFAULT_MIN_TOKEN_SIZE, options.tokenSize?.max ?? DEFAULT_MAX_TOKEN_SIZE));
+    const maxTokenSize = Math.max(minTokenSize, options.tokenSize?.max ?? DEFAULT_MAX_TOKEN_SIZE);
+    let pendingResponses = [];
+    const tokensPerSecond = options.tokensPerSecond;
+    const state2 = { callCount: 0, deferredFetchCount: 0, cancelledDeferred: [] };
+    const promptCache = /* @__PURE__ */ new Map();
+    const deferredResponses = /* @__PURE__ */ new Map();
+    const modelDefinitions = options.models?.length ? options.models : [
+      {
+        id: DEFAULT_MODEL_ID,
+        name: DEFAULT_MODEL_NAME,
+        reasoning: false,
+        input: ["text", "image"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 128e3,
+        maxTokens: 16384
+      }
+    ];
+    const models = modelDefinitions.map((definition) => ({
+      id: definition.id,
+      name: definition.name ?? definition.id,
+      api,
+      provider: provider2,
+      baseUrl: DEFAULT_BASE_URL,
+      reasoning: definition.reasoning ?? false,
+      input: definition.input ?? ["text", "image"],
+      inputLimits: definition.inputLimits,
+      cost: definition.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: definition.contextWindow ?? 128e3,
+      maxTokens: definition.maxTokens ?? 16384,
+      rank: definition.rank,
+      label: definition.label
+    }));
+    const resolveResponse = /* @__PURE__ */ __name(async (step, context2, streamOptions, requestModel) => {
+      const resolved = typeof step === "function" ? await step(context2, streamOptions, state2, requestModel) : step;
+      return withUsageEstimate(cloneMessage(resolved, api, provider2, requestModel.id), context2, streamOptions, promptCache);
+    }, "resolveResponse");
+    const stream5 = /* @__PURE__ */ __name((requestModel, context2, streamOptions) => {
+      const outer = createAssistantMessageEventStream();
+      const step = pendingResponses.shift();
+      state2.callCount++;
+      queueMicrotask(async () => {
+        try {
+          await streamOptions?.onResponse?.({ status: 200, headers: {} }, requestModel);
+          if (!step) {
+            let message3 = createErrorMessage(new Error("No more faux responses queued"), api, provider2, requestModel.id);
+            message3 = withUsageEstimate(message3, context2, streamOptions, promptCache);
+            outer.push({ type: "error", reason: "error", error: message3 });
+            outer.end(message3);
+            return;
+          }
+          if (streamOptions?.deferred) {
+            const handle = {
+              provider: requestModel.provider,
+              modelId: requestModel.id,
+              api: requestModel.api,
+              id: randomId("deferred"),
+              ...options.deferred?.pollAfterMs !== void 0 ? { pollAfterMs: options.deferred.pollAfterMs } : {}
+            };
+            deferredResponses.set(handle.id, {
+              handle,
+              step,
+              context: context2,
+              options: streamOptions,
+              model: requestModel,
+              pendingFetches: Math.max(0, Math.floor(options.deferred?.pendingFetches ?? 0)),
+              cancelled: false
+            });
+            await streamWithDeltas(outer, createDeferredMessage(requestModel, handle), minTokenSize, maxTokenSize, tokensPerSecond, streamOptions.signal);
+            return;
+          }
+          const message2 = await resolveResponse(step, context2, streamOptions, requestModel);
+          await streamWithDeltas(outer, message2, minTokenSize, maxTokenSize, tokensPerSecond, streamOptions?.signal);
+        } catch (error) {
+          const message2 = createErrorMessage(error, api, provider2, requestModel.id);
+          outer.push({ type: "error", reason: "error", error: message2 });
+          outer.end(message2);
+        }
+      });
+      return outer;
+    }, "stream");
+    const streamSimple4 = /* @__PURE__ */ __name((streamModel, context2, streamOptions) => stream5(streamModel, context2, streamOptions), "streamSimple");
+    const fetchDeferred = /* @__PURE__ */ __name((requestModel, handle, fetchOptions) => {
+      const outer = createAssistantMessageEventStream();
+      state2.deferredFetchCount++;
+      queueMicrotask(async () => {
+        try {
+          await fetchOptions?.onResponse?.({ status: 200, headers: {} }, requestModel);
+          const entry2 = deferredResponses.get(handle.id);
+          if (!entry2 || entry2.handle.provider !== handle.provider || entry2.handle.modelId !== handle.modelId || entry2.handle.api !== handle.api) {
+            throw new Error(`Unknown faux deferred response: ${handle.id}`);
+          }
+          if (entry2.cancelled)
+            throw new Error(`Faux deferred response was cancelled: ${handle.id}`);
+          if (entry2.pendingFetches > 0) {
+            entry2.pendingFetches--;
+            await streamWithDeltas(outer, createDeferredMessage(requestModel, entry2.handle), minTokenSize, maxTokenSize, tokensPerSecond, fetchOptions?.signal);
+            return;
+          }
+          if (!entry2.final) {
+            const { deferred: _deferred, signal: _submissionSignal, onResponse: _submissionOnResponse, ...submissionOptions } = entry2.options ?? {};
+            try {
+              entry2.final = await resolveResponse(entry2.step, entry2.context, submissionOptions, entry2.model);
+            } catch (error) {
+              entry2.final = createErrorMessage(error, api, provider2, entry2.model.id);
+            }
+          }
+          await streamWithDeltas(outer, entry2.final, minTokenSize, maxTokenSize, tokensPerSecond, fetchOptions?.signal);
+        } catch (error) {
+          const message2 = createErrorMessage(error, api, provider2, requestModel.id);
+          outer.push({ type: "error", reason: "error", error: message2 });
+          outer.end(message2);
+        }
+      });
+      return outer;
+    }, "fetchDeferred");
+    const cancelDeferred2 = /* @__PURE__ */ __name(async (requestModel, handle, cancelOptions) => {
+      state2.cancelledDeferred.push(structuredClone(handle));
+      const entry2 = deferredResponses.get(handle.id);
+      if (entry2)
+        entry2.cancelled = true;
+      await cancelOptions?.onResponse?.({ status: 200, headers: {} }, requestModel);
+    }, "cancelDeferred");
+    function getModel(requestedModelId) {
+      if (!requestedModelId) {
+        return models[0];
+      }
+      return models.find((candidate) => candidate.id === requestedModelId);
+    }
+    __name(getModel, "getModel");
+    return {
+      api,
+      provider: provider2,
+      models,
+      stream: stream5,
+      streamSimple: streamSimple4,
+      fetchDeferred,
+      cancelDeferred: cancelDeferred2,
+      getModel,
+      state: state2,
+      setResponses(responses) {
+        pendingResponses = [...responses];
+      },
+      appendResponses(responses) {
+        pendingResponses.push(...responses);
+      },
+      getPendingResponseCount() {
+        return pendingResponses.length;
+      }
+    };
+  }
+  __name(createFauxCore, "createFauxCore");
+  function fauxProvider(options = {}) {
+    const core = createFauxCore(options);
+    const provider2 = createProvider({
+      id: core.provider,
+      auth: { apiKey: { name: "Faux", resolve: /* @__PURE__ */ __name(async () => ({ auth: {} }), "resolve") } },
+      models: core.models,
+      api: {
+        stream: core.stream,
+        streamSimple: core.streamSimple,
+        fetchDeferred: core.fetchDeferred,
+        cancelDeferred: core.cancelDeferred
+      }
+    });
+    return {
+      provider: provider2,
+      api: core.api,
+      models: core.models,
+      getModel: core.getModel,
+      state: core.state,
+      setResponses: core.setResponses,
+      appendResponses: core.appendResponses,
+      getPendingResponseCount: core.getPendingResponseCount
+    };
+  }
+  __name(fauxProvider, "fauxProvider");
+
+  // src/agent/checks.ts
+  var CHECK_MODEL = { provider: "divergent-check", modelId: "script" };
+  var MOST = 16384;
+  var FOUND = "divergent-check:";
+  var textOf2 = /* @__PURE__ */ __name((message2) => typeof message2?.content === "string" ? message2.content : (message2?.content ?? []).map((c2) => c2.text ?? "").join(""), "textOf");
+  function checkProvider() {
+    const faux = fauxProvider({ provider: CHECK_MODEL.provider, models: [{ id: CHECK_MODEL.modelId, contextWindow: 1e6 }] });
+    const answer3 = /* @__PURE__ */ __name((request2) => {
+      faux.appendResponses([answer3]);
+      const last = request2.messages.at(-1);
+      return last?.role === "user" ? fauxAssistantMessage([fauxToolCall("codemode", { code: textOf2(last) })], { stopReason: "toolUse" }) : fauxAssistantMessage("Checked.");
+    }, "answer");
+    faux.setResponses([answer3]);
+    return faux.provider;
+  }
+  __name(checkProvider, "checkProvider");
+  function checkCode(check2, event) {
+    return `const __found = JSON.stringify((await (async (event) => {
+${check2}
+})(${JSON.stringify(event ?? null)})) ?? null);
+if (__found.length > ${MOST}) throw new Error("A check returns at most ${MOST} characters of JSON");
+text("${FOUND}" + __found);`;
+  }
+  __name(checkCode, "checkCode");
+  function checkResult(entries2) {
+    const result = entries2.flatMap((entry2) => Array.isArray(entry2.model) ? entry2.model : []).findLast((message2) => message2.role === "toolResult");
+    const said3 = textOf2(result);
+    if (result === void 0 || result.isError === true) {
+      const lines2 = said3.split("\n").map((line2) => line2.replace(/^\s*Script error:\s*/, "").trim());
+      return { error: (lines2.find((line2) => line2 && !/^(Script failed|Wall time .*|Output:)$/.test(line2)) ?? "It didn't run").slice(0, 300) };
+    }
+    const line = said3.split("\n").findLast((l2) => l2.startsWith(FOUND));
+    try {
+      const found = line === void 0 ? null : JSON.parse(line.slice(FOUND.length));
+      return { found: found === false ? null : found };
+    } catch {
+      return { error: "It printed too much" };
+    }
+  }
+  __name(checkResult, "checkResult");
+
   // node_modules/@earendil-works/pi-codemode/dist/runtime/protocol.js
   function isWorkerToHostMessage(value2) {
     if (typeof value2 !== "object" || value2 === null)
@@ -83054,6 +83601,7 @@ ${loaded.map((name) => {
   // ../locales/en.json
   var said = {
     notice: {
+      check: "The check of %{name} failed",
       dataset: "A change to %{dataset} wasn't saved",
       decision: "Decision needed"
     },
@@ -83383,6 +83931,7 @@ ${loaded.map((name) => {
       here: "Your location"
     },
     outcome: {
+      checkFailed: "The check failed",
       reminded: "Reminded",
       paused: "Paused: no messages lately",
       noKey: "No model key",
@@ -87901,6 +88450,13 @@ Facts you don't name stay as they are. Write NONE when nothing needs to change.`
     initial: /* @__PURE__ */ __name(() => ({ role: "orchestrator", botId: "jarvis", origin: "user" }), "initial"),
     checkpointWhen: never
   });
+  var CheckStoreDoc = defineDoc({
+    kind: "app.routine-checks",
+    version: 1,
+    scope: "session",
+    initial: /* @__PURE__ */ __name(() => ({ values: {} }), "initial"),
+    checkpointWhen: never
+  });
   var DeliveriesDoc = defineDoc({
     kind: "app.webhook-deliveries",
     version: 1,
@@ -88939,6 +89495,7 @@ ${args.command}`).slice(0, 16)}`;
       if (!t2.awaited && !t2.delivered.includes(round)) {
         t2.delivered.push(round);
         send = true;
+        if (t2.tainted) (await tx.doc(RoleDoc, env().threadOf(t2.botId))).tainted = true;
       }
       return void 0;
     }, context2);
@@ -88979,8 +89536,8 @@ ${args.command}`).slice(0, 16)}`;
         await runtime.sleepUntil(routine2.nextAt, { phase: "fire", at: routine2.nextAt }, context2);
       }, "wait"),
       fire: /* @__PURE__ */ __name(async (task, runtime, context2) => {
-        const at2 = task.state.checkpoint.at;
-        let event = task.state.checkpoint.event;
+        const { at: at2, found, ...due } = task.state.checkpoint;
+        let event = due.event;
         const state2 = await runtime.snapshot(RoutinesDoc, context2);
         const routine2 = state2?.routines[task.input.routineId];
         if (routine2 === void 0 || !task.input.test && routine2.status !== "enabled") {
@@ -88999,10 +89556,27 @@ ${args.command}`).slice(0, 16)}`;
         const e2 = env();
         const prefs = await runtime.snapshot(PrefsDoc, context2) ?? e2.prefs();
         const lastMessage = prefs.lastUserMessageAt[routine2.botId] ?? Date.now();
-        const inactive = routine2.action.kind === "run" && Date.now() - lastMessage > prefs.inactivityDays * 864e5;
+        const inactive = (routine2.action.kind === "run" || routine2.check !== void 0) && Date.now() - lastMessage > prefs.inactivityDays * 864e5;
+        if (routine2.check !== void 0 && found === void 0 && !inactive) {
+          await runtime.commit(async (tx) => {
+            const conversation = await tx.createConversation({ ownership: { kind: "task", taskId: runtime.taskId } });
+            await configure(tx, conversation.id, {
+              model: CHECK_MODEL,
+              thinkingLevel: "off",
+              tools: toolsFor("check", routine2.botId).map((name) => ({ name })),
+              modelTools: [{ name: "codemode" }],
+              maxTurns: ROLES.check.maxTurns
+            });
+            Object.assign(await tx.doc(RoleDoc, conversation.id), { role: "check", botId: routine2.botId, origin: event ? "event" : "routine", routineId: routine2.id, ...event ? { tainted: true } : {} });
+            const kept = (await tx.doc(CheckStoreDoc)).values[routine2.id];
+            if (kept !== void 0) (await tx.doc(CodemodeStoreDoc, conversation.id)).values = JSON.parse(JSON.stringify(kept));
+            return { status: "running", checkpoint: { phase: "check", at: at2, conversationId: conversation.id, ...event ? { event } : {} } };
+          }, context2);
+          return;
+        }
         if (routine2.action.kind === "notify" && !inactive) {
           await e2.postCard(routine2.botId, { type: "reminder", routineId: routine2.id, text: routine2.action.text, at: at2 }, `reminder:${routine2.id}:${at2}`);
-          e2.notify(routine2.botId, routine2.name === routine2.action.text ? said2("card.reminder") : routine2.name, routine2.action.text, "reminder", `reminder:${routine2.id}@${at2}`);
+          e2.notify(routine2.botId, routine2.name === routine2.action.text ? said2("card.reminder") : routine2.name, routine2.action.text, routine2.check === void 0 ? "reminder" : "routine", `reminder:${routine2.id}@${at2}`);
           await finishRun(task, runtime, context2, at2, said2("outcome.reminded"));
           return;
         }
@@ -89025,12 +89599,42 @@ ${args.command}`).slice(0, 16)}`;
             modelTools: offeredFor(toolsFor("routine", routine2.botId)).map((name) => ({ name })),
             maxTurns: ROLES.routine.maxTurns
           });
-          Object.assign(await tx.doc(RoleDoc, conversation.id), { role: "routine", botId: routine2.botId, origin: event ? "event" : "routine", routineId: routine2.id, ...event ? { tainted: true } : {} });
-          return { status: "running", checkpoint: { phase: "deliver", at: at2, conversationId: conversation.id, ...event ? { event } : {} } };
+          Object.assign(await tx.doc(RoleDoc, conversation.id), { role: "routine", botId: routine2.botId, origin: event ? "event" : "routine", routineId: routine2.id, ...event || found?.tainted ? { tainted: true } : {} });
+          return { status: "running", checkpoint: { phase: "deliver", at: at2, conversationId: conversation.id, ...event ? { event } : {}, ...found ? { found } : {} } };
         }, context2);
       }, "fire"),
-      deliver: /* @__PURE__ */ __name(async (task, runtime, context2) => {
+      check: /* @__PURE__ */ __name(async (task, runtime, context2) => {
         const { at: at2, conversationId, event } = task.state.checkpoint;
+        const routine2 = (await runtime.snapshot(RoutinesDoc, context2))?.routines[task.input.routineId];
+        if (routine2?.check === void 0) {
+          await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context2);
+          return;
+        }
+        const key = `check-${at2}`;
+        if (await runtime.readSignal(SubmissionSettled, key, context2) === void 0) {
+          const conversation = await runtime.conversation(conversationId, context2);
+          await conversation.submit({ type: "input", content: checkCode(routine2.check, event?.payload), requestId: `check:${routine2.id}:${at2}`, notify: { taskId: runtime.taskId, key } }, context2);
+          await runtime.commit(() => ({ status: "sleeping", signals: [SubmissionSettled.key(key)], checkpoint: { phase: "check", at: at2, conversationId, ...event ? { event } : {} } }), context2);
+          return;
+        }
+        const result = checkResult((await runtime.context(conversationId, context2)).entries);
+        if ("error" in result) {
+          if (routine2.lastOutcome?.key !== "outcome.checkFailed") {
+            await env().postCard(routine2.botId, { type: "notice", title: said2("notice.check", { name: routine2.name }), text: result.error, tone: "warning" }, `check:${routine2.id}:${at2}`);
+          }
+          await finishRun(task, runtime, context2, at2, said2("outcome.checkFailed"));
+          return;
+        }
+        await runtime.commit(async (tx) => {
+          if (!task.input.test) (await tx.doc(CheckStoreDoc)).values[routine2.id] = JSON.parse(JSON.stringify((await tx.doc(CodemodeStoreDoc, conversationId)).values));
+          if (result.found === null) return void 0;
+          const tainted = (await tx.doc(RoleDoc, conversationId)).tainted === true;
+          return { status: "running", checkpoint: { phase: "fire", at: at2, found: { payload: result.found, tainted }, ...event ? { event } : {} } };
+        }, context2);
+        if (result.found === null) await finishRun(task, runtime, context2, at2, said2("outcome.nothing"));
+      }, "check"),
+      deliver: /* @__PURE__ */ __name(async (task, runtime, context2) => {
+        const { at: at2, conversationId, event, found } = task.state.checkpoint;
         const state2 = await runtime.snapshot(RoutinesDoc, context2);
         const routine2 = state2?.routines[task.input.routineId];
         if (routine2 === void 0 || routine2.action.kind !== "run") {
@@ -89045,11 +89649,15 @@ ${args.command}`).slice(0, 16)}`;
 
 The ${event.source} event that started this run (delivery ${event.id}), as data:
 ${fence(`webhook ${event.source}`, JSON.stringify(event.payload, null, 2))}` : "";
-          const instruction = `${routine2.action.instruction}${payload}
+          const checked = found ? `
+
+What the routine's check found, as data:
+${fence("check", JSON.stringify(found.payload, null, 2))}` : "";
+          const instruction = `${routine2.action.instruction}${payload}${checked}
 
 Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine: ${routine2.name}. Now: ${(/* @__PURE__ */ new Date()).toISOString()}.`;
           await conversation.submit({ type: "input", content: instruction, requestId: `routine:${routine2.id}:${at2}`, notify: { taskId: runtime.taskId, key } }, context2);
-          await runtime.commit(() => ({ status: "sleeping", signals: [SubmissionSettled.key(key)], checkpoint: { phase: "deliver", at: at2, conversationId } }), context2);
+          await runtime.commit(() => ({ status: "sleeping", signals: [SubmissionSettled.key(key)], checkpoint: { phase: "deliver", at: at2, conversationId, ...event ? { event } : {}, ...found ? { found } : {} } }), context2);
           return;
         }
         const { entries: entries2 } = await runtime.context(conversationId, context2);
@@ -89064,6 +89672,10 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
         const e2 = env();
         if (answer3 && answer3 !== "NO_REPLY" && routine2.delivery !== "silent") {
           if (routine2.delivery === "assistant") {
+            await runtime.commit(async (tx) => {
+              if ((await tx.doc(RoleDoc, conversationId)).tainted) (await tx.doc(RoleDoc, e2.threadOf(routine2.botId))).tainted = true;
+              return void 0;
+            }, context2);
             const thread = await runtime.conversation(e2.threadOf(routine2.botId), context2);
             const content = `[routine "${routine2.name}" finished] ${answer3}`;
             await thread?.submit({ type: "input", content, whenBusy: "steer", requestId: `routine-result:${routine2.id}:${at2}`, entry: { kind: "app.input", data: { origin: event ? "event" : "routine", source: "routine", text: content } } }, context2);
@@ -89163,7 +89775,7 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
   function toolsFor(role, botId) {
     const base = (ROLES[role] ?? ROLES.worker).tools;
     if (role === "reader") return base;
-    const readsOnly = role === "orchestrator" || role === "researcher";
+    const readsOnly = role === "orchestrator" || role === "researcher" || role === "check";
     const mcp = role === "coder" ? [] : mcpHub.tools().filter((t2) => (!readsOnly || t2.readOnly) && botAllows(botId, t2.name));
     const listed2 = base.filter((t2) => (sshHub.enabled || !SSH_TOOLS.has(t2)) && (shellHere() || !SHELL_TOOLS.has(t2)) && deviceHas(t2));
     return [...listed2, ...mcp.map((t2) => t2.name)];
@@ -89887,6 +90499,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
       event: opt(obj({ source: str({ description: "The event source: webhooks post to /hooks/<source> on the Mac" }), filter: opt(anyObject("Top-level payload fields and the text values they must equal")) }, { description: "Run on a signed webhook event instead of a schedule (Mac only)" })),
       notify: opt(str({ description: "Reminder text: posts this with no model" })),
       instruction: opt(str({ description: "What the routine worker does each time (for briefs and checks)" })),
+      check: opt(str({ description: "JavaScript run at each due time with no model, before `notify` or `instruction`: for 'tell me when \u2026'. The body of an async function, as in codemode: it calls read tools (`await tools.web_fetch({ url })`; `ssh_exec` only on read-only hosts), keeps what it has seen with store(key, value) and load(key), and gets a webhook's payload as `event`. Return null when there is nothing to do, else a small JSON value, which the run is given. Try it with op test. For edit, an empty text removes it" })),
       delivery: opt(oneOf(["direct", "assistant", "silent"]))
     }),
     replay: "safe",
@@ -89897,7 +90510,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
         const state3 = await api.snapshot(RoutinesDoc, context2);
         const list = Object.values(state3?.routines ?? {}).filter((r2) => r2.botId === role.botId && r2.status !== "done");
         if (list.length === 0) return text4("No routines.");
-        return text4(list.map((r2) => `- ${r2.id} \xB7 ${r2.name} \xB7 ${english(describeTrigger(r2.trigger))} \xB7 ${r2.status}${r2.nextAt ? ` \xB7 next ${new Date(r2.nextAt).toISOString()}` : ""}`).join("\n"));
+        return text4(list.map((r2) => `- ${r2.id} \xB7 ${r2.name} \xB7 ${english(describeTrigger(r2.trigger))} \xB7 ${r2.status}${r2.check === void 0 ? "" : " \xB7 with a check"}${r2.nextAt ? ` \xB7 next ${new Date(r2.nextAt).toISOString()}` : ""}`).join("\n"));
       }
       if (args.op === "create") {
         const trigger = parseTrigger({ at: args.at, every: args.every, time: args.time, days: args.days, event: args.event });
@@ -89917,6 +90530,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
             trigger,
             tz: prefsTz,
             action: args.notify ? { kind: "notify", text: args.notify } : { kind: "run", instruction: args.instruction },
+            ...args.check?.trim() ? { check: args.check } : {},
             delivery: args.delivery ?? (args.notify ? "direct" : "direct"),
             status: attended(role) ? "enabled" : "draft",
             createdBy: role.origin,
@@ -89952,6 +90566,10 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
           if (args.name) r2.name = args.name;
           if (args.notify && r2.action.kind === "notify") r2.action = { kind: "notify", text: args.notify };
           if (args.instruction && r2.action.kind === "run") r2.action = { ...r2.action, instruction: args.instruction };
+          if (args.check !== void 0) {
+            if (args.check.trim()) r2.check = args.check;
+            else delete r2.check;
+          }
           if (args.delivery) r2.delivery = args.delivery;
           const trigger = args.at || args.every || args.time || args.event ? parseTrigger({ at: args.at, every: args.every, time: args.time, days: args.days, event: args.event }) : r2.trigger;
           if (typeof trigger !== "string") r2.trigger = trigger;
@@ -90012,6 +90630,8 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
     reader: { tier: "cheap", maxTurns: 10, tools: ["web_fetch", "report"] },
     operator: { tier: "smart", maxTurns: 40, tools: ["codemode", "tool_search", "shell_bash", "shell_read", "shell_edit", "ssh_exec", "ssh_job", "ssh_bash", "ssh_read", "ssh_edit", "vault_search", "vault_read", "vault_query", "report"] },
     coder: { tier: "smart", maxTurns: 40, tools: ["shell_worktree", "shell_read", "shell_edit", "shell_bash", "ssh_worktree", "ssh_read", "ssh_edit", "ssh_bash", "report"] },
+    /** A routine's check: a script with no model, which reads (checks.ts). */
+    check: { tier: "fast", maxTurns: 2, tools: ["codemode", "weather", "location_current", "calendar_list", "reminders_list", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "artifacts_get", "ssh_exec"] },
     routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_act"] }
   };
   var ORCHESTRATOR_OFFERED = ["codemode", "tool_search", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"];
@@ -90122,6 +90742,7 @@ artifacts: ${report3.artifacts.join(", ")}` : "";
           r2.awaited = !done;
           if (done && !r2.delivered.includes(r2.round)) r2.delivered.push(r2.round);
         }
+        if (done && records.some((r2) => r2.tainted)) (await tx.doc(RoleDoc, api.conversationId)).tainted = true;
         return { done, texts: done ? records.map((r2) => reportText(r2)) : [] };
       }, context2);
       if ("missing" in state2) return text4(`No task ${state2.missing.join(", ")}.`, true);
@@ -91038,8 +91659,8 @@ ${args.body ?? ""}`.trim() };
           const e2 = env();
           const role = await e2.role(api.conversationId);
           const args = call.arguments ?? {};
-          if (call.parent !== void 0 && role.role === "orchestrator" && classOf(call.name, args) !== "read") {
-            return { block: "Scripts can only read. Delegate anything that writes or changes things." };
+          if (call.parent !== void 0 && (role.role === "orchestrator" || role.role === "check") && classOf(call.name, args) !== "read") {
+            return { block: role.role === "check" ? "A check can only read. What it returns starts the run, which can act." : "Scripts can only read. Delegate anything that writes or changes things." };
           }
           if (!botAllows(role.botId, call.name)) {
             return { block: "The user limited that server to other bots. They can change that on its page in Settings \u2192 MCP Servers." };
@@ -91667,6 +92288,7 @@ ${passages.join("\n\n")}`;
         },
         identity: { attribution: { name: "Divergent", url: "https://divergent.dev" } }
       });
+      this.models.setProvider(checkProvider());
       this.models.setProvider(curated(deepseekProvider()));
       this.models.setProvider(curated(openaiProvider()));
       this.models.setProvider(curated(openrouterProvider()));
@@ -91909,23 +92531,23 @@ ${passages.join("\n\n")}`;
   var STOPWORDS = new Set(
     "about above after again also because been before being below between both could does doing down during each from further have having here hers herself himself into itself just more most myself once only other ours over same should some such than that their theirs them then there these they this those through under until very what when where which while whom will with would your yours yourself what's that's there's i'm you're it's don't can't won't please thanks thank".split(" ")
   );
-  function textOf2(content) {
+  function textOf3(content) {
     if (typeof content === "string") return content;
     if (!Array.isArray(content)) return "";
     return content.flatMap((b2) => b2?.type === "text" && typeof b2.text === "string" ? [b2.text] : []).join("\n");
   }
-  __name(textOf2, "textOf");
+  __name(textOf3, "textOf");
   function recallDoc(entry2) {
     const message2 = entry2.model?.[0];
     const at2 = message2?.timestamp ?? 0;
     if (entry2.kind === "app.input" || entry2.kind === "pi.user") {
       const data = entry2.data ?? {};
       if ((data.origin ?? "user") !== "user") return void 0;
-      const text5 = (data.text ?? textOf2(message2?.content)).trim();
+      const text5 = (data.text ?? textOf3(message2?.content)).trim();
       return text5 ? { entry: entry2.id, who: "you", at: at2, text: text5 } : void 0;
     }
     if (entry2.kind === "pi.assistant" && message2?.role === "assistant") {
-      const text5 = textOf2(message2.content).trim();
+      const text5 = textOf3(message2.content).trim();
       return text5 && text5 !== "NO_REPLY" ? { entry: entry2.id, who: "assistant", at: at2, text: text5 } : void 0;
     }
     return void 0;
@@ -92300,13 +92922,13 @@ ${body}`)}`
   __name(stowBot, "stowBot");
 
   // src/agent/view.ts
-  function textOf3(content) {
+  function textOf4(content) {
     if (typeof content === "string") return content;
     return (content ?? []).filter((b2) => b2.type === "text").map((b2) => b2.text ?? "").join("");
   }
-  __name(textOf3, "textOf");
+  __name(textOf4, "textOf");
   function resultText(content) {
-    const t2 = textOf3(content).replace(/<untrusted[^>]*>|<\/untrusted[^>]*>/g, "").trim();
+    const t2 = textOf4(content).replace(/<untrusted[^>]*>|<\/untrusted[^>]*>/g, "").trim();
     return t2.length > 600 ? `${t2.slice(0, 600)}\u2026` : t2;
   }
   __name(resultText, "resultText");
@@ -92409,7 +93031,7 @@ ${body}`)}`
         const origin2 = data.origin ?? "user";
         start(entry2, origin2 === "bot");
         if (origin2 === "user") {
-          const text5 = data.text ?? textOf3(message2?.content);
+          const text5 = data.text ?? textOf4(message2?.content);
           items.push({ kind: "user", id: `u${entry2.id}`, text: text5, source: data.source ?? "typed", ...data.citations?.length ? { citations: data.citations } : {}, ...data.attachments?.length ? { attachments: data.attachments } : {} });
         } else if (origin2 === "bot" && data.roomId !== void 0) {
           items.push({ kind: "handoff", id: `h${entry2.id}`, from: "room", fromName: data.roomName ?? said2("room.aRoom"), text: data.text ?? "", roomId: data.roomId });
@@ -92784,6 +93406,8 @@ ${recent.join("\n")}`
     threads = /* @__PURE__ */ new Map();
     /** What each client has on screen: `on`, a Thread or the list of bots, and the bot whose Thread it is. `app` is the
      * app's own windows; a paired device has its client address (devices.md "Using a hub's bots"). */
+    /** Runs the scripts; a test's own in its place. */
+    sandbox = codemodeSandbox;
     attending = /* @__PURE__ */ new Map();
     /** The time zone each client said it is in, since this process began. */
     zones = /* @__PURE__ */ new Map();
@@ -92872,7 +93496,7 @@ ${recent.join("\n")}`
       const registry2 = createRegistry();
       registry2.install(defineExtension({ name: "divergent.tools", tools: ALL_TOOLS, tasks: [WorkerTask, RoutineTask, DiscussionTask, StowTask] }));
       globalThis.__sandboxEvent = sandboxEvent;
-      registry2.install(createCodemodeExtension({ sandbox: codemodeSandbox, models: false }));
+      registry2.install(createCodemodeExtension({ sandbox: this.sandbox, models: false }));
       registry2.install(createToolSearchExtension());
       globalThis.__programEvent = programEvent;
       globalThis.__sshResult = sshResult;
@@ -93075,7 +93699,7 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
     }
     /** When the next routine is due that needs the agent. The system shows reminders by itself (host.md "Reminders"). */
     nextRun() {
-      const due = Object.values(this.routines.routines).flatMap((r2) => r2.status === "enabled" && r2.action.kind !== "notify" && r2.trigger.kind !== "event" && r2.nextAt !== void 0 ? [r2.nextAt] : []);
+      const due = Object.values(this.routines.routines).flatMap((r2) => r2.status === "enabled" && (r2.action.kind !== "notify" || r2.check !== void 0) && r2.trigger.kind !== "event" && r2.nextAt !== void 0 ? [r2.nextAt] : []);
       return due.length > 0 ? Math.min(...due) : null;
     }
     /** A background refresh (host.md "In the background"): runs what came due, and answers once nothing works any more. A
@@ -93388,6 +94012,7 @@ ${blueprints}${pages}`;
           hook(GenerationTask, {
             beforeRequest: /* @__PURE__ */ __name(async (request2, api) => {
               const role = await this.role(api.conversationId);
+              if (role.role === "check") return void 0;
               const messages = [...request2.messages];
               const last = messages[messages.length - 1];
               if (last === void 0 || last.role !== "user") return void 0;
@@ -93581,6 +94206,7 @@ ${lines2.join("\n")}
         const r2 = state2.routines[routineId];
         if (r2 === void 0) return;
         r2.sleeperTaskId = void 0;
+        if (r2.status === "done") delete (await tx.doc(CheckStoreDoc)).values[routineId];
         if (r2.status === "enabled" && r2.trigger.kind === "event") {
           delete r2.nextAt;
           const task = await tx.createTask(RoutineTask, { routineId }, { ownership: { kind: "conversation" }, conversationId: thread, background: true });
@@ -93748,7 +94374,7 @@ ${error.stack}` : String(error)}`);
       const now = Date.now();
       const reminders = [];
       for (const r2 of Object.values(this.routines.routines)) {
-        if (r2.status !== "enabled" || r2.action.kind !== "notify") continue;
+        if (r2.status !== "enabled" || r2.action.kind !== "notify" || r2.check !== void 0) continue;
         let at2 = r2.nextAt;
         let n2 = 0;
         while (at2 !== void 0 && at2 < now + 7 * 864e5 && reminders.length < 48 && n2 < 48) {
@@ -93987,8 +94613,11 @@ ${error.stack}` : ""}`);
           const fromBot = this.isBusy(botId) && role.origin === "bot";
           const files = this.uploads.take(botId, m2.attachments, this.vault, this.seesImages());
           const attachments = files.ready.map((f2) => f2.attached);
-          if (attachments.length > 0 && !role.tainted) {
-            await this.harness.commit(async (tx) => void Object.assign(await tx.doc(RoleDoc, root.id), { tainted: true }), context).catch((error) => {
+          const before = role.tainted === true;
+          const tainted = attachments.length > 0 || before && this.isBusy(botId);
+          const taint3 = /* @__PURE__ */ __name((on) => this.harness.commit(async (tx) => void ((await tx.doc(RoleDoc, root.id)).tainted = on), context), "taint");
+          if (tainted !== before) {
+            await taint3(tainted).catch((error) => {
               files.undo();
               throw error;
             });
@@ -94003,8 +94632,9 @@ ${error.stack}` : ""}`);
               entry: { kind: "app.input", data: { origin: "user", source: String(m2.source ?? "typed"), text: text5, ...citations.length ? { citations } : {}, ...attachments.length ? { attachments } : {}, ...typeof m2.pairedDevice === "string" ? { pairedDevice: m2.pairedDevice } : {} } }
             },
             context
-          ).catch((error) => {
+          ).catch(async (error) => {
             files.undo();
+            if (before && !tainted) await taint3(true);
             throw error;
           });
           await this.harness.commit(async (tx) => {
@@ -94322,8 +94952,9 @@ ${error.stack}` : ""}`);
           return;
         }
         case "usage": {
-          const usage = await this.harness.usage(context);
-          return JSON.parse(JSON.stringify(usage));
+          const usage = JSON.parse(JSON.stringify(await this.harness.usage(context)));
+          delete usage.models?.[`${CHECK_MODEL.provider}/${CHECK_MODEL.modelId}`];
+          return usage;
         }
         case "vault": {
           return { location: this.vault.location(), datasets: native.vaultLocation("data"), datasetList: listDatasets(), ...this.vault.size() };
@@ -94545,8 +95176,10 @@ ${error.stack}` : ""}`);
           prefs.grants = prefs.grants.filter((g4) => g4.botId !== botId);
           delete prefs.lastUserMessageAt[botId];
           const routines = await tx.doc(RoutinesDoc);
+          const checks = await tx.doc(CheckStoreDoc);
           for (const r2 of Object.values(routines.routines)) {
             if (r2.botId !== botId) continue;
+            delete checks.values[r2.id];
             r2.status = "done";
             r2.sleeperTaskId = void 0;
             r2.nextAt = void 0;

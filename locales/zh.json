@@ -1219,6 +1219,7 @@
   },
   "said": {
     "notice": {
+      "check": "“%{name}”的检查失败",
       "dataset": "对“%{dataset}”的更改未保存",
       "decision": "需要你决定"
     },
@@ -1548,6 +1549,7 @@
       "here": "你的位置"
     },
     "outcome": {
+      "checkFailed": "检查失败",
       "reminded": "已提醒",
       "paused": "已暂停：最近没有消息",
       "noKey": "没有模型密钥",

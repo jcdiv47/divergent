@@ -141,8 +141,8 @@ export const ApprovalGate = defineExtension({
 				const role = await e.role(api.conversationId as number);
 				const args = (call.arguments ?? {}) as Record<string, unknown>;
 				// The orchestrator's scripts may call only read-class tools (orchestration.md "The orchestrator seat").
-				if (call.parent !== undefined && role.role === "orchestrator" && classOf(call.name, args) !== "read") {
-					return { block: "Scripts can only read. Delegate anything that writes or changes things." };
+				if (call.parent !== undefined && (role.role === "orchestrator" || role.role === "check") && classOf(call.name, args) !== "read") {
+					return { block: role.role === "check" ? "A check can only read. What it returns starts the run, which can act." : "Scripts can only read. Delegate anything that writes or changes things." };
 				}
 				// A server may be limited to some bots (capabilities.md "Which bots may use a connection"), applied on the
 				// next call.

@@ -19,6 +19,8 @@ import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-search";
 import { programEvent } from "../host/process.ts";
+import type { CodemodeSandboxBase } from "@earendil-works/pi-codemode/portable";
+import { CHECK_MODEL } from "./checks.ts";
 import { codemodeSandbox, sandboxEvent } from "../host/sandboxes.ts";
 import { native } from "../host/native.ts";
 import { localZone, setLocalZone } from "../host/zone.ts";
@@ -48,7 +50,7 @@ import {
 	RoleDoc,
 	type RoleState,
 	type RoutineRecord,
-	RoutinesDoc,
+	CheckStoreDoc, RoutinesDoc,
 	type RoutinesState,
 	SeenDoc,
 	type SeenState,
@@ -155,6 +157,8 @@ export class App implements AppEnv {
 	private threads = new Map<string, BotThread>();
 	/** What each client has on screen: `on`, a Thread or the list of bots, and the bot whose Thread it is. `app` is the
 	 * app's own windows; a paired device has its client address (devices.md "Using a hub's bots"). */
+	/** Runs the scripts; a test's own in its place. */
+	sandbox: CodemodeSandboxBase = codemodeSandbox;
 	private readonly attending = new Map<string, { on: boolean; botId?: string }>();
 	/** The time zone each client said it is in, since this process began. */
 	private readonly zones = new Map<string, string>();
@@ -264,7 +268,7 @@ export class App implements AppEnv {
 		const registry = createRegistry();
 		registry.install(defineExtension({ name: "divergent.tools", tools: ALL_TOOLS as never, tasks: [WorkerTask, RoutineTask, DiscussionTask, StowTask] as never }));
 		(globalThis as { __sandboxEvent?: unknown }).__sandboxEvent = sandboxEvent;
-		registry.install(createCodemodeExtension({ sandbox: codemodeSandbox, models: false }));
+		registry.install(createCodemodeExtension({ sandbox: this.sandbox, models: false }));
 		registry.install(createToolSearchExtension());
 		(globalThis as { __programEvent?: unknown }).__programEvent = programEvent;
 		(globalThis as { __sshResult?: unknown }).__sshResult = sshResult;
@@ -484,7 +488,7 @@ export class App implements AppEnv {
 
 	/** When the next routine is due that needs the agent. The system shows reminders by itself (host.md "Reminders"). */
 	private nextRun(): number | null {
-		const due = Object.values(this.routines.routines).flatMap((r) => (r.status === "enabled" && r.action.kind !== "notify" && r.trigger.kind !== "event" && r.nextAt !== undefined ? [r.nextAt] : []));
+		const due = Object.values(this.routines.routines).flatMap((r) => (r.status === "enabled" && (r.action.kind !== "notify" || r.check !== undefined) && r.trigger.kind !== "event" && r.nextAt !== undefined ? [r.nextAt] : []));
 		return due.length > 0 ? Math.min(...due) : null;
 	}
 
@@ -802,6 +806,8 @@ export class App implements AppEnv {
 				hook(GenerationTask, {
 					beforeRequest: async (request, api) => {
 						const role = await this.role(api.conversationId as number);
+						// A check's request is its script (checks.ts).
+						if (role.role === "check") return undefined;
 						const messages = [...request.messages];
 						const last = messages[messages.length - 1] as { role: string; content: unknown } | undefined;
 						if (last === undefined || last.role !== "user") return undefined;
@@ -1005,6 +1011,7 @@ export class App implements AppEnv {
 			const r = state.routines[routineId];
 			if (r === undefined) return;
 			r.sleeperTaskId = undefined;
+			if (r.status === "done") delete (await tx.doc(CheckStoreDoc)).values[routineId];
 			if (r.status === "enabled" && r.trigger.kind === "event") {
 				delete r.nextAt;
 				const task = await tx.createTask(RoutineTask, { routineId }, { ownership: { kind: "conversation" }, conversationId: thread as never, background: true });
@@ -1191,7 +1198,7 @@ export class App implements AppEnv {
 		const now = Date.now();
 		const reminders: { id: string; at: number; title: Said; body: string; botId: string }[] = [];
 		for (const r of Object.values(this.routines.routines)) {
-			if (r.status !== "enabled" || r.action.kind !== "notify") continue;
+			if (r.status !== "enabled" || r.action.kind !== "notify" || r.check !== undefined) continue;
 			let at = r.nextAt;
 			let n = 0;
 			while (at !== undefined && at < now + 7 * 86_400_000 && reminders.length < 48 && n < 48) {
@@ -1808,8 +1815,10 @@ export class App implements AppEnv {
 				return;
 			}
 			case "usage": {
-				const usage = await this.harness.usage(context);
-				return JSON.parse(JSON.stringify(usage));
+				const usage = JSON.parse(JSON.stringify(await this.harness.usage(context)));
+				// No model: what stands for one in a routine's check.
+				delete usage.models?.[`${CHECK_MODEL.provider}/${CHECK_MODEL.modelId}`];
+				return usage;
 			}
 			case "vault": {
 				return { location: this.vault.location(), datasets: native.vaultLocation("data"), datasetList: listDatasets(), ...this.vault.size() };
@@ -2044,8 +2053,10 @@ export class App implements AppEnv {
 				prefs.grants = prefs.grants.filter((g) => g.botId !== botId);
 				delete prefs.lastUserMessageAt[botId];
 				const routines = await tx.doc(RoutinesDoc);
+				const checks = await tx.doc(CheckStoreDoc);
 				for (const r of Object.values(routines.routines)) {
 					if (r.botId !== botId) continue;
+					delete checks.values[r.id];
 					r.status = "done";
 					r.sleeperTaskId = undefined;
 					r.nextAt = undefined;

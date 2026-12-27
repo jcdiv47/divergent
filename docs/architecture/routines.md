@@ -72,6 +72,11 @@ store("lastFailed", last.id);
 return { failed: last };
 ```
 
+- **What it gets and gives.** It is the body of an async function. For a routine on an event, `event` is the payload. What it returns, at most 16 KiB, reaches the run fenced as data; `null`, `false` or nothing means there is nothing to do. When the check read something that taints a run, the run it starts is [tainted](trust.md#web-taint) too.
+- **A check that fails** starts nothing. The Routines screen shows it, and a card in the Thread says so once, until the check has worked again.
+- **Test Now** runs the check too, and forgets what it stored, so the next due time finds the same.
+- **With `notify`** the text is posted only when the check found something. Such a routine is not a reminder: devices don't [mirror](server.md#reminders) it, and it pauses with the others when you are [away for long](#hygiene).
+
 `ssh_exec` is `read` class only on a host whose policy is `read`; on any other host it is `write`, and a check can't call it ([SSH hosts](capabilities.md#ssh-hosts)).
 
 ### Screening

@@ -175,6 +175,8 @@ export type RoutineRecord = {
 	tz: string;
 	/** `notify` posts the text with no model; `run` has a routine worker follow the instruction. */
 	action: { kind: "notify"; text: string } | { kind: "run"; instruction: string; tier?: Tier };
+	/** A script that decides whether it acts at all, and on what (checks.ts). */
+	check?: string;
 	delivery: "direct" | "assistant" | "silent";
 	status: "enabled" | "paused" | "draft" | "done";
 	createdBy: Origin;
@@ -190,6 +192,15 @@ export type RoutineRecord = {
 	/** Counts queued events; the sleeper waits on the next one's signal. */
 	eventSeq?: number;
 };
+
+/** What each routine's check keeps with `store()`, by routine. */
+export const CheckStoreDoc = defineDoc<{ values: Record<string, Record<string, any>>; [key: string]: any }>({
+	kind: "app.routine-checks",
+	version: 1,
+	scope: "session",
+	initial: () => ({ values: {} }),
+	checkpointWhen: never,
+});
 
 export type RoutineEvent = { source: string; id: string; payload: Record<string, unknown>; at: number };
 

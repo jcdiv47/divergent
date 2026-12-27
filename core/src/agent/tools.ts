@@ -102,7 +102,7 @@ export function toolsFor(role: string, botId: string): string[] {
 	// MCP tools (deferred, found with tool_search or api(...)): every role but the reader. The orchestrator and the
 	// researcher get reads only; writes go to a worker (orchestration.md "Roles").
 	if (role === "reader") return base;
-	const readsOnly = role === "orchestrator" || role === "researcher";
+	const readsOnly = role === "orchestrator" || role === "researcher" || role === "check";
 	const mcp = role === "coder" ? [] : mcpHub.tools().filter((t) => (!readsOnly || t.readOnly) && botAllows(botId, t.name));
 	const listed = base.filter((t) => (sshHub.enabled || !SSH_TOOLS.has(t)) && (shellHere() || !SHELL_TOOLS.has(t)) && deviceHas(t));
 	return [...listed, ...mcp.map((t) => t.name)];
@@ -856,6 +856,7 @@ const routine = defineTool({
 		event: opt(obj({ source: str({ description: "The event source: webhooks post to /hooks/<source> on the Mac" }), filter: opt(anyObject("Top-level payload fields and the text values they must equal")) }, { description: "Run on a signed webhook event instead of a schedule (Mac only)" })),
 		notify: opt(str({ description: "Reminder text: posts this with no model" })),
 		instruction: opt(str({ description: "What the routine worker does each time (for briefs and checks)" })),
+		check: opt(str({ description: "JavaScript run at each due time with no model, before `notify` or `instruction`: for 'tell me when …'. The body of an async function, as in codemode: it calls read tools (`await tools.web_fetch({ url })`; `ssh_exec` only on read-only hosts), keeps what it has seen with store(key, value) and load(key), and gets a webhook's payload as `event`. Return null when there is nothing to do, else a small JSON value, which the run is given. Try it with op test. For edit, an empty text removes it" })),
 		delivery: opt(oneOf(["direct", "assistant", "silent"])),
 	}),
 	replay: "safe",
@@ -866,7 +867,7 @@ const routine = defineTool({
 			const state = await api.snapshot(RoutinesDoc, context);
 			const list = Object.values(state?.routines ?? {}).filter((r) => r.botId === role.botId && r.status !== "done");
 			if (list.length === 0) return text("No routines.");
-			return text(list.map((r) => `- ${r.id} · ${r.name} · ${english(describeTrigger(r.trigger))} · ${r.status}${r.nextAt ? ` · next ${new Date(r.nextAt).toISOString()}` : ""}`).join("\n"));
+			return text(list.map((r) => `- ${r.id} · ${r.name} · ${english(describeTrigger(r.trigger))} · ${r.status}${r.check === undefined ? "" : " · with a check"}${r.nextAt ? ` · next ${new Date(r.nextAt).toISOString()}` : ""}`).join("\n"));
 		}
 		if (args.op === "create") {
 			const trigger = parseTrigger({ at: args.at, every: args.every, time: args.time, days: args.days, event: args.event as never });
@@ -886,6 +887,7 @@ const routine = defineTool({
 					trigger,
 					tz: prefsTz,
 					action: args.notify ? { kind: "notify", text: args.notify } : { kind: "run", instruction: args.instruction! },
+					...(args.check?.trim() ? { check: args.check } : {}),
 					delivery: args.delivery ?? (args.notify ? "direct" : "direct"),
 					status: attended(role) ? "enabled" : "draft",
 					createdBy: role.origin,
@@ -921,6 +923,10 @@ const routine = defineTool({
 				if (args.name) r.name = args.name;
 				if (args.notify && r.action.kind === "notify") r.action = { kind: "notify", text: args.notify };
 				if (args.instruction && r.action.kind === "run") r.action = { ...r.action, instruction: args.instruction };
+				if (args.check !== undefined) {
+					if (args.check.trim()) r.check = args.check;
+					else delete r.check;
+				}
 				if (args.delivery) r.delivery = args.delivery;
 				const trigger = args.at || args.every || args.time || args.event ? parseTrigger({ at: args.at, every: args.every, time: args.time, days: args.days, event: args.event as never }) : r.trigger;
 				if (typeof trigger !== "string") r.trigger = trigger as never;
@@ -994,6 +1000,8 @@ export const ROLES: Record<string, { tier: Tier; maxTurns: number; tools: string
 	reader: { tier: "cheap", maxTurns: 10, tools: ["web_fetch", "report"] },
 	operator: { tier: "smart", maxTurns: 40, tools: ["codemode", "tool_search", "shell_bash", "shell_read", "shell_edit", "ssh_exec", "ssh_job", "ssh_bash", "ssh_read", "ssh_edit", "vault_search", "vault_read", "vault_query", "report"] },
 	coder: { tier: "smart", maxTurns: 40, tools: ["shell_worktree", "shell_read", "shell_edit", "shell_bash", "ssh_worktree", "ssh_read", "ssh_edit", "ssh_bash", "report"] },
+	/** A routine's check: a script with no model, which reads (checks.ts). */
+	check: { tier: "fast", maxTurns: 2, tools: ["codemode", "weather", "location_current", "calendar_list", "reminders_list", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "artifacts_get", "ssh_exec"] },
 	routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_act"] },
 };
 
