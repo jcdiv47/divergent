@@ -1,0 +1,26 @@
+# Divergent's relay on the internet: one port with a certificate for the bare address, which Let's Encrypt gives for six
+# days at a time and checks over port 80.
+{
+	admin off
+	http_port 80
+	https_port 24443
+	default_sni 203.0.113.7
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://203.0.113.7 {
+	tls {
+		issuer acme {
+			profile shortlived
+			disable_tlsalpn_challenge
+		}
+	}
+	# Only the DERP server on this machine may ask which keys are admitted.
+	@inside path /derp/admit*
+	respond @inside 404
+	@derp path /derp /derp/probe /derp/latency-check /generate_204
+	reverse_proxy @derp 127.0.0.1:8471
+	reverse_proxy 127.0.0.1:8470
+}

@@ -203,6 +203,23 @@ cd ext/divergent-native/tailcat && go build -o derper tailscale.com/cmd/derper &
 cargo run -- --listen 127.0.0.1:8470 --data ./data --derp-host relay.example.com --derp-port 8443
 ```
 
+On a hosted machine all of it can share one port, for TCP and UDP, with a certificate for the machine's bare address. `relay/systemd/`
+has the units and the Caddyfile for that: Caddy answers with TLS and passes `/derp` to `derper` and the rest to the relay, which
+both listen on that machine only, and a second `derper` does nothing but STUN. Caddy needs version 2.10 or later, and TCP port 80
+open: Let's Encrypt gives a certificate for an address only for six days, and checks it there. Put your address and port in place
+of `203.0.113.7` and `24443`:
+
+```sh
+(cd ext/divergent-native/tailcat && CGO_ENABLED=0 go build -o derper tailscale.com/cmd/derper)
+sudo useradd --system --user-group --shell /usr/sbin/nologin divergent-relay                       # and divergent-relay-tls
+sudo useradd --system -g divergent-relay --shell /usr/sbin/nologin divergent-derper
+sudo install -Dm755 -t /usr/local/lib/divergent-relay derper divergent-relay caddy
+sudo install -Dm644 -t /etc/divergent-relay Caddyfile
+sudo install -Dm644 -t /etc/systemd/system *.service
+sudo systemctl enable --now divergent-relay divergent-derper divergent-stun divergent-relay-tls
+sudo cat /var/lib/divergent-relay/token                                                            # what `divergent-server setup` asks for
+```
+
 To connect devices without running `derper`, borrow one of Tailscale's public DERP regions. The server reaches a relay on
 its own machine over plain HTTP:
 

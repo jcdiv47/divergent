@@ -207,7 +207,7 @@ echo end
 
     locked = unit.ask(type="lock")["ok"] and not unit.open()
     check("locks when asked", locked)
-    check("locked, it still answers its devices, first with which server it is", dial() == ["roster", "locked"])
+    check("locked, it still answers its devices, first with which server it is", (seen := dial()) == ["roster", "welcome", "locked"], " ".join(seen))
     unit.ask(type="unlock", key=key); systemctl("restart", name)
     check("a restart of the unit locks it", not unit.open())
     check("and nothing was lost", unit.ask(type="unlock", key=key)["ok"] and unit.has_note())

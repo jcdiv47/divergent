@@ -1,0 +1,27 @@
+# Tells a device its own address as the internet sees it (STUN), on UDP 24443, for Divergent's relay. The DERP server can't
+# do it while it listens on this machine only.
+[Unit]
+Description=Divergent STUN server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=divergent-stun
+StateDirectoryMode=0700
+ExecStart=/usr/local/lib/divergent-relay/derper -c /var/lib/divergent-stun/derper.key -a :8472 -http-port=-1 -derp=false -stun=true -stun-port=24443 -home blank
+Restart=always
+RestartSec=5
+MemoryMax=128M
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

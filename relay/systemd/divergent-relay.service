@@ -1,0 +1,30 @@
+# Divergent's relay: finds devices for a Divergent server and holds sealed notifications. It listens on this machine only;
+# divergent-relay-tls.service answers for it on the internet.
+[Unit]
+Description=Divergent relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=divergent-relay
+Group=divergent-relay
+StateDirectory=divergent-relay
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/local/lib/divergent-relay/divergent-relay --listen 127.0.0.1:8470 --data /var/lib/divergent-relay --derp-host 203.0.113.7 --derp-port 24443 --stun-port 24443
+Restart=always
+RestartSec=5
+MemoryMax=512M
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
