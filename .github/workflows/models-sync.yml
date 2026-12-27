@@ -94,5 +94,5 @@ jobs:
           if [[ -n "$number" ]]; then
             gh pr edit "$number" --body-file "$RUNNER_TEMP/body.md"
           else
-            gh pr create --base main --head models-sync --title "Models: sync prices and limits from models.dev" --body-file "$RUNNER_TEMP/body.md"
+            gh pr create --base dev --head models-sync --title "Models: sync prices and limits from models.dev" --body-file "$RUNNER_TEMP/body.md"
           fi
