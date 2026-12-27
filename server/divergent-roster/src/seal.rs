@@ -58,6 +58,20 @@ pub fn open(sealed: &str, space: &str, device: &str, private: &[u8]) -> Option<Z
     open_bytes(&STANDARD.decode(sealed).ok()?, &purpose(space, device), private).filter(|key| key.len() == 32)
 }
 
+fn notice(space: &str, device: &str) -> Vec<u8> {
+    format!("divergent-notification/1\n{space}\n{device}").into_bytes()
+}
+
+/// Seals a notification for a device, to its notification key. The purpose is another than the space key's, so neither
+/// can be taken for the other.
+pub fn seal_notice(bytes: &[u8], space: &str, device: &str, to: &str) -> Option<String> {
+    seal_bytes(bytes, &notice(space, device), to).map(|sealed| STANDARD.encode(sealed))
+}
+
+pub fn open_notice(sealed: &str, space: &str, device: &str, private: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+    open_bytes(&STANDARD.decode(sealed).ok()?, &notice(space, device), private)
+}
+
 const BACKUP: &[u8] = b"divergent-server-backup/1";
 
 /// Seals the server's part of a backup to its recovery code.
@@ -72,6 +86,16 @@ pub fn open_backup(sealed: &[u8], private: &[u8]) -> Option<Zeroizing<Vec<u8>>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_notification_opens_only_for_its_device_and_is_no_space_key() {
+        let (private, public) = new_key();
+        let sealed = seal_notice(&[7; 32], "space", "phone", &public).unwrap();
+        assert_eq!(open_notice(&sealed, "space", "phone", &private).unwrap().as_slice(), [7; 32]);
+        assert!(open_notice(&sealed, "space", "tablet", &private).is_none());
+        assert!(open(&sealed, "space", "phone", &private).is_none());
+        assert!(open_notice(&seal(&[7; 32], "space", "phone", &public).unwrap(), "space", "phone", &private).is_none());
+    }
 
     #[test]
     fn a_space_key_opens_only_for_the_device_and_space_it_was_sealed_for() {

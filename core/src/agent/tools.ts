@@ -960,7 +960,7 @@ const ask = defineTool({
 			if (first) {
 				await api.memo("decision.posted", true, context);
 				await env().postCard(role.botId, { type: "decision", decisionId: id }, `decision:${id}`);
-				env().notify(role.botId, "Decision needed", args.question, "decision");
+				env().notify(role.botId, said("notice.decision"), args.question, "decision");
 			}
 			env().changed();
 			return { kind: "sleep", signals: [DecisionSignal.key(key)], until };

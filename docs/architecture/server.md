@@ -130,6 +130,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `secret { service, value? }` | A key or token typed in the native secure field, from Rust to Rust: JavaScript never has it on either side ([Secrets](trust.md#secrets)). Without `value` the one there is is removed. Signed either way, and answered once a model key was [tried](runtime.md#providers-and-keys) |
 | `mirror { … }` | File changes from a Mac that [mirrors the vault](vault.md#the-mac-mirror) |
 | `tool-result { callId, … }`, `tool-data { … }` | The answer to a device tool; data a device shares ahead of time ([Device tools](#device-tools)) |
+| `push { address }`, `noticed { id }` | Where this device collects sealed notifications, or with null that it doesn't; that it has a `notice` |
 | `limit-request { amount, note? }` | Asks the administrator for more budget ([Budgets](administration.md#budgets)) |
 | `bot-request { botId, command }` | One of the above for a named bot |
 
@@ -137,7 +138,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 
 | Message | Effect |
 | --- | --- |
-| `welcome { version }`, `outdated { versions }`, `locked`, `suspended`, `removed` | How `hello` was answered; `outdated` names what the server speaks when no version is shared |
+| `welcome { version, relay? }`, `outdated { versions }`, `locked`, `suspended`, `removed` | How `hello` was answered; `outdated` names what the server speaks when no version is shared |
 | `unlocked` | The space was opened, by whichever device: one that heard `locked` says `hello` again |
 | `pair-ready { address, clientKey, seconds }`, `pair-request { device, proof }`, `pair-ended` | What the pairing code is made of; the device that came with it; the code is no longer good |
 | `space-key { sealed }` | The [new space key](devices.md#removing-a-device), for this device only |
@@ -145,7 +146,7 @@ Every app speaks to its person's space over its [tunnel](devices.md#the-tunnel),
 | `snapshot`, `change` | What the screens show: bots with the last thing said and what is unread, Threads, artifacts, tasks, routines, reminders to come, limits and usage |
 | `stream { text, botId }` | The live answer |
 | `tool-call { callId, tool, args, approval? }`, `tool-cancel` | Asks this device to run one of its tools |
-| `notice` | What a notification says, while the device is connected |
+| `notice { id, kind, botId, title, body }` | What a notification says, while the device is connected; with the kind `seen`, that those of a bot can go |
 | Replies | Answers to requests, to the client that asked |
 
 Input `source` values: `typed`, `voice`, `quick-ask`, `share`, `notification-reply`, `artifact`, `mcp-app`, `handoff`, `room`. `handoff` and `room` mark input another bot or a room delivers, with `origin: bot`.
@@ -179,7 +180,7 @@ A reminder (`action: notify`, [Routines](routines.md#reminders-and-todos)) needs
 
 ## Notifications
 
-The space decides what is worth a notification: answers you didn't wait for (or that there is none because the run failed, not one you stopped), approvals, decision cards, routine results, reminders, and that it is locked. It sends it to each of the person's devices, unless one of them has that Thread on screen. A connected device gets it over the tunnel; one that isn't, as sealed push through the relay ([Notifications to a device](devices.md#notifications)). Reading it on one device withdraws it on the others when they next hear from the space.
+The space decides what is worth a notification: answers you didn't wait for (or that there is none because the run failed, not one you stopped), approvals, decision cards, routine results, reminders, and that it is locked. It sends it to each of the person's devices, unless one of them has that Thread on screen. A connected device gets it over the tunnel and says that it has it. One that isn't connected, or stays silent for ten seconds, as a phone that went to sleep does, gets it as sealed push through the relay ([Notifications to a device](devices.md#notifications)). That the space is locked is told once a minute has passed after a restart and no device opened it, and not when somebody chose **Lock Now**. Reading it on one device withdraws it on the others when they next hear from the space.
 
 A press opens the Thread. An approval notification opens the review; it never allows or denies by itself ([App](app.md#notifications)). An answer too long to show whole comes with a summary from the `cheap` tier, starting "Summary · ", or its beginning when that fails.
 

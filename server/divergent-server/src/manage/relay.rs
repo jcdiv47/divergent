@@ -1,14 +1,17 @@
 //! The server's side of its relay (docs/architecture/devices.md "The relay"): where its DERP server is, and which tunnel
 //! keys that admits. The relay forgets nothing by itself, but may be replaced or restored, so it is told now and then.
 
+use std::collections::VecDeque;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
+use base64::Engine;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use super::Event;
+use crate::notices::address_ok;
 
 const AGAIN: Duration = Duration::from_secs(10 * 60);
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -22,13 +25,24 @@ pub fn address(text: &str) -> Result<String, String> {
     if bare && (url.scheme() == "https" || (url.scheme() == "http" && here)) { Ok(text.into()) } else { Err("A relay's address begins with https://.".into()) }
 }
 
-fn ask(method: reqwest::Method, url: String, token: &str, body: Option<Value>) -> Result<Value, String> {
+/// What goes with a request besides the token.
+#[derive(Default)]
+struct Sent {
+    headers: Vec<(&'static str, String)>,
+    body: Vec<u8>,
+}
+
+fn json_of(body: &Value) -> Sent {
+    Sent { headers: vec![("content-type", "application/json".into())], body: body.to_string().into_bytes() }
+}
+
+fn ask(method: reqwest::Method, url: String, token: &str, sent: Sent) -> Result<Value, String> {
     divergent_host::runtime().block_on(async {
         // Never to another address: the token would go there too.
         let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(PATIENCE).build().map_err(|e| e.to_string())?;
-        let mut request = client.request(method, url).bearer_auth(token);
-        if let Some(body) = body {
-            request = request.header("content-type", "application/json").body(body.to_string());
+        let mut request = client.request(method, url).bearer_auth(token).body(sent.body);
+        for (name, value) in sent.headers {
+            request = request.header(name, value);
         }
         let answer = request.send().await.map_err(|e| format!("The relay can't be reached: {}", e.without_url()))?;
         let (status, text) = (answer.status(), answer.text().await.unwrap_or_default());
@@ -39,7 +53,7 @@ fn ask(method: reqwest::Method, url: String, token: &str, body: Option<Value>) -
 
 /// Where the relay's DERP server is, which also shows that the token is right.
 pub fn region(url: &str, token: &str) -> Result<Value, String> {
-    let region = ask(reqwest::Method::GET, format!("{url}/derp/region"), token, None)?;
+    let region = ask(reqwest::Method::GET, format!("{url}/derp/region"), token, Sent::default())?;
     if region["RegionID"].is_i64() { Ok(region) } else { Err("The relay doesn't say where its DERP server is.".into()) }
 }
 
@@ -49,12 +63,47 @@ struct Wanted {
     keys: Vec<String>,
 }
 
-/// Registers the keys, off the manager's own thread.
+/// A notification for a device, or with nothing sealed only its place at the relay, or the end of that.
+struct Push {
+    address: String,
+    item: String,
+    replaces: String,
+    sealed: Vec<u8>,
+    ends: bool,
+}
+
+/// The most that waits for a relay that can't be reached.
+const MOST_PUSHES: usize = 500;
+/// After so many tries one is given up: it says something that was new.
+const TRIES: u32 = 6;
+
 #[derive(Default)]
-pub struct Relay(Arc<(Mutex<Wanted>, Condvar)>);
+struct Pushes(Mutex<VecDeque<Push>>, Condvar);
+
+/// Registers the keys, off the manager's own thread, and hands on what is for devices that aren't connected.
+#[derive(Default)]
+pub struct Relay(Arc<(Mutex<Wanted>, Condvar)>, Arc<Pushes>);
 
 impl Relay {
     pub fn start(&self, url: String, token: Zeroizing<String>, events: Sender<Event>) {
+        let (pushes, to, with) = (self.1.clone(), url.clone(), token.clone());
+        std::thread::spawn(move || {
+            loop {
+                let push = {
+                    let mut waiting = pushes.1.wait_while(pushes.0.lock().unwrap(), |waiting| waiting.is_empty()).unwrap();
+                    waiting.pop_front().expect("not empty")
+                };
+                let url = format!("{to}/push/{}", push.address);
+                let mut wait = Duration::from_secs(1);
+                for _ in 0..TRIES {
+                    let sent = Sent { headers: vec![("divergent-item", push.item.clone()), ("divergent-replaces", push.replaces.clone())], body: push.sealed.clone() };
+                    let Err(error) = ask(if push.ends { reqwest::Method::DELETE } else { reqwest::Method::PUT }, url.clone(), &with, sent) else { break };
+                    log::warn!("a notification didn't get to the relay: {error}");
+                    std::thread::sleep(wait);
+                    wait *= 2;
+                }
+            }
+        });
         let shared = self.0.clone();
         std::thread::spawn(move || {
             let (mut done, mut wait) = (0, Duration::ZERO);
@@ -70,7 +119,7 @@ impl Relay {
                 if version == 0 {
                     continue;
                 }
-                let result = ask(reqwest::Method::PUT, format!("{url}/tunnel/keys"), &token, Some(json!({ "keys": keys })));
+                let result = ask(reqwest::Method::PUT, format!("{url}/tunnel/keys"), &token, json_of(&json!({ "keys": keys })));
                 wait = if result.is_ok() { Duration::ZERO } else { (wait * 2).clamp(Duration::from_secs(1), Duration::from_secs(60)) };
                 if result.is_ok() {
                     done = version;
@@ -80,6 +129,22 @@ impl Relay {
                 }
             }
         });
+    }
+
+    /// Takes a space's `push` or `push-end`.
+    pub fn push(&self, message: &Value) {
+        let text = |field: &str| message[field].as_str().unwrap_or_default().to_owned();
+        let address = text("address");
+        let named = |item: &str| item.len() <= 64 && item.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_:.@".contains(&b));
+        let replaces: Vec<_> = message["replaces"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|item| named(item)).take(50).collect();
+        let sealed = base64::engine::general_purpose::STANDARD.decode(text("sealed"));
+        let (Ok(sealed), true, true) = (sealed, address_ok(&address), named(&text("item"))) else { return log::warn!("a space's notification isn't one") };
+        let mut waiting = self.1.0.lock().unwrap();
+        if waiting.len() >= MOST_PUSHES {
+            waiting.pop_front();
+        }
+        waiting.push_back(Push { address, item: text("item"), replaces: replaces.join(","), sealed, ends: message["type"] == "push-end" });
+        self.1.1.notify_all();
     }
 
     /// Resolves the version these keys have in [`Event::Relay`].

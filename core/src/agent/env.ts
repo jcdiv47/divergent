@@ -43,7 +43,7 @@ export interface AppEnv {
 	/** Something the UI shows changed; send fresh views soon. */
 	changed(): void;
 	/** Asks the device to post a local notification, when no window shows the Thread. */
-	notify(botId: string, title: Said, body: Said, kind: "answer" | "approval" | "decision" | "reminder" | "routine"): void;
+	notify(botId: string, title: Said, body: Said, kind: "answer" | "approval" | "decision" | "reminder" | "routine", id?: string): void;
 	/** (Re)arms a routine's sleeping task after its record changed. */
 	rearmRoutine(routineId: string): Promise<void>;
 	/** Whether a bot's Thread has a run now (busy bots refuse handoffs). */

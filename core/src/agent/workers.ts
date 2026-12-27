@@ -9,6 +9,7 @@
 // (routines.md "The routine record"). A reminder posts its card with no model; a `run` routine gets a fresh worker in
 // the `routine` role and delivers its final message as a card, to the assistant, or not at all (`NO_REPLY`).
 
+import { plainText } from "./plain.ts";
 import { configure, defineSignal, defineTask, SubmissionSettled } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
 import { env } from "./env.ts";
@@ -185,7 +186,7 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 			const inactive = routine.action.kind === "run" && Date.now() - lastMessage > prefs.inactivityDays * 86_400_000;
 			if (routine.action.kind === "notify" && !inactive) {
 				await e.postCard(routine.botId, { type: "reminder", routineId: routine.id, text: routine.action.text, at }, `reminder:${routine.id}:${at}`);
-				e.notify(routine.botId, routine.name === routine.action.text ? said("card.reminder") : routine.name, routine.action.text, "reminder");
+				e.notify(routine.botId, routine.name === routine.action.text ? said("card.reminder") : routine.name, routine.action.text, "reminder", `reminder:${routine.id}@${at}`);
 				await finishRun(task, runtime, context, at, said("outcome.reminded"));
 				return;
 			}
@@ -249,7 +250,7 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 					await thread?.submit({ type: "input", content, whenBusy: "steer", requestId: `routine-result:${routine.id}:${at}`, entry: { kind: "app.input", data: { origin: event ? "event" : "routine", source: "routine", text: content } } }, context);
 				} else {
 					await e.postCard(routine.botId, { type: "routine-result", routineId: routine.id, name: routine.name, text: answer, at }, `routine-result:${routine.id}:${at}`);
-					e.notify(routine.botId, routine.name, answer.slice(0, 180), "routine");
+					e.notify(routine.botId, routine.name, plainText(answer, 180), "routine");
 				}
 			}
 			await finishRun(task, runtime, context, at, answer === "NO_REPLY" || !answer ? said("outcome.nothing") : said("outcome.delivered"));

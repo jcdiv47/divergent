@@ -42,11 +42,13 @@ fn main() {
         ["new", folder, name] => {
             let folder = Path::new(folder);
             std::fs::DirBuilder::new().mode(0o700).create(folder).unwrap();
-            let (keys, approval, (sealing, sealing_public)) = (generate_keys().unwrap(), new_key(), seal::new_key());
+            let (keys, approval) = (generate_keys().unwrap(), new_key());
+            let ((sealing, sealing_public), (notification, notification_public)) = (seal::new_key(), seal::new_key());
+            write(folder, "notification", &STANDARD.encode(&*notification));
             write(folder, "sealing", &STANDARD.encode(&*sealing));
             write(folder, "tunnel", &keys.private_key);
             write(folder, "approval", &STANDARD.encode(approval.to_bytes()));
-            let device = json!({ "id": keys.public_key["nodekey:".len()..][..16], "name": name, "platform": "test", "tunnelKey": keys.public_key, "approvalKey": public(&approval), "notificationKey": STANDARD.encode(new_key().to_bytes()), "sealingKey": sealing_public });
+            let device = json!({ "id": keys.public_key["nodekey:".len()..][..16], "name": name, "platform": "test", "tunnelKey": keys.public_key, "approvalKey": public(&approval), "notificationKey": notification_public, "sealingKey": sealing_public });
             write(folder, "public", &device.to_string());
             println!("{device}");
         }

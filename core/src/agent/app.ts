@@ -66,6 +66,7 @@ import { type Attached, attachedInput, PART_CHARS, Uploads } from "./attachments
 import { FILE_LIMIT, LibraryDoc, type LibraryLink, type LibraryState, linksSaid, STAR_LIMIT, starrable } from "./library.ts";
 import { StowTask } from "./stow.ts";
 import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId, Vault, VAULT_FOLDERS } from "./vault.ts";
+import { plainText } from "./plain.ts";
 import { buildThread, failureText, type Item, lastSaid, type LastSaid, ThreadBuilder } from "./view.ts";
 import { EventSignal, RoutineTask, WorkerTask } from "./workers.ts";
 import { DiscussionTask, PAGE, POST_LIMIT, type RoomLog, RoomLogDoc, type RoomMessage, ROOM_MAX, ROOM_MIN, RoomsDoc, type RoomsState, route } from "./rooms.ts";
@@ -217,9 +218,13 @@ export class App implements AppEnv {
 		await conversation?.submit({ type: "write", entry: { kind: "app.card", data: card as never }, requestId }, context);
 	}
 
-	notify(botId: string, title: Said, body: Said, kind: string): void {
-		if (this.attending.get("app")?.on && kind !== "reminder") return;
-		emit({ type: "notify", botId, title, body, kind });
+	private notices = 0;
+
+	/** `id`: which it is, when a device may have the same one already. */
+	notify(botId: string, title: Said, body: Said, kind: string, id = `${kind}-${botId}-${Date.now()}-${++this.notices}`): void {
+		// Every device that isn't looking is told, unless one of them has the Thread on screen.
+		if ((this.reads(botId) || this.attending.get("app")?.on) && kind !== "reminder") return;
+		emit({ type: "notify", id, botId, title, body: typeof body === "string" ? plainText(body) : body, kind });
 	}
 
 	changed(): void {
@@ -1128,6 +1133,8 @@ export class App implements AppEnv {
 		const arrived = this.threads.get(botId)?.arrived ?? 0;
 		if ((this.seen[botId] ?? -1) >= arrived) return;
 		this.seen[botId] = arrived;
+		// What told of it goes from every device.
+		emit({ type: "seen", botId });
 		this.changed();
 		void this.harness
 			.commit(async (tx) => void ((await tx.doc(SeenDoc)).seen[botId] = arrived), context)
@@ -1146,10 +1153,10 @@ export class App implements AppEnv {
 	/** Tells someone who left what they didn't wait for: the answer, or why there is none (`failed`; a run they stopped has
 	 * no failure). What another bot asked for is told to that bot. */
 	private async onRunEnded(botId: string, items: Item[], failed?: string): Promise<void> {
-		const away = !this.attending.get("app")?.on;
+		const away = !this.reads(botId) && !this.attending.get("app")?.on;
 		const tell = (body: Said) => this.notify(botId, this.bot(botId)?.name ?? "Divergent", body, "answer");
 		const last = items[items.length - 1];
-		if (away && failed === undefined && last?.kind === "answer" && last.text && !last.forBot) tell(last.text.length > 180 ? `${last.text.slice(0, 177)}…` : last.text);
+		if (away && failed === undefined && last?.kind === "answer" && last.text && !last.forBot) tell(plainText(last.text, 180));
 		const conversationId = this.bot(botId)?.conversationId;
 		if (conversationId === undefined) return;
 		const role = await this.role(conversationId);

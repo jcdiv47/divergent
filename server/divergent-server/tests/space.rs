@@ -369,12 +369,16 @@ mod tunnel {
             new
         }
 
-        fn start(&self) -> Server {
+        fn command(&self) -> Command {
             let space = command(&self.data);
             let mut kept = Command::new(keeper());
             kept.arg(space.get_program()).args(space.get_args()).arg("--tunnel").arg(self.beside.join("tunnel")).env("TS_DEBUG_USE_DERP_HTTP", "1");
             without_keys(&mut kept);
-            Server::start(kept, &self.data.with_extension("log"))
+            kept
+        }
+
+        fn start(&self) -> Server {
+            Server::start(self.command(), &self.data.with_extension("log"))
         }
 
         fn clean(self) {
@@ -687,6 +691,54 @@ mod tunnel {
         let listed = std::fs::read_to_string(site.data.join("roster.json")).unwrap();
         assert!(listed.contains("tablet") && !listed.contains("thief") && !listed.contains("watch"));
         drop((phone, tablet, server));
+        site.clean();
+    }
+
+    #[test]
+    fn a_device_that_does_not_hear_is_told_sealed_through_the_relay() {
+        let site = Site::new("notices");
+        let file = |name: &str| std::fs::read_to_string(site.beside.join("phone").join(name)).unwrap();
+        let id = serde_json::from_str::<Value>(&file("public")).unwrap()["id"].as_str().unwrap().to_owned();
+        let private = base64::engine::general_purpose::STANDARD.decode(file("notification")).unwrap();
+        let start = || {
+            let mut command = site.command();
+            command.env("DIVERGENT_DEV_LOCKED_AFTER", "1");
+            Server::start(command, &site.data.with_extension("log"))
+        };
+        let pushed = |server: &Server| server.next(|message| message["type"] == "push" && message["sealed"].is_string());
+        let open = |push: &Value| {
+            let roster: Vec<Value> = serde_json::from_slice(&std::fs::read(site.data.join("roster.json")).unwrap()).unwrap();
+            let roster = divergent_roster::Roster::from_entries(&roster).unwrap();
+            let text = divergent_roster::seal::open_notice(push["sealed"].as_str().unwrap(), roster.space(), &id, &private).expect("it is for the phone");
+            serde_json::from_slice::<Value>(&text).unwrap()
+        };
+        let address = "ab".repeat(32);
+
+        // It hears that the space waits over its tunnel, says so, and nothing goes to the relay until it is seen to.
+        let server = start();
+        let mut phone = site.dial("phone");
+        assert!(!phone.is_open());
+        assert_eq!(phone.ask(json!({ "type": "push", "address": "no address" }))["ok"], false);
+        assert_eq!(phone.ask(json!({ "type": "push", "address": address }))["ok"], true);
+        assert_eq!(server.next(|message| message["type"] == "push"), json!({ "type": "push", "address": address }));
+        assert_eq!(phone.unlock(KEY)["ok"], true);
+        assert!(phone.is_open());
+        drop((phone, server));
+
+        // Not connected: at once, and only the phone can read it.
+        let server = start();
+        let push = pushed(&server);
+        assert_eq!((&push["address"], &push["item"]), (&json!(address), &json!("locked")));
+        let told = open(&push);
+        assert_eq!(told["kind"], "locked");
+        // Unlocked: what told of it goes again, there and at the relay.
+        let mut phone = site.dial("phone");
+        assert!(!phone.is_open());
+        assert_eq!(phone.unlock(KEY)["ok"], true);
+        let seen = pushed(&server);
+        assert_eq!((&seen["replaces"], &open(&seen)["kind"]), (&json!(["locked"]), &json!("seen")));
+        drop((phone, server));
+
         site.clean();
     }
 

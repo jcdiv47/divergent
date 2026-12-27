@@ -11,7 +11,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex, mpsc, OnceLock};
 use std::time::{Duration, Instant};
 
 use divergent_roster::{Roster, versions};
@@ -160,8 +160,10 @@ pub enum From {
     Device(Arc<Session>),
 }
 
+type OnNotice = Box<dyn Fn(&str) + Send + Sync>;
+
 #[derive(Default)]
-pub struct Clients(Mutex<HashMap<String, Arc<Session>>>, AtomicU64);
+pub struct Clients(Mutex<HashMap<String, Arc<Session>>>, AtomicU64, OnceLock<OnNotice>);
 
 impl Clients {
     /// A device has one connection: a new one ends the one before, which the device may not know is lost.
@@ -183,6 +185,16 @@ impl Clients {
         last
     }
 
+    /// Who brings the agent's notifications to the devices.
+    pub fn on_notice(&self, tell: impl Fn(&str) + Send + Sync + 'static) {
+        let _ = self.2.set(Box::new(tell));
+    }
+
+    /// The device's connection, once it said hello.
+    pub fn session(&self, device: &str) -> Option<Arc<Session>> {
+        self.0.lock().unwrap().get(device).filter(|session| session.greeted.load(Ordering::Relaxed)).cloned()
+    }
+
     /// Sends a message of the agent to the clients it is for.
     pub fn say(&self, message: &str) {
         let header = serde_json::from_str::<Header>(message).ok();
@@ -198,6 +210,9 @@ impl Clients {
             for session in self.0.lock().unwrap().values().filter(|session| session.greeted.load(Ordering::Relaxed)) {
                 session.send(message.to_owned());
             }
+        }
+        if let (Some("notify" | "seen"), Some(tell)) = (kind.as_deref(), self.2.get()) {
+            tell(message);
         }
         local(message);
     }

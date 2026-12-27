@@ -83033,7 +83033,8 @@ ${loaded.map((name) => {
   // ../locales/en.json
   var said = {
     notice: {
-      dataset: "A change to %{dataset} wasn't saved"
+      dataset: "A change to %{dataset} wasn't saved",
+      decision: "Decision needed"
     },
     ssh: {
       hostKey: "The Mac doesn't trust %{host}'s host key. Verify its fingerprint with the server's owner, then add it to known_hosts on the Mac.",
@@ -88603,6 +88604,13 @@ ${args.command}`).slice(0, 16)}`;
   }
   __name(describeSsh, "describeSsh");
 
+  // src/agent/plain.ts
+  function plainText(markdown, most = 400) {
+    const plain = markdown.slice(0, most * 4).replace(/^[ \t]*(```|~~~).*$/gm, "").replace(/^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$/gm, "").replace(/^[ \t]*([-*_])([ \t]*\1){2,}[ \t]*$/gm, "").replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1").replace(/^([ \t]*>)+/gm, "").replace(/^[ \t]*(#{1,6}|[-*+]|\d+[.)])[ \t]+/gm, "").replace(/(?<![\w*])(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\1(?![\w*])/g, "$2").replace(/`/g, "").replace(/\s+/g, " ").trim();
+    return plain.length > most ? `${plain.slice(0, most - 1).trimEnd()}\u2026` : plain;
+  }
+  __name(plainText, "plainText");
+
   // src/agent/workers.ts
   var EventSignal = defineSignal({ name: "app.routine-event", version: 1, schema: obj({}) });
   var NUDGE = "You stopped without calling `report`. Call `report` now with your status, summary and result.";
@@ -88754,7 +88762,7 @@ ${args.command}`).slice(0, 16)}`;
         const inactive = routine2.action.kind === "run" && Date.now() - lastMessage > prefs.inactivityDays * 864e5;
         if (routine2.action.kind === "notify" && !inactive) {
           await e2.postCard(routine2.botId, { type: "reminder", routineId: routine2.id, text: routine2.action.text, at: at2 }, `reminder:${routine2.id}:${at2}`);
-          e2.notify(routine2.botId, routine2.name === routine2.action.text ? said2("card.reminder") : routine2.name, routine2.action.text, "reminder");
+          e2.notify(routine2.botId, routine2.name === routine2.action.text ? said2("card.reminder") : routine2.name, routine2.action.text, "reminder", `reminder:${routine2.id}@${at2}`);
           await finishRun(task, runtime, context2, at2, said2("outcome.reminded"));
           return;
         }
@@ -88821,7 +88829,7 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
             await thread?.submit({ type: "input", content, whenBusy: "steer", requestId: `routine-result:${routine2.id}:${at2}`, entry: { kind: "app.input", data: { origin: event ? "event" : "routine", source: "routine", text: content } } }, context2);
           } else {
             await e2.postCard(routine2.botId, { type: "routine-result", routineId: routine2.id, name: routine2.name, text: answer3, at: at2 }, `routine-result:${routine2.id}:${at2}`);
-            e2.notify(routine2.botId, routine2.name, answer3.slice(0, 180), "routine");
+            e2.notify(routine2.botId, routine2.name, plainText(answer3, 180), "routine");
           }
         }
         await finishRun(task, runtime, context2, at2, answer3 === "NO_REPLY" || !answer3 ? said2("outcome.nothing") : said2("outcome.delivered"));
@@ -89736,7 +89744,7 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
         if (first) {
           await api.memo("decision.posted", true, context2);
           await env().postCard(role.botId, { type: "decision", decisionId: id }, `decision:${id}`);
-          env().notify(role.botId, "Decision needed", args.question, "decision");
+          env().notify(role.botId, said2("notice.decision"), args.question, "decision");
         }
         env().changed();
         return { kind: "sleep", signals: [DecisionSignal.key(key)], until };
@@ -92581,9 +92589,11 @@ ${recent.join("\n")}`
       const conversation = await this.harness.conversation(this.threadOf(botId), context);
       await conversation?.submit({ type: "write", entry: { kind: "app.card", data: card }, requestId }, context);
     }
-    notify(botId, title, body, kind) {
-      if (this.attending.get("app")?.on && kind !== "reminder") return;
-      emit({ type: "notify", botId, title, body, kind });
+    notices = 0;
+    /** `id`: which it is, when a device may have the same one already. */
+    notify(botId, title, body, kind, id = `${kind}-${botId}-${Date.now()}-${++this.notices}`) {
+      if ((this.reads(botId) || this.attending.get("app")?.on) && kind !== "reminder") return;
+      emit({ type: "notify", id, botId, title, body: typeof body === "string" ? plainText(body) : body, kind });
     }
     changed() {
       this.stateDirty = true;
@@ -93443,6 +93453,7 @@ ${error.stack}` : String(error)}`);
       const arrived = this.threads.get(botId)?.arrived ?? 0;
       if ((this.seen[botId] ?? -1) >= arrived) return;
       this.seen[botId] = arrived;
+      emit({ type: "seen", botId });
       this.changed();
       void this.harness.commit(async (tx) => void ((await tx.doc(SeenDoc)).seen[botId] = arrived), context).catch((error) => native.log("warn", `seen: ${String(error)}`));
     }
@@ -93457,10 +93468,10 @@ ${error.stack}` : String(error)}`);
     /** Tells someone who left what they didn't wait for: the answer, or why there is none (`failed`; a run they stopped has
      * no failure). What another bot asked for is told to that bot. */
     async onRunEnded(botId, items, failed) {
-      const away = !this.attending.get("app")?.on;
+      const away = !this.reads(botId) && !this.attending.get("app")?.on;
       const tell = /* @__PURE__ */ __name((body) => this.notify(botId, this.bot(botId)?.name ?? "Divergent", body, "answer"), "tell");
       const last = items[items.length - 1];
-      if (away && failed === void 0 && last?.kind === "answer" && last.text && !last.forBot) tell(last.text.length > 180 ? `${last.text.slice(0, 177)}\u2026` : last.text);
+      if (away && failed === void 0 && last?.kind === "answer" && last.text && !last.forBot) tell(plainText(last.text, 180));
       const conversationId = this.bot(botId)?.conversationId;
       if (conversationId === void 0) return;
       const role = await this.role(conversationId);

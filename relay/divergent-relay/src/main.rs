@@ -79,13 +79,14 @@ async fn main() -> std::io::Result<()> {
         (None, None) => None,
     };
     let tunnel = divergent_relay::tunnel::Tunnel::new(derp, Some(data.join("tunnel-keys.json")));
-    let relay = Arc::new(Relay { tunnel, ..Relay::new(mailbox, token, Box::new(now)) });
+    let relay = Arc::new(Relay { tunnel, push: Arc::new(divergent_relay::push::Push::open(data.join("push.json"))), ..Relay::new(mailbox, token, Box::new(now)) });
     {
         let relay = relay.clone();
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(60)).await;
                 relay.mailbox.lock().unwrap().sweep(now());
+                relay.push.sweep(now());
             }
         });
     }

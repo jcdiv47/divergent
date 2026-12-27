@@ -21,6 +21,7 @@ mod keeper;
 #[cfg(feature = "tunnel")]
 mod link;
 mod lines;
+mod notices;
 #[cfg(feature = "tunnel")]
 mod manage;
 #[cfg(feature = "tunnel")]
@@ -227,6 +228,8 @@ pub enum Event {
     /// A device's connection ended.
     #[cfg_attr(not(feature = "tunnel"), allow(dead_code))]
     Gone(Arc<Session>),
+    /// It has been locked for a while since it started.
+    StillLocked,
     /// A key was tried with its provider: who sent it, their request, the service, the key, and what the provider said.
     Tried(From, Value, String, Zeroizing<String>, Result<(), String>),
     #[cfg(feature = "tunnel")]
@@ -265,6 +268,7 @@ struct Devices {
     data: PathBuf,
     members: Arc<Members>,
     clients: Arc<Clients>,
+    notices: Arc<notices::Notices>,
     gate: Gate,
     handover: Handover,
     #[cfg(feature = "tunnel")]
@@ -303,14 +307,21 @@ impl Devices {
         };
         let members = Arc::new(Members::open(data, config.as_ref().and_then(tunnel::Config::first)));
         let tunnel = config.map(|config| tunnel::Tunnel::new(config, members.clone(), clients.clone(), events.clone()));
-        let devices = Devices { data: data.into(), members, clients: clients.clone(), gate: Gate::default(), handover: Handover::open(data), tunnel, pairing: None, pairings: 0, manager, health: Value::Null, backing_up: None };
+        let (to_manager, to_local) = (manager.clone(), clients.clone());
+        let notices = notices::Notices::open(data, members.clone(), clients.clone(), move |message| match &to_manager {
+            Some(manager) => manager.say(message),
+            None => to_local.answer(&From::Local, message),
+        });
+        let devices = Devices { data: data.into(), members, clients: clients.clone(), notices, gate: Gate::default(), handover: Handover::open(data), tunnel, pairing: None, pairings: 0, manager, health: Value::Null, backing_up: None };
         devices.let_in();
         devices
     }
 
     #[cfg(not(feature = "tunnel"))]
     fn new(data: &Path, _: &Reach, clients: &Arc<Clients>, _: &std::sync::mpsc::SyncSender<Event>) -> Devices {
-        Devices { members: Arc::new(Members::open(data, None)), clients: clients.clone(), gate: Gate::default(), handover: Handover::open(data) }
+        let (members, to_local) = (Arc::new(Members::open(data, None)), clients.clone());
+        let notices = notices::Notices::open(data, members.clone(), clients.clone(), move |message| to_local.answer(&From::Local, message));
+        Devices { members, clients: clients.clone(), notices, gate: Gate::default(), handover: Handover::open(data) }
     }
 
     fn let_in(&self) {
@@ -323,6 +334,7 @@ impl Devices {
 
     /// Tells whoever runs this process which keys the relay has to admit now.
     fn say_relay_keys(&self) {
+        self.notices.sync();
         #[cfg(feature = "tunnel")]
         if let Some(tunnel) = &self.tunnel {
             let mut keys = tunnel.relay_keys();
@@ -418,6 +430,9 @@ impl Devices {
                 return false;
             }
         };
+        if let Some(relay) = message["relay"].as_str() {
+            self.notices.set_relay(relay);
+        }
         if let Some(generation) = message["generation"].as_u64() {
             self.clients.set_generation(generation);
         }
@@ -650,13 +665,20 @@ impl Devices {
     }
 
     /// What a device that said hello gets besides the answer.
-    fn greet(&mut self, from: &From) {
+    fn greet(&mut self, from: &From, version: u64) {
         if let From::Device(session) = from {
             #[cfg(feature = "tunnel")]
             if self.pairing.as_ref().is_some_and(|pairing| pairing.brought(session.device())) {
                 self.end_pairing(false);
             }
+            let mut welcome = json!({ "type": "welcome", "version": version });
+            // Where it can collect notifications while it isn't connected.
+            if let Some(relay) = self.notices.relay() {
+                welcome["relay"] = json!(relay);
+            }
+            // The list first: until it was checked, nothing else counts.
             self.clients.answer(from, &self.clients.roster_message(&self.members.now()));
+            self.clients.answer(from, &welcome);
             if let Some(message) = self.handover.message(session.device()) {
                 self.clients.answer(from, &message);
             }
@@ -708,6 +730,16 @@ impl Unlocked {
     }
 }
 
+/// Tells the process a locked space becomes that somebody locked it.
+const LOCKED_ON_PURPOSE: &str = "DIVERGENT_LOCKED_ON_PURPOSE";
+
+/// How long a space that started locked waits for a device to open it by itself before it tells them all. A debug build
+/// takes the seconds from `DIVERGENT_DEV_LOCKED_AFTER`.
+fn told_after() -> Duration {
+    let said = if cfg!(debug_assertions) { std::env::var("DIVERGENT_DEV_LOCKED_AFTER").ok() } else { None };
+    Duration::from_secs(said.and_then(|text| text.parse().ok()).unwrap_or(60))
+}
+
 fn run(data: &Path, reach: Reach) {
     #[cfg(feature = "tunnel")]
     if matches!(reach, Reach::Manager(..)) {
@@ -755,6 +787,13 @@ fn run(data: &Path, reach: Reach) {
         devices.check(&open.space);
         devices.renew_key(&open.space, keeper.as_mut());
     }
+    if unlocked.is_none() && !std::env::var(LOCKED_ON_PURPOSE).is_ok_and(|set| set == "1") {
+        let events = events.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(told_after());
+            events.send(Event::StillLocked)
+        });
+    }
     let local = events.clone();
     let (handled, go_on) = sync_channel(1);
     std::thread::spawn(move || {
@@ -773,11 +812,18 @@ fn run(data: &Path, reach: Reach) {
         let Ok(event) = next.recv() else { return };
         let (from, line) = match event {
             Event::Line(from, line) => (from, line),
+            Event::StillLocked => {
+                if unlocked.is_none() {
+                    devices.notices.locked();
+                }
+                continue;
+            }
             Event::Gone(session) => {
                 // What it had on screen counts as seen no longer.
                 if let Some(open) = &unlocked {
                     open.host.client(json!({ "type": "bye", "client": session.client() }).to_string());
                 }
+                devices.notices.gone(session.device());
                 #[cfg(feature = "tunnel")]
                 if devices.pairing.as_ref().is_some_and(|pairing| pairing.is_left_by(&session)) {
                     devices.end_pairing(false);
@@ -805,7 +851,7 @@ fn run(data: &Path, reach: Reach) {
             Event::Manager(from) => {
                 if devices.on_manager(from, unlocked.as_ref().map(|open| &open.space), &events) {
                     devices.close();
-                    start_over(keeper);
+                    start_over(keeper, false);
                 }
                 continue;
             }
@@ -820,6 +866,7 @@ fn run(data: &Path, reach: Reach) {
             log::warn!("not a message, so it was ignored: one JSON object per line");
             continue;
         };
+        let version = versions::shared(&message["versions"]).unwrap_or_default();
         if let From::Device(session) = &from {
             if !session.is_foreign() && message["type"] == "hello" && versions::shared(&message["versions"]).is_err() {
                 session.turn_away();
@@ -854,6 +901,7 @@ fn run(data: &Path, reach: Reach) {
                         devices.handover.used(session.device());
                     }
                     if opens {
+                        devices.notices.unlocked();
                         clients.tell(|_| Some(json!({ "type": "unlocked" })));
                     }
                     devices.renew_key(&open.space, keeper.as_mut());
@@ -866,7 +914,20 @@ fn run(data: &Path, reach: Reach) {
                 clients.reply(&from, &message, forgotten);
                 if locks {
                     devices.close();
-                    start_over(keeper);
+                    start_over(keeper, true);
+                }
+            }
+            // Where a device collects notifications, and that it has one it was sent.
+            ("push", _) => {
+                let result = match &from {
+                    From::Device(session) => devices.notices.register(session.device(), message["address"].as_str()),
+                    From::Local => Err("Only a device has notifications.".into()),
+                };
+                clients.reply(&from, &message, result);
+            }
+            ("noticed", _) => {
+                if let From::Device(session) = &from {
+                    devices.notices.noticed(session.device(), message["id"].as_str().unwrap_or_default());
                 }
             }
             ("devices", _) => {
@@ -897,7 +958,7 @@ fn run(data: &Path, reach: Reach) {
             }
             ("hello", None) => {
                 // The list first: what a device does next depends on it.
-                devices.greet(&from);
+                devices.greet(&from, version);
                 clients.answer(&from, &json!({ "type": "locked" }));
             }
             (_, None) => clients.reply(&from, &message, Err("The space is locked.".into())),
@@ -927,10 +988,7 @@ fn run(data: &Path, reach: Reach) {
                 From::Device(session) => {
                     if kind == "hello" {
                         session.greet();
-                        if let Ok(version) = versions::shared(&message["versions"]) {
-                            clients.answer(&from, &json!({ "type": "welcome", "version": version }));
-                        }
-                        devices.greet(&from);
+                        devices.greet(&from, version);
                     }
                     let roster = devices.members.now();
                     match devices.gate.pass(session.device(), message.clone(), &roster, now()) {
@@ -996,14 +1054,15 @@ fn unlock(data: &Path, key: Key, clients: &Arc<Clients>) -> Result<Unlocked, sea
 }
 
 /// Locks the space: this process becomes a new one, which has nothing open and nothing of the space in its memory.
-fn start_over(keeper: Option<Keeper>) -> ! {
+/// `asked`: somebody locked it, so nobody has to be told.
+fn start_over(keeper: Option<Keeper>, asked: bool) -> ! {
     let _ = std::io::stdout().flush();
     let mut arguments = std::env::args_os();
     let program = arguments.next().unwrap_or_default();
     if let Some(keeper) = keeper {
         keeper.hand_on();
     }
-    let error = std::process::Command::new(program).args(arguments).exec();
+    let error = std::process::Command::new(program).args(arguments).env(LOCKED_ON_PURPOSE, if asked { "1" } else { "" }).exec();
     log::error!("starting over failed, so the space ends: {error}");
     std::process::exit(1)
 }

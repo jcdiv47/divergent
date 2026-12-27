@@ -394,7 +394,7 @@ impl Manager {
         }
         let restore = self.store.server["people"].as_array().into_iter().flatten().find(|person| person["id"] == *id).map_or(Value::Null, |person| person["restore"].clone());
         if restore.is_null() {
-            connection.say(&json!({ "type": "tunnel", "config": tunnel, "generation": self.store.server["generation"] }));
+            connection.say(&json!({ "type": "tunnel", "config": tunnel, "generation": self.store.server["generation"], "relay": self.store.server["relay"]["url"] }));
         } else {
             // First what was in it. Its devices come when that is there.
             match self.backup_folder().and_then(|folder| backup::newest_of_space(&folder, &id, restore["until"].as_str())) {
@@ -451,6 +451,8 @@ impl Manager {
                 }
                 self.admit();
             }
+            // Sealed for one of its devices: only the relay's token is the manager's part.
+            Some("push" | "push-end") => self.relay.push(&message),
             Some("pair-code") if waited_for => {
                 let version = self.admit();
                 if let (Some(waiting), Some(link)) = (&mut self.pairing, message["link"].as_str()) {
@@ -471,7 +473,7 @@ impl Manager {
                 let _ = self.store.save().inspect_err(|error| log::error!("{error}"));
                 log::info!("space {id} has its backup");
                 // Whether it had it before, or starts over now and asks again.
-                self.tell(id, &json!({ "type": "tunnel", "config": self.store.secrets["tunnels"][id], "generation": self.store.server["generation"] }));
+                self.tell(id, &json!({ "type": "tunnel", "config": self.store.secrets["tunnels"][id], "generation": self.store.server["generation"], "relay": self.store.server["relay"]["url"] }));
             }
             Some("restore-failed") => drop(self.not_restored.insert(id.into(), "its backup is damaged".into())),
             // For somebody who left meanwhile.
