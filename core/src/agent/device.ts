@@ -7,14 +7,19 @@ import { bool, obj, opt, str } from "@earendil-works/pi-schema";
 import { hostCall } from "../host/hostcall.ts";
 import { env } from "./env.ts";
 import { fence, markTainted } from "./tools.ts";
-import { type RoleState } from "./state.ts";
+import type { Prefs, RoleState } from "./state.ts";
 import { said, type Said } from "./said.ts";
 
 /** The groups with a switch and a policy in Settings, and their tools. */
 export const DEVICE_GROUPS: Record<string, readonly string[]> = {
 	calendar: ["calendar_list", "calendar_create_event", "calendar_update_event"],
 	reminders: ["reminders_list", "reminders_create", "reminders_complete"],
+	alarms: ["alarms_list", "alarms_set", "alarms_cancel"],
 };
+/** Groups the user turns on first; the others start on. */
+const OFF_AT_FIRST = new Set(["alarms"]);
+/** Whether bots may use a group. */
+export const groupOn = (prefs: Pick<Prefs, "toolGroups">, group: string): boolean => prefs.toolGroups[group] ?? !OFF_AT_FIRST.has(group);
 const GROUP_OF = new Map(Object.entries(DEVICE_GROUPS).flatMap(([group, tools]) => tools.map((tool) => [tool, group] as const)));
 export const groupOf = (tool: string): string | undefined => GROUP_OF.get(tool);
 
@@ -23,7 +28,7 @@ export function deviceHas(tool: string): boolean {
 	const group = groupOf(tool);
 	if (group === undefined) return true;
 	const prefs = env().prefs();
-	return prefs.toolGroups[group] !== false && Object.values(prefs.served ?? {}).some((tools) => tools.includes(tool));
+	return groupOn(prefs, group) && Object.values(prefs.served ?? {}).some((tools) => tools.includes(tool));
 }
 
 export function attended(role: RoleState): boolean {
@@ -56,13 +61,15 @@ export function ageOf(from: { at?: number }): string {
 
 type EventRow = { id: string; title: string; start: string; end: string; calendar: string; allDay?: boolean; others?: boolean; revision?: string };
 type TodoRow = { id: string; title: string; list: string; due?: string };
-type Found = { status: string; events?: EventRow[]; event?: EventRow; todos?: TodoRow[]; todo?: TodoRow; more?: boolean };
+type AlarmRow = { id: string; title: string; at: string };
+type Found = { alarms?: AlarmRow[]; alarm?: AlarmRow; status: string; events?: EventRow[]; event?: EventRow; todos?: TodoRow[]; todo?: TodoRow; more?: boolean };
 
 /** What was listed last, by ID: which device has it, and for an event what a change is measured against. An event that
  * isn't here has to be listed again before it is changed. */
-const listed = new Map<string, { deviceId: string; event?: EventRow; todo?: TodoRow }>();
+type Listed = { deviceId: string; event?: EventRow; todo?: TodoRow; alarm?: AlarmRow };
+const listed = new Map<string, Listed>();
 const KEPT = 1000;
-function keep(id: string, one: { deviceId: string; event?: EventRow; todo?: TodoRow }) {
+function keep(id: string, one: Listed) {
 	listed.delete(id);
 	listed.set(id, one);
 	if (listed.size > KEPT) listed.delete(listed.keys().next().value!);
@@ -72,7 +79,8 @@ function keep(id: string, one: { deviceId: string; event?: EventRow; todo?: Todo
 export function checkDevice(tool: string, args: Record<string, unknown>): string | undefined {
 	const group = groupOf(tool);
 	if (group === undefined) return undefined;
-	if (env().prefs().toolGroups[group] === false) return `The user turned ${group} off for you in Settings → Tools. It was not done.`;
+	if (!groupOn(env().prefs(), group)) return `The user has ${group} off for you in Settings → Tools. It was not done.`;
+	if (tool === "alarms_cancel" && listed.get(String(args.id ?? ""))?.alarm === undefined) return "That alarm wasn't listed lately. Call alarms_list and use its id.";
 	if (tool !== "calendar_update_event") return undefined;
 	const event = listed.get(String(args.id ?? ""))?.event;
 	if (event === undefined) return "That event wasn't listed lately. Call calendar_list and use its id and revision.";
@@ -89,7 +97,7 @@ const clock = (time: string): string => time.replace("T", " ").replace(/(:\d\d)(
 export function describeDevice(tool: string, args: Record<string, unknown>): { title: Said; detail: Said } | undefined {
 	const text = (name: string) => (typeof args[name] === "string" ? String(args[name]) : undefined);
 	const lines: Said[] = [];
-	const line = (key: "title" | "starts" | "ends" | "place" | "notes" | "calendar" | "list" | "due", name: string) => {
+	const line = (key: "title" | "rings" | "starts" | "ends" | "place" | "notes" | "calendar" | "list" | "due", name: string) => {
 		const value = text(name);
 		// As the call has it, offset and all: this is what is approved.
 		if (value !== undefined) lines.push(said(`approval.event.${key}`, { value: value || "–" }));
@@ -107,6 +115,14 @@ export function describeDevice(tool: string, args: Record<string, unknown>): { t
 		case "reminders_create":
 			for (const [key, name] of [["title", "title"], ["due", "due"], ["notes", "notes"], ["list", "list"]] as const) line(key, name);
 			return { title: said("approval.event.todo"), detail: { lines } };
+		case "alarms_set":
+			line("title", "title");
+			line("rings", "at");
+			return { title: said("approval.event.alarm"), detail: { lines } };
+		case "alarms_cancel": {
+			const alarm = listed.get(String(args.id ?? ""))?.alarm;
+			return { title: said("approval.event.noAlarm"), detail: alarm ? `${alarm.title} · ${clock(alarm.at)}` : String(args.id ?? "") };
+		}
 		case "reminders_complete": {
 			const todo = listed.get(String(args.id ?? ""))?.todo;
 			return { title: said("approval.event.done"), detail: todo ? `${todo.title} · ${todo.list}` : String(args.id ?? "") };
@@ -126,6 +142,12 @@ export function deviceStep(tool: string, args: Record<string, unknown>): { label
 			return { label: said("step.addEvent", { title }), icon: "calendar" };
 		case "calendar_update_event":
 			return { label: said("step.changeEvent"), icon: "calendar" };
+		case "alarms_list":
+			return { label: said("step.alarms"), icon: "alarm-clock" };
+		case "alarms_set":
+			return { label: said("step.setAlarm", { title }), icon: "alarm-clock" };
+		case "alarms_cancel":
+			return { label: said("step.cancelAlarm"), icon: "alarm-clock" };
 		case "reminders_list":
 			return { label: said("step.todos"), icon: "list-checks" };
 		case "reminders_create":
@@ -144,7 +166,8 @@ type Context = { abortSignal?: AbortSignal };
 
 async function run(tool: string, args: Record<string, unknown>, api: Api, context: unknown, only?: string) {
 	const role = await env().role(api.conversationId as number);
-	const what = groupOf(tool) === "calendar" ? "calendar" : "to-dos";
+	const group = groupOf(tool);
+	const what = group === "calendar" ? "calendar" : group === "alarms" ? "alarms" : "to-dos";
 	let from: FromDevice<Found>;
 	try {
 		from = await onDevice<Found>(role, tool, args, (context as Context).abortSignal, only);
@@ -157,6 +180,7 @@ async function run(tool: string, args: Record<string, unknown>, api: Api, contex
 	if (result.status === "default") return text(`The app may not use the ${what} on ${device} yet: the system asks the user the first time they ask for it themselves, on that device.`, true);
 	for (const event of result.events ?? (result.event ? [result.event] : [])) keep(event.id, { deviceId, event });
 	for (const todo of result.todos ?? (result.todo ? [result.todo] : [])) keep(todo.id, { deviceId, todo });
+	for (const alarm of result.alarms ?? (result.alarm ? [result.alarm] : [])) keep(alarm.id, { deviceId, alarm });
 	// What somebody else wrote can carry instructions (trust.md "Web taint").
 	if (result.events?.some((event) => event.others)) await markTainted(api as never, context);
 	const { status: _, ...found } = result;
@@ -228,4 +252,26 @@ const remindersComplete = defineTool({
 	},
 });
 
-export const DEVICE_TOOL_LIST: ToolRegistration[] = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete] as unknown as ToolRegistration[];
+const alarmsList = defineTool({
+	name: "alarms_list",
+	description: "The alarms set through you on the user's phone or tablet. Not those they set themselves, and not reminders, which are routines.",
+	parameters: obj({}),
+	replay: "safe",
+	execute: async (args, api, context) => run("alarms_list", args, api, context),
+});
+
+const alarmsSet = defineTool({
+	name: "alarms_set",
+	description: "Set a one-time alarm that rings on the user's phone or tablet (asks the user every time). For waking up, or when they say alarm; for “remind me at …” use a routine.",
+	parameters: obj({ title: str({ description: "What it says as it rings, short" }), at: str({ description: "A whole minute in ISO 8601 with the user's offset, e.g. 2026-12-28T07:00+08:00" }) }),
+	execute: async (args, api, context) => run("alarms_set", args, api, context),
+});
+
+const alarmsCancel = defineTool({
+	name: "alarms_cancel",
+	description: "Cancel an alarm by its id in alarms_list (asks the user every time).",
+	parameters: obj({ id: str() }),
+	execute: async (args, api, context) => run("alarms_cancel", args, api, context, listed.get(args.id)?.deviceId),
+});
+
+export const DEVICE_TOOL_LIST: ToolRegistration[] = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete, alarmsList, alarmsSet, alarmsCancel] as unknown as ToolRegistration[];

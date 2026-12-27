@@ -41,7 +41,7 @@ test("a device's tools are offered once one has them and until their group is of
 	expect(toolsFor("worker", "jarvis").filter((t) => TOOLS.includes(t))).toEqual(["calendar_list"]);
 	phone({}, { toolGroups: { calendar: false } });
 	expect(toolsFor("worker", "jarvis").filter((t) => TOOLS.includes(t))).toEqual(TOOLS.slice(3));
-	expect(checkDevice("calendar_list", {})).toContain("turned calendar off");
+	expect(checkDevice("calendar_list", {})).toContain("has calendar off");
 });
 
 test("adding goes ahead unless the user said otherwise, and a change always asks", () => {
@@ -95,4 +95,27 @@ test("without a device or its permission the model hears why, and a routine neve
 		const { text, isError } = await call("calendar_list");
 		expect([text.includes(why), isError, asked[0]!.ask]).toEqual([true, true, false]);
 	}
+});
+
+test("alarms are off until the user turns them on, and every one set or cancelled is theirs to allow", async () => {
+	const names = ["alarms_list", "alarms_set", "alarms_cancel"];
+	const has = (prefs: Partial<Prefs>) => {
+		const lent = phone({ alarms: [{ id: "a1", title: "Wake up", at: "2026-12-29T07:00+08:00" }] }, { served: { phone: names }, ...prefs });
+		return { ...lent, offered: toolsFor("worker", "jarvis").filter((t) => names.includes(t)) };
+	};
+	expect(has({}).offered).toEqual([]);
+	expect(checkDevice("alarms_set", {})).toContain("has alarms off");
+	const { asked, call, offered } = has({ toolGroups: { alarms: true }, toolPolicies: { alarms: "allow" }, grants: [{ botId: "jarvis", tool: "alarms_set", createdAt: 0 }] });
+	expect(offered).toEqual(names);
+	expect(toolsFor("orchestrator", "jarvis").filter((t) => names.includes(t))).toEqual(["alarms_list"]);
+	expect(names.map((name) => decide(name, {}, role).kind)).toEqual(["allow", "ask", "ask"]);
+	const card = describe("alarms_set", { title: "Wake up", at: "2026-12-29T07:00+08:00" });
+	expect([english(card.title), english(card.detail)]).toEqual(["Set an alarm", "Title: Wake up\nRings: 2026-12-29T07:00+08:00"]);
+	// Cancelled by what was listed, on the device that has it.
+	expect(checkDevice("alarms_cancel", { id: "a1" })).toContain("Call alarms_list");
+	expect((await call("alarms_list")).text).toContain("Wake up");
+	expect(checkDevice("alarms_cancel", { id: "a1" })).toBeUndefined();
+	expect(english(describe("alarms_cancel", { id: "a1" }).detail)).toBe("Wake up · 2026-12-29 07:00");
+	await call("alarms_cancel", { id: "a1" });
+	expect(asked.at(-1)).toMatchObject({ tool: "alarms_cancel", args: { id: "a1" }, only: "phone" });
 });

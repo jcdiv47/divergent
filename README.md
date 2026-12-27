@@ -222,9 +222,9 @@ Local searches stay on the device. Your assistant can also search from the Threa
 
 Turning off **Photos** removes the index. Use **Manage Model** to delete the download too. Manage the system permission separately in the system Settings app under **Apps → Divergent → Photos**.
 
-### iPhone and iPad alarms
+### Alarms
 
-Enable **Settings → What Bots Can Do → Alarms**. Keep Divergent open for the first permission prompt. If access is off, open the system Settings app and choose **Apps → Divergent → Alarms**. You can ask for a one-time alarm up to a year ahead. Setting or canceling one requires approval. Listing and canceling cover only alarms scheduled through Divergent. Turning access off blocks new requests and leaves existing alarms in place.
+Enable **Settings → What Bots Can Do → Alarms**. Keep Divergent open for the first permission prompt. If access is off, open the system Settings app and choose **Apps → Divergent → Alarms**. You can ask for a one-time alarm up to a year ahead. Setting or canceling one requires approval. Listing and canceling cover only alarms scheduled through Divergent. Turning access off blocks new requests and leaves existing alarms in place. On Android they go to your phone's clock app, for the next 24 hours, while Divergent is on screen; look there for what is really set.
 
 ### Interactive Board pages
 

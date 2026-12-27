@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
+    swift();
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-changed=tailcat/go.mod");
     println!("cargo::rerun-if-changed=tailcat/go.sum");
@@ -51,6 +52,40 @@ fn main() {
     println!("cargo::rustc-link-lib=framework=Security");
     println!("cargo::rustc-link-lib=resolv");
     println!("cargo::rustc-cfg=tailcat");
+}
+
+/// What only Swift reaches on iPhone and iPad (`ios/`), as a static library behind C functions.
+fn swift() {
+    println!("cargo::rerun-if-changed=ios");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("ios") {
+        return;
+    }
+    let simulator = std::env::var("CARGO_CFG_TARGET_ABI").is_ok_and(|abi| abi == "sim") || std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|arch| arch == "x86_64");
+    let arch = if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64") { "arm64" } else { "x86_64" };
+    let (sdk, suffix) = if simulator { ("iphonesimulator", "-simulator") } else { ("iphoneos", "") };
+    let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
+    let sources = std::fs::read_dir("ios").expect("ios").flatten().map(|entry| entry.path()).filter(|path| path.extension().is_some_and(|e| e == "swift"));
+    let compiler = PathBuf::from(xcrun(sdk, "swiftc"));
+    // The oldest iOS the app runs on. What is newer is linked weakly, since the code asks for it with #available.
+    let status = Command::new(&compiler)
+        .args(["-emit-library", "-static", "-parse-as-library", "-O", "-module-name", "DivergentSwift", "-swift-version", "5", "-target"])
+        .arg(format!("{arch}-apple-ios15.0{suffix}"))
+        .args(["-sdk", &xcrun_sdk(sdk), "-o"])
+        .arg(out.join("libdivergentswift.a"))
+        .args(sources)
+        .status()
+        .expect("swiftc");
+    assert!(status.success(), "building ios/ failed");
+    println!("cargo::rustc-link-search=native={}", out.display());
+    println!("cargo::rustc-link-lib=static=divergentswift");
+    // Where the libraries are that the compiler has it linked with.
+    let toolchain = compiler.ancestors().nth(2).expect("the toolchain").join("lib/swift").join(sdk);
+    println!("cargo::rustc-link-search=native={}", toolchain.display());
+    println!("cargo::rustc-link-search=native={}/usr/lib/swift", xcrun_sdk(sdk));
+    // What #available asks is in the compiler's own library, which Rust leaves out.
+    let runtime = Command::new(xcrun(sdk, "clang")).arg("--print-runtime-dir").output().expect("clang");
+    println!("cargo::rustc-link-search=native={}", String::from_utf8_lossy(&runtime.stdout).trim());
+    println!("cargo::rustc-link-lib=dylib={}", if simulator { "clang_rt.iossim" } else { "clang_rt.ios" });
 }
 
 fn skip(reason: &str) {

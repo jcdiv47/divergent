@@ -193,6 +193,7 @@
         "note": "“提醒事项”App 中的待办事项：机器人可以查看、添加和勾选完成。",
         "before": "添加或勾选待办事项之前"
       },
+      "alarms": {"title": "闹钟", "note": "机器人在这台手机或平板上设置和取消闹钟，每次都会先询问你。"},
       "on": "来自 %{names}",
       "goAhead": "直接进行",
       "askIfUnsure": "不确定时询问",
@@ -1392,6 +1393,9 @@
       "changeEvent": "正在更改日程",
       "todos": "正在查看待办事项",
       "addTodo": "正在添加待办事项“%{title}”",
+      "alarms": "正在查看闹钟",
+      "setAlarm": "正在设置闹钟“%{title}”",
+      "cancelAlarm": "正在取消闹钟",
       "completeTodo": "正在完成待办事项"
     },
     "dataset": {
@@ -1590,6 +1594,9 @@
       "event": {
         "create": "添加到你的日历",
         "change": "更改日程",
+        "rings": "响铃时间：%{value}",
+        "alarm": "设置闹钟",
+        "noAlarm": "取消闹钟",
         "todo": "添加待办事项",
         "done": "将待办事项标为已完成",
         "now": "%{title}，%{when}，位于“%{calendar}”",

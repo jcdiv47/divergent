@@ -239,3 +239,19 @@ test("Share for Routines: this device's switch authenticates, shares at once, an
 	await app.waitFor("text:Last shared: Today, 9:05 AM");
 	a.close();
 });
+
+test("Alarms: a phone's group is off until it is turned on, and has no choice of asking", async () => {
+	const shown = (on: boolean) => ({ ...state, mcp: [], ssh: [], served: { [inSpace.deviceId]: ["alarms_list", "alarms_set", "alarms_cancel"] }, toolGroups: { calendar: true, reminders: true, alarms: on } });
+	const a = agent({ deepseek: true }, [shown(false), { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "tools-save" ? {} : undefined), "mac");
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("Tools");
+	await app.press("id:tools-alarms-on");
+	const sent = () => a.sent.map((m) => JSON.parse(m) as { type: string; group?: string; on?: boolean; authenticated?: boolean }).find((m) => m.type === "tools-save");
+	await app.waitUntil(() => sent() !== undefined);
+	expect(sent()!.group === "alarms" && sent()!.on === true && sent()!.authenticated === true).toBe(true);
+	a.push(shown(true));
+	await app.waitFor("Bots set and cancel alarms on this phone or tablet. They always ask you first.");
+	expect(app.count("text:Always Ask Me")).toBe(0);
+	a.close();
+});

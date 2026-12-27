@@ -193,6 +193,7 @@
         "note": "The to-dos in Apple Reminders: bots read them, add to them and check them off.",
         "before": "Before adding or checking off a to-do"
       },
+      "alarms": {"title": "Alarms", "note": "Bots set and cancel alarms on this phone or tablet. They always ask you first."},
       "on": "On %{names}",
       "goAhead": "Go Ahead",
       "askIfUnsure": "Ask If Unsure",
@@ -1392,6 +1393,9 @@
       "changeEvent": "Changing an event",
       "todos": "Looking at your to-dos",
       "addTodo": "Adding the to-do “%{title}”",
+      "alarms": "Looking at your alarms",
+      "setAlarm": "Setting the alarm “%{title}”",
+      "cancelAlarm": "Canceling an alarm",
       "completeTodo": "Completing a to-do"
     },
     "dataset": {
@@ -1590,6 +1594,9 @@
       "event": {
         "create": "Add to your calendar",
         "change": "Change an event",
+        "rings": "Rings: %{value}",
+        "alarm": "Set an alarm",
+        "noAlarm": "Cancel an alarm",
         "todo": "Add a to-do",
         "done": "Mark a to-do as done",
         "now": "%{title}, %{when}, in %{calendar}",

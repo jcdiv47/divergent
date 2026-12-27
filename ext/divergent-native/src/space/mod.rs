@@ -123,7 +123,7 @@ impl Home for App {
     fn serves(&self) -> Vec<&'static str> {
         // Where the app can't read a position at all, another device is asked.
         let location = crate::location::available().then_some(crate::location::TOOL);
-        location.into_iter().chain(crate::calendar::serves()).collect()
+        location.into_iter().chain(crate::calendar::serves()).chain(crate::alarms::serves()).collect()
     }
 
     fn keep_fresh(&self, on: bool) {
@@ -150,6 +150,7 @@ impl Home for App {
     fn run_tool(&self, tool: &str, args: &serde_json::Value, here: bool) -> Result<serde_json::Value, String> {
         match tool {
             crate::location::TOOL => Ok(crate::host::runtime().block_on(crate::location::current(here))),
+            _ if crate::alarms::TOOLS.contains(&tool) => crate::alarms::run(crate::secrets::folder().cloned(), tool, args, here),
             _ => crate::calendar::run(tool, args, here),
         }
     }

@@ -9,6 +9,8 @@ mod background;
 mod connected;
 // Only a device of a space lends it.
 #[cfg_attr(not(tailcat), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
+mod alarms;
 mod calendar;
 mod clip;
 #[cfg(target_os = "android")]

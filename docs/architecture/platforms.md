@@ -143,7 +143,7 @@ Tool names are neutral (`calendar_list`, `reminders_create`, `music_play`, …).
 | `health_query` | — | HealthKit | Health Connect |
 | `photos_search` | — | MobileCLIP index | MediaStore + an on-device CLIP model (later) |
 | `maps_open` (directions) | Apple Maps / Amap URL | Apple Maps / Amap URL | `geo:` / Amap intent |
-| `alarms_*` | — | AlarmKit | `AlarmClock` intents (set and dismiss; no listing) |
+| `alarms_*` | — | AlarmKit | `AlarmClock` intents (set and dismiss), while the app is on screen; the list is what the app had set |
 | Dictation (in the app) | NSH `Speech` | NSH `Speech` | NSH `Speech` |
 | `shortcuts_run` | **`shortcuts run`** | — | — |
 | Messages | **Read `chat.db` (Full Disk Access); send via AppleScript, always ask** | — | **Later**: SMS |

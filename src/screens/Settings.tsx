@@ -395,9 +395,10 @@ function ShareRow(props: { kind: Shareable }) {
 
 /** One group of the devices' tools: whether bots have it, and whether they ask before they add something. It shows once a
  * device has it. */
-function DeviceGroup(props: { group: "calendar" | "reminders"; icon: "calendar" | "list-checks" }) {
+function DeviceGroup(props: { group: "calendar" | "reminders" | "alarms"; icon: "calendar" | "list-checks" | "alarm-clock" }) {
 	const busy = signal(false);
 	const on = () => spaceView()?.toolGroups?.[props.group] !== false;
+	const choice = () => (props.group === "alarms" ? null : props.group);
 	const policy = () => spaceView()?.toolPolicies?.[props.group] ?? "allow";
 	/** The devices that have it, by name, this one first. */
 	const who = () => {
@@ -425,12 +426,13 @@ function DeviceGroup(props: { group: "calendar" | "reminders"; icon: "calendar" 
 					icon={props.icon}
 					action={<Switch hideLabel label={t(`settings.tools.${props.group}.title`)} checked={on()} onChange={(next) => void save({ on: next })} testID={`tools-${props.group}-on`} />}
 				/>
-				<If when={on()}>
+				{/* An alarm always asks, and there is nothing to share. */}
+				<If when={on() && choice()}>
 					<View class={`gap-2 border-t border-hairline ${pointer ? "p-3" : "p-4"}`}>
-						<Text class="text-[13px] text-muted-foreground">{t(`settings.tools.${props.group}.before`)}</Text>
-						<Segmented label={t(`settings.tools.${props.group}.before`)} options={[{ value: "allow", label: t("settings.tools.goAhead") }, { value: "review", label: t("settings.tools.askIfUnsure") }, { value: "ask", label: t("settings.tools.alwaysAsk") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
+						<Text class="text-[13px] text-muted-foreground">{t(`settings.tools.${choice()!}.before`)}</Text>
+						<Segmented label={t(`settings.tools.${choice()!}.before`)} options={[{ value: "allow", label: t("settings.tools.goAhead") }, { value: "review", label: t("settings.tools.askIfUnsure") }, { value: "ask", label: t("settings.tools.alwaysAsk") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
 					</View>
-					<ShareRow kind={props.group} />
+					<ShareRow kind={choice()!} />
 				</If>
 			</Group>
 		</If>
@@ -465,6 +467,7 @@ function DeviceTools() {
 			</Group>
 			<DeviceGroup group="calendar" icon="calendar" />
 			<DeviceGroup group="reminders" icon="list-checks" />
+			<DeviceGroup group="alarms" icon="alarm-clock" />
 		</>
 	);
 }

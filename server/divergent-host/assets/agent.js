@@ -82405,6 +82405,9 @@ text("${FOUND}" + __found);`;
       changeEvent: "Changing an event",
       todos: "Looking at your to-dos",
       addTodo: "Adding the to-do \u201C%{title}\u201D",
+      alarms: "Looking at your alarms",
+      setAlarm: "Setting the alarm \u201C%{title}\u201D",
+      cancelAlarm: "Canceling an alarm",
       completeTodo: "Completing a to-do"
     },
     dataset: {
@@ -82603,6 +82606,9 @@ text("${FOUND}" + __found);`;
       event: {
         create: "Add to your calendar",
         change: "Change an event",
+        rings: "Rings: %{value}",
+        alarm: "Set an alarm",
+        noAlarm: "Cancel an alarm",
         todo: "Add a to-do",
         done: "Mark a to-do as done",
         now: "%{title}, %{when}, in %{calendar}",
@@ -89328,15 +89334,18 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
   // src/agent/device.ts
   var DEVICE_GROUPS = {
     calendar: ["calendar_list", "calendar_create_event", "calendar_update_event"],
-    reminders: ["reminders_list", "reminders_create", "reminders_complete"]
+    reminders: ["reminders_list", "reminders_create", "reminders_complete"],
+    alarms: ["alarms_list", "alarms_set", "alarms_cancel"]
   };
+  var OFF_AT_FIRST = /* @__PURE__ */ new Set(["alarms"]);
+  var groupOn = /* @__PURE__ */ __name((prefs, group) => prefs.toolGroups[group] ?? !OFF_AT_FIRST.has(group), "groupOn");
   var GROUP_OF = new Map(Object.entries(DEVICE_GROUPS).flatMap(([group, tools]) => tools.map((tool) => [tool, group])));
   var groupOf = /* @__PURE__ */ __name((tool) => GROUP_OF.get(tool), "groupOf");
   function deviceHas(tool) {
     const group = groupOf(tool);
     if (group === void 0) return true;
     const prefs = env().prefs();
-    return prefs.toolGroups[group] !== false && Object.values(prefs.served ?? {}).some((tools) => tools.includes(tool));
+    return groupOn(prefs, group) && Object.values(prefs.served ?? {}).some((tools) => tools.includes(tool));
   }
   __name(deviceHas, "deviceHas");
   function attended(role) {
@@ -89371,7 +89380,8 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
   function checkDevice(tool, args) {
     const group = groupOf(tool);
     if (group === void 0) return void 0;
-    if (env().prefs().toolGroups[group] === false) return `The user turned ${group} off for you in Settings \u2192 Tools. It was not done.`;
+    if (!groupOn(env().prefs(), group)) return `The user has ${group} off for you in Settings \u2192 Tools. It was not done.`;
+    if (tool === "alarms_cancel" && listed.get(String(args.id ?? ""))?.alarm === void 0) return "That alarm wasn't listed lately. Call alarms_list and use its id.";
     if (tool !== "calendar_update_event") return void 0;
     const event = listed.get(String(args.id ?? ""))?.event;
     if (event === void 0) return "That event wasn't listed lately. Call calendar_list and use its id and revision.";
@@ -89402,6 +89412,14 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
       case "reminders_create":
         for (const [key, name] of [["title", "title"], ["due", "due"], ["notes", "notes"], ["list", "list"]]) line(key, name);
         return { title: said2("approval.event.todo"), detail: { lines: lines2 } };
+      case "alarms_set":
+        line("title", "title");
+        line("rings", "at");
+        return { title: said2("approval.event.alarm"), detail: { lines: lines2 } };
+      case "alarms_cancel": {
+        const alarm = listed.get(String(args.id ?? ""))?.alarm;
+        return { title: said2("approval.event.noAlarm"), detail: alarm ? `${alarm.title} \xB7 ${clock2(alarm.at)}` : String(args.id ?? "") };
+      }
       case "reminders_complete": {
         const todo = listed.get(String(args.id ?? ""))?.todo;
         return { title: said2("approval.event.done"), detail: todo ? `${todo.title} \xB7 ${todo.list}` : String(args.id ?? "") };
@@ -89420,6 +89438,12 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
         return { label: said2("step.addEvent", { title }), icon: "calendar" };
       case "calendar_update_event":
         return { label: said2("step.changeEvent"), icon: "calendar" };
+      case "alarms_list":
+        return { label: said2("step.alarms"), icon: "alarm-clock" };
+      case "alarms_set":
+        return { label: said2("step.setAlarm", { title }), icon: "alarm-clock" };
+      case "alarms_cancel":
+        return { label: said2("step.cancelAlarm"), icon: "alarm-clock" };
       case "reminders_list":
         return { label: said2("step.todos"), icon: "list-checks" };
       case "reminders_create":
@@ -89434,7 +89458,8 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
   var text2 = /* @__PURE__ */ __name((value2, isError = false) => ({ output: [{ type: "text", text: value2 }], isError }), "text");
   async function run2(tool, args, api, context2, only) {
     const role = await env().role(api.conversationId);
-    const what = groupOf(tool) === "calendar" ? "calendar" : "to-dos";
+    const group = groupOf(tool);
+    const what = group === "calendar" ? "calendar" : group === "alarms" ? "alarms" : "to-dos";
     let from;
     try {
       from = await onDevice(role, tool, args, context2.abortSignal, only);
@@ -89447,6 +89472,7 @@ ${fence(where(), output)}` : ""}`, reply.timedOut === true || reply.exitCode !==
     if (result.status === "default") return text2(`The app may not use the ${what} on ${device} yet: the system asks the user the first time they ask for it themselves, on that device.`, true);
     for (const event of result.events ?? (result.event ? [result.event] : [])) keep(event.id, { deviceId, event });
     for (const todo of result.todos ?? (result.todo ? [result.todo] : [])) keep(todo.id, { deviceId, todo });
+    for (const alarm of result.alarms ?? (result.alarm ? [result.alarm] : [])) keep(alarm.id, { deviceId, alarm });
     if (result.events?.some((event) => event.others)) await markTainted(api, context2);
     const { status: _2, ...found } = result;
     return text2(`From ${device}${ageOf(from)}:
@@ -89511,7 +89537,26 @@ ${fence(`${what} on ${device}`, JSON.stringify(found))}`);
       return run2("reminders_complete", args, api, context2, deviceId);
     }, "execute")
   });
-  var DEVICE_TOOL_LIST = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete];
+  var alarmsList = defineTool({
+    name: "alarms_list",
+    description: "The alarms set through you on the user's phone or tablet. Not those they set themselves, and not reminders, which are routines.",
+    parameters: obj({}),
+    replay: "safe",
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("alarms_list", args, api, context2), "execute")
+  });
+  var alarmsSet = defineTool({
+    name: "alarms_set",
+    description: "Set a one-time alarm that rings on the user's phone or tablet (asks the user every time). For waking up, or when they say alarm; for \u201Cremind me at \u2026\u201D use a routine.",
+    parameters: obj({ title: str({ description: "What it says as it rings, short" }), at: str({ description: "A whole minute in ISO 8601 with the user's offset, e.g. 2026-12-28T07:00+08:00" }) }),
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("alarms_set", args, api, context2), "execute")
+  });
+  var alarmsCancel = defineTool({
+    name: "alarms_cancel",
+    description: "Cancel an alarm by its id in alarms_list (asks the user every time).",
+    parameters: obj({ id: str() }),
+    execute: /* @__PURE__ */ __name(async (args, api, context2) => run2("alarms_cancel", args, api, context2, listed.get(args.id)?.deviceId), "execute")
+  });
+  var DEVICE_TOOL_LIST = [calendarList, calendarCreate, calendarUpdate, remindersList, remindersCreate, remindersComplete, alarmsList, alarmsSet, alarmsCancel];
 
   // src/agent/ssh.ts
   init_native();
@@ -90380,7 +90425,10 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
     calendar_update_event: "write",
     reminders_list: "read",
     reminders_create: "write",
-    reminders_complete: "write"
+    reminders_complete: "write",
+    alarms_list: "read",
+    alarms_set: "write",
+    alarms_cancel: "write"
   };
   function botAllows(botId, tool) {
     const owner = mcpHub.owners.get(tool);
@@ -91259,16 +91307,16 @@ data: ${JSON.stringify(artifact.data).slice(0, 6e3)}`;
     orchestrator: {
       tier: "fast",
       maxTurns: 30,
-      tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "reminders_list", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"]
+      tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "reminders_list", "alarms_list", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"]
     },
-    worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
+    worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "alarms_list", "alarms_set", "alarms_cancel", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
     researcher: { tier: "smart", maxTurns: 30, tools: ["codemode", "tool_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "report"] },
     reader: { tier: "cheap", maxTurns: 10, tools: ["web_fetch", "report"] },
     operator: { tier: "smart", maxTurns: 40, tools: ["codemode", "tool_search", "shell_bash", "shell_read", "shell_edit", "ssh_exec", "ssh_job", "ssh_bash", "ssh_read", "ssh_edit", "vault_search", "vault_read", "vault_query", "report"] },
     coder: { tier: "smart", maxTurns: 40, tools: ["shell_worktree", "shell_read", "shell_edit", "shell_bash", "ssh_worktree", "ssh_read", "ssh_edit", "ssh_bash", "report"] },
     /** A routine's check: a script with no model, which reads (checks.ts). */
     check: { tier: "fast", maxTurns: 2, tools: ["codemode", "weather", "location_current", "calendar_list", "reminders_list", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "artifacts_get", "ssh_exec"] },
-    routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_act"] }
+    routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "alarms_list", "alarms_set", "alarms_cancel", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_act"] }
   };
   var ORCHESTRATOR_OFFERED = ["codemode", "tool_search", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"];
   function briefText(record) {
@@ -93891,7 +93939,7 @@ ${recent.join("\n")}`
     }
     /** Deletes the copies nobody shares any more. */
     tidyShared(prefs = this.prefsCache) {
-      this.shared?.keepOnly((device, kind) => prefs.sharing?.[device]?.includes(kind) === true && prefs.toolGroups[kind] !== false);
+      this.shared?.keepOnly((device, kind) => prefs.sharing?.[device]?.includes(kind) === true && groupOn(prefs, kind));
       this.sharedAt = this.shared?.times() ?? {};
       this.changed();
     }
@@ -94737,7 +94785,7 @@ ${error.stack}` : String(error)}`);
         models: this.models.available(keyed),
         seesImages: this.seesImages(keyed),
         primaryProvider: prefs.primaryProvider ?? null,
-        toolGroups: Object.fromEntries(Object.keys(DEVICE_GROUPS).map((group) => [group, prefs.toolGroups[group] !== false])),
+        toolGroups: Object.fromEntries(Object.keys(DEVICE_GROUPS).map((group) => [group, groupOn(prefs, group)])),
         served: prefs.served ?? {},
         sharing: prefs.sharing ?? {},
         shared: this.sharedAt,
@@ -94972,7 +95020,7 @@ ${error.stack}` : ""}`);
         case "tool-data": {
           const device = deviceOf(m2);
           const group = String(m2.group ?? "");
-          if (device === void 0 || this.prefsCache.sharing?.[device]?.includes(group) !== true || this.prefsCache.toolGroups[group] === false) return;
+          if (device === void 0 || this.prefsCache.sharing?.[device]?.includes(group) !== true || !groupOn(this.prefsCache, group)) return;
           const { status, ...data } = m2.result ?? {};
           if (status === "granted" && JSON.stringify(data).length <= MOST_SHARED) this.shared?.put(device, group, Date.now(), { status, ...data });
           else if (status === "denied") this.shared?.remove(device, group);
