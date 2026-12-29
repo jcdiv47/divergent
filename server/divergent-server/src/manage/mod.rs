@@ -652,7 +652,9 @@ impl Manager {
         match message["type"].as_str() {
             Some("health") => {
                 let known = |field: &str| message[field].as_u64();
-                self.spaces.entry(id.into()).or_default().health = json!({ "unlocked": message["unlocked"] == true, "devices": known("devices"), "connected": known("connected") });
+                // One that waits for its backup is empty, and somebody's all the same.
+                let joined = message["joined"] != false || self.store.person(id).is_some_and(|person| !person["restore"].is_null());
+                self.spaces.entry(id.into()).or_default().health = json!({ "unlocked": message["unlocked"] == true, "joined": joined, "devices": known("devices"), "connected": known("connected") });
             }
             Some("relay-keys") => {
                 let keys: Option<Vec<String>> = message["keys"].as_array().map(|keys| keys.iter().filter_map(|key| key.as_str().map(str::to_owned)).collect());
@@ -889,6 +891,7 @@ impl Manager {
             return Err(error);
         }
         self.use_relay();
+        self.serve_page();
         // The relay may be new too.
         self.admit();
         for id in self.store.running() {

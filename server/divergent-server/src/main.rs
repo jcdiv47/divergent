@@ -375,7 +375,9 @@ impl Devices {
     fn say_health(&mut self, unlocked: bool) {
         #[cfg(feature = "tunnel")]
         if let Some(manager) = &self.manager {
-            let health = json!({ "type": "health", "unlocked": unlocked, "devices": self.members.now().devices().len(), "connected": self.clients.count() });
+            // Whether anybody ever used it, which the number of devices doesn't say: a reset removes them all.
+            let joined = !self.members.now().entries().is_empty() || sealed::exists(&folder(&self.data));
+            let health = json!({ "type": "health", "unlocked": unlocked, "joined": joined, "devices": self.members.now().devices().len(), "connected": self.clients.count() });
             if health != self.health {
                 manager.say(&health);
                 self.health = health;
@@ -958,6 +960,11 @@ fn run(data: &Path, reach: Reach) {
                             continue;
                         }
                         devices.tell_manager(&json!({ "type": "erased" }));
+                        if !devices.manager.as_ref().is_some_and(|manager| manager.is_there()) {
+                            // The keeper starts this again, which says so once the manager is back.
+                            log::warn!("the space is erased, and the manager isn't there to hear it");
+                            std::process::exit(1);
+                        }
                         // The keeper doesn't start this again.
                         stop("The space is erased.");
                     }

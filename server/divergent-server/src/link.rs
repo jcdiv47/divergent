@@ -70,4 +70,9 @@ impl Link {
             *stream = None;
         }
     }
+
+    /// Whether the manager is there, as far as what was said last could tell.
+    pub fn is_there(&self) -> bool {
+        self.stream.lock().unwrap().is_some()
+    }
 }

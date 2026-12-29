@@ -47,7 +47,7 @@ fn stretch(password: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, String> {
 
 /// What is kept of a password: `{ salt, hash }`.
 pub fn seal(password: &str) -> Result<Value, String> {
-    if !(SHORTEST..=LONGEST).contains(&password.len()) {
+    if !(SHORTEST..=LONGEST).contains(&password.chars().count()) {
         return Err(format!("Choose a password of {SHORTEST} to {LONGEST} characters."));
     }
     let mut salt = [0; 16];
@@ -190,7 +190,7 @@ impl Page {
         if let Some(left) = tries.until.and_then(|until| until.checked_duration_since(Instant::now())) {
             return Err(refuse(StatusCode::TOO_MANY_REQUESTS, format!("Too many wrong passwords. Try again in {} seconds.", left.as_secs() + 1)));
         }
-        if password.len() <= LONGEST && is_right(password, &self.password) {
+        if is_right(password, &self.password) {
             *tries = Tries::default();
             return Ok(());
         }
@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn a_password_is_kept_as_what_only_it_leads_to() {
-        assert!(seal("too short").is_err());
+        assert!(seal("too short").is_err() && seal("密码密码").is_err() && seal(&"密码".repeat(100)).is_ok());
         let kept = seal("correct horse battery").unwrap();
         assert!(!kept.to_string().contains("horse") && kept != seal("correct horse battery").unwrap());
         assert!(is_right("correct horse battery", &kept));

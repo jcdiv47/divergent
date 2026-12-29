@@ -688,7 +688,12 @@ fn the_administrator_adds_and_removes_people_on_a_page() {
     let grace = page.person("Grace")["id"].as_str().unwrap().to_owned();
     server.join("grace", &page.link()).next(|message| message["type"] == "joined");
     wait_for(|| (page.person("Grace")["health"]["devices"] == 1).then_some(()));
+    // Reset meanwhile, she has no device, and is still somebody who can be brought back.
+    page.done("link", json!({ "id": grace, "reset": true, "password": PASSWORD }));
+    page.link();
+    wait_for(|| (page.person("Grace")["health"]["devices"] == 0).then_some(()));
     page.done("people/change", json!({ "id": grace, "do": "remove", "password": PASSWORD }));
+    assert_eq!(page.person("Grace")["state"], "removed");
     server.kill();
     let list = server.data.join("server.json");
     let mut kept: Value = serde_json::from_slice(&std::fs::read(&list).unwrap()).unwrap();
@@ -705,7 +710,7 @@ fn the_administrator_adds_and_removes_people_on_a_page() {
     page.done("people/change", json!({ "id": page.person("Nobody")["id"], "do": "remove", "password": PASSWORD }));
     wait_for(|| page.person("Nobody").is_null().then_some(()));
     let log = page.status()["log"].as_array().unwrap().iter().map(|entry| entry["what"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
-    assert_eq!(log, ["added", "suspended", "resumed", "removed", "restored", "removed", "erase", "erased", "added", "removed", "erase", "erased", "added", "erase", "erased"]);
+    assert_eq!(log, ["added", "suspended", "resumed", "removed", "restored", "removed", "erase", "erased", "added", "reset", "removed", "erase", "erased", "added", "erase", "erased"]);
     assert!(server.ask(&["web", "--port", &given], &twice("another long password")).1.wait().unwrap().success());
     assert_eq!(page.call("status", None).0, 401);
     assert!(server.ask(&["web", "--off"], "").1.wait().unwrap().success());

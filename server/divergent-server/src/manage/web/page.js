@@ -74,7 +74,7 @@ function describe(person) {
 	if (person.state === "suspended") return "Suspended";
 	if (!person.running) return "Starting, or not running";
 	const { devices = 0, connected = 0, unlocked } = person.health ?? {};
-	if (!devices) return "Hasn't joined yet";
+	if (person.health?.joined === false) return "Hasn't joined yet";
 	const parts = [unlocked ? "Unlocked" : "Locked", count(devices, "device", "devices"), `${connected} connected`];
 	if (person.backup.error) parts.push(`backup failed: ${person.backup.error}`);
 	else if (person.backup.at) parts.push(`backed up ${time(person.backup.at)}`);
@@ -85,7 +85,7 @@ function actions(person) {
 	const { id, name, state } = person;
 	const change = (what) => () => update("people/change", { id, do: what });
 	const all = [];
-	const joined = person.health?.devices > 0;
+	const joined = person.health?.joined !== false;
 	if (state === "active" && person.running) {
 		if (!joined) all.push(["Show Link", () => update("link", { id })]);
 		else {
@@ -110,7 +110,7 @@ function actions(person) {
 	}
 	if (state === "suspended") all.push(["Resume", change("resume")]);
 	if (state === "active" || state === "suspended") {
-		const text = state === "active" && person.health?.devices === 0
+		const text = state === "active" && person.health?.joined === false
 			? "They haven't joined yet, so their empty space is deleted at once."
 			: "Their bots stop and their devices can't connect. You can restore them for 30 days. After that, everything in their space is erased. Ask them to export first if they want to keep something.";
 		all.push(["Remove…", () => ask({ title: `Remove ${name}?`, text, go: "Remove", danger: true, password: true, run: ({ password }) => update("people/change", { id, do: "remove", password }) }), true]);

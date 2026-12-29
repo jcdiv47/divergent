@@ -109,7 +109,7 @@ impl Manager {
                 Ok(())
             }
             // Nobody ever used it: there is nothing to bring back.
-            ("remove", "active") if self.spaces.get(&id).is_some_and(|space| space.health["devices"] == 0) => self.erase(&id),
+            ("remove", "active") if self.spaces.get(&id).is_some_and(|space| space.health["joined"] == false) => self.erase(&id),
             ("remove", "active" | "suspended") => {
                 let at = crate::now();
                 self.set(&id, "removed", |person| person["removed"] = json!(at))?;
@@ -136,6 +136,10 @@ impl Manager {
             self.end_pairing(&json!({ "type": "failed", "error": "This person was suspended or removed meanwhile." }));
         }
         self.admit();
+        // It may take a moment to end, and hears nothing more: what comes next is for the one that starts after it.
+        if let Some(space) = self.spaces.get_mut(id) {
+            (space.connection, space.health) = (None, Value::Null);
+        }
         self.launcher.lock().unwrap().stop(id).map_err(|error| format!("It is noted, but the space didn't stop: {error}"))
     }
 
