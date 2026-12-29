@@ -266,28 +266,28 @@ bun run release site          # copies the newest release from GitHub to our own
 bun run release --dry-run     # the version, build number and signing it would use
 ```
 
-Every push to `main` also sends the iPhone and iPad app to TestFlight, from GitHub (`.github/workflows/testflight.yml`),
-unless it changes only docs, the relay or the shell helper, or its last commit only records a release made with the
-script. Pushes that arrive while one is being released share the next build. GitHub cancels a job it finds no Mac for
-within 15 minutes; `retry.yml` starts it again, here and in the Tests and Release workflows, up to 24 attempts.
-
-The **Release** workflow (`.github/workflows/release.yml`) publishes the Mac and Android apps from GitHub, every day at
-05:07 in Beijing or when someone chooses **Run workflow**. When `main` changed the app, it runs every test and, when they
-pass, publishes without asking anyone: the run's page lists what is released. When it published to GitHub and not to our
-own site, run its failed job again.
-
-A Mac can do the same. Use one or the other:
+A Mac can release what reaches `main` by itself:
 
 ```sh
-bun run daily on              # every day at 05:00, or when this Mac next wakes; off stops it
-bun run daily now             # one run at once
-bun run daily status          # whether it is on, and how the last run ended
+bun run daily on              # iPhone and iPad soon after each push, Mac and Android every day at 05:00; off stops them
+bun run daily now             # one run at once, and what failed again
+bun run daily status          # whether they are on, and how the last runs ended
 ```
 
-It works in its own copy of GitHub's `main`, in `~/.local/share/divergent-release`. When `main` changed the app, it runs
-every test and publishes a new version, which installed apps, this Mac's included, download and start with next. It
-commits nothing and closes nothing. A run that fails says so in a notification, and `Divergent Release.log` in the
-Console says why.
+Each takes `ios` or `mac` after it, to mean one of the two. They work in their own copies of GitHub's `main`, in
+`~/.local/share/divergent-testflight` and `~/.local/share/divergent-release`, commit nothing and close nothing. A run
+that fails says so in a notification, and `Divergent TestFlight.log` or `Divergent Release.log` in the Console says why.
+
+- **iPhone and iPad:** it looks at `main` every 5 minutes while the Mac is awake. When the app changed, it runs the core's
+  tests and sends the app to TestFlight. Pushes that arrive while one is being released share the next build. A commit that
+  failed isn't tried again until the next push or `bun run daily now ios`.
+- **Mac and Android:** at 05:00, or when the Mac next wakes. When the app changed, it runs every test and publishes a new
+  version, which installed apps, this Mac's included, download and start with next.
+
+GitHub can do the same when that Mac can't: choose **Run workflow** on **TestFlight** (`.github/workflows/testflight.yml`) or
+**Release** (`.github/workflows/release.yml`). Don't start one while the Mac releases the same app. When **Release** published to
+GitHub and not to our own site, run its failed job again. GitHub cancels a job it finds no Mac for within 15 minutes;
+`retry.yml` starts it again, here and in the Tests workflow, up to 24 attempts.
 
 How updates reach apps is in [Platforms](docs/architecture/platforms.md#updates). The version is `version` in `nsh.json`.
 A release with the Mac app is one patch above the version Macs were last offered, unless you already set a higher one,

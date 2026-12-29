@@ -1,12 +1,9 @@
-# Publishes the Mac and Android apps to installed ones, once a day when main changed them, or when started by hand. It
-# finds out what changed and runs every test, and publishes when they pass, without asking anyone. It commits nothing.
-# DEVELOPMENT.md "Release" says what the keys are.
+# Publishes the Mac and Android apps to installed ones when started by hand and main changed them. A Mac does it every day;
+# this is for when that Mac can't. It finds out what changed and runs every test, and publishes when they pass, without
+# asking anyone. It commits nothing. DEVELOPMENT.md "Release" says what the keys are.
 name: Release
 
 on:
-  schedule:
-    # 05:07 in Beijing. GitHub is slow to start what is due on the hour.
-    - cron: "7 21 * * *"
   workflow_dispatch:
 
 permissions:

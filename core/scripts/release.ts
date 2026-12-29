@@ -8,11 +8,12 @@
 //   bun run release changed       whether HEAD changed the app since the last one published, and how; needs no key
 //   bun run release --dry-run     says what it would do, and changes nothing
 //   bun run release ios --unless-released            nothing, when HEAD only records a release already on TestFlight
+//   bun run release ios --since=<commit>             nothing, when HEAD makes the same app as that commit
 //   bun run release mac --publish --if-changed       publishes the Mac app without installing it here, and only when
 //                                                    HEAD has changed the app since the last one published
 //
-// A push to main runs the first of these on GitHub (.github/workflows/testflight.yml). The second runs there every day,
-// from release.yml, or on a Mac (daily.ts). None of them commits anything, so numbers follow from App Store Connect and the published releases too.
+// daily.ts runs these on a Mac: for iOS after a push to main, and for the Mac every day. Started by hand, GitHub does the
+// same (.github/workflows/testflight.yml and release.yml). None of them commits anything, so numbers follow from App Store Connect and the published releases too.
 //
 // The version is nsh.json's. A Mac takes a new app only for a higher version, so a release of the Mac app raises the last
 // digit there, unless nsh.json already has a higher version than Macs were offered. The build number is above the highest
@@ -57,7 +58,8 @@ const dryRun = args.includes("--dry-run");
 const unlessReleased = args.includes("--unless-released");
 const publishOnly = args.includes("--publish");
 const ifChanged = args.includes("--if-changed");
-const targets = args.filter((a) => !["--dry-run", "--unless-released", "--publish", "--if-changed"].includes(a));
+const since = args.find((a) => a.startsWith("--since="))?.slice("--since=".length);
+const targets = args.filter((a) => !a.startsWith("--since=") && !["--dry-run", "--unless-released", "--publish", "--if-changed"].includes(a));
 const unknown = targets.find((t) => !["ios", "mac", "ota", "site", "changed"].includes(t));
 if (unknown !== undefined) stop(`Unknown target "${unknown}": use ios, mac, ota, site, or none for every app.`);
 const ota = targets.includes("ota");
@@ -70,6 +72,7 @@ const ios = targets.length === 0 || targets.includes("ios");
 const mac = targets.length === 0 || targets.includes("mac");
 
 if ((publishOnly || ifChanged) && (ios || !mac)) stop("--publish and --if-changed are for mac.");
+if (since !== undefined && (!ios || mac)) stop("--since is for ios.");
 
 const CONFIG = join(root, "nsh.json");
 const app = JSON.parse(readFileSync(CONFIG, "utf8")) as { id: string; name: string; version: string; updater: { github: string } } & Record<string, unknown>;
@@ -452,9 +455,9 @@ if (site) {
 	process.exit(0);
 }
 if (changed) {
-	const since = offered?.record?.commit;
-	const isNew = since === undefined || !sameApp(since);
-	const commits = isNew && since !== undefined ? read("git", "-C", root, "log", "--first-parent", "--format=- %s", `${since}..HEAD`) : "";
+	const base = offered?.record?.commit;
+	const isNew = base === undefined || !sameApp(base);
+	const commits = isNew && base !== undefined ? read("git", "-C", root, "log", "--first-parent", "--format=- %s", `${base}..HEAD`) : "";
 	console.log(isNew ? `The app changed since ${offered?.version ?? "the start"}\n${commits}` : `Nothing to release: the app is the one published as ${offered?.version} (${offered?.build}).`);
 	// For release.yml: whether to go on, and what the run's page lists.
 	if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `changed=${isNew}\n`);
@@ -466,6 +469,10 @@ if (ota) await releaseOta();
 const id = await appId();
 if (unlessReleased && (await recordsRelease(id))) {
 	console.log(`Nothing to release: this commit records build ${committed?.build}, which is on TestFlight.`);
+	process.exit(0);
+}
+if (since !== undefined && sameApp(since)) {
+	console.log(`Nothing to release: the app is the one of ${since.slice(0, 7)}.`);
 	process.exit(0);
 }
 if (ifChanged && offered?.record?.commit !== undefined && sameApp(offered.record.commit)) {
