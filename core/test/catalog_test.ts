@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
-import { catalog, problems, setupModelId, TIERS, tierSetups, withCatalogData } from "../src/agent/catalog.ts";
+import { createModels } from "@earendil-works/pi-ai/models";
+import { catalog, isClassifier, problems, setupModelId, TIERS, tierSetups, withCatalogData } from "../src/agent/catalog.ts";
 import { curated } from "../src/agent/curated.ts";
+import { ModelSetup } from "../src/agent/models.ts";
+import type { Prefs } from "../src/agent/state.ts";
+import { keyed } from "./support/host.ts";
 import { knows, PROVIDERS } from "../scripts/pi-models.ts";
 
 const valid = () => structuredClone(catalog);
@@ -18,7 +22,13 @@ describe("the bundled catalog", () => {
 
 	test("falls back down the tiers within a provider", () => {
 		expect(tierSetups("cheap", "openai")).toEqual(catalog.tiers.fast.openai!);
-		expect(tierSetups("classifier", "openrouter")).toEqual(catalog.tiers.cheap.openrouter!);
+		expect(tierSetups("classifier", "openai")).toEqual(catalog.tiers.fast.openai!);
+	});
+
+	test("offers a System One model for yes-or-no questions first, then the cheap chat models", () => {
+		const [first, ...rest] = tierSetups("classifier", "openrouter");
+		expect(first).toEqual({ model: "typesafe/jev-1.16" });
+		expect(rest).toEqual(catalog.tiers.cheap.openrouter!);
 	});
 });
 
@@ -27,7 +37,7 @@ describe("problems", () => {
 		const c = valid();
 		c.models.openai!.push({ ...c.models.openai![0]!, id: "gpt-not-real" });
 		c.tiers.fast.openai!.push({ model: "gpt-not-real" });
-		expect(problems(c, PROVIDERS, knows)).toContain("openai/gpt-not-real is not a model pi-ai knows, and names no base");
+		expect(problems(c, PROVIDERS, knows)).toContain("openai/gpt-not-real is not a chat model pi-ai knows, and names no base");
 		c.models.openai!.at(-1)!.base = "gpt-6-luna";
 		expect(problems(c, PROVIDERS, knows)).toEqual([]);
 	});
@@ -58,6 +68,32 @@ describe("problems", () => {
 		expect(found).toContain("fast offers nothing for deepseek, so its tiers have nothing to fall back to");
 		expect(found).toContain("deepseek/deepseek-flash is listed twice");
 		expect(found.some((p) => p.startsWith("updated"))).toBe(true);
+	});
+
+	test("keeps a classifier in its own tier, without an output cap, a thinking level or providers", () => {
+		const jev = "typesafe/jev-1.16";
+		const c = valid();
+		c.tiers.cheap.openrouter!.push({ model: jev });
+		c.tiers.classifier.openrouter![0] = { model: jev, providers: ["typesafe"] };
+		c.models.openrouter!.find((m) => m.id === jev)!.maxTokens = 1;
+		const found = problems(c, PROVIDERS, knows);
+		expect(found).toContain(`cheap openrouter/${jev} is a classifier, which only the classifier tier may offer`);
+		expect(found).toContain(`classifier openrouter/${jev} is a classifier, which takes no thinking level and no providers`);
+		expect(found).toContain(`openrouter/${jev} has an output cap, but a classifier writes nothing`);
+		expect(found.length).toBe(3);
+	});
+
+	test("knows a model only as what it is, and a chat model needs its output cap", () => {
+		expect(knows("openrouter", "typesafe/jev-1.16", "classifier")).toBe(true);
+		expect(knows("openrouter", "typesafe/jev-1.16")).toBe(false);
+		expect(knows("openrouter", "qwen/qwen3.5-9b", "classifier")).toBe(false);
+		const c = valid();
+		delete c.models.openrouter!.find(isClassifier)!.type;
+		c.models.openrouter![0]!.type = "classifier";
+		const found = problems(c, PROVIDERS, knows);
+		expect(found).toContain("openrouter/typesafe/jev-1.16 is not a chat model pi-ai knows, and names no base");
+		expect(found).toContain("openrouter/typesafe/jev-1.16 has no output cap");
+		expect(found).toContain(`openrouter/${c.models.openrouter![0]!.id} is not a classifier model pi-ai knows, and names no base`);
 	});
 
 	test("finds an incomplete cost", () => {
@@ -132,5 +168,63 @@ describe("the curated provider", () => {
 	test("keeps every model pi-ai knows callable", () => {
 		const ids = new Set(curated(openaiProvider()).getModels().map((m) => m.id));
 		expect(ids.has("gpt-6.1-terra")).toBe(true);
+	});
+});
+
+describe("System One models", () => {
+	const jev = { provider: "openrouter", modelId: "typesafe/jev-1.16" };
+	const prefs = (tiers: Partial<Prefs["tiers"]> = {}, primaryProvider?: string) => ({ tiers, primaryProvider }) as Prefs;
+
+	test("get the catalog's data and stay out of the chat models", () => {
+		const models = createModels();
+		models.setProvider(curated(openrouterProvider()));
+		const entry = catalog.models.openrouter!.find((m) => m.id === jev.modelId)!;
+		const model = models.getModelOfType("classifier", jev.provider, jev.modelId)!;
+		expect(model.name).toBe(entry.name);
+		expect(model.cost).toMatchObject(entry.cost);
+		expect(model.contextWindow).toBe(entry.contextWindow);
+		expect(models.getModel(jev.provider, jev.modelId)).toBeUndefined();
+	});
+
+	test("leave alone a chat model's namesake", () => {
+		const models = createModels();
+		models.setProvider(curated(openaiProvider()));
+		const known = openaiProvider().getAllModels!().find((m) => m.id === "gpt-6-luna" && "type" in m && m.type === "classifier")!;
+		expect(models.getModelOfType("classifier", "openai", "gpt-6-luna")).toEqual(known as never);
+		expect(models.getModel("openai", "gpt-6-luna")!.maxTokens).toBe(catalog.models.openai![0]!.maxTokens!);
+	});
+
+	test("run the classifier tier wherever a key reaches one, and a chat model stands in elsewhere", () => {
+		const setup = new ModelSetup();
+		expect(setup.resolve(prefs({}, "deepseek"), "classifier", ["openai", "openrouter", "deepseek"])).toEqual(jev);
+		// The other tiers keep to the preferred provider.
+		expect(setup.resolve(prefs({}, "deepseek"), "cheap", ["openai", "openrouter", "deepseek"])!.provider).toBe("deepseek");
+		const alone = setup.resolve(prefs(), "classifier", ["openai"])!;
+		expect(alone).toEqual({ provider: "openai", modelId: "gpt-6-luna" });
+		expect(setup.classifier(alone)).toBeUndefined();
+		expect(setup.classifier(jev)?.type).toBe("classifier");
+		// A saved chat model stays the person's choice.
+		const saved = { provider: "openrouter", modelId: "qwen/qwen3.5-9b" };
+		expect(setup.resolve(prefs({ classifier: saved }), "classifier", ["openrouter"])).toEqual(saved);
+	});
+
+	test("never answer for a chat tier, whatever was saved", () => {
+		const setup = new ModelSetup();
+		for (const tier of ["fast", "smart", "cheap"] as const) {
+			expect(setup.choice(prefs({ [tier]: jev }), tier, ["openrouter"])).toMatchObject({ modelId: tierSetups(tier, "openrouter")[0]!.model, saved: false });
+			expect(setup.model(jev, tier)).toBeUndefined();
+			for (const m of setup.available(["openai", "openrouter", "deepseek"])[tier]) expect(m.id).not.toBe(jev.modelId);
+		}
+		expect(setup.acceptsImages(jev)).toBe(false);
+	});
+
+	test("are listed for Settings with their maker, price and context, and no thinking", () => {
+		keyed.add("openrouter");
+		const setup = new ModelSetup();
+		const [first] = setup.available().classifier;
+		keyed.clear();
+		expect(first).toMatchObject({ provider: "openrouter", id: jev.modelId, name: "Jev 1.16", vendor: "TypeSafe", contextWindow: 262144, cost: { input: catalog.models.openrouter!.find(isClassifier)!.cost.input, output: 0 }, reasoning: false, thinking: "off", providers: [] });
+		expect(setup.modelName(jev)).toBe("Jev 1.16");
+		expect(setup.thinking(jev, "classifier")).toBe("off");
 	});
 });

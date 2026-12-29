@@ -81,7 +81,7 @@ return { failed: last };
 
 ### Screening
 
-For fuzzy conditions ("only if the alert looks serious"), `screen` asks the `classifier` tier one `bool` question over the payload. A non-match costs one classifier call. When the classifier can't be asked, the routine acts: a missed alarm is worse than a needless run. A screen needs a check or an event, since it has nothing to look at otherwise.
+For fuzzy conditions ("only if the alert looks serious"), `screen` asks the `classifier` tier one `bool` question over the payload. The likelier answer counts: with a [System One model](runtime.md#system-one-models), 50% or more is a yes. A non-match costs one classifier call. When the classifier can't be asked, the routine acts: a missed alarm is worse than a needless run. A screen needs a check or an event, since it has nothing to look at otherwise.
 
 ### Event sources
 

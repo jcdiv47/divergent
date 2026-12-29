@@ -2143,7 +2143,7 @@ export class App implements AppEnv {
 			serverNames: mcpHub.servers().map((x) => x.name),
 			serverLimit: MCP_LIMITS.servers,
 			keyed: [...MODEL_PROVIDERS, ...SERVICE_KEYS].filter((p) => native.hasSecret(p) && !written.includes(p)),
-			modelName: (provider, id) => ((MODEL_PROVIDERS as readonly string[]).includes(provider) ? this.models.models.getModel(provider, id)?.name : undefined),
+			modelName: (provider, id, tier) => ((MODEL_PROVIDERS as readonly string[]).includes(provider) ? this.models.model({ provider, modelId: id }, tier as Tier)?.name : undefined),
 		};
 	}
 

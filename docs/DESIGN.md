@@ -1007,7 +1007,7 @@ Back). The page opens with **Default**, the model the tier uses with no choice s
 segmented control (only with more than one key), a search field, and the setups the
 [catalog](architecture/runtime.md#the-model-catalog) offers the tier from the chosen provider, in its order. Each row
 shows the model's name, then its maker on OpenRouter, context, price in and out per million tokens, its thinking
-level (unless off) and the OpenRouter providers it is limited to ("via …"). The chosen row has iOS Settings' check
+level (unless off, as for a System One model, whose price out is $0) and the OpenRouter providers it is limited to ("via …"). The chosen row has iOS Settings' check
 mark and is selected for screen readers. A choice saves at once, as in iOS Settings' list pickers, and the page stays
 open. Search matches every word against name, id, maker and providers, within the shown provider only; changing the
 provider clears it. With no match, **No matching models**. A saved model the tier no longer offers heads its

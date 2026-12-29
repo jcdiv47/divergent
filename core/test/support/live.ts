@@ -1,6 +1,8 @@
 // The whole agent on a real Harness with a faux model and a real sandbox, for tests of what it does by itself.
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
+import type { ClassifierApi, ClassifierContext, ClassifierModel, ClassifierResult } from "@earendil-works/pi-ai";
+import { createProvider } from "@earendil-works/pi-ai/models";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { clean, emitted, keyed } from "./host.ts";
 import { App } from "../../src/agent/app.ts";
@@ -13,6 +15,37 @@ export async function until<T>(what: string, look: () => T | undefined | false |
 		await new Promise((r) => setTimeout(r, 10));
 	}
 	throw new Error(`Timed out waiting for ${what}`);
+}
+
+/** Runs the `classifier` tier on a System One model that answers with `answers`, in order: how probable a yes is, or an
+ * error. Each costs a cent. `contexts` is what it was asked. */
+export function systemOne(app: App, answers: (number | "error")[]) {
+	const contexts: ClassifierContext[] = [];
+	const classify = async (model: ClassifierModel<ClassifierApi>, context: ClassifierContext): Promise<ClassifierResult> => {
+		contexts.push(context);
+		const answer = answers.shift() ?? "error";
+		return {
+			api: model.api,
+			provider: model.provider,
+			model: model.id,
+			answers: answer === "error" ? {} : Object.fromEntries(Object.keys(context.questions).map((id) => [id, { type: "bool" as const, probability: answer }])),
+			stopReason: answer === "error" ? "error" : "stop",
+			...(answer === "error" ? { errorMessage: "It broke" } : {}),
+			usage: { input: 100, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 100, cost: { input: 0.01, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.01 } },
+			timestamp: Date.now(),
+		};
+	};
+	app.models.models.setProvider(
+		createProvider({
+			id: "faux-one",
+			auth: { apiKey: { name: "Faux", resolve: async () => ({ auth: {} }) } },
+			models: [{ type: "classifier", id: "j", name: "J", api: "faux-one", provider: "faux-one", baseUrl: "http://localhost", input: ["text"], cost: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100_000 }],
+			classifiers: { "faux-one": { classify } },
+		}),
+	);
+	const chat = app.models.resolve;
+	app.models.resolve = (prefs, tier, keyed) => (tier === "classifier" ? { provider: "faux-one", modelId: "j" } : chat(prefs, tier, keyed));
+	return contexts;
 }
 
 export async function start() {

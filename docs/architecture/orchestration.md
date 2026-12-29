@@ -146,7 +146,7 @@ Every worker report and routine result passes a deterministic **report router** 
 | Routine result, `delivery: assistant` | The orchestrator, as an `origin: routine` input (`origin: event` when an event fired it) |
 | `NO_REPLY`, `task.status` | The activity log only |
 
-**System One classifiers** (the `classifier` tier: one cheap yes/no or enum decision, no conversation) are used where a question fits that shape: a routine's `screen`, and the `review` gate. They are not on the router's path.
+**System One classifiers** (the `classifier` tier, on a [System One model](runtime.md#system-one-models) where a key reaches one: one cheap yes/no or enum decision, no conversation) are used where a question fits that shape: a routine's `screen`, and the `review` gate. They are not on the router's path.
 
 **Deferred: a classifier on the router.** The router counts deliveries the orchestrator received and ended with `NO_REPLY`. Only if that is routinely more than a few a day does a classifier go in front of the `assistant` path ("does the user need to see this?").
 

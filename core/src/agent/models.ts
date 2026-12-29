@@ -3,13 +3,13 @@
 // Keychain key, only on requests to that provider's own hosts.
 
 import { clampThinkingLevel, createModels, type MutableModels } from "@earendil-works/pi-ai/models";
-import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { Api, ClassifierApi, ClassifierModel, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { native } from "../host/native.ts";
 import { checkProvider } from "./checks.ts";
-import { listedModels, ROUTE_MARK, setupModelId, type Setup, tierSetup, tierSetups } from "./catalog.ts";
+import { catalogEntry, isClassifier, ROUTE_MARK, setupModelId, type Setup, tierSetup, tierSetups } from "./catalog.ts";
 import { curated } from "./curated.ts";
 import type { ModelRef, Prefs, Tier } from "./state.ts";
 
@@ -72,23 +72,40 @@ export class ModelSetup {
 	}
 
 	/** The provider a tier's default comes from: the welcome screen's choice while it has a key, then the other keyed
-	 * providers in order, the first that offers the tier anything. Here and below, `keyed` is `keyed()` for a caller that
-	 * asks several things at once: each look reaches the device's key store. */
+	 * providers in order, the first that offers the tier anything. The `classifier` tier takes the first whose default is a
+	 * System One model, wherever it comes in that order, before a chat model that stands in for one. Here and below,
+	 * `keyed` is `keyed()` for a caller that asks several things at once: each look reaches the device's key store. */
 	private defaultSetup(prefs: Prefs, tier: Tier, keyed: readonly ModelProvider[]): { provider: ModelProvider; setup: Setup } | undefined {
 		const preferred = prefs.primaryProvider as ModelProvider | undefined;
 		const order = preferred !== undefined && keyed.includes(preferred) ? [preferred, ...keyed.filter((p) => p !== preferred)] : keyed;
-		for (const provider of order) {
+		const defaults = order.flatMap((provider) => {
 			const setup = tierSetups(tier, provider)[0];
-			if (setup !== undefined) return { provider, setup };
-		}
-		return undefined;
+			return setup === undefined ? [] : [{ provider, setup }];
+		});
+		return (tier === "classifier" ? defaults.find((d) => isClassifier(catalogEntry(d.provider, d.setup.model))) : undefined) ?? defaults[0];
+	}
+
+	/** The System One model a ref names, asked with `classify`; undefined when it names a chat model, or nothing. */
+	classifier(ref: ModelRef): ClassifierModel<ClassifierApi> | undefined {
+		const entry = catalogEntry(ref.provider, ref.modelId);
+		// `pi-ai` can know one id as both: the catalog says which it lists, and an id it doesn't list is a chat model first.
+		const chat = entry === undefined ? this.models.getModel(ref.provider, ref.modelId) !== undefined : !isClassifier(entry);
+		return chat ? undefined : this.models.getModelOfType("classifier", ref.provider, ref.modelId);
+	}
+
+	/** The model a ref names for a tier. Only the `classifier` tier runs on a System One model: any other would send it a
+	 * chat request. */
+	model(ref: ModelRef, tier: Tier): Model<Api> | ClassifierModel<ClassifierApi> | undefined {
+		const classifier = this.classifier(ref);
+		if (classifier !== undefined) return tier === "classifier" ? classifier : undefined;
+		return this.models.getModel(ref.provider, ref.modelId);
 	}
 
 	/** A tier's choice as Settings shows it: the saved one while its provider has a key, else the default. The model id
-	 * is the setup's model, never a routed setup's own id. */
+	 * is the setup's model, never a routed setup's own id. A System One model saved for a chat tier counts as none. */
 	choice(prefs: Prefs, tier: Tier, keyed: readonly ModelProvider[] = this.keyed()): (ModelRef & { saved: boolean }) | undefined {
 		const saved = prefs.tiers[tier];
-		if (saved !== undefined && keyed.includes(saved.provider as ModelProvider)) return { ...saved, saved: true };
+		if (saved !== undefined && keyed.includes(saved.provider as ModelProvider) && (tier === "classifier" || this.classifier(saved) === undefined)) return { ...saved, saved: true };
 		const d = this.defaultSetup(prefs, tier, keyed);
 		return d === undefined ? undefined : { provider: d.provider, modelId: d.setup.model, saved: false };
 	}
@@ -121,19 +138,20 @@ export class ModelSetup {
 			keyed.flatMap((provider) =>
 				tierSetups(tier, provider).flatMap((setup) => {
 					const ref = { provider, modelId: setupModelId(tier, setup) };
-					const model = this.models.getModel(provider, ref.modelId);
+					const model = this.model(ref, tier);
 					if (model === undefined) return [];
+					const reasoning = "reasoning" in model && model.reasoning;
 					return [
 						{
 							provider,
 							id: setup.model,
 							name: model.name,
-							vendor: listedModels(provider).find((m) => m.id === setup.model)?.vendor ?? null,
-							reasoning: model.reasoning,
+							vendor: catalogEntry(provider, setup.model)?.vendor ?? null,
+							reasoning,
 							images: model.input.includes("image"),
 							contextWindow: model.contextWindow,
 							cost: { input: model.cost.input, output: model.cost.output },
-							thinking: model.reasoning ? this.thinking(ref, tier) : "off",
+							thinking: reasoning ? this.thinking(ref, tier) : "off",
 							providers: setup.providers ?? [],
 						},
 					];
@@ -146,7 +164,7 @@ export class ModelSetup {
 
 	modelName(ref: ModelRef | undefined): string {
 		if (ref === undefined) return "";
-		return this.models.getModel(ref.provider, ref.modelId)?.name ?? ref.modelId;
+		return this.model(ref, "classifier")?.name ?? ref.modelId;
 	}
 
 	acceptsImages(ref: ModelRef | undefined): boolean {
