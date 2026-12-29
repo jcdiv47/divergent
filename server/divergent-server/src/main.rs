@@ -566,6 +566,7 @@ impl Devices {
         } else {
             log::info!("the administrator removed all of the space's devices");
             let roster = self.members.append(json!({ "op": "reset", "after": roster.last() }), space)?;
+            self.tell_manager(&json!({ "type": "devices-removed" }));
             self.let_in();
             self.clients.say_roster(&roster);
             roster

@@ -210,11 +210,12 @@ impl Job {
         std::thread::spawn(move || {
             let date = local_at(now).0;
             // A disk that isn't there leaves an empty folder in its place, which isn't filled.
-            let there = match owner(&self.folder) {
+            let look = || match owner(&self.folder) {
                 Ok(Some(id)) if id == self.server_id => Ok(()),
                 Ok(Some(_)) => Err("The backup folder has another server's backups.".to_owned()),
                 Ok(None) | Err(_) => Err("The backup folder isn't there. Is its disk connected? Connect it, then restart divergent-manager.".to_owned()),
             };
+            let there = look();
             if let Some(sealed) = &self.server {
                 let result = there.clone().and_then(|()| self.keep_server(sealed, &date));
                 let _ = events.send(Event::BackedUp(None, result));
@@ -223,8 +224,11 @@ impl Job {
                 let result = there.clone().and_then(|()| self.keep_space(space, connection.as_deref(), &date));
                 let _ = events.send(Event::BackedUp(Some(space.clone()), result));
             }
-            let mut forgotten = self.aged;
-            forgotten.retain(|space| there.is_ok() && forget(&self.folder.join(space)));
+            let mut forgotten: Vec<String> = self.aged.iter().filter(|space| there.is_ok() && forget(&self.folder.join(space))).cloned().collect();
+            // The disk may have gone meanwhile, and their backups with it.
+            if look().is_err() {
+                forgotten.clear();
+            }
             let _ = events.send(Event::BackupDone(forgotten));
         });
     }

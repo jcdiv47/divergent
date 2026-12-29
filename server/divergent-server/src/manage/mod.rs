@@ -12,7 +12,7 @@ mod relay;
 mod store;
 mod web;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::io::Write;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
@@ -145,8 +145,6 @@ struct Manager {
     /// The version the relay has.
     admitted: u64,
     pairing: Option<Waiting>,
-    /// The spaces that were told to remove all their devices and didn't say yet whether they did.
-    resetting: HashSet<String>,
     /// Where backups are written, when that isn't the folder's own path.
     backups: Option<PathBuf>,
     transfers: Transfers,
@@ -206,7 +204,6 @@ pub fn run(options: &Options) -> Result<(), String> {
         relayed: None,
         admitted: 0,
         pairing: None,
-        resetting: HashSet::new(),
         backups: options.backups.map(Path::to_owned),
         transfers,
         backing_up: None,
@@ -647,19 +644,11 @@ impl Manager {
         let told = self.tell(&waiting.space, &json!({ "type": if waiting.reset { "reset" } else { "pair-first" } }));
         if let Some(waiting) = &mut self.pairing {
             waiting.told = told;
-            if told && waiting.reset {
-                self.resetting.insert(waiting.space.clone());
-            }
         }
     }
 
     fn said(&mut self, id: &str, message: Value) {
         let waited_for = self.pairing.as_ref().is_some_and(|waiting| waiting.space == id);
-        // Also when nobody waits for the code any more: a code means that the devices are gone, and an end without one that
-        // the space refused.
-        if matches!(message["type"].as_str(), Some("pair-code" | "pair-ended")) && self.resetting.remove(id) && message["type"] == "pair-code" {
-            self.record("reset", id);
-        }
         match message["type"].as_str() {
             Some("health") => {
                 let known = |field: &str| message[field].as_u64();
@@ -690,6 +679,8 @@ impl Manager {
             }
             // Sealed for one of its devices: only the relay's token is the manager's part.
             Some("push" | "push-end") => self.relay.push(&message),
+            // Whatever becomes of the code for a new one.
+            Some("devices-removed") => self.record("reset", id),
             Some("pair-code") if waited_for => {
                 let version = self.admit();
                 if let (Some(waiting), Some(link)) = (&mut self.pairing, message["link"].as_str()) {
