@@ -8,45 +8,51 @@ publish = false
 
 [features]
 default = ["tunnel"]
-# The hub's tunnel to paired devices: links libtailcat, which build.rs builds with Go.
+# The tunnel to the space: links libtailcat, which build.rs builds with Go.
 tunnel = []
 
 [dependencies]
+# What the app shares with the server's host: its runtime for work off the UI's thread, photos, and the key file of
+# development builds. No device runs an agent.
+divergent-host = { path = "../../server/divergent-host" }
+# What a device and a space's server have to do alike: the roster, signatures, pairing codes and sealing.
+divergent-roster = { path = "../../server/divergent-roster" }
 nsh-core = "0.11.0"
 nsh-base = { version = "0.11.0", default-features = false }
 # Where the device is, once the user allows it; it adds the permission to the packaged app.
 nsh-extra = { version = "0.11.0", features = ["location"] }
-rquickjs = { package = "quickjs-jit", version = "=0.15.3", default-features = false, features = ["std"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "process", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "http2"] }
-futures-util = "0.3"
-rusqlite = { version = "0.37", features = ["bundled", "hooks", "limits"] }
 serde_json = "1"
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 log = "0.4"
 getrandom = "0.3"
 sha2 = "0.10"
-aes-gcm = "0.10"
 serde = "1"
 zeroize = "1"
-chacha20poly1305 = "0.11"
-argon2 = "0.6"
 qrcode = { version = "0.15.0", default-features = false }
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
+# Seals this device's copy of its space.
+chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 libc = "0.2"
 security-framework = "3"
+core-foundation = "0.10"
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString", "NSDictionary", "NSError", "NSTimeZone", "NSDate", "NSNotification", "NSGeometry", "NSFileManager", "NSURL", "NSUserDefaults"] }
+objc2-foundation = { version = "0.3", features = ["NSString", "NSDictionary", "NSError", "NSDate", "NSNotification", "NSGeometry", "NSFileManager", "NSURL", "NSUserDefaults", "NSValue", "NSArray", "NSCalendar", "NSPredicate", "NSTimeZone"] }
+# The calendar and to-dos of the device.
+objc2-event-kit = { version = "0.3", default-features = false, features = ["std", "block2", "EKAlarm", "EKCalendar", "EKCalendarItem", "EKEvent", "EKEventStore", "EKObject", "EKParticipant", "EKReminder", "EKSource", "EKTypes", "bitflags"] }
 # The text of an attached PDF, and of its scanned pages.
 objc2-pdf-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "PDFDocument", "PDFPage"] }
 objc2-vision = { version = "0.3", default-features = false, features = ["std", "VNRequest", "VNRequestHandler", "VNObservation", "VNRecognizeTextRequest", "VNTypes"] }
 objc2-local-authentication = { version = "0.3", features = ["LAContext", "LAError", "block2"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# Uses the approval key again from its handle.
+security-framework-sys = "2"
 nsh-platform-macos = { version = "0.11.0", default-features = false }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSControl", "NSTextField", "NSSecureTextField", "NSText", "NSTextView", "NSColor", "NSFont", "NSGraphics"] }
 
@@ -59,30 +65,29 @@ dispatch2 = "0.3"
 objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "objc2-core-foundation", "objc2-quartz-core", "AVAnimation", "AVCaptureDevice", "AVCaptureInput", "AVCaptureMetadataOutput", "AVCaptureOutputBase", "AVCaptureSession", "AVCaptureVideoPreviewLayer", "AVMediaFormat", "AVMetadataObject"] }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "UIApplication", "UIResponder", "UIView", "UIControl", "UITextField", "UITextInputTraits", "UITextInput", "UIColor", "UIInterface", "UIFont"] }
 objc2-background-tasks = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "BGTask", "BGTaskRequest", "BGTaskScheduler"] }
-objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationRequest", "UNNotificationContent", "UNNotificationTrigger", "UNNotificationSound"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationRequest", "UNNotificationContent", "UNNotificationTrigger", "UNNotificationSound", "UNNotification"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 nsh-platform-android = { version = "0.11.0", default-features = false }
 ndk-context = "0.1.1"
+# Reads the codes the scanner's camera sees.
+rxing = { version = "0.9", default-features = false, features = ["encoding_rs", "decoders", "qrcode"] }
 
 # What iOS allows only an app that says so: a refresh in the background (src/refresh.rs).
 [package.metadata.nsh.ios.infoPlist]
 UIBackgroundModes = ["fetch"]
 BGTaskSchedulerPermittedIdentifiers = ["dev.divergent.refresh"]
 
-# What only the system starts (android/src, built by android/build.sh): the receiver of reminders' alarms, and the service
-# that keeps a run going after you leave the app. An alarm at the exact time needs
+[package.metadata.nsh.macos.entitlements]
+"com.apple.security.personal-information.calendars" = true
+
+# The tunnel's library (build.rs makes its package), and what only the system starts (android/src, built by android/build.sh): the receiver of reminders' alarms, and the service
+# that keeps a run going after you leave the app, and the one that stays connected for notifications; and what answers through a class, which only Java can define: the scanner's camera and the approval key's prompt. An alarm at the exact time needs
 # USE_EXACT_ALARM from Android 13 and SCHEDULE_EXACT_ALARM on 12, both granted at install; before, none.
 [package.metadata.nsh.android]
-libraries = ["android/alerts.jar"]
-permissions = ["USE_EXACT_ALARM", "SCHEDULE_EXACT_ALARM", "RECEIVE_BOOT_COMPLETED", "FOREGROUND_SERVICE", "WAKE_LOCK"]
-application = ["""<receiver android:name="dev.divergent.Alerts" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter></receiver>""", """<service android:name="dev.divergent.Working" android:exported="false" android:foregroundServiceType="shortService"/>"""]
-
-# Argon2id at the kit's 64 MiB cost takes seconds unoptimized; tests and debug runs derive at release speed.
-[profile.dev.package.argon2]
-opt-level = 3
-[profile.dev.package.blake2]
-opt-level = 3
+libraries = ["android/alerts.jar", "android/tailcat.aar"]
+permissions = ["CAMERA", "READ_CALENDAR", "WRITE_CALENDAR", "USE_BIOMETRIC", "USE_EXACT_ALARM", "SCHEDULE_EXACT_ALARM", "RECEIVE_BOOT_COMPLETED", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "WAKE_LOCK", "com.android.alarm.permission.SET_ALARM", "android.permission.health.READ_STEPS", "android.permission.health.READ_FLOORS_CLIMBED", "android.permission.health.READ_DISTANCE", "android.permission.health.READ_ACTIVE_CALORIES_BURNED", "android.permission.health.READ_EXERCISE", "android.permission.health.READ_SLEEP", "android.permission.health.READ_HEART_RATE", "android.permission.health.READ_RESTING_HEART_RATE", "android.permission.health.READ_WEIGHT"]
+application = ["""<activity android:name="dev.divergent.HealthUse" android:exported="true" android:permission="android.permission.START_VIEW_PERMISSION_USAGE" android:theme="@android:style/Theme.DeviceDefault.DayNight"><intent-filter><action android:name="android.intent.action.VIEW_PERMISSION_USAGE"/><category android:name="android.intent.category.HEALTH_PERMISSIONS"/></intent-filter></activity>""", """<receiver android:name="dev.divergent.Alerts" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter></receiver>""", """<service android:name="dev.divergent.Working" android:exported="false" android:foregroundServiceType="shortService"/>""", """<service android:name="dev.divergent.Connected" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Holds one connection to the user's own relay, over which end-to-end encrypted notifications of their own server come. The app uses no push service of Google's."/></service>"""]
 
 # Photos are decoded and scaled at release speed in tests and debug runs too.
 [profile.dev.package.image]
@@ -90,12 +95,8 @@ opt-level = 3
 [profile.dev.package.zune-jpeg]
 opt-level = 3
 
-# Compiles the agent's bytecode (build.rs): the same line as in [dependencies], since bytecode only runs on the QuickJS
-# that wrote it.
-[build-dependencies]
-rquickjs = { package = "quickjs-jit", version = "=0.15.3", default-features = false, features = ["std"] }
-
 [dev-dependencies]
+rxing = { version = "0.9", default-features = false, features = ["encoding_rs", "decoders", "qrcode"] }
 axum = "0.8"
 divergent-relay = { path = "../../relay/divergent-relay" }
 tokio = { version = "1", features = ["net"] }

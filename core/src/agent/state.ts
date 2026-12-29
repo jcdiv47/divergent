@@ -49,8 +49,16 @@ export type Prefs = {
 	inactivityDays: number;
 	/** Write policy per device tool group. */
 	toolPolicies: Record<string, Policy>;
-	/** Device tool groups turned on. */
+	/** Device tool groups turned off (`false`) or on; one that isn't here is on. */
 	toolGroups: Record<string, boolean>;
+	/** The tools each of the user's devices named when it last said hello, by device. */
+	served?: Record<string, string[]>;
+	/** The time zone of the device the user used last, once one has said its own. */
+	zone?: string;
+	/** What each device shares ahead of time, by device (shared.ts). */
+	sharing?: Record<string, string[]>;
+	/** Names of the devices that share, for when they aren't there. */
+	deviceNames?: Record<string, string>;
 	/** Grants made with "Always Allow This for …": tool names, per bot. */
 	grants: { botId: string; tool: string; createdAt: number }[];
 	/** The last time the user wrote, per bot (the Inactivity pause). */
@@ -117,6 +125,8 @@ export type TaskRecord = {
 	delivered: number[];
 	latestStep?: string;
 	tainted?: boolean;
+	/** What the user themselves wrote in the run that delegated it, for `review` (trust.md "Policy matrix"). */
+	asked?: string;
 	costUsd?: number;
 };
 
@@ -139,6 +149,8 @@ export type RoleState = {
 	routineId?: string;
 	/** An operator's or coder's SSH host, by alias: its SSH tools work only there (absent: a coder works locally). */
 	host?: string;
+	/** The device the user's latest message came from: its tools are asked first. */
+	device?: string;
 	/** Set once web or other untrusted content entered this conversation (trust.md "Web taint"). */
 	tainted?: boolean;
 	[key: string]: any;
@@ -158,7 +170,7 @@ export type Trigger =
 	| { kind: "at"; at: string }
 	| { kind: "every"; every: string; at?: string; days?: number[] }
 	| { kind: "cron"; time: string; days?: number[] }
-	/** A signed webhook to `/hooks/<source>` on the Mac whose top-level fields equal `filter`'s text values. */
+	/** A signed webhook to `/hooks/<space>/<source>` whose top-level fields equal `filter`'s text values. */
 	| { kind: "event"; source: string; filter?: Record<string, string> };
 
 export type RoutineRecord = {
@@ -169,6 +181,10 @@ export type RoutineRecord = {
 	tz: string;
 	/** `notify` posts the text with no model; `run` has a routine worker follow the instruction. */
 	action: { kind: "notify"; text: string } | { kind: "run"; instruction: string; tier?: Tier };
+	/** A question about what it found, or the event: it acts only on a yes (judge.ts). */
+	screen?: string;
+	/** A script that decides whether it acts at all, and on what (checks.ts). */
+	check?: string;
 	delivery: "direct" | "assistant" | "silent";
 	status: "enabled" | "paused" | "draft" | "done";
 	createdBy: Origin;
@@ -179,11 +195,63 @@ export type RoutineRecord = {
 	runs: number;
 	sleeperTaskId?: number;
 	costUsd?: number;
+	/** What its runs may cost in a month, in dollars; `ROUTINE_CAP` when the user chose nothing. */
+	capUsd?: number;
+	/** What they cost in the month of its last run (`2026-12`). `reached`: that paused it. */
+	month?: { key: string; usd: number; reached?: true };
 	/** An event routine's one queued event: later ones coalesce into it until it starts. */
 	pendingEvent?: RoutineEvent;
 	/** Counts queued events; the sleeper waits on the next one's signal. */
 	eventSeq?: number;
 };
+
+/** What each routine's check keeps with `store()`, by routine. */
+export const CheckStoreDoc = defineDoc<{ values: Record<string, Record<string, any>>; [key: string]: any }>({
+	kind: "app.routine-checks",
+	version: 1,
+	scope: "session",
+	initial: () => ({ values: {} }),
+	checkpointWhen: never,
+});
+
+/** Whether it is a plain reminder: its time alone decides, so a phone can show it by itself. */
+export const isReminder = (r: RoutineRecord): boolean => r.action.kind === "notify" && r.check === undefined && r.screen === undefined;
+
+/** The monthly limit of a routine nobody chose one for (runtime.md "Cost controls"). */
+export const ROUTINE_CAP = 5;
+
+/** Whether its runs have used up this month's limit. */
+export const overCap = (r: RoutineRecord, month: string): boolean => r.month?.key === month && r.month.usd >= (r.capUsd ?? ROUTINE_CAP);
+
+/** The meter behind the user's own limits: what everything had cost when the day and the month began. */
+export type Spend = { dailyUsd?: number; day?: { key: string; from: number; told?: true }; month?: { key: string; from: number } };
+export const SpendDoc = defineDoc<Spend & { [key: string]: any }>({
+	kind: "app.spend",
+	version: 1,
+	scope: "session",
+	initial: () => ({}),
+	checkpointWhen: never,
+});
+
+/** Away mode (trust.md "Away mode"): the mandate, verbatim, and what happened under it. `ended`: it has no authority any
+ * more, and waits to be told about when the user is back. */
+export type Away = {
+	text: string;
+	from: number;
+	until: number;
+	/** What may be spent meanwhile, and what had been when it began, in dollars. */
+	capUsd?: number;
+	spentUsd: number;
+	ended?: "time" | "cap";
+	acts: { title: Said; how: "done" | "expired"; at: number }[];
+};
+export const AwayDoc = defineDoc<{ current?: Away; [key: string]: any }>({
+	kind: "app.away",
+	version: 1,
+	scope: "session",
+	initial: () => ({}),
+	checkpointWhen: never,
+});
 
 export type RoutineEvent = { source: string; id: string; payload: Record<string, unknown>; at: number };
 

@@ -1,5 +1,5 @@
 //! What device authentication says it is for, in the app's language (docs/DESIGN.md "Language"). The text is made here,
-//! never taken from the UI, where it names what is about to be saved, run or paired. The texts are the app's own
+//! never taken from the UI, where it names what is about to be saved, run or added. The texts are the app's own
 //! (`locales/`, under `reason`); the UI says which language it shows.
 
 use std::sync::{Mutex, OnceLock};
@@ -9,6 +9,8 @@ use serde_json::Value;
 const EN: &str = include_str!("../../../locales/en.json");
 const ZH: &str = include_str!("../../../locales/zh.json");
 
+const LANGUAGE: &str = "language";
+
 static CHINESE: Mutex<bool> = Mutex::new(false);
 
 /// The language the app shows, as its locale files name it; English for one there is no file of.
@@ -16,17 +18,43 @@ pub fn set_language(language: &str) {
     *CHINESE.lock().unwrap() = language == "zh";
 }
 
-/// The texts under `reason` and `said`.
+/// As its locale file is named.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+pub fn language() -> &'static str {
+    if *CHINESE.lock().unwrap() { "zh" } else { "en" }
+}
+
+/// Keeps the language for a process no UI runs in, which shows notifications.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn keep_language(folder: &std::path::Path) {
+    let now = if *CHINESE.lock().unwrap() { "zh" } else { "en" };
+    let file = folder.join(LANGUAGE);
+    if std::fs::read_to_string(&file).ok().as_deref() != Some(now)
+        && let Err(error) = std::fs::write(&file, now)
+    {
+        log::warn!("the language couldn't be kept: {error}");
+    }
+}
+
+/// Shows the language kept last.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn recall_language(folder: &std::path::Path) {
+    if let Ok(kept) = std::fs::read_to_string(folder.join(LANGUAGE)) {
+        set_language(&kept);
+    }
+}
+
+/// The texts under `reason`, `said` and `notifications`.
 fn texts(chinese: bool) -> &'static Value {
     static TEXTS: OnceLock<[Value; 2]> = OnceLock::new();
     let both = TEXTS.get_or_init(|| {
-        [EN, ZH].map(|text| serde_json::from_str::<Value>(text).map(|mut v| serde_json::json!({ "reason": v["reason"].take(), "said": v["said"].take() })).unwrap_or_default())
+        [EN, ZH].map(|text| serde_json::from_str::<Value>(text).map(|mut v| serde_json::json!({ "reason": v["reason"].take(), "said": v["said"].take(), "notifications": v["notifications"].take() })).unwrap_or_default())
     });
     &both[usize::from(chinese)]
 }
 
 /// The text `key` (`section.name`, dots between), with its values filled in.
-fn write(chinese: bool, key: &str, values: &[(&str, &str)]) -> String {
+pub(crate) fn write(chinese: bool, key: &str, values: &[(&str, &str)]) -> String {
     let path = format!("/{}", key.replace('.', "/"));
     let text = texts(chinese).pointer(&path).or_else(|| texts(false).pointer(&path)).and_then(Value::as_str).unwrap_or(key);
     // One pass over the text, so a value that looks like a pattern stays as it is.
@@ -48,6 +76,11 @@ pub fn reason(key: &str, values: &[(&str, &str)]) -> String {
     write(chinese, &format!("reason.{key}"), values)
 }
 
+/// The text `key`, in the app's language.
+pub fn text(key: &str) -> String {
+    write(*CHINESE.lock().unwrap(), key, &[])
+}
+
 /// What the agent says (`{ key, values }`, or text as it is), for a notification no UI is there to word. A value with a
 /// form of its own, such as a time, is left out.
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
@@ -55,7 +88,7 @@ pub fn said(text: &Value) -> String {
     said_in(*CHINESE.lock().unwrap(), text)
 }
 
-fn said_in(chinese: bool, text: &Value) -> String {
+pub(crate) fn said_in(chinese: bool, text: &Value) -> String {
     let all = |list: &Value, between: &str| list.as_array().into_iter().flatten().map(|t| said_in(chinese, t)).collect::<Vec<_>>().join(between);
     match text {
         Value::String(text) => text.clone(),
@@ -77,8 +110,8 @@ mod tests {
 
     #[test]
     fn a_reason_is_in_the_apps_language_with_its_values() {
-        assert_eq!(write(false, "reason.saveToken", &[("host", "ha.local")]), "Save the token for ha.local");
-        assert_eq!(write(true, "reason.saveToken", &[("host", "ha.local")]), "保存 ha.local 的令牌");
+        assert_eq!(write(false, "reason.addDevice", &[("name", "iPad")]), "Add “iPad” to your devices");
+        assert_eq!(write(true, "reason.addDevice", &[("name", "iPad")]), "将“iPad”添加到你的设备");
     }
 
     #[test]
@@ -93,13 +126,13 @@ mod tests {
 
     #[test]
     fn a_value_never_becomes_a_pattern() {
-        assert_eq!(write(false, "reason.runProgram", &[("program", "/bin/%{program}")]), "Run /bin/%{program} as an MCP server");
+        assert_eq!(write(false, "reason.addDevice", &[("name", "My %{name}")]), "Add “My %{name}” to your devices");
     }
 
     /// Each `reason("key", …)` in the module has its text in both languages.
     #[test]
     fn every_reason_has_a_text() {
-        for source in [include_str!("lib.rs")] {
+        for source in [include_str!("lib.rs"), include_str!("keyfield.rs")] {
             for call in source.split("reason::reason(\"").skip(1) {
                 let key = call.split('"').next().unwrap();
                 for chinese in [false, true] {

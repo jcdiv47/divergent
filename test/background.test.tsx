@@ -4,7 +4,7 @@ import { agent, state } from "./agent";
 
 for (const [where, platform, kind] of [["an iPhone", "ios", "phone"], ["an Android phone", "android", "android"]] as const) {
 	test(`a run goes on after you leave the app on ${where}, and only a run`, async () => {
-		const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined, kind);
+		const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined, kind);
 		const app = await open("../App.tsx", { platform, modules: a.modules });
 		await app.waitFor("id:composer");
 		const kept = () => a.system.filter((call) => call.name === "keepWorking").map((call) => (call.args[0] as { title: string } | null)?.title ?? null);
@@ -24,17 +24,20 @@ for (const [where, platform, kind] of [["an iPhone", "ios", "phone"], ["an Andro
 	});
 }
 
-test("an iPhone asks to be woken for the next routine, and no longer once there is none", async () => {
-	const at = Date.now() + 8 * 3600_000;
-	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, refreshAt: at }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined);
+test("an iPhone asks Apple for nothing until notifications are on, and takes away what was seen", async () => {
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined, "phone");
 	const app = await open("../App.tsx", { platform: "ios", modules: a.modules });
 	await app.waitFor("id:composer");
-	const asked = () => a.system.filter((call) => call.name === "refreshAt").map((call) => call.args[0]);
-	await app.waitUntil(() => asked().length > 0);
-	// The agent says all it knows with each change: iOS hears of a new time only.
-	a.push({ ...state, refreshAt: at });
-	a.push({ ...state, refreshAt: null });
-	await app.waitUntil(() => asked().at(-1) === null);
-	expect(asked()).toEqual([at, null]);
+	const calls = (name: string) => a.system.filter((call) => call.name === name).map((call) => call.args[0]);
+	// Asked for nothing before you turned them on.
+	await app.waitUntil(() => calls("stayConnected").length > 0);
+	expect(calls("stayConnected")).toEqual([false]);
+	// The Thread on screen, and what another device has seen.
+	await app.waitUntil(() => calls("clearAlerts").includes("jarvis"));
+	a.push({ type: "notice", id: "seen-homelab", kind: "seen", botId: "homelab" });
+	await app.waitUntil(() => calls("clearAlerts").includes("homelab") && calls("spaceNoticed").includes("seen-homelab"));
+	// The app keeps its tunnel: iOS stops it by itself.
+	await app.setLifecycle("inactive");
+	expect(calls("spaceRest")).toEqual([]);
 	a.close();
 });

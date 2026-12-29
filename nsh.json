@@ -88,13 +88,33 @@
     "permissions": ["REQUEST_INSTALL_PACKAGES"]
   },
   "ios": {
+    "extensions": [
+      {
+        "path": "ext/divergent-native/extensions/iphoneos/NotificationService.appex",
+        "simulatorPath": "ext/divergent-native/extensions/iphonesimulator/NotificationService.appex",
+        "entitlements": {
+          "com.apple.security.application-groups": ["group.dev.divergent.app"]
+        }
+      }
+    ],
+    "entitlements": {
+      "com.apple.developer.healthkit": true,
+      "com.apple.security.application-groups": ["group.dev.divergent.app"]
+    },
     "infoPlist": {
       "ITSAppUsesNonExemptEncryption": false,
       "NSHealthShareUsageDescription": "Your assistant reads the health data you choose, such as steps and sleep, to answer when you ask.",
       "NSHealthUpdateUsageDescription": "Your assistant doesn't change your health data.",
       "NSCameraUsageDescription": "Divergent uses the camera to scan the code that pairs this device with your Mac.",
       "NSFaceIDUsageDescription": "Divergent asks for Face ID before it allows an action or saves a change to your keys.",
+      "NSCalendarsFullAccessUsageDescription": "Your assistant looks at your calendar, and adds or changes events when you ask.",
+      "NSCalendarsUsageDescription": "Your assistant looks at your calendar, and adds or changes events when you ask.",
+      "NSRemindersFullAccessUsageDescription": "Your assistant looks at your to-dos, adds to them and checks them off when you ask.",
+      "NSRemindersUsageDescription": "Your assistant looks at your to-dos, adds to them and checks them off when you ask.",
       "NSLocationWhenInUseUsageDescription": "Your assistant uses your location for weather and nearby places when you ask.",
+      "NSPhotoLibraryUsageDescription": "Divergent looks at your photos on this device, so that you and your assistant can find one by what is on it.",
+      "NSAppleMusicUsageDescription": "Your assistant plays music from your library and Apple Music when you ask.",
+      "NSAlarmKitUsageDescription": "Your assistant sets and cancels alarms when you ask and allow it.",
       "NSMicrophoneUsageDescription": "Dictation turns what you say into a message.",
       "NSSpeechRecognitionUsageDescription": "Dictation turns what you say into a message.",
       "UIFileSharingEnabled": true,
@@ -106,7 +126,14 @@
         "NSHealthUpdateUsageDescription": "助手不会更改你的健康数据。",
         "NSCameraUsageDescription": "Divergent 使用相机扫描二维码，将本设备与你的 Mac 配对。",
         "NSFaceIDUsageDescription": "在允许操作或保存密钥更改之前，Divergent 会要求使用面容 ID。",
+        "NSCalendarsFullAccessUsageDescription": "在你提出要求时，助手会查看日历，并添加或更改日程。",
+        "NSCalendarsUsageDescription": "在你提出要求时，助手会查看日历，并添加或更改日程。",
+        "NSRemindersFullAccessUsageDescription": "在你提出要求时，助手会查看、添加和勾选待办事项。",
+        "NSRemindersUsageDescription": "在你提出要求时，助手会查看、添加和勾选待办事项。",
         "NSLocationWhenInUseUsageDescription": "你询问天气和附近地点时，助手会使用你的位置。",
+        "NSPhotoLibraryUsageDescription": "Divergent 会在本设备上查看你的照片，方便你和助手按内容查找。",
+        "NSAppleMusicUsageDescription": "在你提出要求时，助手会播放你的资料库和 Apple Music 中的音乐。",
+        "NSAlarmKitUsageDescription": "在你提出要求并允许后，助手会设置和取消闹钟。",
         "NSMicrophoneUsageDescription": "听写会把你说的话转成消息。",
         "NSSpeechRecognitionUsageDescription": "听写会把你说的话转成消息。"
       }
@@ -116,6 +143,10 @@
     "infoPlist": {
       "LSApplicationCategoryType": "public.app-category.productivity",
       "NSLocationUsageDescription": "Your assistant uses your location for weather and nearby places when you ask.",
+      "NSCalendarsFullAccessUsageDescription": "Your assistant looks at your calendar, and adds or changes events when you ask.",
+      "NSCalendarsUsageDescription": "Your assistant looks at your calendar, and adds or changes events when you ask.",
+      "NSRemindersFullAccessUsageDescription": "Your assistant looks at your to-dos, adds to them and checks them off when you ask.",
+      "NSRemindersUsageDescription": "Your assistant looks at your to-dos, adds to them and checks them off when you ask.",
       "NSLocationWhenInUseUsageDescription": "Your assistant uses your location for weather and nearby places when you ask.",
       "NSMicrophoneUsageDescription": "Dictation turns what you say into a message.",
       "NSSpeechRecognitionUsageDescription": "Dictation turns what you say into a message."
@@ -123,6 +154,10 @@
     "infoPlistStrings": {
       "zh-Hans": {
         "NSLocationUsageDescription": "你询问天气和附近地点时，助手会使用你的位置。",
+        "NSCalendarsFullAccessUsageDescription": "在你提出要求时，助手会查看日历，并添加或更改日程。",
+        "NSCalendarsUsageDescription": "在你提出要求时，助手会查看日历，并添加或更改日程。",
+        "NSRemindersFullAccessUsageDescription": "在你提出要求时，助手会查看、添加和勾选待办事项。",
+        "NSRemindersUsageDescription": "在你提出要求时，助手会查看、添加和勾选待办事项。",
         "NSLocationWhenInUseUsageDescription": "你询问天气和附近地点时，助手会使用你的位置。",
         "NSMicrophoneUsageDescription": "听写会把你说的话转成消息。",
         "NSSpeechRecognitionUsageDescription": "听写会把你说的话转成消息。"

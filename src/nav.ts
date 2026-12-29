@@ -5,10 +5,11 @@
 import { computed, platform, signal, untracked, windowSize, horizontalSizeClass } from "nsh";
 import { Window } from "nsh/desktop";
 import { createNavStack } from "nsh/base";
-import { type Citation, currentBot, currentHub, primaryBot, selectBot } from "./agent";
+import { type Citation, currentBot, primaryBot, selectBot } from "./agent";
 
 export type SettingsPage =
 	| "running"
+	| "ai"
 	| "models"
 	| "skills"
 	| "away"
@@ -19,7 +20,6 @@ export type SettingsPage =
 	| "mcp"
 	| "ssh"
 	| "webhooks"
-	| "backups"
 	| "devices"
 	| "tasks-provider"
 	| "appearance"
@@ -47,10 +47,15 @@ export type Route =
 	| { name: "settings-page"; page: SettingsPage }
 	| { name: "room"; id: string }
 	/** A bot's page, or its Persona or Memory above it: on phones, and with no room beside the Thread. */
-	| { name: "bot"; id: string; hub?: string; page?: "persona" | "memory" }
+	| { name: "bot"; id: string; page?: "persona" | "memory" }
 	| { name: "mcp-server"; id?: string; kind: "http" | "stdio" }
 	| { name: "ssh-host"; id?: string }
-	| { name: "model-tier"; tier: "fast" | "smart" | "cheap" | "classifier" };
+	| { name: "model-tier"; tier: "fast" | "smart" | "cheap" | "classifier" }
+	| { name: "ai-service"; service: "deepseek" | "openrouter" | "openai" }
+	| { name: "photo-search"; ask?: PhotoAsk };
+
+/** What to look for in this device's photos. */
+export type PhotoAsk = { query: string; also?: string[]; from?: string; to?: string; favoritesOnly?: boolean; screenshotsOnly?: boolean };
 
 export type Place = "thread" | "search" | "board" | "tasks" | "routines" | "notes" | "library" | `artifact:${string}`;
 
@@ -99,23 +104,23 @@ function toThread() {
 /** On a phone the Thread is under the page on top. */
 export const threadUnder = () => phoneNav.routes().includes(THREAD);
 
-/** Turns to a bot, one of this device's or with `hubId` the paired Mac's, and shows its Thread in the main window. */
-export function showBot(botId: string, hubId: string | null = null) {
-	selectBot(botId, hubId);
+/** Turns to a bot and shows its Thread in the main window. */
+export function showBot(botId: string) {
+	selectBot(botId);
 	openPlace("thread");
 	if (platform.desktop) showMainWindow();
 }
 
 /** Opens a bot's place from its page. Its places are the shown bot's, so the app turns to the bot first. */
-export function openPlaceOf(botId: string, hubId: string | null, p: Place) {
-	if (untracked(currentBot) !== botId || untracked(currentHub) !== hubId) selectBot(botId, hubId);
+export function openPlaceOf(botId: string, p: Place) {
+	if (untracked(currentBot) !== botId) selectBot(botId);
 	openPlace(p);
 }
 
 /** Turns to a bot and stays in the same place, in the sidebar layout: from a Thread its Thread, from Notes its Notes. The
  * place is a new page, so nothing typed or opened in one bot's shows in another's. */
-export function switchBot(botId: string, hubId: string | null = null) {
-	selectBot(botId, hubId);
+export function switchBot(botId: string) {
+	selectBot(botId);
 	if (place() !== "thread") placeNav.setRoutes([rootOf(place())]);
 }
 
@@ -175,7 +180,7 @@ export function showMainWindow() {
 }
 
 /** A draft to put in the composer (Ask About This). */
-export const composerSeed = signal<{ text: string; at: number } | null>(null);
+export const composerSeed = signal<{ text: string; citations?: Citation[]; /** Goes before what is written there, instead of replacing it. */ before?: boolean; at: number } | null>(null);
 
 /** Previous Message or Next Message was chosen in the Go menu: the Thread goes there, then clears it. */
 export const messageStep = signal<{ to: "previous" | "next" } | null>(null);
@@ -194,5 +199,5 @@ export const shownRoom = computed(() => {
 export const marksBot = computed(() => shownRoom() === undefined);
 
 /** The Mac Settings window's page stack. */
-export const settingsNav = createNavStack<Route>([{ name: "settings-page", page: "running" }]);
-export const settingsPage = signal<SettingsPage>("running");
+export const settingsNav = createNavStack<Route>([{ name: "settings-page", page: "devices" }]);
+export const settingsPage = signal<SettingsPage>("devices");

@@ -1,0 +1,30 @@
+# The DERP server of Divergent's relay. It can run beside another one, such as a tailnet's, which admits other keys. It asks the
+# relay about every key. It is reached through divergent-relay-tls.service.
+[Unit]
+Description=Divergent DERP server
+After=network-online.target divergent-relay.service
+Wants=network-online.target divergent-relay.service
+
+[Service]
+User=divergent-derper
+Group=divergent-relay
+StateDirectory=divergent-derper
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/local/lib/divergent-relay/derper -a 127.0.0.1:8471 -hostname 203.0.113.7 -http-port=-1 -stun=false -c /var/lib/divergent-derper/derper.key -verify-client-url=http://127.0.0.1:8470/derp/admit -verify-client-url-fail-open=false -home blank
+Restart=always
+RestartSec=5
+MemoryMax=512M
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

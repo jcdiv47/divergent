@@ -9,6 +9,19 @@ import { RoleDoc, type RoleState } from "./state.ts";
 import { fence } from "./tools.ts";
 import { said, type Said } from "./said.ts";
 
+let bootRaw: string | undefined;
+let bootPlatform: string | undefined;
+
+/** The local shell exists only where the agent runs on the Mac itself. */
+export const shellHere = (): boolean => {
+	const raw = globalThis.__hostBoot;
+	if (raw !== bootRaw) {
+		bootRaw = raw;
+		bootPlatform = JSON.parse(raw).device.platform;
+	}
+	return bootPlatform === "macos";
+};
+
 export const SHELL_TOOLS = new Set(["shell_bash", "shell_read", "shell_edit", "shell_worktree"]);
 
 export type ShellStatus = { enabled: boolean; user: string | null; revision: string | null };

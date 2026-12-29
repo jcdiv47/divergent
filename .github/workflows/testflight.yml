@@ -12,6 +12,10 @@ on:
       - "*.md"
       - "relay/**"
       - "helper/**"
+      # Of the server, the app carries only divergent-host.
+      - "server/divergent-server/**"
+      - "server/prototypes/**"
+      - "server/Cargo.*"
   workflow_dispatch:
 
 permissions:

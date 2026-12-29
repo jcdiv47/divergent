@@ -24,12 +24,12 @@ export interface NativeBindings {
 	 * Returns `{ rows, truncated }` as JSON. */
 	datasetQuery(path: string, sql: string, maxRows: number, maxBytes: number): string;
 	sqliteExec(handle: number, sql: string): void;
-	/** Parameters as JSON (`{"$b": base64}` for a blob); resolves the rows it changed. */
-	sqliteRun(handle: number, sql: string, paramsJson: string): number;
-	/** One row as JSON text, or "" when none. */
-	sqliteGet(handle: number, sql: string, paramsJson: string): string;
-	/** Every row as JSON text. */
-	sqliteAll(handle: number, sql: string, paramsJson: string): string;
+	/** Runs a statement with bound parameters; resolves the rows it changed. */
+	sqliteRun(handle: number, sql: string, params?: readonly unknown[]): number;
+	/** One row as an object, or undefined when none. */
+	sqliteGet(handle: number, sql: string, params?: readonly unknown[]): Record<string, unknown> | undefined;
+	/** Every row as an array of objects. */
+	sqliteAll(handle: number, sql: string, params?: readonly unknown[]): Record<string, unknown>[];
 	sqliteClose(handle: number): void;
 	/** Vault files, relative to `vault` (the vault folder) or `data` (private datasets). */
 	vaultRead(root: "vault" | "data", path: string): string | null;
@@ -46,7 +46,8 @@ export interface NativeBindings {
 	/** Entries as JSON: `{ path, dir, size, mtime, link }[]`. */
 	vaultList(root: "vault" | "data", path: string, recursive: boolean): string;
 	vaultRemove(root: "vault" | "data", path: string): void;
-	/** Moves a vault folder or file to the system Trash: `trash`, `kept` (no usable Trash) or `gone` (missing). */
+	/** Moves a vault folder or file to the system Trash, or on a server to Recently Deleted: `trash`, `kept` (no usable
+	 * Trash) or `gone` (missing). */
 	vaultTrash(path: string): "trash" | "kept" | "gone";
 	/** Where the root is on disk, for Settings only. */
 	vaultLocation(root: "vault" | "data"): string;
@@ -70,11 +71,14 @@ export interface NativeBindings {
 	programKill(handle: number): void;
 	/** Withdraws a program's approval (its server was removed). */
 	programForget(id: string): void;
-	/** Runs `script` with `sh -s` on the SSH host approved as `id` (Mac only); the outcome arrives through
-	 * `__piHost.sshResult(handle, json)`. */
-	sshRun(handle: number, id: string, script: string, timeoutMs: number): void;
-	/** Withdraws a host's approval (it was removed). */
-	sshForget(id: string): void;
+	/** Runs `script` with `sh -s` on a host, `{ alias, user, port, hostKey }` as JSON, with the space's own key; the
+	 * outcome arrives through `__piHost.sshResult(handle, json)`. */
+	sshRun(handle: number, host: string, script: string, timeoutMs: number): void;
+	/** Answers the same way with `{ publicKey, hostKey, fingerprint }`: the space's public key, made if there was none,
+	 * and what the host shows; without an alias, only the first. */
+	sshLook(handle: number, host: string): void;
+	/** A host key's fingerprint. Throws for what isn't one. */
+	sshFingerprint(hostKey: string): string;
 	/** The local shell: `{ enabled, user, revision }` as JSON (Mac only). */
 	shellStatus(): string;
 	/** Sends one request to the local shell's helper; the reply arrives through `__piHost.shellResult(handle, json)`. */

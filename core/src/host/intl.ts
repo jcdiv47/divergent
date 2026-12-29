@@ -2,7 +2,7 @@
 // en-CA shapes for any IANA zone (offsets from the host's `zoneOffset`, backed by the system's time zone database),
 // a word and grapheme `Segmenter`, and plain `NumberFormat`, `PluralRules` and `Collator`. Anything else throws.
 
-import { native } from "./native.ts";
+import { localZone as theirZone, zoneOffset } from "./zone.ts";
 
 const g = globalThis as Record<string, unknown>;
 
@@ -29,15 +29,14 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 
 function localZone(): string {
 	try {
-		return native.localTimeZone() || "UTC";
+		return theirZone();
 	} catch {
 		return "UTC";
 	}
 }
 
 function offsetMinutes(zone: string, epoch: number): number {
-	if (zone === "UTC" || zone === "Etc/UTC" || zone === "GMT") return 0;
-	return native.zoneOffset(zone, epoch);
+	return zoneOffset(zone, epoch);
 }
 
 function pad(n: number, width = 2): string {

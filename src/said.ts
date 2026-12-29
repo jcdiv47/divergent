@@ -1,5 +1,5 @@
 // What the agent says in its own words (docs/DESIGN.md "Language"): it sends a text's key and values, and the UI shows
-// it in its own language, so a paired device reads its own whatever its hub's. A plain string is shown as it is: a name,
+// it in its own language, so each device reads its own. A plain string is shown as it is: a name,
 // a command, or a text kept from before the agent sent keys.
 
 import { t, type TranslationKey } from "nsh/i18n";

@@ -4,7 +4,6 @@
 // columns and values, and everything is checked before it is queued and again before it is written.
 
 import { native } from "../host/native.ts";
-import { decodeRows, encodeParams } from "../host/sqlite.ts";
 import { looksSecret } from "./vault.ts";
 import { said, type Said } from "./said.ts";
 
@@ -274,7 +273,7 @@ export function readImport(file: string, from?: string): ImportFile {
 	} else {
 		const handle = native.sqliteOpen(`import/${name}`, true);
 		try {
-			const all = (sql: string) => decodeRows(native.sqliteAll(handle, sql, ""));
+			const all = (sql: string) => native.sqliteAll(handle, sql);
 			tables = all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name").map((r) => String(r.name));
 			if (from === undefined && tables.length === 1) from = tables[0];
 			if (from === undefined) return { file: name, tables, headers, rows, hash: "" };
@@ -329,8 +328,8 @@ function withDb<T>(name: string, readOnly: boolean, use: (db: Db) => T): T {
 	try {
 		return use({
 			exec: (sql) => native.sqliteExec(handle, sql),
-			run: (sql, params) => native.sqliteRun(handle, sql, encodeParams(params)),
-			all: (sql, params = []) => decodeRows(native.sqliteAll(handle, sql, encodeParams(params))),
+			run: (sql, params) => native.sqliteRun(handle, sql, params),
+			all: (sql, params = []) => native.sqliteAll(handle, sql, params),
 		});
 	} finally {
 		native.sqliteClose(handle);

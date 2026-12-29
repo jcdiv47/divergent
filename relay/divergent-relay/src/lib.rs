@@ -7,8 +7,8 @@
 //! says the link was already used. Opening the link in a browser shows a page and never claims, so a link preview
 //! can't use the claim up.
 //!
-//! Tunnel rendezvous and fallback are Tailscale's `derper`, which this relay admits keys for; push waits on Open
-//! question 13.
+//! Tunnel rendezvous and fallback are Tailscale's `derper`, which this relay admits keys for. Notifications for devices
+//! that aren't connected are in [`push`].
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -22,6 +22,8 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use serde_json::json;
 
+pub mod apple;
+pub mod push;
 pub mod tunnel;
 
 /// The largest sealed kit: a 256 KiB kit, its header byte, nonce and tag.
@@ -204,12 +206,14 @@ pub struct Relay {
     pub clock: Box<dyn Fn() -> u64 + Send + Sync>,
     /// `derper`'s place and the tunnel keys it admits.
     pub tunnel: tunnel::Tunnel,
+    /// Sealed notifications until their devices collect them.
+    pub push: Arc<push::Push>,
 }
 
 impl Relay {
     /// A relay with no DERP server (setup kits only).
     pub fn new(mailbox: Mailbox, token: String, clock: Box<dyn Fn() -> u64 + Send + Sync>) -> Relay {
-        Relay { mailbox: Mutex::new(mailbox), token, clock, tunnel: tunnel::Tunnel::default() }
+        Relay { mailbox: Mutex::new(mailbox), token, clock, tunnel: tunnel::Tunnel::default(), push: Arc::default() }
     }
 }
 
@@ -239,6 +243,10 @@ pub fn router(relay: Arc<Relay>) -> Router {
         .route("/k/{id}/status", get(status))
         .route("/derp/region", get(tunnel::region))
         .route("/tunnel/keys", axum::routing::put(tunnel::register))
+        .route("/push", get(push::collect))
+        .route("/push/taken", post(push::taken))
+        .route("/push/apple", axum::routing::put(push::reach))
+        .route("/push/{address}", axum::routing::put(push::put).delete(push::end))
         .route(tunnel::ADMIT_PATH, post(tunnel::admit))
         .layer(DefaultBodyLimit::max(MAX_SEALED))
         .with_state(relay)

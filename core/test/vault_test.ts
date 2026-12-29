@@ -75,6 +75,23 @@ test("each note is read once, with the text its version describes", () => {
 	clean();
 });
 
+test("one note is read where it was last seen, without reading the others", () => {
+	clean();
+	const text = (id: string, body: string) => vault.noteText({ id, title: id, tags: [], created: "2026-12-01", body });
+	for (let i = 0; i < 6; i++) outside("vault", `Jarvis/notes/n${i}.md`, text(`n${i}`, `body ${i}`));
+	vault.noteFiles("jarvis");
+	const before = { lists: asked.lists, reads: asked.reads };
+	const hit = vault.noteFile("jarvis", "n3");
+	expect(hit?.note.body).toBe("body 3");
+	expect(asked.lists - before.lists).toBe(0);
+	expect(asked.reads - before.reads).toBe(1);
+	// If the file moved outside the app, it falls back and finds it at the new path.
+	outside("vault", "Jarvis/notes/n3-moved.md", text("n3", "moved body"));
+	outside("vault", "Jarvis/notes/n3.md", text("n99", "replaced"));
+	expect(vault.noteFile("jarvis", "n3")?.note.body).toBe("moved body");
+	clean();
+});
+
 test("a note's tags are read however the file lists them, and are saved as a list that reads back the same", () => {
 	const tags = (lines: string) => vault.parseNote("Jarvis/notes/a.md", `---\nid: n1\n${lines}\ntitle: Sky\n---\n\nBody`, 0).tags;
 	expect(tags("tags: [essay, astronomy, history]")).toEqual(["essay", "astronomy", "history"]);

@@ -13,7 +13,8 @@ type Entry = { id: number; kind: string; data?: unknown; model?: { role: string;
 
 export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: Said; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
 
-export type Item =
+/** `at`: when it was sent, or came; left out where nothing says. */
+export type Item = { at?: number } & (
 	/** `[^1]` in the text marks where the first of the citations sits. */
 	| { kind: "user"; id: string; text: string; source: string; citations?: Citation[]; attachments?: Attached[] }
 	/** A request another of the user's bots handed to this one: read-only, collapsed. */
@@ -21,7 +22,8 @@ export type Item =
 	/** `entry` and `preambleEntry` are the entries that hold its text and its preamble, which a citation names. */
 	/** `forBot`: it answers another bot or a room, not the user. */
 	| { kind: "answer"; id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number; forBot?: true; failed?: { reason: string; detail?: string } }
-	| { kind: "card"; id: string; card: unknown };
+	| { kind: "card"; id: string; card: unknown }
+);
 
 export type Live = {
 	startedAt: number;
@@ -66,7 +68,7 @@ export function failureText(reason: string): Said {
 	return FAILURES[reason] ?? said("failure.other");
 }
 
-type Group = { id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number; sawTool: boolean; firstEntry: number; hidden: boolean; forBot: boolean };
+type Group = { id: string; preamble?: string; preambleEntry?: number; steps: Step[]; text: string; entry?: number; at?: number; sawTool: boolean; firstEntry: number; hidden: boolean; forBot: boolean };
 
 /** Merges identical steps in a row that have nothing of their own to say ("Searching notes ×3"). */
 function mergeSteps(steps: Step[]): Step[] {
@@ -144,6 +146,9 @@ type Rows = { items: Item[]; going?: Group };
 
 function threadRows(entries: readonly Entry[], running: boolean, botName: BotName): Rows {
 	const items: Item[] = [];
+	/** When the entry read now was written: one that says nothing about it came with what is before it. */
+	let at: number | undefined;
+	const timed = (time = at) => (time === undefined ? {} : { at: time });
 	let group: Group | undefined;
 	const stepsByCall = new Map<string, Step>();
 	const flush = () => {
@@ -153,29 +158,30 @@ function threadRows(entries: readonly Entry[], running: boolean, botName: BotNam
 			if (text === "NO_REPLY" && !group.preamble) {
 				// A silent reply posts nothing.
 			} else {
-				items.push({ kind: "answer", id: group.id, preamble: group.preamble, preambleEntry: group.preambleEntry, steps: mergeSteps(group.steps), text: text === "NO_REPLY" ? "" : text, entry: group.entry, ...(group.forBot && { forBot: true as const }) });
+				items.push({ kind: "answer", id: group.id, preamble: group.preamble, preambleEntry: group.preambleEntry, steps: mergeSteps(group.steps), text: text === "NO_REPLY" ? "" : text, entry: group.entry, ...timed(group.at), ...(group.forBot && { forBot: true as const }) });
 			}
 		}
 		group = undefined;
 	};
 	const start = (entry: Entry, forBot = false) => {
 		flush();
-		group = { id: `a${entry.id}`, steps: [], text: "", sawTool: false, firstEntry: entry.id, hidden: false, forBot };
+		group = { id: `a${entry.id}`, steps: [], text: "", at, sawTool: false, firstEntry: entry.id, hidden: false, forBot };
 	};
 
 	for (const entry of entries) {
 		const message = entry.model?.[0];
+		at = message?.timestamp ?? at;
 		if (entry.kind === "app.input" || entry.kind === "pi.user") {
 			const data = (entry.data ?? {}) as { origin?: string; source?: string; text?: string; from?: string; roomId?: string; roomName?: string; citations?: Citation[]; attachments?: Attached[] };
 			const origin = data.origin ?? "user";
 			start(entry, origin === "bot");
 			if (origin === "user") {
 				const text = data.text ?? textOf(message?.content);
-				items.push({ kind: "user", id: `u${entry.id}`, text, source: data.source ?? "typed", ...(data.citations?.length ? { citations: data.citations } : {}), ...(data.attachments?.length ? { attachments: data.attachments } : {}) });
+				items.push({ kind: "user", id: `u${entry.id}`, text, source: data.source ?? "typed", ...timed(), ...(data.citations?.length ? { citations: data.citations } : {}), ...(data.attachments?.length ? { attachments: data.attachments } : {}) });
 			} else if (origin === "bot" && data.roomId !== undefined) {
-				items.push({ kind: "handoff", id: `h${entry.id}`, from: "room", fromName: data.roomName ?? said("room.aRoom"), text: data.text ?? "", roomId: data.roomId });
+				items.push({ kind: "handoff", id: `h${entry.id}`, from: "room", fromName: data.roomName ?? said("room.aRoom"), text: data.text ?? "", roomId: data.roomId, ...timed() });
 			} else if (origin === "bot" && data.from !== undefined) {
-				items.push({ kind: "handoff", id: `h${entry.id}`, from: data.from, fromName: botName(data.from), text: data.text ?? "" });
+				items.push({ kind: "handoff", id: `h${entry.id}`, from: data.from, fromName: botName(data.from), text: data.text ?? "", ...timed() });
 			}
 			continue;
 		}
@@ -183,7 +189,7 @@ function threadRows(entries: readonly Entry[], running: boolean, botName: BotNam
 			// The run has answered: what is posted after (a reminder that came due, a task's report) comes after the answer.
 			if (group?.entry !== undefined) flush();
 			const card = currentCard(entry.data);
-			if (card !== undefined) items.push({ kind: "card", id: `c${entry.id}`, card });
+			if (card !== undefined) items.push({ kind: "card", id: `c${entry.id}`, card, ...timed((card as { at?: number } | null)?.at) });
 			continue;
 		}
 		if (entry.kind === "pi.assistant" && message) {
@@ -204,6 +210,7 @@ function threadRows(entries: readonly Entry[], running: boolean, botName: BotNam
 					} else {
 						g.text = block.text!;
 						g.entry = entry.id;
+						g.at = at;
 					}
 				} else if (block.type === "toolCall") {
 					g.sawTool = true;
@@ -285,7 +292,7 @@ export type LastSaid = { at: number; text: Said; mine: boolean };
 export function lastSaid(items: readonly Item[], entries: readonly Entry[], cardText: (card: unknown) => Said | undefined): { last?: LastSaid; arrived: number } {
 	const written = new Map<number, number>();
 	let at = 0;
-	// Cards carry no time of their own: they came with what is before them.
+	// A card posted before cards kept their time came with what is before it.
 	for (const entry of entries) written.set(entry.id, (at = entry.model?.[0]?.timestamp ?? at));
 	let last: LastSaid | undefined;
 	let arrived = 0;

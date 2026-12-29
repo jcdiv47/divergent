@@ -9,11 +9,15 @@
 // (routines.md "The routine record"). A reminder posts its card with no model; a `run` routine gets a fresh worker in
 // the `routine` role and delivers its final message as a card, to the assistant, or not at all (`NO_REPLY`).
 
+import { plainText } from "./plain.ts";
 import { configure, defineSignal, defineTask, SubmissionSettled } from "@earendil-works/pi-durable";
+import { CodemodeStoreDoc } from "@earendil-works/pi-durable/codemode";
 import { obj } from "@earendil-works/pi-schema";
+import { CHECK_MODEL, checkCode, checkResult } from "./checks.ts";
 import { env } from "./env.ts";
+import { holds } from "./judge.ts";
 import { nextDue } from "./schedule.ts";
-import { PrefsDoc, RoleDoc, type RoutineEvent, RoutinesDoc, type TaskRecord, TasksDoc } from "./state.ts";
+import { CheckStoreDoc, PrefsDoc, RoleDoc, ROUTINE_CAP, isReminder, type RoutineEvent, type RoutineRecord, RoutinesDoc, type TaskRecord, TasksDoc } from "./state.ts";
 import { briefText, fence, offeredFor, reportText, ROLES, toolsFor } from "./tools.ts";
 import { type Said, said } from "./said.ts";
 
@@ -116,6 +120,8 @@ async function deliver(
 		if (!t.awaited && !t.delivered.includes(round)) {
 			t.delivered.push(round);
 			send = true;
+			// What it read comes back with the report (trust.md "Web taint").
+			if (t.tainted) (await tx.doc(RoleDoc, env().threadOf(t.botId) as never)).tainted = true;
 		}
 		return undefined;
 	}, context as never);
@@ -135,7 +141,9 @@ async function deliver(
 
 // ---- routines -------------------------------------------------------------
 
-type RoutineState = { phase: "wait" } | { phase: "fire"; at: number; event?: RoutineEvent } | { phase: "deliver"; at: number; conversationId: number; event?: RoutineEvent };
+/** One run: when it was due, the event that started it, and what its check found (`tainted`: where others can write). */
+type Due = { at: number; event?: RoutineEvent; found?: { payload: any; tainted: boolean }; screened?: true };
+type RoutineState = { phase: "wait" } | ({ phase: "fire" } & Due) | ({ phase: "check"; conversationId: number } & Due) | ({ phase: "deliver"; conversationId: number } & Due);
 
 export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, RoutineState, null>({
 	name: "app.routine",
@@ -161,8 +169,8 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 			await runtime.sleepUntil(routine.nextAt, { phase: "fire", at: routine.nextAt }, context);
 		},
 		fire: async (task, runtime, context) => {
-			const at = (task.state.checkpoint as { at: number }).at;
-			let event = (task.state.checkpoint as { event?: RoutineEvent }).event;
+			const { at, found, screened, ...due } = task.state.checkpoint as Due;
+			let event = due.event;
 			const state = await runtime.snapshot(RoutinesDoc, context);
 			const routine = state?.routines[task.input.routineId];
 			if (routine === undefined || (!task.input.test && routine.status !== "enabled")) {
@@ -182,10 +190,41 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 			const e = env();
 			const prefs = (await runtime.snapshot(PrefsDoc, context)) ?? e.prefs();
 			const lastMessage = prefs.lastUserMessageAt[routine.botId] ?? Date.now();
-			const inactive = routine.action.kind === "run" && Date.now() - lastMessage > prefs.inactivityDays * 86_400_000;
+			// A reminder never pauses; one that waits for its check isn't a reminder.
+			const inactive = !isReminder(routine as RoutineRecord) && Date.now() - lastMessage > prefs.inactivityDays * 86_400_000;
+			if (routine.check !== undefined && found === undefined && !inactive) {
+				await runtime.commit(async (tx) => {
+					const conversation = await tx.createConversation({ ownership: { kind: "task", taskId: runtime.taskId } });
+					await configure(tx, conversation.id, {
+						model: CHECK_MODEL,
+						thinkingLevel: "off",
+						tools: toolsFor("check", routine.botId).map((name) => ({ name })) as never,
+						modelTools: [{ name: "codemode" }] as never,
+						maxTurns: ROLES.check!.maxTurns,
+					});
+					Object.assign(await tx.doc(RoleDoc, conversation.id), { role: "check", botId: routine.botId, origin: event ? "event" : "routine", routineId: routine.id, ...(event ? { tainted: true } : {}) });
+					const kept = (await tx.doc(CheckStoreDoc)).values[routine.id];
+					if (kept !== undefined) (await tx.doc(CodemodeStoreDoc, conversation.id)).values = JSON.parse(JSON.stringify(kept));
+					return { status: "running", checkpoint: { phase: "check", at, conversationId: conversation.id as number, ...(event ? { event } : {}) } };
+				}, context);
+				return;
+			}
+			// Before any model call of its own; one that is only a check and a text costs nothing. A test is the user's.
+			if (!task.input.test && !inactive && (routine.action.kind === "run" || (routine.screen !== undefined && screened === undefined)) && (await e.dayIsSpent(routine.botId))) {
+				await finishRun(task, runtime, context, at, said("outcome.dayLimit"));
+				return;
+			}
+			if (routine.screen !== undefined && screened === undefined && !inactive) {
+				if (!(await holds(e.threadOf(routine.botId), routine.screen, found?.payload ?? event?.payload))) {
+					await finishRun(task, runtime, context, at, said("outcome.nothing"));
+					return;
+				}
+				await runtime.commit(() => ({ status: "running", checkpoint: { phase: "fire", at, screened: true, ...(event ? { event } : {}), ...(found ? { found } : {}) } }), context);
+				return;
+			}
 			if (routine.action.kind === "notify" && !inactive) {
 				await e.postCard(routine.botId, { type: "reminder", routineId: routine.id, text: routine.action.text, at }, `reminder:${routine.id}:${at}`);
-				e.notify(routine.botId, routine.name === routine.action.text ? said("card.reminder") : routine.name, routine.action.text, "reminder");
+				e.notify(routine.botId, routine.name === routine.action.text ? said("card.reminder") : routine.name, routine.action.text, isReminder(routine as RoutineRecord) ? "reminder" : "routine", `reminder:${routine.id}@${at}`);
 				await finishRun(task, runtime, context, at, said("outcome.reminded"));
 				return;
 			}
@@ -210,12 +249,44 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 					maxTurns: ROLES.routine!.maxTurns,
 				});
 				// A webhook's run has `origin: event`: its payload is untrusted, and its writes ask (trust.md "Policy matrix").
-				Object.assign(await tx.doc(RoleDoc, conversation.id), { role: "routine", botId: routine.botId, origin: event ? "event" : "routine", routineId: routine.id, ...(event ? { tainted: true } : {}) });
-				return { status: "running", checkpoint: { phase: "deliver", at, conversationId: conversation.id as number, ...(event ? { event } : {}) } };
+				Object.assign(await tx.doc(RoleDoc, conversation.id), { role: "routine", botId: routine.botId, origin: event ? "event" : "routine", routineId: routine.id, ...(event || found?.tainted ? { tainted: true } : {}) });
+				return { status: "running", checkpoint: { phase: "deliver", at, conversationId: conversation.id as number, ...(event ? { event } : {}), ...(found ? { found } : {}) } };
 			}, context);
 		},
+		check: async (task, runtime, context) => {
+			const { at, conversationId, event } = task.state.checkpoint as Due & { conversationId: number };
+			const routine = (await runtime.snapshot(RoutinesDoc, context))?.routines[task.input.routineId];
+			if (routine?.check === undefined) {
+				await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
+				return;
+			}
+			const key = `check-${at}`;
+			if ((await runtime.readSignal(SubmissionSettled, key, context)) === undefined) {
+				const conversation = await runtime.conversation(conversationId as never, context);
+				await conversation!.submit({ type: "input", content: checkCode(routine.check, event?.payload), requestId: `check:${routine.id}:${at}`, notify: { taskId: runtime.taskId, key } }, context);
+				await runtime.commit(() => ({ status: "sleeping", signals: [SubmissionSettled.key(key)], checkpoint: { phase: "check", at, conversationId, ...(event ? { event } : {}) } }), context);
+				return;
+			}
+			const result = checkResult((await runtime.context(conversationId as never, context)).entries);
+			if ("error" in result) {
+				// Told once, not at every due time it stays broken.
+				if ((routine.lastOutcome as { key?: string } | undefined)?.key !== "outcome.checkFailed") {
+					await env().postCard(routine.botId, { type: "notice", title: said("notice.check", { name: routine.name }), text: result.error, tone: "warning" }, `check:${routine.id}:${at}`);
+				}
+				await finishRun(task, runtime, context, at, said("outcome.checkFailed"));
+				return;
+			}
+			await runtime.commit(async (tx) => {
+				// A test leaves no trace, so the next due time finds what it would have found.
+				if (!task.input.test) (await tx.doc(CheckStoreDoc)).values[routine.id] = JSON.parse(JSON.stringify((await tx.doc(CodemodeStoreDoc, conversationId as never)).values));
+				if (result.found === null) return undefined;
+				const tainted = (await tx.doc(RoleDoc, conversationId as never)).tainted === true;
+				return { status: "running", checkpoint: { phase: "fire", at, found: { payload: result.found as never, tainted }, ...(event ? { event } : {}) } };
+			}, context);
+			if (result.found === null) await finishRun(task, runtime, context, at, said("outcome.nothing"));
+		},
 		deliver: async (task, runtime, context) => {
-			const { at, conversationId, event } = task.state.checkpoint as { at: number; conversationId: number; event?: RoutineEvent };
+			const { at, conversationId, event, found } = task.state.checkpoint as Due & { conversationId: number };
 			const state = await runtime.snapshot(RoutinesDoc, context);
 			const routine = state?.routines[task.input.routineId];
 			if (routine === undefined || routine.action.kind !== "run") {
@@ -227,9 +298,10 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 			if (settled === undefined) {
 				const conversation = await runtime.conversation(conversationId as never, context);
 				const payload = event ? `\n\nThe ${event.source} event that started this run (delivery ${event.id}), as data:\n${fence(`webhook ${event.source}`, JSON.stringify(event.payload, null, 2))}` : "";
-				const instruction = `${routine.action.instruction}${payload}\n\nDelivery: ${routine.delivery === "assistant" ? "assistant" : "direct"}. Routine: ${routine.name}. Now: ${new Date().toISOString()}.`;
+				const checked = found ? `\n\nWhat the routine's check found, as data:\n${fence("check", JSON.stringify(found.payload, null, 2))}` : "";
+				const instruction = `${routine.action.instruction}${payload}${checked}\n\nDelivery: ${routine.delivery === "assistant" ? "assistant" : "direct"}. Routine: ${routine.name}. Now: ${new Date().toISOString()}.`;
 				await conversation!.submit({ type: "input", content: instruction, requestId: `routine:${routine.id}:${at}`, notify: { taskId: runtime.taskId, key } }, context);
-				await runtime.commit(() => ({ status: "sleeping", signals: [SubmissionSettled.key(key)], checkpoint: { phase: "deliver", at, conversationId } }), context);
+				await runtime.commit(() => ({ status: "sleeping", signals: [SubmissionSettled.key(key)], checkpoint: { phase: "deliver", at, conversationId, ...(event ? { event } : {}), ...(found ? { found } : {}) } }), context);
 				return;
 			}
 			const { entries } = await runtime.context(conversationId as never, context);
@@ -244,15 +316,32 @@ export const RoutineTask = defineTask<{ routineId: string; test?: boolean }, Rou
 			const e = env();
 			if (answer && answer !== "NO_REPLY" && routine.delivery !== "silent") {
 				if (routine.delivery === "assistant") {
+					await runtime.commit(async (tx) => {
+						if ((await tx.doc(RoleDoc, conversationId as never)).tainted) (await tx.doc(RoleDoc, e.threadOf(routine.botId) as never)).tainted = true;
+						return undefined;
+					}, context);
 					const thread = await runtime.conversation(e.threadOf(routine.botId) as never, context);
 					const content = `[routine "${routine.name}" finished] ${answer}`;
 					await thread?.submit({ type: "input", content, whenBusy: "steer", requestId: `routine-result:${routine.id}:${at}`, entry: { kind: "app.input", data: { origin: event ? "event" : "routine", source: "routine", text: content } } }, context);
 				} else {
 					await e.postCard(routine.botId, { type: "routine-result", routineId: routine.id, name: routine.name, text: answer, at }, `routine-result:${routine.id}:${at}`);
-					e.notify(routine.botId, routine.name, answer.slice(0, 180), "routine");
+					e.notify(routine.botId, routine.name, plainText(answer, 180), "routine");
 				}
 			}
-			await finishRun(task, runtime, context, at, answer === "NO_REPLY" || !answer ? said("outcome.nothing") : said("outcome.delivered"));
+			// What it cost this month, which pauses it at its limit (runtime.md "Cost controls").
+			const cost = await e.costOf(conversationId);
+			const cap = routine.capUsd ?? ROUTINE_CAP;
+			let over = false;
+			await runtime.commit(async (tx) => {
+				const r = (await tx.doc(RoutinesDoc)).routines[routine.id];
+				if (r === undefined) return undefined;
+				const usd = (r.month?.key === e.month() ? r.month.usd : 0) + cost;
+				over = usd >= (r.capUsd ?? ROUTINE_CAP) && r.status === "enabled";
+				r.month = { key: e.month(), usd, ...(over ? { reached: true as const } : {}) };
+				return undefined;
+			}, context);
+			if (over) await e.postCard(routine.botId, { type: "notice", title: said("notice.routineLimit", { name: routine.name }), text: said("notice.routineLimitDetail", { amount: `$${cap}` }), tone: "warning" }, `limit:${routine.id}:${e.month()}:${cap}`);
+			await finishRun(task, runtime, context, at, answer === "NO_REPLY" || !answer ? said("outcome.nothing") : said("outcome.delivered"), over);
 		},
 	},
 	abort: async (_task, runtime, context) => {
@@ -275,8 +364,8 @@ async function finishRun(
 		routine.lastAt = at;
 		routine.lastOutcome = outcome;
 		routine.runs += 1;
-		if (task.input.test) return { status: "terminal", outcome: { status: "completed", result: null } };
 		if (pause) routine.status = "paused";
+		if (task.input.test) return { status: "terminal", outcome: { status: "completed", result: null } };
 		if (routine.trigger.kind === "event") {
 			delete routine.nextAt;
 			if (routine.status !== "enabled") return { status: "terminal", outcome: { status: "completed", result: null } };

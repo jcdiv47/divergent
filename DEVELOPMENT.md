@@ -6,12 +6,19 @@ How the code is laid out and how to build, run and test it. The design lives in 
 
 | Path | What it is |
 | --- | --- |
-| `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is the styled component layer, `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the agent |
-| `test/` | The headless UI tests, one file per area of the app, since `nsh test` runs files side by side and a file's tests one after another; the scripted agent they share (`agent.ts`); and the screens some of them open in place of the app |
-| `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target; and Tailscale's `derper`, for tests |
-| `ext/divergent-native/` | The native module (Rust): `divergent-host` runs the agent core on its own QuickJS VM and thread (`src/host/`: fetch with key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes), the secure key field (a native `NSSecureTextField`, secure `UITextField` or password `EditText` that writes what is typed straight to the Keychain or Android's Keystore, so keys never reach JavaScript), device authentication |
-| `core/` | The agent core (TypeScript on Pi Durable), bundled into `ext/divergent-native/assets/agent.js`, which `build.rs` compiles to the QuickJS bytecode the app embeds; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
-| `relay/divergent-relay/` | The relay a household runs (Rust): the setup-kit mailbox and, beside Tailscale's `derper`, admission of tunnel keys; push comes with Open question 14 |
+| `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is the styled component layer, `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the space, `src/queue.ts` what waits to be sent |
+| `test/` | The headless UI tests, one file per area of the app, since `nsh test` runs files side by side and a file's tests one after another; the scripted agent they share (`agent.ts`); and the screens some of them open in place of the app, such as `everything.tsx`, the app at a server that takes every change |
+| `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target, or a shared one for Android; and Tailscale's `derper`, for tests. The server builds the same module, so both ends of the tunnel are one version |
+| `server/divergent-host/` | The host (Rust): runs the agent core on its own QuickJS VM and thread, with fetch and key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes. It depends on no UI and no app: who runs it gives it its files (`files::Files`), a key store (`secrets::use_store`) and what the device offers (`services::use_device`). The server runs it; the app only shares its runtime and photo code. With the `sealed` feature, which only the server turns on, it can encrypt a space at rest (`sealed.rs`): that takes SQLCipher in place of SQLite |
+| `server/divergent-server/` | The server (Rust), one program in several roles: a space ([Run a space without the app](#run-a-space-without-the-app)), the manager in `src/manage/`, and the commands that ask it ([Run a server](#run-a-server)) |
+| `server/divergent-keeper/`, `server/divergent-key/` | The keeper (Rust), which starts a space and holds its key, and the few lines it shares with the space that keep a key in memory only. Both depend on nothing else here |
+| `server/divergent-roster/` | The signed list of a space's devices, what a device signs, pairing codes, and sealing the space key to a device (Rust): what both ends have to do alike, with no network or storage in it |
+| `server/divergent-tunnel/` | tailcat for the server (Rust): its `build.rs` builds the module above, and its source is the app's own wrapper, `ext/divergent-native/src/tunnel/tailcat.rs`, by path. A change to that file changes both |
+| `server/systemd/` | The units of the manager and a space on Linux, the polkit rule that lets one start the other, `check.py`, which runs both under your own systemd, and `check-system.py`, which installs them for a moment ([The systemd unit](#the-systemd-unit)) |
+| `server/bench/` | Measurements and longer tests of a space, with a scripted model ([its README](server/bench/README.md)) |
+| `ext/divergent-native/` | The app's native module (Rust): this device's side of its space (`src/space/`: joining, the connection, the roster, unlocking, signing, with the keys in the Keychain or Keystore, and in `copy.rs` the sealed copy to read offline and the messages that wait), the code scanner, the secure key field (a native `NSSecureTextField`, secure `UITextField` or password `EditText`, so keys never reach JavaScript), device authentication |
+| `core/` | The agent core (TypeScript on Pi Durable), bundled into `server/divergent-host/assets/agent.js`, which the host's `build.rs` compiles to the QuickJS bytecode it embeds; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
+| `relay/divergent-relay/` | The relay a household runs (Rust): a mailbox for sealed links and, beside Tailscale's `derper`, admission of tunnel keys, and the mailboxes of sealed notifications that devices collect (`src/push.rs`), which it hands to Apple for iPhones and iPads (`src/apple.rs`); handing on those of relays run by others waits on Open question 11 |
 | `locales/` | The UI's text, one file per language (`en.json`, `zh.json`), shown with `t("key")` from `nsh/i18n`; the rules are in [docs/DESIGN.md](docs/DESIGN.md#language). `test/locales.test.ts` fails when a language lacks a text. Texts under `said` are the agent's: rebuild its bundle after changing their English. `reason` holds what device authentication says it is for, compiled into the native module; `host` holds the native module's errors, which the UI finds by their English, so word them the same in both places (`core/test/host_texts_test.ts` checks). Permission prompts are in `nsh.json` (`infoPlist`, and `infoPlistStrings` for Chinese) |
 | `theme.json` | The design tokens of [docs/DESIGN.md](docs/DESIGN.md) |
 
@@ -20,7 +27,9 @@ How the code is laid out and how to build, run and test it. The design lives in 
 ```sh
 cd core && bun install && bun build.ts && cd ..   # bundle the agent core (rerun after changing core/)
 nsh check && nsh build                            # type check and bundle the UI
-nsh test                                          # cargo tests, then the headless UI tests
+nsh test                                          # the native module's cargo tests, then the headless UI tests
+(cd server && cargo test)                         # the server's tests and the host's, sealed; with Go, and on Linux OpenSSL's headers
+(cd server && cargo test -p divergent-host)       # the host as the app builds it, with plain files
 nsh run                                           # the Mac app
 nsh run --target ios                              # the iOS Simulator
 nsh package --target android --abi arm64-v8a --run   # an APK, installed on the Android device connected by USB
@@ -36,26 +45,131 @@ bun run check:catalog         # the model catalog's rules; CATALOG_BASE=origin/m
 bun run sync:models           # refresh prices and limits from models.dev; --report and --new write the report files
 ```
 
-The **Tests** workflow runs what `nsh test` runs on every pull request, unless it changes only docs or the shell helper: the UI's tests on Linux, and the native module's on a Mac, which its tunnel, Keychain and time zones need. A pull request that changes nothing in `ext/`, `relay/` or `locales/` skips the native ones.
+The **Tests** workflow runs these on every pull request, unless it changes only docs or the shell helper: the UI's and the server's tests on Linux, and the native module's and the host's on a Mac, which the tunnel and the Keychain need. A pull request that changes nothing in `ext/`, `server/`, `relay/` or `locales/` runs the UI's only.
 
 The **Catalog** workflow runs the check, the type check and the tests on every pull request that touches the catalog or its code. The **Models sync** workflow runs the sync every day at 00:00 UTC (or by hand). It opens or updates one pull request on the `models-sync` branch, and keeps one issue open listing recent upstream models the catalog lacks. Adding a model, renaming one or changing what a tier offers (a setup's model, thinking level or OpenRouter providers) is a hand edit to `core/catalog.json`: move `updated` forward, run the check, and rebuild the agent core. A model `pi-ai` doesn't know yet takes a `base`, a model it knows that it is called like.
 
 The native module links tailcat, built with Go: install the Go toolchain (`go` fetches the version `tailcat/go.mod`
 names). Without Go, build with `cargo build --no-default-features`, which leaves the tunnel out, or point
 `DIVERGENT_TAILCAT_ARCHIVE` at a folder holding a prebuilt `libtailcat.a` for the target. The tunnel's tests start
-`derper -dev` on loopback ports 3340 and 3478.
+`derper -dev` on loopback ports 3340 and 3478, as the server's do, so run the two one after the other. The tests of the app's client of a space (`src/space/`)
+build the server's programs and run them, with a relay, on this machine.
 
 Android needs the SDK with its `platform-tools`, `build-tools`, the platform of API 36 (`platforms;android-36`) and the NDK (`ANDROID_HOME`), JDK 17 (`JAVA_HOME`)
 and `rustup target add aarch64-linux-android`. The APK goes to `.nsh/out/`, signed with the debug key unless `--keystore`
-names another. `build.rs` builds no tunnel for Android, so that build runs its own bots and hides **Connect to a Mac**.
-The few classes only the system can start are Java, in `ext/divergent-native/android/src/`. After changing them run
+names another. `build.rs` builds the tunnel as a shared library with the NDK's compiler, for arm64 and x86-64, and puts it in
+`ext/divergent-native/android/tailcat.aar`, which NSH packages and Git ignores. A 32-bit build has no tunnel and says so.
+The few classes Rust can't define are Java, in `ext/divergent-native/android/src/`. After changing them run
 `ext/divergent-native/android/build.sh`, which compiles them into the `alerts.jar` NSH packages, kept in the repository.
 `--id dev.divergent.app.qa --name "Divergent QA"` packages a copy that installs beside the real app, with data of its own.
+For iPhone and iPad also set `DIVERGENT_APP_ID=dev.divergent.app.qa`: the Notification Service extension, which `build.rs`
+builds from `ext/divergent-native/ios/NotificationService/`, has to be named after the app. A build for a device takes two profiles, one for
+each (`--profile`, twice). `simctl push` shows a notification without starting the extension; only one through Apple does.
 
-Run the agent without the UI on the Rust host (keys come from the environment into that process only):
+### Run a space without the app
+
+`divergent-server` opens one space in a folder of its own and speaks the [client protocol](docs/architecture/server.md#client-protocol) with devices through its tunnel, and on its input and output, one JSON message per line. It builds on Linux and macOS with a Rust toolchain, a C compiler and Go, and on Linux OpenSSL's headers; Bun and NSH aren't needed. `--no-default-features` leaves the tunnel out, and Go with it. It refuses a folder that holds anything else, and one another server has open.
+
+The space is encrypted and starts locked. The first key it gets, 32 random bytes in base64, is the one it stays sealed under: without it nothing opens the folder again.
 
 ```sh
-cd ext/divergent-native
+cd server
+openssl rand -base64 32                                          # a key for "unlock"
+cargo run -p divergent-server -- --data /tmp/divergent-space     # DEEPSEEK_API_KEY and the like: for that process only
+{"type":"unlock","requestId":"0","key":"<the key>"}
+{"type":"hello"}
+{"type":"note-save","requestId":"1","botId":"jarvis","title":"Kyoto","body":"Book the ryokan"}
+```
+
+It goes on when its input ends. Stop it with Ctrl-C. `{"type":"lock","requestId":"2"}` locks it, and so does stopping it.
+
+Under the keeper it stays unlocked when the space process crashes, and through an update (`kill -HUP <keeper>`):
+
+```sh
+cargo build && target/debug/divergent-keeper target/debug/divergent-server --data /tmp/divergent-space
+```
+
+`divergent-server backup --data <folder> --to <file>` and `restore --data <new folder> --from <file>` copy a space that isn't running, still encrypted.
+
+### Its tunnel
+
+`--tunnel <file>` opens the [tunnel](docs/architecture/devices.md#the-tunnel). The file holds its private key and the entry with which the first device signed itself in, so keep it private. Every other device is signed in by one that is on the [roster](docs/architecture/devices.md#the-roster). The example `device` stands in for an app:
+
+```sh
+cargo build --examples --bins && cd target/debug
+./divergent-server tunnel new --region region.json --to tunnel    # says the public key, for the relay to admit
+./divergent-server tunnel address --tunnel tunnel > address       # what a device dials
+examples/device new phone Phone                                   # makes a device's keys in the folder "phone"
+examples/device first phone > first
+./divergent-server tunnel first --tunnel tunnel --entry first
+./divergent-server --data /tmp/divergent-space --tunnel tunnel
+examples/device dial phone address                                # in another terminal: messages as above
+examples/device new tablet Tablet
+examples/device join tablet                                       # then paste the link that "pair" shows
+```
+
+In `dial`, the line `pair` shows a link; once `join` has it, both say the same digits, and `yes` adds the new device, which keeps the address and the key in its folder. `code` makes a new recovery code, which `examples/device recover <folder>` takes after a new-device link (`divergent-server reset`). `remove <id>` removes one, and `sign <message>` signs a message with the approval key, as Allow needs. `key <the space key>` unlocks the space and keeps the key; `unlock` uses the kept one, which changes by itself when a device is removed. `region.json` is a DERP region in Tailscale's JSON, such as the one the relay gives at `/derp/region`. The server says on its output which keys the relay has to admit (`relay-keys`). What a device may send is the list in `devices.rs`.
+
+### The systemd unit
+
+`server/systemd/divergent-space@.service` runs one space as a system service with an account of its own, and `divergent-manager.service` the manager. `check.py` runs the same units under your own systemd, without administrator rights, and checks locking, a crash, an update, running out of memory, swap, the sandbox, and setting a server up:
+
+```sh
+cd server && cargo build --release --bins --example device
+(cd ../ext/divergent-native/tailcat && go build -o /tmp/derper tailscale.com/cmd/derper)
+python3 systemd/check.py target/release /tmp/derper
+```
+
+What needs the system's systemd is the accounts, their folders below `/var/lib/private`, the manager's key as a credential, its permission to start spaces, and that a space sees no other account's processes. `check-system.py` checks that, on a machine without a server: it installs one as [below](#run-a-server), sets it up with a relay and `derper` of its own on the same machine, and removes all of it again. It refuses to start when there is a server already. If it was killed halfway, `sudo python3 systemd/check-system.py --clean` removes the rest.
+
+```sh
+(cd ../relay/divergent-relay && cargo build --release)
+sudo python3 systemd/check-system.py target/release ../relay/divergent-relay/target/release/divergent-relay /tmp/derper
+```
+
+### Run a server
+
+The manager starts the spaces, keeps the relay's token and the spaces' tunnel keys, and has the relay admit the devices. For development it runs everything itself, under your account; the [relay](#run-the-relay) and `derper` have to run too:
+
+```sh
+cd server && cargo build --bins --example device && cd target/debug
+./divergent-server manage --data /tmp/divergent-server --launcher direct --socket /tmp/divergent.sock
+./divergent-server setup --relay http://127.0.0.1:8470 --name Home --socket /tmp/divergent.sock   # in another terminal: asks for the relay's token, then shows a code
+examples/device new phone Phone && examples/device join phone                                     # then paste the link
+examples/device dial phone phone/address
+./divergent-server status --socket /tmp/divergent.sock
+```
+
+SSH hosts need OpenSSH's client on the machine (`openssh-client`, `openssh-clients` or `openssh`). As system services, from `server/` after `cargo build --release`:
+
+```sh
+sudo install -Dm755 -t /usr/lib/divergent target/release/divergent-server target/release/divergent-keeper
+sudo install -Dm644 -t /etc/systemd/system systemd/divergent-manager.service systemd/divergent-space@.service
+sudo install -Dm644 systemd/divergent.rules /etc/polkit-1/rules.d/50-divergent.rules
+sudo mkdir -p /etc/credstore.encrypted                                                             # what the server's secrets are encrypted under
+head -c 32 /dev/urandom | sudo systemd-creds encrypt --name=divergent.secrets - /etc/credstore.encrypted/divergent.secrets
+sudo systemctl daemon-reload && sudo systemctl enable --now divergent-manager
+sudo /usr/lib/divergent/divergent-server setup --relay https://relay.example.com --name Home
+```
+
+Backups go to a folder that is new or empty, every night after 03:00. The first time, this shows the server recovery code:
+
+```sh
+sudo /usr/lib/divergent/divergent-server backup --folder /mnt/disk/divergent                        # without --folder: one more now
+sudo /usr/lib/divergent/divergent-server restore --folder /mnt/disk/divergent                       # on a new machine, in place of "setup"
+sudo /usr/lib/divergent/divergent-server webhooks --port 8790                                       # signed webhooks at 127.0.0.1:8790; "--off" ends them
+sudo /usr/lib/divergent/divergent-server open nas.local:5230                                       # an address at home the bots may use; "close" ends it
+sudo /usr/lib/divergent/divergent-server reset <the space's ID>                                     # for somebody who lost every device
+```
+
+`backup --folder` gives the manager's unit that one folder, with a file in `/etc/systemd/system/divergent-manager.service.d`, and restarts the manager; the spaces go on. The folder then belongs to the manager's account.
+
+### The host's example
+
+The host's example runs the agent as the Mac app does, with the Mac's own tools (keys come from the environment into that process only):
+
+```sh
+cd server/divergent-host
 DEEPSEEK_API_KEY=… cargo run --example agent -- '{"type":"hello"}' '{"type":"submit","text":"Hi","requestId":"1"}'
 ```
 
@@ -74,11 +188,13 @@ Messages go in order; `sleep:<seconds>` waits between them. The example also tak
 | `EXAMPLE_BACKUP_FOLDER`, `EXAMPLE_BACKUP_CODE_FILE` | Turns backups on in that folder, writes the recovery code to that file and backs up at once |
 | `EXAMPLE_RESTORE` | `<file>|<recovery code>|<vault folder>`: restores that backup, applied on the next run |
 
+### Run the relay
+
 The relay is its own crate. It serves plain HTTP; put it behind a server that terminates TLS for its host name:
 
 ```sh
 cd relay/divergent-relay && cargo test && cargo run -- --listen 127.0.0.1:8470 --data ./data
-cargo run -- --data ./data token                  # the relay token for Settings → Devices
+cargo run -- --data ./data token                  # the relay token `divergent-server setup` asks for
 ```
 
 To connect devices, run Tailscale's DERP server beside it with its own TLS and port, and tell the relay where it is.
@@ -91,8 +207,39 @@ cd ext/divergent-native/tailcat && go build -o derper tailscale.com/cmd/derper &
 cargo run -- --listen 127.0.0.1:8470 --data ./data --derp-host relay.example.com --derp-port 8443
 ```
 
-To connect devices without running `derper`, borrow one of Tailscale's public DERP regions and run the relay on the
-hub Mac, where the app reaches `localhost:8470` over plain HTTP (it can't make setup links then):
+On a hosted machine all of it can share one port, for TCP and UDP, with a certificate for the machine's bare address. `relay/systemd/`
+has the units and the Caddyfile for that: Caddy answers with TLS and passes `/derp` to `derper` and the rest to the relay, which
+both listen on that machine only, and a second `derper` does nothing but STUN. Caddy needs version 2.10 or later, and TCP port 80
+open: Let's Encrypt gives a certificate for an address only for six days, and checks it there. Put your address and port in place
+of `203.0.113.7` and `24443`:
+
+```sh
+(cd ext/divergent-native/tailcat && CGO_ENABLED=0 go build -o derper tailscale.com/cmd/derper)
+sudo useradd --system --user-group --shell /usr/sbin/nologin divergent-relay                       # and divergent-relay-tls
+sudo useradd --system -g divergent-relay --shell /usr/sbin/nologin divergent-derper
+sudo install -Dm755 -t /usr/local/lib/divergent-relay derper divergent-relay caddy
+sudo install -Dm644 -t /etc/divergent-relay Caddyfile
+sudo install -Dm644 -t /etc/systemd/system *.service
+sudo systemctl enable --now divergent-relay divergent-derper divergent-stun divergent-relay-tls
+sudo cat /var/lib/divergent-relay/token                                                            # what `divergent-server setup` asks for
+```
+
+For notifications on iPhones and iPads while the app is closed, the relay needs a push key of the app's publisher (Apple's
+developer site, **Keys**, with Apple Push Notifications service): start it with `--apns-key <file.p8> --apns-key-id <ID>
+--apns-team <ID>`. As a service, keep the file in `/etc/divergent-relay`, readable by root only, and give it to the relay as a credential
+(`sudo systemctl edit divergent-relay`):
+
+```ini
+[Service]
+LoadCredential=apns.p8:/etc/divergent-relay/apns.p8
+ExecStart=
+ExecStart=/usr/local/lib/divergent-relay/divergent-relay <the unit's own arguments> --apns-key %d/apns.p8 --apns-key-id <ID> --apns-team <ID>
+```
+
+Without the key iPhones and iPads get their notifications once the app is open.
+
+To connect devices without running `derper`, borrow one of Tailscale's public DERP regions. The server reaches a relay on
+its own machine over plain HTTP:
 
 ```sh
 curl -s https://login.tailscale.com/derpmap/default | jq '.Regions["20"]' > derp-region.json   # 20 is Hong Kong
@@ -153,6 +300,9 @@ What it needs:
 - **App Store Connect:** `NSH_APP_STORE_KEY_ID` and `NSH_APP_STORE_ISSUER_ID`, the key in
   `~/.appstoreconnect/private_keys`, an Apple Distribution certificate in the keychain, and the app's record, which only a
   person can create. It creates the App Store provisioning profile when there is none.
+  The app's identifier needs **HealthKit**, **Push Notifications** and **App Groups** with `group.dev.divergent.app`
+  (Capabilities), and **MusicKit** (App Services) turned on. `dev.divergent.app.NotificationService` has to be registered too,
+  with the same App Group. A profile made before that doesn't grant them, and the build refuses it: delete it, and a new one is made.
 - **A released Xcode**, beside any beta: App Store Connect rejects what a beta built. The script finds it by itself.
 - **Update keys** in `~/.config/divergent/update-keys` (or the folder `DIVERGENT_UPDATE_KEYS` names): `update.secret`,
   `release.secret` and `release.cert`. Keep a copy of the folder: without these keys, apps already installed can never
@@ -191,11 +341,9 @@ Debug builds only; packaged builds ignore them.
 
 | Variable | Effect |
 | --- | --- |
-| `DIVERGENT_DEV_SKIP_AUTH=1` | Device authentication passes without asking (unattended runs) |
+| `DIVERGENT_DEV_SKIP_AUTH=1` | Device authentication passes without asking (unattended runs); a Mac's approval key is then made in software, as the Secure Enclave's always asks |
 | `DIVERGENT_DEV_KEYFILE=1` | Keys go to a file in the app's data folder instead of the Keychain, so a rebuilt, ad hoc signed host doesn't prompt |
-| `DIVERGENT_DEV_VAULT=<folder>` | The vault folder, for a host that can't be granted access to Documents |
-| `DIVERGENT_DEV_SSH_CONFIG=<file>` | SSH uses this configuration file (`ssh -F`) instead of the login's, so a test host's keys and known hosts stay apart |
-| `DIVERGENT_DEV_RELAY_HTTP=1` | The relay is reached over plain HTTP, for a `divergent-relay` on this machine without TLS |
+| `DIVERGENT_DEV_HOME=<address:port>,…` | A server without a manager connects to these addresses in the home network, which is closed otherwise (`127.0.0.1:8000` for a server of your own) |
 | `DIVERGENT_DEV_SHELL_SAME_USER=1` | The local shell accepts the app's own account, and its helper runs in it (set it for both); for testing without a second account |
 
 The iOS Simulator always keeps keys in that file: its ad hoc builds have no Keychain entitlement.

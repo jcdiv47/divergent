@@ -3,15 +3,6 @@ import { expect, open, test } from "nsh/test";
 import { plainExcerpt, plainStart } from "../src/format";
 import { agent, state } from "./agent";
 
-test("without a model key, the Thread offers Set Up Jarvis", async () => {
-	const a = agent({ deepseek: false }, [{ type: "ready" }]);
-	const app = await open("../App.tsx", { modules: a.modules });
-	await app.waitFor("Set Up Jarvis");
-	await app.waitFor("Start Jarvis");
-	await app.press("Start Jarvis");
-	await app.waitFor("Paste your API key to start.");
-});
-
 test("with a key, the Thread shows its rows and the composer sends", async () => {
 	const a = agent({ deepseek: true }, [
 		{ type: "ready" },
@@ -92,7 +83,7 @@ test("the Thread waits for the agent: no greeting before it is known to be empty
 });
 
 test("the Thread follows its end while you are there, and stays put once you scroll up", async () => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: longThread(40), hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined);
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: longThread(40), hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined);
 	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
 	/** Whether the reader sees all of it: a row below the fold is on screen, but clipped. */
 	const inView = (text: string) => app.waitUntil(() => app.layout(`text:${text}`)?.clipped === false);
@@ -150,7 +141,7 @@ test("the thinking box has one height, however much the model thinks", async () 
 test("your message stays where it is when a short answer starts, and when it lands", async () => {
 	const user = { kind: "user", id: "u99", text: "Is it far?", source: "typed" };
 	const live = (more: object) => ({ type: "live", live: { id: "r1", label: "Thinking", startedAt: Date.now(), steps: [], ...more }, busy: true, failure: null });
-	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [...longThread(40), user], hasEarlier: false }, live({ thinking: "Good" })], () => undefined);
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: [...longThread(40), user], hasEarlier: false }, live({ thinking: "Good" })], () => undefined);
 	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
 	await app.waitUntil(() => app.layout("id:live-thinking")?.clipped === false);
 	const at = () => app.layout("text:Is it far?")!.y;
@@ -192,7 +183,7 @@ test("a found piece of an answer reads as plain words where it cuts the markup i
 test("a reminder for one time says Done once it came, and Removed once it was undone", async () => {
 	const card = (id: string, routineId: string, name: string) => ({ kind: "card", id, card: { type: "routine-created", routineId, name, schedule: "Today at 6 PM", draft: false } });
 	const items = [card("c1", "r1", "Stretch"), { kind: "card", id: "c2", card: { type: "reminder", routineId: "r1", text: "Time to stretch", at: 1 } }, card("c3", "r2", "Call Mum")];
-	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
+	const a = agent({ deepseek: true }, [state, { type: "thread", items, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
 	const app = await open("../App.tsx", { height: 1600, modules: a.modules });
 	await app.waitFor("Time to stretch");
 	expect(app.texts().filter((text) => text === "Done" || text === "Removed")).toEqual(["Done", "Removed"]);
@@ -203,7 +194,7 @@ test("Load Earlier puts the messages before the live window above it, once each,
 	const live = [{ kind: "user", id: "u50", text: "Latest question", source: "typed" }, { kind: "answer", id: "a50", steps: [], text: "Latest answer", entry: 51 }];
 	const asked: number[] = [];
 	const older = (around: number) => (around >= 40 ? [{ kind: "user", id: "u40", text: "Older question", source: "typed" }, { kind: "answer", id: "a40", steps: [], text: "Older answer", entry: 41 }, live[0]] : []);
-	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: live, hasEarlier: true }, { type: "live", live: null, busy: false, failure: null }], (m) => {
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: live, hasEarlier: true }, { type: "live", live: null, busy: false, failure: null }], (m) => {
 		if (m.type !== "thread-history") return undefined;
 		asked.push(Number(m.around));
 		return older(Number(m.around));
@@ -221,7 +212,7 @@ test("Load Earlier puts the messages before the live window above it, once each,
 
 test("a search result opens its message on a page of its own, marked", async () => {
 	const history = [{ kind: "user", id: "u7", text: "When is Lisbon warm?", source: "typed" }, { kind: "answer", id: "a7", steps: [], text: "Lisbon is warm in March.", entry: 8 }];
-	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "search" ? [{ entryId: 8, text: "Lisbon is warm in March.", role: "assistant" }, { entryId: 7, text: "When is Lisbon warm?", role: "user" }] : m.type === "thread-history" ? history : undefined), "mac");
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "search" ? [{ entryId: 8, text: "Lisbon is warm in March.", role: "assistant" }, { entryId: 7, text: "When is Lisbon warm?", role: "user" }] : m.type === "thread-history" ? history : undefined), "mac");
 	const app = await open("../App.tsx", { platform: "macos", width: 1180, height: 800, modules: a.modules });
 	await app.press("id:nav-search");
 	await app.type("label:Search this Thread", "lisbon");
@@ -233,5 +224,61 @@ test("a search result opens its message on a page of its own, marked", async () 
 		await app.press("Back");
 		await app.waitFor("id:result-8");
 	}
+	a.close();
+});
+
+/** A local time `days` ago. */
+const at = (days: number, hour: number, minute: number) => {
+	const d = new Date();
+	d.setDate(d.getDate() - days);
+	return d.setHours(hour, minute, 0, 0);
+};
+const timed = [
+	{ kind: "user", id: "u1", text: "First", source: "typed", at: at(2, 9, 0) },
+	{ kind: "answer", id: "a1", steps: [], text: "Answer one", at: at(2, 9, 1) },
+	{ kind: "user", id: "u2", text: "Soon after", source: "typed", at: at(2, 9, 20) },
+	{ kind: "user", id: "u3", text: "After a pause", source: "typed", at: at(2, 10, 20) },
+	// A card came just before your first message of the next day.
+	{ kind: "card", id: "c4", card: { type: "reminder", routineId: "r1", text: "Stretch", at: at(1, 19, 40) }, at: at(1, 19, 40) },
+	{ kind: "user", id: "u5", text: "Next day", source: "typed", at: at(1, 19, 47) },
+	{ kind: "answer", id: "a5", steps: [], text: "Answer two", at: at(1, 19, 48) },
+	{ kind: "user", id: "u6", text: "No time known", source: "typed" },
+];
+
+test("the time shows above a message that starts a day or follows a pause, not above every one", async () => {
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: timed, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
+	const app = await open("../App.tsx", { platform: "ios", width: 393, height: 1400, modules: a.modules });
+	await app.waitFor("Next day");
+	expect(app.count("id:time-above")).toBe(3);
+	await app.waitFor("text:/^Yesterday, 7:47/");
+	a.close();
+});
+
+test("on a phone, each row's time waits past the screen's edge, and a swipe for it scrolls and presses nothing", async () => {
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: timed, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
+	const app = await open("../App.tsx", { platform: "ios", width: 393, height: 1400, modules: a.modules });
+	await app.waitFor("Next day");
+	// Layout leaves out transforms: where the swipe brings them shows only on a real platform.
+	const waiting = () => {
+		const box = app.layout("id:time-u5")!;
+		return box.x >= 393 - 16 && box.x + box.width <= 393 + 76;
+	};
+	expect(waiting()).toBe(true);
+	expect(app.count("id:time-a5")).toBe(1);
+	expect(app.count("id:time-c4")).toBe(1);
+	expect(app.count("id:time-u6")).toBe(0);
+	const row = app.layout("text:Next day");
+	await app.drag("id:thread-times", { x: -200, y: 0 });
+	expect(app.layout("text:Next day")).toEqual(row);
+	expect(app.count("id:thread")).toBe(1);
+	a.close();
+});
+
+test("on the Mac, times show above messages and no swipe moves the rows", async () => {
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: timed, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined, "mac");
+	const app = await open("../App.tsx", { platform: "macos", width: 1180, height: 1400, modules: a.modules });
+	await app.waitFor("Next day");
+	expect(app.count("id:time-above")).toBe(3);
+	expect(app.count("id:time-u5")).toBe(0);
 	a.close();
 });

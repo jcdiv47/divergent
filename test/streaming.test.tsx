@@ -9,7 +9,7 @@ const idle = { type: "live", live: null, busy: false, failure: null };
 const thread = (items: unknown[]) => ({ type: "thread", items, hasEarlier: false });
 
 async function opened(messages: unknown[]) {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, ...messages], () => undefined);
+	const a = agent({ deepseek: true }, [...messages], () => undefined);
 	const app = await open("./streaming.tsx", { modules: a.modules });
 	await app.waitFor("id:thread");
 	/** What ran since it was last asked. */
@@ -101,33 +101,16 @@ test("a Thread's history is serialized once as it comes, never again", async () 
 	a.close();
 });
 
-test("a state with the same keys changes nothing, and a service's key the agent doesn't name shows with the next one", async () => {
+test("a state with the same keys changes nothing, and a new key shows with the state that names it", async () => {
 	const { a, app, ran } = await opened([state, thread(conversation(1)), idle]);
 	await ran();
 	a.push(state);
 	a.push({ ...state, inactivityDays: 8 });
 	await app.wait(150);
 	expect((await ran()).keys).toBe(0);
-	await app.press("Add Brave");
 	expect(app.count("No Brave")).toBe(1);
-	a.push(state);
+	a.push({ ...state, keyed: [...state.keyed, "brave"] });
 	await app.waitFor("Brave is there");
 	a.close();
 });
 
-for (const [where, platform, kind, last] of [["a Mac", "macos", "mac", true], ["an Android phone", "android", "android", true], ["an iPhone", "ios", "phone", false]] as const) {
-	test(`the link to a Mac is ${last ? "never" : "still"} watched on ${where}`, async () => {
-		const a = agent({ deepseek: true }, [{ type: "ready" }, state, thread(conversation(1)), idle], () => undefined, kind);
-		const native = a.modules["divergent-native"] as Record<string, unknown>;
-		const status = native["Agent.hubLinkStatus"] as () => unknown;
-		let asked = 0;
-		native["Agent.hubLinkStatus"] = () => (asked++, status());
-		// A Mac's bot remembered where nothing pairs: this device's own shows.
-		const storage: Record<string, string> = last ? { "last-bot": JSON.stringify({ id: "far", name: "Far", hub: "h1", mac: "Studio" }) } : {};
-		const app = await open("../App.tsx", { platform, modules: a.modules, storage });
-		await app.waitFor("Question 0");
-		await app.wait(200);
-		expect(asked > 0).toBe(!last);
-		a.close();
-	});
-}

@@ -3,6 +3,7 @@
 
 import { said as texts } from "../../../locales/en.json";
 import { native } from "../host/native.ts";
+import { localZone } from "../host/zone.ts";
 
 /** Values the UI writes as its language does: a clock time (`HH:MM`), a day of the week (0 is Sunday), an instant, an
  * interval (`2h`), a list. */
@@ -34,7 +35,7 @@ function valueText(value: SaidValue): string {
 	if (typeof value === "string" || typeof value === "number") return String(value);
 	if ("time" in value) return clock(value.time);
 	if ("weekday" in value) return DAYS[value.weekday] ?? "";
-	if ("instant" in value) return new Intl.DateTimeFormat("en-US", { timeZone: native.localTimeZone(), weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.parse(value.instant));
+	if ("instant" in value) return new Intl.DateTimeFormat("en-US", { timeZone: localZone(), weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.parse(value.instant));
 	if ("interval" in value) return value.interval;
 	if ("list" in value) return value.list.map(valueText).join(", ");
 	return english(value);

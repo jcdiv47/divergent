@@ -1,5 +1,5 @@
 // Bundles the agent core for divergent-host's QuickJS VM:
-//   src/main.ts → ../ext/divergent-native/assets/agent.js   (build.rs compiles it to the bytecode the app embeds)
+//   src/main.ts → ../server/divergent-host/assets/agent.js   (build.rs compiles it to the bytecode the host embeds)
 // The prompts in ../agent/ are bundled as text, the blueprints as JSON.
 // Usage: bun build.ts [--watch]
 
@@ -8,7 +8,7 @@ import { dirname, join, relative } from "node:path";
 import * as esbuild from "esbuild";
 
 const root = join(import.meta.dir, "..");
-const out = join(root, "ext/divergent-native/assets/agent.js");
+const out = join(root, "server/divergent-host/assets/agent.js");
 
 // pi-mcp's stdio transport (and its cross-spawn) and OAuth callback server need Node; the app has neither. Local
 // programs run through the host's own process bindings instead.

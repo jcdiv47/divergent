@@ -1,0 +1,10 @@
+[package]
+name = "divergent-key"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A space key in memory: never swapped out, never dumped, wiped when it is dropped. Shared by the keeper and the space."
+
+[dependencies]
+libc = "0.2"
+zeroize = "1"

@@ -7,10 +7,11 @@ import { arr, bool, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema"
 
 /** A JSON object of any shape: typed, so every provider's strict tool calling accepts it. */
 const anyObject = (description?: string) => obj({}, { open: true, ...(description ? { description } : {}) });
-import { act, actionNames, artifactView, derive, changed, editHtml, prepare, validate } from "./artifacts.ts";
+import { act, actionNames, artifactView, derive, changed, editHtml, prepare, validate, logicContext } from "./artifacts.ts";
 import { checkRows, dataset, type ConfirmedImport, type DefineArgs, declarationText, importFiles, PLAN_STAMP, planDefine, planRemove, previewImport, queryDataset, ROWS_LIMIT } from "./datasets.ts";
 import { addRule } from "./persona.ts";
 import { env, type Card } from "./env.ts";
+import { ownWords } from "./judge.ts";
 import { BLUEPRINTS } from "./prompts.ts";
 import { describeTrigger, nextDue, parseTrigger } from "./schedule.ts";
 import { firstError, isSchema } from "./schema.ts";
@@ -22,7 +23,7 @@ import {
 	PrefsDoc,
 	RoleDoc,
 	type RoleState,
-	RoutinesDoc,
+	overCap, RoutinesDoc,
 	type RoutineRecord,
 	stored,
 	type TaskRecord,
@@ -31,11 +32,11 @@ import {
 } from "./state.ts";
 import { serves } from "./connections.ts";
 import { mcpHub } from "./mcp.ts";
-import { SHELL_TOOL_LIST, SHELL_TOOLS, shellStatus } from "./shell.ts";
+import { SHELL_TOOL_LIST, SHELL_TOOLS, shellHere, shellStatus } from "./shell.ts";
+import { ageOf, attended, DEVICE_TOOL_LIST, deviceHas, deviceStep, onDevice } from "./device.ts";
 import { SSH_TOOL_LIST, SSH_TOOLS, sshHub } from "./ssh.ts";
 import { hash, OutboxDoc, type OutboxEntry, queueData, parseFacts, serializeFacts, shortId } from "./vault.ts";
 import { WorkerTask } from "./workers.ts";
-import { hostCall } from "../host/hostcall.ts";
 import { english, said, saidOf, type Said, type SaidKey, type SaidValue } from "./said.ts";
 
 export type ToolClass = "read" | "draft" | "write" | "admin";
@@ -74,6 +75,23 @@ export const TOOL_CLASS: Record<string, ToolClass> = {
 	codemode: "read",
 	tool_search: "read",
 	message_bot: "draft",
+	calendar_list: "read",
+	calendar_create_event: "write",
+	calendar_update_event: "write",
+	reminders_list: "read",
+	reminders_create: "write",
+	reminders_complete: "write",
+	alarms_list: "read",
+	alarms_set: "write",
+	alarms_cancel: "write",
+	// Reads, but what it tells leaves the device only with the user's word each time.
+	photos_search: "write",
+	music_play: "write",
+	music_control: "write",
+	music_now: "read",
+	maps_open: "write",
+	// Reads, but what it tells leaves the device only with the user's word each time.
+	health_query: "write",
 };
 
 /** Whether a bot may use a tool. All bots have the same ones, but for the servers limited to some. Enforced by the gate
@@ -96,10 +114,11 @@ export function toolsFor(role: string, botId: string): string[] {
 	// MCP tools (deferred, found with tool_search or api(...)): every role but the reader. The orchestrator and the
 	// researcher get reads only; writes go to a worker (orchestration.md "Roles").
 	if (role === "reader") return base;
-	const readsOnly = role === "orchestrator" || role === "researcher";
+	const readsOnly = role === "orchestrator" || role === "researcher" || role === "check";
 	const mcp = role === "coder" ? [] : mcpHub.tools().filter((t) => (!readsOnly || t.readOnly) && botAllows(botId, t.name));
-	// SSH tools exist only on the Mac.
-	const listed = sshHub.enabled ? base : base.filter((t) => !SSH_TOOLS.has(t) && !SHELL_TOOLS.has(t));
+	const hasSsh = sshHub.enabled;
+	const hasShell = shellHere();
+	const listed = base.filter((t) => (hasSsh || !SSH_TOOLS.has(t)) && (hasShell || !SHELL_TOOLS.has(t)) && deviceHas(t));
 	return [...listed, ...mcp.map((t) => t.name)];
 }
 
@@ -127,15 +146,11 @@ async function roleOf(api: { conversationId: number }): Promise<RoleState> {
 	return env().role(api.conversationId as number);
 }
 
-async function markTainted(api: { conversationId: number; commit: unknown }, context: unknown): Promise<void> {
+export async function markTainted(api: { conversationId: number; commit: unknown }, context: unknown): Promise<void> {
 	await (api.commit as unknown as (fn: (tx: import("@earendil-works/pi-durable").Tx) => Promise<void>, ctx: unknown) => Promise<void>)(async (tx) => {
 		const role = await tx.doc(RoleDoc, api.conversationId as never);
 		role.tainted = true;
 	}, context);
-}
-
-function attended(role: RoleState): boolean {
-	return role.origin === "user" || role.origin === "worker";
 }
 
 /** Wraps untrusted text in nonce fences (trust.md "Untrusted content"). */
@@ -153,30 +168,33 @@ const WMO: Record<number, string> = {
 	95: "Thunderstorm", 96: "Thunderstorm with hail", 99: "Thunderstorm with hail",
 };
 
-/** Where this device is, or why that isn't known, in words for the model. Only a run the user is there for may bring up
- * the system's question (capabilities.md "Location"). */
-async function here(role: RoleState, signal: AbortSignal | undefined): Promise<{ latitude: number; longitude: number; accuracy: number } | string> {
-	const found = await hostCall<{ status: string; latitude: number; longitude: number; accuracy: number }>("location.current", { ask: attended(role) }, signal).catch(() => ({ status: "unavailable" as const }));
-	if (found.status === "granted" && "latitude" in found) return found;
-	const why = found.status === "denied" ? "The user doesn't let the app read this device's location, and only the system's settings change that." : found.status === "default" ? "The user hasn't said yet whether the app may read this device's location." : "This device's location isn't available now.";
+type Position = { latitude: number; longitude: number; accuracy: number };
+
+/** Where the user's device is, or why that isn't known, in words for the model. Only a run the user is there for may bring
+ * up the system's question (capabilities.md "Location"). */
+async function here(role: RoleState, signal: AbortSignal | undefined): Promise<(Position & { device: string; at?: number }) | string> {
+	const { device, result: found, at }: { device: string; result: { status: string } & Partial<Position>; at?: number } = await onDevice<{ status: string } & Partial<Position>>(role, "location_current", {}, signal).catch(() => ({ device: "", result: { status: "none" } as { status: string } & Partial<Position> }));
+	const { latitude, longitude, accuracy } = found;
+	if (found.status === "granted" && [latitude, longitude, accuracy].every(Number.isFinite)) return { device, latitude: latitude!, longitude: longitude!, accuracy: accuracy!, ...(at === undefined ? {} : { at }) };
+	const why = found.status === "denied" ? `The user doesn't let the app read the location of ${device}, and only the system's settings change that.` : found.status === "default" ? `The user hasn't said yet whether the app may read the location of ${device}.` : found.status === "none" ? "None of the user's devices is connected with the app open, so their location isn't known." : `The location of ${device} isn't available now.`;
 	return `${why} Use a place they told you about, or ask them which city.`;
 }
 
 const locationCurrent = defineTool({
 	name: "location_current",
-	description: "Where this device is now, as coordinates, for what is near the user. The first time, the system asks the user to allow it. Use it only when the request is about where they are.",
+	description: "Where the user's device is now, as coordinates, for what is near the user. The first time, the system asks the user to allow it. Use it only when the request is about where they are.",
 	parameters: obj({}),
 	replay: "safe",
 	async execute(_args, api, context) {
 		const found = await here(await roleOf(api), context.abortSignal);
 		if (typeof found === "string") return text(found, true);
-		return text(`latitude ${found.latitude.toFixed(4)}, longitude ${found.longitude.toFixed(4)}, within ${Math.round(found.accuracy)} m`);
+		return text(`latitude ${found.latitude.toFixed(4)}, longitude ${found.longitude.toFixed(4)}, within ${Math.round(found.accuracy)} m, says ${found.device}${ageOf(found)}`);
 	},
 });
 
 const weather = defineTool({
 	name: "weather",
-	description: "Current conditions and a daily forecast for a named place, or for where this device is when no place is named.",
+	description: "Current conditions and a daily forecast for a named place, or for where the user's device is when no place is named.",
 	parameters: obj({
 		place: opt(str({ description: "A city or place name, e.g. 'Hangzhou' or 'Paris, France'. Name it when the user did, or when they told you where they live and mean that. Omit it for where they are now: the first time, the system asks them to allow it." })),
 		days: opt(num({ minimum: 1, maximum: 7, description: "Days of forecast, 1–7 (default 3)" })),
@@ -275,7 +293,7 @@ const webSearch = defineTool({
 			const body = (await response.json()) as { results?: { title?: string; url?: string; snippet?: string; summary?: string }[] };
 			results = (body.results ?? []).map((r) => ({ title: r.title ?? "", url: r.url ?? "", snippet: (r.summary || r.snippet || "").slice(0, 500) }));
 		} else {
-			return text("Web search needs a Brave or DeepSeek key. The user can add one in Settings → Running and Keys.", true);
+			return text("Web search needs a Brave or DeepSeek key. The user can connect DeepSeek in Settings → AI Service.", true);
 		}
 		const body = results.map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}\n   ${r.snippet}`).join("\n");
 		return text(fence(`web search: ${args.query}`, body || "No results."));
@@ -755,14 +773,14 @@ const artifactUpdate = defineTool({
 
 /** Runs an artifact action in a commit; shared by the tool, the user's taps and what an HTML page saves. `tainted`: by a
  * run that has read what someone else could write, which the artifact then holds. */
-export async function runAction(tx: import("@earendil-works/pi-durable").Tx, id: string, action: string, args: unknown, tainted = false): Promise<{ ok: true; summary: string } | { ok: false; error: Said }> {
+export async function runAction(tx: import("@earendil-works/pi-durable").Tx, id: string, action: string, args: unknown, tainted = false, at?: number): Promise<{ ok: true; summary: string } | { ok: false; error: Said }> {
 	const state = await tx.doc(ArtifactsDoc);
 	const artifact = state.artifacts[id];
 	if (artifact === undefined) return { ok: false, error: said("artifact.none", { id }) };
 	if (artifact.status !== "active") return { ok: false, error: said("artifact.archived") };
 	let next: unknown;
 	try {
-		next = act(JSON.parse(JSON.stringify(artifact)) as ArtifactRecord, action, args);
+		next = act(JSON.parse(JSON.stringify(artifact)) as ArtifactRecord, action, args, logicContext(at));
 	} catch (error) {
 		return { ok: false, error: saidOf(error) };
 	}
@@ -837,10 +855,17 @@ const artifactArchive = defineTool({
 
 // ---- routines -------------------------------------------------------------
 
+/** Whether a webhook can reach this space: the administrator made them available and the user turned them on. */
+let webhooks = false;
+export function setWebhooks(on: boolean): void {
+	webhooks = on;
+}
+const NO_WEBHOOKS = "webhooks are off, so no event would come. The user turns them on in Settings → Advanced → Webhooks, where the server's administrator made them available";
+
 const routine = defineTool({
 	name: "routine",
 	description:
-		"List, create, edit, pause, resume, delete or test a routine. A reminder is `action: notify` (no model runs); a brief or check is `action: run` with an instruction. On the Mac, `event` runs it on a signed webhook instead of a schedule.",
+		"List, create, edit, pause, resume, delete or test a routine. A reminder is `action: notify` (no model runs); a brief or check is `action: run` with an instruction. `event` runs it on a signed webhook instead of a schedule.",
 	parameters: obj({
 		op: oneOf(["list", "create", "edit", "pause", "resume", "delete", "test"]),
 		id: opt(str({ description: "The routine's id (all ops but list and create)" })),
@@ -849,25 +874,29 @@ const routine = defineTool({
 		every: opt(str({ description: "Repeat interval like 30m, 2h, 1d, 1w" })),
 		time: opt(str({ description: "Daily or weekly clock time HH:MM in the user's zone" })),
 		days: opt(arr(num(), { description: "Weekdays for `time`, 0=Sunday … 6=Saturday; omit for every day" })),
-		event: opt(obj({ source: str({ description: "The event source: webhooks post to /hooks/<source> on the Mac" }), filter: opt(anyObject("Top-level payload fields and the text values they must equal")) }, { description: "Run on a signed webhook event instead of a schedule (Mac only)" })),
+		event: opt(obj({ source: str({ description: "The event source, the last part of the address a webhook is sent to" }), filter: opt(anyObject("Top-level payload fields and the text values they must equal")) }, { description: "Run on a signed webhook event instead of a schedule, where webhooks are on" })),
 		notify: opt(str({ description: "Reminder text: posts this with no model" })),
 		instruction: opt(str({ description: "What the routine worker does each time (for briefs and checks)" })),
+		check: opt(str({ description: "JavaScript run at each due time with no model, before `notify` or `instruction`: for 'tell me when …'. The body of an async function, as in codemode: it calls read tools (`await tools.web_fetch({ url })`; `ssh_exec` only on read-only hosts), keeps what it has seen with store(key, value) and load(key), and gets a webhook's payload as `event`. Return null when there is nothing to do, else a small JSON value, which the run is given. Try it with op test. For edit, an empty text removes it" })),
+		needs: opt(arr(oneOf(["calendar", "reminders", "location"]), { description: "Which of the user's devices' data it reads each time" })),
+		screen: opt(str({ description: "A yes-or-no question about what the check found or the event, for conditions code can't decide ('Is this alert serious?'). One small model call; it acts only on a yes. For edit, an empty text removes it" })),
 		delivery: opt(oneOf(["direct", "assistant", "silent"])),
 	}),
 	replay: "safe",
 	async execute(args, api, context) {
 		const role = await roleOf(api);
-		const prefsTz = (await import("../host/native.ts")).native.localTimeZone();
+		const prefsTz = (await import("../host/zone.ts")).localZone();
 		if (args.op === "list") {
 			const state = await api.snapshot(RoutinesDoc, context);
 			const list = Object.values(state?.routines ?? {}).filter((r) => r.botId === role.botId && r.status !== "done");
 			if (list.length === 0) return text("No routines.");
-			return text(list.map((r) => `- ${r.id} · ${r.name} · ${english(describeTrigger(r.trigger))} · ${r.status}${r.nextAt ? ` · next ${new Date(r.nextAt).toISOString()}` : ""}`).join("\n"));
+			return text(list.map((r) => `- ${r.id} · ${r.name} · ${english(describeTrigger(r.trigger))} · ${r.status}${r.check === undefined ? "" : " · with a check"}${r.nextAt ? ` · next ${new Date(r.nextAt).toISOString()}` : ""}`).join("\n"));
 		}
 		if (args.op === "create") {
 			const trigger = parseTrigger({ at: args.at, every: args.every, time: args.time, days: args.days, event: args.event as never });
 			if (typeof trigger === "string") return text(`Refused: ${trigger}`, true);
-			if (trigger.kind === "event" && JSON.parse(globalThis.__hostBoot).device.platform !== "macos") return text("Refused: event routines need webhooks, which run on the Mac.", true);
+			if (args.screen?.trim() && !args.check?.trim() && trigger.kind !== "event") return text("Refused: a screen needs something to look at: a check, or an event.", true);
+			if (trigger.kind === "event" && !webhooks) return text(`Refused: ${NO_WEBHOOKS}.`, true);
 			if (!args.notify && !args.instruction) return text("Refused: give `notify` text for a reminder or an `instruction` to run.", true);
 			const memoed = await api.memo<string>("routine.id", context);
 			const id = await api.commit(async (tx) => {
@@ -882,6 +911,8 @@ const routine = defineTool({
 					trigger,
 					tz: prefsTz,
 					action: args.notify ? { kind: "notify", text: args.notify } : { kind: "run", instruction: args.instruction! },
+					...(args.check?.trim() ? { check: args.check } : {}),
+					...(args.screen?.trim() ? { screen: args.screen } : {}),
 					delivery: args.delivery ?? (args.notify ? "direct" : "direct"),
 					status: attended(role) ? "enabled" : "draft",
 					createdBy: role.origin,
@@ -896,7 +927,7 @@ const routine = defineTool({
 			await env().rearmRoutine(id);
 			const state = await api.snapshot(RoutinesDoc, context);
 			const record = state!.routines[id]!;
-			await env().postCard(role.botId, { type: "routine-created", routineId: id, name: record.name, schedule: describeTrigger(record.trigger), draft: record.status === "draft" }, `routine-created:${id}`);
+			await env().postCard(role.botId, { type: "routine-created", routineId: id, name: record.name, schedule: describeTrigger(record.trigger), draft: record.status === "draft", ...(args.needs?.length ? { needs: [...new Set(args.needs)] } : {}) }, `routine-created:${id}`);
 			return text(`${record.status === "draft" ? "Drafted" : "Created"} ${id}: ${record.name}, ${english(describeTrigger(record.trigger))}${record.nextAt ? `, first at ${new Date(record.nextAt).toISOString()}` : ""}.`);
 		}
 		if (!args.id) return text("Refused: give the routine's id.", true);
@@ -907,6 +938,8 @@ const routine = defineTool({
 			await env().rearmRoutine(`${args.id}!test`);
 			return text("Running it now.");
 		}
+		if (args.op === "resume" && overCap(record as RoutineRecord, env().month())) return text("Refused: it reached its limit for this month. The user raises it in Settings → Spending, which resumes it.", true);
+		if (args.op === "edit" && args.event && !webhooks) return text(`Refused: ${NO_WEBHOOKS}.`, true);
 		await api.commit(async (tx) => {
 			const s = await tx.doc(RoutinesDoc);
 			const r = s.routines[args.id!]!;
@@ -917,6 +950,14 @@ const routine = defineTool({
 				if (args.name) r.name = args.name;
 				if (args.notify && r.action.kind === "notify") r.action = { kind: "notify", text: args.notify };
 				if (args.instruction && r.action.kind === "run") r.action = { ...r.action, instruction: args.instruction };
+				if (args.check !== undefined) {
+					if (args.check.trim()) r.check = args.check;
+					else delete r.check;
+				}
+				if (args.screen !== undefined) {
+					if (args.screen.trim()) r.screen = args.screen;
+					else delete r.screen;
+				}
 				if (args.delivery) r.delivery = args.delivery;
 				const trigger = args.at || args.every || args.time || args.event ? parseTrigger({ at: args.at, every: args.every, time: args.time, days: args.days, event: args.event as never }) : r.trigger;
 				if (typeof trigger !== "string") r.trigger = trigger as never;
@@ -960,7 +1001,7 @@ const ask = defineTool({
 			if (first) {
 				await api.memo("decision.posted", true, context);
 				await env().postCard(role.botId, { type: "decision", decisionId: id }, `decision:${id}`);
-				env().notify(role.botId, "Decision needed", args.question, "decision");
+				env().notify(role.botId, said("notice.decision"), args.question, "decision");
 			}
 			env().changed();
 			return { kind: "sleep", signals: [DecisionSignal.key(key)], until };
@@ -983,14 +1024,16 @@ export const ROLES: Record<string, { tier: Tier; maxTurns: number; tools: string
 	orchestrator: {
 		tier: "fast",
 		maxTurns: 30,
-		tools: ["codemode", "tool_search", "weather", "location_current", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"],
+		tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "reminders_list", "alarms_list", "music_now", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "recall", "recall_zoom", "artifacts_get", "delegate", "await", "steer_task", "stop_task", "ask", "remember", "vault_append", "vault_define", "vault_remove_rows", "routine", "message_bot", "artifact_create", "artifact_update", "artifact_act", "artifact_pin", "artifact_archive", "skill_read", "skill_propose"],
 	},
-	worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
+	worker: { tier: "fast", maxTurns: 30, tools: ["codemode", "tool_search", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "alarms_list", "alarms_set", "alarms_cancel", "photos_search", "music_play", "music_control", "music_now", "maps_open", "health_query", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_create", "artifact_update", "artifact_act", "skill_read", "report"] },
 	researcher: { tier: "smart", maxTurns: 30, tools: ["codemode", "tool_search", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "report"] },
 	reader: { tier: "cheap", maxTurns: 10, tools: ["web_fetch", "report"] },
 	operator: { tier: "smart", maxTurns: 40, tools: ["codemode", "tool_search", "shell_bash", "shell_read", "shell_edit", "ssh_exec", "ssh_job", "ssh_bash", "ssh_read", "ssh_edit", "vault_search", "vault_read", "vault_query", "report"] },
 	coder: { tier: "smart", maxTurns: 40, tools: ["shell_worktree", "shell_read", "shell_edit", "shell_bash", "ssh_worktree", "ssh_read", "ssh_edit", "ssh_bash", "report"] },
-	routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "location_current", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_act"] },
+	/** A routine's check: a script with no model, which reads (checks.ts). */
+	check: { tier: "fast", maxTurns: 2, tools: ["codemode", "weather", "location_current", "calendar_list", "reminders_list", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "artifacts_get", "ssh_exec"] },
+	routine: { tier: "fast", maxTurns: 20, tools: ["codemode", "weather", "location_current", "calendar_list", "calendar_create_event", "calendar_update_event", "reminders_list", "reminders_create", "reminders_complete", "alarms_list", "alarms_set", "alarms_cancel", "web_search", "web_fetch", "vault_search", "vault_read", "vault_query", "vault_write", "vault_append", "artifacts_get", "artifact_act"] },
 };
 
 /** What the orchestrator's model is offered (orchestration.md "The orchestrator seat"): codemode and typed actions.
@@ -1010,7 +1053,7 @@ const delegate = defineTool({
 	description: "Start a task for a worker in the background and get its task ID at once. Workers see no history: give a full brief.",
 	parameters: obj({
 		role: oneOf(["worker", "researcher", "reader", "operator", "coder"], { description: "worker: errands, building things, and all work on artifacts and their pages, code included; researcher: multi-source research with citations; reader: digest a page or long text; operator: homelab and terminal work on SSH hosts; coder: code changes in a Git repository on disk" }),
-		host: opt(str({ description: "operator or coder: the SSH host it works on, by alias (a coder without one works in the local Mac workspace)" })),
+		host: opt(str({ description: "operator or coder: the SSH host it works on, by its address (a coder without one works in the local Mac workspace)" })),
 		title: str({ description: "A short title the user sees on the task card" }),
 		brief: str({ description: "Intent: the user's words verbatim. Spec: what to do and what to return." }),
 		result_schema: opt(anyObject("JSON Schema the result must match when you need structured data back")),
@@ -1022,12 +1065,13 @@ const delegate = defineTool({
 		if (role.role !== "orchestrator") return text("Workers cannot delegate further.", true);
 		if (args.result_schema !== undefined && !isSchema(args.result_schema)) return text("Refused: result_schema must be a JSON Schema object.", true);
 		if (args.host !== undefined && args.role !== "operator" && args.role !== "coder") return text("Only an operator or coder task takes a host.", true);
-		if (args.host !== undefined && sshHub.host(args.host) === undefined) return text(`There's no SSH host named ${args.host}. The user adds hosts in Settings → SSH Hosts on the Mac.`, true);
+		if (args.host !== undefined && sshHub.host(args.host) === undefined) return text(`There's no SSH host named ${args.host}. The user adds hosts in Settings → SSH Hosts.`, true);
 		const e = env();
 		const tier: Tier = (args.tier as Tier | undefined) ?? ROLES[args.role]!.tier;
 		const model = e.models.resolve(e.prefs(), tier);
 		if (model === undefined) return text("No model key is set, so no worker can run.", true);
 		const existing = await api.memo<string>("delegate.task", context);
+		const own = attended(role) ? await ownWords(api.conversationId as number) : "";
 		// Refused before there is a card: such a task could only come back blocked. One already started stays.
 		if (existing === undefined && args.role === "coder" && args.host === undefined && !shellStatus().enabled) return text(NO_WORKSPACE, true);
 		const taskId = await api.commit(async (tx) => {
@@ -1046,7 +1090,7 @@ const delegate = defineTool({
 				maxTurns: ROLES[args.role]!.maxTurns,
 			});
 			const workerRole = await tx.doc(RoleDoc, conversation.id);
-			Object.assign(workerRole, { role: args.role, botId: role.botId, origin: role.origin, taskId: id, tainted: role.tainted === true, ...(args.host !== undefined ? { host: sshHub.host(args.host)!.alias } : {}) });
+			Object.assign(workerRole, { role: args.role, botId: role.botId, origin: role.origin, taskId: id, tainted: role.tainted === true, ...(role.device ? { device: role.device } : {}), ...(args.host !== undefined ? { host: sshHub.host(args.host)!.alias } : {}) });
 			tasks.tasks[id] = stored({
 				id,
 				botId: role.botId,
@@ -1065,6 +1109,7 @@ const delegate = defineTool({
 				updatedAt: now,
 				delivered: [],
 				tainted: role.tainted === true,
+				...(own ? { asked: own } : {}),
 			}) as never;
 			return id;
 		}, context);
@@ -1104,6 +1149,8 @@ const awaitTool = defineTool({
 				r!.awaited = !done;
 				if (done && !r!.delivered.includes(r!.round)) r!.delivered.push(r!.round);
 			}
+			// What they read comes back with their reports (trust.md "Web taint").
+			if (done && records.some((r) => r!.tainted)) (await tx.doc(RoleDoc, api.conversationId as never)).tainted = true;
 			return { done, texts: done ? records.map((r) => reportText(r as TaskRecord)) : [] };
 		}, context);
 		if ("missing" in state) return text(`No task ${state.missing!.join(", ")}.`, true);
@@ -1126,6 +1173,14 @@ const steerTask = defineTool({
 		if (["done", "failed", "stopped"].includes(record.status)) return text(`That task already ended (${record.status}).`, true);
 		const conversation = await api.conversation(record.conversationId as never, context);
 		if (conversation === undefined) return text("The task's conversation is gone.", true);
+		// What the user has said since counts for the task too; the message is the assistant's words.
+		const own = attended(await roleOf(api)) ? await ownWords(api.conversationId as number) : "";
+		if (own && record.asked !== own) {
+			await api.commit(async (tx) => {
+				const t = (await tx.doc(TasksDoc)).tasks[args.taskId]!;
+				t.asked = [t.asked, own].filter(Boolean).join("\n\n");
+			}, context);
+		}
 		if (record.status === "running" || record.status === "queued") {
 			await conversation.submit({ type: "input", content: args.message, whenBusy: "steer", requestId: `steer:${api.taskId}` }, context);
 			return text("Sent to the task.");
@@ -1369,6 +1424,7 @@ export const ALL_TOOLS: ToolRegistration[] = [
 	skillRead,
 	skillPropose,
 	messageBot,
+	...DEVICE_TOOL_LIST,
 	...SSH_TOOL_LIST,
 	...SHELL_TOOL_LIST,
 ] as unknown as ToolRegistration[];
@@ -1378,6 +1434,8 @@ const orElse = (value: unknown, otherwise: SaidKey, max = 40): SaidValue => (val
 
 /** A short label for a tool step in the Thread ("Checking the weather"). */
 export function stepLabel(name: string, args: Record<string, unknown>): { label: Said; icon: string } {
+	const device = deviceStep(name, args);
+	if (device !== undefined) return device;
 	switch (name) {
 		case "codemode":
 			return { label: said("step.codemode"), icon: "zap" };

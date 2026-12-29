@@ -6,8 +6,20 @@ use std::time::Duration;
 use nsh_extra::location::{self, Authorization, LocationError, LocationRequest};
 use serde_json::{Value as Json, json};
 
+/// What the bots call it.
+#[cfg_attr(not(tailcat), allow(dead_code))]
+pub const TOOL: &str = "location_current";
+
+/// Whether this build on this device can read a position, whatever the user allows.
+#[cfg_attr(not(tailcat), allow(dead_code))]
+pub fn available() -> bool {
+    location::available()
+}
+
 /// How long the user has to answer the system's question, and how long a fix may take after that.
+#[cfg_attr(not(tailcat), allow(dead_code))]
 const ANSWER: Duration = Duration::from_secs(60);
+#[cfg_attr(not(tailcat), allow(dead_code))]
 const FIX: Duration = Duration::from_secs(15);
 
 fn word(authorization: Authorization) -> &'static str {
@@ -25,7 +37,8 @@ pub async fn access() -> &'static str {
 }
 
 /// `{ status: "granted", latitude, longitude, accuracy }`, or only the `status` that says why not. Without `ask`, the
-/// system's question never comes up.
+/// system's question never comes up. What `location_current` answers with (docs/architecture/server.md "Device tools").
+#[cfg_attr(not(tailcat), allow(dead_code))]
 pub async fn current(ask: bool) -> Json {
     let mut status = access().await;
     if status == "default" && ask {

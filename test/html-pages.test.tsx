@@ -7,7 +7,7 @@ import { agent, state } from "./agent";
 const base = { botId: "jarvis", icon: "list", status: "active", rev: 3, htmlRev: 2, tainted: false, updatedAt: 1, summary: "1 idea", model: { ideas: ["Tea"] }, views: { card: { Text: "The native card" } }, id: "canvas", title: "Ideas" };
 
 async function openPage(more: Record<string, unknown> = {}, fails = false) {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, artifacts: [{ ...base, ...more }] }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "artifact-page" ? (fails ? undefined : { rev: 2, html: "<p>Hi</p>", actions: ["add"] }) : m.type === "act" || m.type === "artifact" ? null : undefined), "mac");
+	const a = agent({ deepseek: true }, [{ ...state, artifacts: [{ ...base, ...more }] }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "artifact-page" ? (fails ? undefined : { rev: 2, html: "<p>Hi</p>", actions: ["add"] }) : m.type === "act" || m.type === "artifact" ? null : undefined), "mac");
 	const app = await open("../App.tsx", { platform: "macos", width: 1180, height: 1200, modules: a.modules });
 	await app.press("id:nav-board");
 	if (more.status === "archived") await app.press("id:board-archived");
@@ -33,7 +33,7 @@ test("an HTML page opens in place of the card, and Show Card brings the card bac
 
 /** The screen of html-page.tsx: a headless web view sends nothing, so buttons send what a page would. */
 async function openSaves(status = "active") {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, artifacts: [{ ...base, status }] }], (m) => (m.type === "act" ? null : undefined), "mac");
+	const a = agent({ deepseek: true }, [{ ...state, artifacts: [{ ...base, status }] }], (m) => (m.type === "act" ? null : undefined), "mac");
 	const app = await open("./html-page.tsx", { platform: "macos", modules: a.modules });
 	const acts = () => a.sent.map((m) => JSON.parse(m) as Record<string, unknown>).map((m) => (m.command ?? m) as Record<string, unknown>).filter((m) => m.type === "act");
 	return { a, app, acts };
@@ -50,7 +50,7 @@ test("a page saves at once, without asking", async () => {
 
 test("a save that waits its turn goes to its own bot, whichever is on screen by then", async () => {
 	const bots = [...state.bots, { ...state.bots[0]!, id: "homelab", name: "Homelab" }];
-	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, bots, artifacts: [base] }], undefined, "mac");
+	const a = agent({ deepseek: true }, [{ ...state, bots, artifacts: [base] }], undefined, "mac");
 	const app = await open("./html-page.tsx", { platform: "macos", modules: a.modules });
 	const acts = () => a.sent.map((m) => JSON.parse(m) as { requestId: string; botId: string; command?: { type: string } }).filter((m) => m.command?.type === "act");
 	await app.press("Send Coffee");
@@ -115,7 +115,7 @@ test("the document keeps the page in a frame without network, and nothing in it 
 async function openThread(platform: "ios" | "macos" | "android", drawn?: () => Promise<string>) {
 	const pages = [{ ...base }];
 	const items = [{ id: "2", kind: "answer", text: "Here it is.\n\n![Ideas](artifact:canvas)", steps: [], at: 1 }];
-	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...state, artifacts: pages }, { type: "thread", items, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "artifact-page" ? { rev: 2, html: "<p>Hi</p>", actions: [] } : m.type === "artifact" ? null : undefined), platform === "macos" ? "mac" : platform === "android" ? "android" : "phone");
+	const a = agent({ deepseek: true }, [{ ...state, artifacts: pages }, { type: "thread", items, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "artifact-page" ? { rev: 2, html: "<p>Hi</p>", actions: [] } : m.type === "artifact" ? null : undefined), platform === "macos" ? "mac" : platform === "android" ? "android" : "phone");
 	if (drawn) (a.modules["divergent-native"] as Record<string, unknown>)["Agent.drawPage"] = drawn;
 	const app = await open("../App.tsx", { platform, ...(platform === "macos" ? { width: 1180, height: 900 } : {}), modules: a.modules });
 	return { a, app };

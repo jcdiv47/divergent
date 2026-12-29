@@ -50,6 +50,7 @@ public final class Alerts extends BroadcastReceiver {
         } else {
             // The phone restarted, the app was updated, or exact alarms were allowed: Android has none of ours now.
             restore(context);
+            Connected.resume(context);
         }
     }
 
@@ -70,6 +71,8 @@ public final class Alerts extends BroadcastReceiver {
                 // Opened out, all of it.
                 .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setAutoCancel(true)
+                // The same one from the relay and by an alarm sounds once.
+                .setOnlyAlertOnce(true)
                 .setShowWhen(true)
                 .setCategory(REMINDERS.equals(channel) ? Notification.CATEGORY_REMINDER : Notification.CATEGORY_MESSAGE);
         try {

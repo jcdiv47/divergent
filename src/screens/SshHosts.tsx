@@ -1,11 +1,11 @@
-// Settings → SSH Hosts on the Mac (capabilities.md "SSH hosts", DESIGN.md "Setup and editing tools"): the hosts, and
-// an editor per host. Each editor owns a draft; the assistant owns the saved list. Save asks for device authentication
-// and waits for the assistant; the Mac then reaches that host only as saved, with the login's own SSH keys.
+// Settings → SSH Hosts (capabilities.md "SSH hosts", DESIGN.md "Setup and editing tools"): the hosts, and an editor per
+// host. Each editor owns a draft; the assistant owns the saved list. A new host shows the bots' public key and the
+// fingerprint of its own; Save asks for device authentication, and trusts the key with that fingerprint and no other.
 
 import { AlertDialog } from "nsh/base";
-import { platform, signal, Text, View } from "nsh";
+import { Clipboard, platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { approveSshHost, confirmedFor, DEVICE, deviceState, request, type SshHost } from "../agent";
+import { confirmedFor, request, SPACE, spaceView, type SshHost } from "../agent";
 import { errorText, hostText } from "../errors";
 import { BotsAllowed, onlyFor } from "../components/BotsAllowed";
 import { Page } from "../components/Page";
@@ -16,7 +16,7 @@ import { Button, Field, Group, pointer, Row, Segmented, StatusDot, toast, toastE
 /** The editor open in the Mac's Settings window, which has no page stack of its own (`{}` for a new host). */
 export const sshEditing = signal<{ id?: string } | null>(null);
 
-const hosts = () => deviceState()?.ssh ?? [];
+const hosts = () => spaceView()?.ssh ?? [];
 
 function open(id?: string) {
 	if (platform.desktop) sshEditing.set({ id });
@@ -30,7 +30,7 @@ export function splitDestination(text: string): { alias: string; user: string; p
 	return { user: m[1] ?? "", alias: m[2] ?? m[3] ?? "", port: m[4] ?? "" };
 }
 
-const destination = (h: SshHost) => `${h.user ? `${h.user}@` : ""}${h.alias}${h.port ? `:${h.port}` : ""}`;
+const destination = (h: SshHost) => `${h.user}@${h.alias.includes(":") ? `[${h.alias}]` : h.alias}${h.port ? `:${h.port}` : ""}`;
 
 export function SshPage() {
 	return (
@@ -66,6 +66,47 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 	const error = signal<string | null>(null);
 	const testing = signal(false);
 	const tested = signal<{ ok: boolean; message: Said } | null>(null);
+	/** The bots' public key, as `authorized_keys` takes it. */
+	const ours = signal<string | null>(null);
+	const looking = signal(false);
+	/** What the host showed, and where that was: for another address it doesn't count. */
+	const found = signal<{ at: string; hostKey: string; fingerprint: string } | null>(null);
+	const at = () => `${alias().trim().toLowerCase()} ${port().trim() || "22"}`;
+	const savedAt = initial ? `${initial.alias.toLowerCase()} ${initial.port ?? 22}` : "";
+	const shown = () => (found()?.at === at() ? found()!.fingerprint : at() === savedAt ? initial!.fingerprint : null);
+	const readKey = async () => {
+		try {
+			ours.set((await request<{ publicKey: string }>("ssh-look", { host: {} })).publicKey);
+		} catch (e) {
+			error.set(errorText(e));
+		}
+	};
+	void readKey();
+	/** Whether what is typed names a place to go. */
+	const complete = () => {
+		error.set(null);
+		if (pasted()) error.set(t("ssh.error.split"));
+		else if (!alias().trim()) error.set(t("ssh.error.alias"));
+		else if (!user().trim()) error.set(t("ssh.error.user"));
+		else if (port().trim() && !/^[1-9]\d{0,4}$/.test(port().trim())) error.set(t("ssh.error.port"));
+		return error() === null;
+	};
+	const look = async (): Promise<boolean> => {
+		if (looking() || !complete()) return false;
+		looking.set(true);
+		const where = at();
+		try {
+			const result = await request<{ publicKey: string; hostKey: string; fingerprint: string }>("ssh-look", { host: { alias: alias().trim(), port: port().trim() } });
+			ours.set(result.publicKey);
+			found.set({ at: where, hostKey: result.hostKey, fingerprint: result.fingerprint });
+			return true;
+		} catch (e) {
+			error.set(errorText(e));
+			return false;
+		} finally {
+			looking.set(false);
+		}
+	};
 	const done = () => (props.onDone ? props.onDone() : back());
 	const saved = () => hosts().find((h) => h.id === id);
 	const pasted = () => /[@]|:\d+$|^\[/.test(alias().trim()) && splitDestination(alias()) !== null;
@@ -77,16 +118,18 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 		if (parts.port) port.set(parts.port);
 	};
 	const save = async () => {
-		if (busy()) return;
-		error.set(null);
-		if (pasted()) return error.set(t("ssh.error.split"));
-		if (!alias().trim()) return error.set(t("ssh.error.alias"));
+		if (busy() || !complete()) return;
+		// Nobody trusts a key they haven't seen.
+		if (shown() === null) {
+			if (await look()) error.set(t("ssh.error.compare"));
+			return;
+		}
 		busy.set(true);
 		try {
-			const host = { id, alias: alias().trim(), user: user().trim(), port: port().trim(), policy: policy(), bots: bots() };
-			const reply = await confirmedFor<{ id: string }>(DEVICE, "ssh-save", { op: initial ? "edit" : "create", host }, initial ? t("auth.change", { name: initial.alias }) : t("auth.add", { name: host.alias }));
+			const hostKey = found()?.at === at() ? { hostKey: found()!.hostKey } : {};
+			const host = { id, alias: alias().trim(), user: user().trim(), port: port().trim(), ...hostKey, policy: policy(), bots: bots() };
+			const reply = await confirmedFor<{ id: string }>(SPACE, "ssh-save", { op: saved() ? "edit" : "create", host }, initial ? t("auth.change", { name: initial.alias }) : t("auth.add", { name: host.alias }));
 			if (reply === undefined) return;
-			await approveSshHost(id, { alias: host.alias, ...(host.user ? { user: host.user } : {}), ...(host.port ? { port: Number(host.port) } : {}) });
 			toast({ title: t("ssh.saved", { name: host.alias }), description: initial ? undefined : t("ssh.savedDetail") });
 			done();
 		} catch (e) {
@@ -122,7 +165,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 		if (action !== "remove") return;
 		busy.set(true);
 		try {
-			const reply = await confirmedFor(DEVICE, "ssh-save", { op: "remove", host: { id } }, t("auth.remove", { name: initial.alias }));
+			const reply = await confirmedFor(SPACE, "ssh-save", { op: "remove", host: { id } }, t("auth.remove", { name: initial.alias }));
 			if (reply === undefined) return;
 			toast({ title: t("ssh.removed", { name: initial.alias }) });
 			done();
@@ -143,6 +186,18 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 					</If>
 					<Field label={t("ssh.user")} value={user()} onChange={(v) => { user.set(v); error.set(null); }} placeholder={t("ssh.userPlaceholder")} autoCapitalize="none" testID="ssh-user" />
 					<Field label={t("common.port")} value={port()} onChange={(v) => { port.set(v); error.set(null); }} placeholder="22" autoCapitalize="none" testID="ssh-port" />
+				</View>
+			</Group>
+			<Group title={t("ssh.key")} note={t("ssh.keyNote")}>
+				<View class={`gap-3 ${pad}`}>
+					<Text class={`select-text font-mono ${pointer ? "text-[12px]" : "text-[13px]"} leading-snug text-foreground`} testID="ssh-key">{ours() ?? t("ssh.keyLoading")}</Text>
+					<Button label={t("ssh.copy")} size="sm" disabled={ours() === null} onPress={() => void Clipboard.writeText(ours() ?? "").then(() => toast({ title: t("ssh.copied") }))} class="self-start" testID="ssh-copy" />
+				</View>
+			</Group>
+			<Group title={t("ssh.fingerprint")} note={t("ssh.fingerprintNote")}>
+				<View class={`gap-3 ${pad}`}>
+					<Text class={`select-text ${shown() ? "font-mono text-foreground" : "text-muted-foreground"} ${pointer ? "text-[12px]" : "text-[13px]"} leading-snug`} testID="ssh-fingerprint">{shown() ?? t("ssh.notLooked")}</Text>
+					<Button label={t(shown() ? "ssh.lookAgain" : "ssh.look")} size="sm" loading={looking()} onPress={() => void look()} class="self-start" testID="ssh-look" />
 				</View>
 			</Group>
 			<Group title={t("ssh.policy")} note={t("ssh.policyNote")}>

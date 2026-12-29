@@ -1,7 +1,7 @@
-// SSH hosts on the Mac (capabilities.md "SSH hosts"): the hosts you add in Settings, `ssh_exec` and `ssh_job` as
+// SSH hosts, reached from the server (capabilities.md "SSH hosts"): the hosts you add in Settings, `ssh_exec` and `ssh_job` as
 // detached jobs on the host, and the workspace tools (`ssh_read`, `ssh_edit`, `ssh_bash`, `ssh_worktree`) in an
-// existing `~/Divergent` there. The host runs only hosts approved in Settings, exactly as approved; the trust rules for
-// these tools (host policy, always ask, a run you started) are in the gate.
+// existing `~/Divergent` there. A host is reached only as it was saved, and only if it shows the key that was trusted; the
+// trust rules for these tools (host policy, always ask, a run you started) are in the gate.
 
 import { defineDoc, defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
 import { num, obj, opt, str } from "@earendil-works/pi-schema";
@@ -17,10 +17,13 @@ export type SshPolicy = "read" | "allow" | "ask" | "review";
 
 export type SshHost = {
 	id: string;
-	/** The alias from the login's SSH configuration, or an address. */
+	/** Its address, which is also what tools call it. */
 	alias: string;
-	user?: string;
+	user: string;
 	port?: number;
+	/** The key it has to show, `ssh-ed25519 AAAA…`, and that key's fingerprint. */
+	hostKey: string;
+	fingerprint: string;
 	policy: SshPolicy;
 	/** The bots that may use it, when it is limited to some; absent: every bot. */
 	bots?: string[];
@@ -48,7 +51,10 @@ const FILE_LIMIT = 16 * 1024;
 
 export type SshResult = { code: number | null; stdout: string; stderr: string; timedOut: boolean };
 
-const waiting = new Map<number, (result: SshResult | { error: string }) => void>();
+/** The space's public key, and what a host shows. */
+export type SshLook = { publicKey: string; hostKey?: string; fingerprint?: string };
+
+const waiting = new Map<number, (result: object) => void>();
 let nextHandle = 1;
 
 /** Dispatches `__piHost.sshResult`. */
@@ -58,13 +64,20 @@ export function sshResult(handle: number, json: string): void {
 	settle?.(JSON.parse(json));
 }
 
-/** Runs `script` with `sh -s` on an approved host. */
-export function runOnHost(id: string, script: string, timeoutMs: number): Promise<SshResult> {
+function asked<T extends object>(ask: (handle: number) => void): Promise<T> {
 	return new Promise((resolve, reject) => {
 		const handle = nextHandle++;
-		waiting.set(handle, (result) => ("error" in result ? reject(new Error(result.error)) : resolve(result)));
-		native.sshRun(handle, id, script, timeoutMs);
+		waiting.set(handle, (result) => ("error" in result ? reject(new Error(String(result.error))) : resolve(result as T)));
+		ask(handle);
 	});
+}
+
+type Reached = Pick<SshHost, "alias"> & Partial<Pick<SshHost, "user" | "port" | "hostKey">>;
+const spec = ({ alias, user, port, hostKey }: Reached) => JSON.stringify({ alias, user, port, hostKey });
+
+/** Runs `script` with `sh -s` on a host. */
+export function runOnHost(host: Reached, script: string, timeoutMs: number): Promise<SshResult> {
+	return asked((handle) => native.sshRun(handle, spec(host), script, timeoutMs));
 }
 
 /** A line ssh prints when it refuses: the user's next step in words. */
@@ -213,6 +226,18 @@ function relative(path: string): string | undefined {
 	return trimmed;
 }
 
+/** Where a host is, as somebody typed it. */
+function destination(input: Record<string, unknown>): { alias: string; user: string; port?: number } {
+	const alias = String(input.alias ?? "").trim();
+	if (!/^[A-Za-z0-9._:-]{1,253}$/.test(alias) || alias.startsWith("-")) throw refuse("ssh.badAlias");
+	const user = String(input.user ?? "").trim();
+	if (user && (!/^[A-Za-z0-9._-]{1,64}$/.test(user) || user.startsWith("-"))) throw refuse("ssh.badUser");
+	const portText = String(input.port ?? "").trim();
+	const port = portText ? Number(portText) : undefined;
+	if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) throw refuse("ssh.badPort");
+	return { alias, user, ...(port !== undefined ? { port } : {}) };
+}
+
 export class SshHub {
 	state: SshState = { hosts: [], prefixes: {} };
 	private commit?: (change: (state: SshState) => void) => Promise<void>;
@@ -220,7 +245,7 @@ export class SshHub {
 	enabled = false;
 
 	attach(options: { platform: string; commit: (change: (state: SshState) => void) => Promise<void>; changed: () => void }): void {
-		this.enabled = options.platform === "macos";
+		this.enabled = options.platform === "server";
 		this.commit = options.commit;
 		this.changed = options.changed;
 	}
@@ -249,14 +274,14 @@ export class SshHub {
 	 * its task's host, and workspace tools run only in a run the user started (and only `ssh_read` on a read host). */
 	check(tool: string, args: Record<string, unknown>, role: RoleState): string | undefined {
 		if (!SSH_TOOLS.has(tool)) return undefined;
-		if (!this.enabled) return "SSH runs only on the Mac.";
+		if (!this.enabled) return "SSH isn't available here.";
 		const host = this.host(args.host);
 		if (host === undefined) return `There's no SSH host named ${String(args.host ?? "")}. The user adds hosts in Settings → SSH Hosts.`;
 		if (!serves(host, role.botId)) return `The user limited ${host.alias} to other bots. They can change that on its page in Settings → SSH Hosts.`;
 		const bound = (role as { host?: string }).host;
 		if ((role.role === "coder" || role.role === "operator") && bound !== undefined && this.host(bound)?.id !== host.id)
 			return `This task works on ${bound}; it can't switch to another host.`;
-		if (role.role === "coder" && bound === undefined) return "This task works in the local Mac workspace, not on an SSH host.";
+		if (role.role === "coder" && bound === undefined) return "This task has no SSH host.";
 		if (SSH_WORKSPACE.has(tool)) {
 			if (role.origin !== "user") return "Workspace tools work only in a request the user started. It was not done.";
 			if (host.policy === "read" && tool !== "ssh_read") return `${host.alias} is a read-only host: only ssh_read works there.`;
@@ -279,12 +304,12 @@ export class SshHub {
 	}
 
 	view(): unknown[] {
-		return this.state.hosts.map((h) => ({ id: h.id, alias: h.alias, user: h.user ?? null, port: h.port ?? null, policy: h.policy, bots: h.bots ?? null, rev: h.rev }));
+		return this.state.hosts.map((h) => ({ id: h.id, alias: h.alias, user: h.user, port: h.port ?? null, fingerprint: h.fingerprint, policy: h.policy, bots: h.bots ?? null, rev: h.rev }));
 	}
 
 	/** One Settings change: create, edit or remove a host (each needs device authentication). */
 	async save(message: Record<string, unknown>, authenticated: boolean): Promise<{ id: string }> {
-		if (!this.enabled) throw refuse("ssh.macOnly");
+		if (!this.enabled) throw new Error("SSH isn't available here.");
 		if (!authenticated) throw new Error("Changing SSH hosts needs device authentication.");
 		const op = String(message.op ?? "");
 		const input = (message.host ?? {}) as Record<string, unknown>;
@@ -295,16 +320,16 @@ export class SshHub {
 			await this.commit!((state) => {
 				state.hosts = state.hosts.filter((h) => h.id !== id);
 			});
-			native.sshForget(id);
 			return { id };
 		}
-		const alias = String(input.alias ?? "").trim();
-		if (!/^[A-Za-z0-9._:%-]{1,253}$/.test(alias) || alias.startsWith("-")) throw refuse("ssh.badAlias");
-		const user = String(input.user ?? "").trim();
-		if (user && (!/^[A-Za-z0-9._-]{1,64}$/.test(user) || user.startsWith("-"))) throw refuse("ssh.badUser");
-		const portText = String(input.port ?? "").trim();
-		const port = portText ? Number(portText) : undefined;
-		if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) throw refuse("ssh.badPort");
+		const { alias, user, port } = destination(input);
+		if (!user) throw refuse("ssh.needsUser");
+		// The person saw its fingerprint, and signed that they trust it.
+		const hostKey = String(input.hostKey ?? existing?.hostKey ?? "").trim();
+		if (!hostKey) throw refuse("ssh.needsKey");
+		// It is that address's: another one shows its own.
+		if (input.hostKey === undefined && existing !== undefined && (existing.alias !== alias || (existing.port ?? 22) !== (port ?? 22))) throw refuse("ssh.needsKey");
+		const fingerprint = native.sshFingerprint(hostKey);
 		const policy = String(input.policy ?? "ask") as SshPolicy;
 		if (!["read", "allow", "ask", "review"].includes(policy)) throw refuse("ssh.badPolicy");
 		const taken = this.state.hosts.find((h) => h.id !== id && h.alias.toLowerCase() === alias.toLowerCase());
@@ -315,7 +340,7 @@ export class SshHub {
 		} else if (op !== "edit" || existing === undefined) {
 			throw refuse("ssh.gone");
 		}
-		const record: SshHost = { id, alias, ...(user ? { user } : {}), ...(port !== undefined ? { port } : {}), policy, ...limitedTo(input.bots), createdAt: existing?.createdAt ?? Date.now(), rev: (existing?.rev ?? 0) + 1 };
+		const record: SshHost = { id, alias, user, ...(port !== undefined ? { port } : {}), hostKey, fingerprint, policy, ...limitedTo(input.bots), createdAt: existing?.createdAt ?? Date.now(), rev: (existing?.rev ?? 0) + 1 };
 		await this.commit!((state) => {
 			const at = state.hosts.findIndex((h) => h.id === id);
 			if (at >= 0) state.hosts[at] = record;
@@ -324,13 +349,20 @@ export class SshHub {
 		return { id };
 	}
 
+	/** What the page of a host shows before it is saved. */
+	look(input: Record<string, unknown>): Promise<SshLook> {
+		if (!this.enabled) throw new Error("SSH isn't available here.");
+		const host = String(input.alias ?? "").trim() ? destination(input) : { alias: "" };
+		return asked((handle) => native.sshLook(handle, spec(host)));
+	}
+
 	/** Test Connection: a fixed `printf` through `sh -s`; the exact reply and a clean exit within 15 seconds. */
 	async test(id: string): Promise<{ ok: boolean; message: Said; rev: number }> {
 		const host = this.state.hosts.find((h) => h.id === id);
 		if (host === undefined) throw refuse("ssh.gone");
 		const nonce = shortId();
 		try {
-			const result = await runOnHost(id, `printf 'divergent-ok %s\\n' '${nonce}'\n`, 15_000);
+			const result = await runOnHost(host, `printf 'divergent-ok %s\\n' '${nonce}'\n`, 15_000);
 			const failure = sshFailure(result, host.alias);
 			if (failure) return { ok: false, message: failure, rev: host.rev };
 			if (result.code === 0 && result.stdout === `divergent-ok ${nonce}\n`) return { ok: true, message: said("ssh.signedIn", { host: host.alias }), rev: host.rev };
@@ -359,11 +391,11 @@ function jobReport(host: SshHost, job: string, outcome: JobOutcome, workspace: b
 	return `${workspace ? "The workspace call" : "The job"} failed on ${host.alias}: ${outcome.output}`;
 }
 
-const hostParam = str({ description: "The SSH host, by its alias in Settings → SSH Hosts" });
+const hostParam = str({ description: "The SSH host, by its address in Settings → SSH Hosts" });
 const waitParam = opt(num({ description: "Seconds to wait for it to finish, 1 to 120 (default 45); it keeps running after" }));
 
 async function runJob(host: SshHost, script: string, wait: number): Promise<JobOutcome> {
-	const result = await runOnHost(host.id, script, (wait + 30) * 1000);
+	const result = await runOnHost(host, script, (wait + 30) * 1000);
 	const failure = sshFailure(result, host.alias);
 	if (failure) return { state: "error", output: english(failure) };
 	return parseJob(result.stdout);
@@ -432,7 +464,7 @@ const sshBash = defineTool({
 });
 
 async function fileCall(host: SshHost, args: Record<string, unknown>): Promise<{ text?: string; ok?: boolean; error?: string; bytes?: number }> {
-	const result = await runOnHost(host.id, fileScript(args), 30_000);
+	const result = await runOnHost(host, fileScript(args), 30_000);
 	const failure = sshFailure(result, host.alias);
 	if (failure) return { error: english(failure) };
 	try {
@@ -483,7 +515,7 @@ const sshWorktree = defineTool({
 		if (repo === undefined) return text("Use a folder inside ~/Divergent, without .. or a leading /.", true);
 		const folder = await api.memo("ssh.worktree", `worktree-${native.sha256Hex(`${api.taskId}${repo}`).slice(0, 8)}`, context);
 		await taint(api, context);
-		const result = await runOnHost(host.id, worktreeScript(repo, folder), 120_000);
+		const result = await runOnHost(host, worktreeScript(repo, folder), 120_000);
 		const failure = sshFailure(result, host.alias);
 		if (failure) return text(english(failure), true);
 		const line = result.stdout.trim().split("\n").pop() ?? "";

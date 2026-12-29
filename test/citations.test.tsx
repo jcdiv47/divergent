@@ -1,6 +1,7 @@
 // Citing an answer: passages sit among the words of the draft, go with the message, and lead back to their answer.
 import { expect, open, test } from "nsh/test";
 import { messageParts, plainMessage } from "../src/citations";
+import { inSpace } from "./agent";
 import { locate, plainText, selectionMarkdown } from "../src/markdown";
 
 const FLIGHTS = "Three worth a look:\n\n- **TAP**, direct on 12 March, €410\n- [Lufthansa](https://lufthansa.com) via Munich, €335\n\n| Airline | Fare |\n| --- | --- |\n| TAP | €410 |\n| Iberia | €298 |\n\nTAP is the `only` one before *noon*.";
@@ -8,8 +9,7 @@ const FLIGHTS = "Three worth a look:\n\n- **TAP**, direct on 12 March, €410\n-
 /** The scripted agent: it answers a submit, and holds back what it is told to. */
 function agent(history: unknown[] = [], refuse = false) {
 	const queue = [
-		{ type: "ready" },
-		{ type: "state", status: "running", bots: [{ id: "jarvis", name: "Jarvis" }], tasks: [], routines: [], artifacts: [], approvals: [], decisions: [], reminders: [], answeredApprovals: {}, answeredDecisions: {}, models: {}, tiers: {}, grants: [], keyed: ["deepseek"] },
+				{ type: "state", status: "running", bots: [{ id: "jarvis", name: "Jarvis" }], tasks: [], routines: [], artifacts: [], approvals: [], decisions: [], reminders: [], answeredApprovals: {}, answeredDecisions: {}, models: {}, tiers: {}, grants: [], keyed: ["deepseek"] },
 		{
 			type: "thread",
 			botId: "jarvis",
@@ -22,21 +22,22 @@ function agent(history: unknown[] = [], refuse = false) {
 			hasEarlier: true,
 		},
 		{ type: "live", botId: "jarvis", live: null, busy: false, failure: null },
-	].map((m) => JSON.stringify(m));
+	].map((message) => JSON.stringify({ type: "space-message", message }));
 	const sent: { type: string; requestId?: string; [key: string]: unknown }[] = [];
 	return {
 		sent,
 		modules: {
 			"divergent-native": {
+				"Agent.spaceStatus": () => inSpace,
 				"Agent.start": { kind: "phone", platform: "ios", simulator: true, dataDir: "/tmp/d", vaultDir: "/tmp/vault", defaultVault: "/tmp/vault" },
 				"Agent.keys": { deepseek: true },
 				"Agent.hubLinkStatus": () => ({ paired: false, joining: null }),
-				"Agent.send": (message: string) => {
+				"Agent.spaceSend": (message: string) => {
 					const raw = JSON.parse(message);
 					const m = raw.type === "bot-request" ? { ...raw.command, requestId: raw.requestId } : raw;
 					sent.push(m);
-					if (m.type === "submit") queue.push(JSON.stringify({ type: "reply", requestId: m.requestId, ok: !refuse, result: null, error: "No such luck" }));
-					if (m.type === "thread-history") queue.push(JSON.stringify({ type: "reply", requestId: m.requestId, ok: true, result: history }));
+					if (m.type === "submit") queue.push(JSON.stringify({ type: "space-message", message: { type: "reply", requestId: m.requestId, ok: !refuse, result: null, error: "No such luck" } }));
+					if (m.type === "thread-history") queue.push(JSON.stringify({ type: "space-message", message: { type: "reply", requestId: m.requestId, ok: true, result: history } }));
 				},
 				"Agent.next": () => (queue.length > 0 ? queue.splice(0) : new Promise<string[]>((resolve) => setTimeout(() => resolve(queue.splice(0)), 40))),
 			},

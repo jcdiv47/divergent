@@ -4,7 +4,7 @@
 
 import { platform, signal, View } from "nsh";
 import { t } from "nsh/i18n";
-import { type AvailableModel, DEVICE, deviceState, requestFor } from "../agent";
+import { type AvailableModel, requestOf, SPACE, spaceView } from "../agent";
 import { errorText } from "../errors";
 import { Page } from "../components/Page";
 import { push } from "../nav";
@@ -48,13 +48,13 @@ export function matches(m: Pick<AvailableModel, "name" | "id" | "vendor"> & { pr
 }
 
 export function ModelTierPage(props: { tier: TierName; onBack?: () => void }) {
-	const current = () => deviceState()?.tiers[props.tier] ?? null;
-	const providers = () => (deviceState()?.keyed ?? []).filter((p) => p in PROVIDER_TITLES);
+	const current = () => spaceView()?.tiers[props.tier] ?? null;
+	const providers = () => (spaceView()?.keyed ?? []).filter((p) => p in PROVIDER_TITLES);
 	const provider = signal(current()?.provider ?? providers()[0] ?? "");
 	// The provider shown: the one picked, while it still has a key.
 	const shownProvider = () => (providers().includes(provider()) ? provider() : (providers()[0] ?? ""));
 	const query = signal("");
-	const listed = () => (deviceState()?.models[props.tier] ?? []).filter((m) => m.provider === shownProvider());
+	const listed = () => (spaceView()?.models[props.tier] ?? []).filter((m) => m.provider === shownProvider());
 	const shown = () => listed().filter((m) => matches(m, query()));
 	// A saved model the catalog no longer lists still runs; it stays visible, checked, until something else is chosen.
 	const unlisted = () => {
@@ -64,7 +64,7 @@ export function ModelTierPage(props: { tier: TierName; onBack?: () => void }) {
 	const isChosen = (m: { provider: string; id: string }) => current()?.saved === true && current()!.provider === m.provider && current()!.modelId === m.id;
 	const choose = (ref: { provider: string; modelId: string } | null) => {
 		haptics.selection();
-		requestFor(DEVICE, "preferences", { tiers: { [props.tier]: ref } }).catch((e) => toastError(t("tier.saveFailed"), errorText(e)));
+		requestOf(SPACE, "preferences", { tiers: { [props.tier]: ref } }).catch((e) => toastError(t("tier.saveFailed"), errorText(e)));
 	};
 	const providerTitle = () => PROVIDER_TITLES[shownProvider()] ?? "";
 	return (

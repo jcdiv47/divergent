@@ -2,11 +2,13 @@
 // app's `ui` layer, binding paths into the view model the agent computed. Nothing here evaluates logic: a tap sends
 // `act` with the action's name and bound args, and the agent runs it.
 
-import { type JSX, Scroll, signal, Text, View } from "nsh";
+import { type JSX, Scroll, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type Artifact, request } from "../agent";
 import { errorText } from "../errors";
+import { plural } from "../language";
 import { openArtifact } from "../nav";
+import { takeOut, tapOrWait, waitingTap, waitingTaps, type WaitingTap } from "../queue";
 import { type Action, ActionMenu, Badge, type BadgeTone, Button, Chart, type ChartKind, type ChartValue, Checkbox, DateField, Disclosure, Field, Icon, type IconName, InlineField, KeyValue, largeText, Markdown, Metric, pointer, Progress, Reflow, Ring, SearchField, Segmented, Select, Slider, Stepper, Switch, TextArea, toastError } from "../ui";
 import { icons } from "../ui/icons";
 
@@ -102,11 +104,11 @@ function narrow<T>(rows: T[], raw: unknown, scope: Scope): T[] {
 type Ctx = { artifact: Artifact; ui: () => Record<string, string>; setUi: (name: string, value: string) => void; compact: boolean; /** On a tile, which can be taller than its view: a chart that ends it takes the room. */ fill?: boolean };
 
 /** Runs a view's action; resolves whether it went through. */
-async function perform(ctx: Ctx, action: unknown, scope: Scope, extra: Record<string, unknown> = {}): Promise<boolean> {
+async function perform(ctx: Ctx, action: unknown, scope: Scope, extra: Record<string, unknown> = {}, tap: Pick<WaitingTap, "was" | "choice"> = {}): Promise<boolean> {
 	if (action === null || typeof action !== "object") return false;
 	const a = action as { run?: string; ask?: string; open?: string; args?: unknown; label?: string };
 	try {
-		if (a.run) await request("act", { artifactId: ctx.artifact.id, action: a.run, args: { ...args(a.args, scope), ...extra } });
+		if (a.run) await tapOrWait({ bot: ctx.artifact.botId, artifact: ctx.artifact.id, action: a.run, base: args(a.args, scope), extra, ...tap });
 		else if (a.ask) await request("artifact-ask", { id: ctx.artifact.id, label: a.label ?? a.ask, args: { ...args(a.args, scope), ...extra } });
 		else if (a.open) openArtifact(text(a.open, scope) || ctx.artifact.id);
 		return true;
@@ -114,6 +116,43 @@ async function perform(ctx: Ctx, action: unknown, scope: Scope, extra: Record<st
 		toastError(t("artifact.actionFailed"), errorText(error));
 		return false;
 	}
+}
+
+/** The tap that waits on a control for the space, if there is one. */
+function waitingOn(ctx: Ctx, action: unknown, scope: Scope): WaitingTap | undefined {
+	const a = action as { run?: string; args?: unknown } | null | undefined;
+	return a?.run ? waitingTap(ctx.artifact.id, a.run, args(a.args, scope)) : undefined;
+}
+
+/** A box as you left it: what the space has, or the other way while your tap waits. */
+const ticked = (ctx: Ctx, action: unknown, scope: Scope, saved: boolean) => {
+	const was = waitingOn(ctx, action, scope)?.was;
+	return was === undefined ? saved : !was;
+};
+
+/** Ticks a box, or takes back the tap that waits. */
+async function tick(ctx: Ctx, action: unknown, scope: Scope, saved: boolean) {
+	const waiting = untracked(() => waitingOn(ctx, action, scope));
+	if (waiting?.was !== undefined && (await takeOut(waiting))) return;
+	await perform(ctx, action, scope, {}, { was: saved });
+}
+
+/** What you chose, while it waits. */
+const chosen = <T,>(ctx: Ctx, action: unknown, scope: Scope, saved: T): T => {
+	const waiting = waitingOn(ctx, action, scope);
+	return waiting?.choice ? (waiting.extra.value as T) : saved;
+};
+
+/** A control with a small clock beside it while what you did there waits. */
+function Tapped(props: { ctx: Ctx; action: unknown; scope: Scope; children: JSX.Element }) {
+	return (
+		<View class="flex-row items-center gap-1.5">
+			<View class="min-w-0 shrink grow">{props.children}</View>
+			<If when={waitingOn(props.ctx, props.action, props.scope)}>
+				<View accessible accessibilityLabel={t("thread.queue.waiting")} testID="tap-waiting"><Icon name="clock" size={pointer ? 11 : 13} tone="muted" /></View>
+			</If>
+		</View>
+	);
 }
 
 function iconOf(name: unknown): IconName {
@@ -312,10 +351,10 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 			const checked = !!bind(p.value, scope);
 			const label = text(p.label ?? "", scope);
 			const name = label || text("$.name", scope) || text("$.title", scope) || text("$.text", scope) || t("artifact.done");
-			return <Checkbox checked={checked} label={name} hideLabel={!label} onChange={() => void perform(ctx, p.action, scope)} />;
+			return <Tapped ctx={ctx} action={p.action} scope={scope}><Checkbox checked={ticked(ctx, p.action, scope, checked)} label={name} hideLabel={!label} onChange={() => void tick(ctx, p.action, scope, checked)} /></Tapped>;
 		}
 		case "Toggle":
-			return <Switch label={text(p.label ?? "", scope)} checked={!!bind(p.value, scope)} onChange={(v) => void perform(ctx, p.action, scope, { value: v })} />;
+			return <Tapped ctx={ctx} action={p.action} scope={scope}><Switch label={text(p.label ?? "", scope)} checked={chosen(ctx, p.action, scope, !!bind(p.value, scope))} onChange={(v) => void perform(ctx, p.action, scope, { value: v }, { choice: true })} /></Tapped>;
 		case "Button": {
 			const variant = p.variant === "primary" ? "primary" : p.variant === "ghost" ? "ghost" : p.variant === "danger" ? "danger" : "secondary";
 			return <Button label={text(p.label, scope)} variant={variant} size="sm" icon={p.icon ? iconOf(p.icon) : undefined} onPress={() => void perform(ctx, p.action, scope)} class="self-start" />;
@@ -323,16 +362,16 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 		case "TextField":
 			return <InlineField placeholder={text(p.placeholder ?? t("common.add"), scope)} onSubmit={(value) => void perform(ctx, p.action, scope, { value, text: value })} />;
 		case "Stepper":
-			return <Stepper label={text(p.label ?? "", scope)} value={Number(bind(p.value, scope) ?? 0)} step={Number(p.step ?? 1)} min={p.min === undefined ? undefined : Number(p.min)} max={p.max === undefined ? undefined : Number(p.max)} onChange={(value) => void perform(ctx, p.action, scope, { value })} />;
+			return <Tapped ctx={ctx} action={p.action} scope={scope}><Stepper label={text(p.label ?? "", scope)} value={chosen(ctx, p.action, scope, Number(bind(p.value, scope) ?? 0))} step={Number(p.step ?? 1)} min={p.min === undefined ? undefined : Number(p.min)} max={p.max === undefined ? undefined : Number(p.max)} onChange={(value) => void perform(ctx, p.action, scope, { value }, { choice: true })} /></Tapped>;
 		case "Slider":
-			return <Slider label={text(p.label ?? "", scope)} value={Number(bind(p.value, scope) ?? 0)} step={Number(p.step ?? 1)} min={Number(p.min ?? 0)} max={Number(p.max ?? 100)} onChange={(value) => void perform(ctx, p.action, scope, { value })} />;
+			return <Tapped ctx={ctx} action={p.action} scope={scope}><Slider label={text(p.label ?? "", scope)} value={chosen(ctx, p.action, scope, Number(bind(p.value, scope) ?? 0))} step={Number(p.step ?? 1)} min={Number(p.min ?? 0)} max={Number(p.max ?? 100)} onChange={(value) => void perform(ctx, p.action, scope, { value }, { choice: true })} /></Tapped>;
 		case "Choice":
 		case "Picker": {
 			const bound = bind(p.options, scope);
 			const options = ((Array.isArray(bound) ? bound : []) as { label: string; value: string }[]).map((o) => ({ label: text(o.label, scope), value: String(o.value) }));
 			const name = String(p.name ?? "choice");
-			const current = () => (kind === "Choice" ? (ctx.ui()[name] ?? (p.value === undefined ? (options[0]?.value ?? "") : text(p.value, scope))) : text(p.value, scope));
-			const choose = (v: string) => (kind === "Choice" ? ctx.setUi(name, v) : void perform(ctx, p.action, scope, { value: v }));
+			const current = () => (kind === "Choice" ? (ctx.ui()[name] ?? (p.value === undefined ? (options[0]?.value ?? "") : text(p.value, scope))) : chosen(ctx, p.action, scope, text(p.value, scope)));
+			const choose = (v: string) => (kind === "Choice" ? ctx.setUi(name, v) : void perform(ctx, p.action, scope, { value: v }, { choice: true }));
 			// More than a few names don't fit side by side: a pop-up button holds them.
 			if (kind === "Choice" || options.length <= 3) return <Segmented label={text(p.label ?? name, scope)} options={options} value={current()} onChange={choose} />;
 			return (
@@ -435,7 +474,8 @@ function TimelineRow(props: { row: unknown; p: Node; scope: Scope; ctx: Ctx; las
 	const title = text(p.title ?? "$.title", rs);
 	const time = text(p.time ?? "$.when", rs);
 	const detail = text(p.detail ?? "$.detail", rs);
-	const done = p.done === undefined ? row.done === true : !!bind(p.done, rs);
+	const saved = p.done === undefined ? row.done === true : !!bind(p.done, rs);
+	const done = ticked(props.ctx, p.action, rs, saved);
 	const mark = (
 		<View class={`size-4 items-center justify-center rounded-full ${done ? "bg-success" : row.past ? "border-2 border-faint" : "border-2 border-primary"}`}>
 			<If when={done}>
@@ -447,7 +487,7 @@ function TimelineRow(props: { row: unknown; p: Node; scope: Scope; ctx: Ctx; las
 		<View class="flex-row gap-3">
 			<View class="items-center">
 				<If when={p.action} else={<View class="pt-0.5">{mark}</View>}>
-					<View role="checkbox" accessibilityLabel={title} accessibilityState={{ checked: done }} hitSlop={10} onPress={() => void perform(props.ctx, p.action, rs)} class="pt-0.5 transition-opacity duration-180 ease-settle motion-reduce:transition-none active:opacity-60 focus-visible:outline-2 focus-visible:outline-ring">
+					<View role="checkbox" accessibilityLabel={title} accessibilityState={{ checked: done }} hitSlop={10} onPress={() => void tick(props.ctx, p.action, rs, saved)} class="pt-0.5 transition-opacity duration-180 ease-settle motion-reduce:transition-none active:opacity-60 focus-visible:outline-2 focus-visible:outline-ring">
 						{mark}
 					</View>
 				</If>
@@ -599,17 +639,26 @@ export function ArtifactBody(props: { artifact: Artifact; view: "card" | "page";
 		compact: props.compact ?? false,
 		fill: props.fill,
 	};
+	const waiting = () => waitingTaps(props.artifact.id);
 	const node = () => (props.view === "page" ? (props.artifact.views.page ?? props.artifact.views.card) : props.artifact.views.card);
 	return (
 		<If when={!props.artifact.error} else={<Text class="text-sm text-destructive">{t("artifact.broken", { error: props.artifact.error ?? "" })}</Text>}>
-			{/* Rebuilt whenever the view model or the screen state changes: a new revision redraws the tree. */}
-			<Reflow on={`${props.artifact.rev}:${JSON.stringify(ui())}`} class={props.fill ? "flex-1" : ""}>
+			{/* Rebuilt whenever the view model or the screen state changes: a new revision redraws the tree, and so
+			    does a tap that waits or went. */}
+			<Reflow on={`${props.artifact.rev}:${JSON.stringify(ui())}:${waiting().map((tap) => tap.id).join()}`} class={props.fill ? "flex-1" : ""}>
 				{(() => {
 					const model = props.artifact.model;
 					const state = ui();
 					return <ViewNode node={node()} scope={{ root: model, here: model, ui: state }} ctx={ctx} />;
 				})()}
 			</Reflow>
+			<If when={waiting().length > 0}>
+				{/* What a control can't show itself: a row added, a card moved. */}
+				<View class="flex-row items-center gap-1.5 pt-2" testID="taps-waiting">
+					<Icon name="clock" size={pointer ? 11 : 13} tone="muted" />
+					<Text class="text-xs text-muted-foreground">{t(`artifact.waiting.${plural(waiting().length)}`, { count: waiting().length })}</Text>
+				</View>
+			</If>
 		</If>
 	);
 }

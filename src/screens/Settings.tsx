@@ -1,5 +1,5 @@
 // Settings (docs/DESIGN.md "Navigation and Settings"): what belongs to this device, in four groups under its card, which
-// opens Running and Keys; what belongs to one bot is on the bot's page. Phones push each category; the Mac shows them in
+// opens Devices; what belongs to one bot is on the bot's page. Phones push each category; the Mac shows them in
 // its own Settings window.
 
 import { AlertDialog } from "nsh/base";
@@ -7,28 +7,29 @@ import { platform, resource, setColorScheme, signal, Storage, Text, View } from 
 import { Application } from "nsh/desktop";
 import { AppSettings } from "nsh/mobile";
 import { t } from "nsh/i18n";
-import { authenticate, localShell, login, type LoginStatus, currentDevice, DEVICE, deviceKind, deviceState, deviceWording, keyState, keyStoreName, primaryBot, refreshKeys, removeKey, requestFor, showInFinder } from "../agent";
+import { authenticate, awayTitle, confirmedFor, currentDevice, deviceKind, deviceWording, keyState, login, type LoginStatus, offers, primaryBot, requestOf, SPACE, space, spaceAway, spaceStatus, spaceView, shareNow } from "../agent";
 import { errorText } from "../errors";
 import { avatarOf } from "../components/look";
 
-/** Settings are this device's own, whichever bot shows: a paired Mac's are changed on the Mac (devices.md "Using a hub's
- * bots"). */
-const request = <T = unknown>(type: string, body: Record<string, unknown> = {}) => requestFor<T>(DEVICE, type, body);
+const request = <T = unknown>(type: string, body: Record<string, unknown> = {}) => requestOf<T>(SPACE, type, body);
 import { Page } from "../components/Page";
 import { McpPage } from "./McpServers";
-import { BackupsPage } from "./Backups";
-import { DevicesPage } from "./Kits";
+import { DevicesPage } from "./Space";
+import { FinishSettingUp, toolsSeen } from "./FinishSettingUp";
 import { Skills } from "./Skills";
 import { SshPage } from "./SshHosts";
-import { UpdatesPage } from "./Updates";
+import { AwayPage } from "./Away";
+import { dollars, SpendingPage } from "./Spending";
 import { WebhooksPage } from "./Webhooks";
+import { UpdatesPage } from "./Updates";
+import { AiServicePage, AiServices, serviceOpen } from "./AiService";
 import { ModelTierPage, openTier, tierEditing, TIERS } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
-import { bytes, sentence, shortDate } from "../format";
+import { bytes, dayAndTime, sentence, shortDate } from "../format";
 import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
-import { type SettingsPage, settingsPage } from "../nav";
+import { push, type SettingsPage, settingsPage } from "../nav";
 import { locationAccess } from "../location";
-import { notificationAccess, turnOnNotifications } from "../notifications";
+import { askBattery, batteryAllows, notificationAccess, setStaysConnected, staysConnected, turnOnNotifications } from "../notifications";
 import { Badge, Button, Empty, Field, gliding, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, type TileColor, toast, toastError, transition } from "../ui";
 import type { IconName } from "../ui";
 
@@ -36,40 +37,39 @@ const continuous = { borderCurve: "continuous" } as const;
 
 export type Category = { page: SettingsPage; title: string; icon: IconName; color: TileColor; group: SettingsGroup };
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
-export const SETTINGS_GROUPS = ["general", "device", "tools", "app"] as const;
+export const SETTINGS_GROUPS = ["general", "data", "tools", "app"] as const;
 
 export function deviceName(): string {
 	return t(`device.this.${deviceWording()}`);
 }
 
 export function categories(): Category[] {
-	return [
-		{ page: "models", title: t("settings.category.models"), icon: "cpu", color: "indigo", group: "general" },
-		{ page: "usage", title: t("settings.category.usage"), icon: "gauge", color: "green", group: "general" },
-		{ page: "vault", title: t("settings.category.vault"), icon: "folder", color: "cyan", group: "device" },
-		...(currentDevice()?.kind === "mac" ? [{ page: "backups" as const, title: t("settings.category.backups"), icon: "archive" as const, color: "orange" as const, group: "device" as const }] : []),
-		{ page: "devices", title: t("settings.category.devices"), icon: "smartphone", color: "blue", group: "device" },
-		{ page: "skills", title: t("settings.category.skills"), icon: "book-open", color: "orange", group: "tools" },
-		{ page: "mcp", title: t("settings.category.mcp"), icon: "plug", color: "blue", group: "tools" },
-		...(currentDevice()?.kind === "mac"
-			? [
-					{ page: "ssh" as const, title: t("settings.category.ssh"), icon: "server" as const, color: "gray" as const, group: "tools" as const },
-					{ page: "webhooks" as const, title: t("settings.category.webhooks"), icon: "link" as const, color: "purple" as const, group: "tools" as const },
-				]
-			: []),
-		{ page: "tools", title: t(`settings.category.tools.${deviceWording()}`), icon: "wrench", color: "gray", group: "tools" },
-		{ page: "always", title: t("settings.category.always"), icon: "badge-check", color: "green", group: "tools" },
+	const mac = currentDevice()?.kind === "mac";
+	const all: (Category & { when?: boolean })[] = [
+		{ page: "ai", title: t("ai.title"), icon: "sparkles", color: "indigo", group: "general" },
+		{ page: "models", title: t("settings.category.models"), icon: "cpu", color: "indigo", group: "general", when: offers("models") },
+		{ page: "usage", title: t("settings.category.usage"), icon: "gauge", color: "green", group: "general", when: offers("usage") },
+		{ page: "devices", title: t("settings.category.devices"), icon: "smartphone", color: "blue", group: "data" },
+		{ page: "vault", title: t("settings.category.vault"), icon: "folder", color: "cyan", group: "data", when: offers("vault") },
+		{ page: "skills", title: t("settings.category.skills"), icon: "book-open", color: "orange", group: "tools", when: offers("skills") },
+		{ page: "mcp", title: t("settings.category.mcp"), icon: "plug", color: "blue", group: "tools", when: offers("mcp") },
+		{ page: "ssh", title: t("settings.category.ssh"), icon: "server", color: "gray", group: "tools", when: offers("ssh") },
+		{ page: "webhooks", title: t("settings.category.webhooks"), icon: "link", color: "purple", group: "tools", when: spaceView()?.webhooks != null },
+		{ page: "tools", title: t("settings.category.tools"), icon: "wrench", color: "gray", group: "tools", when: offers("tools") },
+		{ page: "always", title: t("settings.category.always"), icon: "badge-check", color: "green", group: "tools", when: offers("always") },
 		{ page: "appearance", title: t("settings.appearance.title"), icon: "palette", color: "purple", group: "app" },
 		{ page: "notifications", title: t("settings.category.notifications"), icon: "bell", color: "orange", group: "app" },
-		...(currentDevice()?.kind === "mac" ? [{ page: "quickask" as const, title: t("settings.category.quickAsk"), icon: "command" as const, color: "gray" as const, group: "app" as const }] : []),
+		{ page: "away", title: t("away.title"), icon: "clock", color: "indigo", group: "app", when: spaceView()?.away !== undefined },
+		{ page: "running", title: t("settings.category.running"), icon: "refresh-cw", color: "gray", group: "app", when: mac },
+		{ page: "quickask", title: t("settings.category.quickAsk"), icon: "command", color: "gray", group: "app", when: mac },
 		{ page: "updates", title: t("settings.category.updates"), icon: "refresh-cw", color: "blue", group: "app" },
 	];
+	return all.filter((category) => category.when !== false);
 }
 
-/** The categories a search finds, by their name or by what is in them ("OpenAI", "dark"); all of them without one.
- * Running and Keys, which the identity card opens, is one of them. */
+/** The categories a search finds, by their name or by what is in them ("dark"); all of them without one. */
 export function searchSettings(query: string): Category[] {
-	const all: Category[] = [{ page: "running", title: t("settings.category.running"), icon: "key-round", color: "gray", group: "device" }, ...categories()];
+	const all = categories();
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 	return all.filter((c) => {
 		const text = `${c.title} ${t(`settings.keywords.${c.page}` as Parameters<typeof t>[0])}`.toLowerCase();
@@ -77,28 +77,24 @@ export function searchSettings(query: string): Category[] {
 	});
 }
 
+/** How this device stands with its space. */
 export function statusText(): { label: string; tone: "success" | "warning" | "muted" } {
-	const s = deviceState();
-	if (!s) return { label: t("settings.status.starting"), tone: "muted" };
-	if (s.keyed.length === 0) return { label: t("settings.status.needsKey"), tone: "warning" };
-	return { label: t("settings.status.running"), tone: "success" };
+	const reach = spaceStatus().reach;
+	if (reach === "connected") return { label: t("space.connected"), tone: "success" };
+	if (reach === "unlocking") return { label: t("space.unlocking"), tone: "muted" };
+	return spaceAway() ? { label: awayTitle(), tone: "warning" } : { label: t("common.connecting"), tone: "muted" };
 }
 
 const deviceIcon = (): IconName => (deviceKind() === "mac" ? "monitor" : "smartphone");
-/** Whether this device's bots run, and how many there are. */
-const runs = () => {
-	const count = deviceState()?.bots.length ?? 0;
-	return statusText().tone === "success" ? t(`settings.device.runs.${plural(count)}`, { count }) : statusText().label;
-};
 
-/** This device's card: how many bots run on it, or what keeps them from running. Opens Running and Keys. */
+/** This device's card, which says whether its space can be reached. Opens Devices. */
 export function DeviceCard(props: { onPress: () => void; /** In the Mac Settings sidebar: a row of it. */ compact?: boolean; selected?: boolean }) {
 	return (
-		<View role="button" accessibilityLabel={[deviceName(), runs()].join(t("list.separator"))} accessibilityState={{ selected: props.selected === true }} onPress={props.onPress} class={`flex-row items-center gap-3 ${props.compact ? `rounded-(--radius) p-2 ${transition.wash} ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}` : `rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"} active:opacity-80`} focus-visible:outline-2 focus-visible:outline-ring`} style={continuous} testID="device-card">
+		<View role="button" accessibilityLabel={[deviceName(), statusText().label].join(t("list.separator"))} accessibilityState={{ selected: props.selected === true }} onPress={props.onPress} class={`flex-row items-center gap-3 ${props.compact ? `rounded-(--radius) p-2 ${transition.wash} ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}` : `rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"} active:opacity-80`} focus-visible:outline-2 focus-visible:outline-ring`} style={continuous} testID="device-card">
 			<IconTile icon={deviceIcon()} color="gray" />
 			<View class="flex-1 gap-0.5">
 				<Text class={`line-clamp-1 ${pointer ? "text-[14px]" : "text-lg"} font-semibold text-foreground`}>{deviceName()}</Text>
-				<Text class={`text-[13px] ${statusText().tone === "warning" ? "text-warning" : "text-muted-foreground"}`}>{runs()}</Text>
+				<Text class={`text-[13px] ${statusText().tone === "warning" ? "text-warning" : "text-muted-foreground"}`}>{statusText().label}</Text>
 			</View>
 			<If when={!props.compact}>
 				<Icon name="chevron-right" size={14} tone="faint" />
@@ -107,7 +103,7 @@ export function DeviceCard(props: { onPress: () => void; /** In the Mac Settings
 	);
 }
 
-const groupTitle = (group: SettingsGroup) => (group === "device" ? deviceName() : t(`settings.group.${group}`));
+const groupTitle = (group: SettingsGroup) => t(`settings.group.${group}`);
 
 /** The phone's Settings index. */
 export function SettingsIndex(props: { open: (page: SettingsPage) => void }) {
@@ -128,8 +124,9 @@ export function SettingsIndex(props: { open: (page: SettingsPage) => void }) {
 					</If>
 				}
 			>
-				<DeviceCard onPress={() => props.open("running")} />
-				<Each of={[...SETTINGS_GROUPS]}>
+				<FinishSettingUp open={props.open} />
+				<DeviceCard onPress={() => props.open("devices")} />
+				<Each of={SETTINGS_GROUPS.filter((g) => categories().some((c) => c.group === g))}>
 					{(group) => (
 						<Group title={groupTitle(group())}>
 							<Each of={categories().filter((c) => c.group === group())} key={(c) => c.page}>{(c, i) => row(c, () => i() === 0)}</Each>
@@ -142,7 +139,6 @@ export function SettingsIndex(props: { open: (page: SettingsPage) => void }) {
 }
 
 export function titleOf(page: SettingsPage): string {
-	if (page === "running") return t("settings.category.running");
 	return categories().find((c) => c.page === page)?.title ?? t("settings.title");
 }
 
@@ -151,8 +147,6 @@ export function SettingsContent(props: { page: SettingsPage }) {
 	// MCP Servers has its own pages: the list and each server's editor.
 	if (props.page === "mcp") return <McpPage />;
 	if (props.page === "ssh") return <SshPage />;
-	if (props.page === "webhooks") return <WebhooksPage />;
-	if (props.page === "backups") return <BackupsPage />;
 	if (props.page === "devices") return <DevicesPage />;
 	if (props.page === "updates") return <UpdatesPage />;
 	// A tier's model page takes its category's place in the Mac's Settings window, which has no page stack.
@@ -160,6 +154,12 @@ export function SettingsContent(props: { page: SettingsPage }) {
 		return (
 			<If when={platform.desktop && tierEditing()} else={<CategoryPage page="models" />}>
 				<ModelTierPage tier={tierEditing()!} onBack={() => tierEditing.set(null)} />
+			</If>
+		);
+	if (props.page === "ai")
+		return (
+			<If when={platform.desktop && serviceOpen()} else={<CategoryPage page="ai" />}>
+				<AiServicePage service={serviceOpen()!} onBack={() => serviceOpen.set(null)} />
 			</If>
 		);
 	return <CategoryPage page={props.page} />;
@@ -178,23 +178,37 @@ function CategoryPage(props: { page: SettingsPage }) {
 function PageContent(props: { page: SettingsPage }) {
 	switch (props.page) {
 		case "running":
-			return <RunningAndKeys />;
+			return <OnThisMac />;
+		case "ai":
+			return <AiServices />;
 		case "models":
-			return <Models />;
+			return (
+				<>
+					<Models />
+					<If when={offers("usage")}>
+						<Usage />
+					</If>
+				</>
+			);
 		case "usage":
-			return <Usage />;
+			return <SpendingPage />;
 		case "vault":
 			return <Vault />;
 		case "tools":
+			toolsSeen();
 			return <DeviceTools />;
 		case "skills":
 			return <Skills />;
+		case "webhooks":
+			return <WebhooksPage />;
 		case "always":
 			return <AlwaysAllowed />;
 		case "appearance":
 			return <Appearance />;
 		case "notifications":
 			return <NotificationsPage />;
+		case "away":
+			return <AwayPage />;
 		case "quickask":
 			return <QuickAskAndShortcuts />;
 		default:
@@ -202,122 +216,9 @@ function PageContent(props: { page: SettingsPage }) {
 	}
 }
 
-// ---- Running and Keys -------------------------------------------------------
+// ---- Running (Mac) ------------------------------------------------------------
 
-type KeyService = { service: "openai" | "openrouter" | "deepseek" | "brave" | "amap"; title: string };
-const MODEL_KEYS: KeyService[] = [
-	{ service: "openai", title: "OpenAI" },
-	{ service: "openrouter", title: "OpenRouter" },
-	{ service: "deepseek", title: "DeepSeek" },
-];
-const SERVICE_KEYS: KeyService[] = [
-	{ service: "brave", title: "Brave" },
-	{ service: "amap", title: "Amap" },
-];
-
-function KeyRow(props: KeyService & { first: boolean }) {
-	const unlocks = () => t(`settings.keys.unlocks.${props.service}`);
-	const open = signal(false);
-	const busy = signal(false);
-	const error = signal<string | null>(null);
-	let field: KeyFieldControl | undefined;
-	const has = () => keyState()[props.service] === true;
-	const save = () => {
-		if (busy()) return;
-		if (!field?.filled()) {
-			error.set(t("settings.keys.missing"));
-			return;
-		}
-		busy.set(true);
-		error.set(null);
-		// The field saves the key itself, straight to the Keychain, after device authentication.
-		field.save();
-	};
-	const saved = () => {
-		busy.set(false);
-		gliding(() => open.set(false));
-		refreshKeys();
-		toast({ title: t("settings.keys.savedToast", { service: props.title }) });
-	};
-	const remove = async () => {
-		const { action } = await AlertDialog.show({
-			title: t("settings.keys.removeTitle", { service: props.title }),
-			description: t("settings.keys.removeDetail", { store: keyStoreName() }),
-			actions: [
-				{ id: "cancel", label: t("common.cancel"), role: "cancel" },
-				{ id: "remove", label: t("common.remove"), role: "destructive" },
-			],
-		});
-		if (action !== "remove") return;
-		try {
-			await removeKey(props.service);
-		} catch (error) {
-			toastError(t("settings.keys.removeFailed"), errorText(error));
-		}
-	};
-	return (
-		<View>
-			<Row
-				first={props.first}
-				title={props.title}
-				detail={has() ? t("settings.keys.saved", { unlocks: unlocks() }) : unlocks()}
-				icon={has() ? "circle-check" : "key-round"}
-				iconTone={has() ? "success" : "muted"}
-				action={has() ? <Button label={t("settings.keys.remove")} size="sm" onPress={() => void remove()} /> : <Button label={open() ? t("common.cancel") : t("settings.keys.add")} size="sm" onPress={() => {
-							error.set(null);
-							gliding(() => open.update((v) => !v));
-						}} testID={`add-${props.service}`} />}
-			/>
-			<If when={open()}>
-				<View class={`gap-2 ${pointer ? "px-3 pb-3" : "px-4 pb-4"}`}>
-					<KeyField
-						service={props.service}
-						label={t("settings.keys.label", { service: props.title })}
-						placeholder={t("settings.keys.placeholder")}
-						error={error()}
-						returnKeyType="done"
-						autoFocus
-						onFilledChange={() => error.set(null)}
-						onSubmit={save}
-						onSaved={saved}
-						onFailed={(message) => {
-							busy.set(false);
-							error.set(message);
-						}}
-						control={(c) => (field = c)}
-						testID={`key-${props.service}`}
-					/>
-					<Button label={t("settings.keys.save")} variant="primary" size="sm" loading={busy()} onPress={save} class="self-start" />
-				</View>
-			</If>
-		</View>
-	);
-}
-
-function RunningAndKeys() {
-	return (
-		<>
-			<View class={`flex-row items-center gap-3 rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"}`} style={continuous}>
-				<IconTile icon={deviceIcon()} color="gray" />
-				<View class="flex-1 gap-1">
-					<Text class="text-[15px] font-semibold text-foreground">{deviceName()}</Text>
-					<StatusDot tone={statusText().tone} label={statusText().label} />
-				</View>
-			</View>
-			<If when={currentDevice()?.kind === "mac"}>
-				<OnThisMac />
-			</If>
-			<Group title={t("settings.keys.model")} note={t("settings.keys.modelNote", { store: keyStoreName() })}>
-				<Each of={MODEL_KEYS}>{(k, i) => <KeyRow {...k()} first={i() === 0} />}</Each>
-			</Group>
-			<Group title={t("settings.keys.service")}>
-				<Each of={SERVICE_KEYS}>{(k, i) => <KeyRow {...k()} first={i() === 0} />}</Each>
-			</Group>
-		</>
-	);
-}
-
-/** Keep Running and Open at Login (host.md "The Mac"). Turning Keep Running on quits the app so launchd starts it. */
+/** Keep Running and Open at Login (server.md "The Mac app"). Turning Keep Running on quits the app so launchd starts it. */
 function OnThisMac() {
 	const status = signal<LoginStatus | null>(null);
 	const atLogin = signal(false);
@@ -394,7 +295,7 @@ function Models() {
 		<Group title={t("settings.tiers.title")} note={t("settings.tiers.note")}>
 			<Each of={TIERS}>
 				{(tier, i) => {
-					const current = () => deviceState()?.tiers[tier()];
+					const current = () => spaceView()?.tiers[tier()];
 					return <Row first={i() === 0} title={t(`tier.${tier()}.title`)} detail={t(`tier.${tier()}.detail`)} value={current()?.name} chevron onPress={() => openTier(tier())} testID={`tier-${tier()}`} />;
 				}}
 			</Each>
@@ -405,12 +306,11 @@ function Models() {
 function Usage() {
 	const usage = resource(() => request<{ models?: Record<string, { cost?: { total?: number }; input?: number; output?: number }> }>("usage"));
 	/** A model by the name the catalog gives it, else its id without the provider's. */
-	const nameOf = (model: string) => Object.values(deviceState()?.models ?? {}).flat().find((m) => model === m.id || model === `${m.provider}/${m.id}`)?.name ?? model.split("/").at(-1)!;
+	const nameOf = (model: string) => Object.values(spaceView()?.models ?? {}).flat().find((m) => model === m.id || model === `${m.provider}/${m.id}`)?.name ?? model.split("/").at(-1)!;
 	const rows = () =>
 		Object.entries(usage()?.models ?? {})
 			.map(([model, u]) => ({ model, cost: u.cost?.total ?? 0, tokens: (u.input ?? 0) + (u.output ?? 0) }))
 			.sort((a, b) => b.cost - a.cost);
-	const dollars = (n: number) => (n > 0 && n < 0.01 ? "< $0.01" : `$${n.toLocaleString(formatLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 	return (
 		<Group title={t("settings.usage.title")} note={t("settings.usage.note")}>
 			<If when={usage()} else={<View class="items-center py-6"><Spinner size={18} /></View>}>
@@ -431,16 +331,13 @@ type Dataset = { name: string; title: string; rows: number; bytes: number; table
 
 function Vault() {
 	const info = resource(() => request<{ location: string; datasets: string; datasetList?: Dataset[]; files: number; bytes: number }>("vault"));
-	const show = () => void showInFinder().catch((e) => toastError(t("settings.vault.openFailed"), errorText(e)));
 	return (
 		<>
-			<Group title={t("settings.vault.location")} note={t(`settings.vault.note.${deviceWording() === "android" ? "android" : "files"}`)}>
-				<Row first title={t(`settings.vault.where.${deviceWording()}`)} detail={deviceWording() === "android" ? undefined : (info()?.location ?? "…")} icon="folder" action={currentDevice()?.kind === "mac" ? <Button label={t("settings.vault.show")} size="sm" onPress={show} testID="vault-show" /> : undefined} />
-				<Row title={t("settings.vault.size")} value={info() ? t("settings.vault.files", { count: info()!.files, size: bytes(info()!.bytes) }) : "…"} icon="hard-drive" />
+			<Group title={t("settings.category.vault")}>
+				<Row first title={t("settings.vault.size")} value={info() ? t("settings.vault.files", { count: info()!.files, size: bytes(info()!.bytes) }) : "…"} icon="hard-drive" />
 			</Group>
 			<Group
 				title={t("settings.vault.datasets.title")}
-				note={t(`settings.vault.datasets.note.${deviceWording() === "android" ? "android" : deviceKind() === "mac" ? "mac" : "other"}`)}
 			>
 				<If when={(info()?.datasetList?.length ?? 0) > 0} else={<Row first title={info() ? t("settings.vault.datasets.empty") : "…"} icon="database" />}>
 					<Each of={info()!.datasetList!} key={(d) => d.name}>
@@ -461,6 +358,91 @@ function Vault() {
 	);
 }
 
+type Shareable = "calendar" | "reminders" | "location";
+
+/** Whether this device shares one of its tools' data ahead of time, for when it isn't connected (server.md "Device tools"). */
+function ShareRow(props: { kind: Shareable }) {
+	const busy = signal(false);
+	const id = () => spaceStatus().deviceId ?? "";
+	const on = () => spaceView()?.sharing?.[id()]?.includes(props.kind) === true;
+	const at = () => spaceView()?.shared?.[id()]?.[props.kind];
+	const tool = () => (props.kind === "location" ? "location_current" : `${props.kind}_list`);
+	const save = async (next: boolean) => {
+		if (busy()) return;
+		busy.set(true);
+		try {
+			const name = spaceStatus().devices.find((d) => d.id === id())?.name ?? deviceName();
+			const done = await confirmedFor(SPACE, "share-save", { group: props.kind, on: next, name }, t(next ? "settings.share.onReason" : "settings.share.offReason", { what: t(`settings.share.${props.kind}.what`) }));
+			// At once, and the system may ask now: the person is here.
+			if (done && next) shareNow();
+		} catch (e) {
+			toastError(t("settings.tools.saveFailed"), errorText(e));
+		} finally {
+			busy.set(false);
+		}
+	};
+	return (
+		<If when={spaceView()?.served?.[id()]?.includes(tool())}>
+			<Row
+				title={t("settings.share.title")}
+				detail={on() ? (at() ? t("settings.share.last", { time: dayAndTime(at()!) }) : t("settings.share.none")) : t(`settings.share.${props.kind}.detail`)}
+				icon="share"
+				action={<Switch hideLabel label={t("settings.share.title")} checked={on()} disabled={busy()} onChange={(next) => void save(next)} testID={`share-${props.kind}`} />}
+			/>
+		</If>
+	);
+}
+
+/** One group of the devices' tools: whether bots have it, and whether they ask before they add something. It shows once a
+ * device has it. */
+function DeviceGroup(props: { group: "calendar" | "reminders" | "alarms" | "photos" | "music" | "maps" | "health"; icon: "calendar" | "list-checks" | "alarm-clock" | "image" | "volume-2" | "map" | "activity" }) {
+	const busy = signal(false);
+	const on = () => spaceView()?.toolGroups?.[props.group] !== false;
+	/** Whether it can ask or not before it does something: alarms and photos always do, and a map only shows. */
+	const choice = () => (props.group === "calendar" || props.group === "reminders" || props.group === "music" ? props.group : null);
+	const shares = () => (props.group === "calendar" || props.group === "reminders" ? props.group : null);
+	const policy = () => spaceView()?.toolPolicies?.[props.group] ?? "allow";
+	/** The devices that have it, by name, this one first. */
+	const who = () => {
+		const served = spaceView()?.served ?? {};
+		return spaceStatus().devices.filter((d) => served[d.id]?.some((tool) => tool.startsWith(`${props.group}_`)));
+	};
+	const save = async (change: { on?: boolean; policy?: "allow" | "review" | "ask" }) => {
+		if (busy()) return;
+		busy.set(true);
+		try {
+			await confirmedFor(SPACE, "tools-save", { group: props.group, ...change }, t("auth.change", { name: t(`settings.tools.${props.group}.title`) }));
+		} catch (e) {
+			toastError(t("settings.tools.saveFailed"), errorText(e));
+		} finally {
+			busy.set(false);
+		}
+	};
+	return (
+		<If when={who().length > 0}>
+			<Group note={t(`settings.tools.${props.group}.note`)} testID={`tools-${props.group}`}>
+				<Row
+					first
+					title={t(`settings.tools.${props.group}.title`)}
+					detail={t("settings.tools.on", { names: who().map((d) => d.name).join(t("list.separator")) })}
+					icon={props.icon}
+					action={<Switch hideLabel label={t(`settings.tools.${props.group}.title`)} checked={on()} onChange={(next) => void save({ on: next })} testID={`tools-${props.group}-on`} />}
+				/>
+				<If when={props.group === "photos" && on() && platform.os === "ios"}>
+					<Row title={t("photos.open")} icon="search" iconTone="primary" chevron onPress={() => push({ name: "photo-search" })} testID="open-photo-search" />
+				</If>
+				<If when={on() && choice()}>
+					<View class={`gap-2 border-t border-hairline ${pointer ? "p-3" : "p-4"}`}>
+						<Text class="text-[13px] text-muted-foreground">{t(`settings.tools.${choice()!}.before`)}</Text>
+						<Segmented label={t(`settings.tools.${choice()!}.before`)} options={[{ value: "allow", label: t("settings.tools.goAhead") }, { value: "review", label: t("settings.tools.askIfUnsure") }, { value: "ask", label: t("settings.tools.alwaysAsk") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
+					</View>
+					<If when={shares()}>{(kind) => <ShareRow kind={kind()} />}</If>
+				</If>
+			</Group>
+		</If>
+	);
+}
+
 function DeviceTools() {
 	const location = locationAccess();
 	return (
@@ -471,9 +453,6 @@ function DeviceTools() {
 				<Row title={t("settings.category.vault")} detail={t("settings.tools.vaultDetail")} icon="notebook" value={t("policy.allow")} />
 				<Row title={t("settings.tools.board")} detail={t("settings.tools.boardDetail")} icon="layout-grid" value={t("policy.allow")} />
 			</Group>
-			<If when={currentDevice()?.kind === "mac"}>
-				<LocalShell />
-			</If>
 			<Group title={t("settings.tools.device")} note={t("settings.tools.deviceNote")}>
 				<Row
 					first
@@ -488,105 +467,27 @@ function DeviceTools() {
 					}
 					testID="location-row"
 				/>
-				<Row title={t("settings.tools.calendar")} icon="calendar" value={t("settings.tools.later")} />
-				<Row title={t("settings.tools.reminders")} icon="list-checks" value={t("settings.tools.later")} />
+				<ShareRow kind="location" />
 			</Group>
+			<DeviceGroup group="calendar" icon="calendar" />
+			<DeviceGroup group="reminders" icon="list-checks" />
+			<DeviceGroup group="alarms" icon="alarm-clock" />
+			<DeviceGroup group="photos" icon="image" />
+			<DeviceGroup group="music" icon="volume-2" />
+			<DeviceGroup group="maps" icon="map" />
+			<DeviceGroup group="health" icon="activity" />
 		</>
 	);
 }
 
-/** This Mac's Tools → Local Shell (capabilities.md "Local shell"): set up a dedicated standard account, run the helper
- * there, then Verify and Enable with authentication. Disable blocks the next requests at once. */
-function LocalShell() {
-	const status = signal<{ enabled: boolean; user: string | null }>({ enabled: false, user: null });
-	const account = signal("");
-	void localShell.status().then((s) => {
-		status.set(s);
-		if (s.user) account.set(s.user);
-	});
-	const setup = signal<{ user: string; appUid: number } | null>(null);
-	const busy = signal(false);
-	const error = signal<string | null>(null);
-	const refresh = () => void localShell.status().then(status.set);
-	const begin = async () => {
-		error.set(null);
-		try {
-			const result = await localShell.setup(account().trim());
-			setup.set({ user: result.user, appUid: result.appUid });
-			refresh();
-		} catch (e) {
-			error.set(errorText(e));
-		}
-	};
-	const enable = async () => {
-		busy.set(true);
-		error.set(null);
-		try {
-			await localShell.enable();
-			setup.set(null);
-			refresh();
-			toast({ title: t("settings.shell.onToast"), description: t("settings.shell.onDetail") });
-		} catch (e) {
-			error.set(errorText(e));
-		} finally {
-			busy.set(false);
-		}
-	};
-	const disable = async () => {
-		try {
-			await localShell.disable();
-			refresh();
-			toast({ title: t("settings.shell.offToast"), description: t("settings.shell.offDetail") });
-		} catch (e) {
-			toastError(t("settings.shell.offFailed"), errorText(e));
-		}
-	};
-	const pad = pointer ? "p-3" : "p-4";
-	return (
-		<Group title={t("settings.shell.title")} note={t("settings.shell.note")}>
-			<If
-				when={status().enabled}
-				else={
-					<View class={`gap-3 ${pad}`}>
-						<If
-							when={setup()}
-							else={
-								<>
-									<Field label={t("settings.shell.account")} value={account()} onChange={(v) => { account.set(v); error.set(null); }} placeholder="divergent" autoCapitalize="none" error={error()} testID="shell-user" />
-									<Button label={t("settings.shell.setUp")} size="sm" onPress={() => void begin()} disabled={!account().trim()} class="self-start" testID="shell-setup" />
-								</>
-							}
-						>
-							<Text class="text-[13px] leading-snug text-foreground">{t("settings.shell.instructions", { user: setup()?.user ?? "" })}</Text>
-							<View class="rounded-(--radius-sm) bg-well px-3 py-2">
-								<Text class="select-text font-mono text-[13px] text-foreground" testID="shell-command">{`./divergent-shell --app-uid ${setup()?.appUid}`}</Text>
-							</View>
-							<Text class="text-[13px] text-muted-foreground">{t("settings.shell.switchBack")}</Text>
-							<If when={error()}>
-								<Text class="text-[13px] text-destructive">{error()}</Text>
-							</If>
-							<View class="flex-row gap-2">
-								<Button label={t("settings.shell.verify")} variant="primary" size="sm" loading={busy()} onPress={() => void enable()} testID="shell-enable" />
-								<Button label={t("common.cancel")} size="sm" onPress={() => setup.set(null)} />
-							</View>
-						</If>
-					</View>
-				}
-			>
-				<Row first title={t("settings.shell.on", { user: status().user ?? "" })} detail={t("settings.shell.worksIn", { user: status().user ?? "" })} icon="terminal" iconTone="success" action={<Button label={t("settings.shell.disable")} size="sm" variant="danger" onPress={() => void disable()} testID="shell-disable" />} />
-			</If>
-		</Group>
-	);
-}
-
 function AlwaysAllowed() {
-	const grants = () => deviceState()?.grants ?? [];
-	const botOf = (id: string) => deviceState()?.bots.find((b) => b.id === id);
+	const grants = () => spaceView()?.grants ?? [];
+	const botOf = (id: string) => spaceView()?.bots.find((b) => b.id === id);
 	return (
 		<Group note={t("settings.grants.note")}>
 			<If when={grants().length > 0} else={<Row first title={t("settings.grants.empty")} detail={t("settings.grants.emptyDetail")} />}>
 				<Each of={grants()} key={(g) => `${g.botId}/${g.tool}`}>
-					{(g, i) => <Row first={i() === 0} title={g().tool} detail={botOf(g().botId)?.name} avatar={botOf(g().botId) && avatarOf(botOf(g().botId)!)} action={<Button label={t("settings.grants.revoke")} size="sm" onPress={() => void requestFor(g().botId, "preferences", { revokeGrant: g().tool }).catch((e) => toastError(t("settings.grants.failed"), errorText(e)))} />} />}
+					{(g, i) => <Row first={i() === 0} title={g().tool} detail={botOf(g().botId)?.name} avatar={botOf(g().botId) && avatarOf(botOf(g().botId)!)} action={<Button label={t("settings.grants.revoke")} size="sm" onPress={() => void requestOf(g().botId, "preferences", { revokeGrant: g().tool }).catch((e) => toastError(t("settings.grants.failed"), errorText(e)))} />} />}
 				</Each>
 			</If>
 		</Group>
@@ -647,6 +548,17 @@ function NotificationsPage() {
 					</If>
 				}
 			/>
+			<If when={platform.os === "android" && permission() === "granted"}>
+				<Row
+					title={t("notifications.stay.title")}
+					detail={staysConnected() ? t("notifications.stay.detail") : t("notifications.stay.off")}
+					icon="refresh-cw"
+					action={<Switch label={t("notifications.stay.title")} hideLabel checked={staysConnected()} onChange={setStaysConnected} testID="stay-connected" />}
+				/>
+				<If when={staysConnected() && !batteryAllows()}>
+					<Row title={t("notifications.stay.battery")} detail={t("notifications.stay.batteryDetail")} icon="triangle-alert" iconTone="warning" action={<Button label={t("notifications.stay.allow")} size="sm" onPress={askBattery} testID="allow-battery" />} />
+				</If>
+			</If>
 		</Group>
 	);
 }

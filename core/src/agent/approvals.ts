@@ -4,15 +4,17 @@
 
 import { defineDoc, defineExtension, defineSignal, hook, ToolTask } from "@earendil-works/pi-durable";
 import { bool, obj, opt } from "@earendil-works/pi-schema";
+import { native } from "../host/native.ts";
 import { PLAN_STAMP, PLANNED_TOOLS, planDataset } from "./datasets.ts";
 import { env } from "./env.ts";
-import type { RoleState } from "./state.ts";
+import { asked, ownWords } from "./judge.ts";
+import { type Policy, type RoleState, TasksDoc } from "./state.ts";
 import { mcpHub } from "./mcp.ts";
+import { attended, checkDevice, describeDevice, groupOf } from "./device.ts";
 import { checkShell, describeShell, SHELL_TOOLS, shellStatus } from "./shell.ts";
 import { describeSsh, SSH_WORKSPACE, sshHub } from "./ssh.ts";
 import { botAllows, classOf } from "./tools.ts";
-import { hash } from "./vault.ts";
-import { said, type Said } from "./said.ts";
+import { english, said, type Said } from "./said.ts";
 
 export const ApprovalSignal = defineSignal({ name: "app.approval", version: 1, schema: obj({ allow: bool(), always: opt(bool()) }) });
 
@@ -70,14 +72,18 @@ function sortKeys(value: unknown): unknown {
 	return Object.fromEntries(Object.keys(value as object).sort().map((k) => [k, sortKeys((value as Record<string, unknown>)[k])]));
 }
 
+/** What an approval is for: this tool with exactly these arguments. A device signs it, so nobody may be able to find
+ * other arguments with the same one. */
 export function digest(name: string, args: unknown): string {
-	return hash(JSON.stringify([name, sortKeys(args)]))!;
+	return native.sha256Hex(JSON.stringify([name, sortKeys(args)]));
 }
 
-type Decision = { kind: "allow" } | { kind: "block"; reason: string } | { kind: "ask"; admin: boolean; canAlways: boolean };
+type Decision = { kind: "allow" } | { kind: "block"; reason: string } | { kind: "ask"; admin: boolean; canAlways: boolean; /** What may answer in the user's place: their words in this run, or the mandate they left. */ review?: "own" | "mandate" };
 
-function attended(role: RoleState): boolean {
-	return role.origin === "user" || role.origin === "worker";
+/** A group of device tools goes ahead unless its page says otherwise. */
+function devicePolicy(name: string, policies: Record<string, Policy>): Policy | undefined {
+	const group = groupOf(name);
+	return group === undefined ? undefined : (policies[group] ?? "allow");
 }
 
 export function decide(name: string, args: Record<string, unknown>, role: RoleState): Decision {
@@ -89,13 +95,21 @@ export function decide(name: string, args: Record<string, unknown>, role: RoleSt
 	}
 	// write
 	if (ALWAYS_ASK.has(name)) return { kind: "ask", admin: false, canAlways: false };
-	if (!attended(role)) return { kind: "ask", admin: false, canAlways: false };
+	if (!attended(role)) return { kind: "ask", admin: false, canAlways: false, ...(role.origin === "routine" ? { review: "mandate" as const } : {}) };
 	const prefs = env().prefs();
-	if (prefs.grants.some((g) => g.botId === role.botId && g.tool === name)) return { kind: "allow" };
-	// An MCP server's tools follow the server's policy (default Ask); Review asks until the classifier passes it.
-	const policy = mcpHub.policy(name) ?? sshHub.policy(name, args) ?? prefs.toolPolicies[name] ?? "ask";
-	if (policy === "allow" && !role.tainted) return { kind: "allow" };
-	return { kind: "ask", admin: false, canAlways: true };
+	const granted = prefs.grants.some((g) => g.botId === role.botId && g.tool === name);
+	// An MCP server's tools follow the server's policy (default Ask).
+	const policy = mcpHub.policy(name) ?? sshHub.policy(name, args) ?? devicePolicy(name, prefs.toolPolicies) ?? "ask";
+	const goes = granted || policy === "allow";
+	if (goes && !role.tainted) return { kind: "allow" };
+	return { kind: "ask", admin: false, canAlways: true, ...(goes || policy === "review" ? { review: "own" as const } : {}) };
+}
+
+/** The user's own words that a run goes back to: those in the Thread's run, or for a task those it was delegated on. */
+async function wordsFor(conversationId: number, role: RoleState): Promise<string> {
+	if (role.taskId === undefined) return ownWords(conversationId);
+	const e = env();
+	return (await e.harness.snapshot(TasksDoc, e.context))?.tasks[role.taskId]?.asked ?? "";
 }
 
 /** What the card says: the exact action, in readable words. */
@@ -111,7 +125,7 @@ export function describe(name: string, args: Record<string, unknown>): { title: 
 			.join("\n");
 		return { title: said(`approval.routine.${verb}`, { id: String(args.id ?? "") }), detail: changes };
 	}
-	const ssh = describeSsh(name, args) ?? describeShell(name, args);
+	const ssh = describeSsh(name, args) ?? describeShell(name, args) ?? describeDevice(name, args);
 	if (ssh !== undefined) return ssh;
 	const owner = mcpHub.owners.get(name);
 	if (owner !== undefined) {
@@ -136,8 +150,8 @@ export const ApprovalGate = defineExtension({
 				const role = await e.role(api.conversationId as number);
 				const args = (call.arguments ?? {}) as Record<string, unknown>;
 				// The orchestrator's scripts may call only read-class tools (orchestration.md "The orchestrator seat").
-				if (call.parent !== undefined && role.role === "orchestrator" && classOf(call.name, args) !== "read") {
-					return { block: "Scripts can only read. Delegate anything that writes or changes things." };
+				if (call.parent !== undefined && (role.role === "orchestrator" || role.role === "check") && classOf(call.name, args) !== "read") {
+					return { block: role.role === "check" ? "A check can only read. What it returns starts the run, which can act." : "Scripts can only read. Delegate anything that writes or changes things." };
 				}
 				// A server may be limited to some bots (capabilities.md "Which bots may use a connection"), applied on the
 				// next call.
@@ -158,12 +172,26 @@ export const ApprovalGate = defineExtension({
 				if (refused !== undefined) return { block: refused };
 				const shellRefused = checkShell(call.name, role);
 				if (shellRefused !== undefined) return { block: shellRefused };
+				// What is refused anyway isn't asked. One that waits was checked, and its card says what was there.
+				const deviceRefused = pendingApprovals.has(`${api.taskId}:${digest(call.name, args)}`) ? undefined : checkDevice(call.name, args);
+				if (deviceRefused !== undefined && (await api.readSignal(ApprovalSignal, digest(call.name, args), context)) === undefined) return { block: deviceRefused };
 				const decision = decide(call.name, args, role);
 				if (decision.kind === "allow") return undefined;
 				if (decision.kind === "block") return { block: decision.reason };
 				const key = digest(call.name, args);
 				const id = `${api.taskId}:${key}`;
 				const state = await api.readSignal(ApprovalSignal, key, context);
+				if (decision.review !== undefined && state === undefined && !pendingApprovals.has(id)) {
+					// Once per call: a restart finds the answer there was.
+					let passed = await api.memo<boolean>(`review.${key}`, context);
+					if (passed === undefined) {
+						const words = decision.review === "own" ? await wordsFor(api.conversationId as number, role) : ((await e.away())?.text ?? "");
+						const action = describe(call.name, args);
+						passed = await api.memo(`review.${key}`, await asked(api.conversationId as number, words, `${call.name}: ${english(action.title)}\n${english(action.detail)}`, decision.review === "mandate"), context);
+						if (passed && decision.review === "mandate") await e.awayDid(action.title, "done");
+					}
+					if (passed) return undefined;
+				}
 				const until = await api.memo(`approval.until.${key}`, api.now() + (attended(role) ? 24 * 3600_000 : 30 * 60_000), context);
 				// A dataset change is checked before it asks, so you never confirm one that can't be done, and again after:
 				// the approval covers what the card showed (an import's rows, the rows to delete), not only the arguments.
@@ -178,7 +206,8 @@ export const ApprovalGate = defineExtension({
 						return { block: `Refused: ${error instanceof Error ? error.message : String(error)}. It was not done.` };
 					}
 				}
-				const { title, detail } = plan ?? describe(call.name, args);
+				const waiting = groupOf(call.name) === undefined ? undefined : pendingApprovals.get(id);
+				const { title, detail } = plan ?? waiting ?? describe(call.name, args);
 				const askedStamp = plan === undefined ? undefined : (await api.memo(PLAN_STAMP, plan.stamp, context));
 				// A host saved again while its call waited: the call isn't sent (capabilities.md "SSH hosts").
 				const sshHost = sshHub.host(args.host);
@@ -219,6 +248,7 @@ export const ApprovalGate = defineExtension({
 				const allowed = state.kind === "value" && state.value.allow;
 				answeredApprovals.set(id, { title, detail, allowed });
 				e.changed();
+				if (state.kind !== "value" && role.origin === "routine") await e.awayDid(title, "expired");
 				if (state.kind !== "value") return { block: "No answer in time, so it was not done. Tell the user it wasn't done; don't retry." };
 				if (!state.value.allow) return { block: "The user declined this. It was not done; don't retry." };
 				if (plan !== undefined && plan.stamp !== askedStamp) return { block: "The data changed while this waited, so it was not done. Ask the user before trying again." };

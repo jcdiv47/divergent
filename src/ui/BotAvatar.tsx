@@ -16,9 +16,9 @@ export type BotSymbol = (typeof BOT_SYMBOLS)[number];
 /** Without a symbol it shows the name's first letter. */
 export type Look = { color: TileColor; symbol?: BotSymbol };
 
-/** Who a bot is at a glance: what an avatar draws. `onMac`: it runs on the paired Mac, not on this device. `primary`: it is
+/** Who a bot is at a glance: what an avatar draws. `primary`: it is
  * this device's primary bot, which its avatar says in the list and on its page. */
-export type Face = { name: string; look: Look; onMac?: boolean; primary?: boolean };
+export type Face = { name: string; look: Look; primary?: boolean };
 
 /** `xs` in a pointer's menu and a room's messages, `title` in a page's title and a phone's menu, `sm` in a row, `md` on a card, `lg` on the identity card, `xl` pinned to the top of the phone's list and at the head of a bot's page. */
 export type AvatarSize = "xs" | "title" | "sm" | "md" | "lg" | "xl";
@@ -26,8 +26,7 @@ const sizes: Record<AvatarSize, number> = pointer ? { xs: 20, title: 24, sm: 24,
 
 const firstLetter = (name: string) => ([...name.trim()][0] ?? "").toUpperCase();
 
-/** Decorative: the bot's name always stands beside it. A bot still without a name shows the bot glyph. One on the paired
- * Mac carries a small display at its corner, so it is never taken for a bot of the same name on this device; this device's
+/** Decorative: the bot's name always stands beside it. A bot still without a name shows the bot glyph. The
  * primary bot carries a star. */
 export function BotAvatar(props: Face & { size?: AvatarSize }) {
 	const size = () => sizes[props.size ?? "md"];
@@ -42,9 +41,9 @@ export function BotAvatar(props: Face & { size?: AvatarSize }) {
 			<If when={glyph()} else={<Text class="font-semibold text-tile-foreground" style={{ fontSize: Math.round(size() * 0.44) }}>{firstLetter(props.name)}</Text>}>
 				<Icon name={glyph()!} size={Math.round(size() * 0.54)} tone="onSolid" />
 			</If>
-			<If when={props.onMac || props.primary}>
+			<If when={props.primary}>
 				<View class="absolute -end-0.5 -bottom-0.5 items-center justify-center rounded-full bg-foreground" style={{ width: badge(), height: badge() }}>
-					<Icon name={props.onMac ? "monitor" : "star-filled"} size={Math.round(badge() * (props.onMac ? 0.64 : 0.6))} tone="inverseInk" />
+					<Icon name="star-filled" size={Math.round(badge() * 0.6)} tone="inverseInk" />
 				</View>
 			</If>
 		</View>

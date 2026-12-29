@@ -1,8 +1,6 @@
-//! Compiles the agent's bundle (`assets/agent.js`) to QuickJS bytecode, which `src/host/bundle.rs` embeds
-//! (docs/architecture/platforms.md "QuickJS on every device").
-//!
 //! Builds libtailcat, tailcat's C API (Go), as a static library for the target and links it into divergent-native
-//! (docs/ARCHITECTURE.md decision 19). The commit is pinned by `tailcat/go.mod` and its hashes by `tailcat/go.sum`;
+//! (docs/ARCHITECTURE.md decision 19). Go builds no static library for Android, so there it is a shared one, which NSH
+//! packages from `android/tailcat.aar`, made here too. The commit is pinned by `tailcat/go.mod` and its hashes by `tailcat/go.sum`;
 //! the build tags are tailcat's own `build-tags.txt`. Needs the Go toolchain `tailcat/go.mod` names (Go fetches it).
 //!
 //! With the `tunnel` feature off, or on a target tailcat isn't built for here yet, nothing is linked and the
@@ -11,11 +9,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-mod bytecode;
-
 fn main() {
+    swift();
     println!("cargo::rerun-if-changed=build.rs");
-    compile_agent();
     println!("cargo::rerun-if-changed=tailcat/go.mod");
     println!("cargo::rerun-if-changed=tailcat/go.sum");
     println!("cargo::rerun-if-env-changed=DIVERGENT_TAILCAT_ARCHIVE");
@@ -32,6 +28,9 @@ fn main() {
         other => return skip(&format!("no tailcat build for {other}")),
     };
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
+    if os == "android" {
+        return android(&out, goarch);
+    }
     // A prebuilt archive for this target (CI caches, or a machine without Go): its folder holds libtailcat.a.
     let archive_dir = match std::env::var_os("DIVERGENT_TAILCAT_ARCHIVE") {
         Some(dir) => PathBuf::from(dir),
@@ -42,7 +41,7 @@ fn main() {
                 ("ios", _) => ("ios", xcrun("iphoneos", "clang"), format!("-isysroot {} -miphoneos-version-min=17.0", xcrun_sdk("iphoneos"))),
                 (other, _) => return skip(&format!("tailcat isn't built for {other} yet")),
             };
-            build(&out, goos, goarch, &cc, &cflags);
+            build(&out.join("libtailcat.a"), goos, goarch, &cc, &cflags, &["-buildmode=c-archive"]);
             out.clone()
         }
     };
@@ -55,26 +54,70 @@ fn main() {
     println!("cargo::rustc-cfg=tailcat");
 }
 
-/// Writes `agent.bytecode` with the QuickJS the app links, built once more for the build host.
-fn compile_agent() {
-    println!("cargo::rerun-if-changed=bytecode.rs");
-    println!("cargo::rerun-if-changed=Cargo.toml");
-    println!("cargo::rerun-if-changed=assets/agent.js");
-    // Bytecode is only good for the exact engine that wrote it. Cargo would take two versions side by side.
-    let manifest = std::fs::read_to_string("Cargo.toml").expect("Cargo.toml");
-    let engines: Vec<&str> = manifest.lines().filter(|line| line.starts_with("rquickjs = ")).collect();
-    assert!(
-        engines.len() == 2 && engines[0] == engines[1] && engines[0].contains("version = \"="),
-        "Cargo.toml must name one exact QuickJS, the same in [dependencies] and [build-dependencies]: {engines:?}"
-    );
-    // QuickJS writes numbers in the byte order of the machine it runs on.
-    let endian = std::env::var("CARGO_CFG_TARGET_ENDIAN").expect("CARGO_CFG_TARGET_ENDIAN");
-    let host = if cfg!(target_endian = "little") { "little" } else { "big" };
-    assert!(endian == host, "the agent's bytecode can't be compiled on a {host}-endian machine for a {endian}-endian one");
-    let source = std::fs::read_to_string("assets/agent.js").expect("assets/agent.js, which `bun core/build.ts` makes");
-    let compiled = bytecode::compile(&source).unwrap_or_else(|error| panic!("assets/agent.js doesn't compile: {error}"));
+/// What only Swift reaches on iPhone and iPad (`ios/`), as a static library behind C functions.
+fn swift() {
+    println!("cargo::rerun-if-changed=ios");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("ios") {
+        return;
+    }
+    let simulator = std::env::var("CARGO_CFG_TARGET_ABI").is_ok_and(|abi| abi == "sim") || std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|arch| arch == "x86_64");
+    let arch = if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64") { "arm64" } else { "x86_64" };
+    let (sdk, suffix) = if simulator { ("iphonesimulator", "-simulator") } else { ("iphoneos", "") };
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
-    std::fs::write(out.join("agent.bytecode"), compiled).expect("writing the agent's bytecode");
+    let sources = std::fs::read_dir("ios").expect("ios").flatten().map(|entry| entry.path()).filter(|path| path.extension().is_some_and(|e| e == "swift"));
+    let compiler = PathBuf::from(xcrun(sdk, "swiftc"));
+    // The oldest iOS the app runs on. What is newer is linked weakly, since the code asks for it with #available.
+    let status = Command::new(&compiler)
+        .args(["-emit-library", "-static", "-parse-as-library", "-O", "-module-name", "DivergentSwift", "-swift-version", "5", "-target"])
+        .arg(format!("{arch}-apple-ios15.0{suffix}"))
+        .args(["-sdk", &xcrun_sdk(sdk), "-o"])
+        .arg(out.join("libdivergentswift.a"))
+        .args(sources)
+        .status()
+        .expect("swiftc");
+    assert!(status.success(), "building ios/ failed");
+    println!("cargo::rustc-link-search=native={}", out.display());
+    println!("cargo::rustc-link-lib=static=divergentswift");
+    // Where the libraries are that the compiler has it linked with.
+    let toolchain = compiler.ancestors().nth(2).expect("the toolchain").join("lib/swift").join(sdk);
+    println!("cargo::rustc-link-search=native={}", toolchain.display());
+    println!("cargo::rustc-link-search=native={}/usr/lib/swift", xcrun_sdk(sdk));
+    // What #available asks is in the compiler's own library, which Rust leaves out.
+    let runtime = Command::new(xcrun(sdk, "clang")).arg("--print-runtime-dir").output().expect("clang");
+    println!("cargo::rustc-link-search=native={}", String::from_utf8_lossy(&runtime.stdout).trim());
+    println!("cargo::rustc-link-lib=dylib={}", if simulator { "clang_rt.iossim" } else { "clang_rt.ios" });
+    extension(&compiler, sdk, &format!("{arch}-apple-ios17.0{suffix}"));
+}
+
+/// The Notification Service extension (`ios/NotificationService`), which NSH packages from `extensions/`, in Git's ignored
+/// files. Its identifier begins with the app's, which `DIVERGENT_APP_ID` names for a copy packaged with `--id`.
+fn extension(compiler: &Path, sdk: &str, target: &str) {
+    println!("cargo::rerun-if-env-changed=DIVERGENT_APP_ID");
+    let id = std::env::var("DIVERGENT_APP_ID").unwrap_or_else(|_| "dev.divergent.app".into());
+    let source = Path::new("ios/NotificationService");
+    let bundle = Path::new("extensions").join(sdk).join("NotificationService.appex");
+    println!("cargo::rerun-if-changed={}", bundle.join("Info.plist").display());
+    let _ = std::fs::remove_dir_all(&bundle);
+    std::fs::create_dir_all(&bundle).expect("extensions/");
+    let platform = if sdk == "iphoneos" { "iPhoneOS" } else { "iPhoneSimulator" };
+    let info = std::fs::read_to_string(source.join("Info.plist")).expect("Info.plist").replace("APP_ID", &id).replace("PLATFORM", platform);
+    // The app's texts, for what the agent says by their keys.
+    for language in ["en.json", "zh.json"] {
+        let texts = Path::new("../../locales").join(language);
+        println!("cargo::rerun-if-changed={}", texts.display());
+        std::fs::copy(&texts, bundle.join(language)).expect("locales/");
+    }
+    // An extension begins in the system's code, which makes its class.
+    let status = Command::new(compiler)
+        .args(["-parse-as-library", "-O", "-module-name", "NotificationService", "-swift-version", "5", "-application-extension", "-target", target])
+        .args(["-sdk", &xcrun_sdk(sdk), "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain", "-o"])
+        .arg(bundle.join("NotificationService"))
+        .args([source.join("Notice.swift"), source.join("NotificationService.swift")])
+        .status()
+        .expect("swiftc");
+    assert!(status.success(), "building the Notification Service extension failed");
+    // Last, so that one cut short is built again.
+    std::fs::write(bundle.join("Info.plist"), info).expect("extensions/");
 }
 
 fn skip(reason: &str) {
@@ -91,7 +134,7 @@ fn xcrun_sdk(sdk: &str) -> String {
     String::from_utf8(out.stdout).expect("utf-8").trim().to_owned()
 }
 
-fn build(out: &Path, goos: &str, goarch: &str, cc: &str, cflags: &str) {
+fn build(out: &Path, goos: &str, goarch: &str, cc: &str, cflags: &str, mode: &[&str]) {
     let module = Path::new(env!("CARGO_MANIFEST_DIR")).join("tailcat");
     // `go list` names no folder for a module this machine hasn't downloaded yet.
     let download = Command::new("go")
@@ -115,10 +158,51 @@ fn build(out: &Path, goos: &str, goarch: &str, cc: &str, cflags: &str) {
         .env("CC", cc)
         .env("CGO_CFLAGS", cflags)
         .env("CGO_LDFLAGS", cflags)
-        .args(["build", "-trimpath", "-buildmode=c-archive", "-tags", tags.trim(), "-o"])
-        .arg(out.join("libtailcat.a"))
+        .args(["build", "-trimpath"])
+        .args(mode)
+        .args(["-tags", tags.trim(), "-o"])
+        .arg(out)
         .arg("github.com/tailscale/tailcat/cmd/libtailcat")
         .status()
         .expect("go build");
     assert!(status.success(), "building libtailcat failed");
+}
+
+/// The shared library for Android 8 and later, and the `.aar` that carries it beside the module's own.
+fn android(out: &Path, goarch: &str) {
+    println!("cargo::rerun-if-env-changed=ANDROID_HOME");
+    let (abi, target) = if goarch == "arm64" { ("arm64-v8a", "aarch64") } else { ("x86_64", "x86_64") };
+    let folder = |path: PathBuf| std::fs::read_dir(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).flatten().map(|entry| entry.path()).max().expect("a folder in it");
+    let home = PathBuf::from(std::env::var_os("ANDROID_HOME").expect("ANDROID_HOME, the Android SDK with the NDK, builds the tunnel; or build with --no-default-features"));
+    let clang = folder(folder(home.join("ndk")).join("toolchains/llvm/prebuilt")).join(format!("bin/{target}-linux-android26-clang"));
+    // Newer phones load only what is laid out for pages of 16 KB.
+    let link = "-s -w -extldflags '-Wl,-soname,libtailcat.so -Wl,-z,max-page-size=16384'";
+    let library = out.join("libtailcat.so");
+    build(&library, "android", goarch, &clang.display().to_string(), "", &["-buildmode=c-shared", "-ldflags", link]);
+
+    // One package for every processor the app was built for: each build adds its own.
+    let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("android");
+    let (package, contents) = (kept.join("tailcat.aar"), kept.join("tailcat"));
+    println!("cargo::rerun-if-changed={}", package.display());
+    std::fs::create_dir_all(contents.join("jni").join(abi)).expect("the package's folder");
+    std::fs::copy(&library, contents.join("jni").join(abi).join("libtailcat.so")).expect("copying libtailcat");
+    std::fs::write(contents.join("AndroidManifest.xml"), "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"dev.divergent.tailcat\"><uses-sdk android:minSdkVersion=\"26\"/></manifest>\n").expect("its manifest");
+    std::fs::write(contents.join("R.txt"), "").expect("its resources");
+    let java = std::env::var_os("JAVA_HOME").map_or_else(|| "jar".into(), |home| PathBuf::from(home).join("bin/jar"));
+    let jar = |arguments: &[&str], to: &Path, from: &Path, what: &[&str]| {
+        let made = Command::new(&java).current_dir(from).args(["--create", "--date=2026-01-01T00:00:00Z"]).args(arguments).arg("--file").arg(to).args(what).status().expect("JDK 17's `jar` (JAVA_HOME)");
+        assert!(made.success(), "packaging libtailcat failed");
+    };
+    // It has no classes, but the package needs the file.
+    std::fs::write(out.join("MANIFEST.MF"), "Manifest-Version: 1.0\n").expect("a manifest");
+    jar(&["--manifest", &out.join("MANIFEST.MF").display().to_string()], &contents.join("classes.jar"), out, &[]);
+    let new = out.join("tailcat.aar");
+    jar(&["--no-manifest"], &new, &contents, &["AndroidManifest.xml", "classes.jar", "R.txt", "jni"]);
+    // Touched only when it changed, or Cargo would build the module anew each time.
+    if std::fs::read(&new).ok() != std::fs::read(&package).ok() {
+        std::fs::copy(&new, &package).expect("keeping the package");
+    }
+    println!("cargo::rustc-link-search=native={}", out.display());
+    println!("cargo::rustc-link-lib=dylib=tailcat");
+    println!("cargo::rustc-cfg=tailcat");
 }

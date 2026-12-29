@@ -19,9 +19,13 @@ import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-search";
 import { programEvent } from "../host/process.ts";
+import type { CodemodeSandboxBase } from "@earendil-works/pi-codemode/portable";
+import { CHECK_MODEL } from "./checks.ts";
+import { MOST_SHARED, SHAREABLE, type Shareable, Shared } from "./shared.ts";
 import { codemodeSandbox, sandboxEvent } from "../host/sandboxes.ts";
 import { native } from "../host/native.ts";
-import { decodeRows, encodeParams, openHostSqliteDatabase } from "../host/sqlite.ts";
+import { localZone, setLocalZone, zoneOffset } from "../host/zone.ts";
+import { openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
 import { readCitations } from "./citations.ts";
 import { actionNames, ArtifactViews, logicContext } from "./artifacts.ts";
@@ -39,13 +43,15 @@ import {
 	type BotRecord,
 	HandoffsDoc,
 	type HandoffsState,
+	type ModelRef,
 	type Prefs,
+	type Policy,
 	PrefsDoc,
 	ReceiptsDoc,
 	RoleDoc,
 	type RoleState,
 	type RoutineRecord,
-	RoutinesDoc,
+	type Away, AwayDoc, CheckStoreDoc, isReminder, overCap, ROUTINE_CAP, type Spend, SpendDoc, RoutinesDoc,
 	type RoutinesState,
 	SeenDoc,
 	type SeenState,
@@ -55,9 +61,10 @@ import {
 } from "./state.ts";
 import { MCP_LIMITS, McpDoc, mcpHub, type McpServer, type McpState } from "./mcp.ts";
 import { applies, type Kit, type KitContext, planKit, summary } from "./kits.ts";
+import { DEVICE_GROUPS, groupOn } from "./device.ts";
 import { SshDoc, sshHub, sshResult, type SshState } from "./ssh.ts";
-import { shellResult, shellStatus } from "./shell.ts";
-import { ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
+import { shellResult, shellHere, shellStatus } from "./shell.ts";
+import { setWebhooks, ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
 import { serves } from "./connections.ts";
 import { addUsage, applyFlush, compacted, compactionHooks, FACTS_BUDGET, type Flush, MemoryDoc, type MemoryState, OPEN_LIMIT } from "./memory.ts";
 import { Recall, RECALL_LIMIT, type RecallEntry } from "./recall.ts";
@@ -65,12 +72,24 @@ import { type Attached, attachedInput, PART_CHARS, Uploads } from "./attachments
 import { FILE_LIMIT, LibraryDoc, type LibraryLink, type LibraryState, linksSaid, STAR_LIMIT, starrable } from "./library.ts";
 import { StowTask } from "./stow.ts";
 import { hash, OutboxDoc, type OutboxEntry, parseFacts, serializeFacts, shortId, Vault, VAULT_FOLDERS } from "./vault.ts";
+import { plainText } from "./plain.ts";
 import { buildThread, failureText, type Item, lastSaid, type LastSaid, ThreadBuilder } from "./view.ts";
 import { EventSignal, RoutineTask, WorkerTask } from "./workers.ts";
 import { DiscussionTask, PAGE, POST_LIMIT, type RoomLog, RoomLogDoc, type RoomMessage, ROOM_MAX, ROOM_MIN, RoomsDoc, type RoomsState, route } from "./rooms.ts";
 import { english, Refusal, refuse, said, saidOf, type Said } from "./said.ts";
 
 const context = BACKGROUND_CONTEXT;
+
+/** Whether a request is new, noted in the commit that carries it out: one sent again after its answer was lost is done
+ * once. */
+async function once(tx: import("@earendil-works/pi-durable").Tx, requestId: string | undefined): Promise<boolean> {
+	if (requestId === undefined) return true;
+	const doc = await tx.doc(ReceiptsDoc);
+	if (doc.ids.includes(requestId)) return false;
+	doc.ids.push(requestId);
+	if (doc.ids.length > 500) doc.ids.splice(0, doc.ids.length - 500);
+	return true;
+}
 /** The bot a new device starts with; from then on it is a bot like any other. */
 const FIRST_BOT = { id: "jarvis", name: "Jarvis", description: "Your assistant", folder: "Jarvis" };
 
@@ -100,9 +119,19 @@ function emit(message: Record<string, unknown>): void {
 	native.emit(JSON.stringify(message));
 }
 
+/** The device a message came from; its connection says so, not the message. */
+const deviceOf = (m: ClientMessage) => (typeof m.client === "string" && m.client.startsWith("device:") ? m.client.slice("device:".length) : undefined);
+
+/** What a ledger adds up to, in dollars. */
+function dollars(usage: { models: Record<string, unknown>; tools: Record<string, unknown> }): number {
+	return [...Object.values(usage.models), ...Object.values(usage.tools)].reduce<number>((sum, one) => sum + ((one as { cost?: { total?: number } }).cost?.total ?? 0), 0);
+}
+
+const BLUEPRINT_VIEWS = BLUEPRINTS.map((b) => ({ name: b.name, description: b.description, title: b.definition.title, icon: b.definition.icon }));
+
 function localIso(now: number): string {
-	const tz = native.localTimeZone();
-	const offset = native.zoneOffset(tz, now);
+	const tz = localZone();
+	const offset = zoneOffset(tz, now);
 	const local = new Date(now + offset * 60_000).toISOString().slice(0, 19);
 	const sign = offset >= 0 ? "+" : "-";
 	const abs = Math.abs(offset);
@@ -139,7 +168,16 @@ export class App implements AppEnv {
 	private threads = new Map<string, BotThread>();
 	/** What each client has on screen: `on`, a Thread or the list of bots, and the bot whose Thread it is. `app` is the
 	 * app's own windows; a paired device has its client address (devices.md "Using a hub's bots"). */
+	/** Where webhooks arrive, and whether they are on; null when they aren't available. */
+	private webhooks: { port: number; space: string; on: boolean } | null = null;
+	private awayNow: Away | undefined;
+	private spend: Spend = {};
+	private cost = { today: 0, month: 0 };
+	/** Runs the scripts; a test's own in its place. */
+	sandbox: CodemodeSandboxBase = codemodeSandbox;
 	private readonly attending = new Map<string, { on: boolean; botId?: string }>();
+	/** The time zone each client said it is in, since this process began. */
+	private readonly zones = new Map<string, string>();
 	private seen: Record<string, number> = {};
 	private emitTimer: ReturnType<typeof setTimeout> | undefined;
 	private stateDirty = true;
@@ -152,6 +190,8 @@ export class App implements AppEnv {
 	private recall: Recall | undefined;
 	/** Each Thread's indexing for recall, so two never run at once. */
 	private readonly indexing = new Map<number, Promise<void>>();
+	/** When `lastUserMessageAt` was last committed for each bot, so rapid turns avoid rewriting `PrefsDoc`. */
+	private readonly lastUserAt = new Map<string, number>();
 
 	constructor() {
 		this.vault = new Vault((botId) => this.botFolder(botId));
@@ -196,7 +236,9 @@ export class App implements AppEnv {
 	 * hold every committed write. */
 	private heldCards: Parameters<App["postCard"]>[] | undefined = [];
 
-	async postCard(botId: string, card: Card, requestId: string): Promise<void> {
+	async postCard(botId: string, posted: Card & { at?: number }, requestId: string): Promise<void> {
+		// When it came, for the Thread: an entry keeps no time of its own.
+		const card = { ...posted, at: posted.at ?? Date.now() };
 		if (this.heldCards !== undefined) {
 			this.heldCards.push([botId, card, requestId]);
 			return;
@@ -205,9 +247,13 @@ export class App implements AppEnv {
 		await conversation?.submit({ type: "write", entry: { kind: "app.card", data: card as never }, requestId }, context);
 	}
 
-	notify(botId: string, title: Said, body: Said, kind: string): void {
-		if (this.attending.get("app")?.on && kind !== "reminder") return;
-		emit({ type: "notify", botId, title, body, kind });
+	private notices = 0;
+
+	/** `id`: which it is, when a device may have the same one already. */
+	notify(botId: string, title: Said, body: Said, kind: string, id = `${kind}-${botId}-${Date.now()}-${++this.notices}`): void {
+		// Every device that isn't looking is told, unless one of them has the Thread on screen.
+		if ((this.reads(botId) || this.attending.get("app")?.on) && kind !== "reminder") return;
+		emit({ type: "notify", id, botId, title, body: typeof body === "string" ? plainText(body) : body, kind });
 	}
 
 	changed(): void {
@@ -242,7 +288,7 @@ export class App implements AppEnv {
 		const registry = createRegistry();
 		registry.install(defineExtension({ name: "divergent.tools", tools: ALL_TOOLS as never, tasks: [WorkerTask, RoutineTask, DiscussionTask, StowTask] as never }));
 		(globalThis as { __sandboxEvent?: unknown }).__sandboxEvent = sandboxEvent;
-		registry.install(createCodemodeExtension({ sandbox: codemodeSandbox, models: false }));
+		registry.install(createCodemodeExtension({ sandbox: this.sandbox, models: false }));
 		registry.install(createToolSearchExtension());
 		(globalThis as { __programEvent?: unknown }).__programEvent = programEvent;
 		(globalThis as { __sshResult?: unknown }).__sshResult = sshResult;
@@ -285,6 +331,7 @@ export class App implements AppEnv {
 			commit: (change) => this.harness.commit(async (tx) => change((await tx.doc(SshDoc)) as SshState), context),
 			changed: () => this.changed(),
 		});
+		this.openShared();
 		await this.levelBots();
 		await this.harness.commit(async (tx) => {
 			await foldDirections(tx, this.vault);
@@ -293,6 +340,7 @@ export class App implements AppEnv {
 			if (prefs.homeArea !== undefined) delete prefs.homeArea;
 		}, context);
 		this.prefsCache = (await this.harness.snapshot(PrefsDoc, context)) as Prefs;
+		setLocalZone(this.prefsCache.zone);
 		await this.watch();
 		await this.configureBots();
 		void mcpHub.refresh();
@@ -313,14 +361,15 @@ export class App implements AppEnv {
 		this.harness.resume();
 		this.onWake(this.harness.wake());
 		await this.rearmAll();
+		await this.meter();
 		await this.armStow();
 		this.changed();
 		for (const bot of this.prefsCache.bots) void this.indexRecall(bot.conversationId);
 	}
 
-	/** At open: the nightly `stow` pass has a live sleeper, in this device's time zone. */
+	/** The nightly `stow` pass has a live sleeper, in the user's time zone. */
 	private async armStow(): Promise<void> {
-		const tz = native.localTimeZone();
+		const tz = localZone();
 		const id = this.memory.stowTaskId;
 		const task = id === undefined ? undefined : await this.harness.getTask(id as never, context);
 		if (task !== undefined && task.state.status !== "terminal" && (task.input as { tz?: string }).tz === tz) return;
@@ -342,8 +391,8 @@ export class App implements AppEnv {
 			const handle = native.sqliteOpen("store/recall.sqlite");
 			this.recall = new Recall({
 				exec: (sql) => native.sqliteExec(handle, sql),
-				run: (sql, params) => void native.sqliteRun(handle, sql, encodeParams(params)),
-				all: (sql, params) => decodeRows(native.sqliteAll(handle, sql, encodeParams(params))),
+				run: (sql, params) => void native.sqliteRun(handle, sql, params),
+				all: (sql, params) => native.sqliteAll(handle, sql, params),
 			});
 			if (JSON.parse(globalThis.__hostBoot).restored === true) this.recall.reset();
 		} catch (error) {
@@ -351,13 +400,49 @@ export class App implements AppEnv {
 		}
 	}
 
+	private shared: Shared | undefined;
+	private sharedAt: Record<string, Record<string, number>> = {};
+	private openShared(): void {
+		try {
+			const handle = native.sqliteOpen("store/shared.sqlite");
+			this.shared = new Shared({
+				exec: (sql) => native.sqliteExec(handle, sql),
+				run: (sql, params) => void native.sqliteRun(handle, sql, params),
+				all: (sql, params) => native.sqliteAll(handle, sql, params),
+			});
+			this.tidyShared();
+		} catch (error) {
+			native.log("warn", `shared data: ${String(error)}`);
+		}
+	}
+
+	/** Deletes the copies nobody shares any more. */
+	private tidyShared(prefs = this.prefsCache): void {
+		this.shared?.keepOnly((device, kind) => prefs.sharing?.[device]?.includes(kind) === true && groupOn(prefs, kind));
+		this.sharedAt = this.shared?.times() ?? {};
+		this.changed();
+	}
+
+	sharedAhead(tool: string, args: Record<string, unknown>) {
+		const found = this.shared?.answer(tool, args);
+		return found && { ...found, device: this.prefsCache.deviceNames?.[found.deviceId] ?? "the user's device" };
+	}
+
 	/** Brings a Thread's recall index up to date with its transcript. */
 	private indexRecall(conversationId: number): Promise<void> {
 		const running = this.indexing.get(conversationId);
 		const next = (running ?? Promise.resolve()).then(async () => {
 			const recall = this.recall;
-			const conversation = recall && (await this.harness.conversation(conversationId as never, context));
-			if (!recall || !conversation) return;
+			if (!recall) return;
+			let conversation: Conversation | undefined;
+			for (const t of this.threads.values()) {
+				if ((t.conversation.id as number) === conversationId) {
+					conversation = t.conversation;
+					break;
+				}
+			}
+			conversation ??= await this.harness.conversation(conversationId as never, context);
+			if (!conversation) return;
 			const from = recall.progress(conversationId).last + 1;
 			let cursor: unknown;
 			do {
@@ -461,7 +546,7 @@ export class App implements AppEnv {
 
 	/** When the next routine is due that needs the agent. The system shows reminders by itself (host.md "Reminders"). */
 	private nextRun(): number | null {
-		const due = Object.values(this.routines.routines).flatMap((r) => (r.status === "enabled" && r.action.kind !== "notify" && r.trigger.kind !== "event" && r.nextAt !== undefined ? [r.nextAt] : []));
+		const due = Object.values(this.routines.routines).flatMap((r) => (r.status === "enabled" && !isReminder(r as never) && r.trigger.kind !== "event" && r.nextAt !== undefined ? [r.nextAt] : []));
 		return due.length > 0 ? Math.min(...due) : null;
 	}
 
@@ -528,6 +613,9 @@ export class App implements AppEnv {
 			await tx.doc(DeliveriesDoc);
 			await tx.doc(ApprovalsDoc);
 			await tx.doc(MemoryDoc);
+			await tx.doc(AwayDoc);
+			await tx.doc(SpendDoc);
+			await tx.doc(CheckStoreDoc);
 			await tx.doc(SeenDoc);
 			await tx.doc(LibraryDoc);
 			await tx.doc(RoomsDoc, this.rootId as never);
@@ -564,9 +652,10 @@ export class App implements AppEnv {
 			if (!mcp.servers.some((s) => s.builtin === "amap") && native.hasSecret("amap"))
 				mcp.servers.unshift({ id: "amap", name: "Amap", kind: "http", policy: "ask", enabled: false, builtin: "amap", createdAt: 0 });
 			mcp.index = {};
+			delete (await tx.doc(AwayDoc)).current;
 		}, context);
 		this.prefsCache = ((await this.harness.snapshot(PrefsDoc, context)) as Prefs | undefined) ?? this.prefsCache;
-		native.log("info", "restored store: grants cleared, SSH hosts set to Ask, MCP servers turned off");
+		native.log("info", "restored store: grants and away mode cleared, SSH hosts set to Ask, MCP servers turned off");
 	}
 
 	private async watch(): Promise<void> {
@@ -581,6 +670,8 @@ export class App implements AppEnv {
 					this.artifactViews.retain(v.artifacts);
 				},
 			],
+			[SpendDoc, (v) => (this.spend = v)],
+			[AwayDoc, (v: { current?: Away }) => (this.awayNow = v.current)],
 			[HandoffsDoc, (v) => (this.handoffs = v)],
 			[MemoryDoc, (v) => (this.memory = v)],
 			[McpDoc, (v) => (mcpHub.state = v)],
@@ -693,9 +784,17 @@ export class App implements AppEnv {
 	// ---- prompt -------------------------------------------------------------
 
 	private promptExtension() {
-		const roleOf = async (input: { conversationId: number; read: { snapshot: (...args: never[]) => Promise<unknown> } }) =>
-			((await (input.read.snapshot as (t: unknown, id: unknown, c: unknown) => Promise<RoleState | undefined>)(RoleDoc, input.conversationId, context)) ??
-				RoleDoc.definition.initial()) as RoleState;
+		const roleCache = new WeakMap<object, Promise<RoleState>>();
+		const roleOf = (input: { conversationId: number; read: { snapshot: (...args: never[]) => Promise<unknown> } }) => {
+			let pending = roleCache.get(input.read);
+			if (pending === undefined) {
+				pending = (input.read.snapshot as (t: unknown, id: unknown, c: unknown) => Promise<RoleState | undefined>)(RoleDoc, input.conversationId, context).then(
+					(r) => (r ?? RoleDoc.definition.initial()) as RoleState,
+				);
+				roleCache.set(input.read, pending);
+			}
+			return pending;
+		};
 		const bot = (botId: string) => this.prefsCache.bots.find((b) => b.id === botId);
 		return defineExtension({
 			name: "divergent.prompt",
@@ -746,13 +845,13 @@ export class App implements AppEnv {
 					const hosts = sshHub.state.hosts.filter((h) => serves(h, role.botId));
 					if (hosts.length === 0) return undefined;
 					const policy = { read: "read-only account, commands run without asking", allow: "runs without asking in requests the user starts", ask: "asks each time", review: "asks unless the call clearly matches the request" };
-					const lines = hosts.map((h) => `- ${h.alias}${h.user ? ` (as ${h.user})` : ""}: ${policy[h.policy]}`);
+					const lines = hosts.map((h) => `- ${h.alias} (as ${h.user}): ${policy[h.policy]}`);
 					const note = role.role === "orchestrator" ? "Delegate work on them to an operator (homelab and terminal work) or a coder (code changes), with the host." : role.host ? `This task works on ${role.host}.` : "";
-					return `SSH hosts on this Mac:\n${lines.join("\n")}${note ? `\n${note}` : ""}`;
+					return `SSH hosts the user added:\n${lines.join("\n")}${note ? `\n${note}` : ""}`;
 				}),
 				section("local_shell", async (input) => {
 					const role = await roleOf(input as never);
-					if (!sshHub.enabled || (role.role !== "operator" && role.role !== "coder")) return undefined;
+					if (!shellHere() || (role.role !== "operator" && role.role !== "coder")) return undefined;
 					const shell = shellStatus();
 					if (!shell.enabled) return "The local Mac shell is off; shell_* tools are refused.";
 					return `The local Mac shell is on: shell_* tools work as the dedicated account ${shell.user}, in its ~/Divergent workspace.`;
@@ -779,6 +878,8 @@ export class App implements AppEnv {
 				hook(GenerationTask, {
 					beforeRequest: async (request, api) => {
 						const role = await this.role(api.conversationId as number);
+						// A check's request is its script (checks.ts).
+						if (role.role === "check") return undefined;
 						const messages = [...request.messages];
 						const last = messages[messages.length - 1] as { role: string; content: unknown } | undefined;
 						if (last === undefined || last.role !== "user") return undefined;
@@ -852,7 +953,7 @@ export class App implements AppEnv {
 	 * the transcript, so each request carries the whole state; after a compaction it says to trust it over the summary. */
 	private turnNote(role: RoleState, open: readonly string[], recalled: readonly { id: string; date: string; who: string; text: string }[], folded: boolean): string {
 		const now = Date.now();
-		const tz = native.localTimeZone();
+		const tz = localZone();
 		const weekday = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(now);
 		const lines = [`now: ${localIso(now)} (${weekday}, ${tz})`];
 		if (role.role === "orchestrator") {
@@ -876,6 +977,8 @@ export class App implements AppEnv {
 				} catch {}
 			}
 		}
+		const away = this.awayNow;
+		if (role.origin === "routine" && away !== undefined && away.ended === undefined && away.until > now) lines.push(`the user is away until ${localIso(away.until)}. What they left you to do meanwhile, in their words:\n---\n${away.text}\n---\nWhat it clearly covers is done without asking. Anything else waits for them.`);
 		if (folded && role.role === "orchestrator") lines.push("FOLD_RECOVERY: older messages were compacted into the summary above; where it disagrees with this note about tasks, approvals, routines or open threads, trust this note.");
 		return `<turn-note>\n${lines.join("\n")}\n</turn-note>`;
 	}
@@ -895,8 +998,8 @@ export class App implements AppEnv {
 		const run = async () => {
 			do {
 				this.materializeAgain = false;
-				await this.writeFiles();
-				await this.writeDatasets();
+				const hasData = await this.writeFiles();
+				if (hasData) await this.writeDatasets();
 			} while (this.materializeAgain);
 		};
 		this.materializing = run().finally(() => (this.materializing = undefined));
@@ -938,21 +1041,26 @@ export class App implements AppEnv {
 		return { status: outbox?.data?.some((e) => e.id === id) ? "waiting" : "written" };
 	}
 
-	private async writeFiles(): Promise<void> {
+	private async writeFiles(): Promise<boolean> {
 		try {
 			const outbox = await this.harness.snapshot(OutboxDoc, context);
 			const entries = (outbox?.entries ?? []) as OutboxEntry[];
-			if (entries.length === 0) return;
+			const hasData = (outbox?.data?.length ?? 0) > 0;
+			if (entries.length === 0) return hasData;
 			const conflicts = this.vault.materialize(entries);
 			const done = new Set(entries.map((e) => e.id));
+			let moreData = hasData;
 			await this.harness.commit(async (tx) => {
 				const doc = await tx.doc(OutboxDoc);
 				doc.entries = (doc.entries as OutboxEntry[]).filter((e) => !done.has(e.id)) as never;
+				moreData = (doc.data?.length ?? 0) > 0;
 			}, context);
 			for (const c of conflicts) await this.postCard(c.botId, { type: "vault-conflict", path: c.path, copy: c.copy }, `conflict:${c.copy}`);
 			emit({ type: "memory-changed" });
+			return moreData;
 		} catch (error) {
 			native.log("error", `materialize: ${String(error)}`);
+			return true;
 		}
 	}
 
@@ -982,6 +1090,7 @@ export class App implements AppEnv {
 			const r = state.routines[routineId];
 			if (r === undefined) return;
 			r.sleeperTaskId = undefined;
+			if (r.status === "done") delete (await tx.doc(CheckStoreDoc)).values[routineId];
 			if (r.status === "enabled" && r.trigger.kind === "event") {
 				delete r.nextAt;
 				const task = await tx.createTask(RoutineTask, { routineId }, { ownership: { kind: "conversation" }, conversationId: thread as never, background: true });
@@ -1079,7 +1188,7 @@ export class App implements AppEnv {
 			state.sentItems = thread.items;
 			if (itemsJson !== state.lastItemsJson) {
 				state.lastItemsJson = itemsJson;
-				emit({ type: "thread", botId, items: thread.items, hasEarlier: thread.hasEarlier });
+				native.emit(`{"type":"thread","botId":${JSON.stringify(botId)},"items":${itemsJson},"hasEarlier":${thread.hasEarlier}}`);
 				const { last, arrived } = lastSaid(thread.items, (value?.entries ?? []) as never, (card) => this.cardText(card));
 				state.last = last;
 				state.arrived = arrived;
@@ -1116,6 +1225,8 @@ export class App implements AppEnv {
 		const arrived = this.threads.get(botId)?.arrived ?? 0;
 		if ((this.seen[botId] ?? -1) >= arrived) return;
 		this.seen[botId] = arrived;
+		// What told of it goes from every device.
+		emit({ type: "seen", botId });
 		this.changed();
 		void this.harness
 			.commit(async (tx) => void ((await tx.doc(SeenDoc)).seen[botId] = arrived), context)
@@ -1134,10 +1245,11 @@ export class App implements AppEnv {
 	/** Tells someone who left what they didn't wait for: the answer, or why there is none (`failed`; a run they stopped has
 	 * no failure). What another bot asked for is told to that bot. */
 	private async onRunEnded(botId: string, items: Item[], failed?: string): Promise<void> {
-		const away = !this.attending.get("app")?.on;
+		void this.meter().catch((error) => native.log("warn", `spending: ${String(error)}`));
+		const away = !this.reads(botId) && !this.attending.get("app")?.on;
 		const tell = (body: Said) => this.notify(botId, this.bot(botId)?.name ?? "Divergent", body, "answer");
 		const last = items[items.length - 1];
-		if (away && failed === undefined && last?.kind === "answer" && last.text && !last.forBot) tell(last.text.length > 180 ? `${last.text.slice(0, 177)}…` : last.text);
+		if (away && failed === undefined && last?.kind === "answer" && last.text && !last.forBot) tell(plainText(last.text, 180));
 		const conversationId = this.bot(botId)?.conversationId;
 		if (conversationId === undefined) return;
 		const role = await this.role(conversationId);
@@ -1166,7 +1278,7 @@ export class App implements AppEnv {
 		const now = Date.now();
 		const reminders: { id: string; at: number; title: Said; body: string; botId: string }[] = [];
 		for (const r of Object.values(this.routines.routines)) {
-			if (r.status !== "enabled" || r.action.kind !== "notify") continue;
+			if (r.status !== "enabled" || r.action.kind !== "notify" || !isReminder(r as never)) continue;
 			let at = r.nextAt;
 			let n = 0;
 			while (at !== undefined && at < now + 7 * 86_400_000 && reminders.length < 48 && n < 48) {
@@ -1194,7 +1306,7 @@ export class App implements AppEnv {
 			primary: this.primaryBot(),
 			mcp: mcpHub.view(),
 			ssh: sshHub.enabled ? sshHub.view() : null,
-			shell: sshHub.enabled ? { enabled: shellStatus().enabled, user: shellStatus().user } : null,
+			shell: shellHere() ? { enabled: shellStatus().enabled, user: shellStatus().user } : null,
 			rooms: Object.values(this.rooms.rooms)
 				.filter((r) => r.status === "open")
 				.map((r) => ({
@@ -1224,10 +1336,16 @@ export class App implements AppEnv {
 			models: this.models.available(keyed),
 			seesImages: this.seesImages(keyed),
 			primaryProvider: prefs.primaryProvider ?? null,
-			toolGroups: prefs.toolGroups,
+			toolGroups: Object.fromEntries(Object.keys(DEVICE_GROUPS).map((group) => [group, groupOn(prefs, group)])),
+			served: prefs.served ?? {},
+			sharing: prefs.sharing ?? {},
+			shared: this.sharedAt,
 			toolPolicies: prefs.toolPolicies,
 			tasksProvider: prefs.tasksProvider ?? null,
 			inactivityDays: prefs.inactivityDays,
+			webhooks: this.webhooks,
+			spending: { ...this.cost, dailyUsd: this.spend.dailyUsd ?? null, routineUsd: ROUTINE_CAP },
+			away: this.awayNow && this.awayNow.ended === undefined && this.awayNow.until > Date.now() ? { text: this.awayNow.text, until: this.awayNow.until, capUsd: this.awayNow.capUsd ?? null } : null,
 			grants: prefs.grants,
 			tasks: Object.values(this.tasks.tasks)
 				.sort((a, b) => b.updatedAt - a.updatedAt)
@@ -1245,7 +1363,7 @@ export class App implements AppEnv {
 			reminders,
 			refreshAt: this.nextRun(),
 			vault: { location: this.vault.location() },
-			blueprints: BLUEPRINTS.map((b) => ({ name: b.name, description: b.description, title: b.definition.title, icon: b.definition.icon })),
+			blueprints: BLUEPRINT_VIEWS,
 		};
 	}
 
@@ -1265,15 +1383,132 @@ export class App implements AppEnv {
 		}
 	}
 
+	/** Keeps which tools a device lends, so they are offered while it is away too. */
+	private async serves(m: ClientMessage): Promise<void> {
+		const id = deviceOf(m);
+		if (id === undefined) return;
+		const tools = (Array.isArray(m.serves) ? m.serves : []).filter((t): t is string => typeof t === "string" && t.length <= 40).slice(0, 64);
+		if (JSON.stringify(this.prefsCache.served?.[id] ?? []) === JSON.stringify(tools)) return;
+		await this.harness.commit(async (tx) => {
+			const prefs = await tx.doc(PrefsDoc);
+			prefs.served = { ...prefs.served, [id]: tools };
+		}, context);
+		await this.configureBots();
+	}
+
+	/** The user is at this device: what is said about time from now on is in its zone. Routines there are keep theirs. */
+	private async usedOn(client: unknown): Promise<void> {
+		const zone = this.zones.get(String(client));
+		if (zone === undefined || zone === this.prefsCache.zone) return;
+		await this.harness.commit(async (tx) => {
+			(await tx.doc(PrefsDoc)).zone = zone;
+		}, context);
+		setLocalZone(zone);
+		await this.armStow();
+		this.changed();
+	}
+
+	/** What was spent so far, by every bot, in dollars. */
+	private async spent(): Promise<number> {
+		return dollars(await this.harness.usage(context));
+	}
+
+	async costOf(conversationId: number): Promise<number> {
+		const usage = await this.harness.snapshot(UsageDoc, conversationId as never, context);
+		return usage === undefined ? 0 : dollars(usage);
+	}
+
+	month(): string {
+		return localIso(Date.now()).slice(0, 7);
+	}
+
+	/** Reads the meter: what today and this month cost. The first look in either begins it. */
+	private async meter(): Promise<{ today: number; month: number }> {
+		const total = await this.spent();
+		const day = localIso(Date.now()).slice(0, 10);
+		const month = this.month();
+		const current = (await this.harness.snapshot(SpendDoc, context)) as Spend | undefined;
+		let was: number;
+		let now: number;
+		if (current?.day?.key === day && current?.month?.key === month) {
+			was = current.day.from;
+			now = current.month.from;
+		} else {
+			({ was, now } = await this.harness.commit(async (tx) => {
+				const spend = await tx.doc(SpendDoc);
+				if (spend.day?.key !== day) spend.day = { key: day, from: total };
+				if (spend.month?.key !== month) spend.month = { key: month, from: total };
+				return { was: spend.day.from, now: spend.month.from };
+			}, context));
+		}
+		const cost = { today: Math.max(0, total - was), month: Math.max(0, total - now) };
+		if (cost.today !== this.cost.today || cost.month !== this.cost.month) {
+			this.cost = cost;
+			this.changed();
+		}
+		return cost;
+	}
+
+	async dayIsSpent(botId: string): Promise<boolean> {
+		const { today } = await this.meter();
+		const cap = this.spend.dailyUsd;
+		if (cap === undefined || today < cap) return false;
+		const first = await this.harness.commit(async (tx) => {
+			const day = (await tx.doc(SpendDoc)).day!;
+			if (day.told) return false;
+			return (day.told = true);
+		}, context);
+		if (first) await this.postCard(botId, { type: "notice", title: said("notice.dayLimit"), text: said("notice.dayLimitDetail", { amount: `$${cap}` }), tone: "warning" }, `day-limit:${this.spend.day?.key}:${cap}`);
+		return true;
+	}
+
+	async away(): Promise<Away | undefined> {
+		const now = (await this.harness.snapshot(AwayDoc, context))?.current as Away | undefined;
+		if (now === undefined || now.ended !== undefined) return undefined;
+		const ended = now.until <= Date.now() ? "time" : now.capUsd !== undefined && (await this.spent()) - now.spentUsd >= now.capUsd ? "cap" : undefined;
+		if (ended === undefined) return now;
+		await this.harness.commit(async (tx) => {
+			const doc = await tx.doc(AwayDoc);
+			if (doc.current?.from === now.from) doc.current.ended = ended;
+		}, context);
+		this.changed();
+		return undefined;
+	}
+
+	async awayDid(title: Said, how: "done" | "expired"): Promise<void> {
+		await this.harness.commit(async (tx) => {
+			(await tx.doc(AwayDoc)).current?.acts.push({ title, how, at: Date.now() });
+		}, context);
+	}
+
+	/** The user is back: the mandate ends at once, and a card says what happened and what waits for them. */
+	private async back(botId: string): Promise<void> {
+		if (this.awayNow === undefined) return;
+		const away = await this.harness.commit(async (tx) => {
+			const doc = await tx.doc(AwayDoc);
+			const was = doc.current === undefined ? undefined : (JSON.parse(JSON.stringify(doc.current)) as Away);
+			delete doc.current;
+			return was;
+		}, context);
+		this.awayNow = undefined;
+		if (away === undefined) return;
+		const list = (how: string) => away.acts.filter((a) => a.how === how).map((a) => a.title).slice(-20);
+		const ran = Object.values(this.routines.routines).filter((r) => (r.lastAt ?? 0) >= away.from).map((r) => r.name);
+		const waiting = pendingApprovals.size + pendingDecisions.size;
+		const lines = [
+			away.ended === "cap" && said("back.cap"),
+			ran.length > 0 && said("back.ran", { list: { list: ran } }),
+			list("done").length > 0 && said("back.done", { list: { list: list("done") } }),
+			list("expired").length > 0 && said("back.expired", { list: { list: list("expired") } }),
+			waiting > 0 && said("back.waiting", { count: waiting }),
+		].filter((line): line is Said => line !== false);
+		await this.postCard(botId, { type: "notice", title: said("back.title"), text: lines.length > 0 ? { lines } : said("back.quiet"), tone: "neutral" }, `back:${away.from}`);
+		this.changed();
+	}
+
 	private async receipt(requestId: string | undefined): Promise<boolean> {
 		if (requestId === undefined) return true;
-		return this.harness.commit(async (tx) => {
-			const doc = await tx.doc(ReceiptsDoc);
-			if (doc.ids.includes(requestId)) return false;
-			doc.ids.push(requestId);
-			if (doc.ids.length > 500) doc.ids.splice(0, doc.ids.length - 500);
-			return true;
-		}, context);
+		return this.harness.commit((tx) => once(tx, requestId), context);
 	}
 
 	private async handle(m: ClientMessage, botId: string = this.primaryBot()): Promise<unknown> {
@@ -1303,7 +1538,111 @@ export class App implements AppEnv {
 			case "bye":
 				this.attending.delete(String(m.client ?? "app"));
 				return;
+			case "devices": {
+				// Only from the space's own process: the devices there are, when that may have changed.
+				const ids = new Set((Array.isArray(m.ids) ? m.ids : []).map(String));
+				if (Object.keys({ ...this.prefsCache.served, ...this.prefsCache.sharing }).every((id) => ids.has(id))) return;
+				await this.harness.commit(async (tx) => {
+					const prefs = await tx.doc(PrefsDoc);
+					for (const field of ["served", "sharing", "deviceNames"] as const) prefs[field] = Object.fromEntries(Object.entries(prefs[field] ?? {}).filter(([id]) => ids.has(id))) as never;
+				}, context);
+				this.tidyShared((await this.harness.snapshot(PrefsDoc, context)) as Prefs);
+				await this.configureBots();
+				return;
+			}
+			case "away": {
+				if (m.authenticated !== true) throw new Error("Away mode needs device authentication");
+				const text = String(m.text ?? "").trim();
+				const until = Number(m.until);
+				const cap = m.capUsd === undefined || m.capUsd === null ? undefined : Number(m.capUsd);
+				if (!text || text.length > 2_000) throw refuse("away.text");
+				if (!(until > Date.now() && until <= Date.now() + 31 * 86_400_000)) throw refuse("away.until");
+				if (cap !== undefined && !(cap > 0 && cap <= 10_000)) throw refuse("away.cap");
+				const spentUsd = await this.spent();
+				const nextAway: Away = { text, from: Date.now(), until, ...(cap === undefined ? {} : { capUsd: cap }), spentUsd, acts: [] };
+				await this.harness.commit(async (tx) => {
+					(await tx.doc(AwayDoc)).current = nextAway;
+				}, context);
+				this.awayNow = nextAway;
+				this.changed();
+				return;
+			}
+			case "limits-save": {
+				const cap = m.dailyUsd === null ? undefined : Number(m.dailyUsd);
+				if (cap !== undefined && !(cap > 0 && cap <= 10_000)) throw refuse("away.cap");
+				const total = await this.spent();
+				await this.harness.commit(async (tx) => {
+					const spend = await tx.doc(SpendDoc);
+					// Turned on, the day's meter begins here, so what was spent before doesn't stop today's routines.
+					if (spend.dailyUsd === undefined && cap !== undefined) spend.day = { key: localIso(Date.now()).slice(0, 10), from: total };
+					if (cap === undefined) delete spend.dailyUsd;
+					else spend.dailyUsd = cap;
+					if (spend.day !== undefined) delete spend.day.told;
+				}, context);
+				await this.meter();
+				this.changed();
+				return;
+			}
+			case "away-end":
+				await this.back(botId);
+				return;
+			case "webhooks":
+				// Only from the space's own process: where a webhook can arrive (routines.md "Event sources").
+				this.webhooks = (m.webhooks ?? null) as typeof this.webhooks;
+				setWebhooks(this.webhooks?.on === true);
+				this.changed();
+				return;
+			case "share-save": {
+				// A device's own switch: what it shares ahead of time.
+				if (m.authenticated !== true) throw new Error("Sharing a device's data needs device authentication.");
+				const device = deviceOf(m);
+				const group = String(m.group ?? "");
+				if (device === undefined || !(SHAREABLE as readonly string[]).includes(group)) throw new Error("There is nothing to share");
+				await this.harness.commit(async (tx) => {
+					const prefs = await tx.doc(PrefsDoc);
+					const rest = (prefs.sharing?.[device] ?? []).filter((one) => one !== group);
+					prefs.sharing = { ...prefs.sharing, [device]: m.on === true ? [...rest, group] : rest };
+					prefs.deviceNames = { ...prefs.deviceNames, [device]: String(m.name ?? "").slice(0, 80) || "the user's device" };
+				}, context);
+				this.tidyShared((await this.harness.snapshot(PrefsDoc, context)) as Prefs);
+				return;
+			}
+			case "tool-data": {
+				const device = deviceOf(m);
+				const group = String(m.group ?? "") as Shareable;
+				// It may have been on its way as the switch went off.
+				if (device === undefined || this.prefsCache.sharing?.[device]?.includes(group) !== true || !groupOn(this.prefsCache, group)) return;
+				const { status, ...data } = (m.result ?? {}) as { status?: string };
+				if (status === "granted" && JSON.stringify(data).length <= MOST_SHARED) this.shared?.put(device, group, Date.now(), { status, ...data });
+				// The person took the permission back.
+				else if (status === "denied") this.shared?.remove(device, group);
+				else return;
+				this.sharedAt = this.shared?.times() ?? {};
+				this.changed();
+				return;
+			}
+			case "tools-save": {
+				if (m.authenticated !== true) throw new Error("Changing what bots can use needs device authentication.");
+				const group = String(m.group ?? "");
+				if (!Object.hasOwn(DEVICE_GROUPS, group)) throw new Error("There is no such group of tools");
+				const policy = m.policy as Policy | undefined;
+				if (policy !== undefined && !["allow", "review", "ask"].includes(policy)) throw refuse("mcp.badPolicy");
+				await this.harness.commit(async (tx) => {
+					const prefs = await tx.doc(PrefsDoc);
+					if (typeof m.on === "boolean") prefs.toolGroups[group] = m.on;
+					if (policy !== undefined) prefs.toolPolicies[group] = policy;
+				}, context);
+				this.tidyShared((await this.harness.snapshot(PrefsDoc, context)) as Prefs);
+				await this.configureBots();
+				return;
+			}
 			case "hello": {
+				await this.serves(m);
+				if (typeof m.zone === "string") {
+					this.zones.set(String(m.client), m.zone);
+					// The first one there is; after that, using a device counts, not that it connected.
+					if (this.prefsCache.zone === undefined) await this.usedOn(m.client);
+				}
 				this.hello = true;
 				for (const t of this.threads.values()) {
 					t.sentItems = undefined;
@@ -1325,6 +1664,7 @@ export class App implements AppEnv {
 				const botId = typeof m.botId === "string" && this.bot(m.botId) ? m.botId : undefined;
 				this.attending.set(client, { on: m.on === true, botId });
 				if (m.on !== true) return;
+				await this.usedOn(client);
 				if (botId !== undefined) this.markSeen(botId);
 				return;
 			}
@@ -1333,7 +1673,7 @@ export class App implements AppEnv {
 				this.configs.clear();
 				await this.configureBots();
 				// A token or the Amap key changes a server's fingerprint, so discovery runs again for it.
-				await mcpHub.refresh();
+				await mcpHub.refresh("changed", typeof m.service === "string" && m.service.startsWith("mcp-") ? m.service.slice(4) : undefined);
 				this.changed();
 				return;
 			}
@@ -1347,6 +1687,8 @@ export class App implements AppEnv {
 				return;
 			case "ssh-save":
 				return sshHub.save(m, m.authenticated === true);
+			case "ssh-look":
+				return sshHub.look((m.host ?? {}) as Record<string, unknown>);
 			case "ssh-test":
 				return sshHub.test(String(m.id ?? ""));
 			case "mcp-reconnect":
@@ -1362,6 +1704,8 @@ export class App implements AppEnv {
 				return;
 			}
 			case "submit": {
+				await this.usedOn(m.client);
+				await this.back(botId);
 				const text = String(m.text ?? "").trim();
 				if (!text && !(Array.isArray(m.attachments) && m.attachments.length > 0)) throw refuse("error.nothingToSend");
 				const citations = readCitations(m.citations);
@@ -1377,9 +1721,13 @@ export class App implements AppEnv {
 				const fromBot = this.isBusy(botId) && role.origin === "bot";
 				const files = this.uploads.take(botId, m.attachments, this.vault, this.seesImages());
 				const attachments: Attached[] = files.ready.map((f) => f.attached);
-				// Someone else may have written a file: the run is tainted before it can read one (trust.md "Web taint").
-				if (attachments.length > 0 && !role.tainted) {
-					await this.harness.commit(async (tx) => void Object.assign(await tx.doc(RoleDoc, root.id), { tainted: true }), context).catch((error: unknown) => {
+				// Your message starts a new run, which an earlier one's web pages no longer taint; one that joins a run at work
+				// leaves it as it is. Someone else may have written a file: that taints before it can be read (trust.md "Web taint").
+				const before = role.tainted === true;
+				const tainted = attachments.length > 0 || (before && this.isBusy(botId));
+				const taint = (on: boolean) => this.harness.commit(async (tx) => void ((await tx.doc(RoleDoc, root.id)).tainted = on), context);
+				if (tainted !== before) {
+					await taint(tainted).catch((error: unknown) => {
 						files.undo();
 						throw error;
 					});
@@ -1394,15 +1742,30 @@ export class App implements AppEnv {
 						entry: { kind: "app.input", data: { origin: "user", source: String(m.source ?? "typed"), text, ...(citations.length ? { citations } : {}), ...(attachments.length ? { attachments } : {}), ...(typeof m.pairedDevice === "string" ? { pairedDevice: m.pairedDevice } : {}) } },
 					},
 					context,
-				).catch((error: unknown) => {
+				).catch(async (error: unknown) => {
 					files.undo();
+					if (before && !tainted) await taint(true);
 					throw error;
 				});
-				await this.harness.commit(async (tx) => {
-					(await tx.doc(PrefsDoc)).lastUserMessageAt[botId] = Date.now();
-					(await tx.doc(HandoffsDoc)).hops = 0;
-					if (!fromBot && role.origin !== "user") Object.assign(await tx.doc(RoleDoc, root.id), { origin: "user" });
-				}, context);
+				const now = Date.now();
+				const device = typeof m.pairedDevice === "string" ? m.pairedDevice : undefined;
+				const prevUserAt = Math.max(this.prefsCache.lastUserMessageAt[botId] ?? 0, this.lastUserAt.get(botId) ?? 0);
+				const needLast = now - prevUserAt >= 60_000;
+				const needHops = this.handoffs.hops !== 0;
+				const needRole = !fromBot && (role.origin !== "user" || role.device !== device);
+				if (needLast || needHops || needRole) {
+					await this.harness.commit(async (tx) => {
+						if (needLast) (await tx.doc(PrefsDoc)).lastUserMessageAt[botId] = now;
+						if (needHops) (await tx.doc(HandoffsDoc)).hops = 0;
+						if (needRole) {
+							const current = (await tx.doc(RoleDoc, root.id)) as RoleState;
+							current.origin = "user";
+							if (device === undefined) delete current.device;
+							else current.device = device;
+						}
+					}, context);
+					if (needLast) this.lastUserAt.set(botId, now);
+				}
 				return;
 			}
 			case "stop":
@@ -1468,8 +1831,10 @@ export class App implements AppEnv {
 				return;
 			}
 			case "act": {
-				if (!(await this.receipt(m.requestId))) return { duplicate: true };
-				const result = await this.harness.commit((tx) => runAction(tx, String(m.artifactId), String(m.action), m.args ?? {}), context);
+				// A tap that waited on the device counts for when it was made, never for later than now (devices.md "The queue").
+				const at = typeof m.at === "number" && Number.isFinite(m.at) ? Math.min(m.at, Date.now()) : undefined;
+				const result = await this.harness.commit(async (tx) => ((await once(tx, m.requestId)) ? runAction(tx, String(m.artifactId), String(m.action), m.args ?? {}, false, at) : undefined), context);
+				if (result === undefined) return { duplicate: true };
 				if (!result.ok) throw new Refusal(result.error);
 				this.changed();
 				return { summary: result.summary };
@@ -1526,7 +1891,19 @@ export class App implements AppEnv {
 					const r = state.routines[id];
 					if (r === undefined) throw refuse("error.noRoutine");
 					if (op === "pause") r.status = "paused";
-					else if (op === "resume" || op === "enable") r.status = "enabled";
+					else if (op === "limit") {
+						const cap = Number(m.capUsd);
+						if (!(cap > 0 && cap <= 10_000)) throw refuse("away.cap");
+						const paused = r.month?.reached === true && r.status === "paused";
+						r.capUsd = cap;
+						// Raising it is what resumes one that its limit paused.
+						if (paused && !overCap(r as never, this.month())) r.status = "enabled";
+						if (r.month !== undefined && !overCap(r as never, this.month())) delete r.month.reached;
+					} else if (op === "resume" || op === "enable") {
+						if (overCap(r as never, this.month())) throw refuse("error.routineLimit");
+						r.status = "enabled";
+						if (r.month !== undefined) delete r.month.reached;
+					}
 					else if (op === "delete") r.status = "done";
 					else if (op === "edit") {
 						if (typeof m.name === "string" && m.name.trim()) r.name = m.name.trim();
@@ -1554,20 +1931,14 @@ export class App implements AppEnv {
 				return buildThread(page.items as never, undefined, false, undefined).items;
 			}
 			case "preferences": {
+				const tiers = this.tierChoices(m.tiers);
 				await this.harness.commit(async (tx) => {
 					const prefs = await tx.doc(PrefsDoc);
-					if (m.tiers && typeof m.tiers === "object") {
-						for (const [tier, ref] of Object.entries(m.tiers as Record<string, unknown>)) {
-							if (ref === null) delete prefs.tiers[tier as Tier];
-							else prefs.tiers[tier as Tier] = ref as never;
-						}
+					for (const [tier, ref] of tiers) {
+						if (ref === null) delete prefs.tiers[tier];
+						else prefs.tiers[tier] = ref;
 					}
 					if (typeof m.inactivityDays === "number") prefs.inactivityDays = Math.max(1, Math.round(m.inactivityDays));
-					if (typeof m.name === "string") {
-						const bot = prefs.bots.find((b) => b.id === botId);
-						if (bot === undefined) throw refuse("error.botGone");
-						if (m.name.trim()) bot.name = m.name.trim();
-					}
 					if (typeof m.revokeGrant === "string") prefs.grants = prefs.grants.filter((g) => g.botId !== botId || g.tool !== m.revokeGrant);
 				}, context);
 				this.configs.clear();
@@ -1580,7 +1951,7 @@ export class App implements AppEnv {
 			}
 			case "note": {
 				const pending = await this.pendingOutbox();
-				const found = this.vault.noteFiles(botId, pending).find(({ note }) => note.id === m.id);
+				const found = this.vault.noteFile(botId, String(m.id ?? ""), pending);
 				if (found === undefined) throw refuse("error.noteGone");
 				return { ...found.note, version: hash(found.text) };
 			}
@@ -1588,25 +1959,42 @@ export class App implements AppEnv {
 				const title = String(m.title ?? "").trim() || "Untitled";
 				const body = String(m.body ?? "");
 				const tags = Array.isArray(m.tags) ? (m.tags as string[]) : [];
-				const id = await this.harness.commit(async (tx) => {
+				// It waited on the device until it was connected (devices.md "The queue"): nobody is there to be refused, so
+				// one whose note changed meanwhile becomes a note of its own beside it (vault.md "The vault layer").
+				const waited = m.waited === true;
+				const saved = await this.harness.commit(async (tx) => {
+					if (!(await once(tx, m.requestId))) return { duplicate: true };
 					const outbox = await tx.doc(OutboxDoc);
 					const entries = outbox.entries as OutboxEntry[];
-					const existing = typeof m.id === "string" ? this.vault.notes(botId, entries).find((n) => n.id === m.id) : undefined;
-					const id = existing?.id ?? (typeof m.draftId === "string" ? m.draftId : `n${shortId()}`);
+					const existingFound = typeof m.id === "string" ? this.vault.noteFile(botId, m.id, entries) : undefined;
+					const existing = existingFound?.note;
+					const id = existing?.id ?? (waited && typeof m.id === "string" ? m.id : typeof m.draftId === "string" ? m.draftId : `n${shortId()}`);
 					const path = existing?.path ?? this.vault.notePath(botId, title, id, entries);
-					const current = this.vault.read(path, entries);
-					if (existing && typeof m.version === "string" && hash(current) !== m.version) throw refuse("error.noteChanged");
-					await this.vault.queue(tx, botId, path, this.vault.noteText({ id, title, tags, created: existing?.created, body }), hash(current));
-					return id;
+					const current = existingFound ? existingFound.text : this.vault.read(path, entries);
+					const base = existing && typeof m.version === "string" ? m.version : hash(current);
+					if (hash(current) !== base) {
+						if (!waited) throw refuse("error.noteChanged");
+						const day = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
+						const beside = `n${shortId()}`;
+						const copy = this.vault.notePath(botId, `${title} conflict ${day}`, beside, entries);
+						await this.vault.queue(tx, botId, copy, this.vault.noteText({ id: beside, title: `${title} (conflict ${day})`, tags, body }));
+						this.vault.rememberNote(botId, beside, copy);
+						return { id, version: base, conflict: { path, copy } };
+					}
+					const text = this.vault.noteText({ id, title, tags, created: existing?.created, body });
+					await this.vault.queue(tx, botId, path, text, base);
+					this.vault.rememberNote(botId, id, path);
+					return { id, version: hash(text) };
 				}, context);
 				await this.materialize();
-				return { id };
+				if ("conflict" in saved && saved.conflict) await this.postCard(botId, { type: "vault-conflict", ...saved.conflict }, `conflict:${saved.conflict.copy}`);
+				return saved;
 			}
 			case "note-delete": {
 				await this.harness.commit(async (tx) => {
 					const outbox = await tx.doc(OutboxDoc);
-					const note = this.vault.notes(botId, outbox.entries as OutboxEntry[]).find((n) => n.id === m.id);
-					if (note) await this.vault.queue(tx, botId, note.path, null);
+					const found = this.vault.noteFile(botId, String(m.id ?? ""), outbox.entries as OutboxEntry[]);
+					if (found) await this.vault.queue(tx, botId, found.note.path, null);
 				}, context);
 				await this.materialize();
 				return;
@@ -1664,6 +2052,21 @@ export class App implements AppEnv {
 			case "search": {
 				const query = String(m.query ?? "").toLowerCase().trim();
 				if (!query) return [];
+				// Three characters or more: the recall trigram index already holds every user message and assistant answer.
+				if ([...query].length >= 3 && this.recall !== undefined) {
+					const conversationId = root.id as number;
+					await this.indexRecall(conversationId);
+					const hits = this.recall.holding(conversationId, query, 60);
+					const results: { entryId: number; text: string; role: string }[] = [];
+					for (const hit of hits) {
+						const index = hit.text.toLowerCase().indexOf(query);
+						if (index < 0) continue;
+						const start = Math.max(0, index - 60);
+						results.push({ entryId: hit.entry, text: `${start > 0 ? "…" : ""}${hit.text.slice(start, start + 180)}`, role: hit.who === "you" ? "user" : "assistant" });
+						if (results.length >= 30) break;
+					}
+					return results;
+				}
 				const results: { entryId: number; text: string; role: string }[] = [];
 				let cursor: unknown;
 				for (let page = 0; page < 8 && results.length < 30; page++) {
@@ -1707,8 +2110,10 @@ export class App implements AppEnv {
 				return;
 			}
 			case "usage": {
-				const usage = await this.harness.usage(context);
-				return JSON.parse(JSON.stringify(usage));
+				const usage = JSON.parse(JSON.stringify(await this.harness.usage(context)));
+				// No model: what stands for one in a routine's check.
+				delete usage.models?.[`${CHECK_MODEL.provider}/${CHECK_MODEL.modelId}`];
+				return usage;
 			}
 			case "vault": {
 				return { location: this.vault.location(), datasets: native.vaultLocation("data"), datasetList: listDatasets(), ...this.vault.size() };
@@ -1764,7 +2169,7 @@ export class App implements AppEnv {
 			const c = created.find((x) => lower(x.kit.name) === lower(name));
 			return c && { id: c.id, folder: c.folder };
 		};
-		const tz = native.localTimeZone();
+		const tz = localZone();
 		await this.harness.commit(async (tx) => {
 			const prefs = await tx.doc(PrefsDoc);
 			if (plan.fresh) {
@@ -1837,6 +2242,21 @@ export class App implements AppEnv {
 		let folder = base;
 		for (let n = 2; native.vaultStat("vault", folder) !== "" || taken.includes(folder) || VAULT_FOLDERS.includes(folder.toLowerCase()); n++) folder = `${base} ${n}`;
 		return folder;
+	}
+
+	/** The tiers' models a client chose, each one its tier offers now (runtime.md "The model catalog"), or null for the
+	 * default. */
+	private tierChoices(chosen: unknown): [Tier, ModelRef | null][] {
+		if (typeof chosen !== "object" || chosen === null) return [];
+		const offered = this.models.available();
+		return Object.entries(chosen).map(([tier, ref]) => {
+			const list = Object.hasOwn(offered, tier) ? offered[tier as Tier] : [];
+			if (ref === null && Object.hasOwn(offered, tier)) return [tier as Tier, null];
+			const { provider, modelId } = (ref ?? {}) as Partial<ModelRef>;
+			const found = list.find((m) => m.provider === provider && m.id === modelId);
+			if (found === undefined) throw refuse("error.noModel");
+			return [tier as Tier, { provider: found.provider, modelId: found.id }];
+		});
 	}
 
 	/** `bot-save`: a new bot, a change to a bot (its name, look, description, persona or handoffs), making one primary, or
@@ -1928,8 +2348,10 @@ export class App implements AppEnv {
 				prefs.grants = prefs.grants.filter((g) => g.botId !== botId);
 				delete prefs.lastUserMessageAt[botId];
 				const routines = await tx.doc(RoutinesDoc);
+				const checks = await tx.doc(CheckStoreDoc);
 				for (const r of Object.values(routines.routines)) {
 					if (r.botId !== botId) continue;
+					delete checks.values[r.id];
 					r.status = "done";
 					r.sleeperTaskId = undefined;
 					r.nextAt = undefined;

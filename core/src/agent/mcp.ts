@@ -106,8 +106,9 @@ function message(error: unknown): Said {
 		if (error.status === 404) return said("mcp.notFound");
 		return said("mcp.http", { status: error.status });
 	}
-	const text = error instanceof Error ? error.message : String(error);
-	return text.length > 200 ? `${text.slice(0, 200)}…` : text;
+	// The host's own reason is what the app has a text for.
+	const text = (error instanceof Error ? error.message : String(error)).replace(/^fetch failed: /, "");
+	return text.length > 400 ? `${text.slice(0, 400)}…` : text;
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
@@ -176,8 +177,8 @@ export class McpHub {
 	}
 
 	/** Starts discovery for servers whose settings changed (all of them with `all`, the unavailable ones with
-	 * `unavailable`, local programs not running with `stdio`), drops connections of removed servers, and invalidates their saved indexes. */
-	async refresh(mode: "changed" | "unavailable" | "stdio" | "all" = "changed"): Promise<void> {
+	 * `unavailable`, local programs not running with `stdio`), and for the one named `again`, whose token is another; drops connections of removed servers, and invalidates their saved indexes. */
+	async refresh(mode: "changed" | "unavailable" | "stdio" | "all" = "changed", again?: string): Promise<void> {
 		const servers = this.servers();
 		const ids = new Set(servers.map((s) => s.id));
 		for (const [id, connection] of this.connections) {
@@ -192,7 +193,7 @@ export class McpHub {
 			if (index !== undefined && index.fingerprint !== fingerprint) stale.push(server.id);
 			const connection = this.connections.get(server.id);
 			const same = connection !== undefined && connection.fingerprint === fingerprint;
-			if (same && mode === "changed") continue;
+			if (same && mode === "changed" && server.id !== again) continue;
 			if (same && mode === "stdio" && (server.kind !== "stdio" || connection.status === "online")) continue;
 			if (same && mode === "unavailable" && (connection.status === "online" || connection.status === "connecting" || connection.status === "off" || connection.status === "not-here")) continue;
 			void this.connect(server, fingerprint);

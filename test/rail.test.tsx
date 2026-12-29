@@ -2,7 +2,7 @@
 import { expect, open, test } from "nsh/test";
 import { agent, chineseAgent, conversation, englishIn, inChinese, state } from "./agent";
 
-const threadOf = (items: unknown[]) => [{ type: "ready" }, state, { type: "thread", items, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
+const threadOf = (items: unknown[]) => [state, { type: "thread", items, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
 
 test("on the Mac, the message rail previews a message and jumps to it", async () => {
 	const a = agent({ deepseek: true }, threadOf(conversation(12)), () => undefined, "mac");
@@ -103,7 +103,7 @@ test("the message rail is only the Mac's, with three messages and room beside th
 test("the message rail stays on the last message inside a long answer being written", async () => {
 	const items = conversation(6).slice(0, -1);
 	const live = { startedAt: Date.now(), label: "Answering", steps: [], text: "A streamed line that goes on for a while. ".repeat(300) };
-	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items, hasEarlier: false }, { type: "live", busy: true, failure: null, live }], () => undefined, "mac");
+	const a = agent({ deepseek: true }, [state, { type: "thread", items, hasEarlier: false }, { type: "live", busy: true, failure: null, live }], () => undefined, "mac");
 	const app = await open("../App.tsx", { platform: "macos", width: 1180, height: 800, modules: a.modules });
 	await app.waitFor("id:message-rail");
 	await app.wait(300);

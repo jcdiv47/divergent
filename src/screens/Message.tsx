@@ -1,9 +1,9 @@
 // A message from further back than the live Thread holds (docs/architecture/app.md "Citing an answer"): the cited
 // answer with the messages around it, read-only, opened at the passage.
 
-import { resource, View, type ViewRef } from "nsh";
+import { resource, untracked, View, type ViewRef } from "nsh";
 import { t } from "nsh/i18n";
-import { type Citation, type Item, request } from "../agent";
+import { type Citation, type Item, request, threadItems } from "../agent";
 import { holdsEntry, showPassage } from "../citations";
 import { Page } from "../components/Page";
 import { Answer, UserMessage } from "../components/thread";
@@ -31,7 +31,14 @@ export function MessagePage(props: { citation: Citation; match?: boolean }) {
 					showPassage(props.citation);
 					return rows;
 				})
-				.catch(() => failed),
+				.catch(() => {
+					// Without a connection: from what this device has of the Thread.
+					const rows = untracked(threadItems).filter((r) => r.kind === "user" || r.kind === "answer");
+					const at = rows.findIndex((r) => holdsEntry(r, entry));
+					if (at < 0) return failed;
+					showPassage(props.citation);
+					return rows.slice(Math.max(0, at - 20), at + 20);
+				}),
 	);
 	return (
 		<Page title={t("thread.message")} testID="message-page">

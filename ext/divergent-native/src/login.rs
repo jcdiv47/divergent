@@ -1,4 +1,4 @@
-//! Keep Running and Open at Login on the Mac (docs/architecture/host.md "The Mac").
+//! Keep Running and Open at Login on the Mac (docs/architecture/server.md "The Mac app").
 //!
 //! Keep Running is a LaunchAgent that starts the packaged app at login and again about ten seconds after a crash,
 //! while a deliberate Quit (a successful exit) stays quit. launchd watches only a process it started, so turning it on

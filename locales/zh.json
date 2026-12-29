@@ -20,34 +20,22 @@
     "wholeHours": "%{hours} 小时"
   },
   "welcome": {
-    "title": "设置 Jarvis",
-    "intro": {
-      "mac": "Jarvis 在这台 Mac 上运行。选择模型提供商并粘贴密钥。",
-      "tablet": "Jarvis 在这台 iPad 上运行。选择模型提供商并粘贴密钥。",
-      "phone": "Jarvis 在这台 iPhone 上运行。选择模型提供商并粘贴密钥。",
-      "android": "Jarvis 在这台 Android 设备上运行。选择模型提供商并粘贴密钥。"
-    },
-    "provider": "模型提供商",
-    "key": {
-      "label": "%{provider} API 密钥",
-      "missing": "请先粘贴 API 密钥。",
-      "help": {
-        "mac": "密钥直接存入这台 Mac 的%{store}，不会离开本机。",
-        "tablet": "密钥直接存入这台 iPad 的%{store}，不会离开本机。",
-        "phone": "密钥直接存入这台 iPhone 的%{store}，不会离开本机。",
-        "android": "密钥直接存入这台设备的%{store}，不会离开本机。"
-      },
-      "get": "从 %{provider} 获取密钥"
-    },
-    "vault": {
-      "title": "资料库",
-      "ownFolder": "位于 Divergent 自己的文件夹中。可在“设置 → 资料库”中用访达显示。",
-      "documents": "文稿 → %{path}"
-    },
-    "start": "启动 Jarvis",
-    "openSettings": "打开设置",
-    "useSetupLink": "使用配置链接",
-    "connectToMac": "连接 Mac"
+    "title": "Divergent",
+    "intro": "机器人在你或你信任的人运行的服务器上全天候为你工作。你的每台设备打开的都是同一批机器人。",
+    "joinDetail": "扫描或粘贴它的代码，或使用服务器给出的链接。",
+    "noTunnel": "此版本无法连接到服务器。",
+    "server": {
+      "title": "设置服务器",
+      "detail": "它是什么，需要什么。",
+      "about": "服务器是一台保持开机、运行你的机器人的 Linux 电脑。设置在那台电脑上进行，而不是在 App 中。",
+      "connect": "连接到它",
+      "steps": {
+        "install": "在电脑上安装 divergent-server。",
+        "relay": "在一台小型公共服务器上运行中继服务器，让你的设备在任何地方都能找到这台电脑。",
+        "setup": "在电脑上运行 divergent-server setup。它会询问中继服务器的地址和令牌，然后显示一个代码。",
+        "scan": "在这里扫描该代码。这台设备会成为第一台设备，并显示你的恢复码。"
+      }
+    }
   },
   "settings": {
     "appearance": {
@@ -65,20 +53,16 @@
     "group": {
       "tools": "工具",
       "app": "App",
-      "general": "通用"
+      "general": "通用",
+      "data": "你和你的数据"
     },
     "category": {
-      "tools": {
-        "mac": "这台 Mac 的工具",
-        "tablet": "这台 iPad 的工具",
-        "phone": "这台 iPhone 的工具",
-        "android": "这台 Android 设备的工具"
-      },
+      "tools": "工具",
       "backups": "备份",
       "devices": "设备",
       "mcp": "MCP 服务器",
       "memory": "记忆",
-      "usage": "用量与预算",
+      "usage": "花费",
       "vault": "资料库",
       "ssh": "SSH 主机",
       "webhooks": "Webhook",
@@ -86,7 +70,7 @@
       "notifications": "通知",
       "quickAsk": "快速提问与快捷键",
       "updates": "更新",
-      "running": "运行与密钥",
+      "running": "运行",
       "models": "模型",
       "skills": "技能"
     },
@@ -109,33 +93,9 @@
       "loginCovered": "“保持运行”已会在登录时启动 Divergent。",
       "loginDetail": "登录时打开 Divergent。"
     },
-    "keys": {
-      "unlocks": {
-        "openai": "聊天模型、朗读语音和通话的实时模式",
-        "openrouter": "多家提供商的模型",
-        "deepseek": "DeepSeek 模型、网页搜索和网页阅读",
-        "brave": "网页搜索",
-        "amap": "地点与路线"
-      },
-      "removeTitle": "移除 %{service} 密钥？",
-      "savedToast": "已保存 %{service} 密钥",
-      "saved": "已保存 · %{unlocks}",
-      "label": "%{service} 密钥",
-      "missing": "请先粘贴密钥。",
-      "removeDetail": "将从本设备的%{store}中删除。",
-      "removeFailed": "未能移除密钥",
-      "remove": "移除…",
-      "add": "添加…",
-      "placeholder": "粘贴密钥",
-      "save": "保存密钥",
-      "model": "模型密钥",
-      "modelNote": "密钥存入本设备的%{store}，不会离开本机。助手只知道哪些服务有密钥。",
-      "service": "服务密钥"
-    },
     "bots": {
       "removed": {
         "trash": "它的文件夹“%{folder}”在废纸篓中。",
-        "files": "它的文件夹“%{folder}”在“文件”的“最近删除”中。",
         "kept": "它的文件夹“%{folder}”仍留在资料库中。",
         "title": "已移除 %{name}"
       },
@@ -165,17 +125,9 @@
       },
       "pageOf": "%{page} · %{bot}",
       "primary": "主要机器人",
-      "primaryNote": {
-        "mac": "主要机器人排在列表顶部，回答“快速提问”，菜单栏打开的也是它的页面。它不能被移除，只能更换。",
-        "other": "主要机器人排在列表顶部。它不能被移除，只能更换。"
-      },
+      "primaryNote": "主要机器人排在列表顶部。它不能被移除，只能更换。",
       "shared": "工具与技能",
-      "sharedDetail": {
-        "mac": "这台 Mac 上的所有机器人都相同",
-        "tablet": "这台 iPad 上的所有机器人都相同",
-        "phone": "这台 iPhone 上的所有机器人都相同",
-        "android": "这台 Android 设备上的所有机器人都相同"
-      },
+      "sharedDetail": "所有机器人都一样",
       "withheld": "与其他机器人相同，但不能使用 %{names}（仅限其他机器人）",
       "configure": "配置机器人"
     },
@@ -224,16 +176,52 @@
       "board": "看板",
       "boardDetail": "你保留的页面",
       "device": "设备工具",
-      "deviceNote": "日历、提醒事项和健康即将推出。本设备没有提供的工具不会被使用。",
-      "later": "即将推出",
-      "calendar": "日历",
-      "reminders": "提醒事项",
+      "deviceNote": "只要 Divergent 在这台设备上打开，你的机器人就能使用它提供的工具，无论你在哪台设备上提问。优先使用你提问的那台设备。",
       "locationOn": "仅在请求需要时读取",
       "locationAsks": "首次询问与你所在位置有关的内容时会请你允许",
       "locationOff": "已对 Divergent 关闭，助手会询问是哪个城市",
       "locationOffMac": "请在“系统设置 → 隐私与安全性 → 定位服务”中打开",
       "allowed": "已允许",
-      "unavailable": "不可用"
+      "unavailable": "不可用",
+      "calendar": {
+        "title": "日历",
+        "note": "机器人可以查看日程并添加新日程。更改日程前一定会先询问你。系统会在每台设备上询问一次。",
+        "before": "添加日程之前"
+      },
+      "reminders": {
+        "title": "提醒事项",
+        "note": "“提醒事项”App 中的待办事项：机器人可以查看、添加和勾选完成。",
+        "before": "添加或勾选待办事项之前"
+      },
+      "alarms": {"title": "闹钟", "note": "机器人在这台手机或平板上设置和取消闹钟，每次都会先询问你。"},
+      "photos": {"title": "照片", "note": "机器人可以按照片中的文字和常见物体查找照片，每次都会先询问你。它们只会得知有多少张匹配以及拍摄时间，照片保留在那台设备上。"},
+      "music": {"title": "音乐", "note": "机器人可以播放和暂停音乐：在 iPhone 和 iPad 上使用“音乐”App，在 Android 上使用你的音乐 App。", "before": "播放或暂停之前"},
+      "maps": {"title": "地图", "note": "机器人可以在你提问的设备上打开路线。"},
+      "health": {"title": "健康", "note": "机器人可以从 Apple 健康或 Health Connect 读取每日数值，例如步数和睡眠，每次都会先询问你。它们无法更改其中的数据。"},
+      "on": "来自 %{names}",
+      "goAhead": "直接进行",
+      "askIfUnsure": "不确定时询问",
+      "alwaysAsk": "始终询问我",
+      "saveFailed": "未更改"
+    },
+    "share": {
+      "title": "为自动化共享",
+      "last": "上次共享：%{time}",
+      "none": "已开启，尚未共享",
+      "onReason": "为自动化共享%{what}",
+      "offReason": "停止共享%{what}",
+      "calendar": {
+        "what": "你的日历",
+        "detail": "服务器会保留未来 14 天的日程，让自动化在这台设备不在线时也能读取。每次共享都会替换，关闭后即删除。"
+      },
+      "reminders": {
+        "what": "你的待办事项",
+        "detail": "服务器会保留未完成的待办事项，让自动化在这台设备不在线时也能读取。每次共享都会替换，关闭后即删除。"
+      },
+      "location": {
+        "what": "你的位置",
+        "detail": "服务器只保留最近一次的位置，让自动化在这台设备不在线时也能使用。每次共享都会替换，关闭后即删除。"
+      }
     },
     "shortcuts": {
       "thread": "对话",
@@ -336,7 +324,7 @@
     "title": "设置",
     "status": {
       "starting": "正在启动…",
-      "needsKey": "需要模型密钥",
+      "needsKey": "需要连接 AI 服务",
       "running": "运行中"
     },
     "comingLater": "即将推出",
@@ -352,6 +340,15 @@
       "handoffsOff": "“与其他机器人互相提问”已关闭",
       "create": "创建讨论组",
       "members": "成员"
+    },
+    "finish": {
+      "title": "完成设置",
+      "save": "保存",
+      "ai": "连接 AI 服务",
+      "connect": "连接",
+      "tools": "选择机器人能做什么",
+      "choose": "选择",
+      "notifications": "开启通知"
     },
     "notifications": {
       "note": "对话不在屏幕上时，你没有等到的回答、审批、待定事项、提醒和自动化结果会以通知送达。",
@@ -370,14 +367,15 @@
       }
     },
     "keywords": {
-      "running": "密钥 api key openai openrouter deepseek brave amap 高德 保持运行 登录时打开 钥匙串",
+      "running": "保持运行 登录时打开 启动",
       "usage": "费用 花费 金额 token 价格 预算",
       "vault": "文件夹 文件 笔记 存储 数据集 大小",
       "backups": "备份 恢复 恢复码",
-      "devices": "配对 iphone ipad mac 中继 配置包 链接",
+      "devices": "服务器 添加 移除 恢复码 锁定 离开",
       "mcp": "服务器 连接 工具",
       "ssh": "服务器 主机 远程",
       "webhooks": "事件 签名",
+      "away": "离开 外出 度假 授权",
       "tools": "天气 网页 搜索 shell 日历 提醒 位置 定位 权限",
       "always": "授权 权限 审批 撤销 允许",
       "appearance": "深色 浅色 主题 语言 中文 英文",
@@ -385,7 +383,8 @@
       "quickask": "键盘 快捷键 全局",
       "updates": "版本 升级 发布",
       "models": "模型 档位 快速 智能 经济 分类 提供商",
-      "skills": "步骤 流程"
+      "skills": "步骤 流程",
+      "ai": "api 密钥 openai openrouter deepseek 模型 提供商 账户"
     },
     "saveFailed": "无法保存"
   },
@@ -429,7 +428,7 @@
     "thinks": "思考强度 %{level}",
     "saveFailed": "未能保存模型",
     "noKey": "还没有模型密钥",
-    "noKeyDetail": "在“运行与密钥”中添加密钥后即可选择模型。",
+    "noKeyDetail": "在“AI 服务”中连接一个服务后即可选择模型。",
     "provider": "提供商",
     "noMatch": "没有匹配的模型",
     "unlisted": "此档位已不再提供该模型；保持选中时仍可使用",
@@ -464,7 +463,7 @@
     "reconnectFailed": "无法重新连接",
     "add": "添加 MCP 服务器",
     "servers": "服务器",
-    "serversNote": "每台服务器的工具按其策略提供给你的机器人。令牌保存在本设备的%{store}中。",
+    "serversNote": "每台服务器的工具按其策略提供给你的机器人。由你的服务器连接它们，令牌保存在你的空间中。",
     "builtIn": "内建",
     "refusedBadge": "已拒绝",
     "remote": "远程服务器",
@@ -477,7 +476,7 @@
     },
     "aServer": "MCP 服务器",
     "savedDetail": "稍后即可找到它的工具。",
-    "removeRemote": "你的机器人将无法使用它的工具，它的令牌会从本设备的%{store}中删除。",
+    "removeRemote": "你的机器人将无法使用它的工具，它的令牌会从你的空间中删除。",
     "remove": "移除服务器",
     "newLocal": "新建本地程序",
     "newRemote": "新建 MCP 服务器",
@@ -493,7 +492,7 @@
     "keyRefs": "密钥引用，每行一个",
     "descriptionPlaceholder": "它的工具有什么用途",
     "authorization": "授权",
-    "authorizationNote": "单独的令牌会以 Bearer <token> 发送；如果服务器需要其他方案，请自行加上（Token …）。令牌保存在本设备的%{store}中，不会再次显示；更改地址时需要重新输入令牌。",
+    "authorizationNote": "单独的令牌会以 Bearer <token> 发送；如果服务器需要其他方案，请自行加上（Token …）。令牌保存在你服务器上的空间中，不会再次显示；更改地址时需要重新输入令牌。",
     "token": "令牌",
     "tokenSaved": "已保存。粘贴新令牌可替换",
     "tokenPlaceholder": "如果服务器需要令牌，请粘贴",
@@ -513,25 +512,6 @@
     "allow": "允许",
     "ask": "询问",
     "review": "自动审核"
-  },
-  "webhooks": {
-    "onNote": "投递发往 http://127.0.0.1:%{port}/hooks/<source>，并对来源、投递 ID 和正文使用 HMAC-SHA256 签名。可以让助手创建事件类自动化，例如“当 ci 事件的状态为 failed 时通知我”。",
-    "portError": "请选择 1024 到 65535 之间的端口。",
-    "disableTitle": "停用 Webhook 并删除密钥？",
-    "disableDetail": "监听器会停止，使用此密钥的发送方会被拒绝。再次启用会生成新密钥。",
-    "disable": "停用并删除密钥",
-    "disableFailed": "未能停用 Webhook",
-    "copied": "已拷贝签名密钥",
-    "copiedDetail": "请立即粘贴到发送方的设置中；它不会再次显示。",
-    "listener": "监听器",
-    "note": "Webhook 会在这台 Mac 上启动事件类自动化。监听器只接受来自这台 Mac（127.0.0.1）的连接，且只接受用其密钥签名的投递。",
-    "enable": "启用 Webhook",
-    "listening": "正在监听",
-    "notListening": "未在监听",
-    "key": "签名密钥",
-    "keyNote": "请立即保存：它只显示这一次。请按显示的内容使用，不要进行十六进制解码。",
-    "copy": "拷贝密钥",
-    "disableButton": "停用 Webhook 并删除密钥…"
   },
   "updates": {
     "note": {
@@ -565,171 +545,143 @@
     "installFailed": "更新未安装",
     "installRefused": "请在 Android 设置中允许 Divergent 安装应用，然后再次选择“安装”。"
   },
-  "devices": {
+  "space": {
+    "title": "服务器",
+    "name": "你的服务器",
+    "unlocking": "正在解锁…",
+    "unlock": "解锁",
+    "lock": "立即锁定",
+    "lockDetail": "你的机器人会停止工作，直到你在某台设备上解锁。",
+    "lockFailed": "无法锁定",
+    "needsConnection": "更改需要连接到你的服务器。",
+    "awayDetail": "你的机器人仍在那里工作，连上服务器后会重新显示在这里。",
+    "removed": "这台设备已被移除",
+    "removedDetail": "你的另一台设备将它从服务器移除了，它从那里获得的内容已删除。",
+    "devices": "你的设备",
+    "devicesNote": "这些设备都能打开你的机器人，也能添加或移除其他设备。",
+    "thisDevice": "本机",
+    "reach": {
+      "locked": {
+        "title": "你的机器人已锁定",
+        "detail": "有人锁定了它们。在你的一台设备上解锁后，它们才会继续。"
+      },
+      "no-key": {
+        "title": "这台设备无法解锁你的机器人",
+        "detail": "它的密钥打不开。你的其他设备也许可以。"
+      },
+      "replaced": {
+        "title": "这台服务器已被取代",
+        "detail": "应答的是你服务器的旧副本，因此这台设备没有向它发送任何内容。请关闭那个副本。"
+      },
+      "tampered": {
+        "title": "有人试图添加设备",
+        "detail": "服务器上的设备列表不是由你的设备签名的，因此这台设备没有向它发送任何内容。请联系服务器的管理员。"
+      },
+      "app-old": {
+        "title": "需要更新 Divergent",
+        "detail": "你的服务器比本 App 新，两者无法通信。请更新本设备上的 Divergent。"
+      },
+      "server-old": {
+        "title": "你的服务器需要更新",
+        "detail": "本 App 比你的服务器新，两者无法通信。请让服务器的管理员更新它。"
+      }
+    },
+    "join": {
+      "open": "我在另一台设备上有 Divergent",
+      "title": "连接到你的服务器",
+      "detail": "在另一台设备上打开“设置 → 设备 → 添加设备”，然后扫描它的代码，或在此粘贴链接。服务器给出的链接也可以。",
+      "link": "链接",
+      "other": "那不是 Divergent 的代码。",
+      "connecting": "正在连接到你的服务器…",
+      "confirm": "确认另一台设备显示相同的六位数字，然后在那里选择“添加”。",
+      "recovery": "使用我的恢复码",
+      "code": "输入你保存的恢复码。它会在这台设备上打开你的机器人，不会发送到任何地方。",
+      "done": "已连接到你的服务器",
+      "doneDetail": "它的机器人在列表中。",
+      "connect": "连接"
+    },
+    "add": {
+      "button": "添加设备…",
+      "title": "添加设备",
+      "detail": "在另一台设备上选择“我在另一台设备上有 Divergent”，扫描此代码或打开链接。它只能使用一次，十分钟内有效。",
+      "confirmTitle": "添加这台设备？",
+      "confirm": "确认另一台设备显示相同的六位数字。",
+      "commit": "添加“%{name}”",
+      "done": "已添加 %{name}",
+      "qr": "给另一台设备的二维码",
+      "copied": "已拷贝链接",
+      "ended": "此代码已失效。请关闭后重新显示一个。",
+      "waiting": "正在等待设备…",
+      "copy": "拷贝链接"
+    },
+    "remove": {
+      "button": "移除…",
+      "title": "移除“%{name}”？",
+      "detail": "它将无法再打开你的机器人，下次连接时会删除它从服务器获得的内容。",
+      "done": "已移除 %{name}",
+      "newCode": "如果它可能存有你的恢复码，请重新生成一个。",
+      "failed": "无法移除"
+    },
+    "newCode": {
+      "button": "新恢复码…",
+      "title": "生成新的恢复码？",
+      "detail": "你之前保存的恢复码将失效。",
+      "commit": "生成新恢复码"
+    },
+    "leave": {
+      "button": "离开此服务器…",
+      "title": "离开此服务器？",
+      "detail": "这台设备会从你的列表中移除，并删除它从服务器获得的内容。你的机器人会留在那里。",
+      "awayDetail": "现在无法联系服务器，因此它会把这台设备保留在列表中。要重新加入，你需要另一台设备，或者管理员的链接和你的恢复码。",
+      "commit": "离开",
+      "done": "这台设备已离开服务器",
+      "failed": "无法离开服务器"
+    },
+    "save": {
+      "title": "保存你的恢复码",
+      "row": "没有它，一旦你的设备都丢失，就没有人能打开你的机器人。",
+      "detail": "当你的设备都不在时，可以用此恢复码打开你的机器人。请把它保存在没有这些设备也能找到的地方。",
+      "warning": "没有人能替你补发：管理员不能，Divergent 也不能。",
+      "check": "根据你保存的内容，输入恢复码中的两组。",
+      "code": "恢复码",
+      "part": "第 %{number} 组（共 8 组）",
+      "wrong": "与恢复码不符。请再看看你保存的内容。",
+      "again": "再次显示恢复码",
+      "copy": "拷贝",
+      "file": "存储到文件…",
+      "fileName": "Divergent 恢复码",
+      "filed": "已存储到文件",
+      "done": "恢复码已保存",
+      "failed": "恢复码操作失败",
+      "copied": "已拷贝恢复码"
+    },
+    "connected": "已连接",
+    "notConnected": "未连接到服务器",
+    "lastSeen": "%{message}上次连接：%{ago}。",
     "platform": {
       "ios": "iPhone 或 iPad"
     },
-    "link": {
-      "lastSeen": "%{message}上次连接：%{ago}。",
-      "unpairDetail": "本设备将不再打开 %{mac} 的机器人，%{mac} 也会从已配对的设备中移除它。",
-      "unpairButton": "取消与 %{mac} 的配对…",
-      "unpaired": "已取消与 %{mac} 的配对",
-      "unpairTitle": "取消与 %{mac} 的配对？",
-      "unpairFailed": "未能取消本设备的配对",
-      "connected": "已连接：它的机器人在列表中。",
-      "mismatch": "请更新 Divergent，使两台设备运行相同版本。",
-      "unreachable": "无法连接。",
-      "note": "与本设备配对的 Mac 保存并运行它的机器人；本设备通过加密隧道打开它们，不保存所显示的内容。",
-      "connectDetail": "扫描 Mac 上“设置 → 设备 → 配对设备”中的二维码。",
-      "toldLater": "目前无法连接 %{mac}。能连接时，它会移除本设备。",
-      "removed": "%{mac} 已取消与本设备的配对",
-      "removedDetail": "重新配对即可在此打开 Mac 的机器人。",
-      "again": "重新配对…"
+    "offline": "离线 · 更新于%{time}",
+    "copy": {
+      "title": "本设备上的副本",
+      "size": "供离线阅读",
+      "note": "本设备显示过的助手内容，加密保存在这里。你的服务器上有全部内容。",
+      "clear": "清除…",
+      "clearTitle": "清除本设备上的副本？",
+      "clearDetail": "服务器上的内容不会删除。没有连接时，本设备在再次连上服务器之前不会显示任何内容。",
+      "commit": "清除",
+      "clearFailed": "无法清除副本",
+      "open": "显示本设备上的内容",
+      "openFailed": "无法显示",
+      "shut": "本设备已有一个月没有连上你的服务器。验证身份后，才会显示之前的内容。"
     },
-    "pair": {
-      "commit": "配对“%{name}”",
-      "done": "已配对 %{name}",
-      "confirmTitle": "配对此设备？",
-      "title": "配对设备",
-      "confirmDetail": "请确认另一台设备显示相同的六位数字。",
-      "detail": "在 iPhone、iPad 或 Android 设备上选择“连接 Mac”并扫描此二维码，或打开链接。仅可使用一次，十分钟内有效。",
-      "qr": "配对二维码",
-      "copied": "已拷贝配对链接",
-      "waiting": "正在等待设备…",
-      "expired": "配对码已过期。请重新开始配对。",
-      "cancelled": "配对已取消。",
-      "replaces": "它将取代“%{name}”，即之前配对过的同一台设备。"
-    },
-    "join": {
-      "done": "已与 %{mac} 配对",
-      "doneDetail": "它的机器人在列表中。",
-      "confirm": "请确认 Mac 显示相同的六位数字，然后在 Mac 上选择“配对”。",
-      "connecting": "正在连接 Mac…",
-      "detail": "在 Mac 上打开“设置 → 设备 → 配对设备”，然后在此扫描二维码或粘贴链接。",
-      "connect": "连接",
-      "link": "配对链接",
-      "replaces": "这将取代与 %{mac} 的配对。"
-    },
-    "unpairTitle": "取消配对“%{name}”？",
-    "unpaired": "已取消配对 %{name}",
-    "relay": {
-      "saved": "已保存中继服务器",
-      "removed": "已移除中继服务器",
-      "title": "中继服务器",
-      "note": "由你运行的中继服务器会保存配置链接直到被使用，之后还会连接你的设备。它只保存加密数据。用 `divergent-relay token` 拷贝它的令牌。",
-      "saveAddress": "保存地址",
-      "remove": "移除中继服务器",
-      "token": "中继服务器令牌",
-      "tokenSaved": "已保存 · 粘贴新令牌可替换",
-      "tokenPlaceholder": "粘贴中继服务器的令牌",
-      "tokenHelp": "保存在本设备的%{store}中。",
-      "tokenToast": "已保存中继服务器令牌",
-      "saveToken": "保存令牌"
-    },
-    "unpairDetail": "它将无法再打开这台 Mac 的机器人或处理审批，并会在下次连接时忘记这台 Mac。重新配对即可恢复。",
-    "unpair": "取消配对",
-    "unpairFailed": "未能取消配对",
-    "tunnel": {
-      "running": "你的 iPhone、iPad 或 Android 设备可以随时随地打开这台 Mac 的机器人。",
-      "starting": "正在连接你的中继服务器…",
-      "error": "无法连接中继服务器。",
-      "unavailable": "此版本的 Divergent 不含隧道。",
-      "off": "在上方添加中继服务器后即可配对设备。"
-    },
-    "paired": {
-      "title": "已配对的设备",
-      "note": "已配对的设备通过加密隧道打开这台 Mac 的机器人，不保存所显示的内容。它的“允许”由一把只有面容 ID、触控 ID 或密码才能解锁的密钥签名。"
-    },
-    "state": {
-      "ready": "可以配对",
-      "error": "无法连接设备",
-      "off": "未连接设备"
-    },
-    "connected": "当前已连接",
-    "notConnected": "未连接",
-    "unpairButton": "取消配对…",
-    "pairButton": "配对设备…"
-  },
-  "kits": {
-    "usedAlready": "已使用",
-    "used": "已使用：%{ago}",
-    "state": {
-      "set": "已设置",
-      "added": "已添加",
-      "paused": "已暂停",
-      "off": "关闭",
-      "included": "已包含",
-      "skipped": "已跳过"
-    },
-    "routineDetail": "%{bot} · %{schedule} · 到达时为暂停状态",
-    "vaultStays": "你的资料库保留在 %{folder}。",
-    "keyLabel": "此配置包的 %{provider} 密钥",
-    "serverDetail": "%{url} · 到达时为关闭状态，不含令牌",
-    "waiting": "等待使用 · %{date} 过期",
-    "revokeTitle": "撤销“%{name}”？",
-    "revokeUsed": "它已被使用。撤销会将它从列表中移除；如果其中包含密钥，请到提供商处吊销。",
-    "revokeUnused": "链接会立即失效。",
-    "revoke": "撤销",
-    "revokeFailed": "未能撤销配置包",
-    "title": "配置包",
-    "note": "配置包可预先填好新助手的设置：模型、Jarvis、机器人、技能、自动化，以及你为它输入的密钥。以链接形式发送；最先打开的人可以使用一次。",
-    "makeButton": "制作配置包…",
-    "relayUnreachable": "无法连接中继服务器",
-    "copyLink": "拷贝链接",
-    "section": {
-      "models": "模型",
-      "skills": "技能",
-      "routines": "自动化",
-      "tasksProvider": "待办服务"
-    },
-    "defaultModels": "提供商的默认模型",
-    "withoutAccount": "不含你的账户",
-    "readyTitle": "配置链接已就绪",
-    "makeTitle": "制作配置包",
-    "readyDetail": "链接已拷贝。请发送链接，并另行告知 PIN 码。",
-    "makeDetail": "请检查配置包的内容。打开链接的人会在设置前看到全部内容。",
-    "create": "创建链接",
-    "namePlaceholder": "家人的设置",
-    "keys": "密钥",
-    "keysNote": "请为每个人单独创建一把有消费上限的密钥（例如设有额度的 OpenRouter 密钥），以便单独吊销。你自己保存的密钥绝不会放进配置包。带有密钥的配置包会附带 PIN 码。",
-    "keyAdded": "已为此配置包添加密钥",
-    "keyNone": "不含密钥：由对方自行添加",
-    "keyReplace": "替换…",
-    "keyAdd": "为此配置包添加密钥…",
-    "keyAddToKit": "添加到配置包",
-    "expires": "有效期",
-    "days1": "1 天",
-    "days3": "3 天",
-    "days7": "7 天",
-    "qr": "配置链接二维码",
-    "pinNote": "PIN 码，仅在此时显示。请与链接分开告知。",
-    "linkCopied": "已拷贝链接",
-    "applied": "Divergent 已设置完成",
-    "untitled": "配置包",
-    "linkDetail": "粘贴你收到的链接。仅可使用一次。",
-    "pinDetail": "此配置包带有密钥，需要输入随链接告知的六位 PIN 码。",
-    "previewFresh": "此配置包将设置的全部内容。在你选择“设置 Divergent”之前不会有任何更改。",
-    "previewAdds": "本设备已设置过，因此配置包只会添加可添加的内容。在你选择“设置 Divergent”之前不会有任何更改。",
-    "apply": "设置 Divergent",
-    "link": "配置链接",
-    "pin": "PIN 码",
-    "documents": "文稿"
+    "update": "更新"
   },
   "bots": {
     "activity": {
       "waiting": "等你处理",
       "working": "工作中…"
     },
-    "onHub": "在 %{mac} 上",
-    "here": {
-      "mac": "在这台 Mac 上",
-      "tablet": "在这台 iPad 上",
-      "phone": "在这台 iPhone 上",
-      "android": "在这台 Android 设备上"
-    },
-    "cantReach": "无法连接 %{mac}",
-    "notLoaded": "尚未载入",
-    "connecting": "正在连接…",
     "switch": "切换机器人",
     "title": "机器人",
     "add": "新建",
@@ -740,8 +692,6 @@
     "you": "你：%{text}",
     "empty": "还没有消息",
     "talking": "讨论中…",
-    "away": "无法连接",
-    "awaySeen": "无法连接，上次连接：%{ago}",
     "primary": "主要机器人",
     "makePrimary": "设为主要机器人",
     "replace": "更换…",
@@ -794,7 +744,6 @@
     "address": "地址",
     "port": "端口",
     "open": "打开",
-    "revoke": "撤销…",
     "description": "描述",
     "off": "关闭",
     "default": "默认",
@@ -811,49 +760,107 @@
     "add": "添加",
     "forward": "前进"
   },
-  "restore": {
-    "readyDetail": "已写入 %{count} 个资料库文件。退出并重新打开 Divergent 即可完成。",
-    "incomplete": "请填写备份文件、恢复码和存放恢复后资料库的文件夹。",
-    "confirmTitle": "恢复此备份？",
-    "confirmDetail": "将在 Divergent 重新启动时生效。当前的对话历史会移到私有的恢复文件夹。“始终允许”的授权会被清除，SSH 主机恢复为“询问”，MCP 服务器和 Webhook 会关闭，本地程序需要重新批准。",
-    "title": "恢复",
-    "ready": "已准备好恢复",
-    "staged": "恢复已就绪",
-    "stagedDetail": "退出并重新打开 Divergent 即可完成。",
-    "note": "可在这台或新的 Mac 上恢复。密钥保存在各台 Mac 的钥匙串中，因此在新 Mac 上需要重新添加，之后请检查 MCP 服务器和 SSH 策略。",
-    "file": "备份文件",
-    "code": "恢复码",
-    "vault": "存放恢复后资料库的文件夹",
-    "vaultPlaceholder": "新文件夹或空文件夹",
-    "button": "恢复…"
-  },
-  "backups": {
-    "last": "上次备份：%{ago}",
-    "done": "已备份",
-    "failed": "备份未完成",
-    "offTitle": "关闭备份？",
-    "offDetail": "每晚备份将停止。已有的备份会留在原文件夹中，仍可用恢复码恢复。",
-    "off": "关闭",
-    "code": "恢复码",
-    "codeNote": "请保存在与备份不同的地方，例如密码管理器。它只显示这一次，没有它，无论在这台还是其他 Mac 上都无法打开备份。",
-    "copyCode": "拷贝恢复码",
-    "codeCopied": "已拷贝恢复码",
-    "codeSaved": "我已保存",
-    "nightly": "每晚备份",
-    "note": "这台 Mac 每晚 3 点后加密备份一次资料库、数据集和对话历史。密钥和令牌留在钥匙串中，绝不会进入备份。保留 7 份每日备份和 4 份每周备份。",
-    "folder": "文件夹",
-    "turnOn": "开启备份",
-    "onNote": "加密副本可以放在任何地方（时间机器、外置磁盘或同步文件夹）：没有恢复码就无法读取。",
-    "lastFailed": "上次备份失败",
-    "none": "还没有备份",
-    "first": "首次备份将在今晚 3 点后进行",
-    "now": "立即备份",
-    "offButton": "关闭备份…"
-  },
   "auth": {
     "add": "添加 %{name}",
     "change": "更改 %{name}",
     "remove": "移除 %{name}"
+  },
+  "photos": {
+    "title": "照片搜索",
+    "open": "打开照片搜索",
+    "search": "收据、车票、beach…",
+    "of": "照片，%{date}",
+    "undated": "无日期",
+    "away": "此照片仅存于 iCloud。请先在“照片”中打开。",
+    "ask": "按内容查找照片",
+    "askDetail": "Divergent 会在本设备上识别照片中的文字和常见物体。照片不会离开本设备。",
+    "allow": "选择照片…",
+    "denied": "Divergent 无法查看你的照片",
+    "deniedDetail": "请在系统“设置”的“App”→“Divergent”→“照片”中允许。",
+    "progress": "已查看 %{looked} 张，共 %{total} 张。保持 App 打开以继续。",
+    "limited": "仅搜索你选择的照片。",
+    "none": "没有匹配的照片",
+    "noneDetail": "请尝试照片上写的文字；物体请用英文名称，例如 dog。",
+    "start": "搜索你的照片",
+    "startDetail": "输入收据或截屏上的文字，或物体的英文名称，例如 dog、food、car。",
+    "card": {
+      "one": "找到 %{count} 张照片",
+      "other": "找到 %{count} 张照片",
+      "there": "请在 %{device} 上打开查看。",
+      "show": "显示照片"
+    }
+  },
+  "music": {
+    "play": "播放了",
+    "pause": "暂停了音乐",
+    "resume": "继续播放了音乐",
+    "next": "切换到了下一首",
+    "previous": "切换到了上一首"
+  },
+  "spending": {
+    "month": "本月",
+    "today": "今天",
+    "estimate": "自开始统计起，按各提供商的价格估算。以提供商的账单为准。",
+    "own": "你自己的限额",
+    "daily": "自动化每日限额",
+    "dailyOn": "每天 %{amount}",
+    "reached": "已达到，自动化将跳过至明天",
+    "dailyNote": "达到后，使用 AI 模型的自动化将跳过至第二天。你仍可继续聊天，聊天同样会产生费用并计入。已在进行的会完成，因此当天可能略微超出。",
+    "other": "其他…",
+    "otherAmount": "金额（美元）",
+    "each": "每个自动化的限额",
+    "eachNote": "达到限额的自动化会暂停，直到你提高限额。提醒不产生费用。",
+    "used": "本月已用 %{used}，限额 %{amount}",
+    "paused": "已暂停：达到限额",
+    "raise": "提高限额并继续",
+    "change": "更改",
+    "newLimit": "新的每月限额（美元）",
+    "failed": "未能更改限额"
+  },
+  "away": {
+    "title": "离开时",
+    "what": "机器人可以做什么",
+    "placeholder": "我在飞机上，6 点前到。日常事务你来处理；只有涉及钱或人的事才找我。",
+    "note": "自动化会直接完成这里明确涵盖的事，其他事仍会询问。更改日程等敏感操作始终会询问。你发送下一条消息时结束。",
+    "length": "时长",
+    "for": {
+      "3": "3 小时",
+      "8": "8 小时",
+      "24": "1 天",
+      "72": "3 天",
+      "168": "1 周"
+    },
+    "cap": "期间花费限额",
+    "noCap": "无",
+    "start": "开始",
+    "reason": "允许机器人在你离开时行动",
+    "until": "离开至 %{time}",
+    "activeNote": "你给机器人发送下一条消息时结束，随后会有卡片说明发生了什么。",
+    "capped": "机器人花费达到 %{amount} 时结束。",
+    "end": "我回来了",
+    "failed": "未能更改"
+  },
+  "webhooks": {
+    "about": "服务器上的程序（例如监控或构建）可以启动你的机器人的自动化。",
+    "note": "然后告诉机器人，例如：“当 ci 事件的 status 为 failed 时，告诉我构建失败了。”",
+    "on": "启用 Webhook",
+    "onReason": "启用 Webhook",
+    "off": "停用 Webhook 并删除密钥…",
+    "offConfirm": "停用并删除密钥",
+    "offReason": "停用 Webhook",
+    "offTitle": "停用 Webhook？",
+    "offDetail": "使用此密钥的程序将无法再启动自动化。重新启用时会生成新密钥。",
+    "address": "地址",
+    "addressNote": "在末尾加上事件名称，例如 ci。只有服务器本机上的程序可以访问。",
+    "copyAddress": "拷贝地址",
+    "addressCopied": "已拷贝地址",
+    "key": "签名密钥",
+    "keyOnce": "请立即保存：之后不会再显示。拥有它的人可以启动你的事件自动化。",
+    "keyGone": "密钥在启用 Webhook 时显示过。如果丢失，请停用后重新启用以获取新密钥。",
+    "copyKey": "拷贝密钥",
+    "keyCopied": "已拷贝密钥",
+    "copyFailed": "未能拷贝密钥",
+    "failed": "未能更改 Webhook"
   },
   "ssh": {
     "removeDetail": "你的机器人将无法再连接 %{destination}。已在那里运行的作业会继续运行。",
@@ -862,26 +869,39 @@
     "removed": "已移除 %{name}",
     "saved": "已保存 %{name}",
     "hosts": "主机",
-    "hostsNote": "这台 Mac 使用你自己的 SSH 密钥、代理和已知主机登录，不会要求输入密码。",
+    "hostsNote": "你的服务器使用机器人自己的密钥登录，全天可用，从不询问密码。",
     "add": "添加 SSH 主机",
     "error": {
       "split": "请先将主机拆分为 SSH 字段，然后检查。",
-      "alias": "请输入主机的别名或地址。"
+      "alias": "请输入主机地址。",
+      "user": "请输入机器人登录时使用的用户名。",
+      "port": "请输入 1 到 65535 之间的端口。",
+      "compare": "请与主机自己的指纹核对，然后保存。"
     },
     "savedDetail": "再次打开并选择“测试连接”来检查登录。",
     "remove": "移除主机",
     "new": "新建 SSH 主机",
     "host": "主机",
-    "hostNote": "SSH 配置中的别名，或一个地址。主机密钥必须已在这台 Mac 上受信任；Divergent 不会更新 known_hosts。",
+    "hostNote": "你的服务器能连接到的地址。家庭网络中的地址需要管理员先开放。",
     "split": "拆分为 SSH 字段",
     "user": "用户",
-    "userPlaceholder": "来自你的 SSH 配置",
+    "userPlaceholder": "机器人登录时使用的账户",
     "policy": "策略",
     "policyNote": "“只读”运行命令时不会询问，因此仅在该账户本身无法更改任何内容时选择。“允许”会在你发起的请求中运行命令；“询问”每次都询问；“自动审核”在命令明显符合你的请求时放行，否则询问。工作区文件和 Bash 始终询问。",
     "connection": "连接",
     "test": "测试连接",
-    "testDetail": "登录并运行一条固定的 printf，不启动后台作业",
-    "removeButton": "移除主机…"
+    "testDetail": "登录并运行一条固定的 printf，不创建后台任务",
+    "removeButton": "移除主机…",
+    "key": "机器人的密钥",
+    "keyNote": "将这一行添加到主机上该账户的 ~/.ssh/authorized_keys。在那里删除它即可终止访问。",
+    "copy": "拷贝密钥",
+    "copied": "密钥已拷贝",
+    "keyLoading": "正在获取密钥…",
+    "fingerprint": "主机指纹",
+    "fingerprintNote": "请与主机自己的指纹核对，在主机上运行 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub 即可看到。保存后只信任这一个密钥；出示其他密钥的主机会被拒绝。",
+    "look": "查看主机",
+    "lookAgain": "重新查看",
+    "notLooked": "尚未查看"
   },
   "menu": {
     "approvals": {
@@ -962,42 +982,30 @@
       "reminder": "下午 6 点提醒我给妈妈打电话",
       "water": "记录我每天的喝水量"
     },
-    "needsKey": "请先添加模型密钥",
-    "needsKeyDetail": "打开“设置 → 运行与密钥”。",
-    "unreachable": "无法连接 %{mac}",
     "otherWaiting": "%{bot} 在等你处理",
-    "macWaiting": "%{mac} 上的 %{bot} 在等你处理",
-    "hereWaiting": {
-      "mac": "这台 Mac上的 %{bot} 在等你处理",
-      "tablet": "这台 iPad上的 %{bot} 在等你处理",
-      "phone": "这台 iPhone上的 %{bot} 在等你处理",
-      "android": "这台 Android 设备上的 %{bot} 在等你处理"
-    },
-    "macAwayDetail": "%{bot} 在那台 Mac 上运行。Mac 唤醒并联网后，它会继续回答。",
-    "useHere": {
-      "mac": "转到这台 Mac上的 %{bot}",
-      "tablet": "转到这台 iPad上的 %{bot}",
-      "phone": "转到这台 iPhone上的 %{bot}",
-      "android": "转到这台 Android 设备上的 %{bot}"
-    },
     "placeholder": "给 %{bot} 发消息",
     "retryFailed": "未能重试",
     "emptyDetail": "尽管问。较大的工作会交给后台助手处理，完成后我会告诉你。",
     "review": "查看",
-    "theMac": "Mac",
     "redirect": "补充或调整…",
     "message": "消息",
     "stop": "停止",
     "latest": "跳到最新",
     "yourMessages": "你的消息",
-    "finderFailed": "无法在访达中显示",
     "copied": "已拷贝",
     "copy": "拷贝",
     "modelUnavailable": "模型暂时不可用，稍后会重试。",
     "tryAgain": "重试",
     "emptyBot": "告诉 %{bot} 你需要什么帮助。",
     "earlier": "载入更早的消息",
-    "earlierFailed": "无法载入更早的消息"
+    "earlierFailed": "无法载入更早的消息",
+    "queue": {
+      "waiting": "等待发送",
+      "old": "写于%{time}。现在发送吗？",
+      "refused": "未发送：%{why}",
+      "edit": "编辑",
+      "failed": "无法更改"
+    }
   },
   "task": {
     "status": {
@@ -1073,8 +1081,7 @@
       "96": "雷暴伴冰雹",
       "99": "雷暴伴冰雹"
     },
-    "today": "今天",
-    "linkFailed": "无法打开链接"
+    "today": "今天"
   },
   "card": {
     "memory": {
@@ -1101,6 +1108,8 @@
     "coder": "编程"
   },
   "routine": {
+    "needs": "仅在你的设备在线时读取%{what}。",
+    "share": "共享…",
     "next": "下次：%{time}",
     "last": "上次：%{outcome}",
     "paused": "已暂停",
@@ -1124,7 +1133,6 @@
   },
   "agent": {
     "requestFailed": "请求失败",
-    "startFailed": "助手启动失败",
     "couldntStart": "助手无法启动",
     "starting": "正在启动"
   },
@@ -1174,7 +1182,11 @@
     "loadingPage": "正在打开页面",
     "pageFailed": "无法打开页面",
     "noAction": "页面请求了“%{action}”，但它没有这项操作。请让助手修复。",
-    "tooOften": "此页面保存过于频繁，部分更改未保存"
+    "tooOften": "此页面保存过于频繁，部分更改未保存",
+    "waiting": {
+      "one": "%{count} 项更改等待发送",
+      "other": "%{count} 项更改等待发送"
+    }
   },
   "quickAsk": {
     "question": "向 %{bot} 提的问题",
@@ -1300,7 +1312,12 @@
     "tags": "标签",
     "tagsPlaceholder": "旅行, 想法",
     "text": "正文",
-    "textPlaceholder": "用 Markdown 书写…"
+    "textPlaceholder": "用 Markdown 书写…",
+    "waiting": "等待发送",
+    "notSaved": "未保存：%{why}",
+    "kept": "已保存在本设备上",
+    "keptDetail": "连上服务器后会自动发送。",
+    "deleteFailed": "无法删除笔记"
   },
   "search": {
     "thread": "搜索此对话",
@@ -1313,7 +1330,8 @@
     "allDetail": "搜索范围为机器人的名称和它们对话中的内容。",
     "onMac": "%{mac} 上的 %{bot}",
     "more": "还有 %{count} 条",
-    "missed": "以下未能连接，因此没有搜索：%{names}"
+    "missed": "以下未能连接，因此没有搜索：%{names}",
+    "copy": "显示的是本设备上的内容。更早的消息需要连接。"
   },
   "interval": {
     "minutes": "%{count} 分钟",
@@ -1326,26 +1344,33 @@
   },
   "said": {
     "notice": {
-      "dataset": "对“%{dataset}”的更改未保存"
+      "dayLimit": "已达到今日自动化限额",
+      "dayLimitDetail": "已花费 %{amount}，使用 AI 模型的自动化将跳过至明天。你仍可继续聊天。可在“设置 → 花费”中更改。",
+      "routineLimit": "“%{name}”已暂停",
+      "routineLimitDetail": "它已达到本月 %{amount} 的限额。请在“设置 → 花费”中提高限额以继续。",
+      "check": "“%{name}”的检查失败",
+      "dataset": "对“%{dataset}”的更改未保存",
+      "decision": "需要你决定"
     },
     "ssh": {
-      "hostKey": "这台 Mac 不信任 %{host} 的主机密钥。请与服务器所有者核对指纹，然后将它添加到 Mac 上的 known_hosts。",
+      "hostKey": "%{host} 出示的密钥与你信任的不同，因此没有发送任何内容。如果你知道原因，请在“SSH 主机”中打开它，选择“重新查看”，并核对新的指纹。",
       "unexpected": "%{host} 有响应，但与预期不符（退出码 %{code}）。它的登录 shell 可能输出了额外文字。",
-      "refused": "%{host} 拒绝了登录。请检查保存的用户，以及该账户接受哪把 SSH 密钥。",
+      "refused": "%{host} 拒绝了登录。请检查用户名，并确认该账户的 authorized_keys 中有机器人的密钥。",
       "failed": "ssh 失败：%{error}",
-      "unreachable": "这台 Mac 无法连接 %{host}：%{error}",
-      "notFound": "这台 Mac 找不到 %{host}。请检查别名或地址。",
+      "unreachable": "你的服务器无法连接 %{host}：%{error}",
+      "notFound": "你的服务器找不到 %{host}。请检查地址。",
       "timedOut": "%{host} 未及时响应。",
       "signedIn": "已登录 %{host}。",
       "taken": "%{host} 已保存过。",
-      "macOnly": "SSH 仅在 Mac 上运行。",
       "gone": "该主机已不存在。",
-      "badAlias": "请输入主机别名或地址：只能包含字母、数字、点、连字符和冒号。",
+      "badAlias": "请输入主机地址：只能包含字母、数字、点、短横线和冒号。",
       "badUser": "请输入用户名：只能包含字母、数字、点、连字符和下划线。",
       "badPort": "请输入 1 到 65535 之间的端口。",
       "badPolicy": "请选择“只读”“允许”“询问”或“自动审核”。",
       "badId": "无法使用该主机 ID。",
-      "limit": "最多可添加 32 台主机。"
+      "limit": "最多可添加 32 台主机。",
+      "needsUser": "请输入机器人登录时使用的用户名。",
+      "needsKey": "请先查看主机的指纹，然后再保存。"
     },
     "step": {
       "onHost": "在 %{host} 上：%{command}",
@@ -1398,7 +1423,21 @@
       "aFile": "文件",
       "aHost": "主机",
       "aRepository": "仓库",
-      "location": "正在获取你的位置"
+      "location": "正在获取你的位置",
+      "calendar": "正在查看日历",
+      "addEvent": "正在将“%{title}”添加到日历",
+      "changeEvent": "正在更改日程",
+      "todos": "正在查看待办事项",
+      "addTodo": "正在添加待办事项“%{title}”",
+      "alarms": "正在查看闹钟",
+      "photos": "正在搜索照片",
+      "play": "正在播放“%{query}”",
+      "music": "正在查看音乐",
+      "directions": "正在打开前往 %{to} 的路线",
+      "health": "正在读取健康数据",
+      "setAlarm": "正在设置闹钟“%{title}”",
+      "cancelAlarm": "正在取消闹钟",
+      "completeTodo": "正在完成待办事项"
     },
     "dataset": {
       "replaces": "其中 %{count} 行会替换已有的相同 id 的行",
@@ -1436,7 +1475,7 @@
       "notFound": "该地址没有响应。请检查路径，通常是 /mcp。",
       "credential": "服务器的工具列表中有疑似凭证的内容，因此已跳过它的工具。",
       "closed": "连接已关闭。",
-      "amapStays": "Amap 服务器随 Amap 密钥提供。请改为在“运行与密钥”中移除密钥。",
+      "amapStays": "Amap 服务器随 Amap 密钥提供。请改为移除密钥。",
       "gone": "该服务器已不存在。",
       "badPolicy": "请选择“允许”“询问”或“自动审核”。",
       "needsName": "请为服务器命名。",
@@ -1536,12 +1575,14 @@
       "botTaken": "已有名为 %{name} 的机器人",
       "botGone": "该机器人已不存在",
       "noBot": "没有这个机器人",
+      "noModel": "该模型已不再提供，请选择其他模型。",
       "nothingToSend": "没有可发送的内容",
-      "needsKey": "请先在“设置 → 运行与密钥”中添加模型密钥。",
+      "needsKey": "请先在“设置 → AI 服务”中连接一个 AI 服务。",
       "notWaiting": "该请求已不再等待处理",
       "suggestionAnswered": "该建议已处理过",
       "questionClosed": "该问题已关闭",
       "noArtifact": "没有这个页面",
+      "routineLimit": "它已达到本月限额。请在“设置 → 花费”中提高。",
       "noRoutine": "没有这个自动化",
       "noTask": "没有这个任务",
       "linksUnavailable": "目前无法读取这个收藏库。",
@@ -1590,6 +1631,37 @@
         "resume": "继续自动化 %{id}",
         "edit": "更改自动化 %{id}",
         "update": "更新自动化 %{id}"
+      },
+      "event": {
+        "create": "添加到你的日历",
+        "change": "更改日程",
+        "photos": "搜索你的照片",
+        "play": "播放音乐",
+        "control": "控制音乐",
+        "directions": "打开路线",
+        "health": "读取你的健康数据",
+        "days": "最近 %{count} 天",
+        "today": "今天",
+        "daysTo": "截至 %{date} 的 %{count} 天",
+        "dailyValues": "AI 服务会收到每天的数值，这些数值可能保留在此对话中。",
+        "metric": {"steps": "步数", "flights": "已爬楼层", "distance": "距离", "active_energy": "活动能量", "exercise": "锻炼分钟数", "sleep": "睡眠", "heart_rate": "心率", "resting_heart_rate": "静息心率", "weight": "体重"},
+        "looking": "查找内容：%{value}",
+        "taken": "拍摄时间：%{value}",
+        "onlyDates": "AI 服务只会得知匹配的数量和拍摄时间，不会得知照片内容。",
+        "rings": "响铃时间：%{value}",
+        "alarm": "设置闹钟",
+        "noAlarm": "取消闹钟",
+        "todo": "添加待办事项",
+        "done": "将待办事项标为已完成",
+        "now": "%{title}，%{when}，位于“%{calendar}”",
+        "title": "标题：%{value}",
+        "starts": "开始：%{value}",
+        "ends": "结束：%{value}",
+        "place": "地点：%{value}",
+        "notes": "备注：%{value}",
+        "calendar": "日历：%{value}",
+        "list": "列表：%{value}",
+        "due": "到期：%{value}"
       }
     },
     "artifact": {
@@ -1630,7 +1702,23 @@
       "reminder": "提醒",
       "here": "你的位置"
     },
+    "back": {
+      "title": "你离开期间",
+      "quiet": "没有需要你处理的事情。",
+      "cap": "已提前结束：达到了花费限额。",
+      "ran": "已运行：%{list}",
+      "done": "未询问即完成：%{list}",
+      "expired": "因无人答复而未执行：%{list}",
+      "waiting": "等你处理：%{count}"
+    },
+    "away": {
+      "text": "说明机器人可以做什么，最多 2,000 个字符。",
+      "until": "请选择 31 天以内的时间。",
+      "cap": "请选择大于零的金额。"
+    },
     "outcome": {
+      "checkFailed": "检查失败",
+      "dayLimit": "已跳过：达到今日限额",
       "reminded": "已提醒",
       "paused": "已暂停：最近没有消息",
       "noKey": "没有模型密钥",
@@ -1649,31 +1737,23 @@
     }
   },
   "reason": {
-    "saveKey": "保存 %{service} 密钥",
-    "removeKey": "移除 %{service} 密钥",
-    "saveRelayToken": "保存中继服务器的令牌",
-    "saveToken": "保存 %{host} 的令牌",
-    "runProgram": "将 %{program} 作为 MCP 服务器运行",
-    "useSsh": "允许助手通过 SSH 使用 %{host}",
-    "backupsOn": "开启备份",
     "restore": "恢复备份",
-    "webhooksOn": "启用 Webhook",
-    "shellOn": "启用本地 Shell",
-    "useRelay": "使用此中继服务器",
-    "removeRelay": "移除中继服务器",
-    "createKit": "创建配置链接",
-    "applyKit": "用此配置包设置 Divergent",
-    "pairAny": "将设备与这台 Mac 配对",
     "pair": "将“%{name}”与这台 Mac 配对",
-    "unpairAny": "取消设备与这台 Mac 的配对",
-    "unpairMac": "取消与 Mac 的配对"
+    "joinServer": "将这台设备连接到你的服务器",
+    "addDeviceAny": "添加设备",
+    "addDevice": "将“%{name}”添加到你的设备",
+    "removeDevice": "将“%{name}”从你的设备中移除",
+    "showRecovery": "显示你的恢复码",
+    "newRecovery": "生成新的恢复码",
+    "leaveServer": "离开你的服务器",
+    "saveKey": "保存 %{service} 密钥",
+    "saveToken": "保存 %{address} 的令牌",
+    "removeKey": "移除 %{service} 密钥",
+    "openCopy": "显示本设备上的助手内容"
   },
   "host": {
     "notRunning": "助手未在运行",
-    "cancelled": "已取消身份验证",
     "key": {
-      "missing": "请先粘贴密钥。",
-      "spaces": "这看起来不像密钥：其中有空格或换行。",
       "empty": "密钥为空",
       "characters": "密钥包含无效字符",
       "unknownService": "未知服务 %{service}",
@@ -1682,37 +1762,23 @@
       "refused": "钥匙串拒绝保存密钥：%{error}",
       "keystoreRefused": "密钥库拒绝保存密钥：%{error}",
       "removeRefused": "钥匙串拒绝移除密钥：%{error}",
-      "removeFailed": "无法移除密钥：%{error}"
+      "removeFailed": "无法移除密钥：%{error}",
+      "missing": "请先粘贴密钥。",
+      "spaces": "这看起来不像密钥：其中有空格或换行。",
+      "notAccepted": "%{provider} 不接受此密钥。请重新拷贝并完整粘贴。",
+      "notAllowed": "%{provider} 拒绝了你的服务器或此账户，因此未保存密钥。",
+      "notChecked": "%{provider} 无法检查此密钥，因此未保存。请稍后再试。",
+      "noProvider": "你的服务器无法连接 %{provider}，因此未保存密钥。请重试。"
     },
     "token": {
-      "relayMissing": "请粘贴中继服务器显示的令牌（divergent-relay token）。",
-      "addressFirst": "请先输入服务器地址。",
-      "missing": "请先粘贴令牌。",
-      "lineBreaks": "这看起来不像令牌：其中有换行。",
-      "shape": "这看起来不像令牌：请只输入令牌，或输入方案和令牌。",
       "characters": "令牌包含无效字符",
       "none": "本设备没有该服务器的令牌",
       "damaged": "该服务器的令牌已损坏，请重新保存",
       "wrongHost": "该服务器的令牌不能发送到 %{host}",
-      "other": "服务器令牌不能引用其他服务器的令牌"
-    },
-    "vault": {
-      "folderGone": "找不到资料库文件夹。",
-      "fileGone": "该文件已不在资料库中。",
-      "outside": "该项目不在资料库中。"
-    },
-    "finder": {
-      "macOnly": "访达仅在 Mac 上可用。",
-      "failed": "访达未能打开它。"
-    },
-    "login": {
-      "macOnly": "“保持运行”仅在 Mac 上可用。",
-      "installedOnly": "“保持运行”仅在已安装的 App 中可用。",
-      "path": "App 的路径不是有效的 UTF-8。",
-      "helper": "无法启动辅助程序：%{error}"
+      "other": "服务器令牌不能引用其他服务器的令牌",
+      "address": "请输入服务器的完整地址，以 https:// 开头。"
     },
     "backup": {
-      "macOnly": "备份仅在 Mac 上运行。",
       "codeCharacter": "该恢复码中有不会出现在恢复码里的字符。",
       "codeLength": "该恢复码的长度不对。",
       "unreadable": "无法读取 %{path}：%{error}",
@@ -1734,7 +1800,6 @@
       "already": "备份正在进行中。"
     },
     "webhook": {
-      "macOnly": "Webhook 仅在 Mac 上运行。",
       "port": "请选择 1024 到 65535 之间的端口。",
       "portTaken": "端口 %{port} 已被占用或不允许使用：%{error}"
     },
@@ -1750,12 +1815,17 @@
       "didntStart": "%{path} 未能启动：%{error}"
     },
     "ssh": {
-      "macOnly": "SSH 仅在 Mac 上运行。",
-      "badAlias": "请输入主机别名或地址：只能包含字母、数字、点、连字符和冒号。",
-      "badUser": "请输入用户名：只能包含字母、数字、点、连字符和下划线。",
+      "badAddress": "请输入主机地址：只能包含字母、数字、点、短横线和冒号。",
+      "badUser": "请输入用户名：只能包含字母、数字、点、短横线和下划线。",
       "badPort": "请输入 1 到 65535 之间的端口。",
-      "badId": "无法使用该主机 ID。",
-      "notApproved": "此主机尚未在这台 Mac 上获准。请在“设置 → SSH 主机”中打开并重新保存。"
+      "badKey": "无法使用该主机密钥。",
+      "keyUnreadable": "无法读取空间的 SSH 密钥。",
+      "keyNotMade": "无法创建空间的 SSH 密钥。",
+      "incomplete": "该主机的设置不完整。请在“设置 → SSH 主机”中打开它并重新保存。",
+      "noClient": "你的服务器没有 SSH 客户端。管理员可以安装 OpenSSH。",
+      "noSsh": "%{host} 的端口 %{port} 上没有 SSH 服务。",
+      "notFound": "找不到名为 %{host} 的主机。请检查地址。",
+      "unreachable": "你的服务器无法连接 %{host} 的端口 %{port}。"
     },
     "shell": {
       "macOnly": "本地 Shell 仅在 Mac 上运行。",
@@ -1774,80 +1844,18 @@
       "setUpFirst": "请先设置本地 Shell。",
       "otherAccount": "辅助程序报告的是另一个账户。"
     },
-    "kit": {
-      "preview": "请从预览中应用配置包。",
-      "gone": "该配置包已不在中继服务器上。",
-      "invalid": "配置包无效：%{error}",
-      "keysField": "只能通过密钥字段将密钥加入配置包。",
-      "tooLarge": "此配置包超过 256 KiB。",
-      "openAgain": "请重新打开配置链接。",
-      "changed": "你预览后，此配置包有了更改。请重新打开链接。",
-      "notText": "此配置包不是 UTF-8 文本。",
-      "notValid": "此配置包无效：%{error}",
-      "notOne": "这不是 Divergent 配置包。",
-      "version": "此配置包由其他版本的 Divergent 制作。请更新 App 后重试。",
-      "field": "此配置包中有 Divergent 不认识的字段：%{field}。",
-      "badKey": "此配置包中的 %{provider} 密钥看起来不像密钥。",
-      "tier": "此配置包中有 Divergent 不认识的档位：%{tier}。",
-      "twice": "此配置包中有两个同名的 %{what}：%{name}。",
-      "ownRelay": "你的中继服务器运行在这台 Mac 上，其他设备无法从中打开配置链接。请使用它们能连接的中继服务器。",
-      "needsPin": "请输入随此配置链接告知的 PIN 码。",
-      "wontOpen": "此配置链接和 PIN 码无法打开配置包。请检查 PIN 码，或索取新链接。",
-      "damaged": "此配置链接中没有配置包。",
-      "badId": "这不是配置包的 ID。",
-      "notALink": "这不是配置链接。",
-      "object": "配置包应为 JSON 对象。",
-      "cantCarry": "配置包不能包含 %{what}。",
-      "cantCarryKey": "配置包不能包含 %{provider} 的密钥。",
-      "cantCarryAccount": "配置包不能包含待办服务的账户。",
-      "cantCarryToken": "配置包不能包含 MCP 令牌。",
-      "repeating": "配置包只能包含重复执行的自动化。",
-      "noAllow": "配置包不能将工具组设为“允许”。",
-      "days": "配置链接的有效期为 1 天、3 天或 7 天。"
-    },
     "relay": {
-      "first": "请先在“设置 → 设备”中添加中继服务器。",
-      "tokenFirst": "请先在“设置 → 设备”中添加中继服务器的令牌。",
-      "answered": "中继服务器返回 %{status}。",
-      "unreachable": "无法连接中继服务器。请检查网络连接和中继服务器的地址。",
-      "address": "中继服务器的地址应为主机名，例如 relay.example.com。",
-      "addFirst": "请先添加中继服务器。",
-      "notYet": "Divergent 还无法连接你的中继服务器。请检查“设置 → 设备 → 中继服务器”。"
+      "answered": "中继服务器返回 %{status}。"
     },
     "hub": {
-      "macOnly": "只有 Mac 可以供其他设备连接。",
-      "noneWaiting": "没有等待配对的设备。",
-      "eight": "这台 Mac 已有八台配对设备，达到上限。请先取消一台的配对。",
-      "already": "该设备已配对。",
-      "badApprovalKey": "该设备的审批密钥无效。",
-      "badTunnelKey": "该设备的隧道密钥无效。",
-      "tunnelStopped": "隧道已停止。请重试。",
-      "badRequest": "该设备发送的不是配对请求。",
-      "tooMuch": "该设备发送的内容过多。",
-      "wentAway": "该设备在完成前断开了。",
-      "kind": "只有 iPhone、iPad 或 Android 设备可以配对。",
-      "hello": "请先发送协议版本。",
-      "update": "请更新 Divergent，使两台设备运行相同版本。",
-      "notMessage": "这不是客户端消息。",
-      "notAvailable": "已配对的设备无法使用 %{kind}。请在 Mac 上打开。",
-      "unsigned": "“允许”需要使用本设备的面容 ID、触控 ID 或密码。",
-      "replayed": "该回答已发送过。",
-      "unpaired": "本设备已不再与这台 Mac 配对。"
+      "unsigned": "这需要使用本设备的面容 ID、触控 ID 或密码。",
+      "replayed": "该回答已发送过。"
     },
     "link": {
-      "mobileOnly": "只有 iPhone 或 iPad 可以连接 Mac。",
-      "notPaired": "本设备尚未与 Mac 配对。",
-      "none": "未配对。",
-      "damaged": "本设备与 Mac 的连接已损坏。请取消配对后重新配对。",
       "keyDamaged": "审批密钥已损坏。",
-      "refused": "这台 Mac 拒绝了本设备。",
-      "update": "请更新 %{device} 上的 Divergent，使两台设备运行相同版本。",
-      "notACode": "这不是来自 Mac 的配对码。",
-      "checkMac": "无法连接 Mac。请确认它已开机并设置了中继服务器，然后扫描新的二维码。",
-      "expired": "无法连接 Mac。配对码可能已过期或已被使用：请扫描新的二维码。",
-      "notPairedBy": "这台 Mac 没有与本设备配对。",
-      "unreachable": "无法连接 %{mac}。",
-      "requestId": "签名的消息需要请求 ID。"
+      "keyGone": "本设备的审批密钥已不存在。请在本设备上离开服务器，然后重新添加。",
+      "noLock": "请先在这部手机上设置屏幕锁，用来确认是你本人。",
+      "notSigned": "本设备无法签名：%{error}"
     },
     "photo": {
       "unreadable": "无法读取这张照片。请尝试 JPEG 或 PNG 格式。"
@@ -1866,6 +1874,66 @@
       "copying": "这个 PDF 不允许拷贝文本。",
       "pages": "PDF 最多可有 100 页。",
       "device": "无法在这台设备上读取 PDF。"
+    },
+    "space": {
+      "homeClosed": "%{address} 在你服务器的家庭网络里，而家庭网络默认不开放。管理员可以开放它：divergent-server open %{opens}",
+      "away": "无法连接到你的服务器。",
+      "none": "这台设备没有连接到服务器。",
+      "noTunnel": "此 App 无法连接到服务器。",
+      "damaged": "无法读取这台设备用于服务器的密钥。",
+      "refused": "服务器拒绝了此操作。",
+      "noCode": "无法生成代码。",
+      "noSaved": "没有可保存的恢复码。",
+      "noPhotos": "只能在 iPhone 或 iPad 上搜索照片。",
+      "noCopied": "没有可拷贝的恢复码。",
+      "spent": "该代码已失效。请重新显示一个。",
+      "usedUp": "该代码已用过。请重新显示一个。",
+      "stranger": "前来的设备没有此代码，因此未添加。",
+      "otherDevice": "这不是使用该代码前来的设备。",
+      "theirKeys": "无法使用那台设备的密钥。",
+      "ownKeys": "无法生成这台设备的密钥。",
+      "ownKeysUsed": "无法使用这台设备的密钥。",
+      "notACode": "这不是 Divergent 的代码。",
+      "already": "这台设备已连接到一台服务器。请先离开那台服务器。",
+      "joining": "这台设备已在连接中。",
+      "linkSpent": "该链接已失效。请索取新的链接。",
+      "codeUnreachable": "无法连接到服务器，或者代码已失效。",
+      "linkUnreachable": "无法连接到服务器，或者链接已失效。",
+      "codeDamaged": "该代码已损坏。请重新显示一个。",
+      "linkDamaged": "该链接已损坏。请索取新的链接。",
+      "notAdded": "这台设备未被添加。请重新显示代码再试。",
+      "notAddedLink": "这台设备未被添加。请索取新的链接。",
+      "otherServer": "该服务器不是代码所属的服务器。",
+      "otherServerLink": "该服务器不是链接所属的服务器。",
+      "wontOpen": "无法在这台设备上打开服务器的应答。",
+      "otherRecovery": "这不是此空间的恢复码，或者不是最新的。",
+      "recoveryCharacter": "恢复码中有无效的字符。",
+      "recoveryLength": "恢复码由 32 个字母和数字组成。",
+      "recoveryServer": "这是服务器的恢复码，不是个人的恢复码。",
+      "recoveryTyping": "恢复码输入有误。",
+      "keyDamaged": "空间的密钥已损坏，恢复码无法打开它。",
+      "gone": "那台设备已不在列表中。",
+      "signedId": "签名消息的 ID 中需要包含时间。",
+      "cantSend": "此 App 不能发送该内容。",
+      "wrongKey": "此密钥打不开该空间。",
+      "locked": "空间已锁定。",
+      "notFromDevice": "该功能还不能在设备上使用。",
+      "wasRemoved": "这台设备已被移除。",
+      "tooOld": "该回答已过期，或者这台设备的时钟不准。请重试。",
+      "behind": "设备列表刚刚有变化。请重试。",
+      "rosterUnsigned": "只有你的设备或恢复码才能更改设备列表。",
+      "full": "你已有八台设备，已达上限。请先移除一台。",
+      "last": "无法移除这台设备。",
+      "noTunnelYet": "空间的隧道尚未就绪。请重试。",
+      "noTokens": "你的服务器不接受来自设备的 MCP 服务器令牌。",
+      "notKept": "本设备无法保存这条消息。"
+    },
+    "cancelled": "已取消身份验证",
+    "login": {
+      "macOnly": "“保持运行”仅在 Mac 上可用。",
+      "installedOnly": "“保持运行”仅在已安装的 App 中可用。",
+      "path": "App 的路径不是有效的 UTF-8。",
+      "helper": "无法启动辅助程序：%{error}"
     }
   },
   "allowed": {
@@ -1889,12 +1957,30 @@
       "approvals": "审批",
       "routines": "自动化结果",
       "reminders": "提醒",
-      "working": "进行中的工作"
+      "working": "进行中的工作",
+      "connected": "与助手的连接"
     },
     "offer": "通知已关闭，这条提醒只会显示在对话中。",
     "working": {
       "title": "%{bot} 正在工作",
       "detail": "完成后会通知你。"
+    },
+    "locked": {
+      "title": "点按以解锁你的助手",
+      "detail": "你的服务器已重新启动。打开 Divergent 后，助手会继续工作。"
+    },
+    "connected": {
+      "title": "已连接到你的助手",
+      "away": "正在等待连接",
+      "detail": "这样助手的通知会立即送达。"
+    },
+    "stay": {
+      "title": "保持连接",
+      "detail": "即使关闭 App，通知也会立即送达。Android 会显示它正在运行，并会消耗一些电量。",
+      "off": "关闭时，通知只在 App 打开时送达。提醒仍会准时出现。",
+      "battery": "这部手机可能会延迟通知",
+      "batteryDetail": "有些手机静置时会为省电而中断连接。",
+      "allow": "允许"
     }
   },
   "library": {
@@ -1935,7 +2021,7 @@
     "denied": "Divergent 无法使用相机。请在“设置”中开启，或在下方粘贴链接。",
     "unavailable": "此处没有可用于扫描的相机。请在下方粘贴链接。",
     "openSettings": "打开设置",
-    "other": "这不是来自 Mac 的配对二维码。"
+    "other": "那不是 Divergent 的代码。"
   },
   "attachment": {
     "add": "附加",
@@ -1963,5 +2049,42 @@
     "reviewDetail": "只有你所选页面的文本会与助手及其模型提供商共享。附加前请先检查。",
     "attachText": "附加文本",
     "reading": "正在读取 PDF…"
+  },
+  "ai": {
+    "title": "AI 服务",
+    "choose": "选择 AI 服务",
+    "intro": "你的机器人借助 AI 服务来思考。你在那里注册账户，并按用量向其付费。",
+    "connected": "已连接",
+    "another": "再添加一个",
+    "recommended": "推荐",
+    "subscription": "ChatGPT 订阅不包含此项：这些账户按用量付费。",
+    "good": {
+      "deepseek": "价格低，回答好，并带有网页搜索",
+      "openrouter": "一个账户，使用多家厂商的模型",
+      "openai": "OpenAI 自家的模型"
+    },
+    "connect": "连接 %{service}",
+    "account": "在 %{service} 注册账户",
+    "accountDetail": "往账户里充一点钱，它才能回答。",
+    "openWebsite": "打开网站",
+    "copy": "创建密钥并拷贝",
+    "copyDetail": "大多数服务只显示一次。",
+    "openKeys": "打开密钥页面",
+    "paste": "粘贴到这里",
+    "label": "%{service} 密钥",
+    "check": "检查并保存",
+    "whatsAKey": "什么是密钥？它是一长串密码，让你的机器人使用你在 %{service} 的账户并从中付费。它会发送到你的服务器并留在那里：没有设备会保存它，也不会再次显示。你可以随时在 %{service} 的网站上作废它。",
+    "saved": "%{service} 已连接",
+    "isConnected": "已连接",
+    "keptNote": "密钥在你的服务器上，不在这台设备上，也不会再次显示。",
+    "replace": "更换密钥…",
+    "keep": "保留现有密钥",
+    "remove": "移除…",
+    "removeTitle": "移除 %{service} 密钥？",
+    "removeDetail": "密钥将从你的服务器中删除。重新添加之前，你的机器人无法使用 %{service}。",
+    "removed": "已移除 %{service} 密钥",
+    "removeFailed": "未能移除密钥",
+    "openFailed": "无法打开网站",
+    "connectOne": "连接 AI 服务"
   }
 }

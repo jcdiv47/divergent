@@ -3,29 +3,28 @@
 // layout a place's title turns to another bot without leaving the place.
 
 import { t } from "nsh/i18n";
-import { type Bot, currentBot, currentBotFace, currentBotTitle, currentBotWhere, currentHub, currentHubReach, deviceState, deviceWording, inOrder, macBots } from "../agent";
+import { currentBot, currentBotFace, inOrder, spaceView } from "../agent";
 import { switchBot, wide } from "../nav";
 import { aboutBot } from "../screens/Bots";
-import { Menu, MenuItem, MenuLabel, MenuSeparator, PlaceTitle, TitleButton } from "../ui";
-import { avatarOf, macTitle } from "./look";
+import { Menu, MenuItem, MenuSeparator, PlaceTitle, TitleButton } from "../ui";
+import { avatarOf } from "./look";
 
-const avatar = () => avatarOf(currentBotFace(), currentHub() !== null);
-const about = () => aboutBot(currentBot(), currentHub());
+const avatar = () => avatarOf(currentBotFace());
+const about = () => aboutBot(currentBot());
 
 /** The phone's Thread: named after its bot, whose page it opens. */
 export function ThreadTitle() {
-	return <TitleButton leads glass title={currentBotFace().name} subtitle={currentBotWhere()} avatar={avatar()} label={t("bots.about", { bot: currentBotTitle() })} onPress={about} testID="about-bot" />;
+	return <TitleButton leads glass title={currentBotFace().name} avatar={avatar()} label={t("bots.about", { bot: currentBotFace().name })} onPress={about} testID="about-bot" />;
 }
 
 /** A place of the bot shown, where there are several. */
 export function BotTitle(props: { place: string }) {
 	const name = () => currentBotFace().name;
 	return (
-		// Beside a phone's bar buttons there is room for the name; that it runs on the Mac shows on its avatar.
 		<If when={wide()} else={<PlaceTitle title={props.place} subtitle={name()} avatar={avatar()} testID="place-title" />}>
 			<Menu
 				align="start"
-				trigger={<TitleButton hasPopup title={props.place} subtitle={currentBotTitle()} avatar={avatar()} label={[props.place, name(), currentBotWhere()].filter(Boolean).join(t("list.separator"))} hint={t("bots.switch")} testID="switch-bot" />}
+				trigger={<TitleButton hasPopup title={props.place} subtitle={currentBotFace().name} avatar={avatar()} label={[props.place, name()].join(t("list.separator"))} hint={t("bots.switch")} testID="switch-bot" />}
 			>
 				<Choices />
 				<MenuSeparator />
@@ -35,32 +34,11 @@ export function BotTitle(props: { place: string }) {
 	);
 }
 
-/** This device's bots and a paired Mac's, as the list has them, the one shown checked. */
+/** The bots as the list has them, the one shown checked. */
 function Choices() {
-	const onMac = () => (currentHubReach() || currentHub() ? macBots() : []);
-	const choice = (bot: () => Bot, hub: string | null) => (
-		<MenuItem
-			label={bot().name}
-			avatar={avatarOf(bot(), hub !== null)}
-			checked={currentHub() === hub && currentBot() === bot().id}
-			onSelect={() => switchBot(bot().id, hub)}
-			testID={hub === null ? `switch-${bot().id}` : `switch-hub-${bot().id}`}
-		/>
-	);
 	return (
-		<>
-			<If when={onMac().length > 0}>
-				<MenuLabel label={t(`bots.here.${deviceWording()}`)} />
-			</If>
-			<Each of={inOrder(deviceState())} key={(b) => b.id}>
-				{(b) => choice(b, null)}
-			</Each>
-			<If when={onMac().length > 0}>
-				<MenuLabel label={macTitle()} />
-				<Each of={onMac()} key={(b) => b.id}>
-					{(b) => choice(b, currentHubReach()?.hubId ?? currentHub())}
-				</Each>
-			</If>
-		</>
+		<Each of={inOrder(spaceView())} key={(b) => b.id}>
+			{(b) => <MenuItem label={b().name} avatar={avatarOf(b())} checked={currentBot() === b().id} onSelect={() => switchBot(b().id)} testID={`switch-${b().id}`} />}
+		</Each>
 	);
 }

@@ -3,3 +3,6 @@
 core/dist/
 core/node_modules/
 target/
+ext/divergent-native/android/tailcat/
+ext/divergent-native/android/tailcat.aar
+ext/divergent-native/extensions/

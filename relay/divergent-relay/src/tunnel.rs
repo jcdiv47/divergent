@@ -21,8 +21,9 @@ use crate::Relay;
 
 /// Where `derper` asks whether to admit a key.
 pub const ADMIT_PATH: &str = "/derp/admit";
-/// The most keys a household registers: a hub, eight paired devices and a pairing code's one-time key, with room.
-pub const MAX_KEYS: usize = 32;
+/// The most keys a server registers: for each space its own, its eight devices', those of the last eight it removed, and
+/// a pairing code's two. That is room for fifty spaces.
+pub const MAX_KEYS: usize = 1000;
 
 /// The DERP server the hub's tunnel goes through.
 #[derive(Debug, Clone)]

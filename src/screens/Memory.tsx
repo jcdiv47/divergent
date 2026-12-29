@@ -2,7 +2,7 @@
 
 import { computed, resource, signal, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { deviceState, requestFor } from "../agent";
+import { requestOf, spaceView } from "../agent";
 import { errorText } from "../errors";
 import { shortDate } from "../format";
 import { Button, confirm, Field, Group, pointer, Row, Segmented, toastError } from "../ui";
@@ -26,20 +26,20 @@ export function personaDraft(botId: () => string) {
  * remembered something. Nothing while another bot's is loading: one bot's
  * text must never show, or be saved, under another's name. */
 export function knowledgeOf(botId: () => string) {
-	const moved = computed(() => deviceState()?.bots.find((b) => b.id === botId())?.at);
+	const moved = computed(() => spaceView()?.bots.find((b) => b.id === botId())?.at);
 	const loaded = resource(
 		() => ({ id: botId(), version: memoryVersion(), moved: moved() }),
-		async ({ id }) => ({ id, ...(await requestFor<MemorySnapshot>(id, "memory")) }),
+		async ({ id }) => ({ id, ...(await requestOf<MemorySnapshot>(id, "memory")) }),
 	);
 	return () => (loaded()?.id === botId() ? loaded() : undefined);
 }
 
-const nameOf = (id: string) => deviceState()?.bots.find((b) => b.id === id)?.name ?? "";
+const nameOf = (id: string) => spaceView()?.bots.find((b) => b.id === id)?.name ?? "";
 
 export function Memory(props: { bot: string }) {
 	const botId = () => props.bot;
 	const memory = knowledgeOf(botId);
-	const request = (type: string, body: Record<string, unknown>) => requestFor(untracked(botId), type, body);
+	const request = (type: string, body: Record<string, unknown>) => requestOf(untracked(botId), type, body);
 	const newFact = signal("");
 	const tag = signal<"pinned" | "aging" | "perishable">("aging");
 	const add = async () => {

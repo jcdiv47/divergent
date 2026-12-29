@@ -164,6 +164,8 @@ type Entry = { path: string; dir: boolean; size: number; mtime: number; link: bo
 export class Vault {
 	/** Where the last look through a bot's `assets/` found each file, by ID: only where to look first for one of them. */
 	private readonly assetPaths = new Map<string, Map<string, string>>();
+	/** Where the last look through a bot's `notes/` found each note, by ID: only where to look first for one of them. */
+	private readonly notePaths = new Map<string, Map<string, string>>();
 
 	constructor(private readonly folderOf: (botId: string) => string) {}
 
@@ -210,11 +212,20 @@ export class Vault {
 	 */
 	materialize(entries: readonly OutboxEntry[]): { path: string; copy: string; botId: string }[] {
 		const conflicts: { path: string; copy: string; botId: string }[] = [];
-		for (const [i, entry] of entries.entries()) {
+		for (let i = 0; i < entries.length; i++) {
+			const entry = entries[i]!;
 			const current = native.vaultRead("vault", entry.path);
 			const currentHash = hash(current);
 			// A later entry of the same file is on disk: a run before a crash got that far, and this one is behind it.
-			if (entries.slice(i + 1).some((later) => later.path === entry.path && hash(later.content) === currentHash)) continue;
+			let superseded = false;
+			for (let j = i + 1; j < entries.length; j++) {
+				const later = entries[j]!;
+				if (later.path === entry.path && hash(later.content) === currentHash) {
+					superseded = true;
+					break;
+				}
+			}
+			if (superseded) continue;
 			if (currentHash === hash(entry.content)) continue;
 			// A base of `null` says there was no file: one that appeared since is a change like any other.
 			if (current !== null && currentHash !== entry.baseHash) {
@@ -281,7 +292,39 @@ export class Vault {
 			seen.add(path);
 			if (content !== null) notes.push({ note: this.parseNote(path, content, at), text: content });
 		}
-		return notes.sort((a, b) => b.note.mtime - a.note.mtime);
+		notes.sort((a, b) => b.note.mtime - a.note.mtime);
+		const found = new Map<string, string>();
+		for (const { note } of notes) if (!found.has(note.id)) found.set(note.id, note.path);
+		this.notePaths.set(botId, found);
+		return notes;
+	}
+
+	/** Remembers where a note's file lives so a single-note read or save checks there first. */
+	rememberNote(botId: string, id: string, path: string): void {
+		let map = this.notePaths.get(botId);
+		if (map === undefined) this.notePaths.set(botId, (map = new Map()));
+		map.set(id, path);
+	}
+
+	/** One of the bot's notes, with the text its version hashes. Checks where it was last seen before scanning all notes. */
+	noteFile(botId: string, id: string, pending: OutboxEntry[] = []): { note: Note; text: string } | undefined {
+		const folder = `${this.folderOf(botId)}/notes`;
+		const path = this.notePaths.get(botId)?.get(id);
+		if (path !== undefined && path.startsWith(`${folder}/`) && path.endsWith(".md") && !/\(conflict /.test(path)) {
+			const text = this.read(path, pending);
+			if (text !== null) {
+				let mtime = 0;
+				const pendingHit = [...pending].reverse().find((e) => e.path === path);
+				if (pendingHit !== undefined) mtime = pendingHit.at;
+				else {
+					const stat = native.vaultStat("vault", path);
+					if (stat !== "") mtime = (JSON.parse(stat) as { mtime: number }).mtime;
+				}
+				const note = this.parseNote(path, text, mtime);
+				if (note.id === id) return { note, text };
+			}
+		}
+		return this.noteFiles(botId, pending).find(({ note }) => note.id === id);
 	}
 
 	parseNote(path: string, text: string, mtime: number): Note {

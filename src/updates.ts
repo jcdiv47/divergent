@@ -6,7 +6,7 @@
 import { effect, lifecycle, platform, signal, untracked } from "nsh";
 import { checkForPackage, checkForUpdate, downloadPackage, downloadUpdate, installAndRestart, installOnQuit, restartToPackage, runningPackage, shellInfo } from "nsh/updater";
 import { t } from "nsh/i18n";
-import { currentHubReach, deviceState, hasModelKey } from "./agent";
+import { inSpace, spaceView } from "./agent";
 import { errorText } from "./errors";
 import { FEEDS } from "./feeds";
 import { confirm, toast, toastError } from "./ui";
@@ -102,7 +102,7 @@ export const installRefused = (error: unknown) => (error as { code?: string } | 
 export async function restartIntoUpdate() {
 	const update = untracked(updateState);
 	if (update.step !== "ready") return;
-	const device = untracked(deviceState);
+	const device = untracked(spaceView);
 	const working = device?.bots.some((b) => b.busy) || device?.tasks.some((t) => t.status === "running" || t.status === "queued");
 	const install = untracked(waitsForInstall);
 	const question = install
@@ -122,10 +122,10 @@ export function startUpdates() {
 	const due = () => {
 		if (Date.now() - checkedAt >= EVERY) void checkForUpdates();
 	};
-	// The welcome screen is for the key: a message there would cover Start Jarvis over the keyboard.
+	// Not over the welcome screen, whose buttons it would cover.
 	let told = false;
 	effect(() => {
-		if (told || updateState().step !== "ready" || !(hasModelKey() || currentHubReach() !== null)) return;
+		if (told || updateState().step !== "ready" || !inSpace()) return;
 		told = true;
 		untracked(tell);
 	});

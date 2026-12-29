@@ -288,7 +288,7 @@ async function agent(name: string) {
 	let n = 0;
 	let sent = "";
 	const ask = async (message: Record<string, unknown>) => {
-		const requestId = `${name}${++n}`;
+		const requestId = (message.requestId as string | undefined) ?? `${name}${++n}`;
 		await app.client({ requestId, ...message } as never);
 		return emitted.filter((m) => m.type === "reply" && m.requestId === requestId).pop()!;
 	};
@@ -347,8 +347,90 @@ test("there is always one primary bot: it can be renamed and replaced, and remov
 });
 
 const mcpServer = { id: "house0001", name: "House", kind: "http", url: "https://ha.local/mcp", policy: "ask" };
-const sshHost = { id: "studio001", alias: "studio", policy: "ask" };
+const sshHost = { id: "studio001", alias: "studio", user: "sam", hostKey: "ssh-ed25519 AAAA", policy: "ask" };
 type Connections = { mcp: { id: string; bots: string[] | null }[]; ssh: { id: string; bots: string[] | null }[] };
+
+test("a device chooses a model among those its tier offers, or goes back to the default, and nothing else is saved", async () => {
+	clean();
+	keyed.clear();
+	keyed.add("deepseek");
+	const a = await agent("tiers");
+	await until("the state", () => a.bot("jarvis"));
+	const fast = () => a.state().tiers.fast as { provider: string; modelId: string; saved: boolean };
+	const offered = a.state().models.fast as { provider: string; id: string }[];
+	const last = offered.at(-1)!;
+	const choose = (tiers: unknown) => a.ask({ type: "preferences", tiers });
+	expect((await choose({ fast: { provider: last.provider, modelId: last.id, extra: "x" } })).ok).toBe(true);
+	await until("the choice", () => fast().saved);
+	expect(fast().modelId).toBe(last.id);
+	for (const wrong of [{ fast: { provider: "openai", modelId: last.id } }, { fast: { provider: "deepseek", modelId: "nothing" } }, { fast: "deepseek" }, { best: null }, { constructor: null }]) {
+		const refused = await choose(wrong);
+		expect(refused.ok).toBe(false);
+		expect(english(refused.error)).toBe("That model isn't offered any more. Choose another.");
+	}
+	expect(fast().modelId).toBe(last.id);
+	expect((await choose({ fast: null })).ok).toBe(true);
+	await until("the default", () => !fast().saved);
+	keyed.clear();
+});
+
+test("a device's tools are the bots' until its group is turned off or the device is gone", async () => {
+	clean();
+	const a = await agent("lent");
+	const has = () => toolsFor("worker", "jarvis").includes("calendar_list");
+	expect(has()).toBe(false);
+	await a.ask({ type: "hello", client: "device:phone", serves: ["calendar_list", 7] });
+	await until("the calendar", has);
+	await until("the state", () => JSON.stringify(a.state().served) === '{"phone":["calendar_list"]}');
+	expect((await a.ask({ type: "tools-save", group: "calendar", on: false })).ok).toBe(false);
+	expect((await a.ask({ type: "tools-save", group: "weather", on: false, authenticated: true })).ok).toBe(false);
+	expect((await a.ask({ type: "tools-save", group: "calendar", on: false, policy: "ask", authenticated: true })).ok).toBe(true);
+	await until("it is off", () => !has() && (a.state().toolGroups as Record<string, boolean>).calendar === false);
+	await a.ask({ type: "tools-save", group: "calendar", on: true, authenticated: true });
+	await until("it is on", has);
+	await a.ask({ type: "devices", ids: ["phone", "mac"] });
+	expect(has()).toBe(true);
+	await a.ask({ type: "devices", ids: ["mac"] });
+	await until("it is gone", () => !has());
+	await a.app.close();
+	keyed.clear();
+});
+
+test("the time is that of the device the user used last, whichever connected since", async () => {
+	clean();
+	const a = await agent("zone");
+	const told = async () => {
+		await a.say("jarvis", "What time is it?", "Late.");
+		await until("the run to end", () => !a.app.isBusy("jarvis"));
+		return /now: \S+ \(\w+, ([\w/]+)\)/.exec(a.asked())?.[1];
+	};
+	expect(await told()).toBe("UTC");
+	await a.ask({ type: "hello", client: "device:phone", zone: "Asia/Singapore" });
+	expect(await told()).toBe("Asia/Singapore");
+	expect(a.asked()).toMatch(/now: \S+\+08:00/);
+	// A Mac that stays connected says hello by itself.
+	await a.ask({ type: "hello", client: "device:mac", zone: "Europe/Berlin" });
+	expect(await told()).toBe("Asia/Singapore");
+	await a.ask({ type: "attend", client: "device:mac", on: false });
+	expect(await told()).toBe("Asia/Singapore");
+	await a.ask({ type: "attend", client: "device:mac", on: true });
+	expect(await told()).toBe("Europe/Berlin");
+	// Writing from the other one counts as well.
+	a.faux.setResponses([() => fauxAssistantMessage("Here.")]);
+	await a.ask({ type: "submit", text: "Back on the phone", client: "device:phone" });
+	await until("the run to end", () => !a.app.isBusy("jarvis"));
+	expect(await told()).toBe("Asia/Singapore");
+	// One that doesn't say changes nothing, and it holds after a restart.
+	await a.ask({ type: "hello", client: "device:old", zone: null });
+	await a.ask({ type: "attend", client: "device:old", on: true });
+	await a.app.close();
+	const again = await agent("zone2");
+	await again.say("jarvis", "And now?", "Still late.");
+	await until("the run to end", () => !again.app.isBusy("jarvis"));
+	expect(again.asked()).toContain("Asia/Singapore");
+	await again.app.close();
+	keyed.clear();
+});
 
 test("every bot has the same tools; a server or a host can be limited to some bots in its own settings", async () => {
 	clean();
@@ -802,6 +884,14 @@ test("old versions an earlier app kept are dropped as it opens, and a page from 
 	expect(read).toMatch(/^<untrusted id="\w+" source="artifact a_1">[^]*Ignore the user/);
 	const task = Object.values((await app.harness.snapshot(TasksDoc, context))!.tasks)[0]!;
 	expect((await app.role(task.conversationId as number)).tainted).toBe(true);
+	// Its report brings that back, until the user's next message starts a run of its own.
+	const thread = async () => (await app.role(app.threadOf("jarvis"))).tainted === true;
+	await until("the report's taint", thread);
+	await until("the run on it to end", () => !app.isBusy("jarvis"));
+	expect(await thread()).toBe(true);
+	await app.client({ type: "submit", text: "Thanks", requestId: "web2" } as never);
+	expect(await thread()).toBe(false);
+	await until("that run to end", () => !app.isBusy("jarvis"));
 	keyed.clear();
 	await app.close();
 }, 20_000);
@@ -909,6 +999,13 @@ test("an artifact changed by a tap, renamed or taken off the Board shows so in t
 		expect(shown("a_2")!.summary).toBe("1 ideas");
 		// The action, the summary it answers with, and one new view model: the other artifact's stays.
 		expect(runs).toBe(3);
+		// One that waited on a device counts for when it was made, once.
+		await a.app.harness.commit(async (tx) => void ((await tx.doc(ArtifactsDoc)).artifacts.a_1!.logic = logic.replace("value]", "`${value} ${ctx.now}`]").replace("{ value })", "{ value }, ctx)")), context);
+		for (const at of [1000, 1000, Date.now() + 1e9]) expect((await a.ask({ type: "act", artifactId: "a_1", action: "add", args: { value: "Rice" }, at, requestId: `tap${at}` })).ok).toBe(true);
+		const { ideas } = (await a.app.harness.snapshot(ArtifactsDoc, context))!.artifacts.a_1!.data as { ideas: string[] };
+		expect(ideas.length).toBe(4);
+		expect(ideas[2]).toBe("Rice 1000");
+		expect(Number(ideas[3]!.split(" ")[1])).toBeLessThanOrEqual(Date.now());
 		await a.ask({ type: "artifact", id: "a_1", op: "delete" });
 		await until("it gone", () => shown("a_1") === undefined);
 		await a.app.close();
@@ -959,4 +1056,56 @@ test("a coder with nowhere to work is refused before there is a card, and the pa
 		keyed.clear();
 		await app.close();
 	}
+}, 20_000);
+
+test("a message sent twice under one ID is one message", async () => {
+	clean();
+	const a = await agent("w");
+	await until("the state", () => a.bot("jarvis"));
+	a.faux.setResponses([fauxAssistantMessage("Once."), fauxAssistantMessage("Twice.")]);
+	const sent = { type: "submit", text: "Only once", requestId: "submit-once" };
+	await a.app.client(sent as never);
+	await a.app.client(sent as never);
+	await until("the run to end", () => !a.app.isBusy("jarvis") && a.bot("jarvis")?.last?.text === "Once.");
+	// And later, when it was answered long ago.
+	await a.app.client(sent as never);
+	await new Promise((r) => setTimeout(r, 200));
+	await until("no run", () => !a.app.isBusy("jarvis"));
+	expect(emitted.filter((m) => m.type === "reply" && m.requestId === "submit-once").map((m) => m.ok)).toEqual([true, true, true]);
+	const items = emitted.filter((m) => m.type === "thread").pop()!.items as { kind: string; text: string }[];
+	expect(items.map((item) => item.text)).toEqual(["Only once", "Once."]);
+	await a.app.close();
+}, 20_000);
+
+test("a note edit that waited is saved once, and beside the note when that changed meanwhile", async () => {
+	clean();
+	const a = await agent("nw");
+	const save = (m: Record<string, unknown>) => a.ask({ type: "note-save", tags: [], ...m });
+	const read = async () => {
+		const list = (await a.ask({ type: "notes" })).result as { id: string; title: string }[];
+		return Promise.all(list.map(async (n) => (await a.ask({ type: "note", id: n.id })).result as { id: string; body: string; version: string }));
+	};
+	const first = { draftId: "nnew", title: "Kyoto", body: "One", requestId: "w1", waited: true };
+	const { id, version } = (await save(first)).result as { id: string; version: string };
+	expect(id).toBe("nnew");
+	// Its answer was lost, so it comes again.
+	expect((await save(first)).result).toEqual({ duplicate: true });
+	expect((await read()).map((n) => n.body.trim())).toEqual(["One"]);
+	expect((await read())[0]!.version).toBe(version);
+
+	// Another device changed it, then the edit from the old version arrives.
+	expect((await save({ id, title: "Kyoto", body: "Theirs", version })).ok).toBe(true);
+	expect((await save({ id, title: "Kyoto", body: "Mine", version })).ok).toBe(false);
+	expect((await save({ id, title: "Kyoto", body: "Mine", version, waited: true })).ok).toBe(true);
+	expect((await read()).map((n) => n.body.trim()).sort()).toEqual(["Mine", "Theirs"]);
+	const kept = await read();
+	expect(new Set(kept.map((n) => n.id)).size).toBe(2);
+	expect(kept.find((n) => n.id === id)!.body.trim()).toBe("Theirs");
+	await until("the card", () => emitted.some((m) => m.type === "thread" && JSON.stringify(m.items).includes("vault-conflict")));
+
+	// One of a note that was deleted is that note again.
+	await a.ask({ type: "note-delete", id });
+	expect((await save({ id, title: "Kyoto", body: "Still wanted", version, waited: true })).ok).toBe(true);
+	expect((await read()).map((n) => n.body.trim()).sort()).toEqual(["Mine", "Still wanted"]);
+	await a.app.close();
 }, 20_000);

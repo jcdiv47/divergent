@@ -21,7 +21,7 @@ test("a mouse's back button leaves a page on the Mac, as Back does", async () =>
 });
 
 test("the app opens in a Thread, Back leads to the bots, and a bot chosen there opens its Thread", async () => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, twoBots, hello, { type: "thread", botId: "homelab", items: [{ kind: "answer", id: "a2", steps: [], text: "Homelab here." }], hasEarlier: false }]);
+	const a = agent({ deepseek: true }, [twoBots, hello, { type: "thread", botId: "homelab", items: [{ kind: "answer", id: "a2", steps: [], text: "Homelab here." }], hasEarlier: false }]);
 	const app = await open("../App.tsx", { modules: a.modules });
 	await app.waitFor("Hello");
 	await app.back();
@@ -32,7 +32,7 @@ test("the app opens in a Thread, Back leads to the bots, and a bot chosen there 
 });
 
 test("every place is on the bot's page, one page above it, and Back leads to that page and on to the Thread", async () => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, state, hello]);
+	const a = agent({ deepseek: true }, [state, hello]);
 	const app = await open("../App.tsx", { height: 1600, modules: a.modules });
 	await app.press("id:about-bot");
 	for (const place of ["library", "board", "tasks", "notes", "routines"]) {
@@ -53,7 +53,7 @@ test("a bot's page says what its places hold: pinned pages, tasks that run or wa
 	const pinned = { id: "a1", botId: "jarvis", title: "Backups", icon: "list", status: "active", rev: 1, updatedAt: 1, summary: "", model: {}, views: {}, pin: { order: 1, size: "small" } };
 	const task = (id: string, botId: string, status: string) => ({ id, botId, role: "worker", tier: "fast", title: id, brief: "", status, reports: [], createdAt: 1, updatedAt: 2 });
 	const shown = { ...twoBots, artifacts: [pinned], tasks: [task("t1", "jarvis", "running"), task("t2", "homelab", "running")] };
-	const a = agent({ deepseek: true }, [{ type: "ready" }, shown, hello], () => undefined);
+	const a = agent({ deepseek: true }, [shown, hello], () => undefined);
 	const app = await open("../App.tsx", { height: 1600, modules: a.modules });
 	await app.press("id:about-bot");
 	await app.waitFor("1 pinned");
@@ -65,7 +65,7 @@ test("a bot's page says what its places hold: pinned pages, tasks that run or wa
 });
 
 test("Search takes the keys once its page stands still", async () => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items: [], hasEarlier: false }]);
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }]);
 	const app = await open("../App.tsx", { modules: a.modules, clock: {} });
 	await app.press("id:open-search");
 	await app.clock!.runFor(1500);
@@ -82,7 +82,7 @@ test("Search takes the keys once its page stands still", async () => {
 });
 
 test("what is written to a bot and not sent waits in its Thread, also through the list and another bot's", async () => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, twoBots, hello]);
+	const a = agent({ deepseek: true }, [twoBots, hello]);
 	const app = await open("../App.tsx", { modules: a.modules });
 	await app.type("id:composer-input", "Half a thought");
 	await app.press("id:about-bot");
@@ -106,7 +106,7 @@ test("what is written to a bot and not sent waits in its Thread, also through th
 
 test("the Thread keeps the reading position through a trip to a place", async () => {
 	const items = Array.from({ length: 40 }, (_, i) => ({ kind: "user", id: `u${i}`, text: `Message number ${i}`, source: "typed" }));
-	const a = agent({ deepseek: true }, [{ type: "ready" }, state, { type: "thread", items, hasEarlier: false }]);
+	const a = agent({ deepseek: true }, [state, { type: "thread", items, hasEarlier: false }]);
 	const app = await open("../App.tsx", { modules: a.modules });
 	await app.waitFor("Message number 39");
 	await app.scroll("id:thread", -900);
@@ -123,7 +123,7 @@ test("the Thread keeps the reading position through a trip to a place", async ()
 });
 
 test("a page asked for from the Board of a bot whose Thread isn't open begins in that bot's composer", async () => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, twoBots, hello]);
+	const a = agent({ deepseek: true }, [twoBots, hello]);
 	const app = await open("../App.tsx", { height: 1600, modules: a.modules });
 	await app.press("id:about-bot");
 	await app.press("id:place-board");
@@ -133,7 +133,7 @@ test("a page asked for from the Board of a bot whose Thread isn't open begins in
 });
 
 test("Search over all bots finds them by name and by what was said, and opens a match in its own bot", async () => {
-	const a = agent({ deepseek: true }, [{ type: "ready" }, twoBots, hello], (m) => {
+	const a = agent({ deepseek: true }, [twoBots, hello], (m) => {
 		const asked = a.sent.map((text) => JSON.parse(text) as { botId?: string; command?: { type: string } }).findLast((x) => x.command?.type === m.type);
 		if (m.type === "search") return asked?.botId === "homelab" ? Array.from({ length: 5 }, (_, i) => ({ entryId: 20 + i, text: `The jar of backups ${i}`, role: "assistant" })) : [];
 		if (m.type === "thread-history") return asked?.botId === "homelab" ? [{ kind: "answer", id: "a20", entry: 20, steps: [], text: "The jar of backups 0" }] : [];

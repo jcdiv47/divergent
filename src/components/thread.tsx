@@ -5,7 +5,7 @@ import { Clipboard, computed, createMotion, effect, cleanup, fontScale, Image, t
 import type { TextViewRef } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { appState, type Approval, type Artifact, type Card, confirmed, currentBot, currentHub, deviceState, type Item, type Live, request, showInFinder, type Step, type Task, threadItems } from "../agent";
+import { spaceStatus, type Approval, appState, type Artifact, type Card, confirmed, currentBot, type Item, type Live, offers, request, spaceThere, spaceView, type Step, type Task, threadItems } from "../agent";
 import { errorText } from "../errors";
 import { clock, dayAndTime, elapsed, shortDate } from "../format";
 import { cite, messageParts, openCitation, spotlight } from "../citations";
@@ -26,11 +26,6 @@ const continuous = { borderCurve: "continuous" } as const;
 
 function iconFor(name: string): IconName {
 	return (name in icons ? name : "wrench") as IconName;
-}
-
-/** Selects a vault file in the Finder; its conflict copy sits beside it. */
-function showInVault(path: string) {
-	void showInFinder(path).catch((e) => toastError(t("thread.finderFailed"), errorText(e)));
 }
 
 function linkHandler(url: string) {
@@ -229,7 +224,6 @@ const openSteps = signal<string | null>(null);
 /** The height the latest run's trace had (its header, steps and thinking box). The answer that takes its place is at
  * least as tall, while it streams and once it has landed, so its first short line doesn't let the Thread fall back. Another Thread starts without one. */
 export const heldHeight = linkedSignal<number | undefined>(() => {
-	currentHub();
 	currentBot();
 	return undefined;
 });
@@ -310,6 +304,36 @@ function weatherIcon(code: number): IconName {
 /** The weather now in words: the sky, what it feels like, the wind. */
 function weatherNow(now: NonNullable<Extract<Card, { type: "weather" }>["current"]>): string {
 	return [sky(now.code, now.label), now.feels !== undefined ? t("weather.feelsLike", { temp: now.feels }) : null, now.wind !== undefined ? t("weather.wind", { speed: now.wind }) : null].filter(Boolean).join(" · ");
+}
+
+const MUSIC = ["play", "pause", "resume", "next", "previous"] as const;
+
+/** Something that was done with the music: a record, with nothing to press (DESIGN.md "Music in the Thread"). */
+function MusicCard(props: { card: Extract<Card, { type: "music" }> }) {
+	const action = () => MUSIC.find((one) => one === props.card.action) ?? "play";
+	return (
+		<CardFrame testID="music-card">
+			<CardHeader icon="volume-2" title={t(`music.${action()}`)} />
+			<If when={props.card.title}>
+				<Text class="select-text text-[15px] text-foreground">{props.card.title}</Text>
+			</If>
+			<Text class="select-text text-[13px] text-muted-foreground">{[props.card.artist, props.card.device].filter(Boolean).join(" · ")}</Text>
+		</CardFrame>
+	);
+}
+
+/** A search of a device's photos: they show on that device alone, on a page of its own. */
+function PhotosCard(props: { card: Extract<Card, { type: "photos" }> }) {
+	const here = () => spaceStatus().deviceId === props.card.deviceId;
+	return (
+		<CardFrame testID="photos-card">
+			<CardHeader icon="image" title={t(`photos.card.${plural(props.card.count)}`, { count: props.card.count })} />
+			<Text class="text-[13px] text-muted-foreground">{`“${props.card.ask.query}”`}</Text>
+			<If when={here()} else={<Text class="text-[13px] text-muted-foreground">{t("photos.card.there", { device: props.card.device })}</Text>}>
+				<Button label={t("photos.card.show")} variant="secondary" size="sm" onPress={() => push({ name: "photo-search", ask: props.card.ask })} class="self-start" testID="photos-show" />
+			</If>
+		</CardFrame>
+	);
 }
 
 function WeatherCard(props: { card: Extract<Card, { type: "weather" }> }) {
@@ -451,7 +475,7 @@ export function ApprovalBody(props: { approval: Approval }) {
 		haptics.impact(allow ? "medium" : "light");
 		try {
 			if (allow) {
-				// The key names the exact call; a hub checks it against the signature a paired device sends.
+				// The key names the exact call; the space checks it against the signature.
 				const sent = await confirmed("approval", { id: props.approval.id, key: props.approval.key, allow: true, always }, props.approval.admin ? t("approval.reasonConfirm", { title: say(props.approval.title) }) : t("approval.reasonAllow", { title: say(props.approval.title) }));
 				if (!sent) busy.set(null);
 			} else await request("approval", { id: props.approval.id, allow: false });
@@ -471,7 +495,8 @@ export function ApprovalBody(props: { approval: Approval }) {
 						<Text class={`select-text font-mono ${pointer ? "text-xs" : "text-[13px]"} leading-relaxed text-foreground`}>{say(props.approval.detail)}</Text>
 					</Scroll>
 				</If>
-				<View class="flex-row flex-wrap gap-2">
+				{/* Answering needs the space: pressed without it, it says so. */}
+				<View class={`flex-row flex-wrap gap-2 ${spaceThere() ? "" : "opacity-50"}`} testID="approval-answers">
 					<Button label={t("approval.deny")} variant="secondary" size="md" class={half} loading={busy() === "deny"} disabled={busy() !== null && busy() !== "deny"} onPress={() => void answer(false)} testID="approval-deny" />
 					<Button label={props.approval.admin ? t("approval.confirm") : t("policy.allow")} variant="primary" size="md" class={half} loading={busy() === "allow"} disabled={busy() !== null && busy() !== "allow"} onPress={() => void answer(true)} testID="approval-allow" />
 					<If when={props.approval.canAlways}>
@@ -566,8 +591,10 @@ function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-create
 	const routine = () => appState()?.routines.find((r) => r.id === props.card.routineId);
 	/** One for a single time is gone once it ran: what it posted tells it from one that was removed. */
 	const ran = computed(() => routine() === undefined && threadItems().some((item) => item.kind === "card" && (item.card.type === "reminder" || item.card.type === "routine-result") && item.card.routineId === props.card.routineId));
+	/** What it reads of the devices that none shares ahead of time: it does without while they are away. */
+	const unshared = () => (props.card.needs ?? []).filter((kind) => !Object.values(spaceView()?.sharing ?? {}).some((kinds) => kinds.includes(kind)));
 	/** A reminder of this device's that can't reach you. */
-	const silent = () => currentHub() === null && routine()?.action.kind === "notify" && routine()?.status === "enabled" && (notificationAccess() === "default" || notificationAccess() === "denied");
+	const silent = () => routine()?.action.kind === "notify" && routine()?.status === "enabled" && (notificationAccess() === "default" || notificationAccess() === "denied");
 	return (
 		<CardFrame testID="routine-card">
 			<CardHeader icon="alarm-clock" title={props.card.name} trailing={<Badge label={routine()?.status === "paused" ? t("routine.paused") : props.card.draft && routine()?.status === "draft" ? t("routine.draft") : routine() ? (routine()!.trigger.kind === "event" ? t("routine.listening") : t("routine.scheduled")) : ran() ? t("routine.done") : t("routine.removed")} />} />
@@ -576,6 +603,12 @@ function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-create
 				<View class="flex-row items-center gap-3" testID="notifications-offer">
 					<Text class="flex-1 text-[13px] leading-snug text-warning-foreground">{t("notifications.offer")}</Text>
 					<Button label={t("settings.notifications.turnOn")} variant="tinted" size="sm" onPress={() => void turnOnNotifications()} testID="offer-turn-on" />
+				</View>
+			</If>
+			<If when={routine() && unshared().length > 0}>
+				<View class="flex-row items-center gap-3" testID="share-offer">
+					<Text class="flex-1 text-[13px] leading-snug text-muted-foreground">{t("routine.needs", { what: unshared().map((kind) => t(`settings.share.${kind}.what`)).join(t("list.separator")) })}</Text>
+					<Button label={t("routine.share")} variant="tinted" size="sm" onPress={() => goToSettings("tools")} testID="offer-share" />
 				</View>
 			</If>
 			<If when={routine() && routine()!.status !== "done"}>
@@ -593,7 +626,7 @@ function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-create
 /** One side of a handoff between two of the user's bots, collapsed: "Asked Homelab" or "Reply from Homelab". It opens
  * to plain text, read-only, with no links or actions (DESIGN.md "Switching bots and reading handoffs"). */
 function HandoffCard(props: { handoffId: string; direction: "asked" | "reply" }) {
-	const handoff = () => deviceState()?.handoffs[props.handoffId];
+	const handoff = () => spaceView()?.handoffs[props.handoffId];
 	const title = () => {
 		const h = handoff();
 		if (h === undefined) return props.direction === "asked" ? t("handoff.askedOther") : t("handoff.replyOther");
@@ -606,7 +639,7 @@ function HandoffCard(props: { handoffId: string; direction: "asked" | "reply" })
 
 /** A request another bot handed to this one, as it arrived. */
 export function HandoffRow(props: { item: Extract<Item, { kind: "handoff" }> }) {
-	return <HandoffText title={props.item.roomId ? t("handoff.inRoom", { room: say(props.item.fromName) }) : t("handoff.request", { bot: say(props.item.fromName) })} text={props.item.text} icon={props.item.roomId ? "users" : "bot"} onOpenRoom={props.item.roomId && deviceState()?.rooms.some((r) => r.id === props.item.roomId) ? () => openRoom(props.item.roomId!) : undefined} />;
+	return <HandoffText title={props.item.roomId ? t("handoff.inRoom", { room: say(props.item.fromName) }) : t("handoff.request", { bot: say(props.item.fromName) })} text={props.item.text} icon={props.item.roomId ? "users" : "bot"} onOpenRoom={props.item.roomId && spaceView()?.rooms.some((r) => r.id === props.item.roomId) ? () => openRoom(props.item.roomId!) : undefined} />;
 }
 
 function HandoffText(props: { title: string; text: string; icon: IconName; onOpenRoom?: () => void }) {
@@ -634,6 +667,10 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }>; still?: 
 				switch (c.type) {
 					case "weather":
 						return <WeatherCard card={c} />;
+					case "music":
+						return <MusicCard card={c} />;
+					case "photos":
+						return <PhotosCard card={c} />;
 					case "task":
 						return <TaskCard taskId={c.taskId} />;
 					case "approval":
@@ -670,10 +707,6 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }>; still?: 
 							<CardFrame>
 								<CardHeader icon="triangle-alert" title={t("card.conflict.title")} tone="warning" />
 								<Text class="text-[13px] text-muted-foreground">{t("card.conflict.detail", { path: c.path, copy: c.copy })}</Text>
-								{/* A paired Mac's files aren't on this device. */}
-								<If when={desktopAvailable && currentHub() === null}>
-									<Button label={t("settings.vault.show")} size="sm" onPress={() => showInVault(c.copy)} class="self-start" testID="conflict-reveal" />
-								</If>
 							</CardFrame>
 						);
 					case "kit-applied":
@@ -787,12 +820,12 @@ export function LiveProgress(props: { live: Live }) {
 	);
 }
 
-/** The Settings category that fixes a failure: a refused key in Running and Keys, a quota or a missing model in Models
- * (app.md "When a run fails"). */
-function setupFor(failure: { reason: string; detail?: string }): "running" | "models" | null {
+/** The Settings category that fixes a failure: a refused key in AI Service, a quota or a missing model in Models where the
+ * space lets a device choose them (app.md "When a run fails"). */
+function setupFor(failure: { reason: string; detail?: string }): "ai" | "models" | null {
 	const detail = failure.detail ?? "";
-	if (/\b(401|403)\b|api key|unauthori[sz]ed|authentication/i.test(detail)) return "running";
-	if (failure.reason === "no_model" || /\b(402|429)\b|quota|billing|insufficient|credit/i.test(detail)) return "models";
+	if (/\b(401|403)\b|api key|unauthori[sz]ed|authentication/i.test(detail)) return "ai";
+	if (failure.reason === "no_model" || /\b(402|429)\b|quota|billing|insufficient|credit/i.test(detail)) return offers("models") ? "models" : "ai";
 	return null;
 }
 
@@ -818,8 +851,8 @@ export function FailureRow(props: { failure: { reason: string; detail?: string; 
 						props.onRetry();
 					}}
 				/>
-				<If when={currentHub() === null ? setupFor(props.failure) : null}>
-					{(page) => <Button label={t(page() === "running" ? "settings.category.running" : "settings.category.models")} icon="settings" size="sm" variant="ghost" onPress={() => goToSettings(page())} testID="failure-settings" />}
+				<If when={setupFor(props.failure)}>
+					{(page) => <Button label={t(page() === "ai" ? "ai.title" : "settings.category.models")} icon="settings" size="sm" variant="ghost" onPress={() => goToSettings(page())} testID="failure-settings" />}
 				</If>
 			</View>
 		</View>

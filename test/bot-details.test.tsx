@@ -6,7 +6,7 @@ import { agent, twoBots } from "./agent";
 const besideThread = async (width = 1180) => {
 	let bots: Record<string, unknown>[] = twoBots.bots.map((b) => ({ ...b, at: 1 }));
 	let facts = 1;
-	const a = agent({ deepseek: true }, [{ type: "ready" }, { ...twoBots, bots }, ...bots.map((b) => ({ type: "thread", botId: b.id, items: [{ kind: "answer", id: `a-${b.id}`, steps: [], text: `${b.name} here.` }], hasEarlier: false }))], (m) => {
+	const a = agent({ deepseek: true }, [{ ...twoBots, bots }, ...bots.map((b) => ({ type: "thread", botId: b.id, items: [{ kind: "answer", id: `a-${b.id}`, steps: [], text: `${b.name} here.` }], hasEarlier: false }))], (m) => {
 		if (m.type === "memory") return { facts: Array.from({ length: facts }, (_, i) => ({ id: `f${i}`, tag: "aging", date: "2026-12-01", text: `Fact ${i}` })), revision: "1" };
 		if (m.type !== "bot-save") return undefined;
 		const { op, botId, type, requestId, ...change } = m as Record<string, unknown>;
@@ -14,7 +14,7 @@ const besideThread = async (width = 1180) => {
 		a.push({ ...twoBots, bots });
 		return op === "remove" ? { name: "Homelab", folder: "Homelab", where: "trash" } : {};
 	}, "mac");
-	const app = await open("../App.tsx", { platform: "macos", width, height: 1600, modules: a.modules });
+	const app = await open("./everything.tsx", { platform: "macos", width, height: 1600, modules: a.modules });
 	const remembers = () => {
 		facts++;
 		bots = bots.map((b) => ({ ...b, at: 2 }));

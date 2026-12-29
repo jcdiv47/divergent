@@ -6,7 +6,7 @@
 import { computed, signal, Storage, Text, untracked, View } from "nsh";
 import { currentWindow, GlobalShortcut, isAvailable, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { bringToFront, hasModelKey, primaryBot, requestFor } from "../agent";
+import { bringToFront, primaryBot, requestOf } from "../agent";
 import { errorText } from "../errors";
 import { IconButton, TextArea, Toaster, toastError } from "../ui";
 
@@ -77,13 +77,9 @@ function QuickAsk() {
 		const text = draft().trim();
 		const bot = untracked(askedBot);
 		if (!text || sending()) return;
-		if (!hasModelKey()) {
-			toastError(t("thread.needsKey"), t("thread.needsKeyDetail"));
-			return;
-		}
 		sending.set(true);
 		try {
-			await requestFor(bot, "submit", { text, source: "quick-ask" });
+			await requestOf(bot, "submit", { text, source: "quick-ask" });
 			unsent.set({ bot, text: "" });
 			win.close();
 		} catch (error) {
