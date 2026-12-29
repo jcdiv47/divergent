@@ -2,7 +2,7 @@
 //! it, one JSON object per line, and none carries what the person or their bots say. A webhook goes over as it came.
 //!
 //! From the space: `space` (which it is), `health`, `relay-keys`, and how the first device's pairing goes (`pair-code`,
-//! `pair-joined`, `pair-ended`), `restored` or `restore-failed`, `erased` or `erase-failed`, and `webhook-answer`. From the manager: `tunnel`, `pair-first`, `reset`,
+//! `pair-joined`, `pair-ended`), `devices-removed` after a reset, `restored` or `restore-failed`, `erased` or `erase-failed`, and `webhook-answer`. From the manager: `tunnel`, `pair-first`, `reset`,
 //! `pair-cancel`, `back-up`, `restore`, `erase`, `home`, `webhooks` and `webhook`. An archive goes over a connection of its own, encrypted as it is. The manager may be away: the
 //! space goes on without it, and says again where things are when it is back.
 
@@ -63,16 +63,17 @@ impl Link {
 
     /// Lost when the manager isn't there: it asks for nothing twice, and hears where things are when it comes.
     pub fn say(&self, message: &Value) {
+        self.reaches(message);
+    }
+
+    /// Says it, and resolves whether the manager was there for it.
+    pub fn reaches(&self, message: &Value) -> bool {
         let mut stream = self.stream.lock().unwrap();
         if let Some(to) = stream.as_mut()
             && to.write_all(format!("{message}\n").as_bytes()).is_err()
         {
             *stream = None;
         }
-    }
-
-    /// Whether the manager is there, as far as what was said last could tell.
-    pub fn is_there(&self) -> bool {
-        self.stream.lock().unwrap().is_some()
+        stream.is_some()
     }
 }

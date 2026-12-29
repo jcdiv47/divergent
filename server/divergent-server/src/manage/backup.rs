@@ -105,12 +105,17 @@ fn prune(folder: &Path, extension: &str) {
     }
 }
 
-/// Deletes a space's backups. Anything else in its folder stays, and the folder with it.
-fn forget(folder: &Path) {
+/// Deletes a space's backups. Anything else in its folder stays, and the folder with it. Resolves whether none is left.
+fn forget(folder: &Path) -> bool {
     for date in dates(folder, SPACES) {
         let _ = std::fs::remove_file(folder.join(format!("{date}.{SPACES}")));
     }
     let _ = std::fs::remove_dir(folder);
+    // One that can't be read may still have some.
+    match std::fs::read_dir(folder) {
+        Ok(_) => dates(folder, SPACES).is_empty(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
 }
 
 /// The newest backup, or the newest that isn't after `until`.
@@ -205,11 +210,12 @@ impl Job {
         std::thread::spawn(move || {
             let date = local_at(now).0;
             // A disk that isn't there leaves an empty folder in its place, which isn't filled.
-            let there = match owner(&self.folder) {
+            let look = || match owner(&self.folder) {
                 Ok(Some(id)) if id == self.server_id => Ok(()),
                 Ok(Some(_)) => Err("The backup folder has another server's backups.".to_owned()),
                 Ok(None) | Err(_) => Err("The backup folder isn't there. Is its disk connected? Connect it, then restart divergent-manager.".to_owned()),
             };
+            let there = look();
             if let Some(sealed) = &self.server {
                 let result = there.clone().and_then(|()| self.keep_server(sealed, &date));
                 let _ = events.send(Event::BackedUp(None, result));
@@ -218,10 +224,12 @@ impl Job {
                 let result = there.clone().and_then(|()| self.keep_space(space, connection.as_deref(), &date));
                 let _ = events.send(Event::BackedUp(Some(space.clone()), result));
             }
-            if there.is_ok() {
-                self.aged.iter().for_each(|space| forget(&self.folder.join(space)));
+            let mut forgotten: Vec<String> = self.aged.iter().filter(|space| there.is_ok() && forget(&self.folder.join(space))).cloned().collect();
+            // The disk may have gone meanwhile, and their backups with it.
+            if look().is_err() {
+                forgotten.clear();
             }
-            let _ = events.send(Event::BackupDone);
+            let _ = events.send(Event::BackupDone(forgotten));
         });
     }
 
@@ -325,6 +333,23 @@ mod tests {
         assert_eq!(dates(&folder, SPACES).len(), 7 + 4);
         assert_eq!(dates(&folder, SPACES)[0], "2026-12-31");
         assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 7 + 4 + 3);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_space_is_forgotten_once_none_of_its_backups_is_left() {
+        let folder = folder("forgotten");
+        let (space, kept) = (folder.join("s1"), folder.join("s2"));
+        for one in [&space, &kept] {
+            std::fs::create_dir_all(one).unwrap();
+            std::fs::write(one.join(format!("2026-12-01.{SPACES}")), "").unwrap();
+        }
+        std::fs::write(kept.join("note.txt"), "").unwrap();
+        assert!(forget(&space) && !space.exists() && forget(&space));
+        assert!(forget(&kept) && kept.join("note.txt").exists());
+        // What can't be deleted is tried again another night.
+        std::fs::create_dir(kept.join(format!("2026-12-02.{SPACES}"))).unwrap();
+        assert!(!forget(&kept));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

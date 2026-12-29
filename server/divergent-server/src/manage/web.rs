@@ -222,13 +222,16 @@ impl Page {
     /// Asks for a code, in place of one that is shown.
     fn show_link(&self, id: &str, reset: bool) -> Result<(), Refusal> {
         let mut shown = self.link.lock().unwrap();
+        if self.closed.load(Ordering::SeqCst) {
+            return Err(refuse(StatusCode::SERVICE_UNAVAILABLE, "The page was turned off or has a new password."));
+        }
         *shown = None;
         let stream = self.send(&json!({ "type": if reset { "reset" } else { "pair" }, "id": id }))?;
         let input = stream.try_clone().map_err(|e| refuse(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
         let says = Arc::new(Mutex::new(json!({ "id": id, "reset": reset, "state": "waiting" })));
         let heard = says.clone();
         std::thread::spawn(move || {
-            for line in BufReader::new(input).lines().map_while(Result::ok) {
+            for line in BufReader::new(&input).lines().map_while(Result::ok) {
                 let Ok(said) = serde_json::from_str::<Value>(&line) else { continue };
                 let mut says = heard.lock().unwrap();
                 match said["type"].as_str() {
@@ -238,6 +241,8 @@ impl Page {
                     _ => continue,
                 }
                 if says["state"] != "ready" {
+                    // Nothing more comes, and the page may be gone without a word.
+                    let _ = input.shutdown(std::net::Shutdown::Both);
                     return;
                 }
             }

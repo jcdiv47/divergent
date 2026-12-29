@@ -63,7 +63,8 @@ pub enum Event {
     Relay(u64, Result<(), String>),
     /// A space was copied, or without one the server's part.
     BackedUp(Option<String>, Result<(), String>),
-    BackupDone,
+    /// All that was due, and the people of long ago who have no backup left.
+    BackupDone(Vec<String>),
     /// A webhook, and who waits to tell its sender how it went.
     Hook(webhook::Request, oneshot::Sender<webhook::Answer>),
 }
@@ -382,11 +383,7 @@ impl Manager {
                     None => connection.fail("Set the server up first: divergent-server setup."),
                 },
                 Some("reset") => match message["id"].as_str().filter(|id| self.store.spaces().iter().any(|space| space == id)) {
-                    Some(id) => {
-                        let id = id.to_owned();
-                        self.record("reset", &id);
-                        self.pair(connection, id, true);
-                    }
+                    Some(id) => self.pair(connection, id.into(), true),
                     None => connection.fail("There is no such space. divergent-server status lists them."),
                 },
                 Some("open" | "close") => match self.open(&message) {
@@ -411,7 +408,10 @@ impl Manager {
             Event::Relay(version, result) => self.relayed(version, result),
             Event::BackedUp(space, result) => self.backed_up(space.as_deref(), result),
             Event::Hook(request, answer) => self.hook(request, answer),
-            Event::BackupDone => {
+            Event::BackupDone(forgotten) => {
+                if let Some(gone) = self.store.server["gone"].as_array_mut() {
+                    gone.retain(|gone| !forgotten.iter().any(|id| gone["id"] == *id));
+                }
                 let _ = self.store.save().inspect_err(|error| log::error!("{error}"));
                 let status = self.status();
                 for asked in self.backing_up.take().into_iter().flatten() {
@@ -679,6 +679,8 @@ impl Manager {
             }
             // Sealed for one of its devices: only the relay's token is the manager's part.
             Some("push" | "push-end") => self.relay.push(&message),
+            // Whatever becomes of the code for a new one.
+            Some("devices-removed") => self.record("reset", id),
             Some("pair-code") if waited_for => {
                 let version = self.admit();
                 if let (Some(waiting), Some(link)) = (&mut self.pairing, message["link"].as_str()) {
@@ -976,7 +978,7 @@ pub fn command(what: &[&str]) -> Result<(), String> {
             Ok(())
         }
         ["web", "--port", port] => {
-            let port = port.parse::<u16>().map_err(|_| "Choose a port from 1024 to 65535.")?;
+            let port = port.parse::<u16>().ok().filter(|port| *port >= 1024).ok_or("Choose a port from 1024 to 65535.")?;
             let password = new_password()?;
             next(&mut ask(json!({ "type": "web", "port": port, "password": password.as_str() }))?)?;
             println!("The administrator's page is at http://127.0.0.1:{port}, for this machine only.\nTo open it on other devices, put something that serves HTTPS in front, such as: tailscale serve --bg --https={port} http://127.0.0.1:{port}");

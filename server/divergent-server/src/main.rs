@@ -566,6 +566,7 @@ impl Devices {
         } else {
             log::info!("the administrator removed all of the space's devices");
             let roster = self.members.append(json!({ "op": "reset", "after": roster.last() }), space)?;
+            self.tell_manager(&json!({ "type": "devices-removed" }));
             self.let_in();
             self.clients.say_roster(&roster);
             roster
@@ -959,8 +960,7 @@ fn run(data: &Path, reach: Reach) {
                             devices.tell_manager(&json!({ "type": "erase-failed" }));
                             continue;
                         }
-                        devices.tell_manager(&json!({ "type": "erased" }));
-                        if !devices.manager.as_ref().is_some_and(|manager| manager.is_there()) {
+                        if !devices.manager.as_ref().is_some_and(|manager| manager.reaches(&json!({ "type": "erased" }))) {
                             // The keeper starts this again, which says so once the manager is back.
                             log::warn!("the space is erased, and the manager isn't there to hear it");
                             std::process::exit(1);
