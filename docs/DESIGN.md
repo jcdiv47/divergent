@@ -534,6 +534,8 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Mac Settings window opens / closes (⌘,, the sidebar's Settings, ⌘W) | the system's window animation | the system's |
 | Edit Note / Read Note | the note's source and the note as it reads swap at once, no slide; the button becomes the other's. The title and tags stay above the source, whose text scrolls under them by itself, so a long note is drawn wherever it is scrolled to | same |
 | A note changes from what is saved | Save Note takes the accent (⌘S on the Mac); it is dimmed while there is nothing to save | same |
+| A note's text takes the caret on a phone / loses it | the [formatting bar](#writing-a-note) rises 4pt and fades in over the keyboard, `slow`; leaves at once, as the keyboard goes | appears / disappears |
+| The caret moves into bold text, a list and so on | that tool's icon takes the accent on a wash, `fast`; Decrease and Increase Indent wake in a list | same, at once |
 | Mac Settings category chosen, Back or Forward | selection fill and detail swap at once (the content is already there) | same |
 | Settings search typed | the results narrow at once; No results when none match | same |
 | A line about what needs you, or the setup list, comes or goes at the top of Settings | it fades, `fast`, as the rows below glide on a spring without overshoot, `base` | appears / disappears |
@@ -816,6 +818,37 @@ choosing who speaks first.
 | Send or receive a reply | Follow the end of the list when already near it | Immediate scroll |
 | Reply to a line | Show the quote above the composer and focus the message field | Same, system keyboard |
 | Stop Discussion | Replace round status with the result in place | Same |
+
+### Writing a note
+
+A note is edited as its Markdown source, and the tools write the marks. They are the same everywhere, in one order:
+
+| Tool | Writes | Keys |
+| --- | --- | --- |
+| Heading | `#`, then `##`, `###`, then plain again | ⇧⌘H |
+| Bold | `**…**` | ⌘B |
+| Italic | `*…*` | ⌘I |
+| Bulleted List | `- ` | ⇧⌘8 |
+| Numbered List | `1. `, counting on from the item above | ⇧⌘7 |
+| Checklist | `- [ ] ` | ⇧⌘9 |
+| Decrease Indent, Increase Indent | the item with what is under it, out or under the item above; only in a list | ⇧Tab, Tab |
+| Link | `[…]()`, the caret where the address goes; around a selected address, where the words go | ⌘K |
+| Quote | `> ` | ⇧⌘. |
+| Code | `` `…` ``, or a block around several lines | ⌘E |
+| Strikethrough | `~~…~~` | ⇧⌘X |
+
+- **On phones and tablets** they are on a glass capsule over the keyboard while the text has the caret, 44pt each, scrolling
+  sideways under a fade, with **Hide Keyboard** always in reach at its end. The text ends above the bar, so no line is behind
+  it. A tap on a tool leaves the caret and the keyboard where they are.
+- **On the Mac** they are a quiet row of small icons between the tags and the text, with the keys in their tooltips. Tab goes
+  from the tags to the text past them, since each has its keys. The keys work on a tablet's hardware keyboard too, and only
+  while the text has the caret.
+- **A tool that is on looks chosen**, and pressing it takes its marks away. It works on what is selected, each line by itself,
+  and the same words stay selected. With only a caret, a mark goes in as a pair around it; at the end of the marked words the
+  same tool steps out of them, so ⌘B, a word and ⌘B write one bold word. In a code block only Code works, which removes the block.
+- **Return** goes on with a list, a checklist (unchecked) or a quote, and the numbers after a new item count on. On an empty
+  item it ends the list with a blank line, without which Markdown would take the next words into the last item.
+- What an input method is still composing is never touched.
 
 ### Reviewing a note suggestion
 

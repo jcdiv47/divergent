@@ -329,6 +329,12 @@ export function TextArea(props: {
   scrolls?: { gutter: number };
   /** What the user pasted: its text still goes in; pictures and files are the caller's (`files`). */
   onPaste?: (e: PasteEvent) => void;
+  /** The caret or the selection moved (UTF-16 units). */
+  onSelectionChange?: (selection: { start: number; end: number }) => void;
+  /** Before the text changes: what was typed, `Backspace` or `Enter`. */
+  onKeyPress?: (key: string) => void;
+  /** An input method started or ended composing: until it ends, the text isn't the caller's to change. */
+  onComposing?: (composing: boolean) => void;
   /** `reading`: the size a phone reads memos at (17pt), so writing one looks as reading it does. */
   /** `title`: the first line of a document, large and bold. */
   textSize?: "reading" | "title";
@@ -352,6 +358,9 @@ export function TextArea(props: {
       onFocus={props.onFocus}
       onBlur={props.onBlur}
       onPaste={props.onPaste}
+      onSelectionChange={props.onSelectionChange}
+      onKeyPress={({ key }) => props.onKeyPress?.(key)}
+      onCompositionChange={({ composing }) => props.onComposing?.(composing)}
       pasteMaxSize={32 * 1024 * 1024}
       autoFocus={autoFocus}
       placeholder={props.placeholder}

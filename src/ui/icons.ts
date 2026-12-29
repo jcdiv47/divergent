@@ -17,6 +17,7 @@ import bellIcon from "../../assets/icons/bell.svg";
 import bellRingIcon from "../../assets/icons/bell-ring.svg";
 import bookOpenIcon from "../../assets/icons/book-open.svg";
 import bookmarkIcon from "../../assets/icons/bookmark.svg";
+import boldIcon from "../../assets/icons/bold.svg";
 import botIcon from "../../assets/icons/bot.svg";
 import brainIcon from "../../assets/icons/brain.svg";
 import calendarIcon from "../../assets/icons/calendar.svg";
@@ -77,6 +78,7 @@ import houseIcon from "../../assets/icons/house.svg";
 import imageIcon from "../../assets/icons/image.svg";
 import inboxIcon from "../../assets/icons/inbox.svg";
 import infoIcon from "../../assets/icons/info.svg";
+import italicIcon from "../../assets/icons/italic.svg";
 import kanbanIcon from "../../assets/icons/kanban.svg";
 import keyIcon from "../../assets/icons/key.svg";
 import keyRoundIcon from "../../assets/icons/key-round.svg";
@@ -89,6 +91,9 @@ import libraryIcon from "../../assets/icons/library.svg";
 import linkIcon from "../../assets/icons/link.svg";
 import listIcon from "../../assets/icons/list.svg";
 import listChecksIcon from "../../assets/icons/list-checks.svg";
+import listIndentDecreaseIcon from "../../assets/icons/list-indent-decrease.svg";
+import listIndentIncreaseIcon from "../../assets/icons/list-indent-increase.svg";
+import listOrderedIcon from "../../assets/icons/list-ordered.svg";
 import listPlusIcon from "../../assets/icons/list-plus.svg";
 import listTodoIcon from "../../assets/icons/list-todo.svg";
 import loaderIcon from "../../assets/icons/loader.svg";
@@ -146,6 +151,7 @@ import squareCheckBigIcon from "../../assets/icons/square-check-big.svg";
 import squarePenIcon from "../../assets/icons/square-pen.svg";
 import starIcon from "../../assets/icons/star.svg";
 import starFilledIcon from "../../assets/icons/star-filled.svg";
+import strikethroughIcon from "../../assets/icons/strikethrough.svg";
 import stickyNoteIcon from "../../assets/icons/sticky-note.svg";
 import sunIcon from "../../assets/icons/sun.svg";
 import sunMediumIcon from "../../assets/icons/sun-medium.svg";
@@ -184,6 +190,7 @@ export const icons = {
   "bell-ring": bellRingIcon,
   "book-open": bookOpenIcon,
   "bookmark": bookmarkIcon,
+  "bold": boldIcon,
   "bot": botIcon,
   "brain": brainIcon,
   "calendar": calendarIcon,
@@ -245,6 +252,7 @@ export const icons = {
   "image": imageIcon,
   "inbox": inboxIcon,
   "info": infoIcon,
+  "italic": italicIcon,
   "kanban": kanbanIcon,
   "key": keyIcon,
   "key-round": keyRoundIcon,
@@ -257,6 +265,9 @@ export const icons = {
   "link": linkIcon,
   "list": listIcon,
   "list-checks": listChecksIcon,
+  "list-indent-decrease": listIndentDecreaseIcon,
+  "list-indent-increase": listIndentIncreaseIcon,
+  "list-ordered": listOrderedIcon,
   "list-plus": listPlusIcon,
   "list-todo": listTodoIcon,
   "loader": loaderIcon,
@@ -314,6 +325,7 @@ export const icons = {
   "square-pen": squarePenIcon,
   "star": starIcon,
   "star-filled": starFilledIcon,
+  "strikethrough": strikethroughIcon,
   "sticky-note": stickyNoteIcon,
   "sun": sunIcon,
   "sun-medium": sunMediumIcon,

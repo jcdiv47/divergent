@@ -2,7 +2,7 @@
 // pushed from them and from the Board (Board.tsx).
 
 import { AlertDialog } from "nsh/base";
-import { batch, effect, type InputRef, keyboardFrame, keymap, platform, resource, safeArea, signal, Text, untracked, View } from "nsh";
+import { batch, effect, keyboardFrame, keymap, platform, resource, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { appState, type Bot, currentBot, currentBotRecord, type Found, inOrder, request, requestMove, type Routine, searchThread, selectBot, spaceThere, spaceView, type Task, timesReached } from "../agent";
 import { errorText } from "../errors";
@@ -10,6 +10,7 @@ import { ArtifactBody } from "../components/ArtifactView";
 import { HtmlPage } from "../components/HtmlPage";
 import { AnswerText, TASK_TONE } from "../components/thread";
 import { BotTitle } from "../components/BotTitle";
+import { FormatBar, FormatTools, noteFormat } from "../components/NoteFormat";
 import { headerMenu, Page, PageScroll } from "../components/Page";
 import { ago, dayAndTime, elapsed, plainExcerpt, plainStart, sentence } from "../format";
 import { avatarOf } from "../components/look";
@@ -447,7 +448,7 @@ export function NotePage(props: { id?: string }) {
 	effect(() => {
 		if (timesReached() > 0) untracked(() => failed() && again());
 	});
-	let text: InputRef | undefined;
+	const writing = noteFormat(body, body.set, editing);
 	// The text scrolls at the page's full width, its lines in the column the title is in.
 	const width = signal(0);
 	const gutter = () => (pointer ? Math.max(28, (width() - 768) / 2 + 28) : 20);
@@ -531,14 +532,20 @@ export function NotePage(props: { id?: string }) {
 				<If when={editing()} else={<NoteReader title={title()} tags={splitTags(tags())} body={body()} />}>
 					<View class="flex-1" style={pointer ? undefined : { paddingBottom: Math.max(safeArea().bottom, keyboardFrame().height), paddingLeft: safeArea().left, paddingRight: safeArea().right }} onLayout={({ bounds }) => width.set(bounds.size.width)} testID="note-editor">
 						<View class={`w-full gap-3 self-center ${pointer ? "max-w-[768px] px-6 pt-2" : "px-4 pt-3"}`}>
-							<TextArea label={t("notes.titleField")} textSize="title" value={title()} onChange={(v) => title.set(v.replace(/\n/g, " "))} placeholder={t("notes.untitled")} submitBehavior="submit" onSubmit={() => text?.focus()} autoFocus={!props.id} testID="note-title" />
+							<TextArea label={t("notes.titleField")} textSize="title" value={title()} onChange={(v) => title.set(v.replace(/\n/g, " "))} placeholder={t("notes.untitled")} submitBehavior="submit" onSubmit={writing.focus} autoFocus={!props.id} testID="note-title" />
 							<View class="flex-row items-center gap-1.5 px-1">
 								<Icon name="tag" size={pointer ? 13 : 16} tone="muted" />
-								<TextArea label={t("notes.tags")} value={tags()} onChange={(v) => tags.set(v.replace(/\n/g, " "))} placeholder={t("notes.tagsPlaceholder")} submitBehavior="submit" onSubmit={() => text?.focus()} class="flex-1" />
+								<TextArea label={t("notes.tags")} value={tags()} onChange={(v) => tags.set(v.replace(/\n/g, " "))} placeholder={t("notes.tagsPlaceholder")} submitBehavior="submit" onSubmit={writing.focus} class="flex-1" />
 							</View>
+							<If when={pointer}>
+								<FormatTools format={writing} />
+							</If>
 							<Separator quiet />
 						</View>
-						<TextArea ref={(input) => (text = input)} label={t("notes.text")} textSize="reading" value={body()} onChange={body.set} placeholder={t("notes.textPlaceholder")} scrolls={{ gutter: gutter() }} class="flex-1 pt-3" testID="note-body" />
+						<TextArea {...writing.input} label={t("notes.text")} textSize="reading" value={body()} placeholder={t("notes.textPlaceholder")} scrolls={{ gutter: gutter() }} class="flex-1 pt-3" testID="note-body" />
+						<If when={!pointer}>
+							<FormatBar format={writing} />
+						</If>
 					</View>
 				</If>
 			</If>

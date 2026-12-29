@@ -139,6 +139,8 @@ A link opens in your browser. Press and hold it (or right-click) and choose **Sh
 
 Open **Notes** from the bot's page (or the sidebar on the Mac and iPad, ⌘5) and search titles, text or tags. A note opens with its Markdown formatted: headings, lists, tables, links and code. Choose **Edit Note** to change it, **Read Note** to see your edit formatted, and **Save Note** to keep it, or start one with **New Note**. Back keeps unsaved edits in memory, each with its bot, until you quit. If the assistant changes your note meanwhile, copy your edits before reopening it.
 
+While you edit, the buttons over the keyboard (above the text on the Mac) write the Markdown for you: headings, bold, italic, lists, checklists, links, quotes, code and strikethrough. Select some words first, or press a button and type. Press it again to take the formatting away. Return goes on with a list, and Return on an empty item ends it. On the Mac, or with a keyboard on your iPad, ⌘B, ⌘I and ⌘K make bold, italic and a link, and Tab moves a list item in. Point at a button on the Mac to see its keys.
+
 **New Device Note** makes a note that never leaves this device: not even your bots can read it, and it is gone if you lose the device or delete the app.
 
 On iPhone, **Review Draft → Copy to a New Note** brings shared text or a Shortcuts question into the editor. This keeps the original in the inbox. You can also start from a blank note. Choose **Suggest Title and Tag** to see a proposed title and category. Review the source and choose **Use Suggestion** or **Dismiss**. Only **Save Note** writes the note to your assistant.
