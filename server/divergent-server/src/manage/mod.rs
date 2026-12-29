@@ -3,12 +3,14 @@
 //! `link.rs` lists, and it refuses the rest.
 //!
 //! It has one local socket. A space connects to it and is told apart by its system account; `divergent-server setup`,
-//! `status`, `pair`, `reset`, `open`, `close`, `webhooks`, `backup` and `restore` do, as the system's administrator or the manager's own account.
+//! `status`, `pair`, `reset`, `open`, `close`, `webhooks`, `web`, `backup` and `restore` do, as the system's administrator or the manager's own account. So does the administrator's page (`web.rs`), which this process serves.
 
 pub mod backup;
 mod launcher;
+mod people;
 mod relay;
 mod store;
+mod web;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -55,6 +57,8 @@ pub enum Event {
     Asked(Arc<Connection>, Value),
     /// Setting up: the relay's address and token were tried, and this is its region.
     SetUp(Arc<Connection>, SetUp),
+    /// The administrator's page: its port and what is kept of its password, or neither to end it.
+    Web(Arc<Connection>, Option<(u16, Value)>),
     /// The keys of this version were registered, or not.
     Relay(u64, Result<(), String>),
     /// A space was copied, or without one the server's part.
@@ -152,6 +156,12 @@ struct Manager {
     tried: Option<Instant>,
     /// What went wrong with the spaces that are to get their backup.
     not_restored: HashMap<String, String>,
+    /// The spaces that couldn't delete all they have.
+    not_erased: HashMap<String, String>,
+    /// Where this manager listens, for the page it serves.
+    socket: PathBuf,
+    /// The administrator's page, or why it isn't there.
+    web: Option<Result<web::Listener, String>>,
     /// Whether systemd runs it as a service of the system.
     service: bool,
     /// Where webhooks arrive, or why they don't.
@@ -200,6 +210,9 @@ pub fn run(options: &Options) -> Result<(), String> {
         started: Instant::now(),
         tried: None,
         not_restored: HashMap::new(),
+        not_erased: HashMap::new(),
+        socket: std::path::absolute(options.socket).map_err(|e| e.to_string())?,
+        web: None,
         service: others,
         hooks: None,
         hooked: HashMap::new(),
@@ -208,7 +221,8 @@ pub fn run(options: &Options) -> Result<(), String> {
     };
     manager.use_relay();
     manager.listen_for_hooks();
-    for id in manager.store.spaces() {
+    manager.serve_page();
+    for id in manager.store.running() {
         manager.start(&id);
     }
     log::info!("the manager runs {} spaces", manager.spaces.len());
@@ -225,6 +239,7 @@ pub fn run(options: &Options) -> Result<(), String> {
         if looked.elapsed() > LOOK {
             looked = Instant::now();
             manager.back_up_if_due();
+            manager.erase_if_due();
         }
         match next.recv_timeout(Duration::from_secs(1)) {
             Ok(event) => manager.on(event),
@@ -286,6 +301,10 @@ fn serve(stream: UnixStream, launcher: &Mutex<Launcher>, transfers: &Transfers, 
                 Ok(done) => drop(events.send(Event::SetUp(connection.clone(), done))),
                 Err(error) => connection.fail(&error),
             },
+            Some("web") => match page_of(&first) {
+                Ok(page) => drop(events.send(Event::Web(connection.clone(), page))),
+                Err(error) => connection.fail(&error),
+            },
             _ => drop(events.send(Event::Asked(connection.clone(), first))),
         }
         // It waits for answers until one side ends it.
@@ -294,6 +313,15 @@ fn serve(stream: UnixStream, launcher: &Mutex<Launcher>, transfers: &Transfers, 
         connection.fail("Only this machine's administrator can do that. Use sudo.");
     }
     let _ = events.send(Event::Left(connection));
+}
+
+/// The port and the password of the administrator's page. Here, since working the password out takes a moment.
+fn page_of(message: &Value) -> Result<Option<(u16, Value)>, String> {
+    if message["port"].is_null() {
+        return Ok(None);
+    }
+    let port = message["port"].as_u64().and_then(|port| port.try_into().ok()).filter(|port| *port >= 1024).ok_or("Choose a port from 1024 to 65535.")?;
+    Ok(Some((port, web::seal(message["password"].as_str().unwrap_or_default())?)))
 }
 
 fn set_up(message: &Value) -> Result<SetUp, String> {
@@ -331,14 +359,34 @@ impl Manager {
                 Ok(()) => connection.say(&json!({ "type": "set-up" })),
                 Err(error) => connection.fail(&error),
             },
+            Event::Web(connection, page) => match self.choose_page(page) {
+                Ok(()) => connection.say(&self.status()),
+                Err(error) => connection.fail(&error),
+            },
             Event::Asked(connection, message) => match message["type"].as_str() {
                 Some("status") => connection.say(&self.status()),
-                Some("pair") => match self.store.administrator() {
-                    Some(id) => self.pair(connection, id, false),
+                Some("person-add") => match self.add_person(&message) {
+                    Ok(id) => connection.say(&json!({ "type": "added", "id": id })),
+                    Err(error) => connection.fail(&error),
+                },
+                Some("person") => match self.change_person(&message) {
+                    Ok(()) => connection.say(&json!({ "type": "changed" })),
+                    Err(error) => connection.fail(&error),
+                },
+                Some("pair" | "reset") if message["id"].as_str().and_then(|id| self.store.person(id)).is_some_and(|person| !people::is_active(person)) => {
+                    connection.fail("This person is suspended or removed. Let them back in first.");
+                }
+                Some("pair") => match message["id"].as_str().map(str::to_owned).or_else(|| self.store.administrator()) {
+                    Some(id) if self.store.person(&id).is_some() => self.pair(connection, id, false),
+                    Some(_) => connection.fail("There is no such space. divergent-server status lists them."),
                     None => connection.fail("Set the server up first: divergent-server setup."),
                 },
                 Some("reset") => match message["id"].as_str().filter(|id| self.store.spaces().iter().any(|space| space == id)) {
-                    Some(id) => self.pair(connection, id.into(), true),
+                    Some(id) => {
+                        let id = id.to_owned();
+                        self.record("reset", &id);
+                        self.pair(connection, id, true);
+                    }
                     None => connection.fail("There is no such space. divergent-server status lists them."),
                 },
                 Some("open" | "close") => match self.open(&message) {
@@ -391,9 +439,7 @@ impl Manager {
         if self.store.administrator().is_some() {
             return Err("This server is set up already.".into());
         }
-        let mut random = [0; 5];
-        getrandom::fill(&mut random).map_err(|e| e.to_string())?;
-        let id: String = std::iter::once("s".to_owned()).chain(random.iter().map(|byte| format!("{byte:02x}"))).collect();
+        let id = people::new_id()?;
         let before = (self.store.server.clone(), self.store.secrets.clone());
         self.store.secrets["tunnels"][&id] = Config::new(new.region.clone())?.into_value();
         self.store.secrets["relayToken"] = json!(new.token.as_str());
@@ -419,8 +465,16 @@ impl Manager {
             log::warn!("nobody has the space {id}");
             return connection.end();
         }
-        let restore = self.store.server["people"].as_array().into_iter().flatten().find(|person| person["id"] == *id).map_or(Value::Null, |person| person["restore"].clone());
-        if restore.is_null() {
+        let person = self.store.person(&id).cloned().unwrap_or_default();
+        if !people::runs(&person) {
+            // It was on its way when it was told to stop.
+            let _ = self.launcher.lock().unwrap().stop(&id).inspect_err(|error| log::error!("space {id} didn't stop: {error}"));
+            return connection.end();
+        }
+        let restore = &person["restore"];
+        if person["erase"] == true {
+            connection.say(&json!({ "type": "erase" }));
+        } else if restore.is_null() {
             connection.say(&self.tunnel_of(&id));
         } else {
             // First what was in it. Its devices come when that is there.
@@ -528,6 +582,34 @@ impl Manager {
         Ok(())
     }
 
+    /// Serves the administrator's page, if there is to be one.
+    fn serve_page(&mut self) {
+        // First, or its port is still taken.
+        self.web = None;
+        let port = self.store.server["web"]["port"].as_u64().and_then(|port| port.try_into().ok());
+        self.web = port.map(|port| web::listen(port, self.store.secrets["web"].clone(), &self.socket).inspect_err(|error| log::error!("the administrator's page isn't there: {error}")));
+    }
+
+    /// Turns the page on with a new password, which ends every session, or off.
+    fn choose_page(&mut self, page: Option<(u16, Value)>) -> Result<(), String> {
+        if self.store.administrator().is_none() {
+            return Err("Set the server up first: divergent-server setup.".into());
+        }
+        let before = (self.store.server.clone(), self.store.secrets.clone());
+        let (port, password) = page.map_or((Value::Null, Value::Null), |(port, password)| (json!({ "port": port }), password));
+        (self.store.server["web"], self.store.secrets["web"]) = (port, password);
+        self.serve_page();
+        let done = match &self.web {
+            Some(Err(error)) => Err(error.clone()),
+            _ => self.store.save(),
+        };
+        if done.is_err() {
+            (self.store.server, self.store.secrets) = before;
+            self.serve_page();
+        }
+        done
+    }
+
     /// Hands a webhook to the space its address names. Whether it is good, only that space can say.
     fn hook(&mut self, request: webhook::Request, answer: oneshot::Sender<webhook::Answer>) {
         let id = request.space.clone();
@@ -617,6 +699,8 @@ impl Manager {
                 // Whether it had it before, or starts over now and asks again.
                 self.tell(id, &self.tunnel_of(id));
             }
+            Some("erased") => self.erased(id),
+            Some("erase-failed") => drop(self.not_erased.insert(id.into(), "Some of its files couldn't be deleted.".into())),
             Some("restore-failed") => drop(self.not_restored.insert(id.into(), "its backup is damaged".into())),
             // For somebody who left meanwhile.
             Some("pair-code" | "pair-joined" | "pair-ended") => {}
@@ -626,7 +710,7 @@ impl Manager {
 
     /// Has the relay admit what the spaces named last. Resolves the version these keys have.
     fn admit(&self) -> u64 {
-        let named = self.store.server["people"].as_array().into_iter().flatten().filter_map(|person| person["keys"].as_array());
+        let named = self.store.server["people"].as_array().into_iter().flatten().filter(|person| people::is_active(person)).filter_map(|person| person["keys"].as_array());
         let mut keys: Vec<String> = named.flatten().filter_map(|key| key.as_str().map(str::to_owned)).collect();
         keys.sort();
         keys.dedup();
@@ -716,7 +800,7 @@ impl Manager {
 
     /// Whether every space is there, or had its time to come.
     fn is_gathered(&self) -> bool {
-        self.started.elapsed() > GATHER || self.store.spaces().iter().all(|id| self.spaces.get(id).is_some_and(|space| space.connection.is_some()))
+        self.started.elapsed() > GATHER || self.store.running().iter().all(|id| self.spaces.get(id).is_some_and(|space| space.connection.is_some()))
     }
 
     fn back_up_for(&mut self, asked: &Arc<Connection>) -> Result<(), String> {
@@ -741,7 +825,7 @@ impl Manager {
         // After a clock that was wrong, too.
         let due = |last: &Value| last["night"] != night;
         let people = self.store.server["people"].as_array().into_iter().flatten();
-        if due(chosen) || people.filter(|person| person["restore"].is_null()).any(|person| due(&person["backup"])) {
+        if due(chosen) || people.filter(|person| person["restore"].is_null() && people::is_active(person)).any(|person| due(&person["backup"])) {
             self.tried = Some(Instant::now());
             let _ = self.back_up(due).inspect_err(|error| log::error!("nothing is backed up: {error}"));
         }
@@ -752,12 +836,13 @@ impl Manager {
         let chosen = &self.store.server["backup"];
         let server = due(chosen).then(|| backup::seal_server(&self.store.server, &self.store.secrets, chosen["code"].as_str().unwrap_or_default()));
         let server = server.transpose()?;
-        // One that waits for its own backup has nothing to copy, and would replace what it waits for.
-        let people = self.store.server["people"].as_array().into_iter().flatten().filter(|person| person["restore"].is_null() && due(&person["backup"]));
+        // One that waits for its own backup has nothing to copy, and would replace what it waits for. One that doesn't run
+        // changes nothing, and keeps the backups it has.
+        let people = self.store.server["people"].as_array().into_iter().flatten().filter(|person| person["restore"].is_null() && people::is_active(person) && due(&person["backup"]));
         let spaces = people.filter_map(|person| person["id"].as_str()).map(|id| (id.to_owned(), self.spaces.get(id).and_then(|space| space.connection.clone()))).collect();
         self.backing_up = Some(Vec::new());
         let server_id = self.store.server["id"].as_str().unwrap_or_default().to_owned();
-        backup::Job { folder, server_id, server, spaces, transfers: self.transfers.clone() }.start(crate::now(), self.events.clone());
+        backup::Job { folder, server_id, server, spaces, aged: self.aged(), transfers: self.transfers.clone() }.start(crate::now(), self.events.clone());
         Ok(())
     }
 
@@ -806,7 +891,7 @@ impl Manager {
         self.use_relay();
         // The relay may be new too.
         self.admit();
-        for id in self.store.spaces() {
+        for id in self.store.running() {
             self.start(&id);
         }
         Ok(())
@@ -817,7 +902,11 @@ impl Manager {
         let spaces: Vec<Value> = people
             .map(|person| {
                 let space = person["id"].as_str().and_then(|id| self.spaces.get(id));
-                json!({ "name": person["name"], "id": person["id"], "running": space.is_some_and(|space| space.connection.is_some()), "health": space.map(|space| &space.health), "home": person["home"], "backup": person["backup"], "restoring": !person["restore"].is_null(), "notRestored": person["id"].as_str().and_then(|id| self.not_restored.get(id)) })
+                let mut said = json!({ "name": person["name"], "id": person["id"], "running": space.is_some_and(|space| space.connection.is_some()), "health": space.map(|space| &space.health), "home": person["home"], "backup": person["backup"], "restoring": people::is_active(person) && !person["restore"].is_null(), "notRestored": person["id"].as_str().and_then(|id| self.not_restored.get(id)), "notErased": person["id"].as_str().and_then(|id| self.not_erased.get(id)) });
+                if let (Some(said), Value::Object(more)) = (said.as_object_mut(), people::describe(person)) {
+                    said.extend(more);
+                }
+                said
             })
             .collect();
         let relay = match &self.relayed {
@@ -825,13 +914,13 @@ impl Manager {
             Some(Ok(())) => json!("ok"),
             Some(Err(error)) => json!(error),
         };
-        json!({ "type": "status", "version": env!("CARGO_PKG_VERSION"), "name": self.store.server["name"], "relay": { "url": self.store.server["relay"]["url"], "state": relay }, "service": self.service, "backup": self.store.server["backup"], "webhooks": { "port": self.hook_port(), "error": self.hooks.as_ref().and_then(|hooks| hooks.as_ref().err()) }, "spaces": spaces })
+        json!({ "type": "status", "version": env!("CARGO_PKG_VERSION"), "name": self.store.server["name"], "relay": { "url": self.store.server["relay"]["url"], "state": relay }, "service": self.service, "backup": self.store.server["backup"], "webhooks": { "port": self.hook_port(), "error": self.hooks.as_ref().and_then(|hooks| hooks.as_ref().err()) }, "web": { "port": self.store.server["web"]["port"], "error": self.web.as_ref().and_then(|web| web.as_ref().err()) }, "log": self.store.server["log"], "spaces": spaces })
     }
 }
 
 // ---- the command ----------------------------------------------------------------------------------------------------
 
-/// `setup`, `status`, `pair`, `reset`, `open`, `close`, `webhooks`, `backup` and `restore`: asks the running manager.
+/// `setup`, `status`, `pair`, `reset`, `open`, `close`, `webhooks`, `web`, `backup` and `restore`: asks the running manager.
 pub fn command(what: &[&str]) -> Result<(), String> {
     let (what, socket) = match what {
         [rest @ .., "--socket", socket] => (rest, PathBuf::from(socket)),
@@ -876,6 +965,18 @@ pub fn command(what: &[&str]) -> Result<(), String> {
                 _ => return Err(crate::USAGE.into()),
             };
             print_status(&next(&mut ask(json!({ "type": "webhooks", "port": port }))?)?);
+            Ok(())
+        }
+        ["web", "--off"] => {
+            next(&mut ask(json!({ "type": "web", "port": null }))?)?;
+            println!("The administrator's page is off.");
+            Ok(())
+        }
+        ["web", "--port", port] => {
+            let port = port.parse::<u16>().map_err(|_| "Choose a port from 1024 to 65535.")?;
+            let password = new_password()?;
+            next(&mut ask(json!({ "type": "web", "port": port, "password": password.as_str() }))?)?;
+            println!("The administrator's page is at http://127.0.0.1:{port}, for this machine only.\nTo open it on other devices, put something that serves HTTPS in front, such as: tailscale serve --bg --https={port} http://127.0.0.1:{port}");
             Ok(())
         }
         ["pair"] => pair(&mut ask(json!({ "type": "pair" }))?, next),
@@ -954,6 +1055,36 @@ pub fn command(what: &[&str]) -> Result<(), String> {
         }
         _ => Err(crate::USAGE.into()),
     }
+}
+
+/// A password as it is typed, twice, without showing it.
+fn new_password() -> Result<Zeroizing<String>, String> {
+    let read = |what: &str| -> Result<Zeroizing<String>, String> {
+        eprintln!("{what}");
+        let mut typed = Zeroizing::new(String::with_capacity(512));
+        // SAFETY: `now` is filled in by `tcgetattr` before it is used, and the descriptor is this process's input.
+        let shown = unsafe {
+            let mut now: libc::termios = std::mem::zeroed();
+            (libc::tcgetattr(0, &mut now) == 0).then(|| {
+                let mut hidden = now;
+                hidden.c_lflag &= !libc::ECHO;
+                libc::tcsetattr(0, libc::TCSAFLUSH, &hidden);
+                now
+            })
+        };
+        let done = std::io::stdin().read_line(&mut typed);
+        if let Some(shown) = shown {
+            // SAFETY: what `tcgetattr` gave.
+            unsafe { libc::tcsetattr(0, libc::TCSAFLUSH, &shown) };
+        }
+        done.map_err(|e| e.to_string())?;
+        Ok(Zeroizing::new(typed.trim_end_matches(['\r', '\n']).to_owned()))
+    };
+    let password = read("A password for the administrator's page, at least 12 characters:")?;
+    if *read("Again:")? != *password {
+        return Err("Those aren't the same. Nothing was changed.".into());
+    }
+    Ok(password)
 }
 
 /// The backup folder by its full path. A new one is made; one with anything else in it is refused.
@@ -1057,6 +1188,7 @@ fn print_status(status: &Value) {
     for space in status["spaces"].as_array().into_iter().flatten() {
         let health = &space["health"];
         let state = match (space["running"] == true, &health["unlocked"]) {
+            _ if space["state"] != "active" => space["state"].as_str().unwrap_or("–"),
             (false, _) => "not running",
             (true, Value::Bool(true)) => "unlocked",
             _ => "locked",
@@ -1069,6 +1201,11 @@ fn print_status(status: &Value) {
         if space["restoring"] == true {
             println!("  {}", space["notRestored"].as_str().map_or("Its backup is being restored.".to_owned(), |why| format!("It isn't restored: {why}.")));
         }
+    }
+    match (status["web"]["port"].as_u64(), status["web"]["error"].as_str()) {
+        (_, Some(error)) => println!("Administrator's page: {error}"),
+        (Some(port), None) => println!("Administrator's page: http://127.0.0.1:{port}"),
+        (None, None) => {}
     }
     match (&status["webhooks"]["port"], status["webhooks"]["error"].as_str()) {
         (Value::Null, _) => {}

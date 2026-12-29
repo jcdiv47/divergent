@@ -1,0 +1,44 @@
+/* The colours are those of theme.json. */
+:root {
+	color-scheme: light dark;
+	--back: light-dark(#f2f2f7, #000);
+	--card: light-dark(#fff, #1c1c1e);
+	--text: light-dark(#000, #fff);
+	--quiet: light-dark(#6e6e73, #98989f);
+	--blue: light-dark(#0088ff, #0091ff);
+	--link: light-dark(#0068da, #0091ff);
+	--red: light-dark(#c9241a, #ff7a70);
+	--line: light-dark(#3c3c432e, #54545899);
+	--fill: light-dark(#0000000f, #ffffff1f);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--back); color: var(--text); font: 16px/1.4 -apple-system, system-ui, sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 24px 16px 64px; }
+header, .heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+h1 { font-size: 26px; margin: 0; }
+h2 { font-size: 18px; margin: 0; }
+p { margin: 4px 0; }
+section { margin-top: 32px; }
+.quiet { color: var(--quiet); font-size: 14px; }
+.error { color: var(--red); }
+.error:empty { display: none; }
+.group { list-style: none; margin: 10px 0 0; padding: 0 16px; background: var(--card); border-radius: 14px; }
+.group li { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.group li:first-child { border-top: 0; }
+.name { font-weight: 600; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+button { font: inherit; font-size: 15px; min-height: 36px; padding: 6px 14px; border: 0; border-radius: 10px; background: var(--fill); color: var(--link); cursor: pointer; white-space: nowrap; }
+button:active { opacity: .7; }
+button:disabled { opacity: .4; cursor: default; }
+button.primary { background: var(--blue); color: #fff; }
+button.danger { color: var(--red); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+label { display: block; margin-top: 12px; color: var(--quiet); font-size: 14px; }
+input { display: block; width: 100%; margin-top: 4px; padding: 9px 12px; font: inherit; font-size: 16px; color: var(--text); background: var(--back); border: 1px solid var(--line); border-radius: 10px; }
+#login { max-width: 340px; margin: 18vh auto 0; padding: 24px; background: var(--card); border-radius: 22px; }
+#login button { width: 100%; margin-top: 16px; }
+dialog { width: min(420px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 22px; background: var(--card); color: var(--text); }
+dialog::backdrop { background: #0000004d; }
+dialog .buttons { justify-content: flex-end; margin-top: 18px; }
+#link-qr { display: block; width: 260px; max-width: 100%; margin: 16px auto; image-rendering: pixelated; border-radius: 10px; }

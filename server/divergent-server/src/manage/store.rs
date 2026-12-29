@@ -22,10 +22,11 @@ pub struct Store {
     _lock: File,
     key: Option<Zeroizing<[u8; 32]>>,
     /// `{ layout, id, generation, name, relay: { url, region }, backup: { folder, code, night, at, error }, people: [{ id,
-    /// name, administrator, keys, home, backup: { night, at, error }, restore }] }`. `backup.code` is the public half of the
+    /// name, administrator, keys, home, backup: { night, at, error }, restore, suspended, removed, erase }], web: { port }, log:
+    /// [{ at, what, id, name }], gone: [{ id, at }] }`. `backup.code` is the public half of the
     /// server recovery code, and `restore` is there until the space got its backup.
     pub server: Value,
-    /// `{ relayToken, tunnels: { <space>: … } }`
+    /// `{ relayToken, tunnels: { <space>: … }, web: { salt, hash } }`
     pub secrets: Value,
 }
 
@@ -95,6 +96,11 @@ impl Store {
     /// The IDs of the spaces.
     pub fn spaces(&self) -> Vec<String> {
         self.server["people"].as_array().into_iter().flatten().filter_map(|person| person["id"].as_str().map(str::to_owned)).collect()
+    }
+
+    /// The IDs of the spaces that have to run.
+    pub fn running(&self) -> Vec<String> {
+        self.server["people"].as_array().into_iter().flatten().filter(|person| super::people::runs(person)).filter_map(|person| person["id"].as_str().map(str::to_owned)).collect()
     }
 
     pub fn administrator(&self) -> Option<String> {

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Divergent Administration</title>
+<link rel="stylesheet" href="page.css">
+<script src="page.js" defer></script>
+</head>
+<body>
+<noscript>This page needs JavaScript.</noscript>
+
+<form id="login" hidden>
+	<h1>Divergent</h1>
+	<label for="password">Administrator password</label>
+	<input id="password" type="password" autocomplete="current-password" required>
+	<p class="error" role="alert"></p>
+	<button class="primary">Sign In</button>
+</form>
+
+<main id="main" hidden>
+	<header>
+		<div><h1 id="server"></h1><p id="health" class="quiet"></p></div>
+		<button id="logout">Sign Out</button>
+	</header>
+	<p id="error" class="error" role="alert"></p>
+
+	<section>
+		<div class="heading"><h2>People</h2><button id="add" class="primary">Add Person…</button></div>
+		<ul id="people" class="group"></ul>
+	</section>
+
+	<section>
+		<h2>Administration log</h2>
+		<ul id="log" class="group"></ul>
+	</section>
+</main>
+
+<dialog id="ask" aria-labelledby="ask-title">
+	<form method="dialog">
+		<h2 id="ask-title"></h2>
+		<p id="ask-text"></p>
+		<label id="ask-name">Name<input type="text" maxlength="64" autocomplete="off"></label>
+		<label id="ask-password">Administrator password<input type="password" autocomplete="current-password"></label>
+		<p class="error" role="alert"></p>
+		<div class="buttons"><button type="button" id="ask-cancel">Cancel</button><button id="ask-go"></button></div>
+	</form>
+</dialog>
+
+<dialog id="link" aria-labelledby="link-title">
+	<h2 id="link-title"></h2>
+	<p id="link-text" aria-live="polite"></p>
+	<canvas id="link-qr" role="img" aria-label="QR code of the link"></canvas>
+	<input id="link-address" type="text" readonly aria-label="Link">
+	<div class="buttons"><button id="link-close"></button><button id="link-copy" class="primary">Copy Link</button></div>
+</dialog>
+</body>
+</html>

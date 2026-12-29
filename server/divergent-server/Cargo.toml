@@ -9,7 +9,7 @@ description = "Runs a space without an app: divergent-host on a sealed data fold
 default = ["tunnel"]
 # How devices reach the space: links libtailcat, which divergent-tunnel builds with Go. Without it a space is spoken to
 # only over this process's input and output.
-tunnel = ["dep:divergent-tunnel", "dep:chacha20poly1305", "dep:qrcode"]
+tunnel = ["dep:divergent-tunnel", "dep:chacha20poly1305", "dep:qrcode", "dep:argon2", "dep:axum"]
 
 [dependencies]
 divergent-tunnel = { path = "../divergent-tunnel", optional = true }
@@ -17,6 +17,9 @@ divergent-host = { path = "../divergent-host", features = ["sealed"] }
 divergent-key = { path = "../divergent-key" }
 divergent-roster = { path = "../divergent-roster" }
 base64 = "0.22"
+# The administrator's page.
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"], optional = true }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"], optional = true }
 getrandom = "0.3"
 libc = "0.2"
 chacha20poly1305 = { version = "0.11", features = ["zeroize"], optional = true }

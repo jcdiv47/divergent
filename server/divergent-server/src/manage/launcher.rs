@@ -69,6 +69,28 @@ impl Launcher {
         }
     }
 
+    /// Ends a space's keeper, and with it the space, which is locked then.
+    pub fn stop(&mut self, id: &str) -> Result<(), String> {
+        match self {
+            Launcher::Systemd { user, unit } => {
+                let mut command = Command::new("systemctl");
+                if *user {
+                    command.arg("--user");
+                }
+                let done = command.args(["--no-ask-password", "--no-block", "stop", &format!("{unit}@{id}.service")]).output().map_err(|e| format!("systemctl didn't run: {e}"))?;
+                if done.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&done.stderr).trim().to_owned()) }
+            }
+            Launcher::Direct { running, .. } => {
+                if let Some(mut child) = running.remove(id).and_then(|space| space.child) {
+                    // SAFETY: it is this process's child and not reaped yet, so the number is still its own.
+                    unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
+                    child.wait().map_err(|e| e.to_string())?;
+                }
+                Ok(())
+            }
+        }
+    }
+
     /// Starts keepers that ended again, waiting longer each time. systemd does that by itself.
     pub fn tend(&mut self) {
         let Launcher::Direct { running, .. } = self else { return };
