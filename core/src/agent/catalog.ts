@@ -2,14 +2,15 @@
 // limits, and what each tier offers of them. A tier offers setups: a model with an optional thinking level and, on
 // OpenRouter, the upstream providers that serve it. `pi-ai` stays the engine: it knows how to call every model (its API,
 // endpoint, thinking map and compatibility flags); the catalog only curates and overrides data fields. A model `pi-ai`
-// doesn't know yet names a `base` it does know to be called like. Pure: no host access, so the check script and tests
-// read it the same way.
+// doesn't know yet names a `base` it does know to be called like. Beside chat models it lists System One models, which
+// answer typed questions and nothing else, for the `classifier` tier alone. Pure: no host access, so the check script and
+// tests read it the same way.
 
 import bundled from "../../catalog.json";
 import type { Tier } from "./state.ts";
 
 /** The format this build reads. */
-export const CATALOG_VERSION = 2;
+export const CATALOG_VERSION = 3;
 
 export const TIERS: readonly Tier[] = ["fast", "smart", "cheap", "classifier"];
 
@@ -22,8 +23,13 @@ export const TIER_FALLBACK: Record<Tier, readonly Tier[]> = { fast: [], smart: [
 
 export type CatalogCost = { input: number; output: number; cacheRead: number; cacheWrite: number };
 
+/** What a listed model is for: `chat`, or `classifier` for a System One model. As `pi-ai` names them. */
+export type CatalogType = "chat" | "classifier";
+
 export type CatalogModel = {
 	id: string;
+	/** Absent for a chat model. */
+	type?: "classifier";
 	/** The name Settings shows. */
 	name: string;
 	/** Who makes the model, for a gateway that serves many makers (OpenRouter). */
@@ -31,7 +37,8 @@ export type CatalogModel = {
 	/** A model `pi-ai` knows that this one is called like, for a model `pi-ai` doesn't know yet. */
 	base?: string;
 	contextWindow: number;
-	maxTokens: number;
+	/** The output cap of a chat model; a System One model writes nothing. */
+	maxTokens?: number;
 	/** Dollars per million tokens. */
 	cost: CatalogCost;
 };
@@ -58,13 +65,16 @@ export type Catalog = {
 
 const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
+/** Whether an entry is a System One model. */
+export const isClassifier = (entry: Pick<CatalogModel, "type"> | undefined): boolean => entry?.type === "classifier";
+
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 
 /**
  * Every rule the catalog must keep, as messages; empty when it keeps them all. `known` says whether `pi-ai` can call a
- * model: a model it doesn't know must name a `base` it does.
+ * model as that type: a model it doesn't know must name a `base` it does.
  */
-export function problems(catalog: unknown, providers: readonly string[], known: (provider: string, id: string) => boolean): string[] {
+export function problems(catalog: unknown, providers: readonly string[], known: (provider: string, id: string, type: CatalogType) => boolean): string[] {
 	const out: string[] = [];
 	const c = catalog as Partial<Catalog> | null;
 	if (c === null || typeof c !== "object") return ["The catalog is not an object"];
@@ -72,6 +82,7 @@ export function problems(catalog: unknown, providers: readonly string[], known: 
 	if (typeof c.updated !== "string" || !UTC_TIME.test(c.updated)) out.push(`updated ${JSON.stringify(c.updated)} is not YYYY-MM-DDTHH:MM:SSZ`);
 
 	const ids = new Map<string, Set<string>>();
+	const classifiers = new Set<string>();
 	for (const [provider, models] of Object.entries(c.models ?? {})) {
 		if (!providers.includes(provider)) {
 			out.push(`${provider} is not a model provider`);
@@ -87,15 +98,20 @@ export function problems(catalog: unknown, providers: readonly string[], known: 
 			}
 			if (seen.has(m.id)) out.push(`${key} is listed twice`);
 			seen.add(m.id);
+			if (m.type !== undefined && m.type !== "classifier") out.push(`${key} type ${JSON.stringify(m.type)} is not "classifier", the only one written down`);
+			const type: CatalogType = isClassifier(m) ? "classifier" : "chat";
+			if (type === "classifier") classifiers.add(key);
 			if (typeof m.name !== "string" || m.name.trim() === "") out.push(`${key} has no name`);
 			if (m.vendor !== undefined && (typeof m.vendor !== "string" || m.vendor.trim() === "")) out.push(`${key} has an empty vendor`);
 			if (!isNumber(m.contextWindow) || m.contextWindow === 0) out.push(`${key} has no context window`);
-			if (!isNumber(m.maxTokens) || m.maxTokens === 0) out.push(`${key} has no output cap`);
+			if (type === "classifier") {
+				if (m.maxTokens !== undefined) out.push(`${key} has an output cap, but a classifier writes nothing`);
+			} else if (!isNumber(m.maxTokens) || m.maxTokens === 0) out.push(`${key} has no output cap`);
 			const cost = m.cost as Partial<CatalogCost> | undefined;
 			if (!cost || !isNumber(cost.input) || !isNumber(cost.output) || !isNumber(cost.cacheRead) || !isNumber(cost.cacheWrite)) out.push(`${key} has no complete cost`);
 			if (m.base !== undefined) {
-				if (typeof m.base !== "string" || !known(provider, m.base)) out.push(`${key}'s base ${String(m.base)} is not a model pi-ai knows`);
-			} else if (!known(provider, m.id)) out.push(`${key} is not a model pi-ai knows, and names no base`);
+				if (typeof m.base !== "string" || !known(provider, m.base, type)) out.push(`${key}'s base ${String(m.base)} is not a ${type} model pi-ai knows`);
+			} else if (!known(provider, m.id, type)) out.push(`${key} is not a ${type} model pi-ai knows, and names no base`);
 		}
 	}
 
@@ -125,6 +141,10 @@ export function problems(catalog: unknown, providers: readonly string[], known: 
 				if (seen.has(s.model)) out.push(`${key} is offered twice`);
 				seen.add(s.model);
 				offered.add(`${provider}/${s.model}`);
+				if (classifiers.has(`${provider}/${s.model}`)) {
+					if (tier !== "classifier") out.push(`${key} is a classifier, which only the classifier tier may offer`);
+					if (s.thinking !== undefined || s.providers !== undefined) out.push(`${key} is a classifier, which takes no thinking level and no providers`);
+				}
 				if (s.thinking !== undefined && !THINKING_LEVELS.includes(s.thinking)) out.push(`${key} thinking ${JSON.stringify(s.thinking)} is not one of ${THINKING_LEVELS.join(", ")}`);
 				if (s.providers !== undefined) {
 					if (provider !== "openrouter") out.push(`${key} names providers, which only OpenRouter routes by`);
@@ -180,12 +200,13 @@ export function routedSetups(provider: string): { id: string; tier: Tier; setup:
 	return TIERS.flatMap((tier) => tierSetups(tier, provider).filter((s) => s.providers).map((setup) => ({ id: setupModelId(tier, setup), tier, setup })));
 }
 
-type DataFields = { name: string; contextWindow: number; maxTokens: number; cost: CatalogCost & { tiers?: unknown } };
+type DataFields = { type?: string; name: string; contextWindow?: number; maxTokens?: number; cost: CatalogCost & { tiers?: unknown } };
 
 /** A `pi-ai` model with the catalog's data fields laid over it. How it is called (API, endpoint, thinking, compat) and
- * its long-context price tiers stay `pi-ai`'s. */
+ * its long-context price tiers stay `pi-ai`'s. An entry covers only the model of its own type: `pi-ai` can know one id
+ * as both. */
 export function withCatalogData<M extends DataFields>(provider: string, model: M, id: string = (model as unknown as { id: string }).id): M {
 	const e = catalogEntry(provider, id);
-	if (e === undefined) return model;
-	return { ...model, name: e.name, contextWindow: e.contextWindow, maxTokens: e.maxTokens, cost: { ...model.cost, ...e.cost } };
+	if (e === undefined || (e.type ?? "chat") !== (model.type ?? "chat")) return model;
+	return { ...model, name: e.name, contextWindow: e.contextWindow, ...(e.maxTokens === undefined ? {} : { maxTokens: e.maxTokens }), cost: { ...model.cost, ...e.cost } };
 }

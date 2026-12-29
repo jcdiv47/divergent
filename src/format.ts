@@ -91,3 +91,24 @@ export function plainStart(markdown: string, length = 240): string {
 
 /** A piece cut out of a Markdown text (what a search found) as plain words: its ends may cut emphasis or code in two. */
 export const plainExcerpt = (markdown: string) => plainStart(markdown).replace(/\*{2,3}|_{2,3}|`/g, "").replace(/\s+/g, " ").trim();
+
+/** How much of a line stands before what a search matched, in letters; a Chinese character is as wide as two. */
+const BEFORE = 20;
+
+/** `text` on one line, from a little before the first `phrase` in it, so a row cut at its end still shows the match. */
+export function around(text: string, phrase: string): string {
+	const line = text.replace(/\s+/g, " ").trim();
+	const at = line.toLowerCase().indexOf(phrase.trim().toLowerCase());
+	let from = at;
+	for (let room = BEFORE; from > 0; from--) {
+		room -= /[\u2e80-\uffef]/.test(line[from - 1]!) ? 2 : 1;
+		if (room < 0) break;
+	}
+	if (from <= 0) return line;
+	// Not from the middle of a word, where another starts before the match.
+	const inWord = /^[^\s\u2e80-\uffef]{2}$/.test(line.slice(from - 1, from + 1));
+	const next = line.slice(from, at).search(/(?<=[\s\u2e80-\uffef])\S/);
+	if (inWord && next > 0) from += next;
+	const cut = line.slice(from).trimStart();
+	return cut.startsWith("…") ? cut : `…${cut}`;
+}

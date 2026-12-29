@@ -33,7 +33,7 @@ test("on the Mac, Settings opens in its own window with the categories", async (
 
 test("Settings → Appearance changes the language at once, with its dates, and keeps the choice", async () => {
 	const at = new Date(2026, 0, 5, 15, 5).getTime();
-	const messages = [state, { type: "thread", items: [{ kind: "card", id: "c1", card: { type: "routine-result", routineId: "r1", name: "Brief", text: "All clear.", at } }], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
+	const messages = [state, { type: "thread", items: [{ kind: "user", id: "u1", text: "All clear?", source: "typed", at }], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
 	const a = agent({ deepseek: true }, messages);
 	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
 	await app.waitFor("Mon, Jan 5, 3:05 PM");
@@ -112,6 +112,21 @@ test("a tier's model page lists what the tier offers from one provider at a time
 	await app.waitFor("id:model-deepseek/deepseek-v4.1-flash-1214", { state: "gone" });
 	await app.press("id:tier-default");
 	expect(a.sent.some((m) => m.includes('"type":"preferences"') && m.includes('"smart":null'))).toBe(true);
+	a.close();
+});
+
+test("the Classifier tier's page lists a System One model with its price, which has no thinking to show", async () => {
+	const jev = { provider: "openrouter", id: "typesafe/jev-1.16", name: "Jev 1.16", vendor: "TypeSafe", reasoning: false, images: true, contextWindow: 262144, cost: { input: 0.021, output: 0 }, thinking: "off", providers: [] };
+	const classifying = { ...modelState, tiers: { ...modelState.tiers, classifier: { provider: "openrouter", modelId: jev.id, name: jev.name, saved: false, defaultName: jev.name } }, models: { ...modelState.models, classifier: [jev] } };
+	const a = agent({ openrouter: true }, [classifying, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "preferences" ? null : undefined));
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("Models");
+	await app.press("id:tier-classifier");
+	await app.waitFor("Classifier Model");
+	await app.waitFor("TypeSafe · 262K context · $0.021 in · $0 out per 1M");
+	await app.press("id:model-typesafe/jev-1.16");
+	expect(a.sent.some((m) => m.includes('"type":"preferences"') && m.includes('"classifier":{"provider":"openrouter","modelId":"typesafe/jev-1.16"}'))).toBe(true);
 	a.close();
 });
 

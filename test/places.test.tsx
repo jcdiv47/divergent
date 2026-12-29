@@ -67,18 +67,12 @@ test("a bot's page says what its places hold: pinned pages, tasks that run or wa
 test("Search takes the keys once its page stands still", async () => {
 	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }]);
 	const app = await open("../App.tsx", { modules: a.modules, clock: {} });
+	await app.back();
+	await app.clock!.runFor(1500);
 	await app.press("id:open-search");
 	await app.clock!.runFor(1500);
-	await app.keyboard.press("a");
-	expect(app.value("label:Search this Thread")).toBe("a");
-	await app.back();
-	await app.clock!.runFor(1500);
-	await app.back();
-	await app.clock!.runFor(1500);
-	await app.press("id:search-all");
-	await app.clock!.runFor(1500);
 	await app.keyboard.press("c");
-	expect(app.value("label:Search all bots")).toBe("c");
+	expect(app.value("id:search-field")).toBe("c");
 });
 
 test("what is written to a bot and not sent waits in its Thread, also through the list and another bot's", async () => {
@@ -130,33 +124,4 @@ test("a page asked for from the Board of a bot whose Thread isn't open begins in
 	await app.press("id:begin-checklist");
 	await app.waitFor("id:board", { state: "gone" });
 	await app.waitUntil(() => (app.value("id:composer-input") ?? "").startsWith("Make me a checklist for"));
-});
-
-test("Search over all bots finds them by name and by what was said, and opens a match in its own bot", async () => {
-	const a = agent({ deepseek: true }, [twoBots, hello], (m) => {
-		const asked = a.sent.map((text) => JSON.parse(text) as { botId?: string; command?: { type: string } }).findLast((x) => x.command?.type === m.type);
-		if (m.type === "search") return asked?.botId === "homelab" ? Array.from({ length: 5 }, (_, i) => ({ entryId: 20 + i, text: `The jar of backups ${i}`, role: "assistant" })) : [];
-		if (m.type === "thread-history") return asked?.botId === "homelab" ? [{ kind: "answer", id: "a20", entry: 20, steps: [], text: "The jar of backups 0" }] : [];
-		return undefined;
-	});
-	const app = await open("../App.tsx", { height: 1200, modules: a.modules });
-	await app.waitFor("Hello");
-	await app.back();
-	await app.press("id:search-all");
-	await app.type("label:Search all bots", "jar");
-	await app.waitFor("id:found-bot-jarvis");
-	await app.waitFor("id:result-homelab-20");
-	// Three of a bot's, and the rest when asked for.
-	expect(app.count("id:result-homelab-23")).toBe(0);
-	await app.press("id:more-homelab");
-	await app.waitFor("id:result-homelab-24");
-	await app.press("id:result-homelab-20");
-	await app.waitFor("id:search-match");
-	await app.back();
-	await app.waitFor("id:result-homelab-20");
-	await app.press("id:found-bot-jarvis");
-	await app.waitFor("Hello");
-	await app.back();
-	await app.waitFor("id:bots-page");
-	a.close();
 });

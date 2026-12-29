@@ -6,7 +6,7 @@ import { currentWindow, isAvailable as desktopAvailable } from "nsh/desktop";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import { back, placeNav, wide } from "../nav";
-import { severalBots, spaceView } from "../agent";
+import { currentBotFace, severalBots, spaceView } from "../agent";
 import { SpaceAway } from "./SpaceAway";
 import { SpaceLine } from "./SpaceLine";
 import { type Action, IconButton, liquidGlass, pointer, ScrollEdge, StandingContext } from "../ui";
@@ -137,11 +137,13 @@ export function Page(props: {
 	// One that never says so doesn't keep its field from the keys.
 	const late = setTimeout(() => stands.set(true), 1000);
 	cleanup(() => clearTimeout(late));
+	/** A bot's place above the results of a search, which can't turn to another bot's there: whose it is follows its name. */
+	const title = () => (props.heading !== undefined && !headed() && severalBots() ? t("settings.bots.pageOf", { page: props.title, bot: currentBotFace().name }) : props.title);
 	const headed = () => props.heading !== undefined && (!wide() || placeNav.routes().length === 1) && severalBots();
 	// One branch only: each read of a JSX prop builds new views, so the header's commands and the content exist once.
 	return wide() ? (
 		<View class={`flex-1 ${ground()}`} testID={props.testID}>
-			<PageHeader title={headed() ? "" : props.title} leading={<If when={headed()}>{props.heading!()}</If>} trailing={props.trailing} canGoBack={props.onBack !== undefined || placeNav.routes().length > 1} onBack={props.onBack} />
+			<PageHeader title={headed() ? "" : title()} leading={<If when={headed()}>{props.heading!()}</If>} trailing={props.trailing} canGoBack={props.onBack !== undefined || placeNav.routes().length > 1} onBack={props.onBack} />
 			{content()}
 		</View>
 	) : (

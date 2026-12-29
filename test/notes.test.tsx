@@ -111,3 +111,117 @@ test("a bot with no notes yet is named as itself", async () => {
 	await app.waitFor("Notes are Markdown files in your vault. Garden saves research here too.");
 	a.close();
 });
+
+/** An empty note in the editor: a new one on the Mac. On a phone one that is there, since a new one's title takes the keys
+ * once its page stands. */
+async function writing(platform: "macos" | "ios" | "android") {
+	const mac = platform === "macos";
+	const a = agent({ deepseek: true }, opening, (m) => (m.type === "notes" ? (mac ? [] : [SUMMARY]) : m.type === "note" ? { ...NOTE, body: "" } : m.type === "note-save" ? { id: "n1" } : undefined), mac ? "mac" : "phone");
+	const app = await open("../App.tsx", { platform, modules: a.modules, ...(mac ? {} : { width: 393, height: 852 }) });
+	if (!mac) await app.press("id:about-bot");
+	await app.press(mac ? "id:nav-notes" : "id:place-notes");
+	if (mac) await app.press("id:new-note");
+	else {
+		await app.press("Ferry plan");
+		await app.press("id:note-mode");
+	}
+	await app.waitFor("id:note-body");
+	return { a, app, text: () => app.value("id:note-body") };
+}
+
+test("on the Mac shortcuts and tools format a note, and lists go on with Return", async () => {
+	const { a, app, text } = await writing("macos");
+	await app.type("id:note-title", "Trip");
+	// The shortcuts are the text's: the title has none.
+	await app.keyboard.press("mod+b");
+	expect(app.value("id:note-title")).toBe("Trip");
+	expect(text()).toBe("");
+	// A pair with the caret in it, and out of it from its end.
+	await app.type("id:note-body", "Bring a ");
+	await app.keyboard.press("mod+b");
+	expect(text()).toBe("Bring a ****");
+	await app.type("id:note-body", "暖");
+	expect(text()).toBe("Bring a **暖**");
+	expect(app.accessibility("id:format-bold")?.selected).toBe(true);
+	await app.keyboard.press("mod+b");
+	await app.type("id:note-body", " coat");
+	expect(text()).toBe("Bring a **暖** coat");
+	expect(app.accessibility("id:format-bold")?.selected).toBe(false);
+	// Return breaks a plain line, and goes on with a list until an empty item ends it.
+	expect(app.enabled("id:format-indent")).toBe(false);
+	await app.keyboard.press("enter");
+	await app.press("id:format-checklist");
+	await app.type("id:note-body", "Tickets");
+	await app.keyboard.press("enter");
+	await app.type("id:note-body", "Bags");
+	expect(text()).toBe("Bring a **暖** coat\n- [ ] Tickets\n- [ ] Bags");
+	await app.keyboard.press("tab");
+	expect(text()).toBe("Bring a **暖** coat\n- [ ] Tickets\n  - [ ] Bags");
+	await app.keyboard.press("shift+tab");
+	await app.keyboard.press("enter");
+	await app.keyboard.press("enter");
+	await app.type("id:note-body", "Done");
+	expect(text()).toBe("Bring a **暖** coat\n- [ ] Tickets\n- [ ] Bags\n\nDone");
+	// All of it selected.
+	await app.keyboard.press("mod+a");
+	await app.keyboard.press("mod+shift+x");
+	expect(text()).toBe("~~Bring a **暖** coat~~\n- [ ] ~~Tickets~~\n- [ ] ~~Bags~~\n\n~~Done~~");
+	await app.keyboard.press("mod+shift+x");
+	expect(text()).toBe("Bring a **暖** coat\n- [ ] Tickets\n- [ ] Bags\n\nDone");
+	// It is read and saved as any edit.
+	await app.press("id:note-mode");
+	await app.waitFor("id:note-reader");
+	await app.press("id:note-mode");
+	await app.waitFor("id:format-tools");
+	await app.keyboard.press("mod+s");
+	await app.waitUntil(() => commandsIn(a.sent).some((m) => m.type === "note-save"));
+	expect(commandsIn(a.sent).find((m) => m.type === "note-save")!.body).toBe("Bring a **暖** coat\n- [ ] Tickets\n- [ ] Bags\n\nDone");
+	a.close();
+});
+
+test("what an input method composes is left alone", async () => {
+	const { a, app, text } = await writing("macos");
+	await app.type("id:note-body", "- 你");
+	await app.compose("id:note-body", "hao");
+	await app.press("id:format-bold");
+	await app.press("id:format-numbered");
+	expect(text()).toBe("- 你");
+	// Return and Tab are the input method's: they take a word or go through its choices.
+	await app.keyboard.press("tab");
+	expect(text()).toBe("- 你");
+	await app.compose("id:note-body", "hao");
+	await app.keyboard.press("enter");
+	expect(text()).toBe("- 你hao");
+	await app.press("id:format-numbered");
+	expect(text()).toBe("1. 你hao");
+	a.close();
+});
+
+for (const platform of ["ios", "android"] as const) {
+	test(`on ${platform} a bar over the keyboard formats the text while it has the caret`, async () => {
+		const { a, app, text } = await writing(platform);
+		await app.type("id:note-title", "Trip");
+		expect(app.count("id:format-bar")).toBe(0);
+		await app.type("id:note-body", "Packing");
+		await app.setKeyboardHeight(336);
+		await app.waitFor("id:format-bar");
+		// Over the keyboard, under the text, with buttons a finger finds.
+		const bar = app.layout("id:format-bar")!;
+		const body = app.layout("id:note-body")!;
+		expect(bar.y + bar.height <= 852 - 336).toBe(true);
+		expect(body.y + body.height <= bar.y).toBe(true);
+		const bold = app.layout("id:format-bold")!;
+		expect([bold.width, bold.height]).toEqual([44, 44]);
+		await app.press("id:format-heading");
+		expect(text()).toBe("# Packing");
+		// The text still has the caret.
+		await app.waitFor("id:format-bar");
+		await app.type("id:note-body", "\n");
+		await app.press("id:format-bulleted");
+		await app.type("id:note-body", "Coat\nHat\n\nDone");
+		expect(text()).toBe("# Packing\n- Coat\n- Hat\n\nDone");
+		await app.press("id:format-hide-keyboard");
+		await app.waitFor("id:format-bar", { state: "gone" });
+		a.close();
+	});
+}

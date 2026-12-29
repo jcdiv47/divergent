@@ -11,11 +11,12 @@ The same screens on every device, written once in TSX:
 | **Thread** | The single long conversation with the selected bot: your messages, answers (a short preamble, collapsible steps, then the answer text), [cards](#cards), voice lines, and artifact link chips and live embeds inside answers ([Artifacts](artifacts.md#referencing-artifacts-in-chat)). **Load Earlier** pages back. Live progress sits at the bottom while a run is going ([Live progress](#live-progress)). |
 | **Step results** | The Thread counts declined requests separately from failed calls. Expand the steps to see which request you declined. |
 | **Bots** | The [list of bots](../DESIGN.md#the-list-of-bots) and rooms, with what each last said: the first page on phones, the sidebar on the Mac and a wide iPad |
+| **Search** | What the words match in [everything of every bot](#search), in one list. It belongs to no bot: it opens from the list of bots |
 | **Library** | A place, like Board, Tasks, Routines and Notes (on [the bot's page](../DESIGN.md#managing-bots) on phones, in the sidebar on the Mac and a wide iPad): the photos and files you attached and the links said in the bot's Thread, in one list with stars ([Library](#library)) |
 | **Board** | A place, like Library: pinned artifacts as a grid of live tiles, then the pages that aren't pinned ([The Board](../DESIGN.md#the-board)). Each opens its page: the full view and its More menu ([Artifacts](artifacts.md#where-artifacts-appear)). |
 | **Tasks** | In-flight and recent tasks in four groups ([Tasks screen](#tasks-screen)). Opens a worker transcript read-only. |
 | **Routines** | Next run, last outcome, cost, a switch that pauses and resumes, and **Test Now** / **Edit** / **Delete…** in each one's menu |
-| **Notes** | A place, like Board, Tasks and Routines: the bot's [notes](memory.md#notes), searchable by title, text or tag, with **New Note**. A note opens as it reads, its Markdown drawn as an answer's is; **Edit Note** shows its source, and **Read Note** draws the edit before it is saved. A new note, and one with unsaved edits, opens in the editor. **New Device Note** makes one that [stays on this device](devices.md#device-notes). |
+| **Notes** | A place, like Board, Tasks and Routines: the bot's [notes](memory.md#notes), searchable by title, text or tag, with **New Note**. A note opens as it reads, its Markdown drawn as an answer's is; **Edit Note** shows its source, with [tools and keys that write the Markdown](../DESIGN.md#writing-a-note), and **Read Note** draws the edit before it is saved. A new note, and one with unsaved edits, opens in the editor. **New Device Note** makes one that [stays on this device](devices.md#device-notes). |
 | **Settings** | What belongs to the person and all their bots, and what belongs to this device. What each category holds and where it appears is in [DESIGN](../DESIGN.md#navigation-and-settings); how changes are made is in [Changes in Settings](#changes-in-settings). |
 
 **The transcript is the demanding screen.** Rows are keyed by row ID and updated in place, so a streamed token touches only the live row and finished rows never re-render. The composer sits on the keyboard, with the transcript rising and falling on the keyboard's curve, following the end while it grows (unless you scroll or open a row), starting at the top while short, and centring a found message. In NSH that means keyed list rows, fine-grained signals per row, and NSH's keyboard APIs.
@@ -26,17 +27,25 @@ The UI holds no state of its own beyond view state. It talks to the `divergent-n
 
 Short conversations start at the top. A long Thread opens at the latest message. Expanding an answer's steps holds the reading position while new text arrives. **Jump to Latest** (a row below the list) or sending a message closes the steps and resumes following. While typing during a run, **Stop** remains next to **Send**. Stopping keeps the draft. A stopped request stays cancelled: the assistant is told it was stopped, so a later turn never picks it up again.
 
-Finished answers with tool steps show a count and any failures. Tap to review the actions, the model's thinking (as **Thought process** rows) and its narration notes in order, each with an icon for its kind (web, search, files, calendar…); identical steps in a row with nothing of their own to say merge into one, as **Using docs ×3**. The disclosure can stay open while new rows arrive, and clears when switching bots. Every answer has **Read Aloud** and **Copy**, and any part of one can be [cited](#citing-an-answer).
+Finished answers with tool steps show a count and any failures. Tap to review the actions, the model's thinking (as **Thought process** rows) and its narration notes in order, each with an icon for its kind (web, search, files, calendar…); identical steps in a row with nothing of their own to say merge into one, as **Using docs ×3**. The disclosure can stay open while new rows arrive, and clears when switching bots. Every answer has **Read Aloud** and **Copy**, any part of one can be [cited](#citing-an-answer), and the whole [replied to](#replying-to-a-message).
 
 ### Citing an answer
 
 Selecting text in an answer offers **Cite** and **Copy as Markdown** beside the system's own **Copy**, which copies plain text: hold a finger on the text on phones, right-click a selection on the Mac. There is no button for it on the answer. **Copy as Markdown** keeps the passage's formatting, links and tables; part of one line comes without its bullet or heading mark.
 
-**Cite** puts the passage in the composer as a chip where the caret is, and you go on typing around it. A message holds up to ten citations, each a passage of up to 4,000 characters. The caret steps over a chip as over one character, and Backspace deletes it whole. Only answers can be cited, preamble or final text, and only once they have landed; steps, cards and your own messages can't.
+**Cite** puts the passage in the composer as a chip where the caret is, and you go on typing around it. A message holds up to ten citations, each a passage of up to 4,000 characters. The caret steps over a chip as over one character, and Backspace deletes it whole. Only answers can be cited, preamble or final text, and only once they have landed; steps, cards and passages of your own messages can't.
 
 Pressing a chip, in the draft or in a sent message, opens the citation: the passage among the words around it, **Go to Message** and **Copy Passage**; in the draft also a comment of yours and **Remove from Message**. **Go to Message** scrolls the Thread to the passage and marks it for a moment. When the Thread no longer holds the answer, it opens read-only on a page of its own with the messages around it.
 
-A citation names the answer's entry, so it stays valid however far back the answer is. The passage goes to the model beside your message, fenced as the assistant's words and never as yours ([Trust](trust.md#citations)). Search and recall find a message by what you wrote, not by what it cites.
+A citation names its message's entry, so it stays valid however far back that is. The passage goes to the model beside your message, fenced as the assistant's words and never as yours ([Trust](trust.md#citations)). Search and recall find a message by what you wrote, not by what it cites.
+
+### Replying to a message
+
+A reply points at a whole message: an answer, or one of your own. A swipe on the message starts it, or **Reply** where there is no swipe ([Design](../DESIGN.md#replying-to-a-message)). The composer then shows whom you reply to and the start of the text above its field, and the field takes the focus. A message replies to one other: choosing another takes its place.
+
+A reply travels as a citation, the message's first, on a line of its own before your text, and counts among its ten. So the sent message shows what it replied to, and a press on that opens it like any citation. It holds the message's words without formatting. A message longer than a citation holds is cut after a paragraph or a sentence, else after a word, and ends with "…"; the assistant can open the whole one. In a reply to a message of yours that cites others, "…" stands for what it cites.
+
+What the draft replies to belongs to that bot's draft: it stays when you leave the Thread, comes back when sending fails, waits with the message in [the queue](devices.md#the-queue), and is there again when you edit one that waits. A reply needs words or an attachment to be sent.
 
 ### Live progress
 
@@ -50,11 +59,27 @@ A message whose tier has no usable key is not admitted: the Thread explains the 
 
 A run that ended without an answer comes with `failure: { reason, detail }`. The Thread says what happened in plain words, with the provider's message under it: a refused key, a billing or quota refusal, the same 4xx error three times, no model (the run's provider stopped answering), a long run that reached its **step limit**, an interruption, or a fault in the host. **Try Again** (**Continue** after the step limit) sends `retry`, which admits a `continue`: the run goes again on the context as it is, so the unanswered message gets its answer without being said twice. It works only while idle. A refused key or a quota also offers **Settings → AI Service**, and a missing model **Settings → Advanced → Models**. Successful answers have no retry: answers here act (book, pay, message), and running one again could act twice.
 
-### Thread search
+### Search
 
-The magnifying glass opens a read-only search for the selected bot. A short pause after typing starts a literal, case-insensitive search. The scanner can pass over pages of hidden entries. After eight scans without matches the user can continue further back. A request ID, the selected bot and a local query version keep late results out of a new search.
+Search is read-only and calls no model. A short pause after typing starts a literal search that ignores case, over every bot at once. How the results look and where each opens is in [Design](../DESIGN.md#search).
 
-Choosing a match centers its text in a separate view. This leaves the live list and composer alone. Messages from either side of the match can be loaded without triggering cards.
+| Found | Where the words are looked for |
+| --- | --- |
+| Bots, rooms | The name |
+| Routines | The name, the instructions or the reminder's text, the schedule |
+| Tasks | The title, the last report's summary, the brief |
+| Pages (artifacts), archived ones too | The title and the summary |
+| Notes | The title, the tags, the start of the text that the space sends with the list of notes |
+| Messages | What you wrote and what the bot answered, in the whole Thread |
+
+The app holds the state of every bot and looks through bots, rooms, routines, tasks and pages itself. For the rest it asks each bot at the same time, with `notes` and with `search { query, before? }`, and merges the answers by time.
+
+- **A Thread's matches** come at most 30 at a time, the latest first, each with its entry, its author, the text around the match and when it was said. The space reads them from its recall index, which holds every message and answer. As many as 30 mean that there may be more: `before` names the last one's entry and asks for those before it.
+- **Further back.** The list goes only as far back as every Thread was looked through. What is older waits, whatever its kind, until **Show Older Results** asks the Threads that hold more. So older results only ever follow the ones that show.
+- **Late answers.** Each search has a number, and an answer to an earlier one is dropped. An answer that comes after the list showed never moves its rows.
+- **A space that leaves out the time** of a match keeps the order within each Thread. Such a match shows no time, and nothing further back can be asked for.
+
+Choosing a message centers its text in a separate view. This leaves the live list and composer alone. Messages from either side of the match can be loaded without triggering cards.
 
 ### Offline
 

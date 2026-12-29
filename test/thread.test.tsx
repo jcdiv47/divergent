@@ -190,6 +190,36 @@ test("a reminder for one time says Done once it came, and Removed once it was un
 	a.close();
 });
 
+test("a card doesn't say when it came, and a routine's says when it runs only until it has", async () => {
+	const at = new Date(2026, 0, 5, 19, 24).getTime();
+	const made = (id: string, routineId: string, name: string, schedule: string) => ({ kind: "card", id, card: { type: "routine-created", routineId, name, schedule, draft: false } });
+	const items = [
+		made("c1", "r1", "Multiply once", "Mon, Jan 5, 7:36 PM"),
+		{ kind: "card", id: "c2", card: { type: "routine-result", routineId: "r1", name: "Multiply once", text: "It is 399.", at }, at },
+		{ kind: "card", id: "c3", card: { type: "reminder", routineId: "r9", text: "Time to stretch", at }, at },
+		made("c4", "r2", "Later today", "Mon, Jan 5, 9:15 PM"),
+		made("c5", "r3", "Briefing", "Every day at 8 AM"),
+	];
+	const routine = (id: string, name: string, kind: string) => ({ id, botId: "jarvis", name, schedule: "", status: "enabled", action: { kind: "run", instruction: "x" }, delivery: "always", runs: 0, trigger: { kind } });
+	const a = agent({ deepseek: true }, [{ ...state, routines: [routine("r2", "Later today", "at"), routine("r3", "Briefing", "cron")] }, { type: "thread", items, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined, "mac");
+	const app = await open("../App.tsx", { platform: "macos", width: 1180, height: 1600, modules: a.modules });
+	await app.waitFor("Time to stretch");
+	await app.waitFor("Every day at 8 AM");
+	await app.waitFor("Mon, Jan 5, 9:15 PM");
+	expect(app.texts().filter((text) => /7:(24|36)/.test(text))).toEqual([]);
+	expect(app.count("id:routine-schedule")).toBe(2);
+	a.close();
+});
+
+test("the phone's title is the bot's avatar and name alone", async () => {
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: timed, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
+	const app = await open("../App.tsx", { platform: "ios", modules: a.modules });
+	await app.waitFor("id:about-bot");
+	const find = (node: { testID?: string | null; children: unknown[] }): { children: unknown[] } | undefined => (node.testID === "about-bot" ? node : (node.children as (typeof node)[]).map(find).find((n) => n !== undefined));
+	expect([app.layoutTree()].flat().map((n) => find(n as never)).find((n) => n)?.children.length).toBe(2);
+	a.close();
+});
+
 test("Load Earlier puts the messages before the live window above it, once each, and goes when there are no more", async () => {
 	const live = [{ kind: "user", id: "u50", text: "Latest question", source: "typed" }, { kind: "answer", id: "a50", steps: [], text: "Latest answer", entry: 51 }];
 	const asked: number[] = [];
@@ -207,23 +237,6 @@ test("Load Earlier puts the messages before the live window above it, once each,
 	await app.press("id:load-earlier");
 	await app.waitFor("id:load-earlier", { state: "gone" });
 	await app.waitFor("Older question");
-	a.close();
-});
-
-test("a search result opens its message on a page of its own, marked", async () => {
-	const history = [{ kind: "user", id: "u7", text: "When is Lisbon warm?", source: "typed" }, { kind: "answer", id: "a7", steps: [], text: "Lisbon is warm in March.", entry: 8 }];
-	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "search" ? [{ entryId: 8, text: "Lisbon is warm in March.", role: "assistant" }, { entryId: 7, text: "When is Lisbon warm?", role: "user" }] : m.type === "thread-history" ? history : undefined), "mac");
-	const app = await open("../App.tsx", { platform: "macos", width: 1180, height: 800, modules: a.modules });
-	await app.press("id:nav-search");
-	await app.type("label:Search this Thread", "lisbon");
-	for (const [entry, words] of [[8, "Lisbon is warm in March."], [7, "When is Lisbon warm?"]] as const) {
-		await app.waitFor(`id:result-${entry}`);
-		await app.press(`id:result-${entry}`);
-		await app.waitFor("id:search-match >> text:Match");
-		expect(app.count(`id:search-match >> ${words}`)).toBe(1);
-		await app.press("Back");
-		await app.waitFor("id:result-8");
-	}
 	a.close();
 });
 

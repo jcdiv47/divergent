@@ -1,15 +1,16 @@
 // The Thread: one long conversation with the bot (docs/architecture/app.md "Surfaces"). Rows are keyed and recycled;
 // the live run sits at the end; the composer floats on glass over the end of the list and follows the keyboard.
 
-import { type AnimatedNode, cleanup, computed, createAnimatedValue, effect, fontScale, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
+import { type AnimatedNode, type AnimatedValue, cleanup, computed, createAnimatedValue, effect, fontScale, keyboardFrame, linkedSignal, List, type ListRef, platform, reduceMotion, safeArea, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { t } from "nsh/i18n";
 import { appState, type Bot, currentBot, currentBotFace, currentBotRecord, liveState, loadEarlier, request, spaceAway, spaceThere, spaceView, threadHasEarlier, threadItems, threadKnown } from "../agent";
-import { citing, holdsEntry, joinMessages, plainMessage, spotlight } from "../citations";
+import { canReply, CITATION_LIMIT, citing, holdsEntry, joinMessages, replyIn, replying, replyTo, setReply, shortMessage, splitReply, spotlight, withReply } from "../citations";
 import { draftsOf, dropFiles, pasteFiles, setDrafts } from "../attachments";
 import { AttachButton, DraftFiles } from "../components/Attachments";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
 import { QueuedMessage } from "../components/QueuedMessage";
+import { ReplyStrip } from "../components/ReplyStrip";
 import { errorText } from "../errors";
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
 import { clock, dayAndTime, plainStart } from "../format";
@@ -20,7 +21,7 @@ import { heldFor, type RowData, threadBusy, threadRows, timeAbove, timeOf, today
 import { avatarOf } from "../components/look";
 import { SpaceAway } from "../components/SpaceAway";
 import { SpaceLine } from "../components/SpaceLine";
-import { Appear, Arrive, BotAvatar, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, ScrollEdge, Spinner, spring, TickRail, tickRailWidth, toast, toastError } from "../ui";
+import { Appear, Arrive, BotAvatar, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, scale, ScrollEdge, Spinner, spring, TickRail, tickRailWidth, toast, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
 const COLUMN_WIDTH = 768;
@@ -42,6 +43,84 @@ const LATE = 1500;
 /** How far a swipe to the left moves the rows on a phone: the room a time takes. */
 const timesWidth = () => Math.round(76 * Math.max(1, fontScale()));
 
+/** A swipe to the right on a message replies once it has gone this far, where its icon has come in whole, and the message
+ * goes a little further with the finger. */
+const REPLY_AT = 56;
+const REPLY_MOST = 72;
+const REPLY_ICON = 28;
+
+/** Rows a finger moved aside go back to their place, from no further than they went. */
+function goBack(drag: AnimatedValue, at: number | undefined, most: number) {
+	if (reduceMotion()) return drag.set(0);
+	if (at !== undefined && Math.abs(at) > Math.abs(most)) drag.set(most);
+	void drag.spring(0, spring.snappy);
+}
+
+/** A message that a swipe to the right replies to (phones and tablets; DESIGN.md "Replying to a message"). The system's
+ * swipe back waits for this one to fail, but not at the screen's edge, which the row's margin leaves to it. A row that
+ * has nothing to reply to takes no swipe, so there the system's goes on. */
+function SwipeToReply(props: { id: string; onReply?: () => void; children: import("nsh").JSX.Element }) {
+	const drag = createAnimatedValue(0);
+	const shift = drag.interpolate({ inputRange: [0, REPLY_MOST], outputRange: [0, REPLY_MOST] });
+	const shown = drag.interpolate({ inputRange: [REPLY_AT / 4, REPLY_AT], outputRange: [0, 1] });
+	const grown = drag.interpolate({ inputRange: [REPLY_AT / 4, REPLY_AT], outputRange: [scale.glyph, 1] });
+	let row: ViewRef | undefined;
+	/** The icon comes in beside the finger: a long answer's middle may be off the screen. */
+	const beside = signal(0);
+	let swipes = 0;
+	// A cell drawn for another row starts in its place; the same row drawn anew keeps its swipe.
+	const id = computed(() => props.id);
+	effect(() => {
+		id();
+		untracked(() => {
+			swipes++;
+			drag.set(0);
+		});
+	});
+	cleanup(() => swipes++);
+	/** One tap of the haptics as the swipe gets far enough. */
+	const feel = async (swipe: number) => {
+		while (swipe === swipes) {
+			const at = await drag.getValue();
+			if (swipe !== swipes) return;
+			if (at >= REPLY_AT) return haptics.impact("light");
+			await new Promise((r) => setTimeout(r, 16));
+		}
+	};
+	const start = async (y: number) => {
+		void feel(++swipes);
+		const at = await row?.measure();
+		if (at) beside.set(Math.max(0, Math.min(at.bounds.size.height - REPLY_ICON, y - at.pagePosition.y - REPLY_ICON / 2)));
+	};
+	const on = () => props.onReply !== undefined;
+	return (
+		<View
+			ref={(r) => (row = r)}
+			pan={on() ? { x: drag } : undefined}
+			panActivation={on() ? { direction: "right", activeOffsetX: 12, failOffsetY: 10 } : undefined}
+			onPanStart={on() ? (e) => void start(e.origin.y) : undefined}
+			onPanEnd={
+				on()
+					? (e) => {
+							swipes++;
+							const at = e.value?.x;
+							goBack(drag, at, REPLY_MOST);
+							if (!e.cancelled && at !== undefined && at >= REPLY_AT) props.onReply?.();
+						}
+					: undefined
+			}
+			testID={`swipe-${props.id}`}
+		>
+			<If when={on()}>
+				<View accessibilityElementsHidden class="absolute left-0 items-center justify-center rounded-full bg-fill" style={{ top: beside(), width: REPLY_ICON, height: REPLY_ICON, opacity: shown, transform: [{ scale: grown }], pointerEvents: "none" }} testID="reply-icon">
+					<Icon name="reply" size={16} tone="muted" />
+				</View>
+			</If>
+			<View style={{ transform: [{ translateX: shift }] }}>{props.children}</View>
+		</View>
+	);
+}
+
 /** The time above a message that starts a stretch of the conversation. */
 function TimeAbove(props: { at: number }) {
 	const words = () => {
@@ -52,35 +131,39 @@ function TimeAbove(props: { at: number }) {
 }
 
 function ThreadRow(props: { row: RowData; /** Where the swipe that shows the times has the rows. */ shift: AnimatedNode; /** Whether a row came while the Thread was open and is drawn for the first time. */ arrives: (id: string) => boolean }) {
+	/** Replies to the row, when it is a message. */
+	const replies = computed(() => canReply(props.row));
+	const reply = () => (replies() ? () => replying.set(replyTo(untracked(() => props.row)) ?? null) : undefined);
+	const content = () => {
+		const row = props.row;
+		switch (row.kind) {
+			case "user":
+				return <UserMessage item={row} onReply={reply()} />;
+			case "answer":
+				return <Answer item={row} hold={heldFor(row.id)} onReply={reply()} />;
+			case "card": {
+				const still = !props.arrives(row.id);
+				return <CardRow item={row} still={still} />;
+			}
+			case "queued":
+				return <QueuedMessage item={row} />;
+			case "handoff":
+				return <HandoffRow item={row} />;
+			case "earlier":
+				return <LoadEarlier />;
+			case "live":
+				return <LiveRun />;
+			case "failure":
+				return liveState().failure ? <FailureRow failure={liveState().failure!} onRetry={() => void request("retry").catch((e) => toastError(t("thread.retryFailed"), errorText(e)))} /> : null;
+			default:
+				return null;
+		}
+	};
 	return (
 		<View class={`px-4 ${pointer ? "py-2.5" : "py-2"}`}>
 			<If when={timeAbove(props.row)}>{(at) => <TimeAbove at={at()} />}</If>
 			<View class={COLUMN} style={pointer ? undefined : { transform: [{ translateX: props.shift }] }}>
-				{(() => {
-					const row = props.row;
-					switch (row.kind) {
-						case "user":
-							return <UserMessage item={row} />;
-						case "answer":
-							return <Answer item={row} hold={heldFor(row.id)} />;
-						case "card": {
-							const still = !props.arrives(row.id);
-							return <CardRow item={row} still={still} />;
-						}
-						case "queued":
-							return <QueuedMessage item={row} />;
-						case "handoff":
-							return <HandoffRow item={row} />;
-						case "earlier":
-							return <LoadEarlier />;
-						case "live":
-							return <LiveRun />;
-						case "failure":
-							return liveState().failure ? <FailureRow failure={liveState().failure!} onRetry={() => void request("retry").catch((e) => toastError(t("thread.retryFailed"), errorText(e)))} /> : null;
-						default:
-							return null;
-					}
-				})()}
+				{pointer ? content() : <SwipeToReply id={props.row.id} onReply={reply()}>{content()}</SwipeToReply>}
 				{/* Past the screen's edge until a swipe brings it in, beside the row's first line. */}
 				<If when={pointer ? undefined : timeOf(props.row)}>
 					{(at) => (
@@ -257,7 +340,12 @@ export function Composer(props: { onSent?: () => void }) {
 		if (!seed) return;
 		untracked(() => {
 			const written = seed.before ? field?.message() : undefined;
-			const joined = written?.text ? joinMessages({ text: seed.text, citations: seed.citations ?? [] }, written) : seed;
+			const seeded = { text: seed.text, citations: seed.citations ?? [] };
+			// A message taken back to change it replies to what it did, unless the draft here replies to something already.
+			// Any other seed takes the draft's place, with what it replied to.
+			const { reply, message } = seed.before && replyIn(thread()) ? { message: seeded } : splitReply(seeded);
+			if (reply || !seed.before) setReply(thread(), reply);
+			const joined = written?.text ? joinMessages(message, written) : message;
 			field?.setText(joined.text, joined.citations);
 			composerSeed.set(null);
 		});
@@ -270,10 +358,20 @@ export function Composer(props: { onSent?: () => void }) {
 			citing.set(null);
 		});
 	});
+	effect(() => {
+		const reply = replying();
+		if (!reply) return;
+		untracked(() => {
+			replying.set(null);
+			if ((field?.message().citations.length ?? 0) >= CITATION_LIMIT) return toastError(t("citation.full"), t("citation.fullDetail", { count: CITATION_LIMIT }));
+			setReply(thread(), reply);
+			field?.focus();
+		});
+	});
 	const send = async () => {
-		const message = field?.message();
+		const written = field?.message();
 		const attached = untracked(files);
-		if (!field || !message || (!message.text && attached.length === 0) || sending()) return;
+		if (!field || !written || (!written.text && attached.length === 0) || sending()) return;
 		haptics.impact("light");
 		sending.set(true);
 		const from = field;
@@ -281,12 +379,16 @@ export function Composer(props: { onSent?: () => void }) {
 		// The user may turn to another bot meanwhile.
 		const to = untracked(currentBot);
 		const sender = untracked(thread);
+		const reply = untracked(() => replyIn(sender));
+		const message = reply ? withReply(reply, written) : written;
+		setReply(sender);
 		try {
 			await sendOrWait(to, message.text, message.citations, attached);
 			setDrafts(sender, untracked(() => draftsOf(sender)).filter((f) => !attached.includes(f)));
 			props.onSent?.();
 		} catch (error) {
 			from.restore(previous);
+			if (reply && !untracked(() => replyIn(sender))) setReply(sender, reply);
 			toastError(t("common.sendFailed"), errorText(error));
 		} finally {
 			sending.set(false);
@@ -302,6 +404,13 @@ export function Composer(props: { onSent?: () => void }) {
 			style={[{ borderCurve: "continuous" }, glass("regular")]}
 			testID="composer"
 		>
+			<If when={replyIn(thread())}>
+				{(reply) => (
+					<Arrive from={distance.label} still={!opened} class="p-0.5">
+						<ReplyStrip words={reply().own ? t("thread.replyingToOwn", { text: reply().text }) : t("room.replyingTo", { name: currentBotFace().name, text: reply().text })} onCancel={() => setReply(thread())} disabled={sending()} testID="reply-strip" />
+					</Arrive>
+				)}
+			</If>
 			<DraftFiles thread={thread()} disabled={sending()} />
 			<View class="flex-row items-end gap-1.5">
 				<AttachButton thread={thread()} disabled={sending()} class={composerButton} />
@@ -362,12 +471,6 @@ export function ThreadView(props: { topInset?: number }) {
 	// ---- a swipe to the left shows when each row came (phones and tablets; DESIGN.md "Times in the Thread") ----
 	const drag = createAnimatedValue(0);
 	const shift = drag.interpolate({ inputRange: [-timesWidth(), 0], outputRange: [-timesWidth(), 0] });
-	const settleTimes = (at: number | undefined) => {
-		if (reduceMotion()) return drag.set(0);
-		// Pulled further than the rows go: they come back at once.
-		if (at !== undefined && at < -timesWidth()) drag.set(-timesWidth());
-		void drag.spring(0, spring.snappy);
-	};
 	const days = setInterval(() => today.set(new Date().toDateString()), 60_000);
 	cleanup(() => clearInterval(days));
 	/** The height of the line about the connection, under the header while it shows. */
@@ -403,7 +506,7 @@ export function ThreadView(props: { topInset?: number }) {
 		// Load Earlier is a row of its own above them.
 		const above = threadHasEarlier() ? 1 : 0;
 		threadItems().forEach((item, i) => {
-			if (item.kind === "user") out.push({ key: item.id, label: (plainMessage(item.text, item.citations) || (item.attachments ?? []).map((a) => a.name).join(", ")).slice(0, 200).replace(/\s+/g, " ").trim(), row: i + above });
+			if (item.kind === "user") out.push({ key: item.id, label: (shortMessage(item) || (item.attachments ?? []).map((a) => a.name).join(", ")).slice(0, 200).replace(/\s+/g, " ").trim(), row: i + above });
 		});
 		return out;
 	});
@@ -541,9 +644,9 @@ export function ThreadView(props: { topInset?: number }) {
 								<View
 									class="flex-1"
 									pan={pointer ? undefined : { x: drag }}
-									// A swipe to the right goes back, and up or down scrolls.
+									// A swipe to the right replies to the message it starts on or goes back, and up or down scrolls.
 									panActivation={pointer ? undefined : { direction: "left", activeOffsetX: 12, failOffsetY: 10 }}
-									onPanEnd={pointer ? undefined : (e) => settleTimes(e.value?.x)}
+									onPanEnd={pointer ? undefined : (e) => goBack(drag, e.value?.x, -timesWidth())}
 									testID="thread-times"
 								>
 								<List

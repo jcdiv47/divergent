@@ -55,8 +55,8 @@ export type KitContext = {
 	serverLimit: number;
 	/** Providers with a key on this device before the kit. */
 	keyed: string[];
-	/** A model's name when this app can run it (the catalog or `pi-ai` knows it), else undefined. */
-	modelName: (provider: string, id: string) => string | undefined;
+	/** A model's name when this app can run it for that tier (the catalog or `pi-ai` knows it), else undefined. */
+	modelName: (provider: string, id: string, tier: string) => string | undefined;
 };
 
 const GROUPS_BY_PLATFORM: Record<KitContext["platform"], string[]> = {
@@ -119,7 +119,7 @@ export function planKit(kit: Kit, ctx: KitContext): KitPlan {
 	if (kit.models) {
 		const rows: KitRow[] = [{ id: "provider", label: said("kit.provider"), detail: PROVIDER_TITLES[kit.models.provider] ?? kit.models.provider, state: ctx.fresh ? "set" : "skipped", reason: ctx.fresh ? undefined : existing }];
 		for (const [tier, ref] of Object.entries(kit.models.tiers ?? {})) {
-			const name = ctx.modelName(ref.provider, ref.model);
+			const name = ctx.modelName(ref.provider, ref.model, tier);
 			const label = tierLabel(tier);
 			const detail = `${PROVIDER_TITLES[ref.provider] ?? ref.provider} · ${name ?? ref.model}`;
 			if (!ctx.fresh) rows.push({ id: tier, label, detail, state: "skipped", reason: existing });

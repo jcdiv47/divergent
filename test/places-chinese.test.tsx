@@ -4,14 +4,13 @@ import { chineseAgent, englishIn, inChinese, state } from "./agent";
 
 for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone", "ios", "phone"]] as const) {
 	const notes = [{ id: "n1", title: "渡轮", tags: ["旅行"], mtime: Date.now() - 120_000, excerpt: "", version: "1" }];
-	const answers = (m: { type: string }) => (m.type === "notes" ? notes : m.type === "note" ? { title: "渡轮", body: "正文", tags: [], version: "1" } : m.type === "task-transcript" ? [{ kind: "user", id: "1", text: "说明" }, { kind: "answer", id: "2", text: "找到了", steps: [{ label: "查询" }] }, { kind: "card", id: "3" }] : m.type === "search" ? [{ entryId: 1, text: "你好", role: "user" }] : m.type === "library" ? { links: [{ url: "https://ferries.example/times", title: "渡轮时刻表", at: Date.now(), entry: 1, mine: false }], starred: [] } : undefined);
+	const answers = (m: { type: string }) => (m.type === "notes" ? notes : m.type === "note" ? { title: "渡轮", body: "正文", tags: [], version: "1" } : m.type === "task-transcript" ? [{ kind: "user", id: "1", text: "说明" }, { kind: "answer", id: "2", text: "找到了", steps: [{ label: "查询" }] }, { kind: "card", id: "3" }] : m.type === "search" ? ((m as { query?: string }).query === "你" ? [{ entryId: 1, text: "你好", role: "user" }] : []) : m.type === "library" ? { links: [{ url: "https://ferries.example/times", title: "渡轮时刻表", at: Date.now(), entry: 1, mine: false }], starred: [] } : undefined);
 	const start = async () => {
 		const a = chineseAgent({}, kind, answers);
 		const app = await open("./everything.tsx", { ...inChinese, platform, ...(kind === "mac" && { width: 1180 }), modules: a.modules });
 		await app.waitFor("告诉 Jarvis 你需要什么帮助。");
 		const go = async (place: string) => {
 			if (kind === "mac") return app.press(`id:nav-${place}`);
-			if (place === "search") return app.press("id:open-search");
 			await app.press("id:about-bot");
 			await app.waitFor("id:place-board");
 			expect(englishIn(app)).toEqual([]);
@@ -91,25 +90,25 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		a.close();
 	});
 
-	if (kind === "phone")
-		test("Search over all bots in Chinese has no English left", async () => {
-			const { a, app } = await start();
-			await app.back();
-			await app.press("id:search-all");
-			await app.waitFor("查找聊过的内容");
-			expect(englishIn(app)).toEqual([]);
-			await app.type("label:搜索所有机器人", "你");
-			await app.waitFor("id:result-home-1");
-			expect(englishIn(app)).toEqual([]);
-			a.close();
-		});
-
 	test(`Search in Chinese on ${where} has no English left`, async () => {
 		const { a, app, go } = await start();
-		await go("search");
-		await app.type("label:搜索此对话", "你");
-		await app.waitFor("你好");
+		if (kind === "mac") await go("search");
+		else {
+			await app.back();
+			await app.press("id:open-search");
+		}
+		await app.waitFor("查找任何内容");
 		expect(englishIn(app)).toEqual([]);
+		await app.type("label:搜索全部内容", "你");
+		await app.waitFor("你发给 管家");
+		expect(englishIn(app)).toEqual([]);
+		// One of each kind: "家务" is a room, "简报" a routine, "渡轮" a task and a note, "行李" a page.
+		for (const [words, found] of [["家务", "id:result-room-r1"], ["简报", "id:result-routine-1"], ["渡轮", "id:result-note-home-n1"], ["行李", "id:result-page-1"], ["找不到", "没有匹配结果"]] as const) {
+			await app.clear("id:search-field");
+			await app.type("id:search-field", words);
+			await app.waitFor(found);
+			expect(englishIn(app)).toEqual([]);
+		}
 		a.close();
 	});
 

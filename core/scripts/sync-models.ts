@@ -1,7 +1,8 @@
 // Syncs the model catalog (core/catalog.json) with models.dev: each listed model's prices, context window and output
 // cap. Which models are listed, their names and vendors, and what each tier offers stay curated: models upstream
 // released lately that the catalog lacks, and listed models upstream no longer has, go into the report for a person to
-// act on. A change moves "updated" to now.
+// act on. A System One model that models.dev doesn't list keeps its data as written and is not reported as gone:
+// models.dev has few of them. A change moves "updated" to now.
 //
 //   bun run sync:models [--report <file>] [--new <file>] [--source <api.json>]
 //
@@ -10,7 +11,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Catalog, CatalogCost, CatalogModel } from "../src/agent/catalog.ts";
+import { type Catalog, type CatalogCost, type CatalogModel, isClassifier } from "../src/agent/catalog.ts";
 import { knows } from "./pi-models.ts";
 
 const FILE = join(import.meta.dir, "..", "catalog.json");
@@ -60,11 +61,12 @@ const kept = (provider: string, id: string, field: keyof CatalogModel) => KEEP[`
 
 const changes: string[] = [];
 const gone: string[] = [];
+const byHand: string[] = [];
 for (const [provider, models] of Object.entries(catalog.models)) {
 	for (const model of models) {
 		const up = api[provider]?.models?.[model.id];
 		if (up === undefined) {
-			gone.push(`${provider}/${model.id}`);
+			(isClassifier(model) ? byHand : gone).push(`${provider}/${model.id}`);
 			continue;
 		}
 		const set = <K extends "contextWindow" | "maxTokens">(field: K, value: number | undefined) => {
@@ -73,7 +75,7 @@ for (const [provider, models] of Object.entries(catalog.models)) {
 			model[field] = value;
 		};
 		set("contextWindow", up.limit?.context);
-		set("maxTokens", up.limit?.output);
+		if (!isClassifier(model)) set("maxTokens", up.limit?.output);
 		if (!kept(provider, model.id, "cost") && up.cost) {
 			const next: CatalogCost = {
 				input: up.cost.input ?? model.cost.input,
@@ -99,7 +101,7 @@ for (const provider of Object.keys(catalog.models)) {
 		if (!up.release_date || up.release_date < since) continue;
 		if (up.modalities?.output && !up.modalities.output.includes("text")) continue;
 		if (provider === "openrouter" && !makers.has(id.split("/")[0]!)) continue;
-		const callable = knows(provider, id) ? "" : " (pi-ai doesn't know it yet: add it with a base)";
+		const callable = knows(provider, id) || knows(provider, id, "classifier") ? "" : " (pi-ai doesn't know it yet: add it with a base)";
 		fresh.push(`- ${provider}/${id} ${up.name ?? id}, released ${up.release_date}${callable}`);
 	}
 }
@@ -116,6 +118,8 @@ const report = [
 	changes.length > 0 ? `### Changed (${changes.length})\n\n${changes.map((c) => `- ${c}`).join("\n")}` : "No prices or limits changed.",
 	"",
 	gone.length > 0 ? `### Listed but not on models.dev (${gone.length})\n\nCheck whether each is retired or renamed, and whether the tiers that offer it need another model.\n\n${gone.map((g) => `- ${g}`).join("\n")}` : "",
+	"",
+	byHand.length > 0 ? `Kept as written, since models.dev doesn't list them: ${byHand.join(", ")}.` : "",
 	"",
 	fresh.length > 0 ? `### Released in the last ${NEW_WITHIN_DAYS} days and not listed (${fresh.length})\n\nAdd the ones Divergent should offer by hand.\n\n${fresh.join("\n")}` : "",
 ]

@@ -20,9 +20,9 @@ export type Look = { color: TileColor; symbol?: BotSymbol };
  * this device's primary bot, which its avatar says in the list and on its page. */
 export type Face = { name: string; look: Look; primary?: boolean };
 
-/** `xs` in a pointer's menu and a room's messages, `title` in a page's title and a phone's menu, `sm` in a row, `md` on a card, `lg` on the identity card, `xl` pinned to the top of the phone's list and at the head of a bot's page. */
-export type AvatarSize = "xs" | "title" | "sm" | "md" | "lg" | "xl";
-const sizes: Record<AvatarSize, number> = pointer ? { xs: 20, title: 24, sm: 24, md: 32, lg: 44, xl: 64 } : { xs: 20, title: 26, sm: 32, md: 36, lg: 48, xl: 80 };
+/** `corner` on another thing of the bot's, `xs` in a pointer's menu and a room's messages, `title` in a page's title and a phone's menu, `sm` in a row, `md` on a card, `lg` on the identity card, `xl` pinned to the top of the phone's list and at the head of a bot's page. */
+export type AvatarSize = "corner" | "xs" | "title" | "sm" | "md" | "lg" | "xl";
+const sizes: Record<AvatarSize, number> = pointer ? { corner: 16, xs: 20, title: 24, sm: 24, md: 32, lg: 44, xl: 64 } : { corner: 22, xs: 20, title: 26, sm: 32, md: 36, lg: 48, xl: 80 };
 
 const firstLetter = (name: string) => ([...name.trim()][0] ?? "").toUpperCase();
 

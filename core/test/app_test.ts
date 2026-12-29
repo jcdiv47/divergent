@@ -947,6 +947,33 @@ test("a renamed bot's handoffs carry its new name the next time their Thread goe
 	await a.app.close();
 });
 
+test("a search of a Thread says when each match was said, the latest first, and goes on before one", async () => {
+	clean();
+	const a = await agent("search");
+	for (const [text, answer] of [["The first ferry?", "At nine."], ["渡轮呢？", "The ferry is late."]] as const) {
+		await a.say("jarvis", text, answer);
+		await until("the answer", () => emitted.some((m) => m.type === "state") && a.bot("jarvis")?.last?.text === answer && !a.app.isBusy("jarvis"));
+	}
+	type Found = { entryId: number; text: string; role: string; at: number };
+	const search = async (command: Record<string, unknown>) => (await a.ask({ type: "bot-request", botId: "jarvis", command: { type: "search", ...command } })).result as Found[];
+	const found = await search({ query: "FERRY" });
+	expect(found.map((f) => [f.role, f.text])).toEqual([["assistant", "The ferry is late."], ["user", "The first ferry?"]]);
+	expect(found.every((f) => Math.abs(Date.now() - f.at) < 60_000)).toBe(true);
+	expect((await search({ query: "ferry", before: found[0]!.entryId })).map((f) => f.role)).toEqual(["user"]);
+	expect((await search({ query: "渡轮" })).map((f) => f.text)).toEqual(["渡轮呢？"]);
+	expect(await search({ query: "ferry", before: found[1]!.entryId })).toEqual([]);
+	// A message that cites is found by its words, without the marks of what it cites.
+	await a.ask({ type: "submit", botId: "jarvis", text: "[^1]\nWhich pier then?", citations: [{ entry: found[0]!.entryId, text: "The ferry is late." }] });
+	await until("the message", async () => (await search({ query: "pier" })).length > 0);
+	expect((await search({ query: "pier" })).map((f) => f.text)).toEqual(["Which pier then?"]);
+	await until("the run to end", () => !a.app.isBusy("jarvis"));
+	// Without its index, the Thread itself is read.
+	(a.app as unknown as { recall: undefined }).recall = undefined;
+	expect(await search({ query: "FERRY" })).toEqual(found);
+	expect((await search({ query: "ferry", before: found[0]!.entryId })).map((f) => f.role)).toEqual(["user"]);
+	await a.app.close();
+});
+
 test("a hello is answered with the whole view at once, and a burst of changes with one state", async () => {
 	clean();
 	const app = new App();

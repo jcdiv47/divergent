@@ -1,19 +1,19 @@
-// The places beside the Thread (docs/architecture/app.md "Surfaces"): Tasks, Routines, Notes and Search, and the pages
+// The places beside the Thread (docs/architecture/app.md "Surfaces"): Tasks, Routines and Notes, and the pages
 // pushed from them and from the Board (Board.tsx).
 
 import { AlertDialog } from "nsh/base";
-import { batch, effect, type InputRef, keyboardFrame, keymap, platform, resource, safeArea, signal, Text, untracked, View } from "nsh";
+import { batch, effect, keyboardFrame, keymap, platform, resource, safeArea, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { appState, type Bot, currentBot, currentBotRecord, type Found, inOrder, request, requestMove, type Routine, searchThread, selectBot, spaceThere, spaceView, type Task, timesReached } from "../agent";
+import { appState, currentBot, currentBotRecord, request, requestMove, type Routine, type Task, timesReached } from "../agent";
 import { errorText } from "../errors";
 import { ArtifactBody } from "../components/ArtifactView";
 import { HtmlPage } from "../components/HtmlPage";
 import { AnswerText, TASK_TONE } from "../components/thread";
 import { BotTitle } from "../components/BotTitle";
+import { FormatBar, FormatTools, noteFormat } from "../components/NoteFormat";
 import { headerMenu, Page, PageScroll } from "../components/Page";
-import { ago, dayAndTime, elapsed, plainExcerpt, plainStart, sentence } from "../format";
-import { avatarOf } from "../components/look";
-import { back, composerSeed, openArtifact, openPlace, push, showBot } from "../nav";
+import { ago, dayAndTime, elapsed, plainStart, sentence } from "../format";
+import { back, composerSeed, openArtifact, openPlace, push } from "../nav";
 import { notesSaved, saveOrWait, takeOut, waitingNotes } from "../queue";
 import { type Said, say } from "../said";
 import { type Action, ActionMenu, Badge, Button, Empty, Field, gliding, Group, Icon, type IconName, IconButton, KeyValue, Markdown, pointer, Pressable, Row, SearchField, Segmented, Separator, Spinner, Switch, TextArea, toast, toastError } from "../ui";
@@ -245,7 +245,8 @@ export function TaskDetail(props: { id: string }) {
 
 // ---- Routines ---------------------------------------------------------------
 
-function RoutineRow(props: { routine: Routine; first: boolean }) {
+/** `found`: a search led to it, so it is brought into view and stays marked. */
+function RoutineRow(props: { routine: Routine; first: boolean; found?: boolean }) {
 	const editing = signal(false);
 	const name = signal(props.routine.name);
 	const body = signal(props.routine.action.kind === "notify" ? props.routine.action.text : props.routine.action.instruction);
@@ -292,7 +293,13 @@ function RoutineRow(props: { routine: Routine; first: boolean }) {
 		if (action === "delete") await requestMove("routine", { id: r().id, op: "delete" });
 	};
 	return (
-		<View class={`gap-2 ${pointer ? "px-3 py-2.5" : "px-4 py-3"} ${props.first ? "" : "border-t border-hairline"}`} testID={`routine-${r().id}`}>
+		<View
+			ref={(row) => {
+				if (props.found) setTimeout(() => row.reveal({ vertical: "nearest", animated: false }), 60);
+			}}
+			class={`gap-2 ${pointer ? "px-3 py-2.5" : "px-4 py-3"} ${props.first ? "" : "border-t border-hairline"} ${props.found ? "bg-selection" : ""}`}
+			testID={`routine-${r().id}`}
+		>
 			<View class="flex-row items-start gap-3">
 				<View class={`items-center pt-0.5 ${pointer ? "w-5" : "w-7"}`}>
 					<Icon name={r().action.kind === "notify" ? "bell-ring" : "repeat"} size={pointer ? 16 : 20} tone={r().status === "enabled" ? "primary" : "muted"} />
@@ -325,14 +332,14 @@ function RoutineRow(props: { routine: Routine; first: boolean }) {
 	);
 }
 
-export function Routines() {
+export function Routines(props: { id?: string }) {
 	const routines = () => (appState()?.routines ?? []).filter((r) => r.status !== "done");
 	return (
 		<Page title={t("place.routines")} heading={() => <BotTitle place={t("place.routines")} />} grouped testID="routines">
 			<If when={routines().length > 0} else={<Empty icon="alarm-clock" title={t("routine.empty")} description={t("routine.emptyDetail")} />}>
 				<Group note={t("routine.note")}>
 					<Each of={routines()} key={(r) => r.id}>
-						{(r, i) => <RoutineRow routine={r()} first={i() === 0} />}
+						{(r, i) => <RoutineRow routine={r()} first={i() === 0} found={r().id === props.id} />}
 					</Each>
 				</Group>
 			</If>
@@ -447,7 +454,7 @@ export function NotePage(props: { id?: string }) {
 	effect(() => {
 		if (timesReached() > 0) untracked(() => failed() && again());
 	});
-	let text: InputRef | undefined;
+	const writing = noteFormat(body, body.set, editing);
 	// The text scrolls at the page's full width, its lines in the column the title is in.
 	const width = signal(0);
 	const gutter = () => (pointer ? Math.max(28, (width() - 768) / 2 + 28) : 20);
@@ -531,14 +538,20 @@ export function NotePage(props: { id?: string }) {
 				<If when={editing()} else={<NoteReader title={title()} tags={splitTags(tags())} body={body()} />}>
 					<View class="flex-1" style={pointer ? undefined : { paddingBottom: Math.max(safeArea().bottom, keyboardFrame().height), paddingLeft: safeArea().left, paddingRight: safeArea().right }} onLayout={({ bounds }) => width.set(bounds.size.width)} testID="note-editor">
 						<View class={`w-full gap-3 self-center ${pointer ? "max-w-[768px] px-6 pt-2" : "px-4 pt-3"}`}>
-							<TextArea label={t("notes.titleField")} textSize="title" value={title()} onChange={(v) => title.set(v.replace(/\n/g, " "))} placeholder={t("notes.untitled")} submitBehavior="submit" onSubmit={() => text?.focus()} autoFocus={!props.id} testID="note-title" />
+							<TextArea label={t("notes.titleField")} textSize="title" value={title()} onChange={(v) => title.set(v.replace(/\n/g, " "))} placeholder={t("notes.untitled")} submitBehavior="submit" onSubmit={writing.focus} autoFocus={!props.id} testID="note-title" />
 							<View class="flex-row items-center gap-1.5 px-1">
 								<Icon name="tag" size={pointer ? 13 : 16} tone="muted" />
-								<TextArea label={t("notes.tags")} value={tags()} onChange={(v) => tags.set(v.replace(/\n/g, " "))} placeholder={t("notes.tagsPlaceholder")} submitBehavior="submit" onSubmit={() => text?.focus()} class="flex-1" />
+								<TextArea label={t("notes.tags")} value={tags()} onChange={(v) => tags.set(v.replace(/\n/g, " "))} placeholder={t("notes.tagsPlaceholder")} submitBehavior="submit" onSubmit={writing.focus} class="flex-1" />
 							</View>
+							<If when={pointer}>
+								<FormatTools format={writing} />
+							</If>
 							<Separator quiet />
 						</View>
-						<TextArea ref={(input) => (text = input)} label={t("notes.text")} textSize="reading" value={body()} onChange={body.set} placeholder={t("notes.textPlaceholder")} scrolls={{ gutter: gutter() }} class="flex-1 pt-3" testID="note-body" />
+						<TextArea {...writing.input} label={t("notes.text")} textSize="reading" value={body()} placeholder={t("notes.textPlaceholder")} scrolls={{ gutter: gutter() }} class="flex-1 pt-3" testID="note-body" />
+						<If when={!pointer}>
+							<FormatBar format={writing} />
+						</If>
 					</View>
 				</If>
 			</If>
@@ -561,166 +574,6 @@ function NoteReader(props: { title: string; tags: string[]; body: string }) {
 				<Markdown text={props.body} selectable />
 			</View>
 		</PageScroll>
-	);
-}
-
-// ---- Search ---------------------------------------------------------------
-
-/** The words of `text` a query matched, in the case they were written in. */
-function foundIn(text: string, query: string): string {
-	const at = text.toLowerCase().indexOf(query.trim().toLowerCase());
-	return at < 0 ? query.trim() : text.slice(at, at + query.trim().length);
-}
-
-export function SearchPage() {
-	const query = signal("");
-	const debounced = signal("");
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const results = resource(debounced, (q) => (q.trim() ? searchThread(untracked(currentBot), q) : Promise.resolve([])));
-	return (
-		<Page title={t("place.search")} heading={() => <BotTitle place={t("place.search")} />} grouped testID="search">
-			<SearchField
-				value={query()}
-				onChange={(v) => {
-					query.set(v);
-					clearTimeout(timer);
-					timer = setTimeout(() => debounced.set(v), 300);
-				}}
-				placeholder={t("search.thread")}
-				label={t("search.thread")}
-				size="lg"
-				autoFocus
-			/>
-			<If when={debounced().trim()} else={<Empty still icon="search" title={t("search.start")} description={t("search.emptyDetail")} />}>
-				<If when={results()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
-					{(list) => (
-						<If when={list().length > 0} else={<Empty icon="search" title={t("search.empty")} description={t("search.emptyDetail")} />}>
-							<Group>
-								<Each of={list()} key={(r) => String(r.entryId)}>
-									{(r, i) => (
-										<Row
-											first={i() === 0}
-											// What you wrote is shown as you wrote it.
-											title={r().role === "user" ? r().text : plainExcerpt(r().text)}
-											titleLines={3}
-											highlight={debounced()}
-											detail={r().role === "user" ? t("search.you") : (currentBotRecord()?.name ?? "Jarvis")}
-											icon={r().role === "user" ? "user-round" : "sparkles"}
-											iconTone={r().role === "user" ? "muted" : "primary"}
-											chevron
-											onPress={() => push({ name: "message", citation: { entry: r().entryId, text: foundIn(r().text, debounced()) }, match: true })}
-											testID={`result-${r().entryId}`}
-										/>
-									)}
-								</Each>
-							</Group>
-						</If>
-					)}
-				</If>
-				<If when={!spaceThere()}>
-					<Text class="px-4 text-[13px] text-muted-foreground" testID="search-copy">{t("search.copy")}</Text>
-				</If>
-			</If>
-		</Page>
-	);
-}
-
-type Searched = { bot: Bot; found: Found[] };
-/** A bot's Thread shows this many matches until all are asked for. */
-const SHOWN = 3;
-
-/** Search over every bot at once, from the phone's list: the bots by name, then what was said in each one's Thread. */
-export function SearchAllPage() {
-	const query = signal("");
-	const debounced = signal("");
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const named = () => {
-		const q = debounced().trim().toLowerCase();
-		return q ? inOrder(spaceView()).filter((bot) => bot.name.toLowerCase().includes(q)) : [];
-	};
-	const results = resource(debounced, async (q) => {
-		if (!q.trim()) return { q, threads: [] as Searched[], missed: [] as string[] };
-		const missed: string[] = [];
-		const threads = await Promise.all(
-			untracked(() => inOrder(spaceView())).map(async (bot): Promise<Searched> => {
-				const found = await searchThread(bot.id, q).catch(() => (missed.push(bot.name), []));
-				return { bot, found };
-			}),
-		);
-		return { q, threads: threads.filter((s) => s.found.length > 0), missed };
-	});
-	/** The results of the words typed: those of earlier ones never stand under them. */
-	const current = () => (results()?.q === debounced() ? results() : undefined);
-	const open = (s: Searched, r: Found) => {
-		selectBot(s.bot.id);
-		push({ name: "message", citation: { entry: r.entryId, text: foundIn(r.text, debounced()) }, match: true });
-	};
-	return (
-		<Page title={t("place.search")} grouped testID="search-all-page">
-			<SearchField
-				value={query()}
-				onChange={(v) => {
-					query.set(v);
-					clearTimeout(timer);
-					timer = setTimeout(() => debounced.set(v), 300);
-				}}
-				placeholder={t("search.all")}
-				label={t("search.all")}
-				size="lg"
-				autoFocus
-			/>
-			<If when={debounced().trim()} else={<Empty still icon="search" title={t("search.start")} description={t("search.allDetail")} />}>
-				<If when={named().length > 0}>
-					<Group title={t("bots.title")}>
-						<Each of={named()} key={(b) => b.id}>
-							{(b, i) => <Row first={i() === 0} title={b().name} detail={b().description || undefined} detailLines={1} avatar={avatarOf(b())} chevron onPress={() => showBot(b().id)} testID={`found-bot-${b().id}`} />}
-						</Each>
-					</Group>
-				</If>
-				<If when={current()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
-					{(all) => (
-						<>
-							<Each of={all().threads} key={(s) => s.bot.id}>
-								{(s) => {
-									const every = signal(false);
-									return (
-										<Group title={s().bot.name}>
-											<Each of={every() ? s().found : s().found.slice(0, SHOWN)} key={(r) => String(r.entryId)}>
-												{(r, i) => (
-													<Row
-														first={i() === 0}
-														title={r().role === "user" ? r().text : plainExcerpt(r().text)}
-														titleLines={2}
-														highlight={debounced()}
-														detail={r().role === "user" ? t("search.you") : s().bot.name}
-														avatar={avatarOf(s().bot)}
-														chevron
-														onPress={() => open(s(), r())}
-														testID={`result-${s().bot.id}-${r().entryId}`}
-													/>
-												)}
-											</Each>
-											<If when={!every() && s().found.length > SHOWN}>
-												<Row title={t("search.more", { count: s().found.length - SHOWN })} icon="chevron-down" lane="avatar" onPress={() => every.set(true)} testID={`more-${s().bot.id}`} />
-											</If>
-										</Group>
-									);
-								}}
-							</Each>
-							<If when={all().threads.length === 0 && named().length === 0}>
-								<Empty icon="search" title={t("search.empty")} description={t("search.allDetail")} />
-							</If>
-							<If when={all().missed.length > 0}>
-								<Text class="px-4 text-[13px] text-muted-foreground" testID="search-missed">{t("search.missed", { names: all().missed.join(t("list.separator")) })}</Text>
-							</If>
-						</>
-					)}
-				</If>
-				<If when={!spaceThere()}>
-					<Text class="px-4 text-[13px] text-muted-foreground" testID="search-copy">{t("search.copy")}</Text>
-				</If>
-			</If>
-		</Page>
 	);
 }
 

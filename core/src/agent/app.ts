@@ -27,7 +27,7 @@ import { native } from "../host/native.ts";
 import { localZone, setLocalZone, zoneOffset } from "../host/zone.ts";
 import { openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
-import { readCitations } from "./citations.ts";
+import { citedFrom, readCitations } from "./citations.ts";
 import { actionNames, ArtifactViews, logicContext } from "./artifacts.ts";
 import { applyWrite, datasetIndex, type DatasetWrite, listDatasets, transient } from "./datasets.ts";
 import { type AppEnv, type Card, setEnv } from "./env.ts";
@@ -67,7 +67,7 @@ import { shellResult, shellHere, shellStatus } from "./shell.ts";
 import { setWebhooks, ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
 import { serves } from "./connections.ts";
 import { addUsage, applyFlush, compacted, compactionHooks, FACTS_BUDGET, type Flush, MemoryDoc, type MemoryState, OPEN_LIMIT } from "./memory.ts";
-import { Recall, RECALL_LIMIT, type RecallEntry } from "./recall.ts";
+import { Recall, RECALL_LIMIT, recallDoc, type RecallDoc, type RecallEntry } from "./recall.ts";
 import { type Attached, attachedInput, PART_CHARS, Uploads } from "./attachments.ts";
 import { FILE_LIMIT, LibraryDoc, type LibraryLink, type LibraryState, linksSaid, STAR_LIMIT, starrable } from "./library.ts";
 import { StowTask } from "./stow.ts";
@@ -150,6 +150,9 @@ function botLook(value: unknown): BotLook | undefined {
 	if (!isName(color)) return undefined;
 	return isName(symbol) ? { color, symbol } : { color };
 }
+
+/** The most messages one search of a Thread gives. As many as this may mean there are more, before the last of them. */
+const SEARCH_LIMIT = 30;
 
 export class App implements AppEnv {
 	harness!: Harness;
@@ -1711,7 +1714,9 @@ export class App implements AppEnv {
 				const citations = readCitations(m.citations);
 				for (const c of citations) {
 					const [cited] = (await root.entries({ minEntryId: c.entry as never, maxEntryId: c.entry as never }, 1, undefined, context)).items;
-					if (cited?.kind !== "pi.assistant") throw refuse("error.citedElsewhere");
+					const from = citedFrom(cited);
+					if (from === undefined) throw refuse("error.citedElsewhere");
+					if (from === "you") c.own = true;
 				}
 				if (this.models.resolve(this.prefsCache, "fast") === undefined) throw refuse("error.needsKey");
 				await this.configureBots();
@@ -2052,44 +2057,32 @@ export class App implements AppEnv {
 			case "search": {
 				const query = String(m.query ?? "").toLowerCase().trim();
 				if (!query) return [];
-				// Three characters or more: the recall trigram index already holds every user message and assistant answer.
-				if ([...query].length >= 3 && this.recall !== undefined) {
+				const before = Number.isInteger(m.before) ? Number(m.before) : undefined;
+				const results: { entryId: number; text: string; role: string; at?: number }[] = [];
+				const look = (doc: RecallDoc) => {
+					// Where a passage is cited in one of yours is no word of it.
+					const text = doc.who === "you" ? doc.text.replace(/\[\^\d+\]\s*/g, "") : doc.text;
+					const index = text.toLowerCase().indexOf(query);
+					if (index < 0 || results.length >= SEARCH_LIMIT) return;
+					const start = Math.max(0, index - 60);
+					results.push({ entryId: doc.entry, text: `${start > 0 ? "…" : ""}${text.slice(start, start + 180)}`, role: doc.who === "you" ? "user" : "assistant", ...(doc.at > 0 && { at: doc.at }) });
+				};
+				// The recall index holds every message and answer.
+				if (this.recall !== undefined) {
 					const conversationId = root.id as number;
 					await this.indexRecall(conversationId);
-					const hits = this.recall.holding(conversationId, query, 60);
-					const results: { entryId: number; text: string; role: string }[] = [];
-					for (const hit of hits) {
-						const index = hit.text.toLowerCase().indexOf(query);
-						if (index < 0) continue;
-						const start = Math.max(0, index - 60);
-						results.push({ entryId: hit.entry, text: `${start > 0 ? "…" : ""}${hit.text.slice(start, start + 180)}`, role: hit.who === "you" ? "user" : "assistant" });
-						if (results.length >= 30) break;
-					}
+					for (const doc of this.recall.holding(conversationId, query, SEARCH_LIMIT * 2, before)) look(doc);
 					return results;
 				}
-				const results: { entryId: number; text: string; role: string }[] = [];
 				let cursor: unknown;
-				for (let page = 0; page < 8 && results.length < 30; page++) {
-					const batch = await root.entries({ order: "descending" }, 192, cursor as never, context);
-					for (const entry of batch.items as unknown as { id: number; kind: string; data?: { text?: string; origin?: string }; model?: { content?: unknown }[] }[]) {
-						let text = "";
-						let role = "assistant";
-						if (entry.kind === "app.input") {
-							if (entry.data?.origin !== "user") continue;
-							text = entry.data?.text ?? "";
-							role = "user";
-						} else if (entry.kind === "pi.assistant") {
-							const content = entry.model?.[0]?.content;
-							text = Array.isArray(content) ? (content as { type: string; text?: string }[]).filter((c) => c.type === "text").map((c) => c.text ?? "").join("") : String(content ?? "");
-						} else continue;
-						const index = text.toLowerCase().indexOf(query);
-						if (index < 0) continue;
-						const start = Math.max(0, index - 60);
-						results.push({ entryId: entry.id, text: `${start > 0 ? "…" : ""}${text.slice(start, start + 180)}`, role });
+				do {
+					const batch = await root.entries({ order: "descending", ...(before !== undefined && { maxEntryId: (before - 1) as never }) }, 192, cursor as never, context);
+					for (const entry of batch.items as unknown as RecallEntry[]) {
+						const doc = recallDoc(entry);
+						if (doc !== undefined) look(doc);
 					}
-					if (batch.next === undefined) break;
 					cursor = batch.next;
-				}
+				} while (cursor !== undefined && results.length < SEARCH_LIMIT);
 				return results;
 			}
 			case "attach":
@@ -2143,7 +2136,7 @@ export class App implements AppEnv {
 			serverNames: mcpHub.servers().map((x) => x.name),
 			serverLimit: MCP_LIMITS.servers,
 			keyed: [...MODEL_PROVIDERS, ...SERVICE_KEYS].filter((p) => native.hasSecret(p) && !written.includes(p)),
-			modelName: (provider, id) => ((MODEL_PROVIDERS as readonly string[]).includes(provider) ? this.models.models.getModel(provider, id)?.name : undefined),
+			modelName: (provider, id, tier) => ((MODEL_PROVIDERS as readonly string[]).includes(provider) ? this.models.model({ provider, modelId: id }, tier as Tier)?.name : undefined),
 		};
 	}
 

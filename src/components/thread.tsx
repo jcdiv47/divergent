@@ -7,14 +7,14 @@ import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { spaceStatus, type Approval, appState, type Artifact, type Card, confirmed, currentBot, type Item, type Live, offers, request, spaceThere, spaceView, type Step, type Task, threadItems } from "../agent";
 import { errorText } from "../errors";
-import { clock, dayAndTime, elapsed, shortDate } from "../format";
-import { cite, messageParts, openCitation, spotlight } from "../citations";
+import { elapsed, shortDate } from "../format";
+import { cite, messageParts, openCitation, spotlight, uncut } from "../citations";
 import { plural } from "../language";
 import { locate, plainText, selectionMarkdown } from "../markdown";
 import { goToSettings, openArtifact, openRoom, push } from "../nav";
 import { notificationAccess, turnOnNotifications } from "../notifications";
 import { type Said, say, sky } from "../said";
-import { Arrive, Badge, type BadgeTone, Button, Disclosure, distance, haptics, Icon, type IconName, IconButton, type IconTone, Markdown, pointer, Pressable, Spinner, toast, toastError } from "../ui";
+import { Arrive, Badge, type BadgeTone, Button, Disclosure, distance, haptics, Icon, type IconName, IconButton, type IconTone, Markdown, ObjectMenu, pointer, Pressable, Spinner, toast, toastError } from "../ui";
 import { icons } from "../ui/icons";
 import { ArtifactBody } from "./ArtifactView";
 import { artifactIcon } from "./look";
@@ -42,7 +42,7 @@ function AnswerProse(props: { text: string; streaming?: boolean; entry?: number 
 	let view: TextViewRef | undefined;
 	const mark = computed(() => {
 		const s = spotlight();
-		return s && s.entry === props.entry ? locate(plainText(props.text), s.text) : undefined;
+		return s && s.entry === props.entry ? locate(plainText(props.text), uncut(s.text)) : undefined;
 	});
 	effect(() => {
 		const range = mark();
@@ -160,21 +160,32 @@ function CardEmbed(props: { artifact: Artifact }) {
 	);
 }
 
-export function UserMessage(props: { item: Extract<Item, { kind: "user" }> }) {
+/** `onReply`: where there is a composer to reply in. The bubble offers it to a right click, and to screen readers as an
+ * action; a finger swipes. */
+export function UserMessage(props: { item: Extract<Item, { kind: "user" }>; onReply?: () => void }) {
+	const bubble = () => (
+		<View class="max-w-full rounded-(--radius-lg) bg-bubble px-3.5 py-2" style={continuous}>
+			<Text
+				class={`${pointer ? "text-[14px] leading-[1.45]" : "text-base leading-[1.4]"} text-bubble-foreground`}
+				accessibilityActions={!pointer && props.onReply ? [{ name: "reply", label: t("room.reply") }] : undefined}
+				onAccessibilityAction={({ actionName }) => actionName === "reply" && props.onReply?.()}
+			>
+				{/* A sent message never changes, so its parts are drawn once. */}
+				{messageParts(props.item.text, props.item.citations?.length ?? 0).map((part) => {
+					if (typeof part === "string") return part;
+					const citation = props.item.citations![part]!;
+					return <CitationChip citation={citation} tone="bubble" onPress={() => openCitation.set({ citation })} testID="sent-citation" />;
+				})}
+			</Text>
+		</View>
+	);
 	return (
 		<View class={`items-end gap-1.5 ${pointer ? "pl-[22%]" : "pl-12"}`}>
 			<If when={props.item.attachments}>{(files) => <SentFiles files={files()} />}</If>
 			<If when={props.item.text}>
-				<View class="max-w-full rounded-(--radius-lg) bg-bubble px-3.5 py-2" style={continuous}>
-					<Text class={`${pointer ? "text-[14px] leading-[1.45]" : "text-base leading-[1.4]"} text-bubble-foreground`}>
-						{/* A sent message never changes, so its parts are drawn once. */}
-						{messageParts(props.item.text, props.item.citations?.length ?? 0).map((part) => {
-							if (typeof part === "string") return part;
-							const citation = props.item.citations![part]!;
-							return <CitationChip citation={citation} tone="bubble" onPress={() => openCitation.set({ citation })} testID="sent-citation" />;
-						})}
-					</Text>
-				</View>
+				<If when={pointer && props.onReply} else={bubble()}>
+					<ObjectMenu class="max-w-full" actions={[{ id: "reply", label: t("room.reply"), icon: "reply", onSelect: () => props.onReply?.() }]}>{bubble()}</ObjectMenu>
+				</If>
 			</If>
 		</View>
 	);
@@ -228,8 +239,8 @@ export const heldHeight = linkedSignal<number | undefined>(() => {
 	return undefined;
 });
 
-/** `hold`: the least height of its steps and text together. */
-export function Answer(props: { item: Extract<Item, { kind: "answer" }>; hold?: number }) {
+/** `hold`: the least height of its steps and text together. `onReply`: where there is a composer to reply in. */
+export function Answer(props: { item: Extract<Item, { kind: "answer" }>; hold?: number; onReply?: () => void }) {
 	const copied = signal(false);
 	const copy = async () => {
 		await Clipboard.writeText(props.item.text);
@@ -256,6 +267,9 @@ export function Answer(props: { item: Extract<Item, { kind: "answer" }>; hold?: 
 						<AnswerText text={props.item.text} entry={props.item.entry} />
 						<View class="-ml-1.5 flex-row items-center gap-0.5">
 							<IconButton icon={copied() ? "check" : "copy"} label={copied() ? t("thread.copied") : t("thread.copy")} size="sm" tone="muted" onPress={() => void copy()} />
+							<If when={props.onReply}>
+								<IconButton icon="reply" label={t("room.reply")} size="sm" tone="muted" onPress={() => props.onReply?.()} testID={`reply-${props.item.id}`} />
+							</If>
 						</View>
 					</If>
 				</View>
@@ -598,7 +612,10 @@ function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-create
 	return (
 		<CardFrame testID="routine-card">
 			<CardHeader icon="alarm-clock" title={props.card.name} trailing={<Badge label={routine()?.status === "paused" ? t("routine.paused") : props.card.draft && routine()?.status === "draft" ? t("routine.draft") : routine() ? (routine()!.trigger.kind === "event" ? t("routine.listening") : t("routine.scheduled")) : ran() ? t("routine.done") : t("routine.removed")} />} />
-			<Text class="text-[13px] text-muted-foreground">{say(props.card.schedule)}</Text>
+			{/* Once it ran, when it was due is past: the row has the time it came, as every row does. */}
+			<If when={!ran()}>
+				<Text class="text-[13px] text-muted-foreground" testID="routine-schedule">{say(props.card.schedule)}</Text>
+			</If>
 			<If when={silent()}>
 				<View class="flex-row items-center gap-3" testID="notifications-offer">
 					<Text class="flex-1 text-[13px] leading-snug text-warning-foreground">{t("notifications.offer")}</Text>
@@ -684,14 +701,14 @@ export function CardRow(props: { item: Extract<Item, { kind: "card" }>; still?: 
 					case "reminder":
 						return (
 							<CardFrame testID="reminder-card">
-								<CardHeader icon="bell-ring" title={t("card.reminder")} trailing={<Text class="text-xs text-muted-foreground">{clock(c.at)}</Text>} />
+								<CardHeader icon="bell-ring" title={t("card.reminder")} />
 								<Text class="text-[15px] text-foreground">{c.text}</Text>
 							</CardFrame>
 						);
 					case "routine-result":
 						return (
 							<CardFrame>
-								<CardHeader icon="repeat" title={c.name} trailing={<Text class="text-xs text-muted-foreground">{dayAndTime(c.at)}</Text>} />
+								<CardHeader icon="repeat" title={c.name} />
 								<AnswerText text={c.text} />
 							</CardFrame>
 						);

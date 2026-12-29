@@ -46,7 +46,7 @@ Applied by a `beforeTool` hook on every call (direct, or nested inside codemode)
 
 - **Connector policy.** Every connector's Settings page (each MCP server, each SSH host, and each group of the device's tools in **Settings → What Bots Can Do**) sets its write policy. Settings names each by what happens: `allow` is **Go Ahead**, `review` is **Ask If Unsure** and `ask` is **Always Ask Me**. Defaults: device tool groups `allow` (their [always-ask](#always-ask) tools still ask), MCP servers `ask`, SSH hosts `ask`. An SSH host can instead be marked `read`, a read-only account ([SSH hosts](capabilities.md#ssh-hosts)).
 - `ask` parks the call behind an approval card.
-- `review` sends the call and the original request to the `classifier` tier ("does this action match what the user asked for?"). The original request is what you wrote in this run, and for a task what you had written when it was delegated or steered: never the assistant's brief. A clear yes passes; anything else becomes `ask`, also when the classifier can't be asked.
+- `review` sends the call and the original request to the `classifier` tier ("does this action match what the user asked for?"). The original request is what you wrote in this run, and for a task what you had written when it was delegated or steered: never the assistant's brief. A clear yes passes: a [System One model](runtime.md#system-one-models) must be at least 90% sure, since a wrong yes acts without you and a wrong no only asks. Anything else becomes `ask`, also when the classifier can't be asked.
 - Some calls **always ask**, whatever the policy ([below](#always-ask)).
 - **`admin` calls never get automatic approval**: a confirm card in attended runs, blocked from every other origin. Which `admin` changes a tool can ask for, and which happen only in Settings, is in [Settings changes](#settings-changes).
 - **Routines**: listing is `read`; creating, pausing and **Test Now** are `draft` (an attended create is enabled at once with an Undo card, an unattended one waits as a draft for you to enable); editing, enabling a draft, resuming and deleting are `admin` ([Routines](routines.md#who-can-create-routines)).
@@ -122,6 +122,8 @@ Web pages, emails, webhook payloads, MCP results from third-party servers, attac
 ### Citations
 
 A passage you cite from an earlier answer is the assistant's text, and may repeat what a web page or a file said. It is stored apart from your message and reaches the model in a nonce fence of its own (`<cited id="k3f9…" marker="[^1]" answer="r12">…</cited id="k3f9…">`). It never counts as your own words: not for a persona, an approval or a `review`. Your message and your comments do. Citing doesn't taint a run, since the answer is already part of the conversation.
+
+A [reply to a message of yours](app.md#replying-to-a-message) cites your own earlier words. Whose words a citation holds is read from the entry it names, never from what the device says: yours are fenced as `message="r11"` instead of `answer="r12"`, so they are never given as the assistant's. They count as little as any other citation: you asked for that then, and only what you write in the reply asks for anything now. A message from another bot or a room can't be cited.
 
 ## Secrets
 

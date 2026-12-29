@@ -316,6 +316,7 @@ One line each; the link goes to the defining section.
 - **Open at Login**: macOS's login item, which Keep Running replaces while it is on ([The Mac app](architecture/server.md#the-mac-app)).
 - **Keep Running**: the Mac setting that starts the app at login and again after a crash, so its tools stay available ([The Mac app](architecture/server.md#the-mac-app)).
 - **System One classifier**: one cheap yes/no or enum call on the `classifier` tier, with no conversation ([Report routing](architecture/orchestration.md#report-routing)).
+- **System One model**: a model that answers typed questions about a state with probabilities, and writes no text; what the `classifier` tier runs on where a key reaches one ([Runtime](architecture/runtime.md#system-one-models)).
 - **Receipt**: a stored acknowledgement: a webhook delivery's ID committed with its signal for dedupe ([Routines](architecture/routines.md#event-sources)).
 - **Web taint**: the mark on a run that has read content someone else could supply ([Trust](architecture/trust.md#web-taint)).
 - **Grant**: a per-tool permission made with **Always Allow This for …** on an approval card ([Approvals](architecture/trust.md#approvals)).

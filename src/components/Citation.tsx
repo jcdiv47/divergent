@@ -4,7 +4,7 @@
 import { Clipboard, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type Citation, threadItems } from "../agent";
-import { goToCitation, holdsEntry, openCitation, type OpenCitation } from "../citations";
+import { goToCitation, holdsEntry, openCitation, type OpenCitation, uncut } from "../citations";
 import { locate, plainText } from "../markdown";
 import { Button, ContentSheet, Dialog, Icon, IconButton, pointer, Row, TextArea, toast, transition } from "../ui";
 
@@ -42,7 +42,7 @@ function surroundings(citation: Citation): { before: string; after: string } {
 	const item = untracked(threadItems).find((i) => holdsEntry(i, citation.entry));
 	if (item?.kind !== "answer") return { before: "", after: "" };
 	const plain = plainText((item.entry === citation.entry ? item.text : item.preamble) ?? "");
-	const at = locate(plain, citation.text);
+	const at = locate(plain, uncut(citation.text));
 	if (!at) return { before: "", after: "" };
 	const before = plain.slice(Math.max(0, at.start - 60), at.start);
 	const after = plain.slice(at.end, at.end + 60);

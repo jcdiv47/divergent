@@ -2,6 +2,7 @@
 export { BotAvatar, BOT_SYMBOLS, type BotSymbol, type Face, type Look, LookPicker } from "./BotAvatar";
 export { Button, ButtonRow, IconButton, type ButtonVariant } from "./Button";
 export { ChatHead, ChatRow } from "./ChatRow";
+export { ResultRow } from "./ResultRow";
 export { Chart, type ChartKind, type ChartSeries, type ChartValue, Ring } from "./charts";
 export { Select, Switch, type SelectOption } from "./controls";
 export { confirm, ContentSheet, Dialog, FormSheet, PageSheet } from "./Dialog";
