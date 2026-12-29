@@ -257,6 +257,8 @@ impl Home for App {
         }
         #[cfg(target_os = "android")]
         crate::connected::run(place.is_some());
+        #[cfg(target_os = "ios")]
+        crate::apple_push::follow(place);
         true
     }
 

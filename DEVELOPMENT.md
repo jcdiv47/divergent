@@ -18,7 +18,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | `server/bench/` | Measurements and longer tests of a space, with a scripted model ([its README](server/bench/README.md)) |
 | `ext/divergent-native/` | The app's native module (Rust): this device's side of its space (`src/space/`: joining, the connection, the roster, unlocking, signing, with the keys in the Keychain or Keystore, and in `copy.rs` the sealed copy to read offline and the messages that wait), the code scanner, the secure key field (a native `NSSecureTextField`, secure `UITextField` or password `EditText`, so keys never reach JavaScript), device authentication |
 | `core/` | The agent core (TypeScript on Pi Durable), bundled into `server/divergent-host/assets/agent.js`, which the host's `build.rs` compiles to the QuickJS bytecode it embeds; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
-| `relay/divergent-relay/` | The relay a household runs (Rust): a mailbox for sealed links and, beside Tailscale's `derper`, admission of tunnel keys, and the mailboxes of sealed notifications that Android collects (`src/push.rs`); push to iPhones waits on Open question 11 |
+| `relay/divergent-relay/` | The relay a household runs (Rust): a mailbox for sealed links and, beside Tailscale's `derper`, admission of tunnel keys, and the mailboxes of sealed notifications that devices collect (`src/push.rs`), which it hands to Apple for iPhones and iPads (`src/apple.rs`); handing on those of relays run by others waits on Open question 11 |
 | `locales/` | The UI's text, one file per language (`en.json`, `zh.json`), shown with `t("key")` from `nsh/i18n`; the rules are in [docs/DESIGN.md](docs/DESIGN.md#language). `test/locales.test.ts` fails when a language lacks a text. Texts under `said` are the agent's: rebuild its bundle after changing their English. `reason` holds what device authentication says it is for, compiled into the native module; `host` holds the native module's errors, which the UI finds by their English, so word them the same in both places (`core/test/host_texts_test.ts` checks). Permission prompts are in `nsh.json` (`infoPlist`, and `infoPlistStrings` for Chinese) |
 | `theme.json` | The design tokens of [docs/DESIGN.md](docs/DESIGN.md) |
 
@@ -62,6 +62,9 @@ names another. `build.rs` builds the tunnel as a shared library with the NDK's c
 The few classes Rust can't define are Java, in `ext/divergent-native/android/src/`. After changing them run
 `ext/divergent-native/android/build.sh`, which compiles them into the `alerts.jar` NSH packages, kept in the repository.
 `--id dev.divergent.app.qa --name "Divergent QA"` packages a copy that installs beside the real app, with data of its own.
+For iPhone and iPad also set `DIVERGENT_APP_ID=dev.divergent.app.qa`: the Notification Service extension, which `build.rs`
+builds from `ext/divergent-native/ios/NotificationService/`, has to be named after the app. A build for a device takes two profiles, one for
+each (`--profile`, twice). `simctl push` shows a notification without starting the extension; only one through Apple does.
 
 ### Run a space without the app
 
@@ -221,6 +224,20 @@ sudo systemctl enable --now divergent-relay divergent-derper divergent-stun dive
 sudo cat /var/lib/divergent-relay/token                                                            # what `divergent-server setup` asks for
 ```
 
+For notifications on iPhones and iPads while the app is closed, the relay needs a push key of the app's publisher (Apple's
+developer site, **Keys**, with Apple Push Notifications service): start it with `--apns-key <file.p8> --apns-key-id <ID>
+--apns-team <ID>`. As a service, keep the file in `/etc/divergent-relay`, readable by root only, and give it to the relay as a credential
+(`sudo systemctl edit divergent-relay`):
+
+```ini
+[Service]
+LoadCredential=apns.p8:/etc/divergent-relay/apns.p8
+ExecStart=
+ExecStart=/usr/local/lib/divergent-relay/divergent-relay <the unit's own arguments> --apns-key %d/apns.p8 --apns-key-id <ID> --apns-team <ID>
+```
+
+Without the key iPhones and iPads get their notifications once the app is open.
+
 To connect devices without running `derper`, borrow one of Tailscale's public DERP regions. The server reaches a relay on
 its own machine over plain HTTP:
 
@@ -283,8 +300,9 @@ What it needs:
 - **App Store Connect:** `NSH_APP_STORE_KEY_ID` and `NSH_APP_STORE_ISSUER_ID`, the key in
   `~/.appstoreconnect/private_keys`, an Apple Distribution certificate in the keychain, and the app's record, which only a
   person can create. It creates the App Store provisioning profile when there is none.
-  The app's identifier needs **HealthKit** (Capabilities) and **MusicKit** (App Services) turned on. A profile made before that
-  doesn't grant HealthKit, and the build refuses it: delete it, and a new one is made.
+  The app's identifier needs **HealthKit**, **Push Notifications** and **App Groups** with `group.dev.divergent.app`
+  (Capabilities), and **MusicKit** (App Services) turned on. `dev.divergent.app.NotificationService` has to be registered too,
+  with the same App Group. A profile made before that doesn't grant them, and the build refuses it: delete it, and a new one is made.
 - **A released Xcode**, beside any beta: App Store Connect rejects what a beta built. The script finds it by itself.
 - **Update keys** in `~/.config/divergent/update-keys` (or the folder `DIVERGENT_UPDATE_KEYS` names): `update.secret`,
   `release.secret` and `release.cert`. Keep a copy of the folder: without these keys, apps already installed can never

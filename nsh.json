@@ -88,8 +88,18 @@
     "permissions": ["REQUEST_INSTALL_PACKAGES"]
   },
   "ios": {
+    "extensions": [
+      {
+        "path": "ext/divergent-native/extensions/iphoneos/NotificationService.appex",
+        "simulatorPath": "ext/divergent-native/extensions/iphonesimulator/NotificationService.appex",
+        "entitlements": {
+          "com.apple.security.application-groups": ["group.dev.divergent.app"]
+        }
+      }
+    ],
     "entitlements": {
-      "com.apple.developer.healthkit": true
+      "com.apple.developer.healthkit": true,
+      "com.apple.security.application-groups": ["group.dev.divergent.app"]
     },
     "infoPlist": {
       "ITSAppUsesNonExemptEncryption": false,

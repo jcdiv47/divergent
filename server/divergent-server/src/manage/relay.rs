@@ -69,6 +69,8 @@ struct Push {
     item: String,
     replaces: String,
     sealed: Vec<u8>,
+    /// There is nothing to show, so it only waits for the device.
+    quiet: bool,
     ends: bool,
 }
 
@@ -96,7 +98,10 @@ impl Relay {
                 let url = format!("{to}/push/{}", push.address);
                 let mut wait = Duration::from_secs(1);
                 for _ in 0..TRIES {
-                    let sent = Sent { headers: vec![("divergent-item", push.item.clone()), ("divergent-replaces", push.replaces.clone())], body: push.sealed.clone() };
+                    let mut sent = Sent { headers: vec![("divergent-item", push.item.clone()), ("divergent-replaces", push.replaces.clone())], body: push.sealed.clone() };
+                    if push.quiet {
+                        sent.headers.push(("divergent-quiet", "1".into()));
+                    }
                     let Err(error) = ask(if push.ends { reqwest::Method::DELETE } else { reqwest::Method::PUT }, url.clone(), &with, sent) else { break };
                     log::warn!("a notification didn't get to the relay: {error}");
                     std::thread::sleep(wait);
@@ -143,7 +148,7 @@ impl Relay {
         if waiting.len() >= MOST_PUSHES {
             waiting.pop_front();
         }
-        waiting.push_back(Push { address, item: text("item"), replaces: replaces.join(","), sealed, ends: message["type"] == "push-end" });
+        waiting.push_back(Push { address, item: text("item"), replaces: replaces.join(","), sealed, quiet: message["quiet"] == true, ends: message["type"] == "push-end" });
         self.1.1.notify_all();
     }
 

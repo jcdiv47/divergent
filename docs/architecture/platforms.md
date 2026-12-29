@@ -121,7 +121,7 @@ runs it from its next start, or at once when you choose **Restart** on the Mac. 
 | Widgets, with the Live Activity | `dev.divergent.app.Widgets` |
 | Notification Service extension (opens sealed push) | `dev.divergent.app.NotificationService` |
 
-- **App Group**: the app and its extensions share `group.dev.divergent.app`, which holds share and Save Question drafts, the widget and Live Activity view models, and, in the App Group's Keychain, the notification key that opens sealed push ([Devices](devices.md#notifications)). Simulator builds use `group.dev.divergent.e2e`.
+- **App Group**: the app and its extensions share `group.dev.divergent.app`, which holds share and Save Question drafts, the widget and Live Activity view models, and, in the App Group's Keychain, the notification key that opens sealed push ([Devices](devices.md#notifications)). That key is kept under the app's identifier, so a copy of the app under another one, installed beside it, has its own. Simulator builds have no Keychain and keep it in the App Group's folder.
 - **HealthKit** (`com.apple.developer.healthkit`) is on the main app only; no extension has it.
 - **Time Sensitive Notifications** is enabled on the main app ID, so approvals and reminders can use time-sensitive delivery ([Notifications](app.md#notifications)).
 - **WeatherKit** is enabled on the main app ID; a build without it uses Open-Meteo ([Device tools](capabilities.md#device-tools)).

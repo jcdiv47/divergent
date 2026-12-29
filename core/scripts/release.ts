@@ -192,24 +192,28 @@ const sha1 = (content: string) => createHash("sha1").update(Buffer.from(content,
 /** The SHA-1 of each code signing certificate whose private key is on this Mac. */
 const identities = () => [...read("security", "find-identity", "-v", "-p", "codesigning").matchAll(/\) ([0-9A-F]{40}) "([^"]+)"/g)].map((m) => ({ hash: m[1]!, name: m[2]! }));
 
-/** The certificate to sign for the App Store with, and its App Store profile for this app, or null when none exists yet. */
+/** What is signed for iPhone and iPad: the app and its extension, each with a profile of its own. */
+const SIGNED = [app.id, `${app.id}.NotificationService`];
+
+/** The certificate to sign for the App Store with, and for each of `SIGNED` its App Store profile, or null when none
+ * exists yet. */
 async function storeSigning() {
 	const local = new Set(identities().map((i) => i.hash));
 	const certificates = (await list("certificates?filter[certificateType]=DISTRIBUTION&limit=200")).filter((c) => local.has(sha1(c.attributes.certificateContent!)));
 	if (certificates.length === 0) stop("No Apple Distribution certificate with its private key on this Mac.");
-	const bundle = (await list(`bundleIds?filter[identifier]=${app.id}&limit=200`)).find((b) => b.attributes.identifier === app.id);
-	if (bundle === undefined) stop(`${app.id} is not registered as an identifier.`);
+	const registered = await list(`bundleIds?filter[identifier]=${app.id}&limit=200`);
+	const bundles = SIGNED.map((id) => registered.find((b) => b.attributes.identifier === id) ?? stop(`${id} is not registered as an identifier.`));
 	const soon = Date.now() + 7 * 86_400_000;
-	for (const profile of await list("profiles?filter[profileType]=IOS_APP_STORE&filter[profileState]=ACTIVE&include=bundleId,certificates&limit=200")) {
-		if (!idsOf(profile, "bundleId").includes(bundle.id) || Date.parse(profile.attributes.expirationDate!) < soon) continue;
-		const certificate = certificates.find((c) => idsOf(profile, "certificates").includes(c.id));
-		if (certificate !== undefined) return { certificate, bundle, profile };
-	}
-	return { certificate: certificates[0]!, bundle, profile: null };
+	const active = (await list("profiles?filter[profileType]=IOS_APP_STORE&filter[profileState]=ACTIVE&include=bundleId,certificates&limit=200")).filter((p) => Date.parse(p.attributes.expirationDate!) >= soon);
+	const profileOf = (bundle: Resource, certificate: Resource) => active.find((p) => idsOf(p, "bundleId").includes(bundle.id) && idsOf(p, "certificates").includes(certificate.id)) ?? null;
+	// One certificate signs both: the one with the most profiles already.
+	const having = (certificate: Resource) => bundles.filter((bundle) => profileOf(bundle, certificate) !== null).length;
+	const certificate = certificates.reduce((best, next) => (having(next) > having(best) ? next : best));
+	return { certificate, profiles: bundles.map((bundle) => ({ bundle, profile: profileOf(bundle, certificate) })) };
 }
 
 async function createProfile(bundle: Resource, certificate: Resource): Promise<Resource> {
-	const name = `${app.name} App Store ${new Date().toISOString().slice(0, 10)}`;
+	const name = `${app.name}${bundle.attributes.identifier === app.id ? "" : " Notifications"} App Store ${new Date().toISOString().slice(0, 10)}`;
 	console.log(`Creating the provisioning profile "${name}"`);
 	const answer = await call("profiles", {
 		data: {
@@ -485,7 +489,7 @@ app.version = mac ? macVersion(before, offered?.version ?? last?.version ?? null
 
 console.log(`${app.name} ${app.version} (${build})`);
 if (app.version !== before) console.log(`  The version goes up from ${before}${mac ? ", or Macs wouldn't be offered it" : ", to the last release's"}`);
-if (store !== null) console.log(`  iPhone and iPad → TestFlight, ${store.profile === null ? "with a new App Store profile" : `with the profile "${store.profile.attributes.name}"`}`);
+if (store !== null) console.log(`  iPhone and iPad → TestFlight, ${store.profiles.map(({ profile }) => (profile === null ? "with a new App Store profile" : `with the profile "${profile.attributes.name}"`)).join(" and ")}`);
 if (identity !== null) console.log(`  Mac → ${publishOnly ? "not installed" : INSTALLED}, signed by ${identity.slice(0, 8)}`);
 if (mac) console.log(feed === null ? `  Installed Macs → ${app.updater.github}` : `  Installed Macs get no update: ${feed}`);
 if (mac) console.log(noAndroid === null ? "  Android → the same, as an APK" : `  Android → not released: ${noAndroid}`);
@@ -501,13 +505,16 @@ const hash = nativeHash();
 setNativeVersion(hash, build);
 run(["nsh", "check"]);
 if (store !== null) {
-	const profile = store.profile ?? (await createProfile(store.bundle, store.certificate));
 	const env = { ...process.env, DEVELOPER_DIR: `${xcode}/Contents/Developer` };
 	const dir = mkdtempSync(join(tmpdir(), "divergent-profile-"));
 	try {
-		const path = join(dir, "store.mobileprovision");
-		writeFileSync(path, Buffer.from(profile.attributes.profileContent!, "base64"));
-		run(["nsh", "package", "--target", "ios", "--build", String(build), "--sign", sha1(store.certificate.attributes.certificateContent!), "--profile", path], root, env);
+		const paths: string[] = [];
+		for (const [i, { bundle, profile }] of store.profiles.entries()) {
+			const made = profile ?? (await createProfile(bundle, store.certificate));
+			paths.push(join(dir, `store-${i}.mobileprovision`));
+			writeFileSync(paths[i]!, Buffer.from(made.attributes.profileContent!, "base64"));
+		}
+		run(["nsh", "package", "--target", "ios", "--build", String(build), "--sign", sha1(store.certificate.attributes.certificateContent!), ...paths.flatMap((path) => ["--profile", path])], root, env);
 	} finally {
 		rmSync(dir, { recursive: true });
 	}

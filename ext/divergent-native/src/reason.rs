@@ -18,6 +18,12 @@ pub fn set_language(language: &str) {
     *CHINESE.lock().unwrap() = language == "zh";
 }
 
+/// As its locale file is named.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+pub fn language() -> &'static str {
+    if *CHINESE.lock().unwrap() { "zh" } else { "en" }
+}
+
 /// Keeps the language for a process no UI runs in, which shows notifications.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub fn keep_language(folder: &std::path::Path) {
@@ -48,7 +54,7 @@ fn texts(chinese: bool) -> &'static Value {
 }
 
 /// The text `key` (`section.name`, dots between), with its values filled in.
-fn write(chinese: bool, key: &str, values: &[(&str, &str)]) -> String {
+pub(crate) fn write(chinese: bool, key: &str, values: &[(&str, &str)]) -> String {
     let path = format!("/{}", key.replace('.', "/"));
     let text = texts(chinese).pointer(&path).or_else(|| texts(false).pointer(&path)).and_then(Value::as_str).unwrap_or(key);
     // One pass over the text, so a value that looks like a pattern stays as it is.
@@ -82,7 +88,7 @@ pub fn said(text: &Value) -> String {
     said_in(*CHINESE.lock().unwrap(), text)
 }
 
-fn said_in(chinese: bool, text: &Value) -> String {
+pub(crate) fn said_in(chinese: bool, text: &Value) -> String {
     let all = |list: &Value, between: &str| list.as_array().into_iter().flatten().map(|t| said_in(chinese, t)).collect::<Vec<_>>().join(between);
     match text {
         Value::String(text) => text.clone(),

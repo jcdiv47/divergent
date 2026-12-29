@@ -22,6 +22,7 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use serde_json::json;
 
+pub mod apple;
 pub mod push;
 pub mod tunnel;
 
@@ -244,6 +245,7 @@ pub fn router(relay: Arc<Relay>) -> Router {
         .route("/tunnel/keys", axum::routing::put(tunnel::register))
         .route("/push", get(push::collect))
         .route("/push/taken", post(push::taken))
+        .route("/push/apple", axum::routing::put(push::reach))
         .route("/push/{address}", axum::routing::put(push::put).delete(push::end))
         .route(tunnel::ADMIT_PATH, post(tunnel::admit))
         .layer(DefaultBodyLimit::max(MAX_SEALED))

@@ -576,7 +576,7 @@ function hear(message: { type: string; [key: string]: unknown }) {
 			const done = () => Agent.spaceNoticed(id);
 			// Seen on another device.
 			if (message.kind === "seen") {
-				if (platform.os === "android") Agent.clearAlerts(botId);
+				if (mirrors) Agent.clearAlerts(botId);
 				done();
 				return;
 			}
@@ -710,7 +710,7 @@ function sendAttend() {
 	const botId = reading ? untracked(selectedBot) : undefined;
 	try {
 		// What its notifications say is in the Thread on screen.
-		if (botId && platform.os === "android") Agent.clearAlerts(botId);
+		if (botId && mirrors) Agent.clearAlerts(botId);
 		if (untracked(spaceState).reach === "connected") Agent.spaceSend(JSON.stringify({ type: "attend", on: attended, botId }));
 	} catch {}
 }

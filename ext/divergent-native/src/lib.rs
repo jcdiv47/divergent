@@ -2,6 +2,9 @@
 //! and holds its keys; the UI reaches the space only through it. It also does what the UI can't by itself: scanning,
 //! authentication, photos and PDFs, reminders the system shows.
 
+#[cfg(tailcat)]
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+mod apple_push;
 mod auth;
 #[cfg(target_os = "ios")]
 mod background;
@@ -59,7 +62,10 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 fn native(registry: &mut Registry) {
     registry.module::<Agent>();
     #[cfg(all(tailcat, target_os = "ios"))]
-    refresh::install();
+    {
+        refresh::install();
+        apple_push::install();
+    }
 }
 
 /// The secure key field on the Mac (`nativeComponent("divergent.key-field")` in TSX).
@@ -239,11 +245,13 @@ impl Agent {
         }
     }
 
-    /// Takes away the notifications `bot_id` has showing on Android, once its Thread is on screen.
+    /// Takes away the notifications `bot_id` has showing on a phone or tablet, once its Thread is on screen.
     pub fn clear_alerts(bot_id: String) {
         #[cfg(target_os = "android")]
         reminders::clear(&bot_id);
-        #[cfg(not(target_os = "android"))]
+        #[cfg(all(tailcat, target_os = "ios"))]
+        apple_push::clear(&bot_id, Default::default());
+        #[cfg(not(any(target_os = "android", all(tailcat, target_os = "ios"))))]
         let _ = bot_id;
     }
 
@@ -256,6 +264,8 @@ impl Agent {
     /// The language the app shows (`en`, `zh`), for what device authentication says it is for.
     pub fn set_language(language: String) {
         reason::set_language(&language);
+        #[cfg(all(tailcat, target_os = "ios"))]
+        apple_push::language_changed();
     }
 
     /// Waits for the agent's next server messages (JSON text each); resolves
@@ -388,11 +398,11 @@ impl Agent {
     }
 
     /// Collects this device's notifications from the relay while the app isn't connected, on Android with a service that
-    /// shows itself, or no longer.
+    /// shows itself and on iPhone and iPad through Apple, or no longer.
     pub async fn stay_connected(on: bool) -> Result<(), String> {
         #[cfg(tailcat)]
         {
-            space::away(move |space| Ok(space.collect(on && cfg!(target_os = "android")))).await
+            space::away(move |space| Ok(space.collect(on && cfg!(any(target_os = "android", target_os = "ios"))))).await
         }
         #[cfg(not(tailcat))]
         {

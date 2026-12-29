@@ -198,6 +198,33 @@ async fn connect(place: &Place) -> Result<reqwest::Response, String> {
     if answer.status().is_success() { Ok(answer) } else { Err(format!("it answered {}", answer.status())) }
 }
 
+/// What the relay holds for this device now, opened, which it then no longer does.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+pub async fn held(place: &Place) -> Result<Vec<Value>, String> {
+    /// The relay sends all it holds at once.
+    const NO_MORE: Duration = Duration::from_secs(2);
+    let mut open = connect(place).await?;
+    let mut came = Vec::new();
+    while let Ok(Ok(Some(chunk))) = tokio::time::timeout(NO_MORE, open.chunk()).await {
+        came.extend_from_slice(&chunk);
+    }
+    // One cut short is left for the next time.
+    let lines: Vec<Value> = came.split_inclusive(|byte| *byte == b'\n').filter_map(|line| serde_json::from_slice(line).ok()).collect();
+    let items: Vec<_> = lines.iter().filter_map(|line| line["item"].as_str().map(str::to_owned)).collect();
+    if !items.is_empty() {
+        tell(place, &items).await;
+    }
+    Ok(lines.iter().filter_map(|line| place.open(line["sealed"].as_str()?)).collect())
+}
+
+/// Tells the relay where Apple reaches this device.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+pub async fn reach(place: &Place, target: &Value) -> Result<(), String> {
+    let asked = client()?.put(format!("{}/push/apple", place.relay)).bearer_auth(&place.secret).header("content-type", "application/json").body(target.to_string()).timeout(PATIENCE).send();
+    let answer = asked.await.map_err(|e| e.without_url().to_string())?;
+    if answer.status().is_success() { Ok(()) } else { Err(format!("it answered {}", answer.status())) }
+}
+
 async fn tell(place: &Place, items: &[String]) -> bool {
     let Ok(client) = client() else { return false };
     let told = client.post(format!("{}/push/taken", place.relay)).bearer_auth(&place.secret).header("content-type", "application/json").body(json!({ "items": items }).to_string()).timeout(PATIENCE).send();
@@ -281,6 +308,54 @@ mod tests {
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() })
     }
 
+    /// The iPhone's extension is Swift: it opens what the server seals, and words it as this module does.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_extension_of_the_iphone_opens_what_is_sealed_and_says_the_same() {
+        let (private, public) = seal::new_key();
+        let dir = std::env::temp_dir().join(format!("divergent-extension-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let main = r#"
+import Foundation
+let lines = try! String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8).split(separator: "\n").map(String.init)
+let opener = try! JSONDecoder().decode(Opener.self, from: Data(lines[0].utf8))
+let texts = Texts(folder: URL(fileURLWithPath: CommandLine.arguments[2]), language: opener.language)
+for line in lines.dropFirst() {
+    guard let notice = open(line, with: opener, texts: texts) else { print("null"); continue }
+    print(String(data: try! JSONSerialization.data(withJSONObject: [notice.id, notice.kind, notice.bot, notice.title, notice.body]), encoding: .utf8)!)
+}
+"#;
+        std::fs::write(dir.join("main.swift"), main).unwrap();
+        let program = dir.join("open");
+        let built = std::process::Command::new("xcrun").args(["swiftc", "-Onone", "-target", if cfg!(target_arch = "aarch64") { "arm64-apple-macos14.0" } else { "x86_64-apple-macos14.0" }, "-o"]).arg(&program).arg(root.join("ios/NotificationService/Notice.swift")).arg(dir.join("main.swift")).output().unwrap();
+        assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+        let notices = [
+            json!({ "id": "a", "kind": "answer", "botId": "jarvis", "title": "Jarvis", "body": "Hello, 世界" }),
+            json!({ "id": "b", "kind": "approval", "botId": "jarvis", "title": { "key": "approval.needed" }, "body": { "key": "step.askBot", "values": { "bot": "My %{bot}" } } }),
+            json!({ "id": "c", "kind": "routine", "botId": "jarvis", "title": { "parts": ["Two", { "time": "08:00" }, 3] }, "body": { "lines": ["a", "b"] } }),
+            json!({ "id": "locked", "kind": "locked", "botId": "" }),
+        ];
+        for language in ["en", "zh"] {
+            let mut lines = vec![json!({ "private": STANDARD.encode(&*private), "space": "s", "device": "d", "language": language }).to_string()];
+            lines.extend(notices.iter().map(|notice| seal::seal_notice(notice.to_string().as_bytes(), "s", "d", &public).unwrap()));
+            // For another device, and no notification at all.
+            lines.push(seal::seal_notice(b"{}", "s", "other", &public).unwrap());
+            lines.push("AAAA".into());
+            std::fs::write(dir.join("sealed"), lines.join("\n")).unwrap();
+            let said = std::process::Command::new(&program).arg(dir.join("sealed")).arg(root.join("../../locales")).output().unwrap();
+            assert!(said.status.success(), "{}", String::from_utf8_lossy(&said.stderr));
+            let said: Vec<Value> = String::from_utf8(said.stdout).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+            let word = |text: &Value| reason::said_in(language == "zh", text);
+            let mut expected: Vec<Value> = notices[..3].iter().map(|n| json!([n["id"], n["kind"], n["botId"], word(&n["title"]), word(&n["body"])])).collect();
+            let locked = |part: &str| reason::write(language == "zh", &format!("notifications.locked.{part}"), &[]);
+            expected.push(json!(["locked", "locked", "", locked("title"), locked("detail")]));
+            expected.extend([Value::Null, Value::Null]);
+            assert_eq!(said, expected);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[tokio::test]
     async fn what_is_held_and_what_comes_is_shown_once_also_after_the_connection_was_lost() {
         let (private, public) = seal::new_key();
@@ -314,6 +389,13 @@ mod tests {
         assert_eq!(next().await.unwrap()["show"]["title"], "Tap to unlock your bots");
         collector.stop();
         assert_eq!(next().await, None);
+        // An iPhone reads what is there when its app opens, once.
+        put("e", json!({ "id": "e", "kind": "answer", "botId": "jarvis" }));
+        put("f", json!({ "id": "seen-jarvis", "kind": "seen", "botId": "jarvis" }));
+        let kinds = |held: Vec<Value>| held.iter().map(|notice| notice["kind"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+        assert!(kinds(held(&place).await.unwrap()).ends_with(&["answer".into(), "seen".into()]));
+        assert!(held(&place).await.unwrap().is_empty());
+        assert!(reach(&place, &json!({ "token": "a".repeat(64), "topic": "dev.divergent.app" })).await.unwrap_err().contains("501"));
         assert_eq!(collector.next(|| None).await, None);
     }
 }

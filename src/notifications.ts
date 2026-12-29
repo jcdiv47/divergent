@@ -47,6 +47,15 @@ const REST_AFTER = 20_000;
 
 /** Stays connected while this device has a space, and lets the tunnel rest meanwhile. */
 export function followStaying(member: () => boolean) {
+	if (platform.os === "ios") {
+		// Through Apple, which takes no battery and nothing to decide.
+		effect(() => {
+			if (access() === null) return;
+			const on = member() && access() === "granted";
+			untracked(() => void Agent.stayConnected(on).catch((error: unknown) => console.error("notifications through Apple", error)));
+		});
+		return;
+	}
 	if (platform.os !== "android") return;
 	void Storage.getItem("stay-connected").then((kept) => staying.set(kept !== "off"), () => staying.set(true));
 	effect(() => {

@@ -20,6 +20,8 @@ use crate::roster::{Members, replace};
 const WITHIN: Duration = Duration::from_secs(10);
 /// The most of a text that goes through the relay, in bytes: its limit is that of Apple's service.
 const MOST_TEXT: usize = 1200;
+/// The most the whole of it takes before it is sealed: Apple's limit is 4 KB, for the base64 of it and what goes around.
+const MOST: usize = 2800;
 const FILE: &str = "push.json";
 /// The item that says the space is locked.
 const LOCKED: &str = "locked";
@@ -71,11 +73,18 @@ fn shorten(notice: &mut Value) -> Value {
     let Some(fields) = notice.as_object_mut() else { return Value::Null };
     fields.remove("type");
     let replaces = fields.remove("items").unwrap_or_default();
-    for (name, most) in [("title", MOST_TEXT / 4), ("body", MOST_TEXT)] {
-        let Some(text) = fields.get_mut(name) else { continue };
-        cut(text, most);
-        for value in text.get_mut("values").and_then(Value::as_object_mut).into_iter().flat_map(|values| values.values_mut()) {
-            cut(value, MOST_TEXT / 4);
+    // Shorter again where that wasn't enough: a line break or a quote takes two bytes, and there may be many values.
+    for most in [MOST_TEXT, MOST_TEXT / 2, MOST_TEXT / 4, MOST_TEXT / 16] {
+        let fields = notice.as_object_mut().expect("seen above");
+        for (name, most) in [("title", most / 4), ("body", most)] {
+            let Some(text) = fields.get_mut(name) else { continue };
+            cut(text, most);
+            for value in text.get_mut("values").and_then(Value::as_object_mut).into_iter().flat_map(|values| values.values_mut()) {
+                cut(value, most / 4);
+            }
+        }
+        if notice.to_string().len() <= MOST {
+            break;
         }
     }
     replaces
@@ -215,9 +224,11 @@ impl Notices {
     fn push(&self, device: &Device, mut notice: Value) {
         let Some(address) = self.inner.lock().unwrap().addresses.get(&device.id).cloned() else { return };
         let id = id_of(&notice).to_owned();
+        // The relay can't see that there is nothing to show.
+        let quiet = notice["kind"] == "seen";
         let replaces = shorten(&mut notice);
         match seal::seal_notice(notice.to_string().as_bytes(), self.members.now().space(), &device.id, &device.notification_key) {
-            Some(sealed) => (self.out)(&json!({ "type": "push", "address": address, "item": id, "replaces": replaces, "sealed": sealed })),
+            Some(sealed) => (self.out)(&json!({ "type": "push", "address": address, "item": id, "replaces": replaces, "quiet": quiet, "sealed": sealed })),
             None => log::warn!("a device's key for notifications can't be used"),
         }
     }
@@ -251,11 +262,11 @@ mod tests {
     #[test]
     fn a_notice_of_any_shape_becomes_one_that_fits() {
         let long = "ä".repeat(3000);
-        for text in [json!("Jarvis"), json!(long), json!({ "key": "approval.skill", "values": { "name": long } }), json!({ "key": "approval.needed" }), json!({ "lines": ["a", "b"] }), json!(["a"]), json!(7), Value::Null] {
+        for text in [json!("Jarvis"), json!(long), json!({ "key": "approval.skill", "values": { "name": long } }), json!("\n\"".repeat(3000)), json!({ "key": "a", "values": { "a": long, "b": long, "c": long, "d": long, "e": long } }), json!({ "key": "approval.needed" }), json!({ "lines": ["a", "b"] }), json!(["a"]), json!(7), Value::Null] {
             let mut notice = json!({ "type": "notice", "id": "a", "kind": "answer", "botId": "jarvis", "title": text, "body": text });
             assert_eq!(shorten(&mut notice), Value::Null);
             assert!(notice.get("type").is_none() && notice["title"].is_null() == text.is_null());
-            assert!(notice.to_string().len() < 3000, "{}", notice.to_string().len());
+            assert!(notice.to_string().len() <= MOST, "{}", notice.to_string().len());
         }
         let mut seen = json!({ "type": "notice", "id": "seen-jarvis", "kind": "seen", "botId": "jarvis", "items": ["a", "b"] });
         assert_eq!(shorten(&mut seen), json!(["a", "b"]));

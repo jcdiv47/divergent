@@ -86,6 +86,38 @@ fn swift() {
     let runtime = Command::new(xcrun(sdk, "clang")).arg("--print-runtime-dir").output().expect("clang");
     println!("cargo::rustc-link-search=native={}", String::from_utf8_lossy(&runtime.stdout).trim());
     println!("cargo::rustc-link-lib=dylib={}", if simulator { "clang_rt.iossim" } else { "clang_rt.ios" });
+    extension(&compiler, sdk, &format!("{arch}-apple-ios17.0{suffix}"));
+}
+
+/// The Notification Service extension (`ios/NotificationService`), which NSH packages from `extensions/`, in Git's ignored
+/// files. Its identifier begins with the app's, which `DIVERGENT_APP_ID` names for a copy packaged with `--id`.
+fn extension(compiler: &Path, sdk: &str, target: &str) {
+    println!("cargo::rerun-if-env-changed=DIVERGENT_APP_ID");
+    let id = std::env::var("DIVERGENT_APP_ID").unwrap_or_else(|_| "dev.divergent.app".into());
+    let source = Path::new("ios/NotificationService");
+    let bundle = Path::new("extensions").join(sdk).join("NotificationService.appex");
+    println!("cargo::rerun-if-changed={}", bundle.join("Info.plist").display());
+    let _ = std::fs::remove_dir_all(&bundle);
+    std::fs::create_dir_all(&bundle).expect("extensions/");
+    let platform = if sdk == "iphoneos" { "iPhoneOS" } else { "iPhoneSimulator" };
+    let info = std::fs::read_to_string(source.join("Info.plist")).expect("Info.plist").replace("APP_ID", &id).replace("PLATFORM", platform);
+    // The app's texts, for what the agent says by their keys.
+    for language in ["en.json", "zh.json"] {
+        let texts = Path::new("../../locales").join(language);
+        println!("cargo::rerun-if-changed={}", texts.display());
+        std::fs::copy(&texts, bundle.join(language)).expect("locales/");
+    }
+    // An extension begins in the system's code, which makes its class.
+    let status = Command::new(compiler)
+        .args(["-parse-as-library", "-O", "-module-name", "NotificationService", "-swift-version", "5", "-application-extension", "-target", target])
+        .args(["-sdk", &xcrun_sdk(sdk), "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain", "-o"])
+        .arg(bundle.join("NotificationService"))
+        .args([source.join("Notice.swift"), source.join("NotificationService.swift")])
+        .status()
+        .expect("swiftc");
+    assert!(status.success(), "building the Notification Service extension failed");
+    // Last, so that one cut short is built again.
+    std::fs::write(bundle.join("Info.plist"), info).expect("extensions/");
 }
 
 fn skip(reason: &str) {

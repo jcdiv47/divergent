@@ -23,3 +23,21 @@ for (const [where, platform, kind] of [["an iPhone", "ios", "phone"], ["an Andro
 		a.close();
 	});
 }
+
+test("an iPhone asks Apple for nothing until notifications are on, and takes away what was seen", async () => {
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined, "phone");
+	const app = await open("../App.tsx", { platform: "ios", modules: a.modules });
+	await app.waitFor("id:composer");
+	const calls = (name: string) => a.system.filter((call) => call.name === name).map((call) => call.args[0]);
+	// Asked for nothing before you turned them on.
+	await app.waitUntil(() => calls("stayConnected").length > 0);
+	expect(calls("stayConnected")).toEqual([false]);
+	// The Thread on screen, and what another device has seen.
+	await app.waitUntil(() => calls("clearAlerts").includes("jarvis"));
+	a.push({ type: "notice", id: "seen-homelab", kind: "seen", botId: "homelab" });
+	await app.waitUntil(() => calls("clearAlerts").includes("homelab") && calls("spaceNoticed").includes("seen-homelab"));
+	// The app keeps its tunnel: iOS stops it by itself.
+	await app.setLifecycle("inactive");
+	expect(calls("spaceRest")).toEqual([]);
+	a.close();
+});

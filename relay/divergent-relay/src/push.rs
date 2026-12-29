@@ -5,6 +5,8 @@
 //! - **The address** is the SHA-256 of a secret the device made, in hex. The server has the address and the device the
 //!   secret, so only the device collects, and nobody who reads the relay's files could.
 //! - **Held for a day at most**, until the device says it has it. A newer one about the same item takes its place.
+//! - **An iPhone or iPad** says where Apple reaches it, and gets each through Apple as well ([`crate::apple`]). It still
+//!   collects what is held when its app opens, which tells it what was seen elsewhere meanwhile.
 //! - **One connection per device**: a new one ends the one before, which may be lost without either side knowing.
 
 use std::collections::HashMap;
@@ -23,6 +25,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
+use crate::apple::{Apple, Sent, Target};
 use crate::{Relay, UNAUTHORIZED, authorized, error};
 
 /// The most a sealed notification takes, about what Apple's service does.
@@ -56,6 +59,8 @@ struct Mailbox {
     /// Which connection is the device's now.
     connection: u64,
     changed: watch::Sender<u64>,
+    /// Where Apple reaches it, if it does.
+    apple: Option<Target>,
 }
 
 #[derive(Default)]
@@ -69,6 +74,8 @@ struct Boxes {
 pub struct Push {
     boxes: Mutex<Boxes>,
     file: Option<PathBuf>,
+    /// With the publisher's key only.
+    pub apple: Option<Arc<Apple>>,
 }
 
 /// Where the holder of `secret` collects.
@@ -86,7 +93,7 @@ fn item_ok(item: &str) -> bool {
 
 impl Mailbox {
     fn new(seen: u64) -> Mailbox {
-        Mailbox { held: Vec::new(), seen, connection: 0, changed: watch::Sender::new(0) }
+        Mailbox { held: Vec::new(), seen, connection: 0, changed: watch::Sender::new(0), apple: None }
     }
 
     fn tell(&self) {
@@ -100,6 +107,7 @@ impl Push {
         let mut boxes = Boxes::default();
         for (address, mailbox) in kept.as_object().into_iter().flatten().filter(|(address, _)| address_ok(address)) {
             let mut read = Mailbox::new(mailbox["seen"].as_u64().unwrap_or(0));
+            read.apple = Target::read(&mailbox["apple"]);
             for held in mailbox["held"].as_array().into_iter().flatten() {
                 if let (Some(item), Some(at), Some(sealed)) = (held["item"].as_str(), held["at"].as_u64(), held["sealed"].as_str().and_then(|text| STANDARD.decode(text).ok())) {
                     boxes.numbers += 1;
@@ -108,7 +116,7 @@ impl Push {
             }
             boxes.by_address.insert(address.clone(), read);
         }
-        Push { boxes: Mutex::new(boxes), file: Some(file) }
+        Push { boxes: Mutex::new(boxes), file: Some(file), apple: None }
     }
 
     fn save(&self, boxes: &Boxes) {
@@ -118,7 +126,7 @@ impl Push {
             .iter()
             .map(|(address, mailbox)| {
                 let held: Vec<_> = mailbox.held.iter().map(|held| json!({ "item": held.item, "at": held.at, "sealed": STANDARD.encode(&held.sealed) })).collect();
-                (address.clone(), json!({ "seen": mailbox.seen, "held": held }))
+                (address.clone(), json!({ "seen": mailbox.seen, "held": held, "apple": mailbox.apple.as_ref().map(Target::kept) }))
             })
             .collect();
         let temporary = file.with_extension("tmp");
@@ -182,6 +190,41 @@ impl Push {
         true
     }
 
+    /// Where Apple reaches the device from here on, or with `None` that it doesn't. `false` when it has no mailbox.
+    pub fn reach(&self, address: &str, target: Option<Target>, now: u64) -> bool {
+        let mut boxes = self.boxes.lock().unwrap();
+        // An app that joined another space keeps its token, which belongs to one mailbox only.
+        if let Some(target) = &target {
+            for (_, other) in boxes.by_address.iter_mut().filter(|(other, _)| *other != address) {
+                other.apple.take_if(|apple| apple.token == target.token);
+            }
+        }
+        let Some(mailbox) = boxes.by_address.get_mut(address) else { return false };
+        (mailbox.apple, mailbox.seen) = (target, now);
+        self.save(&boxes);
+        true
+    }
+
+    /// Hands one to Apple, off the request that brought it.
+    fn forward(self: &Arc<Self>, address: String, item: String, sealed: Vec<u8>, now: u64) {
+        let target = self.boxes.lock().unwrap().by_address.get(&address).and_then(|mailbox| mailbox.apple.clone());
+        let Some((apple, target)) = self.apple.clone().zip(target) else { return };
+        let push = self.clone();
+        tokio::spawn(async move {
+            let sent = apple.send(&target, &item, &sealed, now, now + HELD_FOR).await;
+            let mut boxes = push.boxes.lock().unwrap();
+            // Another may have come in its place meanwhile.
+            let Some(mailbox) = boxes.by_address.get_mut(&address).filter(|mailbox| mailbox.apple.as_ref() == Some(&target)) else { return };
+            match sent {
+                // A phone whose app wasn't opened for a month still gets its notifications.
+                Sent::Taken => mailbox.seen = now,
+                Sent::Gone => mailbox.apple = None,
+                Sent::Failed => return,
+            }
+            push.save(&boxes);
+        });
+    }
+
     /// The device's connection from here on, in place of the one it had.
     fn connect(self: &Arc<Self>, address: &str, now: u64) -> Option<Collecting> {
         let mut boxes = self.boxes.lock().unwrap();
@@ -235,8 +278,8 @@ fn named<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
     headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or_default()
 }
 
-/// From the server: `divergent-item` names what it is about, `divergent-replaces` others it takes the place of. With an
-/// empty body it only makes the mailbox.
+/// From the server: `divergent-item` names what it is about, `divergent-replaces` others it takes the place of, and
+/// `divergent-quiet` says that there is nothing to show, so it only waits. With an empty body it only makes the mailbox.
 pub async fn put(State(relay): State<Arc<Relay>>, Path(address): Path<String>, headers: HeaderMap, body: Bytes) -> Response {
     if !authorized(&relay, &headers) {
         return error(StatusCode::UNAUTHORIZED, UNAUTHORIZED);
@@ -249,7 +292,11 @@ pub async fn put(State(relay): State<Arc<Relay>>, Path(address): Path<String>, h
         return error(StatusCode::PAYLOAD_TOO_LARGE, "This notification is too large.");
     }
     let replaces: Vec<_> = named(&headers, "divergent-replaces").split(',').map(str::trim).filter(|item| !item.is_empty()).collect();
-    if relay.push.put(&address, item, &replaces, body.to_vec(), (relay.clock)()) {
+    let now = (relay.clock)();
+    if relay.push.put(&address, item, &replaces, body.to_vec(), now) {
+        if !body.is_empty() && !headers.contains_key("divergent-quiet") {
+            relay.push.forward(address, item.to_owned(), body.to_vec(), now);
+        }
         StatusCode::NO_CONTENT.into_response()
     } else {
         error(StatusCode::TOO_MANY_REQUESTS, "The relay has as many devices as it can.")
@@ -288,6 +335,19 @@ pub async fn collect(State(relay): State<Arc<Relay>>, headers: HeaderMap) -> Res
 pub async fn taken(State(relay): State<Arc<Relay>>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
     let items: Vec<_> = body["items"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     if relay.push.taken(&collector(&headers), &items) { StatusCode::NO_CONTENT.into_response() } else { error(StatusCode::NOT_FOUND, NO_ADDRESS) }
+}
+
+/// From an iPhone or iPad: `{ token, topic, sandbox }`, where Apple reaches it, or null when it no longer does. Refused by
+/// a relay that has no key of the app's publisher.
+pub async fn reach(State(relay): State<Arc<Relay>>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+    let target = Target::read(&body);
+    if target.is_none() && !body.is_null() {
+        return error(StatusCode::BAD_REQUEST, "That isn't where Apple reaches a device.");
+    }
+    if target.is_some() && relay.push.apple.is_none() {
+        return error(StatusCode::NOT_IMPLEMENTED, "This relay has no key for Apple's push service.");
+    }
+    if relay.push.reach(&collector(&headers), target, (relay.clock)()) { StatusCode::NO_CONTENT.into_response() } else { error(StatusCode::NOT_FOUND, NO_ADDRESS) }
 }
 
 #[cfg(test)]
@@ -367,6 +427,70 @@ mod tests {
         // A mailbox can be made before there is anything for it.
         assert_eq!(send(&app, "PUT", &to, "token", &[], "").await.status(), 204);
         assert_eq!(send(&app, "GET", "/push", SECRET, &[], "").await.status(), 200);
+    }
+
+    #[tokio::test]
+    async fn an_iphone_gets_each_through_apple_until_apple_no_longer_knows_it() {
+        use crate::apple::tests::{TOKEN, service, target};
+        let to = format!("/push/{}", address_of(SECRET));
+        let json_type = [("content-type", "application/json")];
+        let place = target().kept().to_string();
+        // A relay without a key says so, and one with a key knows only devices the server named.
+        let (_, app) = relay();
+        send(&app, "PUT", &to, "token", &[], "").await;
+        assert_eq!(send(&app, "PUT", "/push/apple", SECRET, &json_type, &place).await.status(), 501);
+
+        let (apple, mut hears) = service(vec![]).await;
+        let mut relay = Relay::new(crate::Mailbox::in_memory(), "token".into(), Box::new(|| 1000));
+        relay.push = Arc::new(Push { apple: Some(Arc::new(apple)), ..Push::default() });
+        let relay = Arc::new(relay);
+        let app = crate::router(relay.clone());
+        assert_eq!(send(&app, "PUT", "/push/apple", SECRET, &json_type, &place).await.status(), 404);
+        send(&app, "PUT", &to, "token", &[], "").await;
+        assert_eq!(send(&app, "PUT", "/push/apple", SECRET, &json_type, "{}").await.status(), 400);
+        assert_eq!(send(&app, "PUT", "/push/apple", SECRET, &json_type, &place).await.status(), 204);
+        // What was seen elsewhere is nothing to show, but waits for the app.
+        send(&app, "PUT", &to, "token", &[("divergent-item", "seen-a"), ("divergent-quiet", "1")], "seen").await;
+        send(&app, "PUT", &to, "token", &[("divergent-item", "a")], "one").await;
+        let heard = tokio::time::timeout(Duration::from_secs(5), hears.recv()).await.unwrap().unwrap();
+        assert_eq!((heard.token.as_str(), &heard.body["sealed"]), (TOKEN, &json!(STANDARD.encode("one"))));
+        assert!(hears.try_recv().is_err());
+        let mut held = send(&app, "GET", "/push", SECRET, &[], "").await.into_body();
+        assert_eq!((line(&mut held).await["item"].clone(), line(&mut held).await["item"].clone()), (json!("seen-a"), json!("a")));
+
+        // The same app in another space: its token leaves the first.
+        let known = |address: &str| relay.push.boxes.lock().unwrap().by_address[address].apple.is_some();
+        send(&app, "PUT", &format!("/push/{}", address_of("other")), "token", &[], "").await;
+        assert_eq!(send(&app, "PUT", "/push/apple", "other", &json_type, &place).await.status(), 204);
+        assert!(!known(&address_of(SECRET)) && known(&address_of("other")));
+        // Turned off.
+        assert_eq!(send(&app, "PUT", "/push/apple", "other", &json_type, "null").await.status(), 204);
+        assert!(!known(&address_of("other")));
+    }
+
+    #[tokio::test]
+    async fn a_device_apple_no_longer_knows_is_forgotten_by_that_name_and_the_rest_is_kept_over_a_restart() {
+        use crate::apple::tests::{service, target};
+        let file = std::env::temp_dir().join(format!("divergent-push-apple-{}.json", std::process::id()));
+        let address = address_of(SECRET);
+        let first = Push::open(file.clone());
+        first.put(&address, "", &[], vec![], 1000);
+        assert!(first.reach(&address, Some(target()), 1000));
+        let mut push = Push::open(file.clone());
+        push.apple = Some(Arc::new(service(vec![(410, "Unregistered")]).await.0));
+        let push = Arc::new(push);
+        assert_eq!(push.boxes.lock().unwrap().by_address[&address].apple, Some(target()));
+        push.put(&address, "a", &[], vec![1], 1000);
+        push.forward(address.clone(), "a".into(), vec![1], 1000);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while push.boxes.lock().unwrap().by_address[&address].apple.is_some() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(push.boxes.lock().unwrap().by_address[&address].held.len(), 1);
+        std::fs::remove_file(file).unwrap();
     }
 
     #[test]
