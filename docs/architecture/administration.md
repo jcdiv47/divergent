@@ -1,6 +1,6 @@
 # Administration
 
-The server has one **administrator**, the person whose device was connected first ([Setting up a server](server.md#setting-up-a-server)). They decide who is on it, what it may cost, and which models and tools there are. Being administrator is a role beside their own space, not a way into anyone else's: **Settings → Administration** shows only on their devices. A second administrator is **Later**.
+The server has one **administrator**, the person whose device was connected first ([Setting up a server](server.md#setting-up-a-server)). They decide who is on it, what it may cost, and which models and tools there are. Being administrator is a role beside their own space, not a way into anyone else's: **Settings → Administration** shows only on their devices, and [a page of the server](#the-administrators-page) opens with their password. A second administrator is **Later**.
 
 ## Three levels
 
@@ -68,9 +68,22 @@ Per space, with server defaults: storage (10 GB), simultaneous tasks (4), memory
 | **Change Limits…** | The person's overrides. They are told what changed |
 | **Suspend** | Stops the person's runs and routines and locks the space. Their devices show the cache and that they are suspended. Nothing is deleted; **Resume** ends it |
 | **Reset Devices…** | For someone who lost every device: removes them all from the roster and makes a new-device link. It opens nothing without the person's recovery code ([Adding a device](devices.md#adding-a-device)); without the code, the only way on is a new, empty space |
-| **Remove…** | Ends their use. The space is readable, and can be exported, from their devices for 30 days, then it is erased; its backups go as they age out. **Erase Now** skips the wait and asks twice |
+| **Rename…** | Changes how the administrator lists them |
+| **Remove…** | Ends their use as **Suspend** does. For 30 days the administrator can **Restore** them; then the space is erased, and its backups 35 days after that. **Erase Now** skips the 30 days and asks twice. Someone who never joined is erased at once |
+
+A space erases itself: the manager can't read or delete another account's files. It locks first, deletes everything it has, and then tells the manager, which forgets its tunnel key. One that was interrupted goes on with it when it starts again.
 
 A person can leave by themselves with **Settings → Devices → Leave This Server…**, after an offer to export. The administrator can't be removed, and can hand the role to another person, who has to accept it.
+
+## The administrator's page
+
+A page in a browser for looking after people without the app. The manager serves it once it is turned on with `divergent-server web --port 8720`, which asks for a password; `--off` ends it.
+
+- **What it does**: lists people, adds, renames, suspends, resumes, removes, restores and erases them, resets devices, and shows the server's health and the administration log. Models, budgets, tools and the server itself are changed in the app or the terminal. It shows nothing that the app wouldn't ([What the administrator sees](#what-the-administrator-sees)).
+- **Add Person…** makes an empty space and shows a link for its first device, with a QR code: the pairing code of [Adding a device](devices.md#adding-a-device), good for ten minutes and one device. It has no PIN, so whoever has the link can use it. Someone who didn't come in time gets another with **Show Link**. A space that ever had a device gets none. One link is good at a time on the whole server.
+- **Who gets in.** The page listens on `127.0.0.1` only. To open it on other devices, the administrator puts something that serves HTTPS in front, such as `tailscale serve`; without HTTPS the password could be read on its way. The password has at least 12 characters and is kept as an Argon2id hash among the server's secrets. After five wrong ones in a row each try has to wait, up to a minute.
+- **Sessions** last twelve hours at most, and end with **Sign Out**, a new password or a restart of the manager. The browser keeps the session's token for that tab only, and never as a cookie, which would go to every service on the same host.
+- **Removing, erasing and resetting** ask for the password again, so a page left open isn't enough. The manager decides what may be done, and the page only asks.
 
 ## What the administrator sees
 
@@ -83,5 +96,7 @@ These are the limits of the app. Someone in full control of the machine could ch
 Every administrative change is recorded in the **administration log**: what, for whom and when. The administrator sees all of it; each person sees the entries about themselves in **Settings → Privacy**.
 
 ## How changes are made
+
+What [the administrator's page](#the-administrators-page) changes is allowed by its password. Everything below is about the app.
 
 The administrator's app sends changes to the manager over its own tunnel, which admits only the administrator's devices ([Client protocol](server.md#client-protocol)). Changing a key, a limit upward, people, tools, the relay, backups or the role needs device authentication and is signed with the device's approval key; the manager checks the signature. Lowering a limit and suspending need none, so stopping something is quick. No tool, bot or routine can make any of these changes, the administrator's own included.

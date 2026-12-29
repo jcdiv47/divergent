@@ -351,7 +351,15 @@ In **Settings → Administration** you decide for everyone, or for one person on
 
 You see what each person costs and how much they store. You don't see what they do, and can't approve anything for them. When someone asks for more budget, you get a notification with **Raise This Month**, **Raise Every Month** and **Not Now**.
 
-If someone loses all their devices, choose **Reset Devices…** and send them the link; they need their recovery code too. **Suspend** pauses someone, and **Remove…** ends their use: they can still read and export for 30 days.
+If someone loses all their devices, choose **Reset Devices…** and send them the link; they need their recovery code too. **Suspend** pauses someone, and **Remove…** ends their use. You can restore them for 30 days; then everything of theirs is erased. Ask them to export first if they want to keep something.
+
+### Manage people in a browser
+
+On the server, run `sudo divergent-server web --port 8720` and choose a password. Then open `http://127.0.0.1:8720` there and sign in. You can add, suspend, remove and restore people and reset their devices.
+
+**Add Person…** shows a link and a QR code. In Divergent, they choose **I Have Divergent on Another Device** and scan or paste it. The link works for ten minutes and one device, and has no PIN, so send it privately.
+
+The page answers only on the server itself. To use it from another device, serve it over HTTPS, for example with `tailscale serve --bg --https=8720 http://127.0.0.1:8720`. Never put it on the internet without HTTPS.
 
 ### Look after the server
 

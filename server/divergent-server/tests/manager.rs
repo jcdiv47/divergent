@@ -547,3 +547,182 @@ fn a_webhook_reaches_the_space_whose_key_signed_it() {
     std::fs::remove_dir_all(&server.data).unwrap();
     std::fs::remove_dir_all(&server.beside).unwrap();
 }
+
+/// The administrator's page, as the script in it asks.
+struct Page<'a> {
+    runtime: &'a tokio::runtime::Runtime,
+    port: u16,
+    token: String,
+}
+
+impl Page<'_> {
+    fn call(&self, path: &str, body: Option<Value>) -> (u16, Value) {
+        let url = format!("http://127.0.0.1:{}/api/{path}", self.port);
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let request = match &body {
+            Some(body) => client.post(url).header("content-type", "application/json").body(body.to_string()),
+            None => client.get(url),
+        };
+        self.runtime.block_on(async {
+            let answer = request.header("authorization", format!("Bearer {}", self.token)).send().await.unwrap();
+            (answer.status().as_u16(), serde_json::from_str(&answer.text().await.unwrap()).unwrap_or_default())
+        })
+    }
+
+    fn done(&self, path: &str, body: Value) -> Value {
+        let (status, said) = self.call(path, Some(body));
+        assert_eq!(status, 200, "{path}: {said}");
+        said
+    }
+
+    fn status(&self) -> Value {
+        let (status, said) = self.call("status", None);
+        assert_eq!(status, 200, "{said}");
+        said
+    }
+
+    fn person(&self, name: &str) -> Value {
+        self.status()["people"].as_array().unwrap().iter().find(|person| person["name"] == name).cloned().unwrap_or_default()
+    }
+
+    /// Once the relay admits its keys.
+    fn link(&self) -> String {
+        wait_for(|| {
+            let link = self.status()["link"].take();
+            assert_ne!(link["state"], "failed", "{link}");
+            link["link"].as_str().map(str::to_owned)
+        })
+    }
+}
+
+#[test]
+fn the_administrator_adds_and_removes_people_on_a_page() {
+    let _one = ONE.lock().unwrap_or_else(|failed| failed.into_inner());
+    const PASSWORD: &str = "a password to look for";
+    let (relay, url, runtime, _derper) = relay();
+    let mut server = Installed::set_up("page", &url);
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let given = port.to_string();
+    let twice = |password: &str| format!("{password}\n{password}");
+    assert!(server.refused(&["web", "--port", &given], &twice("short")).contains("12 to"));
+    assert!(server.refused(&["web", "--port", &given], &format!("{PASSWORD}\nanother password")).contains("aren't the same"));
+    assert!(server.ask(&["web", "--port", &given], &twice(PASSWORD)).1.wait().unwrap().success());
+    assert!(server.status().contains(&format!("page: http://127.0.0.1:{port}")));
+
+    // Nothing without the password, and it isn't said twice what was wrong.
+    let mut page = Page { runtime: &runtime, port, token: String::new() };
+    for (path, body) in [("status", None), ("people", Some(json!({ "name": "Eve" }))), ("people/change", Some(json!({}))), ("link", Some(json!({}))), ("link/end", Some(json!({}))), ("logout", Some(json!({})))] {
+        assert_eq!(page.call(path, body).0, 401, "{path}");
+    }
+    assert_eq!(page.call("login", Some(json!({ "password": "a wrong password" }))).0, 403);
+    page.token = page.done("login", json!({ "password": PASSWORD }))["token"].as_str().unwrap().to_owned();
+
+    // The administrator stays.
+    let own = page.status()["people"][0].clone();
+    assert_eq!(own["administrator"], true);
+    for what in ["suspend", "remove", "erase"] {
+        assert_eq!(page.call("people/change", Some(json!({ "id": own["id"], "do": what, "password": PASSWORD }))).0, 409);
+    }
+    assert_eq!(page.call("people/change", Some(json!({ "id": "s0", "do": "suspend" }))).0, 409);
+
+    // Somebody new joins with the link, and has a space of their own.
+    assert_eq!(page.call("people", Some(json!({ "name": " " }))).0, 409);
+    page.done("people", json!({ "name": "Ada" }));
+    let ada = page.person("Ada")["id"].as_str().unwrap().to_owned();
+    server.join("ada", &page.link()).next(|message| message["type"] == "joined");
+    wait_for(|| (page.status()["link"]["state"] == "joined").then_some(()));
+    assert!(page.done("link/end", json!({}))["link"].is_null());
+    let mut device = server.dial("ada");
+    assert_eq!(device.line("unlock")["ok"], true);
+    assert!(device.is_open() && !device.has_note());
+    device.save_note();
+    let key = serde_json::from_str::<Value>(&server.read("ada", "public")).unwrap()["tunnelKey"].as_str().unwrap().to_owned();
+    assert!(relay.tunnel.admits(&key));
+    // Who has a device adds others on it, and nobody else does.
+    page.done("link", json!({ "id": ada }));
+    wait_for(|| (page.status()["link"]["state"] == "failed").then_some(()));
+    page.done("link/end", json!({}));
+
+    // Suspended, the space ends and the relay turns its device away, also after the manager started again.
+    page.done("people/change", json!({ "id": ada, "do": "suspend" }));
+    drop(device);
+    wait_for(|| (!relay.tunnel.admits(&key)).then_some(()));
+    assert_eq!((page.person("Ada")["state"].as_str(), page.person("Ada")["running"].as_bool()), (Some("suspended"), Some(false)));
+    assert_eq!(page.call("link", Some(json!({ "id": ada, "reset": true, "password": "no" }))).0, 403);
+    server.kill();
+    server.start();
+    wait_for(|| std::net::TcpStream::connect(("127.0.0.1", port)).ok());
+    assert_eq!(page.call("status", None).0, 401, "sessions end with the manager");
+    page.token = page.done("login", json!({ "password": PASSWORD }))["token"].as_str().unwrap().to_owned();
+    wait_for(|| (page.status()["people"][0]["running"] == true).then_some(()));
+    assert_eq!(page.person("Ada")["running"], false);
+    page.done("people/change", json!({ "id": ada, "do": "resume" }));
+    wait_for(|| relay.tunnel.admits(&key).then_some(()));
+    let mut device = server.dial("ada");
+    assert_eq!(device.line("unlock")["ok"], true);
+    assert!(device.is_open() && device.has_note());
+
+    // Removed, which takes the password, everything is still there and comes back.
+    let space = server.data.join("spaces").join(&ada);
+    assert_eq!(page.call("people/change", Some(json!({ "id": ada, "do": "remove" }))).0, 403);
+    assert_eq!(page.call("people/change", Some(json!({ "id": ada, "do": "erase", "password": PASSWORD }))).0, 409, "not before it was removed");
+    page.done("people/change", json!({ "id": ada, "do": "remove", "password": PASSWORD }));
+    drop(device);
+    assert!(page.person("Ada")["erasedAt"].as_u64().is_some() && !files(&space).is_empty());
+    page.done("people/change", json!({ "id": ada, "do": "restore" }));
+    wait_for(|| (page.person("Ada")["health"]["devices"] == 1).then_some(()));
+    let mut device = server.dial("ada");
+    assert_eq!(device.line("unlock")["ok"], true);
+    assert!(device.is_open() && device.has_note());
+
+    // Erased, nothing of it is left, and the administrator's own space goes on.
+    page.done("people/change", json!({ "id": ada, "do": "remove", "password": PASSWORD }));
+    drop(device);
+    page.done("people/change", json!({ "id": ada, "do": "erase", "password": PASSWORD }));
+    wait_for(|| page.person("Ada").is_null().then_some(()));
+    assert!(files(&space).is_empty(), "{:?}", files(&space));
+    assert!(!relay.tunnel.admits(&key));
+
+    // Thirty days after a removal the same happens by itself, also to a space that runs unlocked until then.
+    page.done("people", json!({ "name": "Grace" }));
+    let grace = page.person("Grace")["id"].as_str().unwrap().to_owned();
+    server.join("grace", &page.link()).next(|message| message["type"] == "joined");
+    wait_for(|| (page.person("Grace")["health"]["devices"] == 1).then_some(()));
+    // Reset meanwhile, she has no device, and is still somebody who can be brought back.
+    page.done("link", json!({ "id": grace, "reset": true, "password": PASSWORD }));
+    page.link();
+    wait_for(|| (page.person("Grace")["health"]["devices"] == 0).then_some(()));
+    page.done("people/change", json!({ "id": grace, "do": "remove", "password": PASSWORD }));
+    assert_eq!(page.person("Grace")["state"], "removed");
+    server.kill();
+    let list = server.data.join("server.json");
+    let mut kept: Value = serde_json::from_slice(&std::fs::read(&list).unwrap()).unwrap();
+    kept["people"][1]["removed"] = json!(1);
+    std::fs::write(&list, kept.to_string()).unwrap();
+    server.start();
+    wait_for(|| (!server.status().contains("Grace")).then_some(()));
+    assert!(files(&server.data.join("spaces").join(&grace)).is_empty());
+
+    // Somebody who never joined goes at once. And a new password ends the sessions there are.
+    page.token = page.done("login", json!({ "password": PASSWORD }))["token"].as_str().unwrap().to_owned();
+    page.done("people", json!({ "name": "Nobody" }));
+    page.link();
+    page.done("people/change", json!({ "id": page.person("Nobody")["id"], "do": "remove", "password": PASSWORD }));
+    wait_for(|| page.person("Nobody").is_null().then_some(()));
+    let log = page.status()["log"].as_array().unwrap().iter().map(|entry| entry["what"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    assert_eq!(log, ["added", "suspended", "resumed", "removed", "restored", "removed", "erase", "erased", "added", "reset", "removed", "erase", "erased", "added", "erase", "erased"]);
+    assert!(server.ask(&["web", "--port", &given], &twice("another long password")).1.wait().unwrap().success());
+    assert_eq!(page.call("status", None).0, 401);
+    assert!(server.ask(&["web", "--off"], "").1.wait().unwrap().success());
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
+
+    server.kill();
+    for file in files(&server.data).into_iter().chain(["log", "out"].map(|name| server.beside.join(name))) {
+        let bytes = std::fs::read(&file).unwrap();
+        assert!(!bytes.windows(PASSWORD.len()).any(|part| part == PASSWORD.as_bytes()), "{}", file.display());
+    }
+    let (data, beside) = (server.data.clone(), server.beside.clone());
+    drop(server);
+    std::fs::remove_dir_all(data).unwrap();
+    std::fs::remove_dir_all(beside).unwrap();
+}

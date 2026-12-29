@@ -1,6 +1,6 @@
 # Invitations
 
-How someone joins: the administrator sends a link, and the person who opens it gets a [space](server.md) of their own with Jarvis in it. They need no server address, no account and no model key. An invitation can carry a **starter setup**, so Jarvis arrives with a persona, more bots, skills or routines.
+How someone joins: the administrator sends a link ([the administrator's page](administration.md#the-administrators-page) makes a simpler one, without a PIN or a setup), and the person who opens it gets a [space](server.md) of their own with Jarvis in it. They need no server address, no account and no model key. An invitation can carry a **starter setup**, so Jarvis arrives with a persona, more bots, skills or routines.
 
 ## Making an invitation
 

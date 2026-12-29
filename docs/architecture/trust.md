@@ -143,7 +143,7 @@ The server holds everyone's assistant, and unlocked spaces are readable to whoev
 
 - **Full-disk encryption** (FileVault on a Mac), system updates on, and an administrator account that isn't used for everyday work. Setup checks these and the administrator's status shows what is missing.
 - **It is also a desktop.** The server's accounts keep other programs out, but a program someone gives administrator rights can do anything the machine can. Heavy or risky work belongs on another computer.
-- **Nothing listens on the network** except each space's tunnel, which drops anything not from a device on its roster and carries only the client protocol. The webhook listener is on `127.0.0.1` and each space checks an HMAC signature on every delivery.
+- **Nothing listens on the network** except each space's tunnel, which drops anything not from a device on its roster and carries only the client protocol. The webhook listener is on `127.0.0.1` and each space checks an HMAC signature on every delivery. [The administrator's page](administration.md#the-administrators-page), once it is turned on, is on `127.0.0.1` too, behind its password.
 - **The home network is closed to spaces** ([Administration](administration.md#tools)).
 - **No tool reaches the machine.** Spaces have no shell or files on it; codemode runs in a sandbox whose only capability is calling tools.
 - **A Mac with a vault folder** has plain files any app running as you can read, and copies of it (Time Machine, a synced folder) are as readable. Datasets are never in it.

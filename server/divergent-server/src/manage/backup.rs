@@ -105,6 +105,14 @@ fn prune(folder: &Path, extension: &str) {
     }
 }
 
+/// Deletes a space's backups. Anything else in its folder stays, and the folder with it.
+fn forget(folder: &Path) {
+    for date in dates(folder, SPACES) {
+        let _ = std::fs::remove_file(folder.join(format!("{date}.{SPACES}")));
+    }
+    let _ = std::fs::remove_dir(folder);
+}
+
 /// The newest backup, or the newest that isn't after `until`.
 fn newest(folder: &Path, extension: &str, until: Option<&str>) -> Option<PathBuf> {
     let date = dates(folder, extension).into_iter().find(|date| until.is_none_or(|until| date.as_str() <= until))?;
@@ -186,6 +194,8 @@ pub struct Job {
     pub server: Option<Vec<u8>>,
     /// The spaces that are due, and how to reach them.
     pub spaces: Vec<(String, Option<Arc<Connection>>)>,
+    /// People who were erased long ago, whose backups go.
+    pub aged: Vec<String>,
     pub transfers: Transfers,
 }
 
@@ -207,6 +217,9 @@ impl Job {
             for (space, connection) in &self.spaces {
                 let result = there.clone().and_then(|()| self.keep_space(space, connection.as_deref(), &date));
                 let _ = events.send(Event::BackedUp(Some(space.clone()), result));
+            }
+            if there.is_ok() {
+                self.aged.iter().for_each(|space| forget(&self.folder.join(space)));
             }
             let _ = events.send(Event::BackupDone);
         });

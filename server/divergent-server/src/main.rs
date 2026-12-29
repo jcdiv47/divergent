@@ -64,6 +64,7 @@ pub const USAGE: &str = "Usage: divergent-server setup --relay <address> --name 
        divergent-server reset <space> [--socket <file>]
        divergent-server open|close <address:port> [--space <space>] [--socket <file>]
        divergent-server webhooks --port <port>|--off [--socket <file>]
+       divergent-server web --port <port>|--off [--socket <file>]
        divergent-server backup [--folder <folder> | --new-code] [--socket <file>]
        divergent-server restore --folder <folder> [--until <date>] [--socket <file>]
        divergent-server manage --data <folder> --launcher systemd|systemd-user|direct [--key <file>] [--socket <file>] [--unit <name>] [--backups <folder>]
@@ -146,7 +147,7 @@ fn main() {
         }
         // After those of a single space, two of which have the same names.
         #[cfg(feature = "tunnel")]
-        ["setup" | "status" | "pair" | "reset" | "open" | "close" | "webhooks" | "backup" | "restore", ..] => {
+        ["setup" | "status" | "pair" | "reset" | "open" | "close" | "webhooks" | "web" | "backup" | "restore", ..] => {
             if let Err(error) = manage::command(&arguments) {
                 stop(&error);
             }
@@ -161,6 +162,21 @@ fn put_back(data: &Path, restore: impl FnOnce(&Path) -> Result<(), String>) -> R
     let mark = data.join(RESTORED);
     let marked = File::create(&mark).and_then(|mark| mark.sync_all()).map_err(|e| e.to_string());
     marked.and_then(|()| restore(&folder(data))).inspect_err(|_| drop(std::fs::remove_file(&mark)))
+}
+
+/// Deletes all a data folder has. The mark goes last: until then the folder is known as this program's, and a deletion that
+/// was cut off can be done again.
+#[cfg(feature = "tunnel")]
+fn erase(data: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(data)? {
+        let entry = entry?;
+        if entry.file_name() == MARK {
+            continue;
+        }
+        // Never through a link.
+        if entry.file_type()?.is_dir() { std::fs::remove_dir_all(entry.path())? } else { std::fs::remove_file(entry.path())? }
+    }
+    std::fs::remove_file(data.join(MARK))
 }
 
 /// Where a data folder has its space.
@@ -359,7 +375,9 @@ impl Devices {
     fn say_health(&mut self, unlocked: bool) {
         #[cfg(feature = "tunnel")]
         if let Some(manager) = &self.manager {
-            let health = json!({ "type": "health", "unlocked": unlocked, "devices": self.members.now().devices().len(), "connected": self.clients.count() });
+            // Whether anybody ever used it, which the number of devices doesn't say: a reset removes them all.
+            let joined = !self.members.now().entries().is_empty() || sealed::exists(&folder(&self.data));
+            let health = json!({ "type": "health", "unlocked": unlocked, "joined": joined, "devices": self.members.now().devices().len(), "connected": self.clients.count() });
             if health != self.health {
                 manager.say(&health);
                 self.health = health;
@@ -920,6 +938,35 @@ fn run(data: &Path, reach: Reach) {
                     link::FromManager::Said(message) if message["type"] == "webhook" => {
                         devices.hook(message, unlocked.as_ref().map(|open| &open.host));
                         continue;
+                    }
+                    link::FromManager::Said(message) if message["type"] == "erase" => {
+                        // First as after `lock`, so that nothing of it is open. The manager says it again then.
+                        if unlocked.is_some() {
+                            match keeper.as_mut().map_or(Ok(()), Keeper::forget) {
+                                Ok(()) => {
+                                    devices.close();
+                                    start_over(keeper, true);
+                                }
+                                Err(error) => log::error!("the space couldn't be locked to be erased: {error}"),
+                            }
+                            devices.tell_manager(&json!({ "type": "erase-failed" }));
+                            continue;
+                        }
+                        devices.stop_backup();
+                        devices.close();
+                        if let Err(error) = erase(data) {
+                            log::error!("the space isn't erased: {error}");
+                            devices.tell_manager(&json!({ "type": "erase-failed" }));
+                            continue;
+                        }
+                        devices.tell_manager(&json!({ "type": "erased" }));
+                        if !devices.manager.as_ref().is_some_and(|manager| manager.is_there()) {
+                            // The keeper starts this again, which says so once the manager is back.
+                            log::warn!("the space is erased, and the manager isn't there to hear it");
+                            std::process::exit(1);
+                        }
+                        // The keeper doesn't start this again.
+                        stop("The space is erased.");
                     }
                     other => other,
                 };
