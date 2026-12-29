@@ -93,6 +93,7 @@ fn swift() {
 /// files. Its identifier begins with the app's, which `DIVERGENT_APP_ID` names for a copy packaged with `--id`.
 fn extension(compiler: &Path, sdk: &str, target: &str) {
     println!("cargo::rerun-if-env-changed=DIVERGENT_APP_ID");
+    println!("cargo::rerun-if-env-changed=DEVELOPER_DIR");
     let id = std::env::var("DIVERGENT_APP_ID").unwrap_or_else(|_| "dev.divergent.app".into());
     let source = Path::new("ios/NotificationService");
     let bundle = Path::new("extensions").join(sdk).join("NotificationService.appex");
@@ -100,7 +101,26 @@ fn extension(compiler: &Path, sdk: &str, target: &str) {
     let _ = std::fs::remove_dir_all(&bundle);
     std::fs::create_dir_all(&bundle).expect("extensions/");
     let platform = if sdk == "iphoneos" { "iPhoneOS" } else { "iPhoneSimulator" };
-    let info = std::fs::read_to_string(source.join("Info.plist")).expect("Info.plist").replace("APP_ID", &id).replace("PLATFORM", platform);
+    // The App Store takes no extension that doesn't say what it was built with, which Xcode would fill in.
+    let sdk_says = |what: &str| said("xcrun", &["--sdk", sdk, what]);
+    let xcode = said("xcrun", &["xcodebuild", "-version"]);
+    let mut xcode = xcode.lines().filter_map(|line| line.split_whitespace().last());
+    let (version, build) = (xcode.next().expect("Xcode's version"), xcode.next().expect("Xcode's build"));
+    let mut parts = version.split('.').map(|part| part.parse::<u32>().expect("Xcode's version")).chain([0, 0]);
+    let mut part = || parts.next().unwrap_or(0);
+    let xcode_version = format!("{:02}{}{}", part(), part(), part());
+    let mut info = std::fs::read_to_string(source.join("Info.plist")).expect("Info.plist");
+    for (name, value) in [
+        ("APP_ID", id.as_str()),
+        ("PLATFORM", platform),
+        ("SDK_NAME", sdk),
+        ("SDK_VERSION", &sdk_says("--show-sdk-version")),
+        ("SDK_BUILD", &sdk_says("--show-sdk-build-version")),
+        ("XCODE_VERSION", &xcode_version),
+        ("XCODE_BUILD", build),
+    ] {
+        info = info.replace(name, value);
+    }
     // The app's texts, for what the agent says by their keys.
     for language in ["en.json", "zh.json"] {
         let texts = Path::new("../../locales").join(language);
@@ -118,6 +138,13 @@ fn extension(compiler: &Path, sdk: &str, target: &str) {
     assert!(status.success(), "building the Notification Service extension failed");
     // Last, so that one cut short is built again.
     std::fs::write(bundle.join("Info.plist"), info).expect("extensions/");
+}
+
+/// What a command answers.
+fn said(program: &str, args: &[&str]) -> String {
+    let output = Command::new(program).args(args).output().unwrap_or_else(|error| panic!("{program}: {error}"));
+    assert!(output.status.success(), "{program} {args:?} failed");
+    String::from_utf8(output.stdout).expect("text").trim().to_owned()
 }
 
 fn skip(reason: &str) {

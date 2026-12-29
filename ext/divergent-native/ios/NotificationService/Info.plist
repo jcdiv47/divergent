@@ -12,8 +12,16 @@
 	<key>CFBundleShortVersionString</key><string>1.0</string>
 	<key>CFBundleSupportedPlatforms</key><array><string>PLATFORM</string></array>
 	<key>CFBundleVersion</key><string>1</string>
+	<key>DTPlatformBuild</key><string>SDK_BUILD</string>
+	<key>DTPlatformName</key><string>SDK_NAME</string>
+	<key>DTPlatformVersion</key><string>SDK_VERSION</string>
+	<key>DTSDKBuild</key><string>SDK_BUILD</string>
+	<key>DTSDKName</key><string>SDK_NAMESDK_VERSION</string>
+	<key>DTXcode</key><string>XCODE_VERSION</string>
+	<key>DTXcodeBuild</key><string>XCODE_BUILD</string>
 	<key>MinimumOSVersion</key><string>17.0</string>
 	<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+	<key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key><string>com.apple.usernotifications.service</string>
