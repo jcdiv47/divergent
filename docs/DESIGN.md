@@ -402,9 +402,9 @@ its title.
 
 - **The Thread** is named after its bot: its avatar and name. **Library, Board, Tasks, Routines, Notes and Search** have the
   bot's avatar, the place's name and the bot's name under it. A page opened from one of them (a note, a task) keeps its own
-  title, with Back to the place that says it.
-- **On a phone** the Thread's title leads to [the bot's page](#managing-bots), as a chevron says. A place's title is no button:
-  Back leads to that page.
+  title, with Back to the place that says it. [Search](#search) is no one bot's: each of its results says whose it is.
+- **On a phone** the Thread's title, the avatar and the name alone, opens [the bot's page](#managing-bots). A place's title is
+  no button: Back leads to that page.
 - **On the Mac and a wide iPad** a place's title opens a menu (a chevron says so): the bots as [the list](#the-list-of-bots)
   has them, the one shown checked,
   then **About <name>**. **Choosing a bot stays in the place**: from Notes its Notes. The place starts anew, so nothing typed
@@ -449,8 +449,10 @@ in the Thread, in order and evenly spaced: a way back to something you asked wit
   or more after what is above it.
 - **A swipe to the left** on a phone or a tablet moves the rows aside and shows when each was sent or came, at the right
   edge beside its first line. The times above messages stay where they are. Let go, and the rows come back. Up or
-  down still scrolls, a swipe to the right still goes back, and a table wider than the column scrolls under the finger instead.
+  down still scrolls, a swipe to the right still replies or goes back, and a table wider than the column scrolls under the finger instead.
 - A row whose time isn't known shows none.
+- **A card never says when it came**: the swipe shows that, as for any row. A [routine](architecture/app.md#cards)'s card says
+  when the routine runs while that is still to come or repeats, and not once a routine for one time has run.
 
 ## Motion tokens
 
@@ -509,6 +511,8 @@ a view that changes height is laid out again with a layout animation.
 | You send a message | the list scrolls to it (animated), then follows the answer | jumps |
 | Jump to Latest appears (scrolled more than 80pt from the end) / leaves | a down-arrow icon button, named Jump to Latest (Follow Reply while reviewing a live answer) for screen readers, in a separate row of the dock above the composer keeps messages unobscured. While reviewing a live answer, reserve this row with Follow Reply before the end scrolls away. The button rises 4pt and fades in, `slow`, ease-out; leaves at once as you reach the end | appears / disappears |
 | Swipe to the left on the Thread ([times](#times-in-the-thread)) | the rows follow the finger until the times are in; let go, they come back on a spring without overshoot | they follow the finger, and are back at once |
+| Swipe to the right on a message ([reply](#replying-to-a-message)) | the message follows the finger, up to 72pt; the reply icon fades and grows in from 0.6 behind it, beside the finger, whole at 56pt, with one light haptic there. Let go past that, the message goes back on a spring without overshoot and the field takes the focus; short of it, it only goes back | it follows the finger, and is back at once |
+| A reply appears above the composer's field / is cancelled or sent | rises 4pt and fades in, `slow`, as the capsule grows; leaves at once. Another message chosen takes its place in it at once | appears / disappears |
 | Pointer moves along the [message rail](#message-rail) (Mac) | ticks lengthen by distance from it and shorten behind it, `instant`, ease-out (a transform, never layout) | lengths change at once |
 | The rail's preview card appears / changes / leaves | fades in, `instant`; then its text and place change at once, with the pointer; leaves at once | appears |
 | The rail wakes (scrolling, pointer on it) / rests a second after | opacity between half and full, `base` | instant |
@@ -522,6 +526,18 @@ composer it is the accent on `primary-wash`; in your sent message it is `bubble-
 itself. An icon of a message with text says it has a comment. The chip's sheet shows the passage in `foreground` among
 the words around it in `muted-foreground`, behind an accent bar. Selecting text never shows buttons of the app's own:
 **Cite** and **Copy as Markdown** are items of the system's selection menu, after the system's.
+
+#### Replying to a message
+
+- **On phones and tablets** a swipe to the right on an answer or on a message of yours replies to it. It starts anywhere on the
+  message's row; the row's 16pt margin and the screen's edge stay the system's, for going back. Up or down still scrolls, and a table
+  wider than the column scrolls under the finger instead. Cards, steps of a run that is going, failures and messages still
+  waiting to be sent take no such swipe.
+- **Without a swipe**: every answer has a Reply button beside Copy, for a pointer and for screen readers. A message of yours
+  has **Reply** in its right-click menu on the Mac, and as an action for screen readers on phones.
+- **In the composer** the reply is one line on `fill` above the field: a turned arrow, **Replying to <name>** (or
+  **Replying to yourself**) with the message's text cut short, and a cross that cancels. A room's composer has the same line.
+- **Once sent** it is a [citation](#citing-an-answer) chip on the first line of your message.
 
 ### The list, places and Settings
 

@@ -151,7 +151,7 @@ test("an error from the native side shows in the app's language, and it is told 
 
 test("dates are in the language the text shows, whatever the device's region formats", async () => {
 	const at = new Date(2026, 0, 5, 15, 5).getTime();
-	const a = agent({ deepseek: true }, [state, { type: "thread", items: [{ kind: "card", id: "c1", card: { type: "routine-result", routineId: "r1", name: "Brief", text: "All clear.", at } }], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: [{ kind: "user", id: "u1", text: "All clear?", source: "typed", at }], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
 	const app = await open("./everything.tsx", { locale: "zh-Hans-CN", localeSettings: { languages: ["en-US", "zh-Hans-CN"] }, modules: a.modules });
 	await app.waitFor("Mon, Jan 5, 3:05 PM");
 });

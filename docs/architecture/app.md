@@ -26,17 +26,25 @@ The UI holds no state of its own beyond view state. It talks to the `divergent-n
 
 Short conversations start at the top. A long Thread opens at the latest message. Expanding an answer's steps holds the reading position while new text arrives. **Jump to Latest** (a row below the list) or sending a message closes the steps and resumes following. While typing during a run, **Stop** remains next to **Send**. Stopping keeps the draft. A stopped request stays cancelled: the assistant is told it was stopped, so a later turn never picks it up again.
 
-Finished answers with tool steps show a count and any failures. Tap to review the actions, the model's thinking (as **Thought process** rows) and its narration notes in order, each with an icon for its kind (web, search, files, calendar…); identical steps in a row with nothing of their own to say merge into one, as **Using docs ×3**. The disclosure can stay open while new rows arrive, and clears when switching bots. Every answer has **Read Aloud** and **Copy**, and any part of one can be [cited](#citing-an-answer).
+Finished answers with tool steps show a count and any failures. Tap to review the actions, the model's thinking (as **Thought process** rows) and its narration notes in order, each with an icon for its kind (web, search, files, calendar…); identical steps in a row with nothing of their own to say merge into one, as **Using docs ×3**. The disclosure can stay open while new rows arrive, and clears when switching bots. Every answer has **Read Aloud** and **Copy**, any part of one can be [cited](#citing-an-answer), and the whole [replied to](#replying-to-a-message).
 
 ### Citing an answer
 
 Selecting text in an answer offers **Cite** and **Copy as Markdown** beside the system's own **Copy**, which copies plain text: hold a finger on the text on phones, right-click a selection on the Mac. There is no button for it on the answer. **Copy as Markdown** keeps the passage's formatting, links and tables; part of one line comes without its bullet or heading mark.
 
-**Cite** puts the passage in the composer as a chip where the caret is, and you go on typing around it. A message holds up to ten citations, each a passage of up to 4,000 characters. The caret steps over a chip as over one character, and Backspace deletes it whole. Only answers can be cited, preamble or final text, and only once they have landed; steps, cards and your own messages can't.
+**Cite** puts the passage in the composer as a chip where the caret is, and you go on typing around it. A message holds up to ten citations, each a passage of up to 4,000 characters. The caret steps over a chip as over one character, and Backspace deletes it whole. Only answers can be cited, preamble or final text, and only once they have landed; steps, cards and passages of your own messages can't.
 
 Pressing a chip, in the draft or in a sent message, opens the citation: the passage among the words around it, **Go to Message** and **Copy Passage**; in the draft also a comment of yours and **Remove from Message**. **Go to Message** scrolls the Thread to the passage and marks it for a moment. When the Thread no longer holds the answer, it opens read-only on a page of its own with the messages around it.
 
-A citation names the answer's entry, so it stays valid however far back the answer is. The passage goes to the model beside your message, fenced as the assistant's words and never as yours ([Trust](trust.md#citations)). Search and recall find a message by what you wrote, not by what it cites.
+A citation names its message's entry, so it stays valid however far back that is. The passage goes to the model beside your message, fenced as the assistant's words and never as yours ([Trust](trust.md#citations)). Search and recall find a message by what you wrote, not by what it cites.
+
+### Replying to a message
+
+A reply points at a whole message: an answer, or one of your own. A swipe on the message starts it, or **Reply** where there is no swipe ([Design](../DESIGN.md#replying-to-a-message)). The composer then shows whom you reply to and the start of the text above its field, and the field takes the focus. A message replies to one other: choosing another takes its place.
+
+A reply travels as a citation, the message's first, on a line of its own before your text, and counts among its ten. So the sent message shows what it replied to, and a press on that opens it like any citation. It holds the message's words without formatting. A message longer than a citation holds is cut after a paragraph or a sentence, else after a word, and ends with "…"; the assistant can open the whole one. In a reply to a message of yours that cites others, "…" stands for what it cites.
+
+What the draft replies to belongs to that bot's draft: it stays when you leave the Thread, comes back when sending fails, waits with the message in [the queue](devices.md#the-queue), and is there again when you edit one that waits. A reply needs words or an attachment to be sent.
 
 ### Live progress
 

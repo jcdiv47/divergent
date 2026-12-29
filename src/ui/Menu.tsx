@@ -257,8 +257,8 @@ export function PlaceTitle(props: { title: string; subtitle: string; avatar: Fac
   );
 }
 
-/** A page's title that is a button, with the avatar of the bot the page is about: it opens that bot's page (`leads`: as a
- * page above this one, which its chevron says, as a name's in Messages), or with `hasPopup` the menu of bots to turn to. `subtitle`: whose page it is, or where the bot runs.
+/** A page's title that is a button, with the avatar of the bot the page is about: it opens that bot's page,
+ * or with `hasPopup`, which a chevron says, the menu of bots to turn to. `subtitle`: whose page it is, or where the bot runs.
  * `glass`: on glass of its own, where the page scrolls under it. */
 export function TitleButton(props: {
   title: string;
@@ -271,7 +271,6 @@ export function TitleButton(props: {
   /** Whether what it opens beside it is open. */
   expanded?: boolean;
   hasPopup?: boolean;
-  leads?: boolean;
   onPress?: () => void;
   ref?: (button: ViewRef) => void;
   testID?: string;
@@ -291,9 +290,6 @@ export function TitleButton(props: {
       <TitleWords title={props.title} subtitle={props.subtitle} avatar={props.avatar} />
       <If when={props.hasPopup}>
         <Icon name="chevron-down" size={pointer ? 12 : 14} tone="muted" />
-      </If>
-      <If when={props.leads}>
-        <Icon name="chevron-right" size={14} tone="muted" />
       </If>
     </BaseButton>
   );

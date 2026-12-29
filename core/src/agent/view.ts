@@ -4,7 +4,7 @@
 
 import type { LiveState } from "@earendil-works/pi-durable";
 import type { Attached } from "./attachments.ts";
-import type { Citation } from "./citations.ts";
+import { type Citation, unmarked } from "./citations.ts";
 import { stepLabel } from "./tools.ts";
 import { english, said, type Said } from "./said.ts";
 
@@ -302,7 +302,7 @@ export function lastSaid(items: readonly Item[], entries: readonly Entry[], card
 	};
 	for (const item of items) {
 		const id = Number(item.id.slice(1));
-		if (item.kind === "user") said(id, item.text || item.attachments?.map((a) => a.name).join(", "), true);
+		if (item.kind === "user") said(id, unmarked(item.text, item.citations?.length ?? 0) || item.attachments?.map((a) => a.name).join(", ") || item.citations?.[0]?.text, true);
 		else if (item.kind === "answer" && item.text && !item.forBot) said(item.entry ?? id, item.text, false);
 		else if (item.kind === "card" && (item.card as { type?: string }).type !== "handoff") said(id, cardText(item.card), false, (item.card as { at?: number }).at);
 	}

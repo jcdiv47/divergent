@@ -3,7 +3,8 @@ import { expect, test } from "bun:test";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { clean, emitted, keyed } from "./support/host.ts";
 import { App } from "../src/agent/app.ts";
-import { CITATION_LIMIT, citedInput, PASSAGE_LIMIT, readCitations } from "../src/agent/citations.ts";
+import { CITATION_LIMIT, citedFrom, citedInput, PASSAGE_LIMIT, readCitations, unmarked } from "../src/agent/citations.ts";
+import { ownWords } from "../src/agent/judge.ts";
 import { recallDoc } from "../src/agent/recall.ts";
 
 async function until<T>(what: string, look: () => T | undefined | false): Promise<T> {
@@ -23,6 +24,25 @@ test("a passage is fenced as the assistant's words and a comment stays yours", (
 	expect(input.indexOf("Book it now")).toBeLessThan(input.indexOf(`</cited id="${id}">`));
 	expect(input.indexOf("the direct one")).toBeGreaterThan(input.indexOf(`</cited id="${id}">`));
 	expect(citedInput("Hi", [])).toBe("Hi");
+});
+
+test("a passage of your own message is fenced as yours, and never as the assistant's", () => {
+	const input = citedInput("[^1]\nThis one, please", [{ entry: 11, text: "Flights to Lisbon?", own: true }]);
+	expect(input).toMatch(/<cited id="[^"]+" marker="\[\^1\]" message="r11">\nFlights to Lisbon\?\n<\/cited id=/);
+	expect(input).not.toContain("answer=");
+	// Whose it is comes from the entry: a device's word for it is left out.
+	expect(readCitations([{ entry: 3, text: "a", own: true }])).toEqual([{ entry: 3, text: "a" }]);
+	expect(citedFrom({ kind: "pi.assistant" })).toBe("assistant");
+	expect(citedFrom({ kind: "app.input", data: { origin: "user" } })).toBe("you");
+	expect(citedFrom({ kind: "app.input", data: { origin: "bot", from: "homelab" } })).toBe(undefined);
+	expect(citedFrom({ kind: "app.card" })).toBe(undefined);
+	expect(citedFrom(undefined)).toBe(undefined);
+});
+
+test("the last thing said in a Thread reads without the marks of what it cites", () => {
+	expect(unmarked("[^1]\nIs that far?", 1)).toBe("Is that far?");
+	expect(unmarked("Is [^1] far? And [^9]?", 1)).toBe("Is far? And [^9]?");
+	expect(unmarked("A [^1]  footnote", 0)).toBe("A [^1]  footnote");
 });
 
 test("citations that can't be read are refused", () => {
@@ -54,7 +74,7 @@ test("a cited answer goes to the model with your message, and its context can be
 	let n = 0;
 	const client = (message: Record<string, unknown>) => app.client({ requestId: `q${++n}`, ...message } as never);
 	const reply = (id: string) => emitted.filter((m) => m.type === "reply" && m.requestId === id).pop() as { ok: boolean; error?: string; result?: unknown } | undefined;
-	type Row = { kind: string; text: string; entry?: number; preamble?: string; preambleEntry?: number; citations?: unknown };
+	type Row = { kind: string; id: string; text: string; entry?: number; preamble?: string; preambleEntry?: number; citations?: unknown };
 	const rows = () => (emitted.filter((m) => m.type === "thread").pop()?.items ?? []) as Row[];
 	const sent: string[] = [];
 	const model = (...steps: ReturnType<typeof fauxAssistantMessage>[]) =>
@@ -80,7 +100,18 @@ test("a cited answer goes to the model with your message, and its context can be
 	expect(sent[2]).toContain(`answer=\\"r${answer.entry}\\"`);
 	expect(sent[2]).toContain("direct on 12 March");
 
-	// Your own message, or an entry that doesn't exist, is no answer to cite.
+	// A reply to a message of your own: the space says it is yours, and what it asked for then is not asked for again.
+	const mine = Number(rows().find((r) => r.text === "Flights to Lisbon?")!.id.slice(1));
+	model(fauxAssistantMessage("Madrid, then."));
+	await client({ type: "submit", text: "[^1]\nMadrid instead", citations: [{ entry: mine, text: "Flights to Lisbon?" }] });
+	const replied = await until("your reply", () => rows().find((r) => r.text === "[^1]\nMadrid instead"));
+	expect(replied.citations).toEqual([{ entry: mine, text: "Flights to Lisbon?", own: true }]);
+	await until("the third answer", () => sent.length === 4 && !app.isBusy("jarvis"));
+	expect(sent[3]).toContain(`message=\\"r${mine}\\"`);
+	expect(sent[3]).not.toContain(`answer=\\"r${mine}\\"`);
+	expect(await ownWords((app as unknown as { rootId: number }).rootId)).toBe("[^1]\nMadrid instead");
+
+	// An entry that doesn't exist is no message to cite.
 	for (const entry of [answer.entry! + 100_000, 0]) {
 		await client({ type: "submit", text: "And [^1]?", citations: [{ entry, text: "x" }], requestId: `bad${entry}` });
 		expect(reply(`bad${entry}`)).toMatchObject({ ok: false, error: { key: "error.citedElsewhere" } });
@@ -88,7 +119,7 @@ test("a cited answer goes to the model with your message, and its context can be
 
 	await client({ type: "thread-history", around: answer.entry, requestId: "around" });
 	const around = reply("around")!.result as Row[];
-	expect(around.map((r) => r.text)).toEqual(["Flights to Lisbon?", "TAP, direct on 12 March.", "Is [^1] refundable?", "Yes."]);
+	expect(around.map((r) => r.text)).toEqual(["Flights to Lisbon?", "TAP, direct on 12 March.", "Is [^1] refundable?", "Yes.", "[^1]\nMadrid instead", "Madrid, then."]);
 	expect(around[1]!.entry).toBe(answer.entry!);
 	await app.close();
 });

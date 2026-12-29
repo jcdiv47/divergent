@@ -10,6 +10,7 @@ import { errorText } from "../errors";
 import { lookOf } from "../components/look";
 import { say } from "../said";
 import { Page } from "../components/Page";
+import { ReplyStrip } from "../components/ReplyStrip";
 import { Arrive, Badge, BotAvatar, Button, glass, glassFill, Icon, IconButton, pointer, Spinner, toastError } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -186,11 +187,7 @@ function RoomComposer(props: { roomId: string; replyTo: RoomMessage | null; onCa
 			<View class="w-full max-w-[768px] self-center gap-1.5">
 				<If when={props.replyTo}>
 					{(r) => (
-						<View class="flex-row items-center gap-2 rounded-(--radius) bg-muted px-3 py-1.5" style={continuous} testID="room-reply-quote">
-							<Icon name="corner-down-right" size={13} tone="muted" />
-							<Text class="flex-1 text-xs text-muted-foreground line-clamp-1">{t("room.replyingTo", { name: say(r().authorName) || t("room.aMessage"), text: say(r().text) })}</Text>
-							<IconButton icon="x" label={t("room.cancelReply")} size="sm" onPress={props.onCancelReply} />
-						</View>
+						<ReplyStrip words={t("room.replyingTo", { name: say(r().authorName) || t("room.aMessage"), text: say(r().text) })} onCancel={props.onCancelReply} testID="room-reply-quote" />
 					)}
 				</If>
 				<If when={error()}>

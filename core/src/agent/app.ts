@@ -27,7 +27,7 @@ import { native } from "../host/native.ts";
 import { localZone, setLocalZone, zoneOffset } from "../host/zone.ts";
 import { openHostSqliteDatabase } from "../host/sqlite.ts";
 import { ApprovalGate, ApprovalSignal, ApprovalsDoc, type ApprovalsState, answeredApprovals, type PendingApproval, pendingApprovals } from "./approvals.ts";
-import { readCitations } from "./citations.ts";
+import { citedFrom, readCitations } from "./citations.ts";
 import { actionNames, ArtifactViews, logicContext } from "./artifacts.ts";
 import { applyWrite, datasetIndex, type DatasetWrite, listDatasets, transient } from "./datasets.ts";
 import { type AppEnv, type Card, setEnv } from "./env.ts";
@@ -1711,7 +1711,9 @@ export class App implements AppEnv {
 				const citations = readCitations(m.citations);
 				for (const c of citations) {
 					const [cited] = (await root.entries({ minEntryId: c.entry as never, maxEntryId: c.entry as never }, 1, undefined, context)).items;
-					if (cited?.kind !== "pi.assistant") throw refuse("error.citedElsewhere");
+					const from = citedFrom(cited);
+					if (from === undefined) throw refuse("error.citedElsewhere");
+					if (from === "you") c.own = true;
 				}
 				if (this.models.resolve(this.prefsCache, "fast") === undefined) throw refuse("error.needsKey");
 				await this.configureBots();

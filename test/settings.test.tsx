@@ -33,7 +33,7 @@ test("on the Mac, Settings opens in its own window with the categories", async (
 
 test("Settings → Appearance changes the language at once, with its dates, and keeps the choice", async () => {
 	const at = new Date(2026, 0, 5, 15, 5).getTime();
-	const messages = [state, { type: "thread", items: [{ kind: "card", id: "c1", card: { type: "routine-result", routineId: "r1", name: "Brief", text: "All clear.", at } }], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
+	const messages = [state, { type: "thread", items: [{ kind: "user", id: "u1", text: "All clear?", source: "typed", at }], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
 	const a = agent({ deepseek: true }, messages);
 	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
 	await app.waitFor("Mon, Jan 5, 3:05 PM");

@@ -83,6 +83,10 @@ Select part of an answer (hold your finger on it, or drag with the mouse and rig
 
 Press a citation to read it in context, add a comment, or remove it from your message. **Go to Message** takes you to the passage in the conversation, also from messages you have already sent.
 
+### Reply to a message
+
+On a phone or a tablet, swipe right on an answer or on one of your own messages until the arrow behind it is whole, and let go. The message you reply to shows above the field; write your answer and send, or press the cross to cancel. On the Mac, choose the **Reply** arrow under an answer, or right-click a message of yours and choose **Reply**. Your sent message starts with what it replied to; press that to go there.
+
 ### Use a dedicated Mac workspace
 
 Local shell is optional and starts off. It needs a **separate standard macOS account** with no administrator privileges, personal files or personal credentials. Use an account reserved for this purpose. Leave this feature off if you don’t have one.

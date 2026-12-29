@@ -5,7 +5,7 @@ import { effect, untracked } from "nsh";
 import { createRichEditor, defineExtension, Document, History, Paragraph, richExtension, RichEditor, RichEditorPlugin, type RichNodeJSON, type RichNodeViewProps } from "nsh/base";
 import { t } from "nsh/i18n";
 import type { Citation } from "../agent";
-import { CITATION_LIMIT, messageParts, openCitation } from "../citations";
+import { CITATION_LIMIT, messageParts, openCitation, replyIn } from "../citations";
 import { messageStep } from "../nav";
 import { pointer, toastError } from "../ui";
 import { CitationChip } from "./Citation";
@@ -132,7 +132,7 @@ export function ComposerField(props: { thread: string; ref: (field: ComposerFiel
 			editor.focus();
 		},
 		insertCitation: (citation) => {
-			if (messageOf(editor.getJSON()).citations.length >= CITATION_LIMIT) {
+			if (messageOf(editor.getJSON()).citations.length + (untracked(() => replyIn(thread)) ? 1 : 0) >= CITATION_LIMIT) {
 				toastError(t("citation.full"), t("citation.fullDetail", { count: CITATION_LIMIT }));
 				return;
 			}

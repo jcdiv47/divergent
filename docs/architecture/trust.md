@@ -123,6 +123,8 @@ Web pages, emails, webhook payloads, MCP results from third-party servers, attac
 
 A passage you cite from an earlier answer is the assistant's text, and may repeat what a web page or a file said. It is stored apart from your message and reaches the model in a nonce fence of its own (`<cited id="k3f9…" marker="[^1]" answer="r12">…</cited id="k3f9…">`). It never counts as your own words: not for a persona, an approval or a `review`. Your message and your comments do. Citing doesn't taint a run, since the answer is already part of the conversation.
 
+A [reply to a message of yours](app.md#replying-to-a-message) cites your own earlier words. Whose words a citation holds is read from the entry it names, never from what the device says: yours are fenced as `message="r11"` instead of `answer="r12"`, so they are never given as the assistant's. They count as little as any other citation: you asked for that then, and only what you write in the reply asks for anything now. A message from another bot or a room can't be cited.
+
 ## Secrets
 
 - **Where they are.** Shared keys are in the server's secret store, a person's own keys and connector tokens in their space's, under the space key ([Platforms](platforms.md#secrets)). Settings shows only that a key is set; none is readable back. Devices hold none. SSH through a Mac uses the login’s existing SSH configuration, identity files, key agent and known hosts, which stay there.

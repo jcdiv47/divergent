@@ -13,8 +13,9 @@ import { recallPins } from "./pins";
 import { glideNextLayout } from "./ui/motion";
 
 export type Step = { id: string; kind: "tool" | "thinking" | "note"; label: Said; icon: string; status: "running" | "done" | "error" | "declined"; detail?: string; count?: number };
-/** A passage of an earlier answer a message points at; `[^1]` in the message marks where the first one sits. */
-export type Citation = { entry: number; text: string; comment?: string };
+/** A passage of an earlier message this one points at; `[^1]` in the message marks where the first one sits. `own`: of one
+ * of the user's messages, not an answer. The space decides that by the entry. */
+export type Citation = { entry: number; text: string; comment?: string; own?: true };
 
 /** A photo or a document a message carried, by its ID in the vault. */
 export type Attached = { id: string; name: string; kind: "photo" | "document" };

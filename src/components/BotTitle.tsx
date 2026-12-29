@@ -14,7 +14,7 @@ const about = () => aboutBot(currentBot());
 
 /** The phone's Thread: named after its bot, whose page it opens. */
 export function ThreadTitle() {
-	return <TitleButton leads glass title={currentBotFace().name} avatar={avatar()} label={t("bots.about", { bot: currentBotFace().name })} onPress={about} testID="about-bot" />;
+	return <TitleButton glass title={currentBotFace().name} avatar={avatar()} label={t("bots.about", { bot: currentBotFace().name })} onPress={about} testID="about-bot" />;
 }
 
 /** A place of the bot shown, where there are several. */

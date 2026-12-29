@@ -129,6 +129,7 @@ import refreshCwIcon from "../../assets/icons/refresh-cw.svg";
 import commandIcon from "../../assets/icons/command.svg";
 import logInIcon from "../../assets/icons/log-in.svg";
 import repeatIcon from "../../assets/icons/repeat.svg";
+import replyIcon from "../../assets/icons/reply.svg";
 import rotateCcwIcon from "../../assets/icons/rotate-ccw.svg";
 import searchIcon from "../../assets/icons/search.svg";
 import sendIcon from "../../assets/icons/send.svg";
@@ -303,6 +304,7 @@ export const icons = {
   "command": commandIcon,
   "log-in": logInIcon,
   "repeat": repeatIcon,
+  "reply": replyIcon,
   "rotate-ccw": rotateCcwIcon,
   "search": searchIcon,
   "send": sendIcon,
