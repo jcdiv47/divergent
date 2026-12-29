@@ -94000,9 +94000,17 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
       );
       return rows.map((r2) => ({ id: `r${Number(r2.entry)}`, entry: Number(r2.entry), who: String(r2.who), at: Number(r2.at), text: excerpt(String(r2.text), terms, chars) }));
     }
-    /** The originals that hold a text (three characters or more), the latest first. */
-    holding(conversation, part, limit3) {
-      return this.db.all("SELECT d.text, d.entry, d.who, d.at FROM recall CROSS JOIN recall_docs d ON d.id = recall.rowid WHERE recall MATCH ? AND d.conversation = ? ORDER BY recall.rowid DESC LIMIT ?", [ftsQuery([part]), conversation, limit3]).map((r2) => ({ entry: Number(r2.entry), who: String(r2.who), at: Number(r2.at), text: String(r2.text) }));
+    /** The originals that hold a text, the latest first; `before`: only those of earlier entries. */
+    holding(conversation, part, limit3, before = Number.MAX_SAFE_INTEGER) {
+      const rows = [...part].length >= 3 ? this.db.all("SELECT d.text, d.entry, d.who, d.at FROM recall CROSS JOIN recall_docs d ON d.id = recall.rowid WHERE recall MATCH ? AND d.conversation = ? AND d.entry < ? ORDER BY recall.rowid DESC LIMIT ?", [ftsQuery([part]), conversation, before, limit3]) : this.holdingShort(conversation, part, limit3, before);
+      return rows.map((r2) => ({ entry: Number(r2.entry), who: String(r2.who), at: Number(r2.at), text: String(r2.text) }));
+    }
+    /** A text too short for the index's trigrams (many Chinese words are two characters) is looked for in the texts
+     * themselves, from the latest back until there are enough. SQLite ignores the case of ASCII letters only. */
+    holdingShort(conversation, part, limit3, before) {
+      const [lower2, upper] = [part.toLowerCase(), part.toUpperCase()];
+      const forms = (/[^ -~]/.test(part) ? [.../* @__PURE__ */ new Set([lower2, upper, upper.slice(0, 1) + lower2.slice(1)])] : [lower2]).map((form) => `%${form.replace(/[\\%_]/g, "\\$&")}%`);
+      return this.db.all(`SELECT text, entry, who, at FROM recall_docs WHERE conversation = ? AND entry < ? AND (${forms.map(() => "text LIKE ? ESCAPE '\\'").join(" OR ")}) ORDER BY entry DESC LIMIT ?`, [conversation, before, ...forms, limit3]);
     }
     /** An archived original by its excerpt ID, with the message before and after it. */
     zoom(conversation, id) {
@@ -94765,6 +94773,7 @@ ${recent.join("\n")}`
     return isName(symbol) ? { color, symbol } : { color };
   }
   __name(botLook, "botLook");
+  var SEARCH_LIMIT = 30;
   var App = class {
     static {
       __name(this, "App");
@@ -96546,43 +96555,30 @@ ${error.stack}` : ""}`);
         case "search": {
           const query = String(m2.query ?? "").toLowerCase().trim();
           if (!query) return [];
-          if ([...query].length >= 3 && this.recall !== void 0) {
+          const before = Number.isInteger(m2.before) ? Number(m2.before) : void 0;
+          const results = [];
+          const look = /* @__PURE__ */ __name((doc) => {
+            const text5 = doc.who === "you" ? doc.text.replace(/\[\^\d+\]\s*/g, "") : doc.text;
+            const index = text5.toLowerCase().indexOf(query);
+            if (index < 0 || results.length >= SEARCH_LIMIT) return;
+            const start = Math.max(0, index - 60);
+            results.push({ entryId: doc.entry, text: `${start > 0 ? "\u2026" : ""}${text5.slice(start, start + 180)}`, role: doc.who === "you" ? "user" : "assistant", ...doc.at > 0 && { at: doc.at } });
+          }, "look");
+          if (this.recall !== void 0) {
             const conversationId = root.id;
             await this.indexRecall(conversationId);
-            const hits = this.recall.holding(conversationId, query, 60);
-            const results2 = [];
-            for (const hit of hits) {
-              const index = hit.text.toLowerCase().indexOf(query);
-              if (index < 0) continue;
-              const start = Math.max(0, index - 60);
-              results2.push({ entryId: hit.entry, text: `${start > 0 ? "\u2026" : ""}${hit.text.slice(start, start + 180)}`, role: hit.who === "you" ? "user" : "assistant" });
-              if (results2.length >= 30) break;
-            }
-            return results2;
+            for (const doc of this.recall.holding(conversationId, query, SEARCH_LIMIT * 2, before)) look(doc);
+            return results;
           }
-          const results = [];
           let cursor;
-          for (let page2 = 0; page2 < 8 && results.length < 30; page2++) {
-            const batch = await root.entries({ order: "descending" }, 192, cursor, context);
+          do {
+            const batch = await root.entries({ order: "descending", ...before !== void 0 && { maxEntryId: before - 1 } }, 192, cursor, context);
             for (const entry2 of batch.items) {
-              let text5 = "";
-              let role = "assistant";
-              if (entry2.kind === "app.input") {
-                if (entry2.data?.origin !== "user") continue;
-                text5 = entry2.data?.text ?? "";
-                role = "user";
-              } else if (entry2.kind === "pi.assistant") {
-                const content = entry2.model?.[0]?.content;
-                text5 = Array.isArray(content) ? content.filter((c2) => c2.type === "text").map((c2) => c2.text ?? "").join("") : String(content ?? "");
-              } else continue;
-              const index = text5.toLowerCase().indexOf(query);
-              if (index < 0) continue;
-              const start = Math.max(0, index - 60);
-              results.push({ entryId: entry2.id, text: `${start > 0 ? "\u2026" : ""}${text5.slice(start, start + 180)}`, role });
+              const doc = recallDoc(entry2);
+              if (doc !== void 0) look(doc);
             }
-            if (batch.next === void 0) break;
             cursor = batch.next;
-          }
+          } while (cursor !== void 0 && results.length < SEARCH_LIMIT);
           return results;
         }
         case "attach":

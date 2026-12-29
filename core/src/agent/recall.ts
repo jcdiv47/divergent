@@ -171,11 +171,21 @@ CREATE TABLE IF NOT EXISTS recall_progress (conversation INTEGER PRIMARY KEY, la
 		return rows.map((r) => ({ id: `r${Number(r.entry)}`, entry: Number(r.entry), who: String(r.who), at: Number(r.at), text: excerpt(String(r.text), terms, chars) }));
 	}
 
-	/** The originals that hold a text (three characters or more), the latest first. */
-	holding(conversation: number, part: string, limit: number): RecallDoc[] {
-		return this.db
-			.all("SELECT d.text, d.entry, d.who, d.at FROM recall CROSS JOIN recall_docs d ON d.id = recall.rowid WHERE recall MATCH ? AND d.conversation = ? ORDER BY recall.rowid DESC LIMIT ?", [ftsQuery([part]), conversation, limit])
-			.map((r) => ({ entry: Number(r.entry), who: String(r.who) as RecallDoc["who"], at: Number(r.at), text: String(r.text) }));
+	/** The originals that hold a text, the latest first; `before`: only those of earlier entries. */
+	holding(conversation: number, part: string, limit: number, before = Number.MAX_SAFE_INTEGER): RecallDoc[] {
+		const rows =
+			[...part].length >= 3
+				? this.db.all("SELECT d.text, d.entry, d.who, d.at FROM recall CROSS JOIN recall_docs d ON d.id = recall.rowid WHERE recall MATCH ? AND d.conversation = ? AND d.entry < ? ORDER BY recall.rowid DESC LIMIT ?", [ftsQuery([part]), conversation, before, limit])
+				: this.holdingShort(conversation, part, limit, before);
+		return rows.map((r) => ({ entry: Number(r.entry), who: String(r.who) as RecallDoc["who"], at: Number(r.at), text: String(r.text) }));
+	}
+
+	/** A text too short for the index's trigrams (many Chinese words are two characters) is looked for in the texts
+	 * themselves, from the latest back until there are enough. SQLite ignores the case of ASCII letters only. */
+	private holdingShort(conversation: number, part: string, limit: number, before: number): Record<string, unknown>[] {
+		const [lower, upper] = [part.toLowerCase(), part.toUpperCase()];
+		const forms = (/[^ -~]/.test(part) ? [...new Set([lower, upper, upper.slice(0, 1) + lower.slice(1)])] : [lower]).map((form) => `%${form.replace(/[\\%_]/g, "\\$&")}%`);
+		return this.db.all(`SELECT text, entry, who, at FROM recall_docs WHERE conversation = ? AND entry < ? AND (${forms.map(() => "text LIKE ? ESCAPE '\\'").join(" OR ")}) ORDER BY entry DESC LIMIT ?`, [conversation, before, ...forms, limit]);
 	}
 
 	/** An archived original by its excerpt ID, with the message before and after it. */

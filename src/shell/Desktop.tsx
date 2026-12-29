@@ -1,5 +1,5 @@
-// The Mac (and wide iPad) workspace: a glass sidebar with the bots, and the places and pinned pages of the one shown, its
-// Thread in a centred column beside it, and Settings in a window of its own (docs/DESIGN.md "Targets").
+// The Mac (and wide iPad) workspace: a glass sidebar with Search and the bots, and the places and pinned pages of the one
+// shown, its Thread in a centred column beside it, and Settings in a window of its own (docs/DESIGN.md "Targets").
 
 import { batch, computed, createMotion, effect, inputModality, keymap, reduceMotion, safeArea, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { currentWindow, isAvailable as desktopAvailable, Menu as AppMenu, type MenuItem, Window } from "nsh/desktop";
@@ -9,10 +9,11 @@ import { appState, currentBot, currentBotFace, offers, spaceView } from "../agen
 import { AddMenu, BotList } from "../components/BotList";
 import { artifactIcon, avatarOf } from "../components/look";
 import { PageHeader, TITLE_BAR, type Trail, TrailContext } from "../components/Page";
-import { back, DETAILS_WIDTH, detailsOpen, messageStep, onThread, openPlace, openRoom, paneWidth, type Place, place, placeNav, push, roomBeside, type Route, type SettingsPage, setSettingsOpener, settingsPage, showBot, showMainWindow } from "../nav";
+import { back, DETAILS_WIDTH, detailsOpen, marksSearch, messageStep, onThread, openPlace, openRoom, paneWidth, type Place, place, placeNav, push, roomBeside, type Route, type SettingsPage, setSettingsOpener, settingsPage, showBot, showMainWindow } from "../nav";
 import { Board } from "../screens/Board";
 import { Library } from "../screens/Library";
-import { ArtifactPage, NotePage, Notes, Routines, SearchPage, TaskDetail, Tasks } from "../screens/places";
+import { ArtifactPage, NotePage, Notes, Routines, TaskDetail, Tasks } from "../screens/places";
+import { SearchPage } from "../screens/Search";
 import { DeviceCard, searchSettings, SETTINGS_GROUPS, SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
@@ -87,6 +88,10 @@ function Sidebar() {
 				<View desktop={{ windowDrag: true }} class="h-full flex-1" />
 				<AddMenu />
 			</View>
+			{/* Over every bot, so above them all, and there wherever the list is scrolled to. */}
+			<View class="px-2.5 pb-3">
+				<SidebarRow label={t("place.search")} icon="search" selected={marksSearch()} onPress={() => openPlace("search")} testID="nav-search" />
+			</View>
 			<Scroll class="flex-1" contentClass="gap-5 px-2.5 pb-3">
 				<BotList compact />
 				{/* The places of the bot shown, under its avatar and name; its Thread is its row above. */}
@@ -95,7 +100,7 @@ function Sidebar() {
 						<BotAvatar {...avatarOf(currentBotFace())} size="xs" />
 						<Text role="header" class="flex-1 truncate text-[11px] font-semibold text-muted-foreground">{currentBotFace().name}</Text>
 					</View>
-					<Each of={PLACES.filter((p) => p.place !== "thread")}>
+					<Each of={PLACES.filter((p) => p.place !== "thread" && p.place !== "search")}>
 						{(p) => (
 							<SidebarRow
 								label={t(`place.${p().place}`)}
@@ -140,7 +145,7 @@ function PlacePage(props: { route: Route }) {
 		case "task":
 			return <TaskDetail id={r.id} />;
 		case "routines":
-			return <Routines />;
+			return <Routines id={r.id} />;
 		case "notes":
 			return <Notes />;
 		case "library":
@@ -185,6 +190,8 @@ function ThreadPane() {
 			<View class="min-w-0 flex-1">
 				<PageHeader
 					title=""
+					// Opened from the results of a search.
+					canGoBack={placeNav.routes().length > 1}
 					leading={
 						<TitleButton
 							ref={(button) => (title = button)}

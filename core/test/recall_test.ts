@@ -74,6 +74,24 @@ test("an earlier recall schema is replaced cleanly and holding returns latest fi
 	expect(recall.holding(1, "ramen", 2).map((r) => r.entry)).toEqual([5, 2]);
 });
 
+test("a word shorter than a trigram is found too, whatever its case, and a search goes on before an entry", () => {
+	const recall = new Recall(db());
+	recall.add(1, [user(1, "明天的渡轮几点？"), answer(2, "渡轮 at 9, 100% sure."), user(3, "Été or été?"), answer(4, "No ferry_x."), user(5, "渡轮取消了")]);
+	recall.add(2, [user(6, "渡轮")]);
+	const found = (part: string, before?: number, limit = 10) => recall.holding(1, part, limit, before).map((r) => r.entry);
+	expect(found("渡轮")).toEqual([5, 2, 1]);
+	expect(found("渡轮", undefined, 2)).toEqual([5, 2]);
+	expect(found("渡轮", 2)).toEqual([1]);
+	expect(found("AT")).toEqual([2]);
+	expect(found("é")).toEqual([3]);
+	// What LIKE reads as a pattern is only text here.
+	expect(found("0%")).toEqual([2]);
+	expect(found("%")).toEqual([2]);
+	expect(found("y_")).toEqual([4]);
+	expect(found("ferry", 4)).toEqual([]);
+	expect(found("ferry", 5)).toEqual([4]);
+});
+
 test("an excerpt is cut around the first match", () => {
 	const text = `${"a ".repeat(200)}the Ichiran ramen place ${"b ".repeat(200)}`;
 	const cut = excerpt(text, ["ichiran"], 60);

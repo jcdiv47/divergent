@@ -220,7 +220,7 @@ test("without its space the app shows its copy, says how old it is, and searches
 	const a = agent({ deepseek: true }, []);
 	const s = inSpaceOf(a, { ...member, reach: "unreachable", lastSeen: at });
 	a.push({ ...state, bots: [bot], primary: "house", approvals: [approval] });
-	a.push({ type: "thread", botId: "house", items: [{ kind: "user", id: "u1", text: "Where is the ryokan?", source: "typed" }, { kind: "answer", id: "a2", steps: [], text: "In Kyoto, by the river.", entry: 2 }], hasEarlier: false });
+	a.push({ type: "thread", botId: "house", items: [{ kind: "user", id: "u1", text: "[^1]\nIs Kyoto far?", citations: [{ entry: 0, text: "Two ryokans have a room." }], source: "typed" }, { kind: "answer", id: "a2", steps: [], text: "In Kyoto, by the river.", entry: 2 }], hasEarlier: false });
 	// The native side answers a read from the copy, with when the space gave it.
 	(a.modules["divergent-native"] as Record<string, unknown>)["Agent.spaceSend"] = (message: string) => {
 		const m = JSON.parse(message) as { requestId: string; command?: { type: string } };
@@ -235,12 +235,18 @@ test("without its space the app shows its copy, says how old it is, and searches
 	const today = line();
 	expect(today).toContain("Updated");
 	// It opens without the space.
+	await app.back();
 	await app.press("id:open-search");
-	await app.type("label:Search this Thread", "kyoto");
-	await app.waitFor("id:result-2");
+	await app.type("id:search-field", "kyoto");
+	await app.waitFor("id:result-message-house-2");
+	// A reply is found by its words, without the mark of what it replies to.
+	await app.waitFor("id:result-message-house-1");
+	expect(app.texts().some((text) => text.includes("[^"))).toBe(false);
+	await app.waitFor("id:result-note-house-n1");
 	await app.waitFor("id:search-copy");
 	// Notes were read earlier than the space was last heard, so their page says the older time.
-	await app.back();
+	await app.press("id:close-search");
+	await app.press("id:bot-house");
 	await app.press("id:about-bot");
 	await app.press("Notes");
 	await app.waitFor("Kyoto");

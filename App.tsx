@@ -6,7 +6,7 @@ import { Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { agentFatal, inSpace, openedAlert, removedFromSpace, setAttended, space, spaceKnown, spaceView, startAgent } from "./src/agent";
 import { startQueue } from "./src/queue";
-import { onThread, place, showBot, wide } from "./src/nav";
+import { onThread, place, showBot, shownRoom, wide } from "./src/nav";
 import { appearance } from "./src/screens/Settings";
 import { Welcome } from "./src/screens/Welcome";
 import { AddDeviceSheet, JoinSpaceSheet, SaveCodeSheet } from "./src/screens/Space";
@@ -29,7 +29,7 @@ effect(() => {
 	const active = lifecycle() === "active";
 	// A phone's connection ended while the app was away.
 	if (active) untracked(() => void space.wake());
-	setAttended(active && (wide() ? place() === "thread" : true), active && onThread());
+	setAttended(active && (wide() ? place() === "thread" || onThread() || shownRoom() !== undefined : true), active && onThread());
 });
 
 // A pressed notification opens the Thread of its bot, once the space has said which bots there are.

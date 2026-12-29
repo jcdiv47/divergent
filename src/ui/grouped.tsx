@@ -43,28 +43,12 @@ export function IconTile(props: { icon: IconName; color: TileColor; size?: "sm" 
 	);
 }
 
-/** A text cut where a phrase shows in it, whatever its case. */
-function marked(text: string, phrase: string): { text: string; match: boolean }[] {
-	const out: { text: string; match: boolean }[] = [];
-	const low = text.toLowerCase();
-	const q = phrase.trim().toLowerCase();
-	let from = 0;
-	for (let at = q ? low.indexOf(q) : -1; at >= 0; at = low.indexOf(q, from)) {
-		if (at > from) out.push({ text: text.slice(from, at), match: false });
-		out.push({ text: text.slice(at, at + q.length), match: true });
-		from = at + q.length;
-	}
-	if (from < text.length) out.push({ text: text.slice(from), match: false });
-	return out;
-}
-
 /** A pressable row in a `Group`: icon tile or icon, title and detail, a trailing value, chevron or action in fixed lanes. */
 export function Row(props: {
 	title: string;
 	detail?: string;
-	/** A phrase to mark in the title, bold in the accent (what a search matched), and the most lines the title takes. */
-	highlight?: string;
-	titleLines?: 1 | 2 | 3;
+	/** The most lines the title takes. */
+	titleLines?: 1 | 2;
 	/** Its icon is a turning spinner: the work it names is going on. */
 	busy?: boolean;
 	/** The most lines the detail takes, for text someone wrote (a report, a note's start); all of it without. */
@@ -77,8 +61,6 @@ export function Row(props: {
 	letter?: string;
 	/** A small picture in the icon's place, once it is there: a photo's. */
 	picture?: string | null;
-	/** `avatar`: the icon takes an avatar's width, so its title lines up with rows that have one. */
-	lane?: "avatar";
 	/** At the trailing edge; under the words when a phone's text is very large, so they keep their width. */
 	value?: string;
 	chevron?: boolean;
@@ -112,17 +94,15 @@ export function Row(props: {
 				{(src) => <Image src={src()} accessibilityElementsHidden class={`object-cover ${pointer ? "size-5 rounded-(--radius-xs)" : "size-7 rounded-(--radius-sm)"}`} />}
 			</If>
 			<If when={!props.tile && !props.picture && props.icon}>
-				<View class={`items-center justify-center ${props.lane === "avatar" ? (pointer ? "w-6" : "w-8") : pointer ? "w-5" : "w-7"}`}>
+				<View class={`items-center justify-center ${pointer ? "w-5" : "w-7"}`}>
 					<If when={props.busy} else={<Icon name={props.icon!} size={pointer ? 16 : 20} tone={props.iconTone ?? "muted"} />}>
 						<Spinner size={pointer ? 15 : 18} tone={props.iconTone ?? "muted"} />
 					</If>
 				</View>
 			</If>
 			<View class="min-w-0 flex-1 gap-0.5 py-0.5">
-				<Text class={`${pointer ? "text-[13px]" : "text-base"} ${props.destructive ? "text-destructive" : "text-foreground"} ${props.titleLines === 1 ? "line-clamp-1" : props.titleLines === 2 ? "line-clamp-2" : props.titleLines === 3 ? "line-clamp-3" : ""}`}>
-					<If when={props.highlight} else={props.title}>
-						<Each of={marked(props.title, props.highlight ?? "")}>{(part) => (part().match ? <Text class="font-semibold text-accent-foreground">{part().text}</Text> : <Text>{part().text}</Text>)}</Each>
-					</If>
+				<Text class={`${pointer ? "text-[13px]" : "text-base"} ${props.destructive ? "text-destructive" : "text-foreground"} ${props.titleLines === 1 ? "line-clamp-1" : props.titleLines === 2 ? "line-clamp-2" : ""}`}>
+					{props.title}
 				</Text>
 				<If when={props.detail}>
 					<Text class={`${pointer ? "text-xs" : "text-[13px]"} leading-snug text-muted-foreground ${props.detailLines === 1 ? "line-clamp-1" : props.detailLines === 2 ? "line-clamp-2" : ""}`}>{props.detail}</Text>

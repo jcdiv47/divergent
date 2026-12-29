@@ -11,6 +11,7 @@ The same screens on every device, written once in TSX:
 | **Thread** | The single long conversation with the selected bot: your messages, answers (a short preamble, collapsible steps, then the answer text), [cards](#cards), voice lines, and artifact link chips and live embeds inside answers ([Artifacts](artifacts.md#referencing-artifacts-in-chat)). **Load Earlier** pages back. Live progress sits at the bottom while a run is going ([Live progress](#live-progress)). |
 | **Step results** | The Thread counts declined requests separately from failed calls. Expand the steps to see which request you declined. |
 | **Bots** | The [list of bots](../DESIGN.md#the-list-of-bots) and rooms, with what each last said: the first page on phones, the sidebar on the Mac and a wide iPad |
+| **Search** | What the words match in [everything of every bot](#search), in one list. It belongs to no bot: it opens from the list of bots |
 | **Library** | A place, like Board, Tasks, Routines and Notes (on [the bot's page](../DESIGN.md#managing-bots) on phones, in the sidebar on the Mac and a wide iPad): the photos and files you attached and the links said in the bot's Thread, in one list with stars ([Library](#library)) |
 | **Board** | A place, like Library: pinned artifacts as a grid of live tiles, then the pages that aren't pinned ([The Board](../DESIGN.md#the-board)). Each opens its page: the full view and its More menu ([Artifacts](artifacts.md#where-artifacts-appear)). |
 | **Tasks** | In-flight and recent tasks in four groups ([Tasks screen](#tasks-screen)). Opens a worker transcript read-only. |
@@ -58,11 +59,27 @@ A message whose tier has no usable key is not admitted: the Thread explains the 
 
 A run that ended without an answer comes with `failure: { reason, detail }`. The Thread says what happened in plain words, with the provider's message under it: a refused key, a billing or quota refusal, the same 4xx error three times, no model (the run's provider stopped answering), a long run that reached its **step limit**, an interruption, or a fault in the host. **Try Again** (**Continue** after the step limit) sends `retry`, which admits a `continue`: the run goes again on the context as it is, so the unanswered message gets its answer without being said twice. It works only while idle. A refused key or a quota also offers **Settings → AI Service**, and a missing model **Settings → Advanced → Models**. Successful answers have no retry: answers here act (book, pay, message), and running one again could act twice.
 
-### Thread search
+### Search
 
-The magnifying glass opens a read-only search for the selected bot. A short pause after typing starts a literal, case-insensitive search. The scanner can pass over pages of hidden entries. After eight scans without matches the user can continue further back. A request ID, the selected bot and a local query version keep late results out of a new search.
+Search is read-only and calls no model. A short pause after typing starts a literal search that ignores case, over every bot at once. How the results look and where each opens is in [Design](../DESIGN.md#search).
 
-Choosing a match centers its text in a separate view. This leaves the live list and composer alone. Messages from either side of the match can be loaded without triggering cards.
+| Found | Where the words are looked for |
+| --- | --- |
+| Bots, rooms | The name |
+| Routines | The name, the instructions or the reminder's text, the schedule |
+| Tasks | The title, the last report's summary, the brief |
+| Pages (artifacts), archived ones too | The title and the summary |
+| Notes | The title, the tags, the start of the text that the space sends with the list of notes |
+| Messages | What you wrote and what the bot answered, in the whole Thread |
+
+The app holds the state of every bot and looks through bots, rooms, routines, tasks and pages itself. For the rest it asks each bot at the same time, with `notes` and with `search { query, before? }`, and merges the answers by time.
+
+- **A Thread's matches** come at most 30 at a time, the latest first, each with its entry, its author, the text around the match and when it was said. The space reads them from its recall index, which holds every message and answer. As many as 30 mean that there may be more: `before` names the last one's entry and asks for those before it.
+- **Further back.** The list goes only as far back as every Thread was looked through. What is older waits, whatever its kind, until **Show Older Results** asks the Threads that hold more. So older results only ever follow the ones that show.
+- **Late answers.** Each search has a number, and an answer to an earlier one is dropped. An answer that comes after the list showed never moves its rows.
+- **A space that leaves out the time** of a match keeps the order within each Thread. Such a match shows no time, and nothing further back can be asked for.
+
+Choosing a message centers its text in a separate view. This leaves the live list and composer alone. Messages from either side of the match can be loaded without triggering cards.
 
 ### Offline
 

@@ -1337,18 +1337,29 @@
     "deleteFailed": "无法删除笔记"
   },
   "search": {
-    "thread": "搜索此对话",
+    "field": "搜索全部内容",
+    "start": "查找任何内容",
+    "startDetail": "搜索范围为机器人、讨论组，以及所有机器人的消息、自动化、任务、笔记和页面。",
     "empty": "没有匹配结果",
-    "emptyDetail": "搜索范围为此对话中的消息和回答。",
-    "you": "你",
+    "toBot": "你发给 %{bot}",
+    "toYou": "%{bot} 发给你",
     "match": "匹配",
-    "start": "查找聊过的内容",
-    "all": "搜索所有机器人",
-    "allDetail": "搜索范围为机器人的名称和它们对话中的内容。",
-    "onMac": "%{mac} 上的 %{bot}",
-    "more": "还有 %{count} 条",
-    "missed": "以下未能连接，因此没有搜索：%{names}",
-    "copy": "显示的是本设备上的内容。更早的消息需要连接。"
+    "close": "关闭搜索",
+    "searching": "正在搜索",
+    "waiting": "仍在搜索：%{names}",
+    "late": "显示更多结果",
+    "older": "显示更早的结果",
+    "olderFailed": "无法继续向前搜索",
+    "missed": "以下未能连接，因此没有完整搜索：%{names}",
+    "copy": "显示的是本设备上的内容。更早的消息需要连接。",
+    "kind": {
+      "bot": "机器人",
+      "room": "讨论组",
+      "routine": "自动化",
+      "task": "任务",
+      "note": "笔记",
+      "page": "页面"
+    }
   },
   "interval": {
     "minutes": "%{count} 分钟",

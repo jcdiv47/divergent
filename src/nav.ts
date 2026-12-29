@@ -31,15 +31,15 @@ export type Route =
 	/** The phone's first page: the bots and the rooms. */
 	| { name: "home" }
 	| { name: "thread" }
+	/** Everything of every bot, in one list. */
 	| { name: "search" }
-	/** Every bot's Thread at once, from the phone's first page. */
-	| { name: "search-all" }
 	| { name: "message"; citation: Citation; /** Found by a search: it keeps a border and a Match label. */ match?: boolean }
 	| { name: "board" }
 	| { name: "artifact"; id: string }
 	| { name: "tasks" }
 	| { name: "task"; id: string }
-	| { name: "routines" }
+	/** `id`: the one a search found, brought into view. */
+	| { name: "routines"; id?: string }
 	| { name: "notes" }
 	| { name: "note"; id?: string }
 	| { name: "library" }
@@ -57,6 +57,7 @@ export type Route =
 /** What to look for in this device's photos. */
 export type PhotoAsk = { query: string; also?: string[]; from?: string; to?: string; favoritesOnly?: boolean; screenshotsOnly?: boolean };
 
+/** Search is every bot's; the others are the bot's shown. */
 export type Place = "thread" | "search" | "board" | "tasks" | "routines" | "notes" | "library" | `artifact:${string}`;
 
 /** The sidebar layout: the Mac, and an iPad window of at least 760 × 540 in the regular size class. */
@@ -69,6 +70,7 @@ export const wide = computed(() => {
 // The same values each time: a stack keeps the page of a route that stays, and what it holds.
 const HOME: Route = { name: "home" };
 const THREAD: Route = { name: "thread" };
+const SEARCH: Route = { name: "search" };
 
 /** The phone stack (and a compact iPad window): the bots at its root, and on them the Thread of the one last shown, which
  * the app opens on. */
@@ -80,12 +82,18 @@ export const placeNav = createNavStack<Route>([THREAD]);
 
 function rootOf(p: Place): Route {
 	if (p === "thread") return THREAD;
+	if (p === "search") return SEARCH;
 	if (p.startsWith("artifact:")) return { name: "artifact", id: p.slice("artifact:".length) };
 	return { name: p } as Route;
 }
 
-/** Opens a place of the bot shown: in the sidebar layout in place of the one that shows, on a phone above its page. */
+/** How often Search was asked for: its field takes the keys again when it shows already. */
+export const searchAsked = signal(0);
+
+/** Opens a place of the bot shown, or Search: in the sidebar layout in place of the one that shows, on a phone above the
+ * page it is on. */
 export function openPlace(p: Place) {
+	if (p === "search") searchAsked.update((n) => n + 1);
 	if (wide()) {
 		place.set(p);
 		placeNav.setRoutes([rootOf(p)]);
@@ -109,6 +117,13 @@ export function showBot(botId: string) {
 	selectBot(botId);
 	openPlace("thread");
 	if (platform.desktop) showMainWindow();
+}
+
+/** Opens what a search found above the results, so Back leads to them: a bot's Thread, or a page of the bot it belongs to,
+ * to which the app turns first. */
+export function openFound(botId: string | undefined, route: Exclude<Route, { name: "thread" }> | "thread") {
+	if (botId !== undefined && untracked(currentBot) !== botId) selectBot(botId);
+	push(route === "thread" ? THREAD : route);
 }
 
 /** Opens a bot's place from its page. Its places are the shown bot's, so the app turns to the bot first. */
@@ -185,18 +200,20 @@ export const composerSeed = signal<{ text: string; citations?: Citation[]; /** G
 /** Previous Message or Next Message was chosen in the Go menu: the Thread goes there, then clears it. */
 export const messageStep = signal<{ to: "previous" | "next" } | null>(null);
 
-/** The Thread itself is on screen: not another place, nor a page above it, nor the list it is chosen in. */
-export const onThread = computed(() => (wide() ? place() === "thread" && placeNav.routes().length === 1 : phoneNav.routes().at(-1) === THREAD));
-
 const top = () => (wide() ? placeNav : phoneNav).routes().at(-1);
+/** The Thread itself is on screen: not another place, nor a page above it, nor the list it is chosen in. */
+export const onThread = computed(() => top() === THREAD);
 /** The room on screen, for the list to mark. */
 export const shownRoom = computed(() => {
 	const route = top();
 	return route?.name === "room" ? route.id : undefined;
 });
-/** The bot shown is marked in the sidebar on its Thread and its places alike: only a room, which is no one bot's, takes the
- * mark. */
-export const marksBot = computed(() => shownRoom() === undefined);
+/** Search is marked in the sidebar while its results show, and while a page opened from them stands above; not under a
+ * Thread or a room, which have rows of their own there. */
+export const marksSearch = computed(() => place() === "search" && !onThread() && shownRoom() === undefined);
+/** The bot shown is marked in the sidebar on its Thread and its places alike: only a room and Search, which are no one
+ * bot's, take the mark. */
+export const marksBot = computed(() => shownRoom() === undefined && !marksSearch());
 
 /** The Mac Settings window's page stack. */
 export const settingsNav = createNavStack<Route>([{ name: "settings-page", page: "devices" }]);

@@ -33,19 +33,19 @@ After the server restarts, your bots wait until one of your devices unlocks them
 
 ### Find your way around
 
-On iPhone the app opens in the Thread of the bot you used last (your primary bot, the first time). Go back, or swipe right, for the list of your **bots**: each with the last thing said, when, and a dot when something new came, then your rooms. Tap one to open its Thread. A number beside Back says how many bots have something new. **Settings** is at the top left of the list, **+** makes a bot or a room, and **Search** at the bottom looks through every bot's Thread at once.
+On iPhone the app opens in the Thread of the bot you used last (your primary bot, the first time). Go back, or swipe right from the screen's edge, for the list of your **bots**: each with the last thing said, when, and a dot when something new came, then your rooms. Tap one to open its Thread. A number beside Back says how many bots have something new. **Settings** is at the top left of the list, **+** makes a bot or a room, and [**Search**](#find-anything) at the bottom looks through everything of all your bots.
 
-Tap the name at the top of a Thread for the bot's page. It holds everything of that bot's: its [**Library**](#library), **Board**, **Tasks** and **Notes**, then its **Routines**, persona and memory. Swiping right always takes you back to where you came from. The search button (top right) searches the Thread you are in.
+Tap the name at the top of a Thread for the bot's page. It holds everything of that bot's: its [**Library**](#library), **Board**, **Tasks** and **Notes**, then its **Routines**, persona and memory. Swiping right takes you back to where you came from; in a Thread, start at the screen's left edge, since a swipe on a message [replies to it](#reply-to-a-message).
 
 The time shows above a message that starts a new day or comes after a pause. On a phone or a tablet, swipe left on the Thread and hold to see when each message was sent.
 
 To keep a bot at the top of the list, press and hold it and choose **Pin to Top**, or tap the pin on its page.
 
-On the Mac, the sidebar has your bots beside the Thread, and under them the places of the one shown; the menu bar's **Go** menu reaches the places with ⌘1–⌘6 and ⌘F, and the **Bot** menu switches bots with ⌃1–⌃9. **Settings…** is ⌘,.
+On the Mac, the sidebar has **Search** and your bots beside the Thread, and under them the places of the one shown; the menu bar's **Go** menu reaches the places with ⌘1–⌘6 and ⌘F, and the **Bot** menu switches bots with ⌃1–⌃9. **Settings…** is ⌘,.
 
 In a long Thread on the Mac, the ticks to the left of the conversation are your messages. Point at one to see what you asked and how the answer starts, click it to go there, or drag along them. ⌥⌘↑ and ⌥⌘↓ go to your previous and next message. The ticks need some margin, so widen the window if you don't see them.
 
-On an iPad in a wide window, the sidebar has your bots, then Search, Board, Tasks, Routines, Notes, Library and up to eight pinned pages of the one shown, and Settings. Tap a title to open the page, then the bot to go back to its Thread. In a narrow window it works as on iPhone.
+On an iPad in a wide window, the sidebar has Search, your bots, then Board, Tasks, Routines, Notes, Library and up to eight pinned pages of the one shown, and Settings. Tap a title to open the page, then the bot to go back to its Thread. In a narrow window it works as on iPhone.
 
 Settings holds what all your bots share, the same on all your devices; what belongs to one bot is on its page ([Your bots](#your-bots)). Until you're set up, it starts with a short list of what to do next. Later, anything that needs you shows at the top, with a button that fixes it.
 
@@ -101,11 +101,11 @@ For code changes, put a trusted Git repository in a subfolder such as `Divergent
 
 Bash starts in the workspace with a clean environment. The account’s operating system permissions determine which files and network resources it can use. The workspace is the starting folder, not a sandbox. Other software running as the Mac app’s user can also talk to the helper. The helper accepts only that user over a local Unix socket. Do not run it on a Mac where that login is untrusted.
 
-### Find a message
+### Find anything
 
-On iPhone or in a narrow iPad window, choose the magnifying glass at the top right of the Thread. To search all your bots at once, choose **Search** at the bottom of the list of bots. On the Mac or in a wide iPad window, choose **Search** in the sidebar. Type a word or phrase to search this bot’s messages, file names and card text. The newest matches appear first. Choose **Search Older Messages** to keep looking further back.
+On iPhone or in a narrow iPad window, go back to the list of bots and choose **Search** at the bottom. On the Mac or in a wide iPad window, choose **Search** at the top of the sidebar; on the Mac ⌘F goes there too. Type a word or phrase. Search looks at all your bots at once: their names and your rooms, their routines, tasks, notes and Board pages, and what was said in every Thread. Everything is in one list, the newest first, and each result says whose it is. Choose **Show Older Results** to look further back.
 
-Open a match to read it in context. **Earlier Messages** and **Later Messages** extend the conversation in either direction. Use the magnifying glass again to return to the match. Back returns to your search, and **Back to Thread** returns to the live conversation with your draft intact.
+Open a result to see it where it belongs: a message in its context, a routine, task, note or page on its page, a bot in its Thread. With a message, **Earlier Messages** and **Later Messages** extend the conversation in either direction. Back returns to your search, with the words still there, and **Back to Thread** returns to the live conversation with your draft intact.
 
 Search is read-only. It does not call a model or open attachments. Without a connection it searches this device's copy. Unsent messages, private tool arguments and worker logs stay out of results.
 

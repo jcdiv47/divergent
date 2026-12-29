@@ -11,10 +11,11 @@ import { PdfReview } from "../components/PdfReview";
 import { AddMenu, addActions, BotList, unseenBots } from "../components/BotList";
 import { ThreadTitle } from "../components/BotTitle";
 import { headerMenu, topClearance } from "../components/Page";
-import { phoneNav, push, type Route } from "../nav";
+import { openPlace, phoneNav, push, type Route } from "../nav";
 import { Board } from "../screens/Board";
 import { Library } from "../screens/Library";
-import { ArtifactPage, NotePage, Notes, Routines, SearchAllPage, SearchPage, TaskDetail, Tasks } from "../screens/places";
+import { ArtifactPage, NotePage, Notes, Routines, TaskDetail, Tasks } from "../screens/places";
+import { SearchPage } from "../screens/Search";
 import { BotPage, BotSheet, RoomSheet } from "../screens/Bots";
 import { SettingsContent, SettingsIndex } from "../screens/Settings";
 import { McpEditor } from "../screens/McpServers";
@@ -27,7 +28,7 @@ import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
 import { IconButton, liquidGlass, ScrollEdge, SearchTrigger } from "../ui";
 
-/** The first page: the bots and the rooms, Settings and + above them, and Search over them all at its foot. */
+/** The first page: the bots and the rooms, Settings and + above them, and Search over everything at its foot. */
 function BotsPage() {
 	const foot = () => Math.max(safeArea().bottom, 16);
 	const settings = () => push({ name: "settings" });
@@ -55,7 +56,7 @@ function BotsPage() {
 				<ScrollEdge height={0} fade={12} visible />
 				<ScrollEdge edge="bottom" height={foot() + 24} fade={28} visible />
 				<View class="absolute right-0 bottom-0 left-0" style={{ paddingBottom: foot(), paddingLeft: Math.max(safeArea().left, 16), paddingRight: Math.max(safeArea().right, 16), pointerEvents: "box-none" }}>
-					<SearchTrigger label={t("place.search")} onPress={() => push({ name: "search-all" })} testID="search-all" />
+					<SearchTrigger label={t("place.search")} onPress={() => openPlace("search")} testID="open-search" />
 				</View>
 			</View>
 		</NavPage>
@@ -63,7 +64,6 @@ function BotsPage() {
 }
 
 function ThreadPage() {
-	const search = () => push({ name: "search" });
 	return (
 		<NavPage
 			title={currentBotFace().name}
@@ -73,8 +73,6 @@ function ThreadPage() {
 			headerClass="bg-background text-foreground tint-primary"
 			headerShadowVisible={false}
 			headerTransparent={liquidGlass}
-			ios={{ headerRightItems: [{ key: "search", symbol: "magnifyingglass", label: t("place.search"), onPress: search }] }}
-			headerRight={<IconButton icon="search" label={t("place.search")} onPress={search} testID="open-search" />}
 			testID="thread-page"
 		>
 			<View class="flex-1 bg-background">
@@ -92,8 +90,6 @@ function page(route: Route) {
 			return <ThreadPage />;
 		case "search":
 			return <SearchPage />;
-		case "search-all":
-			return <SearchAllPage />;
 		case "message":
 			return <MessagePage citation={route.citation} match={route.match} />;
 		case "board":
@@ -105,7 +101,7 @@ function page(route: Route) {
 		case "task":
 			return <TaskDetail id={route.id} />;
 		case "routines":
-			return <Routines />;
+			return <Routines id={route.id} />;
 		case "notes":
 			return <Notes />;
 		case "note":

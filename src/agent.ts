@@ -289,25 +289,31 @@ export async function loadEarlier(): Promise<void> {
 	}
 	if (around <= 0) loadedEarlier.update((all) => ({ ...all, [key]: { items: all[key]?.items ?? [], done: true } }));
 }
-/** What a search found in a Thread: the entry it is in, and the text around it. */
-export type Found = { entryId: number; text: string; role: string };
+/** What a search found in a Thread: the entry it is in, the text around it, and when it was said, which an older space
+ * leaves out. */
+export type Found = { entryId: number; text: string; role: string; at?: number };
+/** The most a search of a Thread gives at once: as many may mean there are more, before the last of them. */
+export const SEARCH_LIMIT = 30;
 
-/** Search over a bot's Thread; without a connection, over what this device has of it. */
-export function searchThread(botId: string, query: string): Promise<Found[]> {
-	if (untracked(spaceThere)) return requestOf<Found[]>(botId, "search", { query });
+/** Search over a bot's Thread, the latest first; without a connection, over what this device has of it. `before`: only
+ * messages before that entry, which an older space doesn't heed. */
+export function searchThread(botId: string, query: string, before?: number): Promise<Found[]> {
+	if (untracked(spaceThere)) return requestOf<Found[]>(botId, "search", { query, ...(before !== undefined && { before }) });
 	const words = query.toLowerCase().trim();
 	const items = untracked(() => [...(loadedEarlier()[botId]?.items ?? []), ...(itemsByBot()[botId] ?? NO_ITEMS)]);
 	const found = new Map<number, Found>();
 	for (const item of items) {
 		if (item.kind !== "user" && item.kind !== "answer") continue;
-		const at = item.text.toLowerCase().indexOf(words);
+		// Where a passage is cited in one of yours is no word of it.
+		const text = item.kind === "user" ? item.text.replace(/\[\^\d+\]\s*/g, "") : item.text;
+		const at = text.toLowerCase().indexOf(words);
 		const entryId = item.kind === "answer" ? (item.entry ?? entryOf(item)) : entryOf(item);
-		if (at < 0 || !words || !Number.isFinite(entryId)) continue;
+		if (at < 0 || !words || !Number.isFinite(entryId) || (before !== undefined && entryId >= before)) continue;
 		const start = Math.max(0, at - 60);
-		found.set(entryId, { entryId, text: `${start > 0 ? "…" : ""}${item.text.slice(start, start + 180)}`, role: item.kind === "user" ? "user" : "assistant" });
+		found.set(entryId, { entryId, text: `${start > 0 ? "…" : ""}${text.slice(start, start + 180)}`, role: item.kind === "user" ? "user" : "assistant", at: item.at });
 	}
 	// The latest first, as the space gives them.
-	return Promise.resolve([...found.values()].reverse().slice(0, 30));
+	return Promise.resolve([...found.values()].reverse().slice(0, SEARCH_LIMIT));
 }
 
 /** Another bot's run leaves it the same object. */
