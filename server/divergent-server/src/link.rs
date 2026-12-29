@@ -63,16 +63,17 @@ impl Link {
 
     /// Lost when the manager isn't there: it asks for nothing twice, and hears where things are when it comes.
     pub fn say(&self, message: &Value) {
+        self.reaches(message);
+    }
+
+    /// Says it, and resolves whether the manager was there for it.
+    pub fn reaches(&self, message: &Value) -> bool {
         let mut stream = self.stream.lock().unwrap();
         if let Some(to) = stream.as_mut()
             && to.write_all(format!("{message}\n").as_bytes()).is_err()
         {
             *stream = None;
         }
-    }
-
-    /// Whether the manager is there, as far as what was said last could tell.
-    pub fn is_there(&self) -> bool {
-        self.stream.lock().unwrap().is_some()
+        stream.is_some()
     }
 }

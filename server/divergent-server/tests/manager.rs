@@ -332,7 +332,13 @@ fn a_recovery_code_brings_somebody_back_who_lost_every_device() {
     // Only once it said hello does it know the list its change follows.
     assert_eq!(tablet.line("code")["ok"], true);
     let id = server.space();
+    let resets = || {
+        let kept: Value = serde_json::from_slice(&std::fs::read(server.data.join("server.json")).unwrap()).unwrap();
+        kept["log"].as_array().unwrap().iter().filter(|entry| entry["what"] == "reset").count()
+    };
+    assert_eq!(resets(), 2);
     assert!(server.refused(&["reset", &id], &id).contains("Nothing was changed"));
+    assert_eq!(resets(), 2, "one that was refused isn't in the log");
     get_in(&mut tablet);
     let (link, _lines, mut asked) = server.reset();
     let mut watch = server.recover("watch", &link);
@@ -377,6 +383,9 @@ fn a_server_is_backed_up_every_night_and_comes_back_on_another_machine() {
     assert!(ask(&server, &["backup", "--folder", server.beside.to_str().unwrap()], "").contains("something else"));
     assert!(ask(&server, &["backup", "--folder", folder.to_str().unwrap()], "no").contains("begin again"));
     assert!(server.status().contains("Backups: off"));
+    // The administrator's page comes back too.
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    assert!(server.ask(&["web", "--port", &port.to_string()], "a long password\na long password").1.wait().unwrap().success());
     let code = back_up(&server, &folder);
     let copies = |what: &str| std::fs::read_dir(folder.join(what)).into_iter().flatten().flatten().map(|entry| entry.path()).collect::<Vec<_>>();
     assert_eq!((copies("server").len(), copies(&id).len()), (1, 1));
@@ -441,6 +450,7 @@ fn a_server_is_backed_up_every_night_and_comes_back_on_another_machine() {
     assert!(other.refused(&restore, &wrong).contains("doesn't open"));
     let (_lines, mut done) = other.ask(&restore, &code);
     assert!(done.wait().unwrap().success());
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
     assert!(other.refused(&restore, &code).contains("set up already"));
     wait_for(|| other.status().contains(": locked").then_some(()));
 
@@ -604,6 +614,8 @@ fn the_administrator_adds_and_removes_people_on_a_page() {
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let given = port.to_string();
     let twice = |password: &str| format!("{password}\n{password}");
+    let refused = server.refused(&["web", "--port", "80"], "");
+    assert!(refused.contains("from 1024") && !refused.contains("password"), "{refused}");
     assert!(server.refused(&["web", "--port", &given], &twice("short")).contains("12 to"));
     assert!(server.refused(&["web", "--port", &given], &format!("{PASSWORD}\nanother password")).contains("aren't the same"));
     assert!(server.ask(&["web", "--port", &given], &twice(PASSWORD)).1.wait().unwrap().success());
@@ -725,4 +737,38 @@ fn the_administrator_adds_and_removes_people_on_a_page() {
     drop(server);
     std::fs::remove_dir_all(data).unwrap();
     std::fs::remove_dir_all(beside).unwrap();
+}
+
+#[test]
+fn an_erased_space_says_so_also_to_a_manager_that_was_away() {
+    let beside = folder("erased");
+    std::fs::create_dir_all(&beside).unwrap();
+    let (data, socket) = (beside.join("space"), beside.join("socket"));
+    let manager = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    manager.set_nonblocking(true).unwrap();
+    let comes = || {
+        let stream = wait_for(|| manager.accept().ok()).0;
+        stream.set_nonblocking(false).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        let mut lines = BufReader::new(stream.try_clone().unwrap()).lines().map(|line| serde_json::from_str::<Value>(&line.unwrap()).unwrap());
+        assert_eq!(lines.next().unwrap(), json!({ "type": "space", "id": "s1" }));
+        (stream, lines)
+    };
+    let mut command = Command::new(keeper());
+    command.arg(env!("CARGO_BIN_EXE_divergent-server")).arg("--data").arg(&data).arg("--manager").arg(&socket).args(["--id", "s1"]);
+    without_keys(&mut command);
+    let mut space = Server::start(command, &beside.join("log"));
+
+    // It asks, and hears nothing any more.
+    let (mut stream, lines) = comes();
+    stream.shutdown(std::net::Shutdown::Read).unwrap();
+    writeln!(stream, "{}", json!({ "type": "erase" })).unwrap();
+    drop((stream, lines));
+    // Back, it asks again, and hears that it is done.
+    let (mut stream, mut lines) = comes();
+    writeln!(stream, "{}", json!({ "type": "erase" })).unwrap();
+    assert!(lines.any(|said| said["type"] == "erased"));
+    assert_eq!(space.child.wait().unwrap().code(), Some(2));
+    assert!(files(&data).is_empty());
+    std::fs::remove_dir_all(&beside).unwrap();
 }

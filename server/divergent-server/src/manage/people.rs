@@ -136,9 +136,13 @@ impl Manager {
             self.end_pairing(&json!({ "type": "failed", "error": "This person was suspended or removed meanwhile." }));
         }
         self.admit();
-        // It may take a moment to end, and hears nothing more: what comes next is for the one that starts after it.
+        // It may take a moment to end, and hears nothing more: what comes next is for the one that starts after it. One that
+        // goes on all the same connects again, and is told again to stop, or is let in if it may run by then.
         if let Some(space) = self.spaces.get_mut(id) {
-            (space.connection, space.health) = (None, Value::Null);
+            if let Some(connection) = space.connection.take() {
+                connection.end();
+            }
+            space.health = Value::Null;
         }
         self.launcher.lock().unwrap().stop(id).map_err(|error| format!("It is noted, but the space didn't stop: {error}"))
     }
@@ -175,10 +179,13 @@ impl Manager {
             if let Some(tunnels) = store.secrets["tunnels"].as_object_mut() {
                 tunnels.remove(id);
             }
-            if !store.server["gone"].is_array() {
-                store.server["gone"] = json!([]);
+            // Only for the backups there may be.
+            if !store.server["backup"]["folder"].is_null() {
+                if !store.server["gone"].is_array() {
+                    store.server["gone"] = json!([]);
+                }
+                store.server["gone"].as_array_mut().into_iter().for_each(|gone| gone.push(json!({ "id": id, "at": crate::now() })));
             }
-            store.server["gone"].as_array_mut().into_iter().for_each(|gone| gone.push(json!({ "id": id, "at": crate::now() })));
             note(store, "erased", id, name);
             Ok(())
         });
