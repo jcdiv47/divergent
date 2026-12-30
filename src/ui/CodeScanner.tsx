@@ -44,7 +44,7 @@ export function CodeScanner(props: { label: string; onCode: (text: string) => vo
         </View>
       }
     >
-      <View class="aspect-square w-full max-w-72 self-center overflow-hidden rounded-(--panel-radius) bg-fill">
+      <View class="size-72 self-center overflow-hidden rounded-(--panel-radius) bg-fill">
         <NativeCodeScanner
           label={props.label}
           onState={(e) => camera.set(e.state)}

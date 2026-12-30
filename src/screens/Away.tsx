@@ -7,7 +7,7 @@ import { confirmedFor, request, SPACE, spaceView } from "../agent";
 import { errorText } from "../errors";
 import { dayAndTime } from "../format";
 import { Button } from "nsh-ui";
-import { gliding, Group, pointer, Segmented, TextArea, toastError } from "../ui";
+import { gliding, Group, Labelled, pointer, Segmented, TextArea, toastError } from "../ui";
 
 const HOURS = { "3": 3, "8": 8, "24": 24, "72": 72, "168": 168 } as const;
 type Length = keyof typeof HOURS;
@@ -40,7 +40,6 @@ export function AwayPage() {
 	const start = () => run(() => confirmedFor(SPACE, "away", { text: text().trim(), until: Date.now() + HOURS[length()] * 3_600_000, capUsd: CAPS[cap()] ?? null }, t("away.reason")));
 	const end = () => run(() => request("away-end"));
 	const pad = `gap-3 p-4`;
-	const label = `${pointer ? "text-sm" : "text-[15px]"} text-foreground`;
 	return (
 		<If
 			when={now()}
@@ -48,10 +47,12 @@ export function AwayPage() {
 				<Group note={t("away.note")}>
 					<View class={pad}>
 						<TextArea label={t("away.what")} value={text()} onChange={text.set} placeholder={t("away.placeholder")} testID="away-text" />
-						<Text class={label}>{t("away.length")}</Text>
-						<Segmented label={t("away.length")} options={(Object.keys(HOURS) as Length[]).map((value) => ({ value, label: t(`away.for.${value}`) }))} value={length()} onChange={length.set} />
-						<Text class={label}>{t("away.cap")}</Text>
-						<Segmented label={t("away.cap")} options={(Object.keys(CAPS) as Cap[]).map((value) => ({ value, label: value === "none" ? t("away.noCap") : `$${value}` }))} value={cap()} onChange={cap.set} />
+						<Labelled label={t("away.length")}>
+							<Segmented label={t("away.length")} options={(Object.keys(HOURS) as Length[]).map((value) => ({ value, label: t(`away.for.${value}`) }))} value={length()} onChange={length.set} />
+						</Labelled>
+						<Labelled label={t("away.cap")}>
+							<Segmented label={t("away.cap")} options={(Object.keys(CAPS) as Cap[]).map((value) => ({ value, label: value === "none" ? t("away.noCap") : `$${value}` }))} value={cap()} onChange={cap.set} />
+						</Labelled>
 						<Button size="sm" disabled={!text().trim()} loading={busy()} onPress={() => gliding(() => void start())} class="self-start" testID="away-start">{t("away.start")}</Button>
 					</View>
 				</Group>
@@ -59,7 +60,7 @@ export function AwayPage() {
 		>
 			<Group title={t("away.until", { time: dayAndTime(now()?.until ?? 0) })} note={t("away.activeNote")}>
 				<View class={pad}>
-					<Text class={`select-text ${label}`} testID="away-mandate">{now()?.text ?? ""}</Text>
+					<Text class={`select-text ${pointer ? "text-sm" : "text-[15px]"} text-foreground`} testID="away-mandate">{now()?.text ?? ""}</Text>
 					<If when={now()?.capUsd}>
 						<Text class="text-[13px] text-muted-foreground">{t("away.capped", { amount: `$${now()?.capUsd ?? ""}` })}</Text>
 					</If>

@@ -606,12 +606,7 @@ function FormNode(props: { p: Node; scope: Scope; ctx: Ctx }) {
 							</View>
 						);
 					case "longtext":
-						return (
-							<View class="gap-1.5">
-								<Text class={`font-medium text-foreground ${pointer ? "text-sm" : "text-sm"}`}>{label}</Text>
-								<TextArea label={label} placeholder={f.placeholder} value={String(value(f))} onChange={(v) => set(f, v)} maxHeight={160} class="min-h-16" />
-							</View>
-						);
+						return <TextArea label={label} placeholder={f.placeholder} value={String(value(f))} onChange={(v) => set(f, v)} maxHeight={160} class="min-h-16" />;
 					default:
 						return <TextField label={label} placeholder={f.placeholder} value={String(value(f))} onChange={(v) => set(f, v)} autoCapitalize="sentences" returnKeyType="done" onSubmit={() => void send()} />;
 				}

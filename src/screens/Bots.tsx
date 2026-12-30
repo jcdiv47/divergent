@@ -219,7 +219,7 @@ function PersonaEditor(props: { bot: string; titled?: boolean }) {
 	return (
 		<Group title={props.titled ? t("settings.persona.title") : undefined} note={t("settings.persona.note", { bot: bot()?.name ?? "" })}>
 			<View class="gap-3 p-4">
-				<TextArea label={t("settings.persona.title")} value={persona.text() ?? bot()?.persona ?? ""} onChange={persona.set} placeholder={t("settings.persona.placeholder")} maxHeight={props.titled ? 220 : 320} class={props.titled ? "min-h-20" : "min-h-32"} testID="bot-persona" />
+				<TextArea hideLabel label={t("settings.persona.title")} value={persona.text() ?? bot()?.persona ?? ""} onChange={persona.set} placeholder={t("settings.persona.placeholder")} maxHeight={props.titled ? 220 : 320} class={props.titled ? "min-h-20" : "min-h-32"} testID="bot-persona" />
 				<If when={changed()}>
 					<View class="flex-row gap-2">
 						<Button size="sm" loading={saving()} onPress={() => void save()} testID="bot-persona-save">{t("common.save")}</Button>

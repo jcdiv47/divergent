@@ -3,7 +3,7 @@
 
 import { Image, type JSX, signal, Text, View } from "nsh";
 import { Button as BaseButton, Collapsible, type MarkdownExtension, TextView, type TextViewRef } from "nsh/base";
-import { Badge, type BadgeVariant, Button, Card, DescriptionDetails, DescriptionItem, DescriptionList, DescriptionTerm, Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle, Progress, Spinner } from "nsh-ui";
+import { Badge, type BadgeVariant, Button, Card, DescriptionDetails, DescriptionItem, DescriptionList, DescriptionTerm, Item, ItemActions, ItemContent, ItemDescription, ItemMedia, Progress, Spinner } from "nsh-ui";
 import { BotAvatar, type Face } from "./BotAvatar";
 import { Icon, type IconName } from "./Icon";
 import { spring, transition } from "./motion";
@@ -91,8 +91,9 @@ export function Row(props: {
 						{(src) => <Image src={src()} class={`object-cover rounded-(--radius-sm) ${small}`} />}
 					</If>
 					<If when={!props.tile && !props.picture && (props.icon || props.busy)}>
-						<View class={`items-center justify-center ${pointer ? "w-5" : "w-7"}`}>
-							<If when={props.busy} else={<Icon name={props.icon!} size={pointer ? 16 : 20} tone={props.iconTone ?? "muted"} />}>
+						{/* As wide as a letter's tile and an avatar, so the titles of one group start on one line. */}
+						<View class={`items-center justify-center ${pointer ? "w-6" : "w-7"}`}>
+							<If when={props.busy} else={<Icon name={props.icon!} size={pointer ? 16 : 20} tone={props.iconTone ?? (props.destructive ? "destructive" : "muted")} />}>
 								<Spinner class={`${pointer ? "size-4" : "size-5"} ${props.iconTone === "primary" ? "text-link" : "text-muted-foreground"}`} />
 							</If>
 						</View>
@@ -100,9 +101,8 @@ export function Row(props: {
 				</ItemMedia>
 			</If>
 			<ItemContent class="gap-0.5 py-0.5">
-				<ItemTitle>
-					<Text class={`shrink font-normal ${props.destructive ? "text-destructive" : "text-foreground"} ${props.titleLines === 1 ? "line-clamp-1" : props.titleLines === 2 ? "line-clamp-2" : ""}`}>{props.title}</Text>
-				</ItemTitle>
+				{/* Not the library's title, which is as wide as its words: a long one ran on under the chevron and out of the card. */}
+				<Text class={`${pointer ? "text-sm" : "text-base"} ${props.destructive ? "text-destructive" : "text-foreground"} ${props.titleLines === 1 ? "line-clamp-1" : props.titleLines === 2 ? "line-clamp-2" : ""}`}>{props.title}</Text>
 				<If when={props.detail}>
 					<ItemDescription class={`${pointer ? "text-xs" : "text-[13px] leading-snug"} ${props.detailLines === 1 ? "line-clamp-1" : props.detailLines === 2 ? "line-clamp-2" : "line-clamp-none"}`}>{props.detail ?? ""}</ItemDescription>
 				</If>
@@ -163,15 +163,16 @@ export function Disclosure(props: { title: string; detail?: string; icon?: IconN
 
 export type Tone = "primary" | "success" | "warning" | "destructive";
 
-/** A share done (0–1) as a bar, in a tone, with its label under it. */
+/** A share done (0–1) as a bar, in a tone, with its label over it, where every control has its own. */
 export function ProgressBar(props: { value: number; tone?: Tone; label?: string }) {
 	const fill = () => ({ primary: "bg-primary", success: "bg-success", warning: "bg-warning", destructive: "bg-destructive" })[props.tone ?? "primary"];
 	return (
-		<Progress value={Math.max(0, Math.min(1, props.value)) * 100} accessibilityLabel={props.label} trackClass="h-1.5 bg-fill" indicatorClass={fill()}>
+		<View class="gap-1.5">
 			<If when={props.label}>
-				<Text class="text-xs text-muted-foreground">{props.label}</Text>
+				<Text accessibilityElementsHidden class="text-xs text-muted-foreground">{props.label}</Text>
 			</If>
-		</Progress>
+			<Progress value={Math.max(0, Math.min(1, props.value)) * 100} accessibilityLabel={props.label} trackClass="h-1.5 bg-fill" indicatorClass={fill()} />
+		</View>
 	);
 }
 

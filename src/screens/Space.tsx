@@ -107,7 +107,7 @@ function SpaceGroups() {
 					first
 					title={t("space.name")}
 					detail={detail()}
-					icon={state().reach === "locked" ? "lock" : "monitor"}
+					icon={state().reach === "locked" ? "lock" : "server"}
 					iconTone={there() ? "success" : ["connecting", "unlocking", "locked"].includes(state().reach ?? "") ? "muted" : "destructive"}
 					action={<If when={state().reach === "locked" || state().reach === "no-key"}><Button variant="secondary" size="sm" onPress={() => void space.unlock()} testID="space-unlock">{t("space.unlock")}</Button></If>}
 					testID="space-state"
@@ -130,7 +130,7 @@ function SpaceGroups() {
 					)}
 				</Each>
 				<If when={known()}>
-					<Row title={t("space.add.button")} icon="plus" chevron onPress={() => adding.set(true)} testID="space-add" />
+					<Row title={t("space.add.button")} icon="plus" iconTone="primary" onPress={() => adding.set(true)} testID="space-add" />
 				</If>
 			</Group>
 			<Group title={t("space.copy.title")} note={t("space.copy.note")}>
@@ -145,12 +145,12 @@ function SpaceGroups() {
 			</Group>
 			<Group note={known() ? undefined : t("space.needsConnection")}>
 				<If when={known()}>
-					<Row first title={t("space.newCode.button")} icon="key-round" chevron onPress={() => void newCode()} testID="space-new-code" />
+					<Row first title={t("space.newCode.button")} icon="key-round" onPress={() => void newCode()} testID="space-new-code" />
 				</If>
 				<If when={there()}>
 					<Row title={t("space.lock")} detail={t("space.lockDetail")} icon="lock" onPress={() => void attempt(t("space.lockFailed"), space.lock)} testID="space-lock" />
 				</If>
-				<Row first={!known()} title={t("space.leave.button")} destructive onPress={() => void leave()} testID="space-leave" />
+				<Row first={!known()} title={t("space.leave.button")} icon="log-out" destructive onPress={() => void leave()} testID="space-leave" />
 			</Group>
 		</>
 	);

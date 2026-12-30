@@ -73,7 +73,7 @@ function CitationBody(props: { open: OpenCitation; close: () => void }) {
 				</Text>
 			</View>
 			<If when={draft}>
-				<TextArea label={t("citation.comment")} placeholder={t("citation.commentPlaceholder")} value={comment()} onChange={(value) => {
+				<TextArea hideLabel label={t("citation.comment")} placeholder={t("citation.commentPlaceholder")} value={comment()} onChange={(value) => {
 						comment.set(value);
 						draft!.setComment(value.trim());
 					}} maxHeight={120} class="min-h-16" testID="citation-comment" />

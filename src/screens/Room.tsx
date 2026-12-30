@@ -12,7 +12,7 @@ import { followDays, MessageTime } from "../components/MessageTime";
 import { Page } from "../components/Page";
 import { ReplyStrip } from "../components/ReplyStrip";
 import { Badge, Button, Spinner, type TextareaRef } from "nsh-ui";
-import { Arrive, BotAvatar, glass, glassFill, Icon, IconButton, panelRadius, pointer, TextArea, toastError } from "../ui";
+import { Arrive, BotAvatar, distance, glass, glassFill, Icon, IconButton, panelRadius, pointer, ScrollEdge, TextArea, toastError } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
 const POST_LIMIT = 4000;
@@ -83,29 +83,33 @@ export function RoomPage(props: { id: string }) {
 					</View>
 					</View>
 				</View>
-				<Scroll
-					ref={(r) => (scroll = r)}
-					class="flex-1"
-					contentClass={`gap-3 ${pointer ? "px-6 py-4" : "px-4 py-4"}`}
-					onScroll={(e) => {
-						nearEnd = e.offset.y + e.size.height >= e.contentSize.height - 80;
-					}}
-					keyboardShouldPersistTaps="handled"
-				>
-					<View class="w-full max-w-[768px] self-center gap-3">
-						<If when={hasEarlier()}>
-							<Button variant="ghost" size="sm" loading={loadingEarlier()} onPress={() => void loadEarlier()} class="self-center">{t("room.earlier")}</Button>
-						</If>
-						<If when={page() === undefined && messages().length === 0}>
-							<View class="items-center">
-								<Spinner class="size-4 text-muted-foreground" />
-							</View>
-						</If>
-						<Each of={messages()} key={(m) => m.id}>
-							{(m) => <RoomLine message={m()} onReply={() => replyTo.set(m())} />}
-						</Each>
-					</View>
-				</Scroll>
+				<View class="flex-1">
+					<Scroll
+						ref={(r) => (scroll = r)}
+						class="flex-1"
+						contentClass={`gap-3 ${pointer ? "px-6 py-4" : "px-4 py-4"}`}
+						onScroll={(e) => {
+							nearEnd = e.offset.y + e.size.height >= e.contentSize.height - 80;
+						}}
+						keyboardShouldPersistTaps="handled"
+					>
+						<View class="w-full max-w-[768px] self-center gap-3">
+							<If when={hasEarlier()}>
+								<Button variant="ghost" size="sm" loading={loadingEarlier()} onPress={() => void loadEarlier()} class="self-center">{t("room.earlier")}</Button>
+							</If>
+							<If when={page() === undefined && messages().length === 0}>
+								<View class="items-center">
+									<Spinner class="size-4 text-muted-foreground" />
+								</View>
+							</If>
+							<Each of={messages()} key={(m) => m.id}>
+								{(m) => <RoomLine message={m()} onReply={() => replyTo.set(m())} />}
+							</Each>
+						</View>
+					</Scroll>
+					{/* What runs on under the composer dissolves there instead of being cut at a line. */}
+					<ScrollEdge edge="bottom" height={0} fade={14} visible />
+				</View>
 				<RoomComposer roomId={props.id} replyTo={replyTo()} onCancelReply={() => replyTo.set(null)} onSent={() => (nearEnd = true)} />
 			</View>
 		</Page>
@@ -116,7 +120,10 @@ function RoomLine(props: { message: RoomMessage; onReply: () => void }) {
 	const m = () => props.message;
 	const quote = () =>
 		m().replyToText ? (
-			<Text class="text-xs text-muted-foreground line-clamp-2">{`↳ ${say(m().replyToText)}`}</Text>
+			<View class="max-w-full flex-row items-start gap-1.5">
+				<View class="mt-px"><Icon name="corner-down-right" size={13} tone="muted" /></View>
+				<Text class="min-w-0 shrink text-xs text-muted-foreground line-clamp-2">{say(m().replyToText)}</Text>
+			</View>
 		) : null;
 	if (m().author === "system") {
 		return (
@@ -140,12 +147,13 @@ function RoomLine(props: { message: RoomMessage; onReply: () => void }) {
 	}
 	return (
 		<Arrive>
-			<View class="gap-1 pr-6" testID={`room-line-${m().id}`}>
+			<View class="gap-1" testID={`room-line-${m().id}`}>
 				<View class="flex-row items-center gap-2">
 					<BotAvatar name={say(m().authorName)} look={lookOf(spaceView()?.bots.find((b) => b.id === m().author) ?? { id: m().author })} size="xs" />
 					<Text class="text-[13px] font-semibold text-foreground">{say(m().authorName)}</Text>
 					<View class="flex-1" />
-					<Button variant="ghost" size="sm" onPress={props.onReply} testID={`reply-${m().id}`}>{t("room.reply")}</Button>
+					{/* Its word ends where the messages do, its wash a little past them. */}
+					<Button variant="ghost" size="sm" class={pointer ? "-me-2.5" : "-me-3"} onPress={props.onReply} testID={`reply-${m().id}`}>{t("room.reply")}</Button>
 				</View>
 				{quote()}
 				<Text class={`${pointer ? "text-sm leading-[1.5]" : "text-base leading-[1.45]"} text-foreground`}>{say(m().text)}</Text>
@@ -187,17 +195,20 @@ function RoomComposer(props: { roomId: string; replyTo: RoomMessage | null; onCa
 	};
 	const bottom = () => (pointer ? 12 : Math.max(safeArea().bottom, 8) + keyboardFrame().height);
 	return (
-		<View class={pointer ? "px-6 pt-2" : "px-3 pt-2"} style={{ paddingBottom: bottom() }}>
+		<View class={pointer ? "px-6 pt-2" : "px-4 pt-2"} style={{ paddingBottom: bottom() }}>
 			<View class="w-full max-w-[768px] self-center gap-1.5">
-				<If when={props.replyTo}>
-					{(r) => (
-						<ReplyStrip words={t("room.replyingTo", { name: say(r().authorName) || t("room.aMessage"), text: say(r().text) })} onCancel={props.onCancelReply} testID="room-reply-quote" />
-					)}
-				</If>
 				<If when={error()}>
 					<Text class="text-xs text-destructive">{error()!}</Text>
 				</If>
-				<View class={`flex-row items-end gap-1.5 ${panelRadius} p-1 ${glassFill}`} style={[continuous, glass()]}>
+				<View class={`${panelRadius} p-1 ${glassFill}`} style={[continuous, glass()]}>
+					<If when={props.replyTo}>
+						{(r) => (
+							<Arrive from={distance.label} class="p-0.5">
+								<ReplyStrip words={t("room.replyingTo", { name: say(r().authorName) || t("room.aMessage"), text: say(r().text) })} onCancel={props.onCancelReply} testID="room-reply-quote" />
+							</Arrive>
+						)}
+					</If>
+					<View class="flex-row items-end gap-1.5">
 					<TextArea
 						bare
 						ref={(node) => (input = node)}
@@ -208,13 +219,15 @@ function RoomComposer(props: { roomId: string; replyTo: RoomMessage | null; onCa
 						}}
 						onSubmit={() => void send()}
 						submitBehavior={pointer ? "submit" : "newline"}
-						placeholder={t("room.placeholder")}
+						// A phone's line has no room for how mentions work.
+						placeholder={t(pointer ? "room.placeholder" : "room.message")}
 						label={t("room.message")}
 						testID="room-input"
 						maxHeight={160}
 						class={`flex-1 px-3 ${pointer ? "py-1.5" : "py-2"}`}
 					/>
 					<IconButton icon="arrow-up" label={t("common.send")} variant="default" disabled={!draft().trim()} loading={sending()} onPress={() => void send()} testID="room-send" />
+					</View>
 				</View>
 			</View>
 		</View>

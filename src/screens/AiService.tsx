@@ -159,7 +159,7 @@ export function AiServicePage(props: { service: Service; onBack?: () => void }) 
 					<Row first title={t("ai.isConnected")} detail={t(`ai.good.${props.service}`)} icon="circle-check" iconTone="success" testID="ai-connected" />
 					<If when={spaceThere()}>
 						<Row title={t("ai.replace")} icon="refresh-cw" chevron onPress={() => replacing.set(true)} testID="ai-replace" />
-						<Row title={t("ai.remove")} destructive busy={removing()} onPress={() => void remove()} testID="ai-remove" />
+						<Row title={t("ai.remove")} icon="trash-2" destructive busy={removing()} onPress={() => void remove()} testID="ai-remove" />
 					</If>
 				</Group>
 			}>

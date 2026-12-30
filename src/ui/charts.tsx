@@ -118,6 +118,15 @@ export function Chart(props: { kind: ChartKind; series: ChartSeries[]; labels?: 
 	const height = () => (props.size === "fill" ? "min-h-14 max-h-32 flex-1" : props.size === "sm" ? "h-10" : "h-28");
 	const plot = (): JSX.Element => (
 		<View class={`gap-2 ${props.size === "fill" ? "flex-1 justify-end" : ""}`}>
+			{/* Over the plot, so that of two charts under each other each has its own name. */}
+			<If when={!small() && (props.label || (series().length === 1 && hovered() !== null))}>
+				<View class="flex-row items-center justify-between gap-4">
+					<Text class="min-w-0 shrink text-xs text-muted-foreground">{props.label ?? ""}</Text>
+					<If when={series().length === 1 && hovered() !== null}>
+						<Text class="text-xs font-medium tabular-nums text-foreground">{written(num(first()[hovered() ?? 0]) ?? 0)}</Text>
+					</If>
+				</View>
+			</If>
 			<Plot
 				data={rows()}
 				xScale={props.kind === "bar" ? { type: "band", paddingInner: 0.25, groupPadding: 0.1 } : { type: "point" }}
@@ -148,15 +157,8 @@ export function Chart(props: { kind: ChartKind; series: ChartSeries[]; labels?: 
 					}
 				</Each>
 			</Plot>
-			<If when={!small() && (series().length > 1 || props.label)}>
-				<View class="flex-row flex-wrap items-center justify-between gap-x-4 gap-y-1">
-					<If when={series().length > 1} else={<Text class="text-xs text-muted-foreground">{props.label ?? ""}</Text>}>
-						<Legend items={series().map((s, n) => ({ label: s.label ?? String(n + 1), value: written(num(s.values[hovered() ?? -1]) ?? latest(s)), swatch: swatches[n]! }))} />
-					</If>
-					<If when={series().length === 1 && hovered() !== null}>
-						<Text class="text-xs font-medium tabular-nums text-foreground">{written(num(first()[hovered() ?? 0]) ?? 0)}</Text>
-					</If>
-				</View>
+			<If when={!small() && series().length > 1}>
+				<Legend items={series().map((s, n) => ({ label: s.label ?? String(n + 1), value: written(num(s.values[hovered() ?? -1]) ?? latest(s)), swatch: swatches[n]! }))} />
 			</If>
 		</View>
 	);

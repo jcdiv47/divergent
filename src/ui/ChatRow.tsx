@@ -40,7 +40,7 @@ export function ChatRow(props: {
 			testID={props.testID}
 			class={`flex-row items-center ${focusRing} ${transition.wash} ${props.compact ? `gap-2.5 rounded-(--radius-lg) px-2.5 ${pointer ? "py-1.5" : "min-h-11 py-2"}` : "gap-3 rounded-(--radius-xl) px-2.5 py-2.5"} ${props.selected ? "bg-sidebar-accent" : "hover:bg-hover active:bg-pressed"}`}
 		>
-			<If when={props.avatar} else={<View accessibilityElementsHidden class="shrink-0 items-center justify-center rounded-full bg-fill" style={{ width: slot, height: slot }}><Icon name={props.icon ?? "users"} size={Math.round(slot * 0.46)} tone="muted" /></View>}>
+			<If when={props.avatar} else={<View accessibilityElementsHidden class={`shrink-0 items-center justify-center rounded-full bg-fill ${props.dimmed ? "opacity-50" : ""}`} style={{ width: slot, height: slot }}><Icon name={props.icon ?? "users"} size={Math.round(slot * 0.46)} tone="muted" /></View>}>
 				<View class={props.dimmed ? "opacity-50" : ""}>
 					<BotAvatar {...props.avatar!} size={props.compact ? "md" : "lg"} />
 				</View>

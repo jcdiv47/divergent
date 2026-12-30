@@ -54,6 +54,8 @@ export function GlassBar(props: { children: JSX.Element; shape: "capsule" | "pil
 export function ScrollEdge(props: {
   /** The toolbar's height: the paper is solid over most of it. */
   height: number;
+  /** Something is read at the toolbar's foot too (a line of text): the paper is solid down to it. */
+  solid?: boolean;
   /** How far past the toolbar the fade runs out. */
   fade?: number;
   /** `bottom`: under what floats at the foot of the page (a composer), the fade rising above it. */
@@ -63,7 +65,7 @@ export function ScrollEdge(props: {
   const fade = () => props.fade ?? 24;
   // Solid under the title's row, nearly so at the toolbar's foot, then easing out to nothing.
   const mask = () =>
-    `linear-gradient(${props.edge === "bottom" ? "to top" : "to bottom"}, rgb(0 0 0 / 1) 0px, rgb(0 0 0 / 1) ${Math.round(props.height * 0.7)}px, rgb(0 0 0 / 0.85) ${props.height}px, rgb(0 0 0 / 0.3) ${props.height + Math.round(fade() * 0.55)}px, rgb(0 0 0 / 0) ${props.height + fade()}px)`;
+    `linear-gradient(${props.edge === "bottom" ? "to top" : "to bottom"}, rgb(0 0 0 / 1) 0px, rgb(0 0 0 / 1) ${Math.round(props.height * (props.solid ? 1 : 0.7))}px, rgb(0 0 0 / 0.85) ${props.height}px, rgb(0 0 0 / 0.3) ${props.height + Math.round(fade() * 0.55)}px, rgb(0 0 0 / 0) ${props.height + fade()}px)`;
   return (
     <View
       accessibilityElementsHidden

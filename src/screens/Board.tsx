@@ -194,9 +194,9 @@ function Others(props: { pages: Artifact[]; archived: Artifact[]; hint: boolean 
 				</Group>
 			</If>
 			<If when={props.archived.length > 0}>
-				<View class={pointer ? "px-1" : "px-4"}>
+				<View class="px-4">
 					<Disclosure title={t("board.archived")} detail={String(props.archived.length)} testID="board-archived">
-						<View class={pointer ? "-mx-1" : "-mx-4"}>
+						<View class="-mx-4">
 							<Group>
 								<Each of={props.archived} key={(a) => a.id}>{(a, i) => <PageRow artifact={a()} first={i() === 0} />}</Each>
 							</Group>

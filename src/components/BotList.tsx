@@ -120,13 +120,14 @@ export function BotList(props: { compact?: boolean }) {
 					<Each of={rooms()} key={(r) => r.id}>
 						{(r) => {
 							const line = () => r().members.map((m) => say(m.name)).join(t("list.separator"));
-							const talking = () => (r().discussion?.status === "running" ? t("bots.talking") : undefined);
+							const talking = () => (!spaceAway() && r().discussion?.status === "running" ? t("bots.talking") : undefined);
 							return (
 								<ChatRow
 									title={r().name}
 									icon="users"
 									line={talking() ?? line()}
 									active={talking() !== undefined}
+									dimmed={spaceAway()}
 									selected={props.compact && shownRoom() === r().id}
 									compact={props.compact}
 									label={[r().name, talking() ?? line()].join(t("list.separator"))}

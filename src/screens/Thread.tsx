@@ -294,7 +294,7 @@ function OtherBotWaiting() {
 	return (
 		<If when={waiting()}>
 			{(other) => (
-				<View class="px-3 pb-2">
+				<View class="px-4 pb-2">
 					<View class={COLUMN}>
 						<Arrive>
 							<View class={`flex-row items-center gap-2 rounded-(--panel-radius) bg-card ${pointer ? "px-3 py-1.5" : "px-4 py-2"}`} style={{ borderCurve: "continuous" }} testID="other-bot-waiting">
@@ -317,7 +317,7 @@ function PendingApproval() {
 		// Each has a card of its own: the next one isn't being answered because the one before was.
 		<Each of={first()} key={(a) => a.id}>
 			{(a) => (
-				<View class="px-3 pb-2">
+				<View class="px-4 pb-2">
 					<View class={COLUMN}>
 						<ApprovalBody approval={a()} />
 					</View>
@@ -328,7 +328,7 @@ function PendingApproval() {
 }
 
 /** The buttons beside a one-line field sit on its middle; beside a taller one they stay at its foot. */
-const composerButton = pointer ? "mb-0.5" : "";
+const composerButton = pointer ? "mb-[3px]" : "";
 
 /** Whose composer it is: the bot's ID. */
 const threadKeyOf = () => currentBot();
@@ -685,7 +685,7 @@ export function ThreadView(props: { topInset?: number }) {
 			</If>
 			{/* What scrolls under the header and the composer dissolves into the page, so neither is read through text. */}
 			<If when={shown()}>
-				<ScrollEdge height={top()} fade={pointer ? 14 : 20} visible />
+				<ScrollEdge height={top()} solid={line() > 0} fade={pointer ? 14 : 20} visible />
 				<ScrollEdge edge="bottom" height={Math.max(0, dock() - jumpRow() - 12)} fade={28} visible />
 			</If>
 			<View class="absolute right-0 left-0" style={{ top: props.topInset ?? 0 }} onLayout={({ bounds }) => line.set(bounds.size.height)}>
@@ -720,7 +720,7 @@ export function ThreadView(props: { topInset?: number }) {
 				</If>
 				<OtherBotWaiting />
 				<PendingApproval />
-				<View class="px-3">
+				<View class="px-4">
 					<View class={COLUMN}>
 						<Composer onSent={() => toEnd()} />
 					</View>

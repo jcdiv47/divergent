@@ -264,7 +264,7 @@ export function Answer(props: { item: Extract<Item, { kind: "answer" }>; hold?: 
 		setTimeout(() => copied.set(false), 1500);
 	};
 	return (
-		<View class="gap-2 pr-4">
+		<View class="gap-2">
 			<If when={props.item.preamble}>
 				<AnswerText text={props.item.preamble!} entry={props.item.preambleEntry} />
 			</If>
@@ -419,7 +419,7 @@ function WeatherCard(props: { card: Extract<Card, { type: "weather" }> }) {
 					}}
 				</Each>
 			</View>
-			<Pressable role="link" label={t("weather.source", { source: props.card.source })} onPress={() => void open()} class={`-my-1 flex-row items-center gap-1 self-start ${pointer ? "min-h-6" : "min-h-9"} cursor-pointer`}>
+			<Pressable role="link" label={t("weather.source", { source: props.card.source })} onPress={() => void open()} class={`flex-row items-center gap-1 self-start ${pointer ? "-my-1 min-h-6" : "-mt-2.5 -mb-2 min-h-9"} cursor-pointer`}>
 				<Text class="text-xs text-muted-foreground underline">{props.card.source}</Text>
 				<Icon name="arrow-up-right" size={11} tone="muted" />
 			</Pressable>
@@ -532,7 +532,7 @@ export function ApprovalBody(props: { approval: Approval }) {
 				</If>
 				{/* Answering needs the space: pressed without it, it says so. */}
 				<View class={`flex-row flex-wrap gap-2 ${spaceThere() ? "" : "opacity-50"}`} testID="approval-answers">
-					<Button variant="secondary" class={half} loading={busy() === "deny"} disabled={busy() !== null && busy() !== "deny"} onPress={() => void answer(false)} testID="approval-deny">{t("approval.deny")}</Button>
+					<Button variant="outline" class={half} loading={busy() === "deny"} disabled={busy() !== null && busy() !== "deny"} onPress={() => void answer(false)} testID="approval-deny">{t("approval.deny")}</Button>
 					<Button class={half} loading={busy() === "allow"} disabled={busy() !== null && busy() !== "allow"} onPress={() => void answer(true)} testID="approval-allow">{props.approval.admin ? t("approval.confirm") : t("policy.allow")}</Button>
 					<If when={props.approval.canAlways}>
 						<Button variant="ghost" size={pointer ? "md" : "sm"} class={pointer ? "" : "w-full"} loading={busy() === "always"} disabled={busy() !== null} onPress={() => void answer(true, true)}>{t("approval.always", { tool: props.approval.tool })}</Button>
@@ -561,13 +561,13 @@ function DecisionCard(props: { decisionId: string }) {
 		<If when={data()}>
 			{(d) => (
 				<CardFrame testID="decision-card">
-					<CardHeader icon="circle-help" title={d().question} />
+					<CardHeader icon="circle-help" title={d().question} tone={pending() ? "warning" : "muted"} />
 					<View class="gap-1.5">
 						<Each of={d().options} key={(o) => o.id}>
 							{(option) => {
 								const isChosen = () => chosen() === option().id || answered()?.chosen === option().id;
 								return (
-									<Button variant={isChosen() ? "default" : pending() && pending()!.default === option().id ? "outline" : "secondary"} disabled={!pending() || (chosen() !== null && !isChosen())} onPress={() => void choose(option().id)} class="self-stretch"><If when={isChosen()}><Icon name="check" tone="onPrimary" /></If>{option().label}</Button>
+									<Button variant={isChosen() ? "default" : "outline"} disabled={!pending() || (chosen() !== null && !isChosen())} onPress={() => void choose(option().id)} class="self-stretch"><If when={isChosen()}><Icon name="check" tone="onPrimary" /></If>{option().label}</Button>
 								);
 							}}
 						</Each>
@@ -808,7 +808,7 @@ export function LiveProgress(props: { live: Live }) {
 	const steps = () => props.live.steps;
 	const visibleSteps = () => (showAll() ? steps() : steps().slice(-3));
 	return (
-		<View class="gap-2 pr-4" testID="live-progress">
+		<View class="gap-2" testID="live-progress">
 			<If when={props.live.preamble}>
 				<AnswerText text={props.live.preamble!} />
 			</If>
@@ -863,7 +863,7 @@ function setupFor(failure: { reason: string; detail?: string }): "ai" | "models"
 export function FailureRow(props: { failure: { reason: string; detail?: string; text: Said }; onRetry: () => void }) {
 	const retrying = signal(false);
 	return (
-		<View class="gap-2 pr-4" testID="run-failure">
+		<View class="gap-2" testID="run-failure">
 			<View class="flex-row items-center gap-2">
 				<Icon name="circle-alert" size={16} tone="destructive" />
 				<Text class="text-[14px] font-medium text-foreground">{say(props.failure.text)}</Text>

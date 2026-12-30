@@ -253,8 +253,8 @@ function RoutineRow(props: { routine: Routine; first: boolean; found?: boolean }
 	const body = signal(props.routine.action.kind === "notify" ? props.routine.action.text : props.routine.action.instruction);
 	const saving = signal(false);
 	const r = () => props.routine;
-	/** When it runs next, and how it went last. */
-	const when = () => [r().nextAt && r().status === "enabled" && r().trigger.kind !== "at" ? t("routine.next", { time: dayAndTime(r().nextAt!) }) : null, r().lastOutcome ? t("routine.last", { outcome: say(r().lastOutcome) }) : null].filter(Boolean).join(" · ");
+	/** When it runs next, and how it went last: a line each on a phone, which has no room for both on one. */
+	const when = () => [r().nextAt && r().status === "enabled" && r().trigger.kind !== "at" ? t("routine.next", { time: dayAndTime(r().nextAt!) }) : null, r().lastOutcome ? t("routine.last", { outcome: say(r().lastOutcome) }) : null].filter(Boolean).join(pointer ? " · " : "\n");
 	const busy = signal(false);
 	const change = async (op: string) => {
 		busy.set(true);
@@ -302,7 +302,7 @@ function RoutineRow(props: { routine: Routine; first: boolean; found?: boolean }
 			testID={`routine-${r().id}`}
 		>
 			<View class="flex-row items-start gap-3">
-				<View class={`items-center pt-0.5 ${pointer ? "w-5" : "w-7"}`}>
+				<View class={`items-center pt-0.5 ${pointer ? "w-6" : "w-7"}`}>
 					<Icon name={r().action.kind === "notify" ? "bell-ring" : "repeat"} size={pointer ? 16 : 20} tone={r().status === "enabled" ? "primary" : "muted"} />
 				</View>
 				<View class="min-w-0 flex-1 gap-0.5">
@@ -320,12 +320,12 @@ function RoutineRow(props: { routine: Routine; first: boolean; found?: boolean }
 				</View>
 			</View>
 			<If when={editing()}>
-				<View class={`gap-3 pt-1 ${pointer ? "pl-8" : ""}`}>
+				<View class={`gap-3 pt-1 ${pointer ? "pl-9" : ""}`}>
 					<TextField label={t("common.name")} value={name()} onChange={name.set} />
 					<TextArea label={r().action.kind === "notify" ? t("routine.reminderText") : t("routine.instructions")} value={body()} onChange={body.set} maxHeight={240} class="min-h-20" />
 					<View class="flex-row gap-2">
-						<Button variant="secondary" size="sm" onPress={() => gliding(() => editing.set(false))}>{t("common.cancel")}</Button>
 						<Button size="sm" loading={saving()} disabled={!name().trim() || !body().trim()} onPress={() => void save()}>{t("common.save")}</Button>
+						<Button variant="secondary" size="sm" onPress={() => gliding(() => editing.set(false))}>{t("common.cancel")}</Button>
 					</View>
 				</View>
 			</If>

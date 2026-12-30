@@ -17,7 +17,7 @@ import { focusesAtOnce } from "./standing";
 const accentCaret = "android:caret-primary android:selection:bg-primary/40";
 
 /** A control with its label over it and one line under it: the error, or else the help. */
-function Labelled(props: { label: string; error?: string | null; help?: string; disabled?: boolean; children: JSX.Element; class?: string; ref?: (view: ViewRef) => void }) {
+export function Labelled(props: { label: string; error?: string | null; help?: string; disabled?: boolean; children: JSX.Element; class?: string; ref?: (view: ViewRef) => void }) {
   return (
     <Field ref={props.ref} invalid={!!props.error} disabled={props.disabled} class={props.class}>
       <FieldLabel>{props.label}</FieldLabel>
@@ -192,7 +192,8 @@ export function SearchField(props: {
   let input: InputRef | undefined;
   const autoFocus = focusesAtOnce(props.autoFocus, () => input?.focus());
   return (
-    <InputGroup size={props.size ?? "md"} variant={props.bare ? "unstyled" : "default"} class={props.class}>
+    // A capsule of glass curves in at its ends, so what is in it starts further from them than in a field's frame.
+    <InputGroup size={props.size ?? "md"} variant={props.bare ? "unstyled" : "default"} class={`${props.bare ? "ps-2" : ""} ${props.class ?? ""}`}>
       <InputGroupAddon>
         <LibraryIcon name="search" />
       </InputGroupAddon>
@@ -251,8 +252,10 @@ export function InlineField(props: { placeholder: string; onSubmit: (text: strin
 export function TextArea(props: {
   value: string;
   onChange: (value: string) => void;
-  /** What it holds, for screen readers. */
+  /** What it holds: over the field, and for screen readers. A `bare` one shows none. */
   label: string;
+  /** What is around it says already what it holds (a section's title): the label is for screen readers alone. */
+  hideLabel?: boolean;
   placeholder?: string;
   bare?: boolean;
   /** Return sends (`"submit"`; Shift+Return still breaks the line on the desktops) or breaks the line. */
@@ -270,7 +273,7 @@ export function TextArea(props: {
 }) {
   let input: TextareaRef | undefined;
   const autoFocus = focusesAtOnce(props.autoFocus, () => input?.focus());
-  return (
+  const field = () => (
     <Textarea
       ref={(node) => {
         input = node;
@@ -289,6 +292,7 @@ export function TextArea(props: {
       class={`${accentCaret} ${props.bare ? "min-h-0" : ""} ${props.textSize === "title" ? `font-semibold tracking-tight ${pointer ? "text-xl" : "text-2xl"}` : ""} ${props.class ?? ""}`}
     />
   );
+  return props.bare || props.hideLabel ? field() : <Labelled label={props.label}>{field()}</Labelled>;
 }
 
 /** A document's text, at the size a phone reads it: it takes the height its layout gives it and scrolls by itself, with

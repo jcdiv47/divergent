@@ -75,7 +75,8 @@ rare action never takes a frequent one's place. Any change to where something li
 - Surfaces: every page is on `background`, on phones too; `card` for the cards on it, without an edge or a shadow;
   `popover` for dialogs and what pops up; `sidebar` for the Mac's sidebars. The system header takes the page's ground,
   never the system's black or white: it is opaque on every page but the Thread.
-- Scroll edges: what scrolls under the Thread's header and composer, or a phone page's header, dissolves into the page's ground
+- Scroll edges: what scrolls under the Thread's header and composer, a room's composer, a phone page's header, or the head and foot of the
+  Mac's sidebar dissolves into the page's ground
   (`ScrollEdge`), so no control is read through text and nothing is cut at a line.
 - Lists are inset grouped, as in iOS Settings: consecutive `Row`s go in one `Group`, never loose on the page. A
   card inside a `Group` becomes one more item of it (no card in a card). Destructive row actions sit apart
@@ -118,6 +119,10 @@ rare action never takes a frequent one's place. Any change to where something li
 - App icon: the mark on ink, as on the welcome screen; inset and rounded on the Mac, full
   bleed on iPhone and iPad, where the system rounds it. On Android it is an adaptive icon the launcher cuts to its own
   shape, with a one-color layer for themed icons; notifications and the Mac's menu bar carry the mark alone, in one color.
+- Labels stand over what they name: a field's of one line or several, a segmented control's, a bar's and a chart's. A field whose section
+  title says the same shows none, and screen readers still hear it.
+- In a group every row's icon, avatar, letter or picture takes one lane, so all titles start on one line. A title on one line ends in "…"
+  before what stands at the row's end.
 - Icons: one family (Lucide outlines, 24-unit box, stroke 2) through `Icon`, tinted from tokens (white on the Mac
   Settings category tiles). Never glyph characters.
 
@@ -879,7 +884,7 @@ choosing who speaks first.
 |---|---|---|
 | Open room or choose members | Standard navigation and shared controls | System navigation, no press scale |
 | Send or receive a reply | Follow the end of the list when already near it | Immediate scroll |
-| Reply to a line | Show the quote above the composer and focus the message field | Same, system keyboard |
+| Reply to a line | The reply rises 4pt and fades in above the field, in the composer, `slow`; the field takes the focus | Same, at once; system keyboard |
 | Stop Discussion | Replace round status with the result in place | Same |
 
 ### Writing a note

@@ -12,7 +12,7 @@ export { CodeScanner } from "./CodeScanner";
 export { CheckItem, DateField, Filters, NumberStepper, Picker, Segmented, type SegmentedOption, SettingSwitch, ValueSlider } from "./controls";
 export { confirm, ContentSheet, FormSheet, TitledDialog } from "./dialogs";
 export { Appear, Arrive, EmptyState, Reflow } from "./feedback";
-export { InlineField, KeyField, type KeyFieldControl, PageEditor, SearchField, TextArea, TextField } from "./fields";
+export { InlineField, KeyField, type KeyFieldControl, Labelled, PageEditor, SearchField, TextArea, TextField } from "./fields";
 export { glass, glassFill, liquidGlass } from "./glass";
 export { Disclosure, Group, IconTile, KeyValue, Markdown, Metric, ProgressBar, Row, StatusDot } from "./grouped";
 export { haptics } from "./haptics";
