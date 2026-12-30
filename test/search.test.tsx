@@ -122,6 +122,12 @@ test("a phone offers the bots of late until something is typed, and each letter 
 	// Settings is under the list, at the left.
 	expect(app.layout("id:open-settings")!.y > app.layout("id:bot-homelab")!.y).toBe(true);
 	expect(app.layout("id:open-settings")!.x < 40).toBe(true);
+	// Its icon alone, still named for screen readers, and round.
+	expect(app.texts()).not.toContain("Settings");
+	expect(app.accessibility("id:open-settings")?.label).toBe("Settings");
+	const settings = app.layout("id:open-settings")!;
+	expect(settings.width).toBe(settings.height);
+	expect(settings.height >= 44).toBe(true);
 	await app.press("id:open-search");
 	await app.waitFor("Recent");
 	expect(shown(app)).toEqual(["bot-homelab", "bot-jarvis"]);

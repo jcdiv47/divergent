@@ -38,7 +38,7 @@ How deep an action sits follows how often it is done. From the Thread:
   and a wide iPad, Search and every place in the sidebar too, and on the Mac a shortcut for each place (⌘1–⌘6, ⌘F, ⌘,) and each bot
   (⌃1–⌃9), and any of your loaded messages through the [message rail](#message-rail) or ⌥⌘↑ and ⌥⌘↓.
 - **Two taps**: on a phone another bot or a room (Back to [the list](#the-list-of-bots), then its row), a place of the bot
-  (the Thread's title, then the place on [the bot's page](#managing-bots)), Settings (Back, then **Settings** at the foot) and [Search](#search)
+  (the Thread's title, then the place on [the bot's page](#managing-bots)), Settings (Back, then the gear at the foot) and [Search](#search)
   (Back, then the magnifying glass); on the Mac and a wide iPad the same place of another bot, through [the title](#whose-page-it-is); the approval
   another bot waits on (**Review** above the composer, then Allow or Deny); a photo or a document from the attach menu.
 - **Three taps**: a control on a pinned page (check an item), on its tile on the Board; opening a page, a note or a link from
@@ -714,7 +714,7 @@ place, in the accent; one with no messages yet shows what it's for. What passes 
 said nor unread.
 
 - **On a phone** the page has [Search](#search) (a magnifying glass) at the left of its header and **+** at the right, and Settings at the
-  left of its foot, on glass over the list.
+  left of its foot, its icon alone on glass over the list (named for screen readers).
 - **Pinned bots** stand above the rest, large, each its avatar over its name, with only what it is doing under it; the row they had is
   gone from the list. **Pin to Top** is in a bot's menu and in its page's header. Pins are the
   phone's own, in the order they were made. The sidebar, which has every bot in view, shows none.
