@@ -58,6 +58,34 @@ test("Settings → Appearance changes the language at once, with its dates, and 
 	await english.waitFor("Set Up a Server");
 });
 
+test("Settings → Appearance writes times on a 12-hour or a 24-hour clock, the agent's too, and keeps the choice", async () => {
+	const at = (hour: number) => new Date(2026, 0, 5, hour, 5).getTime();
+	const card = { type: "notice", tone: "info", title: { parts: [{ key: "schedule.daily", values: { time: { time: "15:30" } } }] }, text: "" };
+	const items = [{ kind: "user", id: "u1", text: "Midnight", source: "typed", at: at(0) }, { kind: "user", id: "u2", text: "Afternoon", source: "typed", at: at(15) }, { kind: "card", id: "c3", card }];
+	const messages = () => [state, { type: "thread", items, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }];
+	const a = agent({ deepseek: true }, messages());
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
+	await app.waitFor("Mon, Jan 5, 3:05 PM");
+	await app.press("id:nav-settings");
+	await app.waitFor("id:settings-window");
+	await app.press("Appearance");
+	await app.press("24-Hour");
+	await app.waitFor("Mon, Jan 5, 15:05");
+	await app.waitFor("text:/Jan 5, 0?0:05$/");
+	await app.waitFor("text:/15:30/");
+	expect(app.storage().hours).toBe("24");
+	await app.press("12-Hour");
+	await app.waitFor("Mon, Jan 5, 3:05 PM");
+	await app.waitFor("Mon, Jan 5, 12:05 AM");
+	await app.waitFor("text:/3:30 PM/");
+	a.close();
+
+	const b = agent({ deepseek: true }, messages());
+	const next = await open("./everything.tsx", { width: 1180, platform: "macos", storage: { hours: "24" }, modules: b.modules });
+	await next.waitFor("Mon, Jan 5, 15:05");
+	b.close();
+});
+
 const flash1214 = { provider: "openrouter", id: "deepseek/deepseek-v4.1-flash-1214", name: "DeepSeek V4.1 Flash 1214", vendor: "DeepSeek", reasoning: true, images: true, contextWindow: 1048576, cost: { input: 0.034, output: 0.6 } };
 
 const modelState = {

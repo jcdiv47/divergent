@@ -127,7 +127,8 @@ English, until you choose one in **Settings → Look and Language**. Traditional
 - **Whole sentences.** A text is never put together from translated pieces: where only the device or a count differs, each
   form is its own text ("on this Mac", "on this iPhone"; one task, several tasks).
 - **Dates, times and numbers** are in the language of the text around them, with the device's regional formats where its
-  region is of that language.
+  region is of that language. **Time Format** in **Settings → Look and Language** writes every time the app shows on a
+  12-hour or a 24-hour clock instead of the region's. Text a bot or a page wrote stays as written.
 - **Chinese copy** is written, not translated word for word: full-width punctuation in sentences, none after titles and
   buttons, a space between Chinese and Latin words or digits, 你 rather than 您, and Apple's own terms for what the system
   names (访达, 钥匙串, 面容 ID).
@@ -349,7 +350,7 @@ finding what you half remember.
   this window: it has its own navigation stack, separate from the main window's, and back and forward walk everything it
   showed.
 - **Look and Language** (every device): **Appearance**, Automatic, Light or Dark in a compact segmented control, as in System
-  Settings; then **Language**, Automatic, English or 简体中文 in another ([Language](#language)). Both are kept on the
+  Settings; then **Language**, Automatic, English or 简体中文 in another, and **Time Format**, Automatic, 12-Hour or 24-Hour in a third ([Language](#language)). All are kept on the
   device and applied before the windows open.
 - **Quick Ask and Shortcuts (Mac)**: **Quick Ask** (Open…, and the **Global Shortcut** switch for ⌥⌘J, off at first;
   when another app holds the keystroke, the row says so and the menu bar still opens Quick Ask), then **Shortcuts in
@@ -558,6 +559,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Settings search typed | the results narrow at once; No results when none match | same |
 | A line about what needs you, or the setup list, comes or goes at the top of Settings | it fades, `fast`, as the rows below glide on a spring without overshoot, `base` | appears / disappears |
 | Appearance chosen | segment crossfade, `fast`; every window takes the new appearance at once | instant |
+| Time Format chosen | the segment as Appearance's; every window's times change at once, in place | instant |
 | Language chosen | the segment as Appearance's; every window's text changes at once, in place | instant |
 | A dialog opens / closes with a pointer (Done, Escape, a press beside it) | it fades in with its layer while the card rises 8pt and grows from 0.97, `slow`; it only fades as it leaves | appears / disappears |
 | A message (toast) appears / leaves | rises 12pt and grows from 0.97, `base`; leaves the way a swipe takes it, `fast`, ease-in; the others close ranks over `base` | appears / disappears |

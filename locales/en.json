@@ -50,6 +50,13 @@
       "note": "The language of the app. Your assistant answers in the language you write in.",
       "system": "Automatic"
     },
+    "hours": {
+      "title": "Time Format",
+      "note": "How the app writes times. Automatic follows the language and region.",
+      "system": "Automatic",
+      "h12": "12-Hour",
+      "h24": "24-Hour"
+    },
     "group": {
       "tools": "Tools",
       "app": "App",
@@ -378,7 +385,7 @@
       "away": "away mode vacation holiday mandate leave",
       "tools": "weather web search shell calendar reminders location location weather gps permission",
       "always": "grants permission approval revoke allow",
-      "appearance": "dark light theme mode language chinese english",
+      "appearance": "dark light theme mode language chinese english time format clock 12-hour 24-hour",
       "notifications": "alerts sound permission",
       "quickask": "keyboard shortcut hotkey global",
       "updates": "version upgrade release",

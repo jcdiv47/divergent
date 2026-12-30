@@ -1,10 +1,17 @@
 // Dates, times and durations as the app writes them, in the language it shows.
 
 import { t } from "nsh/i18n";
-import { formatLocale } from "./language";
+import { formatLocale, hours } from "./language";
 
 export function clock(ms: number): string {
-	return new Date(ms).toLocaleTimeString(formatLocale(), { hour: "numeric", minute: "2-digit" });
+	const chosen = hours();
+	return new Date(ms).toLocaleTimeString(formatLocale(), { hour: "numeric", minute: "2-digit", ...(chosen !== "system" && { hourCycle: chosen === "12" ? "h12" : "h23" }) });
+}
+
+/** A time of day given as `HH:MM`. */
+export function clockAt(time: string): string {
+	const [h, m] = time.split(":").map(Number);
+	return clock(new Date(2026, 0, 1, h, m).getTime());
 }
 
 export function dayAndTime(ms: number): string {

@@ -1,5 +1,5 @@
 // The app's language (docs/DESIGN.md "Language"): the device's own unless one is chosen in Settings → Appearance, kept on
-// this device. The text itself is in locales/, one file per language.
+// this device. The text itself is in locales/, one file per language. Beside it, the clock its times are written on.
 
 import { locale, signal, Storage } from "nsh";
 import { setLocale, t } from "nsh/i18n";
@@ -40,3 +40,18 @@ export function formatLocale(): string {
 	const device = locale();
 	return device === shown || device.startsWith(`${shown}-`) ? device : shown;
 }
+
+/** The clock times are written on: the one usual where the dates are from, unless one is chosen. */
+export type Hours = "system" | "12" | "24";
+
+const chosenHours = signal<Hours>("system");
+export const hours = () => chosenHours();
+
+export function chooseHours(value: Hours) {
+	chosenHours.set(value);
+	void Storage.setItem("hours", value);
+}
+
+void Storage.getItem("hours").then((v) => {
+	if (v === "system" || v === "12" || v === "24") chosenHours.set(v);
+});

@@ -8,7 +8,7 @@ import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { spaceStatus, type Approval, appState, type Artifact, type Card, confirmed, currentBot, type Item, type Live, offers, request, spaceThere, spaceView, type Step, type Task, threadItems } from "../agent";
 import { errorText } from "../errors";
-import { elapsed, shortDate } from "../format";
+import { clockAt, elapsed, shortDate } from "../format";
 import { cite, messageParts, openCitation, spotlight, uncut } from "../citations";
 import { plural } from "../language";
 import { locate, plainText, selectionMarkdown } from "../markdown";
@@ -386,7 +386,7 @@ function WeatherCard(props: { card: Extract<Card, { type: "weather" }> }) {
 			<View class="flex-row items-start gap-3">
 				<View class="flex-1 gap-0.5">
 					<Text class="text-[15px] font-semibold text-foreground">{say(props.card.place)}</Text>
-					<Text class="text-xs text-muted-foreground">{props.card.localTime ? t("weather.localTime", { time: props.card.localTime.slice(11, 16) }) : ""}</Text>
+					<Text class="text-xs text-muted-foreground">{props.card.localTime ? t("weather.localTime", { time: clockAt(props.card.localTime.slice(11, 16)) }) : ""}</Text>
 				</View>
 				<If when={props.card.current}>
 					<View class="flex-row items-center gap-2">

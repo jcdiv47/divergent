@@ -26,7 +26,7 @@ import { AiServicePage, AiServices, serviceOpen } from "./AiService";
 import { ModelTierPage, openTier, tierEditing, TIERS } from "./ModelTier";
 import { openQuickAsk, setQuickAskShortcut, shortcutOn, shortcutTaken } from "./QuickAsk";
 import { bytes, dayAndTime, sentence, shortDate } from "../format";
-import { chooseLanguage, formatLocale, language, LANGUAGES, plural } from "../language";
+import { chooseHours, chooseLanguage, formatLocale, hours, language, LANGUAGES, plural } from "../language";
 import { push, type SettingsPage, settingsPage } from "../nav";
 import { locationAccess } from "../location";
 import { askBattery, batteryAllows, notificationAccess, setStaysConnected, staysConnected, turnOnNotifications } from "../notifications";
@@ -526,6 +526,16 @@ function Appearance() {
 						options={[{ value: "system", label: t("settings.language.system") }, ...LANGUAGES.map((l) => ({ value: l.value, label: l.name }))]}
 						value={language()}
 						onChange={chooseLanguage}
+					/>
+				</View>
+			</Group>
+			<Group title={t("settings.hours.title")} note={t("settings.hours.note")} testID="hours">
+				<View class={pointer ? "p-3" : "p-4"}>
+					<Segmented
+						label={t("settings.hours.title")}
+						options={[{ value: "system", label: t("settings.hours.system") }, { value: "12", label: t("settings.hours.h12") }, { value: "24", label: t("settings.hours.h24") }]}
+						value={hours()}
+						onChange={chooseHours}
 					/>
 				</View>
 			</Group>

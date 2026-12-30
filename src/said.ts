@@ -3,6 +3,7 @@
 // a command, or a text kept from before the agent sent keys.
 
 import { t, type TranslationKey } from "nsh/i18n";
+import { clock, clockAt } from "./format";
 import { formatLocale } from "./language";
 
 export type SaidValue = string | number | Said | { time: string } | { weekday: number } | { instant: string } | { interval: string } | { list: SaidValue[] };
@@ -12,15 +13,12 @@ const UNITS = { m: "interval.minutes", h: "interval.hours", d: "interval.days", 
 
 function valueText(value: SaidValue): string {
 	if (typeof value === "string" || typeof value === "number") return String(value);
-	if ("time" in value) {
-		const [h, m] = value.time.split(":").map(Number);
-		return new Date(2026, 0, 1, h, m).toLocaleTimeString(formatLocale(), { hour: "numeric", minute: "2-digit" });
-	}
+	if ("time" in value) return clockAt(value.time);
 	// 4 January 2026 was a Sunday.
 	if ("weekday" in value) return new Date(2026, 0, 4 + value.weekday).toLocaleDateString(formatLocale(), { weekday: "short" });
 	if ("instant" in value) {
 		const at = new Date(value.instant);
-		return t("time.dateAndTime", { date: at.toLocaleDateString(formatLocale(), { weekday: "short", month: "short", day: "numeric" }), time: at.toLocaleTimeString(formatLocale(), { hour: "numeric", minute: "2-digit" }) });
+		return t("time.dateAndTime", { date: at.toLocaleDateString(formatLocale(), { weekday: "short", month: "short", day: "numeric" }), time: clock(at.getTime()) });
 	}
 	if ("interval" in value) {
 		const [, count, unit] = /^\s*(\d+(?:\.\d+)?)\s*([mhdw])/i.exec(value.interval) ?? [];

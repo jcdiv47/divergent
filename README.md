@@ -51,7 +51,7 @@ Settings holds what all your bots share, the same on all your devices; what belo
 
 - **AI Service** says who does the thinking: your administrator's service, or one you connect yourself. **Answer Quality** chooses between the best answers and the lowest cost. **What Bots Can Do** turns on your apps, the web and your home. **Spending** shows what it costs, your budget and your own limits.
 - **Devices**, **Vault** (your notes and files) and **Privacy**.
-- **Notifications**, **Voice** on iPhone, **While You’re Away**, **Look and Language** (light or dark, and English or Simplified Chinese), **Home Screen and Search** on iPhone and iPad, and **Quick Ask and Shortcuts** on the Mac.
+- **Notifications**, **Voice** on iPhone, **While You’re Away**, **Look and Language** (light or dark, and English or Simplified Chinese, and a 12-hour or 24-hour clock), **Home Screen and Search** on iPhone and iPad, and **Quick Ask and Shortcuts** on the Mac.
 - **Administration**, if you run the server.
 - **Advanced** has the technical settings: Models, Keys, MCP Servers, SSH Hosts, Webhooks, Skills, Always Allowed, Weather, Where To-Dos Live, Pause Quiet Routines, Running on the Mac, and Updates. Everything works without changing anything there.
 
