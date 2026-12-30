@@ -45,7 +45,7 @@ export function WebhooksPage() {
 		<If
 			when={status()?.on}
 			else={
-				<Group title={t("settings.category.webhooks")} note={t("webhooks.note")}>
+				<Group note={t("webhooks.note")}>
 					<View class={pad}>
 						<Text class={`${pointer ? "text-sm" : "text-[15px]"} leading-snug text-foreground`}>{t("webhooks.about")}</Text>
 						<Button size="sm" loading={busy()} onPress={() => void set(true)} class="self-start" testID="webhooks-on">{t("webhooks.on")}</Button>

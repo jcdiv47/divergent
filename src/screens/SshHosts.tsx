@@ -9,10 +9,11 @@ import { confirmedFor, request, SPACE, spaceView, type SshHost } from "../agent"
 import { errorText, hostText } from "../errors";
 import { BotsAllowed, onlyFor } from "../components/BotsAllowed";
 import { Page } from "../components/Page";
+import { PolicyRows } from "../components/PolicyRows";
 import { back, push } from "../nav";
 import { type Said, say } from "../said";
 import { Button, toast } from "nsh-ui";
-import { Group, pointer, Row, Segmented, StatusDot, TextField, toastError } from "../ui";
+import { Group, pointer, Row, StatusDot, TextField, toastError } from "../ui";
 
 /** The editor open in the Mac's Settings window, which has no page stack of its own (`{}` for a new host). */
 export const sshEditing = signal<{ id?: string } | null>(null);
@@ -46,7 +47,7 @@ function SshList() {
 		<Page title={t("settings.category.ssh")} grouped>
 			<Group title={t("ssh.hosts")} note={t("ssh.hostsNote")}>
 				<Each of={hosts()} key={(h) => h.id}>
-					{(h, i) => <Row first={i() === 0} title={h().alias} detail={[destination(h()), t(`policy.${h().policy}`), h().shared ? t("ssh.shared") : "", onlyFor(h().bots)].filter(Boolean).join(" · ")} icon="server" chevron onPress={() => open(h().id)} testID={`ssh-${h().id}`} />}
+					{(h, i) => <Row first={i() === 0} title={h().alias} detail={[destination(h()), t(`policy.name.${h().policy}`), h().shared ? t("ssh.shared") : "", onlyFor(h().bots)].filter(Boolean).join(" · ")} icon="server" chevron onPress={() => open(h().id)} testID={`ssh-${h().id}`} />}
 				</Each>
 				<Row first={hosts().length === 0} title={t("ssh.add")} icon="plus" iconTone="primary" onPress={() => open()} testID="add-ssh" />
 			</Group>
@@ -209,11 +210,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 				</View>
 			</Group>
 			</If>
-			<Group title={t("ssh.policy")} note={t("ssh.policyNote")}>
-				<View class={pad}>
-					<Segmented label={t("ssh.policy")} options={[...(shared && !shared.readOnly ? [] : [{ value: "read" as const, label: t("policy.read") }]), { value: "allow", label: t("policy.allow") }, { value: "ask", label: t("policy.ask") }, { value: "review", label: t("policy.review") }]} value={policy()} onChange={policy.set} />
-				</View>
-			</Group>
+			<PolicyRows value={policy()} options={shared && !shared.readOnly ? ["allow", "review", "ask"] : ["read", "allow", "review", "ask"]} onChange={policy.set} note={t("ssh.policyNote")} />
 			<BotsAllowed value={bots()} onChange={bots.set} />
 			<If when={saved()}>
 				<Group title={t("ssh.connection")}>

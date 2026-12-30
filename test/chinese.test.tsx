@@ -140,7 +140,7 @@ test("an error from the native side shows in the app's language, and it is told 
 	await app.press("id:space-lock");
 	await app.waitFor("无法连接到你的服务器。");
 	expect(a.languages).toEqual(["zh"]);
-	await app.press("label:外观");
+	await app.press("label:外观与语言");
 	await app.press("English");
 	await app.waitUntil(() => a.languages.includes("en"));
 	await app.press("label:Devices");

@@ -57,7 +57,7 @@ export function categories(): Category[] {
 		{ page: "webhooks", title: t("settings.category.webhooks"), icon: "link", color: "purple", group: "tools", when: spaceView()?.webhooks != null },
 		{ page: "tools", title: t("settings.category.tools"), icon: "wrench", color: "gray", group: "tools", when: offers("tools") },
 		{ page: "always", title: t("settings.category.always"), icon: "badge-check", color: "green", group: "tools", when: offers("always") },
-		{ page: "appearance", title: t("settings.appearance.title"), icon: "palette", color: "purple", group: "app" },
+		{ page: "appearance", title: t("settings.appearance.page"), icon: "palette", color: "purple", group: "app" },
 		{ page: "notifications", title: t("settings.category.notifications"), icon: "bell", color: "orange", group: "app" },
 		{ page: "away", title: t("away.title"), icon: "clock", color: "indigo", group: "app", when: spaceView()?.away !== undefined },
 		{ page: "running", title: t("settings.category.running"), icon: "refresh-cw", color: "gray", group: "app", when: mac },
@@ -333,7 +333,7 @@ function Vault() {
 	const info = resource(() => request<{ location: string; datasets: string; datasetList?: Dataset[]; files: number; bytes: number }>("vault"));
 	return (
 		<>
-			<Group title={t("settings.category.vault")}>
+			<Group>
 				<Row first title={t("settings.vault.size")} value={info() ? t("settings.vault.files", { count: info()!.files, size: bytes(info()!.bytes) }) : "…"} icon="hard-drive" />
 			</Group>
 			<Group
@@ -434,7 +434,7 @@ function DeviceGroup(props: { group: "calendar" | "reminders" | "alarms" | "phot
 				<If when={on() && choice()}>
 					<View class="gap-2 border-t border-border p-4">
 						<Text class="text-[13px] text-muted-foreground">{t(`settings.tools.${choice()!}.before`)}</Text>
-						<Segmented label={t(`settings.tools.${choice()!}.before`)} options={[{ value: "allow", label: t("settings.tools.goAhead") }, { value: "review", label: t("settings.tools.askIfUnsure") }, { value: "ask", label: t("settings.tools.alwaysAsk") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
+						<Segmented label={t(`settings.tools.${choice()!}.before`)} options={[{ value: "allow", label: t("policy.name.allow") }, { value: "review", label: t("policy.name.review") }, { value: "ask", label: t("policy.name.ask") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
 					</View>
 					<If when={shares()}>{(kind) => <ShareRow kind={kind()} />}</If>
 				</If>
@@ -448,10 +448,10 @@ function DeviceTools() {
 	return (
 		<>
 			<Group title={t("settings.tools.builtIn")} note={t("settings.tools.builtInNote")}>
-				<Row first title={t("settings.tools.weather")} detail={t("settings.tools.weatherDetail")} icon="cloud-sun" value={t("policy.allow")} />
-				<Row title={t("settings.tools.web")} detail={keyState().brave ? t("settings.tools.brave") : keyState().deepseek ? t("settings.tools.deepseek") : t("settings.tools.webNeedsKey")} icon="globe" value={keyState().brave || keyState().deepseek ? t("policy.allow") : t("common.off")} />
-				<Row title={t("settings.category.vault")} detail={t("settings.tools.vaultDetail")} icon="notebook" value={t("policy.allow")} />
-				<Row title={t("settings.tools.board")} detail={t("settings.tools.boardDetail")} icon="layout-grid" value={t("policy.allow")} />
+				<Row first title={t("settings.tools.weather")} detail={t("settings.tools.weatherDetail")} icon="cloud-sun" value={t("settings.tools.allowed")} />
+				<Row title={t("settings.tools.web")} detail={keyState().brave ? t("settings.tools.brave") : keyState().deepseek ? t("settings.tools.deepseek") : t("settings.tools.webNeedsKey")} icon="globe" value={keyState().brave || keyState().deepseek ? t("settings.tools.allowed") : t("common.off")} />
+				<Row title={t("settings.category.vault")} detail={t("settings.tools.vaultDetail")} icon="notebook" value={t("settings.tools.allowed")} />
+				<Row title={t("settings.tools.board")} detail={t("settings.tools.boardDetail")} icon="layout-grid" value={t("settings.tools.allowed")} />
 			</Group>
 			<Group title={t("settings.tools.device")} note={t("settings.tools.deviceNote")}>
 				<Row

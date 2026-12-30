@@ -44,12 +44,12 @@ test("Settings in Chinese has no English left: the assistant", () => chineseSett
 
 test("Settings in Chinese has no English left: the Mac", () => chineseSettings(["资料库", "工具", "设备"]));
 
-test("Settings in Chinese has no English left: the app", () => chineseSettings(["始终允许", "外观", "通知", "快速提问与快捷键", "更新"]));
+test("Settings in Chinese has no English left: the app", () => chineseSettings(["始终允许", "外观与语言", "通知", "快速提问与快捷键", "更新"]));
 
 test("Settings in Chinese has no English left: Quick Ask and its window", () => chineseSettings(["快速提问与快捷键"], [{ press: "id:open-quick-ask", shows: "回答会显示在对话中。" }]));
 
 test("Settings in Chinese has no English left: a model tier", () => chineseSettings(["模型"], [{ press: "id:tier-fast", shows: "快速档位的模型" }]));
 
-test("Settings in Chinese has no English left: an MCP server", () => chineseSettings(["MCP 服务器"], [{ press: "id:mcp-ha", shows: "写入策略" }]));
+test("Settings in Chinese has no English left: an MCP server", () => chineseSettings(["MCP 服务器"], [{ press: "id:mcp-ha", shows: "更改任何内容之前" }]));
 
 test("Settings in Chinese has no English left: an SSH host", () => chineseSettings(["SSH 主机"], [{ press: "id:ssh-studio", shows: "测试连接" }]));

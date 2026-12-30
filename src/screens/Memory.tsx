@@ -64,7 +64,7 @@ export function Memory(props: { bot: string }) {
 	};
 	return (
 		<>
-			<Group title={t("settings.facts.title", { bot: nameOf(botId()) })} note={t("settings.facts.note", { bot: nameOf(botId()) })}>
+			<Group title={t("settings.facts.title")} note={t("settings.facts.note", { bot: nameOf(botId()) })}>
 				<If when={(memory()?.facts.length ?? 0) > 0} else={<Row first title={t("settings.facts.empty")} detail={t("settings.facts.emptyDetail", { bot: nameOf(botId()) })} />}>
 					<Each of={memory()?.facts ?? []} key={(f) => f.id}>
 						{(f, i) => (
@@ -72,7 +72,7 @@ export function Memory(props: { bot: string }) {
 								first={i() === 0}
 								title={f().text}
 								detail={`${f().tag === "pinned" ? t("settings.facts.pinned") : f().tag === "perishable" ? t("settings.facts.until", { date: f().until ? shortDate(f().until!) : "" }) : t("settings.facts.standard")} · ${t("settings.facts.added", { date: shortDate(f().date) })}`}
-								action={<Button variant="ghost" size="sm" onPress={() => void forget(f())}>{t("settings.facts.forget")}</Button>}
+								action={<Button variant="secondary" size="sm" onPress={() => void forget(f())}>{t("settings.facts.forget")}</Button>}
 							/>
 						)}
 					</Each>

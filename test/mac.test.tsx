@@ -25,7 +25,7 @@ test("MCP Servers lists servers with their state, and an editor saves a policy w
 	await app.press("id:mcp-tools");
 	await app.waitFor("List memos");
 	await app.waitFor("Write");
-	await app.press("Allow");
+	await app.press("Go Ahead");
 	await app.press("id:mcp-save");
 	await app.waitFor("id:mcp-editor", { state: "gone" });
 	const save = a.sent.find((m) => m.includes('"type":"mcp-save"'));
@@ -34,6 +34,20 @@ test("MCP Servers lists servers with their state, and an editor saves a policy w
 	await app.waitFor("New MCP Server");
 	await app.press("id:mcp-save");
 	await app.waitFor("Give the server a name.");
+	a.close();
+});
+
+test("a local server's editor names each of its fields, those of several lines too, and has one row for each way to ask", async () => {
+	const a = agent({ deepseek: true }, [mcpState, { type: "thread", items: [], hasEarlier: false }], undefined, "mac");
+	const app = await open("./everything.tsx", { width: 1180, height: 1600, platform: "macos", modules: a.modules });
+	await app.press("id:nav-settings");
+	await app.press("MCP Servers");
+	await app.press("id:mcp-files0001");
+	for (const label of ["Program", "Arguments, one per line", "Key references, one per line", "Before Changing Anything"]) await app.waitFor(`text:${label}`);
+	expect(app.accessibility("id:policy-ask")?.selected).toBe(true);
+	await app.press("id:policy-review");
+	expect(app.accessibility("id:policy-review")?.selected).toBe(true);
+	expect(app.accessibility("id:policy-ask")?.selected).toBe(false);
 	a.close();
 });
 
@@ -57,7 +71,7 @@ test("SSH Hosts: a pasted destination splits into fields, Save trusts the finger
 	await app.press("id:ssh-save");
 	await app.waitFor("Split the host into SSH fields first, then review them.");
 	await app.press("id:ssh-split");
-	await app.press("Allow");
+	await app.press("Go Ahead");
 	// The first Save only shows whose key it would trust.
 	await app.press("id:ssh-save");
 	await app.waitFor("SHA256:theirs");
@@ -268,7 +282,7 @@ test("what the administrator shares says so, and only what bots may do with it c
 	await app.press("id:mcp-shared0123456789");
 	await app.waitFor("id:mcp-fixed");
 	for (const id of ["mcp-url", "mcp-token", "mcp-remove"]) await app.waitFor(`id:${id}`, { state: "gone" });
-	await app.press("Allow");
+	await app.press("Go Ahead");
 	await app.press("id:mcp-save");
 	await app.waitFor("id:mcp-editor", { state: "gone" });
 	expect(sent("mcp-save")).toMatchObject([{ op: "edit", server: { id: lab.id, policy: "allow" } }]);
@@ -277,7 +291,7 @@ test("what the administrator shares says so, and only what bots may do with it c
 	await app.press("id:ssh-shared9876543210");
 	await app.waitFor("id:ssh-fixed");
 	for (const id of ["ssh-alias", "ssh-key", "ssh-look", "ssh-remove"]) await app.waitFor(`id:${id}`, { state: "gone" });
-	await app.press("Review");
+	await app.press("Ask If Unsure");
 	await app.press("id:ssh-save");
 	await app.waitFor("id:ssh-editor", { state: "gone" });
 	expect(sent("ssh-save")).toMatchObject([{ op: "edit", host: { id: nas.id, policy: "review" } }]);

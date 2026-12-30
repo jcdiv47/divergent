@@ -30,7 +30,7 @@ test("on the Mac, Settings opens in its own window with the categories", async (
 	await app.waitFor("id:settings-window");
 	expect(app.windowIds()).toContain("settings");
 	await app.waitFor("Your Devices");
-	await app.press("Appearance");
+	await app.press("Look and Language");
 	await app.waitFor("Automatic");
 });
 
@@ -42,7 +42,7 @@ test("Settings → Appearance changes the language at once, with its dates, and 
 	await app.waitFor("Mon, Jan 5, 3:05 PM");
 	await app.press("id:nav-settings");
 	await app.waitFor("id:settings-window");
-	await app.press("Appearance");
+	await app.press("Look and Language");
 	await app.waitFor("Language");
 	await app.press("简体中文");
 	await app.waitFor("语言");
@@ -71,7 +71,7 @@ test("Settings → Appearance writes times on a 12-hour or a 24-hour clock, the 
 	await app.waitFor("Mon, Jan 5, 3:05 PM");
 	await app.press("id:nav-settings");
 	await app.waitFor("id:settings-window");
-	await app.press("Appearance");
+	await app.press("Look and Language");
 	await app.press("24-Hour");
 	await app.waitFor("Mon, Jan 5, 15:05");
 	await app.waitFor("text:/Jan 5, 0?0:05$/");
@@ -124,7 +124,7 @@ test("a tier's model page lists what the tier offers from one provider at a time
 	await app.press("id:tier-smart");
 	await app.waitFor("Smart Model");
 	// The saved setup's provider opens first, checked, with its thinking and providers; Default is not checked.
-	await app.waitFor("DeepSeek · 1M context · $0.034 in · $0.6 out per 1M · thinks high · via deepinfra/fp8");
+	await app.waitFor("DeepSeek · 1M context · $0.034 in · $0.60 out per 1M · thinks high · via deepinfra/fp8");
 	expect(app.accessibility("id:model-deepseek/deepseek-v4.1-flash-1214")?.selected).toBe(true);
 	expect(app.accessibility("id:tier-default")?.selected).toBe(false);
 	// Only this tier's setups: Fast's Qwen is not offered here.
@@ -235,7 +235,7 @@ test("the Mac's Settings window goes back and forward through what it showed, an
 	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], undefined, "mac");
 	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
 	await app.press("id:nav-settings");
-	await app.press("Appearance");
+	await app.press("Look and Language");
 	await app.waitFor("Automatic");
 	await app.press("Models");
 	await app.press("id:tier-fast");

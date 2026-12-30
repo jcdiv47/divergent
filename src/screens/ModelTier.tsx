@@ -25,7 +25,8 @@ export function openTier(tier: TierName) {
 }
 
 const tokens = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}K`);
-const dollars = (n: number) => `$${n < 1 ? +n.toFixed(3) : +n.toFixed(2)}`;
+/** A price per million tokens, with cents where it has any: "$3", "$1.10", "$0.075". */
+const dollars = (n: number) => `$${Number.isInteger(n) ? n : n < 1 && +n.toFixed(2) !== +n.toFixed(3) ? n.toFixed(3) : n.toFixed(2)}`;
 
 /** What sets a setup apart in its row: its maker on a gateway, its context, its price per million tokens in and out,
  * how much it thinks, and the OpenRouter providers it is limited to. */

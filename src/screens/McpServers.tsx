@@ -9,11 +9,12 @@ import { confirmedFor, type McpServer, requestOf, SPACE, spaceView } from "../ag
 import { errorText, hostText } from "../errors";
 import { BotsAllowed, onlyFor } from "../components/BotsAllowed";
 import { Page } from "../components/Page";
+import { PolicyRows } from "../components/PolicyRows";
 import { plural } from "../language";
 import { back, push } from "../nav";
 import { say } from "../said";
 import { Badge, Button, toast } from "nsh-ui";
-import { Disclosure, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, SettingSwitch, StatusDot, TextArea, TextField, toastError } from "../ui";
+import { Disclosure, Group, KeyField, type KeyFieldControl, pointer, Row, SettingSwitch, StatusDot, TextArea, TextField, toastError } from "../ui";
 
 type Editing = { id?: string; kind: "http" | "stdio" };
 
@@ -82,7 +83,7 @@ function McpList() {
 						<Row
 							first={i() === 0}
 							title={s().name}
-							detail={[s().builtin ? t("mcp.builtIn") : s().kind === "stdio" ? s().command ?? "" : s().url ?? "", mcpStatus(s()).label, s().shared ? t("mcp.shared") : "", onlyFor(s().bots)].filter(Boolean).join(" · ")}
+							detail={[s().builtin ? t("mcp.builtIn") : s().kind === "stdio" ? s().command ?? "" : s().url ?? "", /* Its badge says it. */ unavailable(s()) ? "" : mcpStatus(s()).label, s().shared ? t("mcp.shared") : "", onlyFor(s().bots)].filter(Boolean).join(" · ")}
 							icon={s().kind === "stdio" ? "terminal" : "plug"}
 							iconTone={s().status === "online" ? "success" : "muted"}
 							action={unavailable(s()) ? <Badge variant="secondary">{s().status === "refused" ? t("mcp.refusedBadge") : t("mcp.status.offline")}</Badge> : undefined}
@@ -259,14 +260,12 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 					</Group>
 				</If>
 			</If>
-			<Group title={t("mcp.policy")} note={t("mcp.policyNote")}>
-				<View class={`gap-3 ${pad}`}>
-					<Segmented label={t("mcp.policyLabel")} options={[{ value: "allow", label: t("policy.allow") }, { value: "ask", label: t("policy.ask") }, { value: "review", label: t("policy.review") }]} value={policy()} onChange={policy.set} />
-				</View>
-				<If when={initial}>
-					<Row title={t("mcp.on")} detail={t("mcp.onDetail")} action={<SettingSwitch hideLabel label={t("mcp.on")} checked={enabled()} onChange={enabled.set} testID="mcp-enabled" />} />
-				</If>
-			</Group>
+			<PolicyRows value={policy()} options={["allow", "review", "ask"]} onChange={policy.set} note={t("mcp.policyNote")} />
+			<If when={initial}>
+				<Group>
+					<Row first title={t("mcp.on")} detail={t("mcp.onDetail")} action={<SettingSwitch hideLabel label={t("mcp.on")} checked={enabled()} onChange={enabled.set} testID="mcp-enabled" />} />
+				</Group>
+			</If>
 			<BotsAllowed value={bots()} onChange={bots.set} />
 			<If when={(saved()?.tools.length ?? 0) > 0}>
 				<Group>
