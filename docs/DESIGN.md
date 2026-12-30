@@ -20,7 +20,7 @@ Every device (Mac, iPhone, iPad, Android) shows the same bots, which live in the
   device is named This iPad whatever the window size.
 - **macOS**: a sidebar workspace: the title bar is hidden, a glass
   sidebar (the traffic lights at its top) holds [Search](#search), the [list of bots](#the-list-of-bots), then the places of the one shown
-  (Board, Tasks, Routines, Notes, Library) under its avatar and name with its pinned pages, and Settings; the stack shows beside it. The Thread reads in a centred column of at most 768pt, and
+  (Board, Tasks, Routines, Notes, Library) under its avatar and name with its pinned pages, and Settings at the bottom left, its icon alone (named for screen readers, and in a tooltip with a pointer); the stack shows beside it. The Thread reads in a centred column of at most 768pt, and
   the [details of its bot](#managing-bots) open beside it.
   The menu bar has Settings… (⌘,), a Go menu (⌘1–⌘6, ⌘F, and ⌥⌘↑ ⌥⌘↓ through your messages) and a Bot menu (the bots in the order they were made, ⌃1–⌃9, so a
   shortcut stays with its bot while the list moves; the rooms; New Bot… and New Room…).

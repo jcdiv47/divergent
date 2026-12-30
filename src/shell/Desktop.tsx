@@ -27,7 +27,7 @@ import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
 import { checkForUpdates } from "../updates";
-import { BotAvatar, distance, duration, ease, Icon, type IconName, IconTile, pointer, SearchField, TitleButton, Toaster, transition } from "../ui";
+import { BotAvatar, distance, duration, ease, Icon, IconButton, type IconName, IconTile, pointer, SearchField, TitleButton, Toaster, transition } from "../ui";
 
 /** `symbol`: its SF Symbol in the Go menu. */
 const PLACES: { place: Exclude<Place, `artifact:${string}`>; icon: IconName; symbol: string; key?: string }[] = [
@@ -122,8 +122,9 @@ function Sidebar() {
 					</View>
 				</If>
 			</Scroll>
-			<View class="px-2.5 pb-3">
-				<SidebarRow label={t("settings.title")} icon="settings" selected={false} onPress={() => openSettings()} testID="nav-settings" />
+			{/* Its icon alone, in line with the rows' icons. */}
+			<View class="flex-row px-2.5 pb-3">
+				<IconButton icon="settings" label={t("settings.title")} tone="muted" onPress={() => openSettings()} class={pointer ? "ml-0.5" : "-ml-0.5"} testID="nav-settings" />
 			</View>
 		</View>
 	);

@@ -23,6 +23,9 @@ test("on the Mac, Settings opens in its own window with the categories", async (
 	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
 	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });
 	await app.waitFor("id:sidebar");
+	// The sidebar's button is its icon alone, still named for screen readers.
+	expect(app.texts()).not.toContain("Settings");
+	expect(app.count("label:Settings")).toBe(1);
 	await app.press("id:nav-settings");
 	await app.waitFor("id:settings-window");
 	expect(app.windowIds()).toContain("settings");
