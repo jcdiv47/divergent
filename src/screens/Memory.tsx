@@ -5,7 +5,8 @@ import { t } from "nsh/i18n";
 import { requestOf, spaceView } from "../agent";
 import { errorText } from "../errors";
 import { shortDate } from "../format";
-import { Button, confirm, Field, Group, pointer, Row, Segmented, toastError } from "../ui";
+import { Button } from "nsh-ui";
+import { confirm, Group, pointer, Row, Segmented, TextField, toastError } from "../ui";
 
 type MemorySnapshot = { facts: { id: string; tag: string; until?: string; date: string; text: string }[]; revision: string };
 
@@ -63,7 +64,7 @@ export function Memory(props: { bot: string }) {
 	};
 	return (
 		<>
-			<Group title={t("settings.facts.title", { bot: nameOf(botId()) })} note={t("settings.facts.note", { bot: nameOf(botId()) })}>
+			<Group title={t("settings.facts.title")} note={t("settings.facts.note", { bot: nameOf(botId()) })}>
 				<If when={(memory()?.facts.length ?? 0) > 0} else={<Row first title={t("settings.facts.empty")} detail={t("settings.facts.emptyDetail", { bot: nameOf(botId()) })} />}>
 					<Each of={memory()?.facts ?? []} key={(f) => f.id}>
 						{(f, i) => (
@@ -71,17 +72,17 @@ export function Memory(props: { bot: string }) {
 								first={i() === 0}
 								title={f().text}
 								detail={`${f().tag === "pinned" ? t("settings.facts.pinned") : f().tag === "perishable" ? t("settings.facts.until", { date: f().until ? shortDate(f().until!) : "" }) : t("settings.facts.standard")} · ${t("settings.facts.added", { date: shortDate(f().date) })}`}
-								action={<Button label={t("settings.facts.forget")} size="sm" variant="ghost" onPress={() => void forget(f())} />}
+								action={<Button variant="secondary" size="sm" onPress={() => void forget(f())}>{t("settings.facts.forget")}</Button>}
 							/>
 						)}
 					</Each>
 				</If>
 			</Group>
 			<Group title={t("settings.facts.add")}>
-				<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
-					<Field label={t("settings.facts.label")} value={newFact()} onChange={newFact.set} placeholder={t("settings.facts.placeholder")} onSubmit={() => void add()} />
+				<View class="gap-3 p-4">
+					<TextField label={t("settings.facts.label")} value={newFact()} onChange={newFact.set} placeholder={t("settings.facts.placeholder")} onSubmit={() => void add()} />
 					<Segmented label={t("settings.facts.retention")} options={[{ value: "pinned", label: t("settings.facts.pinned") }, { value: "aging", label: t("settings.facts.standard") }, { value: "perishable", label: t("settings.facts.temporary") }]} value={tag()} onChange={(v) => tag.set(v as never)} />
-					<Button label={t("settings.facts.add")} variant="primary" size="sm" disabled={!newFact().trim()} onPress={() => void add()} class="self-start" />
+					<Button size="sm" disabled={!newFact().trim()} onPress={() => void add()} class="self-start">{t("settings.facts.add")}</Button>
 				</View>
 			</Group>
 		</>

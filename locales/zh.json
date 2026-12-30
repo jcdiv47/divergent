@@ -39,6 +39,7 @@
   },
   "settings": {
     "appearance": {
+      "page": "外观与语言",
       "title": "外观",
       "note": "仅保存在本设备上。",
       "system": "自动",
@@ -206,9 +207,6 @@
       "maps": {"title": "地图", "note": "机器人可以在你提问的设备上打开路线。"},
       "health": {"title": "健康", "note": "机器人可以从 Apple 健康或 Health Connect 读取每日数值，例如步数和睡眠，每次都会先询问你。它们无法更改其中的数据。"},
       "on": "来自 %{names}",
-      "goAhead": "直接进行",
-      "askIfUnsure": "不确定时询问",
-      "alwaysAsk": "始终询问我",
       "saveFailed": "未更改"
     },
     "share": {
@@ -293,7 +291,7 @@
     "facts": {
       "note": "%{bot} 对你的了解，来自它在资料库文件夹中的 Facts.md。置顶的记忆条目排在最前，临时的会过期。",
       "emptyDetail": "%{bot} 会记住你告诉它的事，你也可以在下面添加。",
-      "title": "记忆条目 · %{bot}",
+      "title": "记忆条目",
       "until": "有效至 %{date}",
       "failed": "未能保存记忆条目",
       "empty": "还没有记忆条目",
@@ -324,7 +322,7 @@
     "usage": {
       "tokens": "%{count} 个 token",
       "title": "各模型花费",
-      "note": "按各提供商的价格估算。预算功能即将推出。",
+      "note": "按各提供商的价格估算。",
       "empty": "还没有用量",
       "total": "合计"
     },
@@ -505,9 +503,7 @@
     "token": "令牌",
     "tokenSaved": "已保存。粘贴新令牌可替换",
     "tokenPlaceholder": "如果服务器需要令牌，请粘贴",
-    "policy": "写入策略",
-    "policyNote": "只读取的工具无需询问即可运行。对于其他工具：“允许”会在你发起的对话中直接运行，“询问”会逐次请你批准，“自动审核”则在调用明显符合你的请求时放行，否则询问。",
-    "policyLabel": "写入策略",
+    "policyNote": "只读取的工具无需询问即可运行。",
     "on": "开启",
     "onDetail": "关闭后，所有机器人都无法使用它的工具",
     "readTools": "读取工具无需询问即可运行",
@@ -517,10 +513,21 @@
     "removeButton": "移除服务器…"
   },
   "policy": {
-    "read": "只读",
+    "title": "更改任何内容之前",
     "allow": "允许",
     "ask": "询问",
-    "review": "自动审核"
+    "name": {
+      "read": "只读",
+      "allow": "直接执行",
+      "review": "不确定时询问",
+      "ask": "始终询问我"
+    },
+    "detail": {
+      "read": "运行命令时不会询问。仅在该账户本身无法更改任何内容时选择。",
+      "allow": "在你发起的对话中直接更改，不再询问。",
+      "review": "只有明显符合你的请求时才直接执行。",
+      "ask": "先给你看要做的更改，等你允许。"
+    }
   },
   "updates": {
     "note": {
@@ -897,8 +904,7 @@
     "split": "拆分为 SSH 字段",
     "user": "用户",
     "userPlaceholder": "机器人登录时使用的账户",
-    "policy": "策略",
-    "policyNote": "“只读”运行命令时不会询问，因此仅在该账户本身无法更改任何内容时选择。“允许”会在你发起的请求中运行命令；“询问”每次都询问；“自动审核”在命令明显符合你的请求时放行，否则询问。工作区文件和 Bash 始终询问。",
+    "policyNote": "工作区文件和 Bash 始终询问。",
     "connection": "连接",
     "test": "测试连接",
     "testDetail": "登录并运行一条固定的 printf，不创建后台任务",
@@ -1991,9 +1997,9 @@
     "nobody": "没有机器人可用"
   },
   "control": {
-    "less": "减少%{name}",
-    "more": "增加%{name}",
-    "chooseDate": "选择日期"
+    "chooseDate": "选择日期",
+    "previousMonth": "上个月",
+    "nextMonth": "下个月"
   },
   "notifications": {
     "channel": {

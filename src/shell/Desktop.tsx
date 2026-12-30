@@ -27,7 +27,7 @@ import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
 import { checkForUpdates } from "../updates";
-import { BotAvatar, distance, duration, ease, Icon, IconButton, type IconName, IconTile, pointer, SearchField, TitleButton, Toaster, transition } from "../ui";
+import { AppToaster, BotAvatar, distance, duration, ease, Icon, IconButton, type IconName, IconTile, pointer, ScrollEdge, SearchField, TitleButton, transition } from "../ui";
 
 /** `symbol`: its SF Symbol in the Go menu. */
 const PLACES: { place: Exclude<Place, `artifact:${string}`>; icon: IconName; symbol: string; key?: string }[] = [
@@ -48,10 +48,10 @@ function SidebarRow(props: { label: string; icon: IconName; selected: boolean; d
 			accessibilityState={{ selected: props.selected }}
 			onPress={props.onPress}
 			testID={props.testID}
-			class={`flex-row items-center gap-2.5 rounded-(--radius-sm) px-2.5 ${pointer ? "h-8" : "h-11"} ${transition.wash} ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"} focus-visible:outline-2 focus-visible:outline-ring`}
+			class={`flex-row items-center gap-2.5 rounded-(--radius-lg) px-2.5 ${pointer ? "h-8" : "h-11"} ${transition.wash} ${props.selected ? "bg-sidebar-accent" : "hover:bg-hover active:bg-pressed"} focus-visible:outline-(length:--ring-width) focus-visible:outline-ring`}
 		>
 			<Icon name={props.icon} size={pointer ? 15 : 18} tone={props.selected ? "primary" : "muted"} />
-			<Text class={`flex-1 truncate ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{props.label}</Text>
+			<Text class={`flex-1 truncate ${pointer ? "text-sm" : "text-base"} text-foreground`}>{props.label}</Text>
 			<If when={props.detail}>
 				<Text class="text-xs tabular-nums text-muted-foreground">{props.detail}</Text>
 			</If>
@@ -80,6 +80,7 @@ if (desktopAvailable) setSettingsOpener(openSettings);
 
 function Sidebar() {
 	const win = desktopAvailable ? currentWindow() : null;
+	const scrolled = signal(false);
 	const running = () => (appState()?.tasks ?? []).filter((t) => t.status === "running" || t.status === "queued").length;
 	const pinned = () => (appState()?.artifacts ?? []).filter((a) => a.pin && a.status === "active").sort((a, b) => a.pin!.order - b.pin!.order).slice(0, 8);
 	return (
@@ -92,36 +93,41 @@ function Sidebar() {
 			<View class="px-2.5 pb-3">
 				<SidebarRow label={t("place.search")} icon="search" selected={marksSearch()} onPress={() => openPlace("search")} testID="nav-search" />
 			</View>
-			<Scroll class="flex-1" contentClass="gap-5 px-2.5 pb-3">
-				<BotList compact />
-				{/* The places of the bot shown, under its avatar and name; its Thread is its row above. */}
-				<View class="gap-0.5">
-					<View class="flex-row items-center gap-1.5 px-2.5 pb-1">
-						<BotAvatar {...avatarOf(currentBotFace())} size="xs" />
-						<Text role="header" class="flex-1 truncate text-[11px] font-semibold text-muted-foreground">{currentBotFace().name}</Text>
-					</View>
-					<Each of={PLACES.filter((p) => p.place !== "thread" && p.place !== "search")}>
-						{(p) => (
-							<SidebarRow
-								label={t(`place.${p().place}`)}
-								icon={p().icon}
-								selected={place() === p().place}
-								detail={p().place === "tasks" && running() > 0 ? String(running()) : undefined}
-								onPress={() => openPlace(p().place)}
-								testID={`nav-${p().place}`}
-							/>
-						)}
-					</Each>
-				</View>
-				<If when={pinned().length > 0}>
+			<View class="flex-1">
+				<Scroll class="flex-1" contentClass="gap-5 px-2.5 pb-3" onScroll={({ offset }) => scrolled.set(offset.y > 1)}>
+					<BotList compact />
+					{/* The places of the bot shown, under its avatar and name; its Thread is its row above. */}
 					<View class="gap-0.5">
-						<Text class="px-2.5 pb-1 text-[11px] font-semibold text-muted-foreground">{t("sidebar.pinned")}</Text>
-						<Each of={pinned()} key={(a) => a.id}>
-							{(a) => <SidebarRow label={a().title} icon={artifactIcon(a().icon)} selected={place() === `artifact:${a().id}`} onPress={() => openPlace(`artifact:${a().id}`)} />}
+						<View class="flex-row items-center gap-1.5 px-2.5 pb-1">
+							<BotAvatar {...avatarOf(currentBotFace())} size="xs" />
+							<Text role="header" class="flex-1 truncate text-[11px] font-semibold text-muted-foreground">{currentBotFace().name}</Text>
+						</View>
+						<Each of={PLACES.filter((p) => p.place !== "thread" && p.place !== "search")}>
+							{(p) => (
+								<SidebarRow
+									label={t(`place.${p().place}`)}
+									icon={p().icon}
+									selected={place() === p().place}
+									detail={p().place === "tasks" && running() > 0 ? String(running()) : undefined}
+									onPress={() => openPlace(p().place)}
+									testID={`nav-${p().place}`}
+								/>
+							)}
 						</Each>
 					</View>
-				</If>
-			</Scroll>
+					<If when={pinned().length > 0}>
+						<View class="gap-0.5">
+							<Text class="px-2.5 pb-1 text-[11px] font-semibold text-muted-foreground">{t("sidebar.pinned")}</Text>
+							<Each of={pinned()} key={(a) => a.id}>
+								{(a) => <SidebarRow label={a().title} icon={artifactIcon(a().icon)} selected={place() === `artifact:${a().id}`} onPress={() => openPlace(`artifact:${a().id}`)} />}
+							</Each>
+						</View>
+					</If>
+				</Scroll>
+				{/* In a low window the list runs on under Search and Settings: it dissolves there instead of being cut at a line. */}
+				<ScrollEdge height={0} fade={12} visible={scrolled()} />
+				<ScrollEdge edge="bottom" height={0} fade={16} visible />
+			</View>
 			{/* Its icon alone, in line with the rows' icons. */}
 			<View class="flex-row px-2.5 pb-3">
 				<IconButton icon="settings" label={t("settings.title")} tone="muted" onPress={() => openSettings()} class={pointer ? "ml-0.5" : "-ml-0.5"} testID="nav-settings" />
@@ -194,15 +200,7 @@ function ThreadPane() {
 					// Opened from the results of a search.
 					canGoBack={placeNav.routes().length > 1}
 					leading={
-						<TitleButton
-							ref={(button) => (title = button)}
-							title={currentBotFace().name}
-							avatar={avatarOf(currentBotFace())}
-							label={t("bots.about", { bot: name() })}
-							expanded={roomBeside() ? shown() : undefined}
-							onPress={() => (shown() ? close() : aboutBot(currentBot()))}
-							testID="about-bot"
-						/>
+						<TitleButton ref={(button) => (title = button)} title={currentBotFace().name} avatar={avatarOf(currentBotFace())} label={t("bots.about", { bot: name() })} expanded={roomBeside() ? shown() : undefined} onPress={() => (shown() ? close() : aboutBot(currentBot()))} testID="about-bot" />
 					}
 				/>
 				<ThreadView />
@@ -376,7 +374,7 @@ function SettingsWindow() {
 												accessibilityLabel={c().title}
 												accessibilityState={{ selected: settingsPage() === c().page }}
 												onPress={() => showCategory(c().page)}
-												class={`h-8 flex-row items-center gap-2.5 rounded-(--radius-sm) px-2 ${transition.wash} ${settingsPage() === c().page ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"} focus-visible:outline-2 focus-visible:outline-ring`}
+												class={`h-8 flex-row items-center gap-2.5 rounded-(--radius-sm) px-2 ${transition.wash} ${settingsPage() === c().page ? "bg-sidebar-accent" : "hover:bg-hover active:bg-pressed"} focus-visible:outline-(length:--ring-width) focus-visible:outline-ring`}
 											>
 												<IconTile icon={c().icon} color={c().color} size="sm" />
 												<Text class="flex-1 truncate text-[13px] text-foreground">{c().title}</Text>
@@ -400,7 +398,7 @@ function SettingsWindow() {
 					</View>
 				</TrailContext.Provider>
 			</View>
-			<Toaster window="settings" />
+			<AppToaster window="settings" />
 		</View>
 	);
 }

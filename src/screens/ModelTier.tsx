@@ -8,7 +8,7 @@ import { type AvailableModel, requestOf, SPACE, spaceView } from "../agent";
 import { errorText } from "../errors";
 import { Page } from "../components/Page";
 import { push } from "../nav";
-import { Empty, Group, haptics, Row, SearchField, Segmented, toastError } from "../ui";
+import { EmptyState, Group, haptics, Row, SearchField, Segmented, toastError } from "../ui";
 
 export type TierName = "fast" | "smart" | "cheap" | "classifier";
 
@@ -25,7 +25,8 @@ export function openTier(tier: TierName) {
 }
 
 const tokens = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}K`);
-const dollars = (n: number) => `$${n < 1 ? +n.toFixed(3) : +n.toFixed(2)}`;
+/** A price per million tokens, with cents where it has any: "$3", "$1.10", "$0.075". */
+const dollars = (n: number) => `$${Number.isInteger(n) ? n : n < 1 && +n.toFixed(2) !== +n.toFixed(3) ? n.toFixed(3) : n.toFixed(2)}`;
 
 /** What sets a setup apart in its row: its maker on a gateway, its context, its price per million tokens in and out,
  * how much it thinks, and the OpenRouter providers it is limited to. */
@@ -72,12 +73,11 @@ export function ModelTierPage(props: { tier: TierName; onBack?: () => void }) {
 			<Group note={t("tier.pageNote", { detail: t(`tier.${props.tier}.detail`) })}>
 				<Row first title={t("common.default")} detail={current()?.defaultName ?? undefined} checked={current()?.saved !== true} onPress={() => choose(null)} testID="tier-default" />
 			</Group>
-			<If when={providers().length > 0} else={<Empty icon="key-round" title={t("tier.noKey")} description={t("tier.noKeyDetail")} />}>
+			<If when={providers().length > 0} else={<EmptyState icon="key-round" title={t("tier.noKey")} description={t("tier.noKeyDetail")} />}>
 				<View class="gap-3">
 					<If when={providers().length > 1}>
 						<Segmented
 							label={t("tier.provider")}
-							track="deep"
 							value={shownProvider()}
 							options={providers().map((p) => ({ value: p, label: PROVIDER_TITLES[p]! }))}
 							onChange={(p) => {
@@ -88,7 +88,7 @@ export function ModelTierPage(props: { tier: TierName; onBack?: () => void }) {
 					</If>
 					<SearchField value={query()} onChange={query.set} placeholder={t("tier.search", { provider: providerTitle() })} label={t("tier.search", { provider: providerTitle() })} testID="model-search" />
 				</View>
-				<If when={shown().length > 0 || unlisted()} else={<Empty icon="search" title={t("tier.noMatch")} description={t(shownProvider() === "openrouter" ? "tier.tryNameOrMaker" : "tier.tryName")} />}>
+				<If when={shown().length > 0 || unlisted()} else={<EmptyState icon="search" title={t("tier.noMatch")} description={t(shownProvider() === "openrouter" ? "tier.tryNameOrMaker" : "tier.tryName")} />}>
 					<Group title={providerTitle()}>
 						<If when={unlisted()}>
 							<Row first title={unlisted()!.name} detail={t("tier.unlisted")} checked testID="model-unlisted" />

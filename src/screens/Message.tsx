@@ -7,14 +7,15 @@ import { type Citation, type Item, request, threadItems } from "../agent";
 import { holdsEntry, showPassage } from "../citations";
 import { Page } from "../components/Page";
 import { Answer, UserMessage } from "../components/thread";
-import { Badge, Empty, Spinner } from "../ui";
+import { Badge, Spinner } from "nsh-ui";
+import { EmptyState } from "../ui";
 
 /** The message a search found, brought to the middle of the page, with a border and a label that stay. */
 function Match(props: { children: import("nsh").JSX.Element }) {
 	const center = (view: ViewRef) => void setTimeout(() => view.reveal({ vertical: "center" }), 60);
 	return (
-		<View ref={center} class="gap-2 rounded-(--radius-lg) border-2 border-primary/45 p-3" style={{ borderCurve: "continuous" }} testID="search-match">
-			<View class="self-start"><Badge label={t("search.match")} tone="primary" /></View>
+		<View ref={center} class="gap-2 rounded-(--panel-radius) border-2 border-primary/45 p-3" style={{ borderCurve: "continuous" }} testID="search-match">
+			<View class="self-start"><Badge variant="info">{t("search.match")}</Badge></View>
 			{props.children}
 		</View>
 	);
@@ -42,8 +43,8 @@ export function MessagePage(props: { citation: Citation; match?: boolean }) {
 	);
 	return (
 		<Page title={t("thread.message")} testID="message-page">
-			<If when={items()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
-				<If when={items() !== failed} else={<Empty icon="message-square" title={t("citation.missing")} description={t("citation.missingDetail")} />}>
+			<If when={items()} else={<View class="items-center py-8"><Spinner class="size-4.5 text-muted-foreground" /></View>}>
+				<If when={items() !== failed} else={<EmptyState icon="message-square" title={t("citation.missing")} description={t("citation.missingDetail")} />}>
 					<Each of={items() === failed ? [] : (items() as Item[])} key={(i) => i.id}>
 						{(item) => {
 							const i = item();

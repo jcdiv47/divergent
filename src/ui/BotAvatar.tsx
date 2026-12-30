@@ -4,10 +4,12 @@
 import { Text, View } from "nsh";
 import { Toggle, ToggleGroup } from "nsh/base";
 import { t } from "nsh/i18n";
+import { Avatar } from "nsh-ui";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { transition } from "./motion";
 import { pointer } from "./size";
+import { focusRing } from "./surfaces";
 import { TILE_COLORS, tileBg, type TileColor } from "./tile";
 
 export const BOT_SYMBOLS = ["house", "users", "server", "code", "globe", "book-open", "brain", "chart-line", "wallet", "calendar", "mail", "map-pin", "flame", "palette", "zap"] as const satisfies readonly IconName[];
@@ -33,20 +35,25 @@ export function BotAvatar(props: Face & { size?: AvatarSize }) {
 	const badge = () => Math.max(11, Math.round(size() * (size() > 60 ? 0.28 : 0.4)));
 	const glyph = (): IconName | undefined => props.look.symbol ?? (firstLetter(props.name) ? undefined : "bot");
 	return (
-		<View
-			accessibilityElementsHidden
-			class={`shrink-0 items-center justify-center rounded-full ${tileBg[props.look.color]} transition-colors duration-240 ease-move motion-reduce:transition-none`}
+		<Avatar
+			name={props.name}
+			accessibilityLabel=""
+			class="shrink-0"
 			style={{ width: size(), height: size() }}
+			fallbackClass={`${tileBg[props.look.color]} transition-colors duration-240 ease-move motion-reduce:transition-none`}
+			fallback={
+				// Its own line height: the library gives the initials of its own sizes theirs, which cuts a larger letter off.
+				<If when={glyph()} else={<Text class="font-semibold text-tile-foreground" style={{ fontSize: Math.round(size() * 0.44), lineHeight: Math.round(size() * 0.6) }}>{firstLetter(props.name)}</Text>}>
+					<Icon name={glyph()!} size={Math.round(size() * 0.54)} tone="onTile" />
+				</If>
+			}
 		>
-			<If when={glyph()} else={<Text class="font-semibold text-tile-foreground" style={{ fontSize: Math.round(size() * 0.44) }}>{firstLetter(props.name)}</Text>}>
-				<Icon name={glyph()!} size={Math.round(size() * 0.54)} tone="onSolid" />
-			</If>
 			<If when={props.primary}>
 				<View class="absolute -end-0.5 -bottom-0.5 items-center justify-center rounded-full bg-foreground" style={{ width: badge(), height: badge() }}>
 					<Icon name="star-filled" size={Math.round(badge() * 0.6)} tone="inverseInk" />
 				</View>
 			</If>
-		</View>
+		</Avatar>
 	);
 }
 
@@ -55,7 +62,7 @@ const COLUMNS = 8;
 const CHOICES: (BotSymbol | null)[] = [null, ...BOT_SYMBOLS];
 const ROWS = Array.from({ length: Math.ceil(CHOICES.length / COLUMNS) }, (_, i) => CHOICES.slice(i * COLUMNS, (i + 1) * COLUMNS));
 
-const cell = `group flex-1 items-center justify-center rounded-(--radius-tight) ${pointer ? "h-9" : "h-11"} focus-visible:outline-2 focus-visible:outline-ring`;
+const cell = `group flex-1 items-center justify-center rounded-(--radius-md) ${pointer ? "h-9" : "h-11"} ${focusRing}`;
 const disc = `items-center justify-center rounded-full ${pointer ? "size-7" : "size-9"} ${transition.press} group-active:scale-95 motion-reduce:group-active:scale-100`;
 
 /** Chooses a look: a row of colors, then the letter and the symbols. The chosen color carries a check, the chosen symbol
@@ -67,22 +74,22 @@ export function LookPicker(props: { name: string; value: Look; onChange: (look: 
 	};
 	return (
 		<View class="gap-1.5">
-			<Text class={`font-medium text-foreground ${pointer ? "text-[13px]" : "text-sm"}`}>{t("look.title")}</Text>
-			<View class={`gap-1 bg-well ${pointer ? "rounded-(--radius) p-1.5" : "rounded-(--radius-card) p-2"}`} style={{ borderCurve: "continuous" }}>
+			<Text class="text-sm font-medium text-foreground">{t("look.title")}</Text>
+			<View class={`gap-1 rounded-(--alert-radius) bg-fill ${pointer ? "p-1.5" : "p-2"}`} style={{ borderCurve: "continuous" }}>
 				<ToggleGroup axis="horizontal" accessibilityLabel={t("look.colors")} class="flex-row">
 					<Each of={[...TILE_COLORS]}>
 						{(color) => (
 							<Toggle pressed={props.value.color === color()} onChange={() => choose({ ...props.value, color: color() })} accessibilityLabel={t(`look.color.${color()}`)} testID={`look-${color()}`} class={cell}>
 								<View class={`${disc} ${tileBg[color()]} group-hover:opacity-85`}>
 									<If when={props.value.color === color()}>
-										<Icon name="check" size={pointer ? 14 : 18} tone="onSolid" />
+										<Icon name="check" size={pointer ? 14 : 18} tone="onTile" />
 									</If>
 								</View>
 							</Toggle>
 						)}
 					</Each>
 				</ToggleGroup>
-				<View accessibilityElementsHidden class="mx-1 h-px bg-hairline" />
+				<View accessibilityElementsHidden class="mx-1 h-px bg-border" />
 				<ToggleGroup accessibilityLabel={t("look.symbols")}>
 					<Each of={ROWS}>
 						{(row) => (
@@ -100,8 +107,8 @@ export function LookPicker(props: { name: string; value: Look; onChange: (look: 
 												class={cell}
 											>
 												<View class={`${disc} ${chosen() ? tileBg[props.value.color] : "group-hover:bg-hover"}`}>
-													<If when={symbol()} else={<Text class={`font-semibold ${pointer ? "text-[13px]" : "text-base"} ${chosen() ? "text-tile-foreground" : "text-muted-foreground"}`}>{letter()}</Text>}>
-														<Icon name={symbol()!} size={pointer ? 15 : 19} tone={chosen() ? "onSolid" : "muted"} />
+													<If when={symbol()} else={<Text class={`font-semibold ${pointer ? "text-sm" : "text-base"} ${chosen() ? "text-tile-foreground" : "text-muted-foreground"}`}>{letter()}</Text>}>
+														<Icon name={symbol()!} size={pointer ? 15 : 19} tone={chosen() ? "onTile" : "muted"} />
 													</If>
 												</View>
 											</Toggle>

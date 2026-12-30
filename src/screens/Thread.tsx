@@ -22,7 +22,8 @@ import { heldFor, type RowData, threadBusy, threadRows, timeOf } from "../thread
 import { avatarOf } from "../components/look";
 import { SpaceAway } from "../components/SpaceAway";
 import { SpaceLine } from "../components/SpaceLine";
-import { Appear, Arrive, BotAvatar, Button, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, pointer, Pressable, scale, ScrollEdge, Spinner, spring, TickRail, tickRailWidth, toast, toastError } from "../ui";
+import { Button, Spinner } from "nsh-ui";
+import { Appear, Arrive, BotAvatar, distance, glass, glassFill, haptics, Icon, IconButton, type IconName, liquidGlass, panelRadius, pointer, Pressable, scale, ScrollEdge, spring, TickRail, tickRailWidth, toastError } from "../ui";
 
 /** The Thread reads in a centred column of at most 768pt on the desktops. */
 const COLUMN_WIDTH = 768;
@@ -207,7 +208,7 @@ function LoadEarlier() {
 			loading.set(false);
 		}
 	};
-	return <Button label={t("thread.earlier")} icon="history" size="sm" variant="ghost" loading={loading()} onPress={() => void load()} class="self-center" testID="load-earlier" />;
+	return <Button variant="ghost" size="sm" loading={loading()} onPress={() => void load()} class="self-center" testID="load-earlier"><Icon name="history" size={14} tone="muted" />{t("thread.earlier")}</Button>;
 }
 
 const SUGGESTIONS: { key: "weather" | "packing" | "reminder" | "water"; icon: IconName }[] = [
@@ -227,7 +228,7 @@ function OpeningThread() {
 		<View class="flex-1 items-center justify-center" testID="thread-opening">
 			<If when={!spaceAway()} else={<SpaceAway />}>
 				<If when={late()}>
-					<Spinner size={22} label={t("agent.starting")} />
+					<Spinner class="size-5.5 text-muted-foreground" accessibilityLabel={t("agent.starting")} />
 				</If>
 			</If>
 		</View>
@@ -261,16 +262,16 @@ function EmptyThread(props: { bot: Bot }) {
 				<Text class={`${pointer ? "text-xl" : "text-2xl"} text-center font-semibold text-foreground`}>{props.bot.name}</Text>
 				<Text class="max-w-[420px] text-center text-sm text-muted-foreground">{only() ? t("thread.emptyDetail") : props.bot.description || t("thread.emptyBot", { bot: props.bot.name })}</Text>
 			</View>
-			<If when={!needsService()} else={<Button label={t("ai.connectOne")} variant="primary" onPress={() => goToSettings("ai")} testID="connect-ai-service" />}>
+			<If when={!needsService()} else={<Button onPress={() => goToSettings("ai")} testID="connect-ai-service">{t("ai.connectOne")}</Button>}>
 				<If when={only()}>
 					<View class="w-full max-w-[460px] gap-2">
 						<Each of={SUGGESTIONS}>
 							{(s) => {
 								const words = () => t(`thread.suggestions.${s().key}`);
 								return (
-									<Pressable label={words()} onPress={() => void sendOrWait(props.bot.id, words()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class={`flex-row items-center gap-3 rounded-(--radius-md) bg-muted ${pointer ? "min-h-10 px-3" : "min-h-13 px-4"}`}>
+									<Pressable label={words()} onPress={() => void sendOrWait(props.bot.id, words()).catch((e) => toastError(t("common.sendFailed"), errorText(e)))} class={`flex-row items-center gap-3 rounded-(--radius-xl) bg-card ${pointer ? "min-h-10 px-3" : "min-h-13 px-4"}`}>
 										<Icon name={s().icon} size={pointer ? 16 : 20} tone="primary" />
-										<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{words()}</Text>
+										<Text class={`flex-1 ${pointer ? "text-sm" : "text-base"} text-foreground`}>{words()}</Text>
 										<Icon name="arrow-up" size={pointer ? 13 : 16} tone="faint" />
 									</Pressable>
 								);
@@ -293,13 +294,13 @@ function OtherBotWaiting() {
 	return (
 		<If when={waiting()}>
 			{(other) => (
-				<View class="px-3 pb-2">
+				<View class="px-4 pb-2">
 					<View class={COLUMN}>
 						<Arrive>
-							<View class={`flex-row items-center gap-2 rounded-(--radius-card) bg-muted ${pointer ? "px-3 py-1.5" : "px-4 py-2"}`} style={{ borderCurve: "continuous" }} testID="other-bot-waiting">
+							<View class={`flex-row items-center gap-2 rounded-(--panel-radius) bg-card ${pointer ? "px-3 py-1.5" : "px-4 py-2"}`} style={{ borderCurve: "continuous" }} testID="other-bot-waiting">
 								<BotAvatar {...avatarOf(other())} size="xs" />
-								<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-sm"} text-foreground`}>{t("thread.otherWaiting", { bot: other().name })}</Text>
-								<Button label={t("thread.review")} size="sm" variant="tinted" onPress={() => showBot(other().id)} testID="review-other-bot" />
+								<Text class={`flex-1 ${pointer ? "text-sm" : "text-sm"} text-foreground`}>{t("thread.otherWaiting", { bot: other().name })}</Text>
+								<Button variant="outline" size="sm" onPress={() => showBot(other().id)} testID="review-other-bot">{t("thread.review")}</Button>
 							</View>
 						</Arrive>
 					</View>
@@ -316,7 +317,7 @@ function PendingApproval() {
 		// Each has a card of its own: the next one isn't being answered because the one before was.
 		<Each of={first()} key={(a) => a.id}>
 			{(a) => (
-				<View class="px-3 pb-2">
+				<View class="px-4 pb-2">
 					<View class={COLUMN}>
 						<ApprovalBody approval={a()} />
 					</View>
@@ -327,7 +328,7 @@ function PendingApproval() {
 }
 
 /** The buttons beside a one-line field sit on its middle; beside a taller one they stay at its foot. */
-const composerButton = pointer ? "mb-0.5" : "";
+const composerButton = pointer ? "mb-[3px]" : "";
 
 /** Whose composer it is: the bot's ID. */
 const threadKeyOf = () => currentBot();
@@ -404,8 +405,8 @@ export function Composer(props: { onSent?: () => void }) {
 	setTimeout(() => (opened = true), 0);
 	return (
 		<View
-			class={`rounded-(--radius-lg) p-1 ${glassFill}`}
-			style={[{ borderCurve: "continuous" }, glass("regular")]}
+			class={`${panelRadius} p-1 ${glassFill}`}
+			style={[{ borderCurve: "continuous" }, glass()]}
 			testID="composer"
 		>
 			<If when={replyIn(thread())}>
@@ -440,21 +441,12 @@ export function Composer(props: { onSent?: () => void }) {
 				{/* Send and Stop take each other's place: the one that comes grows in. */}
 				<If when={threadBusy()}>
 					<Appear still={!opened} class={composerButton}>
-						<IconButton icon="square-filled" label={t("thread.stop")} variant="secondary" shape="round" tone="default" disabled={!spaceThere()} onPress={stop} testID="stop" />
+						<IconButton icon="square-filled" label={t("thread.stop")} variant="secondary" tone="default" disabled={!spaceThere()} onPress={stop} testID="stop" />
 					</Appear>
 				</If>
 				<If when={!threadBusy() || hasDraft()}>
 					<Appear still={!opened} class={composerButton}>
-						<IconButton
-							icon="arrow-up"
-							label={t("common.send")}
-							variant="primary"
-							shape="round"
-							disabled={!hasDraft()}
-							loading={sending()}
-							onPress={() => void send()}
-							testID="send"
-						/>
+						<IconButton icon="arrow-up" label={t("common.send")} variant="default" disabled={!hasDraft()} loading={sending()} onPress={() => void send()} testID="send" />
 					</Appear>
 				</If>
 			</View>
@@ -693,7 +685,7 @@ export function ThreadView(props: { topInset?: number }) {
 			</If>
 			{/* What scrolls under the header and the composer dissolves into the page, so neither is read through text. */}
 			<If when={shown()}>
-				<ScrollEdge height={top()} fade={pointer ? 14 : 20} visible />
+				<ScrollEdge height={top()} solid={line() > 0} fade={pointer ? 14 : 20} visible />
 				<ScrollEdge edge="bottom" height={Math.max(0, dock() - jumpRow() - 12)} fade={28} visible />
 			</If>
 			<View class="absolute right-0 left-0" style={{ top: props.topInset ?? 0 }} onLayout={({ bounds }) => line.set(bounds.size.height)}>
@@ -722,13 +714,13 @@ export function ThreadView(props: { topInset?: number }) {
 				<If when={!atEnd() && shown()}>
 					<View class="items-center pb-2" style={{ pointerEvents: "box-none" }}>
 						<Arrive from={distance.label}>
-							<IconButton icon="arrow-down" label={t("thread.latest")} variant="glass" shape="round" onPress={() => toEnd()} testID="jump-latest" />
+							<IconButton icon="arrow-down" label={t("thread.latest")} variant="glass" onPress={() => toEnd()} testID="jump-latest" />
 						</Arrive>
 					</View>
 				</If>
 				<OtherBotWaiting />
 				<PendingApproval />
-				<View class="px-3">
+				<View class="px-4">
 					<View class={COLUMN}>
 						<Composer onSent={() => toEnd()} />
 					</View>

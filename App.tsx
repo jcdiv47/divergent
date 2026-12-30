@@ -14,7 +14,8 @@ import { DesktopShell } from "./src/shell/Desktop";
 import { MobileShell } from "./src/shell/Mobile";
 import { installMenuBar } from "./src/shell/MenuBar";
 import { installQuickAsk } from "./src/screens/QuickAsk";
-import { Spinner, toast, Toaster } from "./src/ui";
+import { Spinner, toast } from "nsh-ui";
+import { AppToaster } from "./src/ui";
 import { startUpdates } from "./src/updates";
 
 startAgent();
@@ -48,7 +49,7 @@ effect(() => {
 	if (!removedFromSpace()) return;
 	untracked(() => {
 		removedFromSpace.set(false);
-		toast({ title: t("space.removed"), description: t("space.removedDetail") });
+		toast(t("space.removed"), { description: t("space.removedDetail") });
 	});
 });
 
@@ -64,14 +65,14 @@ function App() {
 					</View>
 				}
 			>
-				<If when={spaceKnown()} else={<View class="flex-1 items-center justify-center"><Spinner size={22} label={t("agent.starting")} /></View>}>
+				<If when={spaceKnown()} else={<View class="flex-1 items-center justify-center"><Spinner class="size-4 text-muted-foreground" /></View>}>
 					<If when={inSpace()} else={<Welcome />}>{wide() ? <DesktopShell /> : <MobileShell />}</If>
 				</If>
 			</If>
 			<JoinSpaceSheet />
 			<AddDeviceSheet />
 			<SaveCodeSheet />
-			<Toaster />
+			<AppToaster />
 		</View>
 	);
 }

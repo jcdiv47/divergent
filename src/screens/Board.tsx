@@ -9,7 +9,8 @@ import { BotTitle } from "../components/BotTitle";
 import { headerMenu, Page } from "../components/Page";
 import { errorText } from "../errors";
 import { composerSeed, openArtifact, openPlace } from "../nav";
-import { type Action, ActionMenu, Arrive, Button, Disclosure, Empty, Group, Icon, type IconName, IconButton, largeText, ObjectMenu, pointer, Pressable, Row, SearchField, Segmented, Spinner, toastError, transition } from "../ui";
+import { Button, Spinner } from "nsh-ui";
+import { type Action, ActionMenu, Arrive, Disclosure, EmptyState, Group, Icon, IconButton, type IconName, largeText, ObjectMenu, pointer, Pressable, Row, SearchField, Segmented, toastError, transition } from "../ui";
 import { artifactIcon } from "../components/look";
 
 const continuous = { borderCurve: "continuous" } as const;
@@ -72,7 +73,7 @@ function arranging(ids: () => string[], across: boolean) {
 /** What follows the pointer while a page is dragged. */
 function Carried(props: { artifact: Artifact }) {
 	return (
-		<View class="flex-row items-center gap-2 rounded-full border border-popover-border bg-popover px-3 py-1.5 shadow-lg shadow-shadow">
+		<View class="flex-row items-center gap-2 rounded-full border border-menu-border bg-popover px-3 py-1.5 shadow-lg">
 			<Icon name={artifactIcon(props.artifact.icon)} size={14} tone="primary" />
 			<Text class="text-[13px] font-semibold text-popover-foreground">{props.artifact.title}</Text>
 		</View>
@@ -114,14 +115,14 @@ function Tile(props: { artifact: Artifact; first: boolean; last: boolean }) {
 				onPress={open}
 				dragValue={pointer ? { page: a().id } : undefined}
 				dragPreview={pointer ? <Carried artifact={a()} /> : undefined}
-				class={`flex-1 gap-2.5 overflow-hidden p-4 ${pointer ? "rounded-(--radius-md) bg-muted" : "rounded-(--radius-xl) bg-card"} ${transition.press} active:scale-98 motion-reduce:active:scale-100 data-dragging:opacity-40`}
+				class={`flex-1 gap-2.5 overflow-hidden p-4 rounded-(--panel-radius) bg-card ${transition.press} active:scale-98 motion-reduce:active:scale-100 data-dragging:opacity-40`}
 				style={continuous}
 				testID={`tile-${a().id}`}
 			>
 				<Pressable label={t("artifact.open", { title: a().title })} hint={a().summary} onPress={open} class="gap-0.5">
 					<View class="flex-row items-center gap-1.5">
 						<Icon name={artifactIcon(a().icon)} size={pointer ? 14 : 16} tone="primary" />
-						<Text role="header" class={`flex-1 truncate font-semibold text-foreground ${pointer ? "text-[13px]" : "text-[15px]"}`}>{a().title}</Text>
+						<Text role="header" class={`flex-1 truncate font-semibold text-foreground ${pointer ? "text-sm" : "text-[15px]"}`}>{a().title}</Text>
 					</View>
 					<If when={summary()}>
 						<Text class={`line-clamp-2 text-muted-foreground ${pointer ? "text-xs" : "text-[13px]"}`}>{summary()}</Text>
@@ -163,7 +164,7 @@ function Grid(props: { pinned: Artifact[] }) {
 function PageRow(props: { artifact: Artifact; first: boolean; action?: "pin"; value?: string }) {
 	const a = () => props.artifact;
 	return (
-		<View class={`flex-row items-center ${props.first ? "" : "border-t border-hairline"}`}>
+		<View class={`flex-row items-center ${props.first ? "" : "border-t border-border"}`}>
 			<View class="min-w-0 flex-1">
 				<Row
 					first
@@ -193,9 +194,9 @@ function Others(props: { pages: Artifact[]; archived: Artifact[]; hint: boolean 
 				</Group>
 			</If>
 			<If when={props.archived.length > 0}>
-				<View class={pointer ? "px-1" : "px-4"}>
+				<View class="px-4">
 					<Disclosure title={t("board.archived")} detail={String(props.archived.length)} testID="board-archived">
-						<View class={pointer ? "-mx-1" : "-mx-4"}>
+						<View class="-mx-4">
 							<Group>
 								<Each of={props.archived} key={(a) => a.id}>{(a, i) => <PageRow artifact={a()} first={i() === 0} />}</Each>
 							</Group>
@@ -212,8 +213,8 @@ function Others(props: { pages: Artifact[]; archived: Artifact[]; hint: boolean 
 /** The Board as a list to arrange: what is on it, in order, then what could be. */
 function Arrange(props: { pinned: Artifact[]; pages: Artifact[] }) {
 	const drag = arranging(() => props.pinned.map((a) => a.id), false);
-	const row = `flex-row items-center gap-3 ${pointer ? "min-h-11 px-3" : "min-h-15 px-4 py-2"}`;
-	const name = `min-w-0 flex-1 line-clamp-2 font-medium text-foreground ${pointer ? "text-[13px]" : "text-base"}`;
+	const row = `flex-row items-center gap-3 px-4 ${pointer ? "min-h-11" : "min-h-15 py-2"}`;
+	const name = `min-w-0 flex-1 line-clamp-2 font-medium text-foreground ${pointer ? "text-sm" : "text-base"}`;
 	return (
 		<View class="gap-6">
 			<Group title={t("board.onBoard")} note={props.pinned.length > 1 ? t("board.arrangeHint") : undefined} testID="board-edit">
@@ -222,8 +223,8 @@ function Arrange(props: { pinned: Artifact[]; pages: Artifact[] }) {
 						{(a, i) => {
 							const mark = () => (drag.over()?.id === a().id ? drag.over() : null);
 							return (
-								<View {...drag.target(a().id)} class={`${row} ${i() === 0 ? "" : "border-t border-hairline"}`} testID={`edit-${a().id}`}>
-									<IconButton icon="minus" label={t("board.unpinPage", { title: a().title })} variant="secondary" shape="round" size="sm" tone="destructive" tooltip={false} onPress={() => place(a().id, "unpin")} testID={`unpin-${a().id}`} />
+								<View {...drag.target(a().id)} class={`${row} ${i() === 0 ? "" : "border-t border-border"}`} testID={`edit-${a().id}`}>
+									<IconButton icon="minus" label={t("board.unpinPage", { title: a().title })} variant="secondary" size="sm" tone="destructive" tooltip={false} onPress={() => place(a().id, "unpin")} testID={`unpin-${a().id}`} />
 									<View class={largeText() ? "min-w-0 flex-1 gap-2" : "min-w-0 flex-1 flex-row items-center gap-3"}>
 										<Text class={largeText() ? name.replace("flex-1 ", "") : name}>{a().title}</Text>
 										<Segmented
@@ -258,8 +259,8 @@ function Arrange(props: { pinned: Artifact[]; pages: Artifact[] }) {
 				<Group title={t("board.more")}>
 					<Each of={props.pages} key={(a) => a.id}>
 						{(a, i) => (
-							<View class={`${row} ${i() === 0 ? "" : "border-t border-hairline"}`}>
-								<IconButton icon="plus" label={t("board.pinPage", { title: a().title })} variant="secondary" shape="round" size="sm" tone="primary" tooltip={false} onPress={() => place(a().id, "pin")} testID={`add-${a().id}`} />
+							<View class={`${row} ${i() === 0 ? "" : "border-t border-border"}`}>
+								<IconButton icon="plus" label={t("board.pinPage", { title: a().title })} variant="secondary" size="sm" tone="primary" tooltip={false} onPress={() => place(a().id, "pin")} testID={`add-${a().id}`} />
 								<Text class={name}>{a().title}</Text>
 							</View>
 						)}
@@ -276,7 +277,7 @@ function Arrange(props: { pinned: Artifact[]; pages: Artifact[] }) {
 function FirstPage() {
 	return (
 		<View class="gap-2">
-			<Empty icon="layout-grid" title={t("board.empty")} description={t("board.emptyDetail", { bot: currentBotRecord()?.name ?? "Jarvis" })} />
+			<EmptyState icon="layout-grid" title={t("board.empty")} description={t("board.emptyDetail", { bot: currentBotRecord()?.name ?? "Jarvis" })} />
 			<Group>
 				<Each of={KINDS}>
 					{(kind, i) => <Row first={i() === 0} icon={kind().icon} iconTone="primary" title={t(`board.kind.${kind().key}`)} detail={t(`board.for.${kind().key}`)} chevron onPress={() => begin(kind().key)} testID={`begin-${kind().key}`} />}
@@ -305,7 +306,7 @@ export function Board() {
 	const trailing = () => (
 		<View class="flex-row items-center gap-1">
 			<If when={arrangeable()}>
-				<Button label={editing() ? t("common.done") : t("board.edit")} size="sm" variant={editing() ? "primary" : "ghost"} onPress={() => edit(!editing())} testID="board-edit-toggle" />
+				<Button variant={editing() ? "default" : "ghost"} size="sm" onPress={() => edit(!editing())} testID="board-edit-toggle">{editing() ? t("common.done") : t("board.edit")}</Button>
 			</If>
 			<If when={!editing()}>
 				<ActionMenu label={t("board.new")} icon="plus" size="md" actions={kinds()} testID="board-new" />
@@ -318,7 +319,7 @@ export function Board() {
 			: [{ ...headerMenu(t("board.new"), kinds()), key: "new", symbol: "plus" } as import("nsh/types").HeaderItem, ...(arrangeable() ? [{ key: "edit", label: t("board.edit"), onPress: () => edit(true) }] : [])];
 	return (
 		<Page title={t("place.board")} heading={() => <BotTitle place={t("place.board")} />} grouped wide trailing={trailing()} iosItems={iosItems()} testID="board">
-			<If when={appState()} else={<View class="items-center py-12"><Spinner size={20} /></View>}>
+			<If when={appState()} else={<View class="items-center py-12"><Spinner class="size-5 text-muted-foreground" /></View>}>
 				<If when={artifacts().length > 0} else={<FirstPage />}>
 					<If when={!editing()} else={<Arrive from={0}><Arrange pinned={pinned()} pages={pages()} /></Arrive>}>
 						<Arrive from={0} class="gap-6">
@@ -328,7 +329,7 @@ export function Board() {
 							<If
 								when={words() === ""}
 								else={
-									<If when={found().length > 0} else={<Empty icon="search" title={t("board.noMatch")} />}>
+									<If when={found().length > 0} else={<EmptyState icon="search" title={t("board.noMatch")} />}>
 										<Group>
 											<Each of={found()} key={(a) => a.id}>{(a, i) => <PageRow artifact={a()} first={i() === 0} value={a().pin ? t("board.pinned") : undefined} />}</Each>
 										</Group>

@@ -239,6 +239,8 @@ What the design builds on, and what each provides:
 | **`pi-telemetry`** | Pi's telemetry package: IDs only, no content ([Runtime](architecture/runtime.md#the-host)) |
 | **`PiUI`** | Pi's typed generated-UI vocabulary, which artifact views extend ([Artifacts](architecture/artifacts.md#views-a-declarative-vocabulary)) |
 | **NSH** (Native Shell) | The UI runtime: TSX rendered with native views on each platform, its `nsh/base` elements, native modules, and `nsh package` for the apps ([Platforms](architecture/platforms.md)) |
+| **nsh-ui** | NSH's component library, in Rust and compiled into the app: the controls the UI is made of, all drawn from the tokens of one theme file ([The `ui` layer](DESIGN.md#the-ui-layer)). Each NSH release line has a line of nsh-ui's, and the two move together ([Updates](architecture/platforms.md#updates)) |
+| **Figtree** | The app's typeface, under the SIL Open Font License |
 | **QuickJS** | The JavaScript engine `divergent-host` runs the agent core and each codemode script in ([Platforms](architecture/platforms.md#quickjs)) |
 | **tailcat** | Tailscale's WireGuard data plane without its control plane, linked into the app and `divergent-host` through its C API: an encrypted point-to-point tunnel from a space to each device, with NAT traversal and DERP relaying, in user space ([Devices](architecture/devices.md#the-tunnel)) |
 | **SQLCipher** | SQLite with every page encrypted, for the runtime store, datasets and index on the server and the cache on devices ([Vault](architecture/vault.md#how-the-vault-is-stored)) |

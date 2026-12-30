@@ -39,6 +39,7 @@
   },
   "settings": {
     "appearance": {
+      "page": "Look and Language",
       "title": "Appearance",
       "note": "Kept on this device.",
       "system": "Automatic",
@@ -206,9 +207,6 @@
       "maps": {"title": "Maps", "note": "Bots open directions on the device you ask from."},
       "health": {"title": "Health", "note": "Bots read daily values, such as steps and sleep, from Apple Health or Health Connect, and ask you each time. They can't change anything there."},
       "on": "On %{names}",
-      "goAhead": "Go Ahead",
-      "askIfUnsure": "Ask If Unsure",
-      "alwaysAsk": "Always Ask Me",
       "saveFailed": "That wasn't changed"
     },
     "share": {
@@ -293,7 +291,7 @@
     "facts": {
       "note": "What %{bot} knows about you, from Facts.md in its vault folder. Pinned facts come first; temporary ones expire.",
       "emptyDetail": "%{bot} remembers what you tell it, or add one below.",
-      "title": "Facts · %{bot}",
+      "title": "Facts",
       "until": "Until %{date}",
       "failed": "The fact wasn't saved",
       "empty": "No facts yet",
@@ -324,7 +322,7 @@
     "usage": {
       "tokens": "%{count} tokens",
       "title": "Spend by Model",
-      "note": "Estimated from each provider's prices. Budgets come later.",
+      "note": "Estimated from each provider's prices.",
       "empty": "No usage yet",
       "total": "Total"
     },
@@ -505,9 +503,7 @@
     "token": "Token",
     "tokenSaved": "Saved. Paste a new token to replace it",
     "tokenPlaceholder": "Paste the server's token, if it needs one",
-    "policy": "Write Policy",
-    "policyNote": "Tools that only read run without asking. For the others: Allow runs them in conversations you start, Ask shows each call for approval, and Review asks unless the call clearly matches your request.",
-    "policyLabel": "Write policy",
+    "policyNote": "Tools that only read run without asking.",
     "on": "On",
     "onDetail": "Turned off, its tools are unavailable to every bot",
     "readTools": "Read tools run without asking",
@@ -517,10 +513,21 @@
     "removeButton": "Remove Server…"
   },
   "policy": {
-    "read": "Read Only",
+    "title": "Before Changing Anything",
     "allow": "Allow",
     "ask": "Ask",
-    "review": "Review"
+    "name": {
+      "read": "Read Only",
+      "allow": "Go Ahead",
+      "review": "Ask If Unsure",
+      "ask": "Always Ask Me"
+    },
+    "detail": {
+      "read": "Runs commands without asking. Choose it only if the account itself can't change anything.",
+      "allow": "Makes the change without stopping to ask, in conversations you start.",
+      "review": "Goes ahead only when it clearly matches what you asked for.",
+      "ask": "Shows you the change and waits for Allow."
+    }
   },
   "updates": {
     "note": {
@@ -843,7 +850,7 @@
     "noCap": "None",
     "start": "Start",
     "reason": "Let your bots act while you're away",
-    "until": "Away until %{time}",
+    "until": "Away Until %{time}",
     "activeNote": "Your next message to a bot ends this. A card then says what happened.",
     "capped": "Ends when your bots have spent %{amount}.",
     "end": "I'm Back",
@@ -897,8 +904,7 @@
     "split": "Split into SSH Fields",
     "user": "User",
     "userPlaceholder": "The account your bots sign in as",
-    "policy": "Policy",
-    "policyNote": "Read Only runs commands without asking, so choose it only if the account itself can't change anything. Allow runs commands in requests you start; Ask asks each time; Review asks unless a command clearly matches your request. Workspace files and Bash always ask.",
+    "policyNote": "Workspace files and Bash always ask.",
     "connection": "Connection",
     "test": "Test Connection",
     "testDetail": "Signs in and runs a fixed printf; no background job",
@@ -1037,7 +1043,7 @@
     "result": "Result",
     "brief": "Brief",
     "review": "Review in Thread",
-    "transcript": "Worker transcript",
+    "transcript": "Worker Transcript",
     "transcriptNote": "Read-only. System messages are left out.",
     "worker": "Worker",
     "card": "Card"
@@ -1991,9 +1997,9 @@
     "nobody": "no bots"
   },
   "control": {
-    "less": "Less %{name}",
-    "more": "More %{name}",
-    "chooseDate": "Choose a Date"
+    "chooseDate": "Choose a Date",
+    "previousMonth": "Previous Month",
+    "nextMonth": "Next Month"
   },
   "notifications": {
     "channel": {

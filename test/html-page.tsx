@@ -3,7 +3,8 @@ import { mount, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { spaceView, selectBot, startAgent } from "../src/agent";
 import { pageSaves } from "../src/components/HtmlPage";
-import { Button, Toaster } from "../src/ui";
+import { Button } from "nsh-ui";
+import { AppToaster } from "../src/ui";
 
 startAgent();
 
@@ -12,10 +13,10 @@ function Saves() {
 	const send = (action: string, value: string) => () => saves.heard(JSON.stringify({ action, args: { value } }));
 	return (
 		<View class="flex-1">
-			<Button label="Send Coffee" onPress={send("add", "Coffee")} />
-			<Button label="Send Wipe" onPress={send("wipe", "")} />
-			<Button label="Other Bot" onPress={() => selectBot("homelab")} />
-			<Button label="Send Many" onPress={() => Array.from({ length: 100 }, (_, i) => send("add", String(i))())} />
+			<Button variant="secondary" onPress={send("add", "Coffee")}>Send Coffee</Button>
+			<Button variant="secondary" onPress={send("wipe", "")}>Send Wipe</Button>
+			<Button variant="secondary" onPress={() => selectBot("homelab")}>Other Bot</Button>
+			<Button variant="secondary" onPress={() => Array.from({ length: 100 }, (_, i) => send("add", String(i))())}>Send Many</Button>
 		</View>
 	);
 }
@@ -27,7 +28,7 @@ mount(() => (
 				<If when={spaceView()}>
 					<Saves />
 				</If>
-				<Toaster />
+				<AppToaster />
 			</View>
 		)}
 	</Window>

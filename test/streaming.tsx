@@ -4,7 +4,8 @@ import { Window } from "nsh/desktop";
 import { currentBotRecord, keyState, liveState, startAgent, threadItems } from "../src/agent";
 import { ThreadView } from "../src/screens/Thread";
 import { heldFor, threadRows } from "../src/thread-rows";
-import { Button, Toaster } from "../src/ui";
+import { Button } from "nsh-ui";
+import { AppToaster } from "../src/ui";
 
 const ran = { rows: 0, hold: 0, live: 0, keys: 0, together: 0, serialized: 0 };
 const shown = signal("");
@@ -33,12 +34,12 @@ mount(() => (
 		{() => (
 			<View class="flex-1 bg-background">
 				<View class="flex-row gap-2 pt-14">
-					<Button label="Count" onPress={count} />
+					<Button variant="secondary" onPress={count}>Count</Button>
 				</View>
 				<Text testID="ran">{shown()}</Text>
 				<Text>{keyState().brave ? "Brave is there" : "No Brave"}</Text>
 				<ThreadView />
-				<Toaster />
+				<AppToaster />
 			</View>
 		)}
 	</Window>

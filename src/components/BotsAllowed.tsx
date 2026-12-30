@@ -4,7 +4,7 @@
 import { signal, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { spaceView } from "../agent";
-import { Group, pointer, Row, Segmented, Switch } from "../ui";
+import { Group, pointer, Row, Segmented, SettingSwitch } from "../ui";
 import { avatarOf } from "./look";
 
 /** `value`: the bots it is limited to, or null for every bot. With one bot and no limit there is nothing to choose. */
@@ -20,7 +20,7 @@ export function BotsAllowed(props: { value: string[] | null; onChange: (bots: st
 	return (
 		<If when={bots().length > 1 || props.value !== null}>
 			<Group title={t("allowed.title")} note={t(props.value === null ? "allowed.allNote" : chosen().length === 0 ? "allowed.noneNote" : "allowed.someNote")} testID="bots-allowed">
-				<View class={pointer ? "p-3" : "p-4"}>
+				<View class="p-4">
 					<Segmented label={t("allowed.title")} options={[{ value: "all", label: t("allowed.all") }, { value: "some", label: t("allowed.some") }]} value={props.value === null ? "all" : "some"} onChange={(v) => props.onChange(v === "all" ? null : last())} />
 				</View>
 				<If when={props.value !== null}>
@@ -29,7 +29,7 @@ export function BotsAllowed(props: { value: string[] | null; onChange: (bots: st
 							<Row
 								title={b().name}
 								avatar={avatarOf(b())}
-								action={<Switch hideLabel label={b().name} checked={chosen().includes(b().id)} onChange={(on) => choose(on ? [...chosen(), b().id] : chosen().filter((id) => id !== b().id))} testID={`allowed-${b().id}`} />}
+								action={<SettingSwitch hideLabel label={b().name} checked={chosen().includes(b().id)} onChange={(on) => choose(on ? [...chosen(), b().id] : chosen().filter((id) => id !== b().id))} testID={`allowed-${b().id}`} />}
 							/>
 						)}
 					</Each>

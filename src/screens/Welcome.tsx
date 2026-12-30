@@ -9,11 +9,11 @@ import { FormSheet, Icon, type IconName, pointer, Pressable } from "../ui";
 
 function Choice(props: { icon: IconName; title: string; detail: string; onPress: () => void; testID: string }) {
 	return (
-		<Pressable label={props.title} hint={props.detail} onPress={props.onPress} class={`flex-row items-center gap-3.5 rounded-(--radius-lg) ${pointer ? "bg-muted p-3.5" : "bg-card p-4"}`} testID={props.testID}>
+		<Pressable label={props.title} hint={props.detail} onPress={props.onPress} class={`flex-row items-center gap-3.5 rounded-(--panel-radius) bg-card ${pointer ? "p-3.5" : "p-4"}`} testID={props.testID}>
 			<Icon name={props.icon} size={pointer ? 20 : 24} tone="primary" />
 			<View class="flex-1 gap-0.5">
-				<Text class={`${pointer ? "text-[14px]" : "text-[17px]"} font-semibold text-foreground`}>{props.title}</Text>
-				<Text class={`${pointer ? "text-[12px]" : "text-[14px]"} leading-snug text-muted-foreground`}>{props.detail}</Text>
+				<Text class={`${pointer ? "text-sm" : "text-[17px]"} font-semibold text-foreground`}>{props.title}</Text>
+				<Text class={`${pointer ? "text-xs" : "text-[14px]"} leading-snug text-muted-foreground`}>{props.detail}</Text>
 			</View>
 			<Icon name="chevron-right" size={14} tone="faint" />
 		</Pressable>

@@ -7,7 +7,8 @@ import { type Routine, request, spaceView } from "../agent";
 import { errorText } from "../errors";
 import { formatLocale } from "../language";
 import { say } from "../said";
-import { Button, Field, gliding, Group, pointer, Row, Segmented, Switch, toastError } from "../ui";
+import { Button } from "nsh-ui";
+import { gliding, Group, pointer, Row, Segmented, SettingSwitch, TextField, toastError } from "../ui";
 
 export const dollars = (n: number) => (n > 0 && n < 0.01 ? "< $0.01" : `$${n.toLocaleString(formatLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 /** A limit someone chose: "$2", "$2.50". */
@@ -20,7 +21,7 @@ export function amount(text: string): number | null {
 
 const spending = () => spaceView()?.spending ?? null;
 const attempt = (work: Promise<unknown>) => work.catch((error: unknown) => toastError(t("spending.failed"), errorText(error)));
-const pad = () => `gap-3 ${pointer ? "p-3" : "p-4"}`;
+const pad = () => `gap-3 p-4`;
 
 /** An amount to type, with the button that takes it. */
 function Amount(props: { label: string; button: string; from?: number; onSave: (usd: number) => Promise<unknown>; testID: string }) {
@@ -35,8 +36,8 @@ function Amount(props: { label: string; button: string; from?: number; onSave: (
 	};
 	return (
 		<View class="gap-2">
-			<Field label={props.label} value={text()} onChange={text.set} placeholder="$" autoCapitalize="none" testID={props.testID} />
-			<Button label={props.button} variant="primary" size="sm" disabled={amount(text()) === null} loading={busy()} onPress={() => void save()} class="self-start" testID={`${props.testID}-save`} />
+			<TextField label={props.label} value={text()} onChange={text.set} placeholder="$" autoCapitalize="none" testID={props.testID} />
+			<Button size="sm" disabled={amount(text()) === null} loading={busy()} onPress={() => void save()} class="self-start" testID={`${props.testID}-save`}>{props.button}</Button>
 		</View>
 	);
 }
@@ -57,10 +58,10 @@ function DailyLimit() {
 				detail={reached() ? t("spending.reached") : daily() === null ? t("common.off") : t("spending.dailyOn", { amount: limit(daily()!) })}
 				icon={reached() ? "triangle-alert" : "gauge"}
 				iconTone={reached() ? "warning" : undefined}
-				action={<Switch hideLabel label={t("spending.daily")} checked={daily() !== null} onChange={(on) => { other.set(false); void save(on ? 2 : null); }} testID="daily-limit" />}
+				action={<SettingSwitch hideLabel label={t("spending.daily")} checked={daily() !== null} onChange={(on) => { other.set(false); void save(on ? 2 : null); }} testID="daily-limit" />}
 			/>
 			<If when={daily() !== null}>
-				<View class={`border-t border-hairline ${pad()}`}>
+				<View class={`border-t border-border ${pad()}`}>
 					<Segmented label={t("spending.daily")} options={[...AMOUNTS.map((value) => ({ value: value as string, label: `$${value}` })), { value: "other", label: t("spending.other") }]} value={choice()} onChange={(value) => { other.set(value === "other"); if (value !== "other") void save(Number(value)); }} />
 					<If when={choice() === "other"}>
 						<Amount label={t("spending.otherAmount")} button={t("common.save")} from={AMOUNTS.includes(String(daily()) as (typeof AMOUNTS)[number]) ? undefined : (daily() ?? undefined)} onSave={(usd) => save(usd)} testID="daily-other" />
@@ -88,14 +89,14 @@ function RoutineLimit(props: { routine: Routine; first: boolean }) {
 		gliding(() => open.set(false));
 	};
 	return (
-		<View class={props.first ? "" : "border-t border-hairline"}>
+		<View class={props.first ? "" : "border-t border-border"}>
 			<Row
 				first
 				title={r().name}
 				detail={[bot(), paused() ? t("spending.paused") : t("spending.used", { used: dollars(used()), amount: limit(cap()) })].filter(Boolean).join(" · ")}
 				icon={paused() ? "circle-pause" : "alarm-clock"}
 				iconTone={paused() ? "warning" : undefined}
-				action={<Button label={t(paused() ? "spending.raise" : "spending.change")} size="sm" variant={paused() ? "primary" : "secondary"} onPress={() => gliding(() => open.set(!open()))} testID={`limit-${r().id}`} />}
+				action={<Button variant={paused() ? "default" : "secondary"} size="sm" onPress={() => gliding(() => open.set(!open()))} testID={`limit-${r().id}`}>{t(paused() ? "spending.raise" : "spending.change")}</Button>}
 			/>
 			<If when={open()}>
 				<View class={pad()}>

@@ -6,6 +6,14 @@
       "version": "0.1.58",
       "path": "ext/divergent-native",
       "module": "divergent-native"
+    },
+    {
+      "name": "nsh-ui",
+      "version": "0.2.0",
+      "source": "git+https://github.com/native-shell/nsh-ui?rev=2d2c872967dffba1f2ac8fddeb73a26a3c26b85a",
+      "commit": "2d2c872967dffba1f2ac8fddeb73a26a3c26b85a",
+      "dir": "github.com/native-shell/nsh-ui/2d2c872967df",
+      "module": "nsh-ui"
     }
   ]
 }

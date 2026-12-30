@@ -140,7 +140,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 		await app.waitFor("1 条记忆");
 		expect(englishIn(app, names)).toEqual([]);
 		await app.press("id:bot-memory");
-		await app.waitFor("记忆条目 · 管家");
+		await app.waitFor("记忆 · 管家");
 		expect(englishIn(app, names)).toEqual([]);
 		if (kind === "mac") await app.press("label:返回");
 		else await app.back();

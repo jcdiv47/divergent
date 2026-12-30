@@ -132,9 +132,9 @@ export function TickRail(props: {
 			<If when={hovered() !== null}>
 				{/* One card that stays while the pointer moves along the ticks; it takes no pointer of its own. */}
 				<PreviewCard top={cardTop()} onHeight={cardHeight.set} testID={props.testID ? `${props.testID}-card` : undefined}>
-					<Text class="truncate text-[14px] font-medium text-popover-foreground">{props.ticks[hovered() ?? 0]?.label ?? ""}</Text>
+					<Text class="truncate text-sm font-medium text-popover-foreground">{props.ticks[hovered() ?? 0]?.label ?? ""}</Text>
 					<If when={props.detail(hovered() ?? 0)}>
-						<Text class="text-[13px] leading-[1.45] text-muted-foreground line-clamp-3">{props.detail(hovered() ?? 0)}</Text>
+						<Text class="text-xs text-muted-foreground line-clamp-3">{props.detail(hovered() ?? 0)}</Text>
 					</If>
 				</PreviewCard>
 			</If>
@@ -147,7 +147,7 @@ function PreviewCard(props: { top: number; onHeight: (height: number) => void; t
 	const motion = createMotion({ enter: { keyframes: { opacity: [0, 1] }, duration: duration.instant, easing: ease.enter } });
 	return (
 		<View
-			class="absolute left-full w-[340px] gap-1 rounded-(--radius-card) border border-popover-border bg-popover px-3.5 py-3 shadow-lg shadow-shadow"
+			class="absolute left-full w-[340px] gap-1 rounded-(--popover-radius) border border-menu-border bg-popover px-3.5 py-3 shadow-lg"
 			style={[motion.style, { top: props.top, borderCurve: "continuous", pointerEvents: "none" }]}
 			accessibilityElementsHidden
 			onLayout={({ bounds }) => props.onHeight(bounds.size.height)}

@@ -28,9 +28,9 @@ export function PageHeader(props: { title: string; /** In the title's place, bef
 					<IconButton ref={props.backRef} icon="chevron-left" label={t("common.back")} onPress={props.onBack ?? back} />
 				</If>
 			}>
-				<View class="flex-row rounded-full bg-well p-0.5">
-					<IconButton icon="chevron-left" label={t("common.back")} size="sm" shape="round" disabled={!trail!.canBack()} onPress={trail!.back} />
-					<IconButton icon="chevron-right" label={t("common.forward")} size="sm" shape="round" disabled={!trail!.canForward()} onPress={trail!.forward} />
+				<View class="flex-row rounded-full bg-fill p-0.5">
+					<IconButton icon="chevron-left" label={t("common.back")} size="sm" disabled={!trail!.canBack()} onPress={trail!.back} />
+					<IconButton icon="chevron-right" label={t("common.forward")} size="sm" disabled={!trail!.canForward()} onPress={trail!.forward} />
 				</View>
 			</If>
 			{props.leading}
@@ -59,7 +59,7 @@ export function headerMenu(label: string, actions: Action[]): import("nsh/types"
 export type Trail = { canBack: () => boolean; canForward: () => boolean; back: () => void; forward: () => void };
 export const TrailContext = context<Trail | null>(null);
 
-const groundOf = (grouped?: boolean) => (grouped && !pointer ? "bg-grouped" : "bg-background");
+const groundOf = (grouped?: boolean) => (grouped && !pointer ? "bg-background" : "bg-background");
 
 /** A page's content in a column beside what it is about, with Back inside it and its own Close. `takeFocus`: it replaces
  * a page that had the keyboard's focus, which goes to its first button. */
@@ -161,7 +161,7 @@ export function Page(props: {
 			<View class={`flex-1 ${ground()}`}>
 				<StandingContext.Provider value={{ stands }}>{content()}</StandingContext.Provider>
 				{/* What scrolls under the bar dissolves into the page instead of being cut at a line. */}
-				<ScrollEdge height={0} fade={12} ground={props.grouped ? "grouped" : "background"} visible={props.underHeader ?? props.scroll !== false} />
+				<ScrollEdge height={0} fade={12} visible={props.underHeader ?? props.scroll !== false} />
 			</View>
 		</NavPage>
 	);

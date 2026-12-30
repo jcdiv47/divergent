@@ -5,7 +5,7 @@
 import { cleanup, computed, effect, type InputRef, keymap, platform, Scroll, signal, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { applied, type Command, difference, type Edit, format, type Formatting, formattingAt, newline, type Selection } from "../markdown-edit";
-import { Arrive, distance, GlassBar, type IconName, IconButton, pointer } from "../ui";
+import { Arrive, distance, GlassBar, IconButton, type IconName, pointer } from "../ui";
 
 const TOOLS: { command: Command; icon: IconName; keys: string }[] = [
 	{ command: "heading", icon: "heading", keys: "mod+shift+h" },

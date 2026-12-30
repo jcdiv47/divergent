@@ -8,6 +8,7 @@ import { BotAvatar, type Face } from "./BotAvatar";
 import { Icon, type IconName } from "./Icon";
 import { transition } from "./motion";
 import { pointer } from "./size";
+import { focusRing } from "./surfaces";
 
 /** A text cut where a phrase shows in it, whatever its case. */
 function marked(text: string, phrase: string): { text: string; match: boolean }[] {
@@ -27,7 +28,7 @@ function marked(text: string, phrase: string): { text: string; match: boolean }[
 function Words(props: { text: string; mark?: string; class: string }) {
 	return (
 		<Text class={props.class}>
-			<Each of={marked(props.text, props.mark ?? "")}>{(part) => <Text class={part().match ? "font-semibold text-accent-foreground" : ""}>{part().text}</Text>}</Each>
+			<Each of={marked(props.text, props.mark ?? "")}>{(part) => <Text class={part().match ? "font-semibold text-link" : ""}>{part().text}</Text>}</Each>
 		</Text>
 	);
 }
@@ -55,7 +56,7 @@ export function ResultRow(props: {
 			accessibilityLabel={props.label}
 			testID={props.testID}
 			style={{ borderCurve: "continuous" }}
-			class={`w-full flex-row items-center px-2.5 ${pointer ? "gap-2.5 rounded-(--radius-sm) py-2" : "gap-3 rounded-(--radius-md) py-2.5"} ${transition.wash} hover:bg-hover active:bg-pressed focus-visible:outline-2 focus-visible:outline-ring`}
+			class={`w-full flex-row items-center px-2.5 ${pointer ? "gap-2.5 rounded-(--radius-lg) py-2" : "gap-3 rounded-(--radius-xl) py-2.5"} ${transition.wash} hover:bg-hover active:bg-pressed ${focusRing}`}
 		>
 			<If when={props.icon} else={<BotAvatar {...props.avatar!} size={pointer ? "md" : "lg"} />}>
 				<View accessibilityElementsHidden class="shrink-0 items-center justify-center rounded-full bg-fill" style={{ width: slot, height: slot }}>
@@ -70,7 +71,7 @@ export function ResultRow(props: {
 			</If>
 			<View class="min-w-0 flex-1 gap-0.5">
 				<View class="flex-row items-center gap-2">
-					<Words text={props.title} mark={props.marks === "title" ? props.mark : undefined} class={`min-w-0 flex-1 truncate font-medium text-foreground ${pointer ? "text-[13px]" : "text-[17px]"}`} />
+					<Words text={props.title} mark={props.marks === "title" ? props.mark : undefined} class={`min-w-0 flex-1 truncate font-medium text-foreground ${pointer ? "text-sm" : "text-[17px]"}`} />
 					<If when={props.time}>
 						<Text class={`shrink-0 tabular-nums text-muted-foreground ${pointer ? "text-xs" : "text-[13px]"}`}>{props.time}</Text>
 					</If>

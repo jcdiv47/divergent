@@ -5,7 +5,8 @@ import { t } from "nsh/i18n";
 import { keyState, spaceStatus, spaceView } from "../agent";
 import type { SettingsPage } from "../nav";
 import { notificationAccess, turnOnNotifications } from "../notifications";
-import { Button, Group, type IconName, Row } from "../ui";
+import { Button } from "nsh-ui";
+import { Group, type IconName, Row } from "../ui";
 import { showCode } from "./Space";
 
 /** Whether What Bots Can Do was opened here once; null until it is read. */
@@ -46,7 +47,7 @@ export function FinishSettingUp(props: { open: (page: SettingsPage) => void }) {
 							iconTone={step().done ? "success" : "muted"}
 							chevron={!step().done && step().id !== next()}
 							onPress={step().done || step().id === next() ? undefined : step().go}
-							action={<If when={step().id === next()}><Button label={step().button} size="sm" variant="primary" onPress={() => step().go()} testID={`finish-${step().id}-go`} /></If>}
+							action={<If when={step().id === next()}><Button size="sm" onPress={() => step().go()} testID={`finish-${step().id}-go`}>{step().button}</Button></If>}
 							testID={`finish-${step().id}`}
 						/>
 					)}

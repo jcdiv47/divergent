@@ -7,7 +7,7 @@ import { platform, resource, setColorScheme, signal, Storage, Text, View } from 
 import { Application } from "nsh/desktop";
 import { AppSettings } from "nsh/mobile";
 import { t } from "nsh/i18n";
-import { authenticate, awayTitle, confirmedFor, currentDevice, deviceKind, deviceWording, keyState, login, type LoginStatus, offers, primaryBot, requestOf, SPACE, space, spaceAway, spaceStatus, spaceView, shareNow } from "../agent";
+import { awayTitle, confirmedFor, currentDevice, deviceKind, deviceWording, keyState, login, type LoginStatus, offers, primaryBot, requestOf, SPACE, space, spaceAway, spaceStatus, spaceView, shareNow } from "../agent";
 import { errorText } from "../errors";
 import { avatarOf } from "../components/look";
 
@@ -30,8 +30,8 @@ import { chooseHours, chooseLanguage, formatLocale, hours, language, LANGUAGES, 
 import { push, type SettingsPage, settingsPage } from "../nav";
 import { locationAccess } from "../location";
 import { askBattery, batteryAllows, notificationAccess, setStaysConnected, staysConnected, turnOnNotifications } from "../notifications";
-import { Badge, Button, Empty, Field, gliding, Group, KeyField, type KeyFieldControl, Icon, IconTile, pointer, Row, SearchField, Segmented, Spinner, StatusDot, Switch, type TileColor, toast, toastError, transition } from "../ui";
-import type { IconName } from "../ui";
+import { Button, Spinner, toast } from "nsh-ui";
+import { EmptyState, gliding, Group, Icon, type IconName, IconTile, KeyField, type KeyFieldControl, pointer, Row, SearchField, Segmented, SettingSwitch, StatusDot, TextField, type TileColor, toastError, transition } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
 
@@ -57,7 +57,7 @@ export function categories(): Category[] {
 		{ page: "webhooks", title: t("settings.category.webhooks"), icon: "link", color: "purple", group: "tools", when: spaceView()?.webhooks != null },
 		{ page: "tools", title: t("settings.category.tools"), icon: "wrench", color: "gray", group: "tools", when: offers("tools") },
 		{ page: "always", title: t("settings.category.always"), icon: "badge-check", color: "green", group: "tools", when: offers("always") },
-		{ page: "appearance", title: t("settings.appearance.title"), icon: "palette", color: "purple", group: "app" },
+		{ page: "appearance", title: t("settings.appearance.page"), icon: "palette", color: "purple", group: "app" },
 		{ page: "notifications", title: t("settings.category.notifications"), icon: "bell", color: "orange", group: "app" },
 		{ page: "away", title: t("away.title"), icon: "clock", color: "indigo", group: "app", when: spaceView()?.away !== undefined },
 		{ page: "running", title: t("settings.category.running"), icon: "refresh-cw", color: "gray", group: "app", when: mac },
@@ -90,11 +90,11 @@ const deviceIcon = (): IconName => (deviceKind() === "mac" ? "monitor" : "smartp
 /** This device's card, which says whether its space can be reached. Opens Devices. */
 export function DeviceCard(props: { onPress: () => void; /** In the Mac Settings sidebar: a row of it. */ compact?: boolean; selected?: boolean }) {
 	return (
-		<View role="button" accessibilityLabel={[deviceName(), statusText().label].join(t("list.separator"))} accessibilityState={{ selected: props.selected === true }} onPress={props.onPress} class={`flex-row items-center gap-3 ${props.compact ? `rounded-(--radius) p-2 ${transition.wash} ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}` : `rounded-(--radius-lg) ${pointer ? "bg-muted p-3" : "bg-card p-4"} active:opacity-80`} focus-visible:outline-2 focus-visible:outline-ring`} style={continuous} testID="device-card">
+		<View role="button" accessibilityLabel={[deviceName(), statusText().label].join(t("list.separator"))} accessibilityState={{ selected: props.selected === true }} onPress={props.onPress} class={`flex-row items-center gap-3 ${props.compact ? `rounded-(--radius-lg) p-2 ${transition.wash} ${props.selected ? "bg-sidebar-accent" : "hover:bg-hover active:bg-pressed"}` : `rounded-(--panel-radius) bg-card p-4 active:opacity-80`} focus-visible:outline-(length:--ring-width) focus-visible:outline-ring`} style={continuous} testID="device-card">
 			<IconTile icon={deviceIcon()} color="gray" />
 			<View class="flex-1 gap-0.5">
-				<Text class={`line-clamp-1 ${pointer ? "text-[14px]" : "text-lg"} font-semibold text-foreground`}>{deviceName()}</Text>
-				<Text class={`text-[13px] ${statusText().tone === "warning" ? "text-warning" : "text-muted-foreground"}`}>{statusText().label}</Text>
+				<Text class={`line-clamp-1 ${pointer ? "text-sm" : "text-lg"} font-semibold text-foreground`}>{deviceName()}</Text>
+				<Text class={`text-[13px] ${statusText().tone === "warning" ? "text-warning-ink" : "text-muted-foreground"}`}>{statusText().label}</Text>
 			</View>
 			<If when={!props.compact}>
 				<Icon name="chevron-right" size={14} tone="faint" />
@@ -117,7 +117,7 @@ export function SettingsIndex(props: { open: (page: SettingsPage) => void }) {
 			<If
 				when={!query().trim()}
 				else={
-					<If when={found().length > 0} else={<Empty icon="search" title={t("settings.noResults")} />}>
+					<If when={found().length > 0} else={<EmptyState icon="search" title={t("settings.noResults")} />}>
 						<Group>
 							<Each of={found()} key={(c) => c.page}>{(c, i) => row(c, () => i() === 0)}</Each>
 						</Group>
@@ -212,7 +212,7 @@ function PageContent(props: { page: SettingsPage }) {
 		case "quickask":
 			return <QuickAskAndShortcuts />;
 		default:
-			return <Empty icon="settings" title={t("settings.comingLater")} />;
+			return <EmptyState icon="settings" title={t("settings.comingLater")} />;
 	}
 }
 
@@ -249,7 +249,7 @@ function OnThisMac() {
 				Application.quit();
 				return;
 			}
-			toast({ title: on ? t("settings.running.keepOn") : t("settings.running.keepOff") });
+			toast(on ? t("settings.running.keepOn") : t("settings.running.keepOff"));
 		} catch (e) {
 			toastError(on ? t("settings.running.keepOnFailed") : t("settings.running.keepOffFailed"), errorText(e));
 		} finally {
@@ -276,13 +276,13 @@ function OnThisMac() {
 				title={t("settings.running.keep")}
 				detail={t("settings.running.keepDetail")}
 				icon="refresh-cw"
-				action={<Switch label={t("settings.running.keep")} hideLabel checked={status()?.keepRunning === true} disabled={!available() || busy()} onChange={(on) => void keepRunning(on)} testID="keep-running" />}
+				action={<SettingSwitch label={t("settings.running.keep")} hideLabel checked={status()?.keepRunning === true} disabled={!available() || busy()} onChange={(on) => void keepRunning(on)} testID="keep-running" />}
 			/>
 			<Row
 				title={t("settings.running.login")}
 				detail={status()?.keepRunning ? t("settings.running.loginCovered") : t("settings.running.loginDetail")}
 				icon="log-in"
-				action={<Switch label={t("settings.running.login")} hideLabel checked={atLogin() && status()?.keepRunning !== true} disabled={!available() || busy() || status()?.keepRunning === true} onChange={(on) => void openAtLogin(on)} testID="open-at-login" />}
+				action={<SettingSwitch label={t("settings.running.login")} hideLabel checked={atLogin() && status()?.keepRunning !== true} disabled={!available() || busy() || status()?.keepRunning === true} onChange={(on) => void openAtLogin(on)} testID="open-at-login" />}
 			/>
 		</Group>
 	);
@@ -313,7 +313,7 @@ function Usage() {
 			.sort((a, b) => b.cost - a.cost);
 	return (
 		<Group title={t("settings.usage.title")} note={t("settings.usage.note")}>
-			<If when={usage()} else={<View class="items-center py-6"><Spinner size={18} /></View>}>
+			<If when={usage()} else={<View class="items-center py-6"><Spinner class="size-4.5 text-muted-foreground" /></View>}>
 				<If when={rows().length > 0} else={<Row first title={t("settings.usage.empty")} icon="gauge" />}>
 					<Each of={rows()} key={(r) => r.model}>
 						{(r, i) => <Row first={i() === 0} title={nameOf(r().model)} detail={t("settings.usage.tokens", { count: r().tokens.toLocaleString(formatLocale()) })} value={dollars(r().cost)} icon="cpu" />}
@@ -333,7 +333,7 @@ function Vault() {
 	const info = resource(() => request<{ location: string; datasets: string; datasetList?: Dataset[]; files: number; bytes: number }>("vault"));
 	return (
 		<>
-			<Group title={t("settings.category.vault")}>
+			<Group>
 				<Row first title={t("settings.vault.size")} value={info() ? t("settings.vault.files", { count: info()!.files, size: bytes(info()!.bytes) }) : "…"} icon="hard-drive" />
 			</Group>
 			<Group
@@ -387,7 +387,7 @@ function ShareRow(props: { kind: Shareable }) {
 				title={t("settings.share.title")}
 				detail={on() ? (at() ? t("settings.share.last", { time: dayAndTime(at()!) }) : t("settings.share.none")) : t(`settings.share.${props.kind}.detail`)}
 				icon="share"
-				action={<Switch hideLabel label={t("settings.share.title")} checked={on()} disabled={busy()} onChange={(next) => void save(next)} testID={`share-${props.kind}`} />}
+				action={<SettingSwitch hideLabel label={t("settings.share.title")} checked={on()} disabled={busy()} onChange={(next) => void save(next)} testID={`share-${props.kind}`} />}
 			/>
 		</If>
 	);
@@ -426,15 +426,15 @@ function DeviceGroup(props: { group: "calendar" | "reminders" | "alarms" | "phot
 					title={t(`settings.tools.${props.group}.title`)}
 					detail={t("settings.tools.on", { names: who().map((d) => d.name).join(t("list.separator")) })}
 					icon={props.icon}
-					action={<Switch hideLabel label={t(`settings.tools.${props.group}.title`)} checked={on()} onChange={(next) => void save({ on: next })} testID={`tools-${props.group}-on`} />}
+					action={<SettingSwitch hideLabel label={t(`settings.tools.${props.group}.title`)} checked={on()} onChange={(next) => void save({ on: next })} testID={`tools-${props.group}-on`} />}
 				/>
 				<If when={props.group === "photos" && on() && platform.os === "ios"}>
 					<Row title={t("photos.open")} icon="search" iconTone="primary" chevron onPress={() => push({ name: "photo-search" })} testID="open-photo-search" />
 				</If>
 				<If when={on() && choice()}>
-					<View class={`gap-2 border-t border-hairline ${pointer ? "p-3" : "p-4"}`}>
+					<View class="gap-2 border-t border-border p-4">
 						<Text class="text-[13px] text-muted-foreground">{t(`settings.tools.${choice()!}.before`)}</Text>
-						<Segmented label={t(`settings.tools.${choice()!}.before`)} options={[{ value: "allow", label: t("settings.tools.goAhead") }, { value: "review", label: t("settings.tools.askIfUnsure") }, { value: "ask", label: t("settings.tools.alwaysAsk") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
+						<Segmented label={t(`settings.tools.${choice()!}.before`)} options={[{ value: "allow", label: t("policy.name.allow") }, { value: "review", label: t("policy.name.review") }, { value: "ask", label: t("policy.name.ask") }]} value={policy()} onChange={(next) => void save({ policy: next })} />
 					</View>
 					<If when={shares()}>{(kind) => <ShareRow kind={kind()} />}</If>
 				</If>
@@ -448,10 +448,10 @@ function DeviceTools() {
 	return (
 		<>
 			<Group title={t("settings.tools.builtIn")} note={t("settings.tools.builtInNote")}>
-				<Row first title={t("settings.tools.weather")} detail={t("settings.tools.weatherDetail")} icon="cloud-sun" value={t("policy.allow")} />
-				<Row title={t("settings.tools.web")} detail={keyState().brave ? t("settings.tools.brave") : keyState().deepseek ? t("settings.tools.deepseek") : t("settings.tools.webNeedsKey")} icon="globe" value={keyState().brave || keyState().deepseek ? t("policy.allow") : t("common.off")} />
-				<Row title={t("settings.category.vault")} detail={t("settings.tools.vaultDetail")} icon="notebook" value={t("policy.allow")} />
-				<Row title={t("settings.tools.board")} detail={t("settings.tools.boardDetail")} icon="layout-grid" value={t("policy.allow")} />
+				<Row first title={t("settings.tools.weather")} detail={t("settings.tools.weatherDetail")} icon="cloud-sun" value={t("settings.tools.allowed")} />
+				<Row title={t("settings.tools.web")} detail={keyState().brave ? t("settings.tools.brave") : keyState().deepseek ? t("settings.tools.deepseek") : t("settings.tools.webNeedsKey")} icon="globe" value={keyState().brave || keyState().deepseek ? t("settings.tools.allowed") : t("common.off")} />
+				<Row title={t("settings.category.vault")} detail={t("settings.tools.vaultDetail")} icon="notebook" value={t("settings.tools.allowed")} />
+				<Row title={t("settings.tools.board")} detail={t("settings.tools.boardDetail")} icon="layout-grid" value={t("settings.tools.allowed")} />
 			</Group>
 			<Group title={t("settings.tools.device")} note={t("settings.tools.deviceNote")}>
 				<Row
@@ -462,7 +462,7 @@ function DeviceTools() {
 					value={location() === null ? undefined : t(location() === "granted" ? "settings.tools.allowed" : location() === "denied" ? "common.off" : location() === "default" ? "policy.ask" : "settings.tools.unavailable")}
 					action={
 						<If when={location() === "denied" && !platform.desktop}>
-							<Button label={t("settings.notifications.openSettings")} size="sm" onPress={() => void AppSettings.open().catch(() => {})} testID="location-settings" />
+							<Button variant="secondary" size="sm" onPress={() => void AppSettings.open().catch(() => {})} testID="location-settings">{t("settings.notifications.openSettings")}</Button>
 						</If>
 					}
 					testID="location-row"
@@ -487,7 +487,7 @@ function AlwaysAllowed() {
 		<Group note={t("settings.grants.note")}>
 			<If when={grants().length > 0} else={<Row first title={t("settings.grants.empty")} detail={t("settings.grants.emptyDetail")} />}>
 				<Each of={grants()} key={(g) => `${g.botId}/${g.tool}`}>
-					{(g, i) => <Row first={i() === 0} title={g().tool} detail={botOf(g().botId)?.name} avatar={botOf(g().botId) && avatarOf(botOf(g().botId)!)} action={<Button label={t("settings.grants.revoke")} size="sm" onPress={() => void requestOf(g().botId, "preferences", { revokeGrant: g().tool }).catch((e) => toastError(t("settings.grants.failed"), errorText(e)))} />} />}
+					{(g, i) => <Row first={i() === 0} title={g().tool} detail={botOf(g().botId)?.name} avatar={botOf(g().botId) && avatarOf(botOf(g().botId)!)} action={<Button variant="secondary" size="sm" onPress={() => void requestOf(g().botId, "preferences", { revokeGrant: g().tool }).catch((e) => toastError(t("settings.grants.failed"), errorText(e)))}>{t("settings.grants.revoke")}</Button>} />}
 				</Each>
 			</If>
 		</Group>
@@ -506,7 +506,7 @@ function Appearance() {
 	return (
 		<>
 			<Group title={t("settings.appearance.title")} note={t("settings.appearance.note")}>
-				<View class={pointer ? "p-3" : "p-4"}>
+				<View class="p-4">
 					<Segmented
 						label={t("settings.appearance.title")}
 						options={[{ value: "system", label: t("settings.appearance.system") }, { value: "light", label: t("settings.appearance.light") }, { value: "dark", label: t("settings.appearance.dark") }]}
@@ -520,7 +520,7 @@ function Appearance() {
 				</View>
 			</Group>
 			<Group title={t("settings.language.title")} note={t("settings.language.note")} testID="language">
-				<View class={pointer ? "p-3" : "p-4"}>
+				<View class="p-4">
 					<Segmented
 						label={t("settings.language.title")}
 						options={[{ value: "system", label: t("settings.language.system") }, ...LANGUAGES.map((l) => ({ value: l.value, label: l.name }))]}
@@ -530,7 +530,7 @@ function Appearance() {
 				</View>
 			</Group>
 			<Group title={t("settings.hours.title")} note={t("settings.hours.note")} testID="hours">
-				<View class={pointer ? "p-3" : "p-4"}>
+				<View class="p-4">
 					<Segmented
 						label={t("settings.hours.title")}
 						options={[{ value: "system", label: t("settings.hours.system") }, { value: "12", label: t("settings.hours.h12") }, { value: "24", label: t("settings.hours.h24") }]}
@@ -554,7 +554,7 @@ function NotificationsPage() {
 				icon="bell"
 				action={
 					<If when={permission() === "default" || (permission() === "denied" && !platform.desktop)}>
-						<Button label={t(permission() === "denied" ? "settings.notifications.openSettings" : "settings.notifications.turnOn")} size="sm" variant={permission() === "denied" ? "secondary" : "primary"} onPress={() => void turnOnNotifications()} testID="turn-on-notifications" />
+						<Button variant={permission() === "denied" ? "secondary" : "default"} size="sm" onPress={() => void turnOnNotifications()} testID="turn-on-notifications">{t(permission() === "denied" ? "settings.notifications.openSettings" : "settings.notifications.turnOn")}</Button>
 					</If>
 				}
 			/>
@@ -563,10 +563,10 @@ function NotificationsPage() {
 					title={t("notifications.stay.title")}
 					detail={staysConnected() ? t("notifications.stay.detail") : t("notifications.stay.off")}
 					icon="refresh-cw"
-					action={<Switch label={t("notifications.stay.title")} hideLabel checked={staysConnected()} onChange={setStaysConnected} testID="stay-connected" />}
+					action={<SettingSwitch label={t("notifications.stay.title")} hideLabel checked={staysConnected()} onChange={setStaysConnected} testID="stay-connected" />}
 				/>
 				<If when={staysConnected() && !batteryAllows()}>
-					<Row title={t("notifications.stay.battery")} detail={t("notifications.stay.batteryDetail")} icon="triangle-alert" iconTone="warning" action={<Button label={t("notifications.stay.allow")} size="sm" onPress={askBattery} testID="allow-battery" />} />
+					<Row title={t("notifications.stay.battery")} detail={t("notifications.stay.batteryDetail")} icon="triangle-alert" iconTone="warning" action={<Button variant="secondary" size="sm" onPress={askBattery} testID="allow-battery">{t("notifications.stay.allow")}</Button>} />
 				</If>
 			</If>
 		</Group>
@@ -602,12 +602,12 @@ function QuickAskAndShortcuts() {
 	return (
 		<>
 			<Group title={t("settings.quickAsk.title")} note={t("settings.quickAsk.note", { bot: primaryBot()?.name ?? "" })}>
-				<Row first title={t("settings.quickAsk.title")} detail={t("settings.quickAsk.detail")} icon="sparkles" action={<Button label={t("common.open")} size="sm" onPress={openQuickAsk} testID="open-quick-ask" />} />
+				<Row first title={t("settings.quickAsk.title")} detail={t("settings.quickAsk.detail")} icon="sparkles" action={<Button variant="secondary" size="sm" onPress={openQuickAsk} testID="open-quick-ask">{t("common.open")}</Button>} />
 				<Row
 					title={t("settings.quickAsk.shortcut")}
 					detail={shortcutTaken() ? t("settings.quickAsk.shortcutTaken") : t("settings.quickAsk.shortcutDetail")}
 					icon="command"
-					action={<Switch label={t("settings.quickAsk.shortcutLabel")} hideLabel checked={shortcutOn()} disabled={busy()} onChange={(on) => void toggle(on)} testID="quick-ask-shortcut" />}
+					action={<SettingSwitch label={t("settings.quickAsk.shortcutLabel")} hideLabel checked={shortcutOn()} disabled={busy()} onChange={(on) => void toggle(on)} testID="quick-ask-shortcut" />}
 				/>
 			</Group>
 			<Group title={t("settings.shortcuts.title")}>
@@ -616,5 +616,3 @@ function QuickAskAndShortcuts() {
 		</>
 	);
 }
-
-export { authenticate, Badge, Switch };

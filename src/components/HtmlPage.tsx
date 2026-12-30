@@ -8,7 +8,8 @@ import { errorText } from "../errors";
 import { pageDocument, type PageState, readProposal } from "../page-document";
 import { pageTheme } from "../page-theme";
 import { tapOrWait } from "../queue";
-import { Button, Empty, pointer, Spinner, toastError } from "../ui";
+import { Button, Spinner } from "nsh-ui";
+import { EmptyState, pointer, toastError } from "../ui";
 
 type Source = { rev: number; html: string; actions: string[] };
 
@@ -88,11 +89,11 @@ export function HtmlPage(props: { artifact: Artifact }) {
 				when={failed() === null && props.artifact.error === undefined}
 				else={
 					<View class="flex-1 items-center justify-center">
-						<Empty icon="circle-alert" title={t("artifact.pageFailed")} description={failed() ?? t("artifact.broken", { error: props.artifact.error ?? "" })} action={failed() === null ? undefined : <Button label={t("thread.tryAgain")} size={pointer ? "sm" : "md"} onPress={() => void read()} />} />
+						<EmptyState icon="circle-alert" title={t("artifact.pageFailed")} description={failed() ?? t("artifact.broken", { error: props.artifact.error ?? "" })} action={failed() === null ? undefined : <Button variant="secondary" size={pointer ? "sm" : "md"} onPress={() => void read()}>{t("thread.tryAgain")}</Button>} />
 					</View>
 				}
 			>
-				<If when={source() !== null} else={<View class="flex-1 items-center justify-center"><Spinner size={22} label={t("artifact.loadingPage")} /></View>}>
+				<If when={source() !== null} else={<View class="flex-1 items-center justify-center"><Spinner class="size-5.5 text-muted-foreground" accessibilityLabel={t("artifact.loadingPage")} /></View>}>
 					<WebView
 						ref={(node) => (web = node)}
 						html={document()}

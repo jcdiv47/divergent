@@ -9,7 +9,8 @@ import { errorText } from "../errors";
 import { plural } from "../language";
 import { openArtifact } from "../nav";
 import { takeOut, tapOrWait, waitingTap, waitingTaps, type WaitingTap } from "../queue";
-import { type Action, ActionMenu, Badge, type BadgeTone, Button, Chart, type ChartKind, type ChartValue, Checkbox, DateField, Disclosure, Field, Icon, type IconName, InlineField, KeyValue, largeText, Markdown, Metric, pointer, Progress, Reflow, Ring, SearchField, Segmented, Select, Slider, Stepper, Switch, TextArea, toastError } from "../ui";
+import { Badge, type BadgeVariant, Button } from "nsh-ui";
+import { type Action, ActionMenu, Chart, type ChartKind, type ChartValue, CheckItem, DateField, Disclosure, Icon, type IconName, InlineField, KeyValue, largeText, Markdown, Metric, NumberStepper, Picker, pointer, ProgressBar, Reflow, Ring, SearchField, Segmented, SettingSwitch, TextArea, TextField, toastError, ValueSlider } from "../ui";
 import { icons } from "../ui/icons";
 
 type Scope = { root: Record<string, unknown>; here: unknown; ui: Record<string, string> };
@@ -79,7 +80,7 @@ function growing(row: unknown[], index: number): boolean {
 
 /** An artifact's tone as the app's: never a color of its own. */
 const statusTone = (tone: unknown) => (tone === "success" ? "success" : tone === "warning" ? "warning" : tone === "danger" ? "destructive" : undefined);
-const badgeTone = (tone: unknown): BadgeTone => (tone === "success" || tone === "warning" || tone === "danger" ? tone : tone === "accent" ? "primary" : "neutral");
+const badgeTone = (tone: unknown): BadgeVariant => (tone === "success" || tone === "warning" ? tone : tone === "danger" ? "destructive" : tone === "accent" ? "info" : "secondary");
 
 /** The commands of a view's `menu`, those its `when` and `unless` show. */
 function menuActions(items: unknown, scope: Scope, ctx: Ctx): Action[] {
@@ -239,10 +240,10 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 				</View>
 			);
 		case "Divider":
-			return <View class="h-px bg-hairline" />;
+			return <View class="h-px bg-border" />;
 		case "Card":
 			return (
-				<View class="gap-1.5 rounded-(--radius) bg-fill p-3" style={{ borderCurve: "continuous" }}>
+				<View class="gap-1.5 rounded-(--radius-lg) bg-fill p-3" style={{ borderCurve: "continuous" }}>
 					<If when={p.title || p.icon}>
 						<View class="flex-row items-center gap-1.5">
 							<If when={p.icon}>
@@ -295,7 +296,7 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 		case "Badge": {
 			const label = text(p.text ?? raw, scope);
 			// A badge with nothing to say (a card without a tag) is no badge.
-			return label === "" ? null : <View class="self-start"><Badge label={label} tone={badgeTone(bind(p.tone, scope))} /></View>;
+			return label === "" ? null : <View class="self-start"><Badge variant={badgeTone(bind(p.tone, scope))}>{label}</Badge></View>;
 		}
 		case "Avatar":
 			return (
@@ -312,7 +313,7 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 			const max = Number(bind(p.max, scope) ?? 1) || 1;
 			const label = p.label ? text(p.label, scope) : undefined;
 			const tone = statusTone(bind(p.tone, scope)) ?? "primary";
-			return p.kind === "ring" || p.kind === "gauge" ? <Ring value={v / max} half={p.kind === "gauge"} label={label} tone={tone} /> : <Progress value={v / max} label={label} tone={tone} />;
+			return p.kind === "ring" || p.kind === "gauge" ? <Ring value={v / max} half={p.kind === "gauge"} label={label} tone={tone} /> : <ProgressBar value={v / max} label={label} tone={tone} />;
 		}
 		case "Chart": {
 			const listed = (value: unknown) => { const v = bind(value, scope); return (Array.isArray(v) ? v : []) as ChartValue[]; };
@@ -351,20 +352,21 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 			const checked = !!bind(p.value, scope);
 			const label = text(p.label ?? "", scope);
 			const name = label || text("$.name", scope) || text("$.title", scope) || text("$.text", scope) || t("artifact.done");
-			return <Tapped ctx={ctx} action={p.action} scope={scope}><Checkbox checked={ticked(ctx, p.action, scope, checked)} label={name} hideLabel={!label} onChange={() => void tick(ctx, p.action, scope, checked)} /></Tapped>;
+			return <Tapped ctx={ctx} action={p.action} scope={scope}><CheckItem checked={ticked(ctx, p.action, scope, checked)} label={name} hideLabel={!label} onChange={() => void tick(ctx, p.action, scope, checked)} strike /></Tapped>;
 		}
 		case "Toggle":
-			return <Tapped ctx={ctx} action={p.action} scope={scope}><Switch label={text(p.label ?? "", scope)} checked={chosen(ctx, p.action, scope, !!bind(p.value, scope))} onChange={(v) => void perform(ctx, p.action, scope, { value: v }, { choice: true })} /></Tapped>;
+			return <Tapped ctx={ctx} action={p.action} scope={scope}><SettingSwitch label={text(p.label ?? "", scope)} checked={chosen(ctx, p.action, scope, !!bind(p.value, scope))} onChange={(v) => void perform(ctx, p.action, scope, { value: v }, { choice: true })} /></Tapped>;
 		case "Button": {
-			const variant = p.variant === "primary" ? "primary" : p.variant === "ghost" ? "ghost" : p.variant === "danger" ? "danger" : "secondary";
-			return <Button label={text(p.label, scope)} variant={variant} size="sm" icon={p.icon ? iconOf(p.icon) : undefined} onPress={() => void perform(ctx, p.action, scope)} class="self-start" />;
+			const variant = p.variant === "primary" ? "default" : p.variant === "ghost" ? "ghost" : p.variant === "danger" ? "destructive" : "secondary";
+			const tone = ({ default: "onPrimary", ghost: "muted", destructive: "destructive", secondary: "default" } as const)[variant];
+			return <Button variant={variant} size="sm" onPress={() => void perform(ctx, p.action, scope)} class="self-start"><If when={p.icon}><Icon name={iconOf(p.icon)} size={14} tone={tone} /></If>{text(p.label, scope)}</Button>;
 		}
 		case "TextField":
 			return <InlineField placeholder={text(p.placeholder ?? t("common.add"), scope)} onSubmit={(value) => void perform(ctx, p.action, scope, { value, text: value })} />;
 		case "Stepper":
-			return <Tapped ctx={ctx} action={p.action} scope={scope}><Stepper label={text(p.label ?? "", scope)} value={chosen(ctx, p.action, scope, Number(bind(p.value, scope) ?? 0))} step={Number(p.step ?? 1)} min={p.min === undefined ? undefined : Number(p.min)} max={p.max === undefined ? undefined : Number(p.max)} onChange={(value) => void perform(ctx, p.action, scope, { value }, { choice: true })} /></Tapped>;
+			return <Tapped ctx={ctx} action={p.action} scope={scope}><NumberStepper label={text(p.label ?? "", scope)} value={chosen(ctx, p.action, scope, Number(bind(p.value, scope) ?? 0))} step={Number(p.step ?? 1)} min={p.min === undefined ? undefined : Number(p.min)} max={p.max === undefined ? undefined : Number(p.max)} onChange={(value) => void perform(ctx, p.action, scope, { value }, { choice: true })} /></Tapped>;
 		case "Slider":
-			return <Tapped ctx={ctx} action={p.action} scope={scope}><Slider label={text(p.label ?? "", scope)} value={chosen(ctx, p.action, scope, Number(bind(p.value, scope) ?? 0))} step={Number(p.step ?? 1)} min={Number(p.min ?? 0)} max={Number(p.max ?? 100)} onChange={(value) => void perform(ctx, p.action, scope, { value }, { choice: true })} /></Tapped>;
+			return <Tapped ctx={ctx} action={p.action} scope={scope}><ValueSlider label={text(p.label ?? "", scope)} value={chosen(ctx, p.action, scope, Number(bind(p.value, scope) ?? 0))} step={Number(p.step ?? 1)} min={Number(p.min ?? 0)} max={Number(p.max ?? 100)} onChange={(value) => void perform(ctx, p.action, scope, { value }, { choice: true })} /></Tapped>;
 		case "Choice":
 		case "Picker": {
 			const bound = bind(p.options, scope);
@@ -374,12 +376,7 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 			const choose = (v: string) => (kind === "Choice" ? ctx.setUi(name, v) : void perform(ctx, p.action, scope, { value: v }, { choice: true }));
 			// More than a few names don't fit side by side: a pop-up button holds them.
 			if (kind === "Choice" || options.length <= 3) return <Segmented label={text(p.label ?? name, scope)} options={options} value={current()} onChange={choose} />;
-			return (
-				<View class={`flex-row items-center gap-3 ${pointer ? "min-h-8" : "min-h-11"}`}>
-					<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-base"} text-foreground`}>{text(p.label ?? "", scope)}</Text>
-					<Select label={text(p.label ?? name, scope)} options={options} value={current()} onChange={choose} />
-				</View>
-			);
+			return <Picker label={text(p.label ?? name, scope)} line options={options} value={current()} onChange={choose} />;
 		}
 		case "Search": {
 			const name = String(p.name ?? "q");
@@ -391,7 +388,7 @@ export function ViewNode(props: { node: unknown; scope: Scope; ctx: Ctx }): JSX.
 			const actions = menuActions(p.items, scope, ctx);
 			return (
 				<View class="flex-row self-start">
-					<ActionMenu label={label} actions={actions} trigger={<Button label={label} size="sm" icon={p.icon ? iconOf(p.icon) : "ellipsis"} hasPopup />} />
+					<ActionMenu label={label} actions={actions} trigger={<Button variant="secondary" size="sm"><Icon name={p.icon ? iconOf(p.icon) : "ellipsis"} size={14} />{label}</Button>} />
 				</View>
 			);
 		}
@@ -435,7 +432,7 @@ function Table(props: { p: Node; scope: Scope; ctx: Ctx }) {
 	const end = (c: { align?: string }) => c.align === "end";
 	return (
 		<View>
-			<View class="flex-row gap-3 border-b border-hairline">
+			<View class="flex-row gap-3 border-b border-border">
 				<Each of={columns}>
 					{(c, i) => (
 						<View
@@ -443,7 +440,7 @@ function Table(props: { p: Node; scope: Scope; ctx: Ctx }) {
 							accessibilityLabel={t("artifact.sortBy", { column: c().label })}
 							accessibilityState={{ selected: sort()?.column === i() }}
 							onPress={() => press(i())}
-							class={`flex-1 flex-row items-center gap-1 rounded-(--radius-xs) ${pointer ? "min-h-7" : "min-h-11"} ${end(c()) ? "justify-end" : ""} transition-opacity duration-180 ease-settle motion-reduce:transition-none active:opacity-60 focus-visible:outline-2 focus-visible:outline-ring`}
+							class={`flex-1 flex-row items-center gap-1 rounded-(--radius-sm) ${pointer ? "min-h-7" : "min-h-11"} ${end(c()) ? "justify-end" : ""} transition-opacity duration-180 ease-settle motion-reduce:transition-none active:opacity-60 focus-visible:outline-(length:--ring-width) focus-visible:outline-ring`}
 						>
 							<Text class={`text-xs font-medium ${sort()?.column === i() ? "text-foreground" : "text-muted-foreground"}`}>{c().label}</Text>
 							<If when={sort()?.column === i()}>
@@ -456,7 +453,7 @@ function Table(props: { p: Node; scope: Scope; ctx: Ctx }) {
 			<If when={rows().length > 0} else={<Text class="py-2 text-sm text-muted-foreground">{text(p.empty ?? t("artifact.noRows"), scope)}</Text>}>
 				<Each of={rows()}>
 					{(row, n) => (
-						<View class={`flex-row gap-3 py-2 ${n() > 0 ? "border-t border-hairline" : ""}`}>
+						<View class={`flex-row gap-3 py-2 ${n() > 0 ? "border-t border-border" : ""}`}>
 							<Each of={columns}>{(c) => <Text class={`flex-1 text-sm tabular-nums text-foreground ${end(c()) ? "text-right" : ""}`}>{text(c().value, { ...scope, here: row() })}</Text>}</Each>
 						</View>
 					)}
@@ -479,7 +476,7 @@ function TimelineRow(props: { row: unknown; p: Node; scope: Scope; ctx: Ctx; las
 	const mark = (
 		<View class={`size-4 items-center justify-center rounded-full ${done ? "bg-success" : row.past ? "border-2 border-faint" : "border-2 border-primary"}`}>
 			<If when={done}>
-				<Icon name="check" size={10} tone="onSolid" />
+				<Icon name="check" size={10} tone="onTile" />
 			</If>
 		</View>
 	);
@@ -487,7 +484,7 @@ function TimelineRow(props: { row: unknown; p: Node; scope: Scope; ctx: Ctx; las
 		<View class="flex-row gap-3">
 			<View class="items-center">
 				<If when={p.action} else={<View class="pt-0.5">{mark}</View>}>
-					<View role="checkbox" accessibilityLabel={title} accessibilityState={{ checked: done }} hitSlop={10} onPress={() => void tick(props.ctx, p.action, rs, saved)} class="pt-0.5 transition-opacity duration-180 ease-settle motion-reduce:transition-none active:opacity-60 focus-visible:outline-2 focus-visible:outline-ring">
+					<View role="checkbox" accessibilityLabel={title} accessibilityState={{ checked: done }} hitSlop={10} onPress={() => void tick(props.ctx, p.action, rs, saved)} class="pt-0.5 transition-opacity duration-180 ease-settle motion-reduce:transition-none active:opacity-60 focus-visible:outline-(length:--ring-width) focus-visible:outline-ring">
 						{mark}
 					</View>
 				</If>
@@ -521,7 +518,7 @@ function Lanes(props: { p: Node; scope: Scope; ctx: Ctx }) {
 					const ls = (): Scope => ({ ...props.scope, here: lane() });
 					const cards = () => narrow(((bind(props.p.cards, ls()) as unknown[] | undefined) ?? []) as Record<string, unknown>[], props.p.filter, props.scope);
 					return (
-						<View class="gap-1.5 rounded-(--radius) bg-fill p-1.5" style={{ borderCurve: "continuous", width: laneWidth() }}>
+						<View class="gap-1.5 rounded-(--radius-lg) bg-fill p-1.5" style={{ borderCurve: "continuous", width: laneWidth() }}>
 							<View class="min-h-7 flex-row items-center justify-between px-1.5">
 								<Text role="header" class="text-xs font-semibold text-foreground">{text(props.p.title, ls())}</Text>
 								<Text class="text-xs tabular-nums text-muted-foreground">{text(props.p.detail, ls())}</Text>
@@ -541,7 +538,7 @@ function Lanes(props: { p: Node; scope: Scope; ctx: Ctx }) {
 										...menuActions(props.p.menu, cs(), props.ctx),
 									];
 									return (
-										<View class="flex-row items-start gap-1 rounded-(--radius-sm) border border-card-border bg-card py-2 pr-1 pl-2.5" style={{ borderCurve: "continuous" }}>
+										<View class="flex-row items-start gap-1 rounded-(--radius-sm) border border-border bg-card py-2 pr-1 pl-2.5" style={{ borderCurve: "continuous" }}>
 											<View class="min-w-0 flex-1 py-0.5">
 												<ViewNode node={props.p.card ?? { Text: "$.title" }} scope={cs()} ctx={props.ctx} />
 											</View>
@@ -596,30 +593,25 @@ function FormNode(props: { p: Node; scope: Scope; ctx: Ctx }) {
 				const label = f.label ?? f.placeholder ?? f.name;
 				switch (kindOf(f)) {
 					case "toggle":
-						return <Switch label={label} checked={value(f) === true} onChange={(v) => set(f, v)} />;
+						return <SettingSwitch label={label} checked={value(f) === true} onChange={(v) => set(f, v)} />;
 					case "date":
 						return <DateField label={label} value={String(value(f)) || null} onChange={(v) => set(f, v ?? "")} />;
 					case "choice":
 						return (
 							<View class="gap-1.5">
-								<Text class={`font-medium text-foreground ${pointer ? "text-[13px]" : "text-sm"}`}>{label}</Text>
-								<If when={optionsOf(f).length <= 3} else={<Select label={label} options={optionsOf(f)} value={String(value(f))} onChange={(v) => set(f, v)} />}>
+								<Text class={`font-medium text-foreground ${pointer ? "text-sm" : "text-sm"}`}>{label}</Text>
+								<If when={optionsOf(f).length <= 3} else={<Picker label={label} options={optionsOf(f)} value={String(value(f))} onChange={(v) => set(f, v)} />}>
 									<Segmented label={label} options={optionsOf(f)} value={String(value(f))} onChange={(v) => set(f, v)} />
 								</If>
 							</View>
 						);
 					case "longtext":
-						return (
-							<View class="gap-1.5">
-								<Text class={`font-medium text-foreground ${pointer ? "text-[13px]" : "text-sm"}`}>{label}</Text>
-								<TextArea variant="field" label={label} placeholder={f.placeholder} value={String(value(f))} onChange={(v) => set(f, v)} maxHeight={160} class="min-h-16" />
-							</View>
-						);
+						return <TextArea label={label} placeholder={f.placeholder} value={String(value(f))} onChange={(v) => set(f, v)} maxHeight={160} class="min-h-16" />;
 					default:
-						return <Field label={label} placeholder={f.placeholder} value={String(value(f))} onChange={(v) => set(f, v)} autoCapitalize="sentences" returnKeyType="done" onSubmit={() => void send()} />;
+						return <TextField label={label} placeholder={f.placeholder} value={String(value(f))} onChange={(v) => set(f, v)} autoCapitalize="sentences" returnKeyType="done" onSubmit={() => void send()} />;
 				}
 			})}
-			<Button label={text(p.submit ?? t("common.add"), scope)} variant="primary" size={pointer ? "sm" : "md"} disabled={missing()} loading={sending()} onPress={() => void send()} class="self-start" />
+			<Button size={pointer ? "sm" : "md"} disabled={missing()} loading={sending()} onPress={() => void send()} class="self-start">{text(p.submit ?? t("common.add"), scope)}</Button>
 		</View>
 	);
 }

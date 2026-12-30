@@ -18,8 +18,8 @@ Every device (Mac, iPhone, iPad, Android) shows the same bots, which live in the
 - **iPad**: a compact window uses the iPhone layout.
   A window of at least 760 × 540pt in the regular horizontal size class uses the sidebar layout of the Mac. The
   device is named This iPad whatever the window size.
-- **macOS**: a sidebar workspace: the title bar is hidden, a glass
-  sidebar (the traffic lights at its top) holds [Search](#search), the [list of bots](#the-list-of-bots), then the places of the one shown
+- **macOS**: a sidebar workspace: the title bar is hidden, a
+  sidebar on its own ground with a hairline beside it (the traffic lights at its top) holds [Search](#search), the [list of bots](#the-list-of-bots), then the places of the one shown
   (Board, Tasks, Routines, Notes, Library) under its avatar and name with its pinned pages, and Settings at the bottom left, its icon alone (named for screen readers, and in a tooltip with a pointer); the stack shows beside it. The Thread reads in a centred column of at most 768pt, and
   the [details of its bot](#managing-bots) open beside it.
   The menu bar has Settings… (⌘,), a Go menu (⌘1–⌘6, ⌘F, and ⌥⌘↑ ⌥⌘↓ through your messages) and a Bot menu (the bots in the order they were made, ⌃1–⌃9, so a
@@ -51,37 +51,42 @@ rare action never takes a frequent one's place. Any change to where something li
 
 ## Visual language
 
-- Secondary buttons take `fill`, a translucent gray (6% black, 12% white in dark), so they show on white and gray cards alike.
-- Native Apple: content first on Apple's neutral system grays (`#F2F2F7` grouped, `#1C1C1E` dark cards, true black),
-  one accent for the principal action and the user's own messages (`primary`, `bubble`). The accent is exactly Apple's
-  `systemBlue`: `#0088FF` light, `#0091FF` dark. It keeps white text on fills as
-  Apple's own apps do. Text that is the accent on a tint uses `accent-foreground`: Apple's link blue `#0068DA` in
-  light, its Increase Contrast blue `#5CB8FF` in dark. Widgets, the share sheet and the Live Activity use
-  `UIColor.systemBlue` itself. Status colors only for their meaning, on a state's icon and its badge alike:
-  `destructive` (errors, a failed task), `warning` (`warning-surface`) for what waits on you or is blocked,
-  `success` for what is done, allowed or connected. Their words on a tint take `danger-foreground`,
-  `warning-foreground` and `success-foreground`, which read in light and dark.
+- **One theme file** decides the look: the tokens of the [component library](#the-ui-layer) and, beside them, the few the app
+  draws with itself, each derived from the library's. A change of theme is a change of that file.
+- `fill` is a translucent wash of the foreground (7%, 10% in dark) for tracks, tiles and quoted text, so they show on the
+  page and on cards alike. `hover`, `pressed` and `selection` are washes of the same ink.
+- Content first on quiet, green-tinted neutrals: white (near black in dark) under everything, `card` for what stands on it,
+  one accent for the principal action and the user's own messages (`primary`, `bubble`): `#0071E3` in light and dark, with
+  white text on it. Controls that only hold a state (a check, a slider's range) are in ink, not in the accent. The accent as
+  text, a link or an icon is `link`, which reads on the page in both: `#0066CC` light, `#2997FF` dark. Status colors only for
+  their meaning, on a state's icon and its badge alike: `destructive` (errors, a failed task), `warning` (`warning-surface`)
+  for what waits on you or is blocked, `success` for what is done, allowed or connected, `info` (the accent) for what is
+  running. Words on `warning-surface` take `warning-ink`. Widgets, the share sheet and the Live
+  Activity use the system's own blue (`UIColor.systemBlue`).
+- The typeface is **Figtree**, which the app carries, with the system's own for what it lacks (Chinese) and for code.
 - One place names things by color: the Settings categories, as in the system's own Settings. Each category has a
   filled tile in an Apple system color (blue, orange, pink, green, indigo, gray, cyan, purple) with a white glyph,
   fixed per category so it can be found by color. These colors identify; they never signal state, and they appear
   nowhere else.
 - Liquid Glass only for what floats over content: the Thread's header buttons (the system's glass bar items) and its
-  title, the composer, Settings at the foot of the phone's list, Search's field and button over its results, the approval waiting on you, a phone's [formatting bar](#writing-a-note), and the Mac sidebar. `Glass` and `IconButton variant="glass"` draw Apple's
-  Liquid Glass material. Never glass on lists, settings rows or cards in the flow.
-- Surfaces: `background` for the Thread and plain pages, `grouped` behind settings and lists on phones, `card` for the
-  cards on it. With a pointer every page is plain, as macOS System Settings is (the grouped ground is `background`
-  there): cards take `muted`, with no hairline. On a plain page (the Thread) cards take `muted`. The system header takes
-  the page's ground, never the system's black or white: it is opaque on every page but the Thread.
-- Scroll edges: what scrolls under the Thread's header and composer, or a phone page's header, dissolves into the page's ground
+  title, the composer, Settings at the foot of the phone's list, Search's field and button over its results, and a phone's
+  [formatting bar](#writing-a-note). Never glass on lists, settings rows or cards in the flow. Menus and lists that pop up are
+  translucent over a blur (`menu`), which the theme sets.
+- Surfaces: every page is on `background`, on phones too; `card` for the cards on it, without an edge or a shadow;
+  `popover` for dialogs and what pops up; `sidebar` for the Mac's sidebars. The system header takes the page's ground,
+  never the system's black or white: it is opaque on every page but the Thread.
+- Scroll edges: what scrolls under the Thread's header and composer, a room's composer, a phone page's header, or the head and foot of the
+  Mac's sidebar dissolves into the page's ground
   (`ScrollEdge`), so no control is read through text and nothing is cut at a line.
 - Lists are inset grouped, as in iOS Settings: consecutive `Row`s go in one `Group`, never loose on the page. A
-  `Surface` inside a `Group` becomes one more item of its card (no card in a card). Destructive row actions sit apart
+  card inside a `Group` becomes one more item of it (no card in a card). Destructive row actions sit apart
   at the trailing edge and confirm with `AlertDialog`.
-- Radii from the theme: `radius-xs` (6pt) the Mac's icon tiles, `radius-sm` (8pt) phone icon tiles and sidebar rows, `radius` (12pt) controls, `radius-md` (14pt)
-  Mac cards and groups, `radius-lg` (22pt) bubbles and the composer field, `radius-xl` (26pt) phone cards, groups and sheets. The composer capsule
-  is `radius-lg` + its 4pt ring, so field and buttons stay concentric. Pills (`rounded-full`) for status dots, icon
-  buttons, badges and buttons on glass (`Button pill`).
-- Spacing on the Tailwind scale: 4 inside a control, 8 between related controls, 12 inside a card, 16 page inset,
+- Radii from the theme: buttons, badges, filters and segmented controls are pills (`button-radius` and its like); fields
+  `input-radius` (8pt); what pops up `popover-radius` (14pt); toasts and notices 16pt; groups, tiles of the Board, dialogs
+  and sheets `card-radius` (28pt). The rest follows `radius` (10pt): `radius-sm` (6pt) icon tiles and chips in text,
+  `radius-lg` (10pt) sidebar rows and blocks of code. Bubbles, the composer and the cards of the Thread take `panel-radius`
+  (20pt, 26pt under a finger): the composer's round buttons plus its 4pt ring, so they stay concentric.
+- Spacing on the Tailwind scale: 4 inside a control, 8 between related controls, 16 inside a card, 16 page inset,
   24 between sections.
 - Type: `text-base` body (answers, messages), `text-sm` metadata and card bodies, `text-xs` badges,
   `text-lg font-semibold` page titles on phones. The Mac is denser, as System Settings: `text-base font-semibold`
@@ -104,7 +109,8 @@ rare action never takes a frequent one's place. Any change to where something li
   live answer Stop and Send stay separate, and stopping leaves the draft editable. On phones, from one and a half times the usual text size, a row's
   `value` goes under its words, which keep the row's width.
 - Where the system draws no glass, the Thread's title keeps its edge without a shadow: a system header cuts off what falls outside it.
-- Toasts show in the window they were asked from: Settings and Quick Ask on the Mac draw their own.
+- Toasts show in the window you are in. They go when you turn to another window, so an old one never covers its controls;
+  while the app is behind others they wait.
 - The mark is **Orbits**: two loops of growing size that leave from one point at the lower left and come back to it, around
   a core, as work goes out from one conversation and returns to it. The loops are white and the core is `systemBlue`'s dark
   value (`#0091FF`), on ink (`#26262B` to `#0E0E11`; `#17171A` where the ground is one color). In one color the shape alone
@@ -113,6 +119,10 @@ rare action never takes a frequent one's place. Any change to where something li
 - App icon: the mark on ink, as on the welcome screen; inset and rounded on the Mac, full
   bleed on iPhone and iPad, where the system rounds it. On Android it is an adaptive icon the launcher cuts to its own
   shape, with a one-color layer for themed icons; notifications and the Mac's menu bar carry the mark alone, in one color.
+- Labels stand over what they name: a field's of one line or several, a segmented control's, a bar's and a chart's. A field whose section
+  title says the same shows none, and screen readers still hear it.
+- In a group every row's icon, avatar, letter or picture takes one lane, so all titles start on one line. A title on one line ends in "…"
+  before what stands at the row's end.
 - Icons: one family (Lucide outlines, 24-unit box, stroke 2) through `Icon`, tinted from tokens (white on the Mac
   Settings category tiles). Never glyph characters.
 
@@ -181,53 +191,54 @@ English, until you choose one in **Settings → Look and Language**. Traditional
 
 ## The `ui` layer
 
-`Icon`, `Glass`, `Button` (primary, secondary, ghost, outline, danger; sm, md; `pill`), `IconButton` (ghost, primary,
-floating, glass; sm, md, bar), `Field` (label, input, help, error), `Surface` (card), `Badge` (neutral, primary,
-success, warning, danger), `Row` (pressable list row: icon tile, title and detail, trailing `value`, chevron, in fixed
-lanes; a spinner for its icon while its work goes on), `Pressable` (content that is itself the button:
-a card, a tile's head, a suggestion), `ActionRow` (one centered action alone in a `Group`, as Sign Out), `ChoiceCard` (a large choice among a few:
-icon tile, title with a badge, one line), `Group` (an inset grouped section: title, one card of rows divided by inset hairlines, note), `Spinner`,
-`Empty`, `SectionTitle`, `IconTile` (a Settings category's colored tile), `SearchField` (a sidebar's search),
-`Page` (every pushed page: the system header on the page's ground, `PageHeader` on the
-desktops; `grouped` for settings and lists; inside a `Pane` only its content), `PageHeader` (the Mac's title bar: it
-drags the window), `Pane` (hosts a page without its header, for the Mac's Settings window), `Segmented` (one of a few
-options, over `ToggleGroup`; `sm` is the Mac's compact control beside a card's title), `Modal` (a centred card on a scrim, over `Dialog`), and for artifacts: `Checkbox` (a box and its
-label, over `Checkbox`), `Switch` (its label and an optional detail leading, the switch trailing, as Apple's), `Slider`, `Picker` (over `Select`), `Stepper`, `InlineField` (one line with a
-submit button), `Progress`, `MenuButton` (the system's menu from an icon button), `ActionMenu` (a menu its content opens: the
-system's menu on phones, a popup anchored under the trigger on the desktops), `ScrollEdge` (the fade under what floats),
-`ContentSheet` (on phones, a
-few things about what was pressed, in a sheet as tall as they are), `Arrive`, `Appear` and `Reflow` (a card that
-comes, a button that takes its place, a view that changes height),
-`CodeScanner` (a square of the camera's picture that reads a pairing code or an invitation, or why there is none, with **Open Settings**
-when the camera is off for the app),
-`Filters` (a row of
-capsules, the chosen one in ink: which kind of thing a list shows), `Chip` (an artifact reference: icon
-and title in a pill), `Panel` (a hairline panel inside a card, with an optional icon, title and detail: an artifact's
-`Card`), `TabBar` (tabs over NSH's `Tabs` and `Tab`, with a `primary` underline that springs to the chosen tab)
-`ChatRow` (a row of the list of bots: avatar, name, the last thing said, time and unread dot; `compact` in the sidebar),
-`ChatHead` (a bot pinned to the top of the phone's list: its avatar over its name),
-`ResultRow` (a row of [Search](#search): avatar, or an icon with the bot's avatar on its corner, title, time and one line, the match marked in one of them),
-`TitleButton` (a page's title that is a button, with the bot's avatar and a second line for whose page it is; a
-chevron says when it opens a menu) and `PlaceTitle` (the same words, not a button)
-and `Disclosure` (a titled trigger over `Collapsible`, whose reveal springs the height; the chevron turns), `Lane` and
-`LaneCard` (a kanban's lane on the translucent `fill`, which shows on any card in light and dark, and a card on `card`
-with a hairline and its trailing handle and menu), `DataGrid` (text rows over `DataTable`: hairline rows, muted titles that
-are named sort buttons, numbers in tabular figures at the end; as tall as its rows up to ten), `Avatar` (a picture or
-initials on the accent fill, over NSH's `Avatar`), `Chart` (line, area, bar, dots, heatmap or donut over `Plot`: lines take the range of their values and go straight from one to the next, bars start at zero), `Ring` (progress as a ring or gauge), `DateField` (its label, then a trigger like a Picker's that
-opens `DatePicker` beside it, on phones too: months and weekdays by name, today in the accent, the chosen
-day on the accent fill, the months
-around muted; aligned to the trigger's end), `TickRail` (a column of short ticks in the margin of a long page, one per
-place to jump to, with a preview card: the [message rail](#message-rail)) and `Progress` (a bar over a
-track on the translucent `fill`, in a tone). Charts take the categorical `chart-1` … `chart-5` in order (validated for
-color vision in light and dark; never cycled, the rest is Other); status colors stay for status. Features never style
-controls themselves.
+The app's components come from **nsh-ui**, NSH's component library
+([Dependencies](ARCHITECTURE.md#dependencies)): buttons, badges, spinners, separators, menus, dialogs, fields, switches,
+checkboxes, tabs, toggles, selects, sliders, number and date fields, cards, items, avatars, tooltips and toasts. Their look
+is the theme's tokens; a screen chooses a variant and a size and never restyles one. The words the library says by itself
+("Loading", "Close", the names of months) are the app's, in its [language](#language). Buttons take five variants: default
+(the one commit of an area), secondary, outline (Cancel, a choice offered), ghost (a quiet or inline action) and destructive.
+
+The `ui` layer holds what the library leaves to the app, of two kinds.
+
+**Compositions** of the library's components that repeat: `IconButton` (an icon of the app's, its name in a tooltip; 44pt
+under a finger), `TextField`, `TextArea`, `SearchField` and `InlineField` (one line that adds an item), `SettingSwitch` and
+`CheckItem` (with the haptic a phone answers with), `Segmented` (one of a few options: the segmented list, heard as a radio
+group), `Filters` (a row of pills: which kind of thing a list shows), `Picker` (one of many options), `NumberStepper`,
+`ValueSlider`, `DateField`, `Group` (an inset grouped section: title, one card of rows divided by hairlines, note), `Row` (its
+row: icon tile or icon, title and detail, trailing `value`, chevron or action, in fixed lanes; all of it the button when it
+opens something), `EmptyState`, `ProgressBar`, `KeyValue`, `StatusDot`, `MenuItem` (with an icon or a bot's avatar),
+`TitledDialog`, `FormSheet` (a short form with one commit: a dialog with a pointer, a page sheet on phones), `BotAvatar`,
+and `TitleButton` (a page's title that is a button, with the bot's avatar and a second line for whose page it is; a chevron
+says when it opens a menu) with `PlaceTitle` (the same words, not a button).
+
+**What the library lacks**, drawn with the theme's tokens: glass (a material for `IconButton`, `TitleButton` and `GlassBar`),
+`Icon`, `Pressable` (content that is itself the button: a card, a tile's head, a suggestion), `ScrollEdge` (the fade under
+what floats), `ContentSheet` (on phones, a few things about what was pressed, in a sheet as tall as they are), `KeyField`
+(the native field a key is typed into, in the frame of the library's fields), `PageEditor` (a document's text, which scrolls
+by itself), `CodeScanner` (a square of the camera's picture that reads a pairing code or an invitation, or why there is none,
+with **Open Settings** when the camera is off for the app), `Disclosure` (a titled trigger over a region whose height springs
+open; the chevron turns), `ChatRow` (a row of the list of bots: avatar, name, the last thing said, time and unread dot;
+`compact` in the sidebar), `ChatHead` (a bot pinned to the top of the phone's list: its avatar over its name), `ResultRow` (a
+row of [Search](#search): avatar, or an icon with the bot's avatar on its corner, title, time and one line, the match marked
+in one of them), `LookPicker` (the [avatar picker](#bot-avatars)), `IconTile` (a Settings category's colored tile), `Metric`,
+`Markdown`, `Arrive`, `Appear` and `Reflow` (a card that comes, a button that takes its place, a view that changes height),
+`TickRail` (a column of short ticks in the margin of a long page, one per place to jump to, with a preview card: the
+[message rail](#message-rail)), `Chart` (line, area, bar, dots, heatmap or donut: lines take the range of their values and go
+straight from one to the next, bars start at zero) and `Ring` (progress as a ring or gauge).
+
+**The system's own** stay the system's: alerts, page sheets, and the menus of phones (`ActionMenu` behind a button,
+`ObjectMenu` for a held finger), where a pointer gets the library's popup.
+
+Charts take `chart-1` … `chart-5`, five steps of one blue, in an order that keeps neighbors apart (the middle, the darkest,
+the lightest, then the two between); never cycled, the rest is Other. Every series is named with its value, so none is told
+by color alone; status colors stay for status. Features never style controls themselves.
 
 ## Artifacts
 
 An artifact's views are data ([Artifacts](architecture/artifacts.md#views-a-declarative-vocabulary)); the app
 draws each node from the `ui` layer, so a bot-made view looks like the rest of the app and cannot bring colors, fonts or
 radii of its own. Tones map to the status tokens (`accent` → `primary`, `success`, `warning`, `danger` → `destructive`,
-`muted` → `muted-foreground`). Embeds are `Surface` cards with the artifact's icon and title on top.
+`muted` → `muted-foreground`). Embeds are cards with the artifact's icon and title on top.
 
 ### The Board
 
@@ -345,8 +356,8 @@ finding what you half remember.
 - **Mac Settings window**. Its sidebar is a column of the window, flush to its edges on
   `sidebar` with a hairline beside it, as System Settings (traffic lights at the top). It holds Search Settings, what needs
   you, and the categories in their clusters, separated by space, each with its colored tile (`IconTile`); the
-  selection takes `sidebar-selected`. The detail shows the selected category under a toolbar of back and forward (a
-  capsule) and its title, on `background`, in `muted` cards and groups, as System Settings. The pages a category opens stay in
+  selection takes `sidebar-accent`. The detail shows the selected category under a toolbar of back and forward (a
+  capsule) and its title, on `background`, in cards and groups, as System Settings. The pages a category opens stay in
   this window: it has its own navigation stack, separate from the main window's, and back and forward walk everything it
   showed.
 - **Look and Language** (every device): **Appearance**, Automatic, Light or Dark in a compact segmented control, as in System
@@ -468,13 +479,13 @@ in the Thread, in order and evenly spaced: a way back to something you asked wit
 | `base` | 240ms | glyph swap, selection |
 | `slow` | 360ms | a message or card arriving |
 | Distances | 4 / 8 / 16pt | label rise / message rise / card rise |
-| Scales | press 0.97 (`--press-scale`), icon 0.95 | |
+| Scales | press 0.97, a glyph taking another's place from 0.6 | |
 
 Easing: ease-out entering, ease-in leaving, ease-in-out between places. What a finger moves, and what changes its size or
 place, moves on a spring without overshoot. Reduced motion: everything instant.
 
-Every motion is one of these, or the system's own (page transitions, menus, alerts, sheets on iPhone and iPad); none is a
-library's default. A width or a height never takes a transition, which would jump: a bar's fill moves along its track, and
+Every motion the app draws is one of these. The component library's controls, menus, dialogs and toasts bring their own, and the
+system its own (page transitions, menus, alerts, sheets on iPhone and iPad); all of them honor reduced motion. A width or a height never takes a transition, which would jump: a bar's fill moves along its track, and
 a view that changes height is laid out again with a layout animation.
 
 ## Motion inventory
@@ -485,7 +496,7 @@ a view that changes height is laid out again with a layout animation.
 |---|---|---|
 | The app opens | the header and the composer stand on the page's ground until the agent has sent the Thread and the state its cards draw from; then the Thread fades in once, `slow`, already at its latest message. The greeting shows only for a Thread known to be empty. A spinner takes the ground after 1.5 s | the Thread appears |
 | A Thread's rows are measured, or an approval comes above the composer, in its first second | the end is followed at once, never scrolled to | same |
-| Send / icon buttons pressed | scale 0.95, `fast`, ease-out | no scale; wash only |
+| Send / icon buttons pressed | the library's press, 0.97 | no scale; wash only |
 | Buttons and rows hovered (desktop) | `hover` wash in, `instant` | same |
 | Send ↔ Stop while a run works | The button that comes grows in from 0.6 and fades in, `base`, settling; the other goes at once. When a draft makes Send active, keep a separate Stop next to it. | Instant swap |
 | Your message sent | rises 8pt and fades in, `slow`, ease-out (only rows that arrive while the screen is open; a recycled cell plays nothing) | appears |
@@ -520,7 +531,7 @@ a view that changes height is laid out again with a layout animation.
 | The rail's preview card appears / changes / leaves | fades in, `instant`; then its text and place change at once, with the pointer; leaves at once | appears |
 | The rail wakes (scrolling, pointer on it) / rests a second after | opacity between half and full, `base` | instant |
 | A tick clicked, ⌥⌘↑ or ⌥⌘↓ | the Thread scrolls to the message (animated); while dragging along the rail it jumps, following the pointer | jumps |
-| Jump to Latest pressed | press scale 0.95, `fast`; the list scrolls to the end (animated) | no scale; jumps |
+| Jump to Latest pressed | the library's press; the list scrolls to the end (animated) | no scale; jumps |
 
 #### Citing an answer
 
@@ -558,11 +569,11 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Mac Settings category chosen, Back or Forward | selection fill and detail swap at once (the content is already there) | same |
 | Settings search typed | the results narrow at once; No results when none match | same |
 | A line about what needs you, or the setup list, comes or goes at the top of Settings | it fades, `fast`, as the rows below glide on a spring without overshoot, `base` | appears / disappears |
-| Appearance chosen | segment crossfade, `fast`; every window takes the new appearance at once | instant |
+| Appearance chosen | the selection slides to the segment; every window takes the new appearance at once | instant |
 | Time Format chosen | the segment as Appearance's; every window's times change at once, in place | instant |
 | Language chosen | the segment as Appearance's; every window's text changes at once, in place | instant |
-| A dialog opens / closes with a pointer (Done, Escape, a press beside it) | it fades in with its layer while the card rises 8pt and grows from 0.97, `slow`; it only fades as it leaves | appears / disappears |
-| A message (toast) appears / leaves | rises 12pt and grows from 0.97, `base`; leaves the way a swipe takes it, `fast`, ease-in; the others close ranks over `base` | appears / disappears |
+| A dialog opens / closes with a pointer (Done, Escape, a press beside it) | the library's: it grows from its middle as the page behind it dims, and goes back | appears / disappears |
+| A message (toast) appears / leaves | the library's: it slides in from the stack's edge with a fade; leaves the way a swipe takes it; the others close ranks | appears / disappears |
 | Composer grows with a long draft | the glass capsule grows; the list's bottom inset follows it | same |
 | A thing starred in the Library, or its star removed | the star fills or empties at once, growing in from 0.6 over `base`; a refusal puts it back, with a toast | instant |
 | A kind chosen in the Library | the list is replaced at once; the capsules change color, `fast` | instant |
@@ -579,7 +590,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Routine deleted | `AlertDialog` (system), then the row leaves with `LayoutAnimation` `base` | jumps |
 | Settings saved | button label swap "Save" → "Saved", rising 4pt, `fast` | instant |
 | Away mode started / ended | the form and the "Away until" card swap with `LayoutAnimation` `base` | instant |
-| Away length chosen | segment background crossfades, `fast`; press scale 0.97 | no scale |
+| Away length chosen | the selection slides to the segment | jumps |
 | A key saved or removed | its field and its "Saved" row swap with `LayoutAnimation` `base` | instant |
 | Starting | spinner rotates; stops when the assistant runs | static icon |
 
@@ -619,7 +630,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Kanban card dropped where it was | springs back to its place (320 / 32) | jumps back |
 | Form sent | the fields clear; a new row arrives with the layout animation | jumps |
 | Choice switches a view or a filter | the selection slides (`Segmented`); rows come and go with `LayoutAnimation` `base` | jumps |
-| Date field opened | the calendar grows out of its field from 0.97, fading in over 6pt, `fast`; leaves in `instant` | appears |
+| Date field opened | the calendar grows out of its button; on phones a sheet rises with it | appears |
 | Kanban card moved to a lane out of view | the lanes scroll it into view, animated | jumps |
 | Search typed | rows narrow as each letter arrives, without animation, so typing never waits | same |
 | Table sorted by a title | the rows take their new order at once; the title's chevron turns for descending | same |
@@ -641,7 +652,7 @@ moves between fields, arrows move through the policy's rows, and Enter or Space 
 | Add, update or remove | Native confirmation for removal, updated row visible on return | System setting |
 | Rows and buttons | Shared hover wash, pressed wash and scale, fast | Wash only |
 | Joined, or a device added | The sheet gives way to the Thread when its first view arrives | Instant |
-| Scan a code: the camera starts | Its picture fades in over the `well` it fills, `base` | Instant |
+| Scan a code: the camera starts | Its picture fades in over the `fill` it covers, `base` | Instant |
 | The camera is off or missing | Words and **Open Settings** take the square's place at once | Same |
 | Open or close a key in Settings → Advanced → Keys | Its field opens under the row with the layout eased (`LayoutAnimation`) | Instant |
 
@@ -663,7 +674,7 @@ moves between fields, arrows move through the policy's rows, and Enter or Space 
 | Change | Motion | Reduced motion |
 |---|---|---|
 | Forecast arrives | Use the Thread card arrival once. Place, observation time and daily values appear together. | Immediate |
-| Choose the weather service | The existing segmented control highlights the choice. Guidance changes in place. | Immediate |
+| Choose the weather service | The segmented control highlights the choice. Guidance changes in place. | Immediate |
 | Open the source | Use the standard pressed and hover wash and system link handoff. | Wash only |
 | Service disappears between saves | Leave the choice visible, show recovery text and offer Open-Meteo explicitly. | Immediate |
 
@@ -873,7 +884,7 @@ choosing who speaks first.
 |---|---|---|
 | Open room or choose members | Standard navigation and shared controls | System navigation, no press scale |
 | Send or receive a reply | Follow the end of the list when already near it | Immediate scroll |
-| Reply to a line | Show the quote above the composer and focus the message field | Same, system keyboard |
+| Reply to a line | The reply rises 4pt and fades in above the field, in the composer, `slow`; the field takes the focus | Same, at once; system keyboard |
 | Stop Discussion | Replace round status with the result in place | Same |
 
 ### Writing a note

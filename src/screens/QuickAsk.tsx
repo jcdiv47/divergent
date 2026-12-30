@@ -8,7 +8,7 @@ import { currentWindow, GlobalShortcut, isAvailable, Window } from "nsh/desktop"
 import { t } from "nsh/i18n";
 import { bringToFront, primaryBot, requestOf } from "../agent";
 import { errorText } from "../errors";
-import { IconButton, TextArea, Toaster, toastError } from "../ui";
+import { AppToaster, IconButton, TextArea, toastError } from "../ui";
 
 /** ⌥⌘J. */
 export const QUICK_ASK_SHORTCUT = "alt+cmd+j";
@@ -93,22 +93,12 @@ function QuickAsk() {
 			<View desktop={{ windowDrag: true }} class="h-11 flex-row items-center justify-center">
 				<Text role="header" class="text-[13px] font-semibold text-foreground">{t("quickAsk.ask", { bot: botName() })}</Text>
 			</View>
-			<View class="flex-1 flex-row items-end gap-2 rounded-(--radius-md) bg-muted p-1.5" style={{ borderCurve: "continuous" }}>
-				<TextArea
-					value={draft()}
-					onChange={setDraft}
-					onSubmit={() => void send()}
-					submitBehavior="submit"
-					autoFocus
-					label={t("quickAsk.question", { bot: botName() })}
-					placeholder={t("quickAsk.placeholder", { bot: botName() })}
-					testID="quick-ask-input"
-					class="flex-1 self-stretch bg-transparent px-2 py-1.5"
-				/>
-				<IconButton icon="arrow-up" label={t("common.send")} variant="primary" shape="round" disabled={!draft().trim()} loading={sending()} onPress={() => void send()} testID="quick-ask-send" />
+			<View class="flex-1 flex-row items-end gap-2 rounded-(--radius-xl) bg-card p-1.5" style={{ borderCurve: "continuous" }}>
+				<TextArea bare value={draft()} onChange={setDraft} onSubmit={() => void send()} submitBehavior="submit" autoFocus label={t("quickAsk.question", { bot: botName() })} placeholder={t("quickAsk.placeholder", { bot: botName() })} testID="quick-ask-input" class="flex-1 self-stretch bg-transparent px-2 py-1.5" />
+				<IconButton icon="arrow-up" label={t("common.send")} variant="default" disabled={!draft().trim()} loading={sending()} onPress={() => void send()} testID="quick-ask-send" />
 			</View>
 			<Text class="text-center text-[11px] text-muted-foreground">{t("quickAsk.note")}</Text>
-			<Toaster window="quick-ask" />
+			<AppToaster window="quick-ask" />
 		</View>
 	);
 }

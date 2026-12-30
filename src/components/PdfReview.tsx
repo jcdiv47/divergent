@@ -4,7 +4,8 @@
 import { Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type PdfPage, pagesText, reviewing, type Review, TEXT_BYTES, textBytes } from "../attachments";
-import { Badge, Button, Checkbox, FormSheet, pointer, Spinner } from "../ui";
+import { Badge, Button, Spinner } from "nsh-ui";
+import { CheckItem, FormSheet, pointer } from "../ui";
 
 const small = pointer ? "text-xs" : "text-[13px]";
 
@@ -12,11 +13,11 @@ function Page(props: { page: PdfPage; chosen: boolean; first: boolean; onChoose:
 	const whole = signal(false);
 	const label = () => t("attachment.page", { number: props.page.number });
 	return (
-		<View class={`gap-1 ${pointer ? "px-3 py-2" : "px-4 py-1.5"} ${props.first ? "" : "border-t border-hairline"}`}>
+		<View class={`gap-1 ${pointer ? "px-3 py-2" : "px-4 py-1.5"} ${props.first ? "" : "border-t border-border"}`}>
 			<View class="flex-row items-center justify-between gap-2">
-				<Checkbox checked={props.chosen} label={label()} strike={false} onChange={props.onChoose} testID={`pdf-page-${props.page.number}`} />
+				<CheckItem checked={props.chosen} label={label()} onChange={props.onChoose} testID={`pdf-page-${props.page.number}`} />
 				<If when={props.page.recognised}>
-					<Badge label={t("attachment.recognised")} />
+					<Badge variant="secondary">{t("attachment.recognised")}</Badge>
 				</If>
 			</View>
 			<View role="button" accessibilityLabel={t("attachment.pageText", { number: props.page.number })} accessibilityState={{ expanded: whole() }} onPress={() => whole.update((on) => !on)} class={pointer ? "ps-7.5" : "ps-9 pb-2"}>
@@ -37,9 +38,9 @@ function Pages(props: { review: Review; chosen: number[]; onChoose: (chosen: num
 				<Text class={`${small} shrink tabular-nums ${over() ? "text-destructive" : "text-muted-foreground"}`} accessibilityLiveRegion="polite" testID="pdf-size">
 					{t("attachment.size", { size: Math.ceil(size() / 1024), most: TEXT_BYTES / 1024 })}
 				</Text>
-				<Button label={t(all() ? "attachment.none" : "attachment.all")} size="sm" variant="ghost" onPress={() => props.onChoose(all() ? [] : pages().map((p) => p.number))} testID="pdf-all" />
+				<Button variant="ghost" size="sm" onPress={() => props.onChoose(all() ? [] : pages().map((p) => p.number))} testID="pdf-all">{t(all() ? "attachment.none" : "attachment.all")}</Button>
 			</View>
-			<Scroll class={pointer ? "max-h-90 shrink rounded-(--radius-md) bg-muted" : "-mx-4 flex-1"}>
+			<Scroll class={pointer ? "max-h-90 shrink rounded-(--radius-xl) bg-card" : "-mx-4 flex-1"}>
 				<Each of={pages()} key={(p) => p.number}>
 					{(page, i) => (
 						<Page
@@ -81,7 +82,7 @@ export function PdfReview() {
 		>
 			<If when={reviewing()}>
 				{(review) => (
-					<If when={review().pages} else={<View class="h-40 items-center justify-center"><Spinner size={20} label={t("attachment.reading")} /></View>}>
+					<If when={review().pages} else={<View class="h-40 items-center justify-center"><Spinner class="size-5 text-muted-foreground" accessibilityLabel={t("attachment.reading")} /></View>}>
 						<Pages review={review()} chosen={review().chosen} onChoose={(pages) => reviewing.update((now) => now && { ...now, chosen: pages })} />
 					</If>
 				)}
