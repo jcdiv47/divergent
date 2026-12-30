@@ -2,7 +2,7 @@
 // header of the list of bots, with its field over the results on glass, and the bots of
 // late under it until something is typed; on the Mac and a wide iPad it is the sidebar's first row.
 
-import { cleanup, effect, type InputRef, keyboardFrame, List, platform, safeArea, signal, Text, untracked, View } from "nsh";
+import { cleanup, createMotion, effect, type InputRef, keyboardFrame, List, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import { spaceThere, spaceView } from "../agent";
@@ -13,6 +13,7 @@ import { around, listTime } from "../format";
 import { back, openFound, searchAsked, wide } from "../nav";
 import { say } from "../said";
 import { aroundMatch, createSearch, type Hit, recentBots } from "../search";
+import { duration, ease } from "../ui/motion";
 import { Button, Empty, GlassBar, IconButton, pointer, ResultRow, ScrollEdge, SearchField, Spinner, StandingContext, toastError } from "../ui";
 
 /** The phone's field and the space above and under it. On iOS it is centered where the header's buttons were (44 points,
@@ -219,18 +220,20 @@ export function SearchPage() {
 /** The phone's: no title, for the field says what the page is, with the button that closes it beside. The results scroll
  * under both. */
 function PhonePage(props: { bar: () => import("nsh").JSX.Element; children: (top: () => number) => import("nsh").JSX.Element }) {
-	// It fades in where the list was, so on iOS the keyboard rises with it. Android's is put away as pages change: there the
-	// field takes the keys once the page stands (`StandingContext`).
-	const stands = signal(platform.os === "ios");
-	const late = setTimeout(() => stands.set(true), 1000);
+	// It covers the list at once: the same bots stand a little lower here, and a fade between the two shows each of them
+	// twice. The field takes the keys a moment after (`StandingContext`): iOS draws nothing while it brings the keyboard, so
+	// asked for at once it would leave the page empty that long, and Android puts the keyboard away as pages change.
+	const stands = signal(false);
+	const late = setTimeout(() => stands.set(true), 50);
+	const enter = untracked(reduceMotion) ? undefined : createMotion({ enter: { keyframes: { opacity: [0, 1] }, duration: duration.instant, easing: ease.enter } });
 	cleanup(() => clearTimeout(late));
 	const top = () => safeArea().top + BAR.above;
 	const under = () => top() + BAR.height + BAR.gap;
 	return (
-		<NavPage title={t("place.search")} headerVisible={false} animation="fade" onTransitionEnd={({ closing }) => !closing && stands.set(true)} testID="search">
+		<NavPage title={t("place.search")} headerVisible={false} animation="none" testID="search">
 			<View class="flex-1 bg-background">
 				<StandingContext.Provider value={{ stands }}>
-					{props.children(under)}
+					<View class="flex-1" style={enter?.style}>{props.children(under)}</View>
 					<ScrollEdge height={under() - BAR.gap} fade={20} visible />
 					<View class="absolute right-0 left-0 flex-row items-center gap-2" style={{ top: top(), paddingLeft: Math.max(safeArea().left, 16), paddingRight: Math.max(safeArea().right, 16), pointerEvents: "box-none" }}>
 						<GlassBar shape="pill" class="min-w-0 flex-1">{props.bar()}</GlassBar>

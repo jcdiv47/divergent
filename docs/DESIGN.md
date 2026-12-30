@@ -547,7 +547,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Change | Motion | Reduced motion |
 |---|---|---|
 | A bot, its page or a place chosen on a phone | the system's push; Back and the swipe follow the finger | the system's |
-| A page opens with a field that takes the keys by itself (New Note, a new MCP server) | on phones the page comes in first, complete and still but for its own transition; once it stands the field takes the focus and the keyboard rises. A page that slides and the keyboard never move together; [Search](#search) fades in, so there they do | the same order |
+| A page opens with a field that takes the keys by itself (New Note, a new MCP server) | on phones the page comes in first, complete and still but for its own transition; once it stands the field takes the focus and the keyboard rises. A page that slides and the keyboard never move together; [Search](#search) is there at once, so there the keyboard rises alone | the same order |
 | A page is opened or closed with the keyboard up (Android) | the keyboard goes down as the page changes; iOS does this itself | same |
 | Sidebar place chosen | selection fill moves and the page swaps at once, no slide; hover wash `instant` | same |
 | Mac Settings window opens / closes (⌘,, the sidebar's Settings, ⌘W) | the system's window animation | the system's |
@@ -782,7 +782,7 @@ the sidebar's first row, above the bots, on the Mac and a wide iPad (⌘F). No T
 
 | Change | Motion | Reduced motion |
 |---|---|---|
-| Search opened or closed on a phone | the page fades in over the list, and out again, the system's fade; on iOS the field takes the keys at once and the keyboard slides up with it, on Android once the page stands | the system's |
+| Search opened or closed on a phone | the page covers the list at once, and uncovers it at once: the two show the same bots at different heights, so a fade between them would show each twice. What it lists fades in, `instant`; the field takes the keys a moment (50 ms) later, once the page is drawn, and the keyboard slides up | all at once, but for the system's keyboard |
 | Words typed | with each letter the rows that no longer match go, at once, and the mark moves on; a spinner stands for what hasn't come. Nothing that doesn't hold the words ever stands under them | same |
 | Results asked for with Show More or Show Older | they are in their places at once | same |
 | A result pressed | a wash, then the system's push; a message is in the middle of its page at once, with a border and a Match label that stay | same |
