@@ -527,7 +527,8 @@ A citation is a chip among the words of a message: a quote icon and the passage 
 composer it is the accent on `primary-wash`; in your sent message it is `bubble-foreground` on a translucent wash of
 itself. An icon of a message with text says it has a comment. The chip's sheet shows the passage in `foreground` among
 the words around it in `muted-foreground`, behind an accent bar. Selecting text never shows buttons of the app's own:
-**Cite** and **Copy as Markdown** are items of the system's selection menu, after the system's.
+**Cite** and **Copy as Markdown** are items of the system's selection menu. On iPhone and iPad it is **Cite**, **Copy**,
+**Copy as Markdown**, in that order and with nothing else, so all three show at once; elsewhere the two come after the system's.
 
 #### Replying to a message
 
