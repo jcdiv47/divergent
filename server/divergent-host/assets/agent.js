@@ -83090,6 +83090,7 @@ text("${FOUND}" + __found);`;
       decision: "Decision needed"
     },
     ssh: {
+      sharedStays: "Your administrator shares this host. Limit it to chosen bots instead.",
       hostKey: "%{host} shows another key than the one you trusted, so nothing was sent. If you know why, choose Look Again on its page in SSH Hosts and compare the new fingerprint.",
       unexpected: "%{host} answered, but not as expected (exit %{code}). Its login shell may print extra text.",
       refused: "%{host} refused the login. Check the user, and that the account's authorized_keys has your bots' key.",
@@ -83198,6 +83199,7 @@ text("${FOUND}" + __found);`;
       }
     },
     mcp: {
+      sharedStays: "Your administrator shares this server. Turn it off here instead.",
       tooMany: "The server lists more than %{count} tools or 256 KiB, so its tools were skipped.",
       longDescription: "Keep the description under %{count} characters.",
       reference: "Set %{name} to a key reference, such as pi-host-key:amap.",
@@ -87528,6 +87530,7 @@ ${moduleBody(logic)}
     return Array.isArray(bots) ? { bots: [...new Set(bots.map(String))].filter((id) => env().prefs().bots.some((b2) => b2.id === id)) } : {};
   }
   __name(limitedTo, "limitedTo");
+  var isShared = /* @__PURE__ */ __name((id) => id.startsWith("shared"), "isShared");
 
   // node_modules/@earendil-works/pi-mcp/dist/protocol/jsonrpc.js
   function normalizeOwnRequestId(id) {
@@ -89585,6 +89588,8 @@ ${truncation.content}${where2}`;
     onTools = /* @__PURE__ */ __name(() => {
     }, "onTools");
     installedKey = "";
+    /** The servers the administrator shares; undefined until the server said which. */
+    shared;
     platform = "macos";
     attach(options) {
       this.registry = options.registry;
@@ -89594,9 +89599,23 @@ ${truncation.content}${where2}`;
       this.onTools = options.toolsChanged;
       this.install();
     }
-    /** The servers, with the built-in Amap server while an Amap key is on this device. */
+    /** Takes the servers the administrator shares now. The first time what the space may reach wasn't known before, so all
+     * are tried again; later those that couldn't be reached. */
+    async share(list) {
+      const first = this.shared === void 0;
+      this.shared = list.filter((s2) => s2.kind === "mcp").map((s2) => ({ id: s2.id, name: s2.name, kind: "http", url: s2.url, policy: "ask", enabled: true, shared: s2.rev, createdAt: 0, ...s2.description ? { description: s2.description } : {} }));
+      if (first) return this.refresh("all");
+      await this.refresh();
+      await this.refresh("unavailable");
+    }
+    /** The servers: the person's own, those the administrator shares, and the built-in Amap server while an Amap key is on
+     * this device. */
     servers() {
       const list = [...this.state.servers];
+      for (const server of this.shared ?? []) {
+        const { policy, enabled, bots } = this.state.choices?.[server.id] ?? {};
+        list.push({ ...server, ...policy ? { policy } : {}, ...enabled !== void 0 ? { enabled } : {}, ...bots ? { bots } : {} });
+      }
       if (!list.some((s2) => s2.builtin === "amap") && native.hasSecret("amap")) {
         list.unshift({ id: "amap", name: "Amap", kind: "http", policy: "ask", enabled: true, builtin: "amap", createdAt: 0, description: "Places, routes and travel times in China" });
       }
@@ -89609,7 +89628,7 @@ ${truncation.content}${where2}`;
       return server.builtin === "amap" ? native.hasSecret("amap") : native.hasSecret(`mcp-${server.id}`);
     }
     fingerprint(server) {
-      const settings = { kind: server.kind, url: server.builtin === "amap" ? AMAP_URL : server.url, command: server.command, args: server.args, env: server.env, enabled: server.enabled, token: this.hasToken(server) };
+      const settings = { kind: server.kind, url: server.builtin === "amap" ? AMAP_URL : server.url, command: server.command, args: server.args, env: server.env, enabled: server.enabled, token: this.hasToken(server), shared: server.shared };
       return native.sha256Hex(JSON.stringify(settings));
     }
     /** Starts discovery for servers whose settings changed (all of them with `all`, the unavailable ones with
@@ -89635,7 +89654,7 @@ ${truncation.content}${where2}`;
         if (same2 && mode === "unavailable" && (connection.status === "online" || connection.status === "connecting" || connection.status === "off" || connection.status === "not-here")) continue;
         void this.connect(server, fingerprint);
       }
-      for (const id of Object.keys(this.state.index)) if (!ids.has(id)) stale.push(id);
+      for (const id of Object.keys(this.state.index)) if (!ids.has(id) && (this.shared !== void 0 || !isShared(id))) stale.push(id);
       if (stale.length > 0 && this.commit) {
         await this.commit((state2) => {
           for (const id of stale) delete state2.index[id];
@@ -89864,6 +89883,7 @@ ${lines2.join("\n")}`;
           bots: s2.bots ?? null,
           enabled: s2.enabled,
           builtin: s2.builtin ?? null,
+          shared: s2.shared !== void 0,
           status: connection?.status ?? (s2.enabled ? "connecting" : "off"),
           error: connection?.error ?? null,
           toolCount: fresh ? index.tools.length : 0,
@@ -89883,7 +89903,9 @@ ${lines2.join("\n")}`;
       const id = String(input.id ?? "");
       const existing = this.state.servers.find((s2) => s2.id === id);
       const builtin = this.servers().find((s2) => s2.id === id && s2.builtin !== void 0);
+      const shared = this.servers().find((s2) => s2.id === id && s2.shared !== void 0);
       if (op === "remove") {
+        if (shared) throw refuse("mcp.sharedStays");
         if (builtin) throw refuse("mcp.amapStays");
         if (existing === void 0) throw refuse("mcp.gone");
         await this.commit((state2) => {
@@ -89898,6 +89920,13 @@ ${lines2.join("\n")}`;
       const policy = String(input.policy ?? "ask");
       if (!["allow", "ask", "review"].includes(policy)) throw refuse("mcp.badPolicy");
       const enabled = input.enabled !== false;
+      if (shared) {
+        await this.commit((state2) => {
+          state2.choices = { ...state2.choices, [id]: { policy, enabled, ...limitedTo(input.bots), rev: (state2.choices?.[id]?.rev ?? 0) + 1 } };
+        });
+        await this.refresh();
+        return { id };
+      }
       if (builtin) {
         const { bots: _2, ...kept } = builtin;
         await this.commit((state2) => {
@@ -89926,7 +89955,7 @@ ${lines2.join("\n")}`;
       }
       if (CREDENTIAL.test(`${record.url ?? ""} ${description} ${(record.args ?? []).join(" ")}`)) throw refuse("mcp.keepOut");
       if (op === "create") {
-        if (!/^[a-z0-9]{6,16}$/.test(id) || this.servers().some((s2) => s2.id === id)) throw refuse("mcp.badId");
+        if (!/^[a-z0-9]{6,16}$/.test(id) || isShared(id) || this.servers().some((s2) => s2.id === id)) throw refuse("mcp.badId");
         if (this.state.servers.length >= MCP_LIMITS.servers) throw refuse("mcp.limit", { count: MCP_LIMITS.servers });
       } else if (op !== "edit" || existing === void 0) {
         throw refuse("mcp.gone");
@@ -90461,7 +90490,7 @@ ${fence(`${what} on ${device}`, JSON.stringify(found))}`);
     });
   }
   __name(asked, "asked");
-  var spec = /* @__PURE__ */ __name(({ alias, user, port, hostKey }) => JSON.stringify({ alias, user, port, hostKey }), "spec");
+  var spec = /* @__PURE__ */ __name(({ id, alias, user, port, hostKey, shared }) => JSON.stringify({ alias, user, port, hostKey, ...shared ? { shared: id } : {} }), "spec");
   function runOnHost(host2, script, timeoutMs) {
     return asked((handle) => native.sshRun(handle, spec(host2), script, timeoutMs));
   }
@@ -90623,6 +90652,7 @@ ${eof}_ARGS
       __name(this, "SshHub");
     }
     state = { hosts: [], prefixes: {} };
+    shared = [];
     commit;
     changed = /* @__PURE__ */ __name(() => {
     }, "changed");
@@ -90632,10 +90662,23 @@ ${eof}_ARGS
       this.commit = options.commit;
       this.changed = options.changed;
     }
+    /** Takes the hosts the administrator shares now. */
+    share(list) {
+      this.shared = list.filter((s2) => s2.kind === "ssh").map((s2) => ({ id: s2.id, alias: s2.alias, user: s2.user, ...s2.port !== void 0 && s2.port !== 22 ? { port: s2.port } : {}, hostKey: s2.hostKey, fingerprint: s2.fingerprint, policy: s2.readOnly ? "read" : "ask", createdAt: 0, rev: s2.rev, shared: { readOnly: s2.readOnly === true } }));
+    }
+    /** The person's own hosts, and those the administrator shares. */
+    hosts() {
+      const shared = this.shared.map((host2) => {
+        const { policy, bots, rev = 0 } = this.state.choices?.[host2.id] ?? {};
+        const chosen = policy === "read" && !host2.shared.readOnly ? void 0 : policy;
+        return { ...host2, ...chosen ? { policy: chosen } : {}, ...bots ? { bots } : {}, rev: host2.rev * 1e6 + rev };
+      });
+      return [...this.state.hosts, ...shared];
+    }
     /** A host by its alias (as tools name it) or ID. */
     host(name) {
       const key = String(name ?? "").trim().toLowerCase();
-      return this.state.hosts.find((h2) => h2.alias.toLowerCase() === key || h2.id === key);
+      return this.hosts().find((h2) => h2.alias.toLowerCase() === key || h2.id === key);
     }
     /** `ssh_exec`'s class follows its host's policy; the other tools' classes are fixed. */
     classOf(tool, args) {
@@ -90680,7 +90723,7 @@ ${eof}_ARGS
       return this.state.prefixes[botId] ?? fresh;
     }
     view() {
-      return this.state.hosts.map((h2) => ({ id: h2.id, alias: h2.alias, user: h2.user, port: h2.port ?? null, fingerprint: h2.fingerprint, policy: h2.policy, bots: h2.bots ?? null, rev: h2.rev }));
+      return this.hosts().map((h2) => ({ id: h2.id, alias: h2.alias, user: h2.user, port: h2.port ?? null, fingerprint: h2.fingerprint, policy: h2.policy, bots: h2.bots ?? null, rev: h2.rev, shared: h2.shared ?? null }));
     }
     /** One Settings change: create, edit or remove a host (each needs device authentication). */
     async save(message2, authenticated) {
@@ -90690,6 +90733,16 @@ ${eof}_ARGS
       const input = message2.host ?? {};
       const id = String(input.id ?? "");
       const existing = this.state.hosts.find((h2) => h2.id === id);
+      const shared = this.shared.find((h2) => h2.id === id);
+      if (shared) {
+        if (op === "remove") throw refuse("ssh.sharedStays");
+        const policy2 = String(input.policy ?? "ask");
+        if (!["allow", "ask", "review", ...shared.shared.readOnly ? ["read"] : []].includes(policy2)) throw refuse("ssh.badPolicy");
+        await this.commit((state2) => {
+          state2.choices = { ...state2.choices, [id]: { policy: policy2, ...limitedTo(input.bots), rev: (state2.choices?.[id]?.rev ?? 0) + 1 } };
+        });
+        return { id };
+      }
       if (op === "remove") {
         if (existing === void 0) throw refuse("ssh.gone");
         await this.commit((state2) => {
@@ -90705,10 +90758,10 @@ ${eof}_ARGS
       const fingerprint = native.sshFingerprint(hostKey);
       const policy = String(input.policy ?? "ask");
       if (!["read", "allow", "ask", "review"].includes(policy)) throw refuse("ssh.badPolicy");
-      const taken = this.state.hosts.find((h2) => h2.id !== id && h2.alias.toLowerCase() === alias.toLowerCase());
+      const taken = this.hosts().find((h2) => h2.id !== id && h2.alias.toLowerCase() === alias.toLowerCase());
       if (taken) throw refuse("ssh.taken", { host: alias });
       if (op === "create") {
-        if (!/^[a-z0-9]{6,16}$/.test(id) || existing !== void 0) throw refuse("ssh.badId");
+        if (!/^[a-z0-9]{6,16}$/.test(id) || isShared(id) || existing !== void 0) throw refuse("ssh.badId");
         if (this.state.hosts.length >= 32) throw refuse("ssh.limit");
       } else if (op !== "edit" || existing === void 0) {
         throw refuse("ssh.gone");
@@ -90729,7 +90782,7 @@ ${eof}_ARGS
     }
     /** Test Connection: a fixed `printf` through `sh -s`; the exact reply and a clean exit within 15 seconds. */
     async test(id) {
-      const host2 = this.state.hosts.find((h2) => h2.id === id);
+      const host2 = this.hosts().find((h2) => h2.id === id);
       if (host2 === void 0) throw refuse("ssh.gone");
       const nonce = shortId();
       try {
@@ -95414,7 +95467,7 @@ ${note2}`;
           section("ssh_hosts", async (input) => {
             const role = await roleOf2(input);
             if (!sshHub.enabled || !["orchestrator", "operator", "coder"].includes(role.role)) return void 0;
-            const hosts = sshHub.state.hosts.filter((h2) => serves(h2, role.botId));
+            const hosts = sshHub.hosts().filter((h2) => serves(h2, role.botId));
             if (hosts.length === 0) return void 0;
             const policy = { read: "read-only account, commands run without asking", allow: "runs without asking in requests the user starts", ask: "asks each time", review: "asks unless the call clearly matches the request" };
             const lines2 = hosts.map((h2) => `- ${h2.alias} (as ${h2.user}): ${policy[h2.policy]}`);
@@ -96110,6 +96163,14 @@ ${error.stack}` : ""}`);
         case "away-end":
           await this.back(botId);
           return;
+        // The connections the administrator shares, and that what the space may reach has changed.
+        case "shared": {
+          const list = Array.isArray(m2.connections) ? m2.connections : [];
+          sshHub.share(list);
+          await mcpHub.share(list);
+          this.changed();
+          return;
+        }
         case "webhooks":
           this.webhooks = m2.webhooks ?? null;
           setWebhooks(this.webhooks?.on === true);

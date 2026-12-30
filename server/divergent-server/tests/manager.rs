@@ -740,6 +740,134 @@ fn the_administrator_adds_and_removes_people_on_a_page() {
 }
 
 #[test]
+fn what_the_administrator_shares_works_for_those_it_is_for_and_nobody_sees_its_secrets() {
+    let _one = ONE.lock().unwrap_or_else(|failed| failed.into_inner());
+    const PASSWORD: &str = "a password to look for";
+    let (_relay, url, runtime, _derper) = relay();
+    let mut server = Installed::set_up("shared", &url);
+    let port = free_port();
+    assert!(server.ask(&["web", "--port", &port.to_string()], &format!("{PASSWORD}\n{PASSWORD}")).1.wait().unwrap().success());
+    let mut page = Page { runtime: &runtime, port, token: String::new() };
+    for path in ["connections", "connections/look"] {
+        assert_eq!(page.call(path, Some(json!({}))).0, 401, "{path}");
+    }
+    page.token = page.done("login", json!({ "password": PASSWORD }))["token"].as_str().unwrap().to_owned();
+    page.done("people", json!({ "name": "Ada" }));
+    let ada = page.person("Ada")["id"].as_str().unwrap().to_owned();
+    server.join("ada", &page.link()).next(|message| message["type"] == "joined");
+    page.done("link/end", json!({}));
+    let open = |name: &str| {
+        let mut device = server.dial(name);
+        get_in(&mut device);
+        device
+    };
+    let (mut phone, mut ada_device) = (open("phone"), open("ada"));
+    let seen = |device: &mut Server, kind: &str| {
+        device.send(json!({ "type": "hello" }));
+        device.next(|message| message["type"] == "state")[kind].clone()
+    };
+    let (mcp_port, ssh_port) = (mcp_server(), free_port());
+    let sshd = Sshd::start("sshd-shared", ssh_port, "");
+
+    // The administrator's bots reach this machine, but not Divergent's own ports on it. Ada's don't.
+    let look = |port: u16| json!({ "type": "ssh-look", "host": { "alias": "127.0.0.1", "port": port.to_string() } });
+    wait_for(|| (phone.ask(look(ssh_port))["ok"] == true).then_some(()));
+    assert!(phone.ask(look(port))["error"].to_string().contains("is your server itself"));
+    assert!(ada_device.ask(look(ssh_port))["error"].to_string().contains("is your server itself"));
+
+    // A server for Ada alone. It takes the password, an address and somebody to be for.
+    let lights = json!({ "kind": "mcp", "name": "Lights", "url": format!("http://127.0.0.1:{mcp_port}/mcp"), "people": [ada], "token": "t0k-good", "password": PASSWORD });
+    let with = |of: &Value, field: &str, value: Value| {
+        let mut of = of.clone();
+        of[field] = value;
+        of
+    };
+    assert_eq!(page.call("connections", Some(with(&lights, "password", json!("no")))).0, 403);
+    for (field, value) in [("url", json!("nas.local")), ("people", json!([])), ("people", json!(["s0"])), ("name", json!(""))] {
+        assert_eq!(page.call("connections", Some(with(&lights, field, value))).0, 409, "{field}");
+    }
+    let said = page.done("connections", lights.clone());
+    assert!(said["connections"][0]["hasToken"] == true && !said.to_string().contains("t0k-good"));
+    let id = said["connections"][0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(page.call("connections", Some(lights.clone())).0, 409, "a name is taken once");
+    let online = |device: &mut Server| {
+        wait_for(|| {
+            let mcp = seen(device, "mcp");
+            (mcp[0]["status"] == "online").then(|| mcp[0].clone())
+        })
+    };
+    let shown = online(&mut ada_device);
+    assert!(shown["shared"] == true && shown["hasToken"] == true && shown["tools"][0]["name"] == "lights_on" && !shown.to_string().contains("t0k"));
+    assert_eq!(seen(&mut phone, "mcp"), json!([]));
+
+    // A host, with a key of its own that somebody puts on it.
+    let found = page.done("connections/look", json!({ "alias": "127.0.0.1", "port": ssh_port }));
+    assert_eq!(found["fingerprint"], sshd.fingerprint());
+    let host = json!({ "kind": "ssh", "alias": "127.0.0.1", "user": std::env::var("USER").unwrap(), "port": ssh_port, "hostKey": found["hostKey"], "readOnly": true, "people": null, "password": PASSWORD });
+    assert_eq!(page.call("connections", Some(with(&host, "hostKey", json!("")))).0, 409);
+    let said = page.done("connections", host.clone());
+    let kept = said["connections"][1].clone();
+    let test = json!({ "type": "ssh-test", "id": kept["id"] });
+    for device in [&mut ada_device, &mut phone] {
+        let shown = wait_for(|| Some(seen(device, "ssh")[0].clone()).filter(|host| !host.is_null()));
+        assert_eq!((shown["policy"].as_str(), shown["shared"]["readOnly"].as_bool()), (Some("read"), Some(true)));
+    }
+    // Before anybody tries: sshd turns an address away for a while after a few that were refused.
+    std::fs::write(sshd.dir.join("authorized"), kept["publicKey"].as_str().unwrap()).unwrap();
+    for device in [&mut ada_device, &mut phone] {
+        let tested = device.ask(test.clone())["result"].clone();
+        assert_eq!(tested["ok"], true, "{tested} {}", std::fs::read_to_string(sshd.dir.join("log")).unwrap());
+    }
+
+    // It is all there after the server started again, and an edit keeps the token and the key.
+    drop((phone, ada_device));
+    server.kill();
+    server.start();
+    wait_for(|| std::net::TcpStream::connect(("127.0.0.1", port)).ok());
+    page.token = page.done("login", json!({ "password": PASSWORD }))["token"].as_str().unwrap().to_owned();
+    let mut ada_device = server.dial("ada");
+    get_in(&mut ada_device);
+    online(&mut ada_device);
+    let mut edited = with(&with(&lights, "id", json!(id)), "people", Value::Null);
+    edited["token"] = json!("");
+    assert_eq!(page.done("connections", edited.clone())["connections"][0]["hasToken"], true);
+    let mut phone = server.dial("phone");
+    get_in(&mut phone);
+    online(&mut phone);
+    let said = page.done("connections", with(&host, "id", kept["id"].clone()));
+    assert_eq!(said["connections"][1]["publicKey"], kept["publicKey"]);
+    // At another address the token is gone.
+    edited["url"] = json!(format!("http://localhost:{mcp_port}/mcp"));
+    assert_eq!(page.done("connections", edited)["connections"][0]["hasToken"], false);
+
+    // Removed, it is gone at once, and so is the way to its address.
+    for id in [&json!(id), &kept["id"]] {
+        assert_eq!(page.call("connections", Some(json!({ "do": "remove", "id": id }))).0, 403);
+        page.done("connections", json!({ "do": "remove", "id": id, "password": PASSWORD }));
+    }
+    wait_for(|| (seen(&mut ada_device, "mcp") == json!([]) && seen(&mut ada_device, "ssh") == json!([])).then_some(()));
+    assert_eq!(ada_device.ask(test)["ok"], false);
+    assert!(ada_device.ask(look(ssh_port))["error"].to_string().contains("is your server itself"));
+    let log: Vec<String> = page.status()["log"].as_array().unwrap().iter().map(|entry| entry["what"].as_str().unwrap().to_owned()).collect();
+    assert_eq!(log, ["added", "shared", "shared", "reshared", "reshared", "reshared", "unshared", "unshared"]);
+
+    drop((phone, ada_device, sshd));
+    server.kill();
+    for file in files(&server.data).into_iter().chain(["log", "out"].map(|name| server.beside.join(name))) {
+        let bytes = std::fs::read(&file).unwrap();
+        assert!(!bytes.windows(8).any(|part| part == b"t0k-good"), "{}", file.display());
+    }
+    let (data, beside) = (server.data.clone(), server.beside.clone());
+    drop(server);
+    std::fs::remove_dir_all(data).unwrap();
+    std::fs::remove_dir_all(beside).unwrap();
+}
+
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+}
+
+#[test]
 fn an_erased_space_says_so_also_to_a_manager_that_was_away() {
     let beside = folder("erased");
     std::fs::create_dir_all(&beside).unwrap();

@@ -44,7 +44,7 @@ function signOut() {
 	asked++;
 	sessionStorage.removeItem(KEPT);
 	clearTimeout(polling);
-	for (const dialog of [$("ask"), $("link")]) if (dialog.open) dialog.close();
+	for (const dialog of [$("ask"), $("connection"), $("key"), $("link")]) if (dialog.open) dialog.close();
 	$("main").hidden = true;
 	$("login").hidden = false;
 	$("password").focus();
@@ -142,10 +142,10 @@ function button([label, run, danger]) {
 	return made;
 }
 
-const DID = { added: "Added", renamed: "Renamed", suspended: "Suspended", resumed: "Resumed", removed: "Removed", restored: "Restored", erase: "Began to erase", erased: "Erased", reset: "Reset the devices of" };
+const DID = { added: "Added", renamed: "Renamed", suspended: "Suspended", resumed: "Resumed", removed: "Removed", restored: "Restored", erase: "Began to erase", erased: "Erased", reset: "Reset the devices of", shared: "Shared", reshared: "Changed the connection", unshared: "Stopped sharing" };
 
 function show(said) {
-	const before = JSON.stringify([status?.people, status?.log]);
+	const before = JSON.stringify([status?.people, status?.log, status?.connections]);
 	status = said;
 	$("login").hidden = true;
 	$("main").hidden = false;
@@ -154,7 +154,7 @@ function show(said) {
 	const backup = !said.backup.on ? "backups are off" : said.backup.error ? `backup failed: ${said.backup.error}` : said.backup.at ? `backed up ${time(said.backup.at)}` : "not backed up yet";
 	$("health").textContent = `${relay} · ${backup} · version ${said.version}`;
 	// Only what changed, so that a button keeps its focus while the page looks again.
-	if (before !== JSON.stringify([said.people, said.log])) {
+	if (before !== JSON.stringify([said.people, said.log, said.connections])) {
 		$("people").replaceChildren(...said.people.map((person) => {
 			const row = make("li");
 			row.append(make("div", person.administrator && person.name !== "Administrator" ? `${person.name} (administrator)` : person.name, "name"), make("div", describe(person), "quiet"));
@@ -163,6 +163,8 @@ function show(said) {
 			row.append(buttons);
 			return row;
 		}));
+		const shared = said.connections ?? [];
+		$("connections").replaceChildren(...(shared.length ? shared.map(connectionRow) : [make("li", "Nothing is shared yet", "quiet")]));
 		const log = [...(said.log ?? [])].reverse().slice(0, 50);
 		$("log").replaceChildren(...(log.length ? log.map((entry) => {
 			const row = make("li", `${DID[entry.what] ?? entry.what} ${entry.name ?? entry.id}`);
@@ -217,6 +219,165 @@ $("add").addEventListener("click", () => ask({
 	text: "They get a space of their own with Jarvis in it. You get a link for their first device.",
 	go: "Add", name: "", run: ({ name }) => update("people", { name }),
 }));
+
+// ---- connections ----------------------------------------------------------------------------------------------------
+
+/** The connection that is edited: what is saved of it, its kind, and the key its host showed, with where that was. */
+let edited = null;
+const form = $("connection").querySelector("form");
+const field = (name) => form.elements[name];
+const destination = (one) => `${one.user}@${one.alias.includes(":") ? `[${one.alias}]` : one.alias}${one.port === 22 ? "" : `:${one.port}`}`;
+
+function sharedWith(one) {
+	if (!one.people) return "Everyone";
+	const names = one.people.map((id) => status.people.find((person) => person.id === id)?.name).filter(Boolean);
+	return names.length ? names.join(", ") : "Nobody";
+}
+
+function connectionRow(one) {
+	const ssh = one.kind === "ssh";
+	const row = make("li");
+	row.append(make("div", one.name, "name"), make("div", ssh ? `SSH · ${destination(one)}${one.readOnly ? " · read only" : ""}` : `MCP · ${one.url}${one.hasToken ? " · token saved" : ""}`, "quiet"), make("div", `Shared with: ${sharedWith(one)}`, "quiet"));
+	const buttons = make("div", "", "buttons");
+	buttons.append(button(["Edit…", () => edit(one.kind, one)]));
+	if (ssh) buttons.append(button(["Show Key", () => showKey(one)]));
+	buttons.append(button(["Remove…", () => ask({
+		title: `Stop sharing ${one.name}?`,
+		text: `Nobody's bots can use it any more, and its ${ssh ? "key" : "token"} is deleted from this server.${ssh ? " Also remove the key's line from the host." : ""}`,
+		go: "Remove", danger: true, password: true, run: ({ password }) => update("connections", { do: "remove", id: one.id, password }),
+	}), true]));
+	row.append(buttons);
+	return row;
+}
+
+function showPeople() {
+	$("connection-people").hidden = field("who").value !== "some";
+}
+
+const place = () => `${field("alias").value.trim().toLowerCase()} ${field("port").value || 22}`;
+
+function showFingerprint() {
+	const found = edited.found?.at === place() ? edited.found : null;
+	$("connection-fingerprint").textContent = found ? found.fingerprint : "Not looked at yet";
+	$("connection-look").textContent = found ? "Look Again" : "Look at the Host";
+	return found;
+}
+
+function edit(kind, one) {
+	form.reset();
+	const ssh = kind === "ssh";
+	edited = { kind, one };
+	$("connection-title").textContent = one ? `Edit ${one.name}` : ssh ? "Share an SSH host" : "Share an MCP server";
+	$("connection-mcp").hidden = ssh;
+	$("connection-ssh").hidden = !ssh;
+	for (const name of ["name", "url"]) field(name).required = !ssh;
+	for (const name of ["alias", "user"]) field(name).required = ssh;
+	for (const name of ["name", "url", "description", "alias", "user"]) field(name).value = one?.[name] ?? "";
+	field("port").value = one?.port && one.port !== 22 ? one.port : "";
+	field("readOnly").checked = one?.readOnly === true;
+	field("token").placeholder = one?.hasToken ? "Saved. Enter a new one to replace it" : "If it needs one";
+	$("connection-forget").hidden = !one?.hasToken;
+	if (one && ssh) edited.found = { at: place(), hostKey: one.hostKey, fingerprint: one.fingerprint };
+	showFingerprint();
+	// Only for the administrator until they say otherwise.
+	const chosen = one ? one.people : status.people.filter((person) => person.administrator).map((person) => person.id);
+	field("who").value = chosen ? "some" : "all";
+	$("connection-people").replaceChildren(...status.people.filter((person) => person.state !== "erasing").map((person) => {
+		const label = make("label", "", "check");
+		const box = make("input");
+		box.type = "checkbox";
+		box.value = person.id;
+		box.checked = chosen?.includes(person.id) ?? false;
+		label.append(box, person.name);
+		return label;
+	}));
+	showPeople();
+	form.querySelector(".error").textContent = "";
+	$("connection").showModal();
+	field(ssh ? "alias" : "name").focus();
+}
+
+async function lookAtHost() {
+	const at = place();
+	const error = form.querySelector(".error");
+	error.textContent = "";
+	if (!field("alias").value.trim()) {
+		error.textContent = "Enter the host's address.";
+		return;
+	}
+	const mine = edited;
+	$("connection-look").disabled = true;
+	$("connection-fingerprint").textContent = "Looking…";
+	try {
+		const found = await call("connections/look", { alias: field("alias").value.trim(), port: Number(field("port").value) || 22 });
+		mine.found = { at, ...found };
+	} catch (failed) {
+		if (edited === mine) error.textContent = failed.message;
+	}
+	$("connection-look").disabled = false;
+	if (edited === mine) showFingerprint();
+}
+
+form.addEventListener("submit", async (event) => {
+	event.preventDefault();
+	const { kind, one } = edited;
+	const error = form.querySelector(".error");
+	error.textContent = "";
+	const body = { kind, id: one?.id, password: field("password").value, people: null };
+	if (field("who").value === "some") {
+		body.people = [...$("connection-people").querySelectorAll("input:checked")].map((box) => box.value);
+		if (!body.people.length) {
+			error.textContent = "Choose who gets this connection.";
+			return;
+		}
+	}
+	if (kind === "ssh") {
+		const found = showFingerprint();
+		if (!found) {
+			await lookAtHost();
+			if (!error.textContent) error.textContent = "Compare the fingerprint with the host's own, then save.";
+			return;
+		}
+		Object.assign(body, { alias: field("alias").value, user: field("user").value, port: Number(field("port").value) || 22, hostKey: found.hostKey, readOnly: field("readOnly").checked });
+	} else {
+		Object.assign(body, { name: field("name").value, url: field("url").value, description: field("description").value, token: field("token").value, forgetToken: field("forgetToken").checked });
+	}
+	$("connection-go").disabled = true;
+	try {
+		const known = new Set((status.connections ?? []).map((each) => each.id));
+		await update("connections", body);
+		$("connection").close();
+		const added = kind === "ssh" && !one && status?.connections?.find((each) => !known.has(each.id));
+		if (added) showKey(added);
+	} catch (failed) {
+		error.textContent = failed.message;
+	}
+	$("connection-go").disabled = false;
+});
+for (const each of form.querySelectorAll("[name=who]")) each.addEventListener("change", showPeople);
+for (const name of ["alias", "port"]) field(name).addEventListener("input", showFingerprint);
+$("connection-look").addEventListener("click", lookAtHost);
+$("connection-cancel").addEventListener("click", () => $("connection").close());
+$("connection").addEventListener("close", () => { for (const name of ["password", "token"]) field(name).value = ""; });
+$("add-mcp").addEventListener("click", () => edit("mcp"));
+$("add-ssh").addEventListener("click", () => edit("ssh"));
+
+function showKey(one) {
+	$("key-title").textContent = `The key for ${one.name}`;
+	$("key-text").textContent = `Add this line to ~/.ssh/authorized_keys of ${one.user} on the host. Until then nobody's bots can sign in. Removing it there ends the access.`;
+	$("key-line").textContent = one.publicKey;
+	$("key-copy").textContent = "Copy Key";
+	$("key").showModal();
+}
+$("key-close").addEventListener("click", () => $("key").close());
+$("key-copy").addEventListener("click", async () => {
+	try {
+		await navigator.clipboard.writeText($("key-line").textContent);
+		$("key-copy").textContent = "Copied";
+	} catch {
+		getSelection().selectAllChildren($("key-line"));
+	}
+});
 
 // ---- the link -------------------------------------------------------------------------------------------------------
 

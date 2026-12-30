@@ -229,3 +229,66 @@ pub fn said(command: &mut Command) -> String {
 pub fn region() -> Value {
     json!({ "RegionID": 900, "RegionCode": "loop", "RegionName": "Loopback", "Nodes": [{ "Name": "900a", "RegionID": 900, "HostName": "127.0.0.1", "IPv4": "127.0.0.1", "IPv6": "none", "DERPPort": 3340, "STUNPort": 3478 }] })
 }
+
+/// An MCP server with one tool, for whoever has `Bearer t0k-good`. Resolves its port.
+pub fn mcp_server() -> u16 {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut from = BufReader::new(stream.try_clone().unwrap());
+            let head: Vec<String> = from.by_ref().lines().map_while(Result::ok).take_while(|line| !line.is_empty()).map(|line| line.to_lowercase()).collect();
+            let length = head.iter().find_map(|line| line.strip_prefix("content-length: ")).map_or(0, |length| length.parse().unwrap());
+            let mut body = vec![0; length];
+            from.read_exact(&mut body).unwrap();
+            let asked: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+            let result = match asked["method"].as_str() {
+                Some("initialize") => json!({ "protocolVersion": asked["params"]["protocolVersion"], "capabilities": { "tools": {} }, "serverInfo": { "name": "Lights", "version": "1" } }),
+                Some("tools/list") => json!({ "tools": [{ "name": "lights_on", "description": "Turns the lights on", "inputSchema": { "type": "object", "properties": {} } }] }),
+                _ => json!({}),
+            };
+            let (status, answer) = match () {
+                () if !head.iter().any(|line| line == "authorization: bearer t0k-good") => ("401 Unauthorized", String::new()),
+                () if asked["id"].is_null() => ("202 Accepted", String::new()),
+                () => ("200 OK", json!({ "jsonrpc": "2.0", "id": asked["id"], "result": result }).to_string()),
+            };
+            let _ = write!(stream, "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}", answer.len());
+        }
+    });
+    port
+}
+
+/// An SSH server for this account alone, on a port of its own, that takes one key and runs nothing but `sh -s`.
+pub struct Sshd {
+    child: std::process::Child,
+    pub dir: std::path::PathBuf,
+}
+
+impl Sshd {
+    pub fn start(name: &str, port: u16, trusts: &str) -> Sshd {
+        let dir = folder(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-f"]).arg(dir.join("key")).status().unwrap().success());
+        std::fs::write(dir.join("authorized"), trusts).unwrap();
+        let at = |name: &str| dir.join(name).display().to_string();
+        std::fs::write(dir.join("config"), format!("ListenAddress 127.0.0.1\nPort {port}\nHostKey {}\nAuthorizedKeysFile {}\nPidFile none\nStrictModes no\nUsePAM no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitUserRC no\nForceCommand /bin/sh -s\n", at("key"), at("authorized"))).unwrap();
+        // It starts itself again, so it takes its full path.
+        let child = Command::new("/usr/sbin/sshd").args(["-D", "-f"]).arg(dir.join("config")).arg("-E").arg(dir.join("log")).spawn().expect("this test needs OpenSSH's server");
+        wait_for(|| std::net::TcpStream::connect(("127.0.0.1", port)).ok());
+        Sshd { child, dir }
+    }
+
+    pub fn fingerprint(&self) -> String {
+        let shown = Command::new("ssh-keygen").arg("-lf").arg(self.dir.join("key.pub")).output().unwrap();
+        String::from_utf8(shown.stdout).unwrap().split(' ').nth(1).unwrap().to_owned()
+    }
+}
+
+impl Drop for Sshd {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}

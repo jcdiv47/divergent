@@ -162,9 +162,21 @@ pub fn set_process_key(service: &str, value: &str) {
     overrides.get_or_insert_with(Default::default).insert(service.to_owned(), value.to_owned());
 }
 
+/// The tokens of the connections the administrator shares with this space, as [`typed_token`] makes them. In memory
+/// only, and before any the space has under the same name.
+static LENT: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+
+/// Takes the tokens there are now, in place of those before.
+pub fn lend(tokens: BTreeMap<String, String>) {
+    *LENT.lock().unwrap() = tokens;
+}
+
 pub fn get(service: &str) -> Option<String> {
     if !is_service(service) {
         return None;
+    }
+    if let Some(value) = LENT.lock().unwrap().get(service) {
+        return Some(value.clone());
     }
     if let Some(value) = OVERRIDES.lock().unwrap().as_ref().and_then(|map| map.get(service).cloned()) {
         return Some(value);
@@ -201,6 +213,9 @@ pub fn has(service: &str) -> bool {
 pub fn has_recent(service: &str) -> bool {
     if !is_service(service) {
         return false;
+    }
+    if LENT.lock().unwrap().contains_key(service) {
+        return true;
     }
     if OVERRIDES.lock().unwrap().as_ref().is_some_and(|map| map.contains_key(service)) {
         return true;
@@ -392,6 +407,17 @@ mod tests {
         assert!(substitute("pi-host-key:mcp-test01", &url("http://10.0.0.2:5231/mcp")).is_err());
         set_mcp_token("mcp-test02", "https://mcp.amap.com:443", "Bearer pi-host-key:mcp-test01").unwrap();
         assert!(substitute("pi-host-key:mcp-test02", &url("https://mcp.amap.com/mcp")).is_err());
+    }
+
+    #[test]
+    fn a_lent_token_counts_while_it_is_lent_and_only_at_its_own_address() {
+        files();
+        lend([("mcp-shared01".into(), typed_token("http://10.0.0.3:80", "lent").unwrap())].into());
+        assert!(has_recent("mcp-shared01"));
+        assert_eq!(substitute("pi-host-key:mcp-shared01", &url("http://10.0.0.3/mcp")).unwrap().0, "Bearer lent");
+        assert!(substitute("pi-host-key:mcp-shared01", &url("http://10.0.0.4/mcp")).is_err());
+        lend(BTreeMap::new());
+        assert!(!has_recent("mcp-shared01") && substitute("pi-host-key:mcp-shared01", &url("http://10.0.0.3/mcp")).is_err());
     }
 
     #[test]

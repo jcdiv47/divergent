@@ -157,7 +157,7 @@ Use **Share Markdown Copy…** on iPhone or **Save Markdown Copy…** on Mac to 
 
 Your administrator has to allow SSH. Under **Settings → Advanced → SSH Hosts**, choose **Add Host** and enter the address, user and optional port. You can paste `sam@studio.local:2222` or `sam@[2001:db8::1]:2222` in **Host** and tap **Split into SSH Fields**. Use brackets around IPv6 addresses when including a port. Then choose how to reach it:
 
-- **From the Server** works at any time, for routines too. Copy the public key Settings shows into the account's `authorized_keys` on the host. Compare the host's fingerprint with the one shown before you save. The administrator has to open a host in the home network first.
+- **From the Server** works at any time, for routines too. Copy the public key Settings shows into the account's `authorized_keys` on the host. Compare the host's fingerprint with the one shown before you save. A host in the home network has to be opened by the administrator first, unless you are the administrator.
 - **Through This Mac** uses this Mac's own SSH keys and trusted hosts, and works while Divergent is open here. Add it on that Mac.
 
 Tap **Save** and authenticate. A host’s policy starts at **Always Ask Me**. Choose **Read Only** only if the remote account already restricts writes; commands then run without asking.
@@ -166,7 +166,9 @@ Reopen the saved host and tap **Test Connection** to check the login. It runs a 
 
 For remote coding, use a dedicated account on a trusted Unix host. Put a project such as `Atlas` under `~/Divergent` on that host. Install Python 3.8 or later, Bash and Git there. Ask “On studio, make a worktree for Atlas and run its tests.” Check the host and destination on each approval. Worktrees, edits and workspace Bash require a writable host. The workspace tools (files, worktrees and Bash) work only in a request you start; routines, webhook events and other bots can’t use them. The file tools handle regular UTF-8 files up to 16 KiB. Bash has the remote account’s full access. The SSH job directory stores commands and output, so keep secrets out of requests.
 
-Under **Settings → Advanced → MCP Servers**, enter a Streamable HTTP endpoint. Paste the server's token into the secure **Authorization** field. A bare token is sent as `Bearer <token>`; include a scheme yourself (`Token …`) if the server wants another. The token is saved in your space on the server and never shown again; to change the URL, enter it again. For the built-in services you can instead reference the assistant's key, such as `Bearer pi-host-key:amap`, which the host only sends to that service's own addresses. Keep credentials out of addresses and descriptions. The server connects to it, so an address in the home network works only once the administrator opened it. Adding, changing or removing a server applies on the next call.
+Under **Settings → Advanced → MCP Servers**, enter a Streamable HTTP endpoint. Paste the server's token into the secure **Authorization** field. A bare token is sent as `Bearer <token>`; include a scheme yourself (`Token …`) if the server wants another. The token is saved in your space on the server and never shown again; to change the URL, enter it again. For the built-in services you can instead reference the assistant's key, such as `Bearer pi-host-key:amap`, which the host only sends to that service's own addresses. Keep credentials out of addresses and descriptions. The server connects to it, so an address in its home network works for the administrator, and for others only once the administrator opened it. Adding, changing or removing a server applies on the next call.
+
+Servers and hosts marked **Set by your administrator** are ready to use: the administrator set them up for you and keeps their tokens and keys. You choose what your bots may do with them.
 
 When an MCP server is unreachable, **MCP Servers** shows its saved tool count and an **Offline** badge. Select **Reconnect Unavailable Servers** to try discovery again. Saved tools stay unavailable until the server confirms its current list.
 
@@ -352,7 +354,8 @@ In **Settings → Administration** you decide for everyone, or for one person on
 
 - which AI services and models can be used, and the default for each tier;
 - the monthly and daily budget, and what happens when it is used up;
-- which kinds of tools there are, such as the web, MCP servers, SSH and the local shell, and which **Services at Home** can be reached. The rest of your home network is closed to everyone's bots;
+- which kinds of tools there are, such as the web, MCP servers, SSH and the local shell, and which **Services at Home** others can reach. The rest of your home network is closed to their bots, and open to yours;
+- which MCP servers and SSH hosts are shared, with everyone or with chosen people. You set them up once, on the administrator's page under **Connections**;
 - how much storage and computing each person gets.
 
 You see what each person costs and how much they store. You don't see what they do, and can't approve anything for them. When someone asks for more budget, you get a notification with **Raise This Month**, **Raise Every Month** and **Not Now**.

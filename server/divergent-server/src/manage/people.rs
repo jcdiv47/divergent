@@ -43,7 +43,7 @@ fn name_of(message: &Value) -> Result<String, String> {
 
 impl Manager {
     /// Changes what is kept, all of it or nothing.
-    fn keep(&mut self, change: impl FnOnce(&mut Store) -> Result<(), String>) -> Result<(), String> {
+    pub(super) fn keep(&mut self, change: impl FnOnce(&mut Store) -> Result<(), String>) -> Result<(), String> {
         let before = (self.store.server.clone(), self.store.secrets.clone());
         let done = change(&mut self.store).and_then(|()| self.store.save());
         if done.is_err() {
@@ -186,6 +186,7 @@ impl Manager {
                 }
                 store.server["gone"].as_array_mut().into_iter().for_each(|gone| gone.push(json!({ "id": id, "at": crate::now() })));
             }
+            connections::forget(store, id);
             note(store, "erased", id, name);
             Ok(())
         });
@@ -218,7 +219,7 @@ impl Manager {
     }
 }
 
-fn note(store: &mut Store, what: &str, id: &str, name: Value) {
+pub fn note(store: &mut Store, what: &str, id: &str, name: Value) {
     if !store.server["log"].is_array() {
         store.server["log"] = json!([]);
     }

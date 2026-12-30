@@ -52,7 +52,7 @@ fn build(follow_redirects: bool) -> reqwest::Client {
         .tcp_keepalive(Duration::from_secs(30))
         .user_agent("Divergent/0.1");
     if home::is_closed() {
-        // A proxy would look names up itself, and could lead home.
+        // A proxy would look names up itself, and could lead to this machine.
         client = client.no_proxy().dns_resolver(Arc::new(home::Resolver));
     }
     client.build().expect("HTTP client")

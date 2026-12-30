@@ -6,6 +6,7 @@
 //! `status`, `pair`, `reset`, `open`, `close`, `webhooks`, `web`, `backup` and `restore` do, as the system's administrator or the manager's own account. So does the administrator's page (`web.rs`), which this process serves.
 
 pub mod backup;
+mod connections;
 mod launcher;
 mod people;
 mod relay;
@@ -302,6 +303,10 @@ fn serve(stream: UnixStream, launcher: &Mutex<Launcher>, transfers: &Transfers, 
                 Ok(done) => drop(events.send(Event::SetUp(connection.clone(), done))),
                 Err(error) => connection.fail(&error),
             },
+            Some("connection-look") => match connections::look(&first) {
+                Ok(found) => connection.say(&found),
+                Err(error) => connection.fail(&error),
+            },
             Some("web") => match page_of(&first) {
                 Ok(page) => drop(events.send(Event::Web(connection.clone(), page))),
                 Err(error) => connection.fail(&error),
@@ -371,6 +376,10 @@ impl Manager {
                     Err(error) => connection.fail(&error),
                 },
                 Some("person") => match self.change_person(&message) {
+                    Ok(()) => connection.say(&json!({ "type": "changed" })),
+                    Err(error) => connection.fail(&error),
+                },
+                Some("connection") => match self.change_connection(&message) {
                     Ok(()) => connection.say(&json!({ "type": "changed" })),
                     Err(error) => connection.fail(&error),
                 },
@@ -492,18 +501,22 @@ impl Manager {
         }
     }
 
-    /// What a space needs to be reached, and what it may reach at home.
+    /// What a space needs to be reached, and what it may reach.
     fn tunnel_of(&self, id: &str) -> Value {
-        json!({ "type": "tunnel", "config": self.store.secrets["tunnels"][id], "generation": self.store.server["generation"], "relay": self.store.server["relay"]["url"], "home": self.home_of(id), "webhooks": self.hook_port() })
+        let mut message = json!({ "type": "tunnel", "config": self.store.secrets["tunnels"][id], "generation": self.store.server["generation"], "relay": self.store.server["relay"]["url"], "webhooks": self.hook_port() });
+        if let (Some(message), Value::Object(reach)) = (message.as_object_mut(), self.reach_of(id)) {
+            message.extend(reach);
+        }
+        message
     }
 
-    /// The addresses in the home network that the administrator opened to a space.
+    /// The addresses at home that the administrator opened to a space.
     fn home_of(&self, id: &str) -> Vec<Value> {
         let person = self.store.server["people"].as_array().into_iter().flatten().find(|person| person["id"] == id);
         person.and_then(|person| person["home"].as_array().cloned()).unwrap_or_default()
     }
 
-    /// Opens an address in the home network to one space, or closes it again.
+    /// Opens an address at home to one space, or closes it again.
     fn open(&mut self, message: &Value) -> Result<(), String> {
         let id = match message["space"].as_str() {
             Some(id) => id.to_owned(),
@@ -528,7 +541,7 @@ impl Manager {
             }
             return Err(error);
         }
-        self.tell(&id, &json!({ "type": "home", "home": home }));
+        self.tell_reach_of(&id);
         Ok(())
     }
 
@@ -579,6 +592,7 @@ impl Manager {
         for id in self.store.spaces() {
             self.tell(&id, &json!({ "type": "webhooks", "webhooks": self.hook_port() }));
         }
+        self.tell_reach();
         Ok(())
     }
 
@@ -607,6 +621,7 @@ impl Manager {
             (self.store.server, self.store.secrets) = before;
             self.serve_page();
         }
+        self.tell_reach();
         done
     }
 
@@ -919,7 +934,7 @@ impl Manager {
             Some(Ok(())) => json!("ok"),
             Some(Err(error)) => json!(error),
         };
-        json!({ "type": "status", "version": env!("CARGO_PKG_VERSION"), "name": self.store.server["name"], "relay": { "url": self.store.server["relay"]["url"], "state": relay }, "service": self.service, "backup": self.store.server["backup"], "webhooks": { "port": self.hook_port(), "error": self.hooks.as_ref().and_then(|hooks| hooks.as_ref().err()) }, "web": { "port": self.store.server["web"]["port"], "error": self.web.as_ref().and_then(|web| web.as_ref().err()) }, "log": self.store.server["log"], "spaces": spaces })
+        json!({ "type": "status", "version": env!("CARGO_PKG_VERSION"), "name": self.store.server["name"], "relay": { "url": self.store.server["relay"]["url"], "state": relay }, "service": self.service, "backup": self.store.server["backup"], "webhooks": { "port": self.hook_port(), "error": self.hooks.as_ref().and_then(|hooks| hooks.as_ref().err()) }, "web": { "port": self.store.server["web"]["port"], "error": self.web.as_ref().and_then(|web| web.as_ref().err()) }, "log": self.store.server["log"], "connections": self.store.server["connections"], "spaces": spaces })
     }
 }
 

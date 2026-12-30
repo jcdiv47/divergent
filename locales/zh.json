@@ -447,6 +447,8 @@
     }
   },
   "mcp": {
+    "sharedNote": "这台服务器由你的管理员设置，令牌也由其保管。你可以决定机器人能用它做什么。",
+    "shared": "由你的管理员设置",
     "tools": {
       "one": "%{count} 个工具",
       "other": "%{count} 个工具"
@@ -870,6 +872,8 @@
     "failed": "未能更改 Webhook"
   },
   "ssh": {
+    "sharedNote": "这台主机由你的管理员设置，密钥也由其保管。你可以决定机器人能用它做什么。",
+    "shared": "由你的管理员设置",
     "removeDetail": "你的机器人将无法再连接 %{destination}。已在那里运行的作业会继续运行。",
     "removeFailed": "未能移除 %{name}",
     "removeTitle": "移除 %{name}？",
@@ -889,7 +893,7 @@
     "remove": "移除主机",
     "new": "新建 SSH 主机",
     "host": "主机",
-    "hostNote": "你的服务器能连接到的地址。家庭网络中的地址需要管理员先开放。",
+    "hostNote": "你的服务器能连接到的地址。家庭网络中的地址需要管理员先开放或共享。",
     "split": "拆分为 SSH 字段",
     "user": "用户",
     "userPlaceholder": "机器人登录时使用的账户",
@@ -1389,6 +1393,7 @@
       "decision": "需要你决定"
     },
     "ssh": {
+      "sharedStays": "这台主机由你的管理员共享。请改为仅限选定的机器人使用。",
       "hostKey": "%{host} 出示的密钥与你信任的不同，因此没有发送任何内容。如果你知道原因，请在“SSH 主机”中打开它，选择“重新查看”，并核对新的指纹。",
       "unexpected": "%{host} 有响应，但与预期不符（退出码 %{code}）。它的登录 shell 可能输出了额外文字。",
       "refused": "%{host} 拒绝了登录。请检查用户名，并确认该账户的 authorized_keys 中有机器人的密钥。",
@@ -1497,6 +1502,7 @@
       }
     },
     "mcp": {
+      "sharedStays": "这台服务器由你的管理员共享。请改为在此处将其关闭。",
       "tooMany": "服务器列出的工具超过 %{count} 个或 256 KiB，因此已跳过它的工具。",
       "longDescription": "描述请少于 %{count} 个字符。",
       "reference": "请将 %{name} 设为密钥引用，例如 pi-host-key:amap。",
@@ -1851,6 +1857,7 @@
       "didntStart": "%{path} 未能启动：%{error}"
     },
     "ssh": {
+      "notShared": "你的管理员已不再共享这台主机。",
       "badAddress": "请输入主机地址：只能包含字母、数字、点、短横线和冒号。",
       "badUser": "请输入用户名：只能包含字母、数字、点、短横线和下划线。",
       "badPort": "请输入 1 到 65535 之间的端口。",
@@ -1913,6 +1920,7 @@
     },
     "space": {
       "homeClosed": "%{address} 在你服务器的家庭网络里，而家庭网络默认不开放。管理员可以开放它：divergent-server open %{opens}",
+      "serverClosed": "%{address} 是你的服务器本身，而服务器本身默认不开放。管理员可以开放它：divergent-server open %{opens}",
       "away": "无法连接到你的服务器。",
       "none": "这台设备没有连接到服务器。",
       "noTunnel": "此 App 无法连接到服务器。",

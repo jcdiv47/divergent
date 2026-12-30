@@ -40,5 +40,15 @@ input { display: block; width: 100%; margin-top: 4px; padding: 9px 12px; font: i
 #login button { width: 100%; margin-top: 16px; }
 dialog { width: min(420px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 22px; background: var(--card); color: var(--text); }
 dialog::backdrop { background: #0000004d; }
+.heading .buttons { margin-top: 0; }
+label.check { display: flex; align-items: center; gap: 10px; min-height: 36px; margin-top: 4px; color: var(--text); font-size: 16px; }
+label.check input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--blue); }
+fieldset { margin: 16px 0 0; padding: 0; border: 0; }
+legend { padding: 0; color: var(--quiet); font-size: 14px; }
+#connection-people { padding-left: 28px; }
+.found { margin-top: 12px; }
+.code, code { font: 13px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
+.code { user-select: all; }
+.found .code { min-height: 20px; }
 dialog .buttons { justify-content: flex-end; margin-top: 18px; }
 #link-qr { display: block; width: 260px; max-width: 100%; margin: 16px auto; image-rendering: pixelated; border-radius: 10px; }

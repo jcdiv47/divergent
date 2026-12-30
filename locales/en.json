@@ -447,6 +447,8 @@
     }
   },
   "mcp": {
+    "sharedNote": "Your administrator set this server up and keeps its token. You choose what your bots may do with it.",
+    "shared": "Set by your administrator",
     "tools": {
       "one": "%{count} tool",
       "other": "%{count} tools"
@@ -870,6 +872,8 @@
     "failed": "Webhooks weren't changed"
   },
   "ssh": {
+    "sharedNote": "Your administrator set this host up and keeps its key. You choose what your bots may do with it.",
+    "shared": "Set by your administrator",
     "removeDetail": "Your bots can no longer reach %{destination}. Jobs already running there keep running.",
     "removeFailed": "%{name} wasn't removed",
     "removeTitle": "Remove %{name}?",
@@ -889,7 +893,7 @@
     "remove": "Remove Host",
     "new": "New SSH Host",
     "host": "Host",
-    "hostNote": "An address your server can reach. One in its home network has to be opened by the administrator first.",
+    "hostNote": "An address your server can reach. One at home has to be opened or shared by the administrator first.",
     "split": "Split into SSH Fields",
     "user": "User",
     "userPlaceholder": "The account your bots sign in as",
@@ -1389,6 +1393,7 @@
       "decision": "Decision needed"
     },
     "ssh": {
+      "sharedStays": "Your administrator shares this host. Limit it to chosen bots instead.",
       "hostKey": "%{host} shows another key than the one you trusted, so nothing was sent. If you know why, choose Look Again on its page in SSH Hosts and compare the new fingerprint.",
       "unexpected": "%{host} answered, but not as expected (exit %{code}). Its login shell may print extra text.",
       "refused": "%{host} refused the login. Check the user, and that the account's authorized_keys has your bots' key.",
@@ -1497,6 +1502,7 @@
       }
     },
     "mcp": {
+      "sharedStays": "Your administrator shares this server. Turn it off here instead.",
       "tooMany": "The server lists more than %{count} tools or 256 KiB, so its tools were skipped.",
       "longDescription": "Keep the description under %{count} characters.",
       "reference": "Set %{name} to a key reference, such as pi-host-key:amap.",
@@ -1851,6 +1857,7 @@
       "didntStart": "%{path} didn't start: %{error}"
     },
     "ssh": {
+      "notShared": "Your administrator doesn't share this host any more.",
       "badAddress": "Enter the host's address: letters, digits, dots, dashes and colons only.",
       "badUser": "Enter a user name: letters, digits, dots, dashes and underscores only.",
       "badPort": "Enter a port from 1 to 65535.",
@@ -1913,6 +1920,7 @@
     },
     "space": {
       "homeClosed": "%{address} is in your server's home network, which is closed. Its administrator can open it: divergent-server open %{opens}",
+      "serverClosed": "%{address} is your server itself, which is closed. Its administrator can open it: divergent-server open %{opens}",
       "away": "Your server can't be reached.",
       "none": "This device isn't connected to a server.",
       "noTunnel": "This app can't connect to a server.",

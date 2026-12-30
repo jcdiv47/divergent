@@ -23,10 +23,10 @@ pub struct Store {
     key: Option<Zeroizing<[u8; 32]>>,
     /// `{ layout, id, generation, name, relay: { url, region }, backup: { folder, code, night, at, error }, people: [{ id,
     /// name, administrator, keys, home, backup: { night, at, error }, restore, suspended, removed, erase }], web: { port }, log:
-    /// [{ at, what, id, name }], gone: [{ id, at }] }`. `backup.code` is the public half of the
+    /// [{ at, what, id, name }], gone: [{ id, at }], connections: [{ id, kind, name, people, rev, … }] }`. `backup.code` is the public half of the
     /// server recovery code, and `restore` is there until the space got its backup.
     pub server: Value,
-    /// `{ relayToken, tunnels: { <space>: … }, web: { salt, hash } }`
+    /// `{ relayToken, tunnels: { <space>: … }, web: { salt, hash }, connections: { <connection>: token or SSH key } }`
     pub secrets: Value,
 }
 

@@ -260,35 +260,6 @@ fn a_model_key_is_tried_kept_sealed_and_removed() {
     clean(&data);
 }
 
-/// An MCP server with one tool, for whoever has `Bearer t0k-good`. Resolves its port.
-fn mcp_server() -> u16 {
-    use std::io::{BufRead, BufReader, Read, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    std::thread::spawn(move || {
-        for mut stream in listener.incoming().flatten() {
-            let mut from = BufReader::new(stream.try_clone().unwrap());
-            let head: Vec<String> = from.by_ref().lines().map_while(Result::ok).take_while(|line| !line.is_empty()).map(|line| line.to_lowercase()).collect();
-            let length = head.iter().find_map(|line| line.strip_prefix("content-length: ")).map_or(0, |length| length.parse().unwrap());
-            let mut body = vec![0; length];
-            from.read_exact(&mut body).unwrap();
-            let asked: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
-            let result = match asked["method"].as_str() {
-                Some("initialize") => json!({ "protocolVersion": asked["params"]["protocolVersion"], "capabilities": { "tools": {} }, "serverInfo": { "name": "Lights", "version": "1" } }),
-                Some("tools/list") => json!({ "tools": [{ "name": "lights_on", "description": "Turns the lights on", "inputSchema": { "type": "object", "properties": {} } }] }),
-                _ => json!({}),
-            };
-            let (status, answer) = match () {
-                () if !head.iter().any(|line| line == "authorization: bearer t0k-good") => ("401 Unauthorized", String::new()),
-                () if asked["id"].is_null() => ("202 Accepted", String::new()),
-                () => ("200 OK", json!({ "jsonrpc": "2.0", "id": asked["id"], "result": result }).to_string()),
-            };
-            let _ = write!(stream, "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}", answer.len());
-        }
-    });
-    port
-}
-
 #[test]
 fn an_mcp_server_at_home_is_used_once_it_is_open_and_has_its_token() {
     let data = folder("mcp");
@@ -315,7 +286,7 @@ fn an_mcp_server_at_home_is_used_once_it_is_open_and_has_its_token() {
     assert!(server.is_open());
     assert_eq!(server.ask(save("create", &address))["ok"], true);
     let closed = becomes(&mut server, "offline", false)["error"].to_string();
-    assert!(closed.starts_with("\"127.0.0.1 is in your") && closed.contains(&format!("divergent-server open 127.0.0.1:{port}")), "{closed}");
+    assert!(closed.starts_with("\"127.0.0.1 is your server itself") && closed.contains(&format!("divergent-server open 127.0.0.1:{port}")), "{closed}");
     drop(server);
 
     let mut server = start(&format!("127.0.0.1:{port}"));
@@ -337,40 +308,6 @@ fn an_mcp_server_at_home_is_used_once_it_is_open_and_has_its_token() {
         assert!(!std::fs::read(&file).unwrap().windows(4).any(|part| part == b"t0k-"), "{}", file.display());
     }
     clean(&data);
-}
-
-/// An SSH server for this account alone, on a port of its own, that takes one key and runs nothing but `sh -s`.
-struct Sshd {
-    child: std::process::Child,
-    dir: std::path::PathBuf,
-}
-
-impl Sshd {
-    fn start(name: &str, port: u16, trusts: &str) -> Sshd {
-        let dir = folder(name);
-        std::fs::create_dir_all(&dir).unwrap();
-        assert!(Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-f"]).arg(dir.join("key")).status().unwrap().success());
-        std::fs::write(dir.join("authorized"), trusts).unwrap();
-        let at = |name: &str| dir.join(name).display().to_string();
-        std::fs::write(dir.join("config"), format!("ListenAddress 127.0.0.1\nPort {port}\nHostKey {}\nAuthorizedKeysFile {}\nPidFile none\nStrictModes no\nUsePAM no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitUserRC no\nForceCommand /bin/sh -s\n", at("key"), at("authorized"))).unwrap();
-        // It starts itself again, so it takes its full path.
-        let child = Command::new("/usr/sbin/sshd").args(["-D", "-f"]).arg(dir.join("config")).arg("-E").arg(dir.join("log")).spawn().expect("this test needs OpenSSH's server");
-        wait_for(|| std::net::TcpStream::connect(("127.0.0.1", port)).ok());
-        Sshd { child, dir }
-    }
-
-    fn fingerprint(&self) -> String {
-        let shown = Command::new("ssh-keygen").arg("-lf").arg(self.dir.join("key.pub")).output().unwrap();
-        String::from_utf8(shown.stdout).unwrap().split(' ').nth(1).unwrap().to_owned()
-    }
-}
-
-impl Drop for Sshd {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
 }
 
 #[test]
@@ -395,7 +332,7 @@ fn a_host_is_reached_with_the_spaces_key_and_only_while_it_shows_its_own() {
     let ours = |server: &mut Server| server.ask(json!({ "type": "ssh-look", "host": {} }))["result"]["publicKey"].as_str().unwrap().to_owned();
     let key = ours(&mut server);
     assert!(key.starts_with("ssh-ed25519 AAAA") && key.ends_with(" divergent"));
-    assert!(server.ask(look.clone())["error"].as_str().unwrap().contains("is in your server's home network"));
+    assert!(server.ask(look.clone())["error"].as_str().unwrap().contains("is your server itself"));
     drop(server);
 
     let mut server = start(&format!("127.0.0.1:{port}"));

@@ -81,7 +81,7 @@ function McpList() {
 						<Row
 							first={i() === 0}
 							title={s().name}
-							detail={[s().builtin ? t("mcp.builtIn") : s().kind === "stdio" ? s().command ?? "" : s().url ?? "", mcpStatus(s()).label, onlyFor(s().bots)].filter(Boolean).join(" · ")}
+							detail={[s().builtin ? t("mcp.builtIn") : s().kind === "stdio" ? s().command ?? "" : s().url ?? "", mcpStatus(s()).label, s().shared ? t("mcp.shared") : "", onlyFor(s().bots)].filter(Boolean).join(" · ")}
 							icon={s().kind === "stdio" ? "terminal" : "plug"}
 							iconTone={s().status === "online" ? "success" : "muted"}
 							action={unavailable(s()) ? <Badge label={s().status === "refused" ? t("mcp.refusedBadge") : t("mcp.status.offline")} /> : undefined}
@@ -108,7 +108,9 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 	const initial = saved();
 	const id = props.id ?? newId();
 	const kind = initial?.kind ?? props.kind;
-	const builtin = initial?.builtin !== null && initial?.builtin !== undefined;
+	const shared = initial?.shared === true;
+	/** Its address isn't the person's to change: only what their bots may do with it is. */
+	const builtin = shared || (initial?.builtin !== null && initial?.builtin !== undefined);
 	const name = signal(initial?.name ?? "");
 	const url = signal(initial?.url ?? "");
 	const command = signal(initial?.command ?? "");
@@ -209,8 +211,8 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 			<If
 				when={!builtin}
 				else={
-					<Group title={t("mcp.server")} note={t("mcp.amapNote")}>
-						<Row first title="Amap" detail="https://mcp.amap.com/mcp" icon="map" />
+					<Group title={t("mcp.server")} note={t(shared ? "mcp.sharedNote" : "mcp.amapNote")}>
+						<Row first title={shared ? initial!.name : "Amap"} detail={shared ? initial!.url ?? "" : "https://mcp.amap.com/mcp"} icon={shared ? "plug" : "map"} testID="mcp-fixed" />
 					</Group>
 				}
 			>

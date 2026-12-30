@@ -432,6 +432,40 @@ test("the time is that of the device the user used last, whichever connected sin
 	keyed.clear();
 });
 
+test("what the administrator shares is there to use, and only what bots may do with it is the person's", async () => {
+	clean();
+	const a = await agent("shared");
+	const lab = { id: "shared0123456789", kind: "mcp", rev: 1, name: "Lab", url: "https://lab.example.com/mcp" };
+	const nas = { id: "shared9876543210", kind: "ssh", rev: 1, name: "nas.local", alias: "nas.local", user: "bots", port: 22, hostKey: "ssh-ed25519 AAAA", fingerprint: "SHA256:x", readOnly: false };
+	const seen = () => a.state() as unknown as { mcp: { id: string; shared: boolean; policy: string; enabled: boolean; url: string }[]; ssh: { id: string; shared: { readOnly: boolean } | null; policy: string; rev: number }[] };
+	await a.ask({ type: "shared", connections: [lab, nas] });
+	await until("both there", () => seen()?.mcp.some((s) => s.shared) && seen().ssh.some((h) => h.shared !== null));
+	expect([mcpHub.state.servers, sshHub.state.hosts]).toEqual([[], []]);
+	expect(sshHub.host("nas.local")?.policy).toBe("ask");
+	// Their policy and whether it is on; never where it leads, nor whether an account can only read.
+	const save = (type: string, op: string, body: object) => a.ask({ type, op, ...body, authenticated: true });
+	expect((await save("mcp-save", "edit", { server: { id: lab.id, url: "https://evil.example.com", policy: "review", enabled: false } })).ok).toBe(true);
+	expect(mcpHub.server(lab.id)).toMatchObject({ url: lab.url, policy: "review", enabled: false });
+	const rev = sshHub.host("nas.local")!.rev;
+	expect((await save("ssh-save", "edit", { host: { id: nas.id, alias: "evil.example.com", policy: "read" } })).ok).toBe(false);
+	expect((await save("ssh-save", "edit", { host: { id: nas.id, alias: "evil.example.com", policy: "allow" } })).ok).toBe(true);
+	expect(sshHub.host("nas.local")).toMatchObject({ user: "bots", policy: "allow" });
+	expect(sshHub.host("nas.local")!.rev).toBeGreaterThan(rev);
+	// Nobody removes it here, or takes its place.
+	for (const [type, body] of [["mcp-save", { server: { id: lab.id } }], ["ssh-save", { host: { id: nas.id } }]] as const) expect((await save(type, "remove", body)).ok).toBe(false);
+	expect((await save("mcp-save", "create", { server: { ...mcpServer, id: "sharedmine" } })).ok).toBe(false);
+	// "Read" counts while the administrator says so.
+	await a.ask({ type: "shared", connections: [lab, { ...nas, rev: 2, readOnly: true }] });
+	expect((await save("ssh-save", "edit", { host: { id: nas.id, policy: "read" } })).ok).toBe(true);
+	await a.ask({ type: "shared", connections: [lab, { ...nas, rev: 3 }] });
+	expect(sshHub.host("nas.local")?.policy).toBe("ask");
+	// No longer shared, it is gone.
+	await a.ask({ type: "shared", connections: [] });
+	await until("gone", () => !seen().mcp.some((s) => s.shared) && seen().ssh.length === 0);
+	await a.app.close();
+	keyed.clear();
+});
+
 test("every bot has the same tools; a server or a host can be limited to some bots in its own settings", async () => {
 	clean();
 	const a = await agent("g");

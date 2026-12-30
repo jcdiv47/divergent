@@ -302,6 +302,12 @@ struct Devices {
     /// The port webhooks arrive at on this machine, where the administrator made them available.
     #[cfg(feature = "tunnel")]
     hooks: Option<u16>,
+    /// What the agent hears of the connections that are shared with this space, and how often the manager said something
+    /// about what it may reach.
+    #[cfg(feature = "tunnel")]
+    shared: Value,
+    #[cfg(feature = "tunnel")]
+    told: u64,
     /// Whether they are on, once that was looked up.
     hooks_on: Option<bool>,
     /// What the manager heard last of how the space is.
@@ -336,7 +342,7 @@ impl Devices {
             Some(manager) => manager.say(message),
             None => to_local.answer(&From::Local, message),
         });
-        let devices = Devices { data: data.into(), members, clients: clients.clone(), notices, gate: Gate::default(), handover: Handover::open(data), tunnel, pairing: None, pairings: 0, manager, hooks: None, hooks_on: None, health: Value::Null, backing_up: None };
+        let devices = Devices { data: data.into(), members, clients: clients.clone(), notices, gate: Gate::default(), handover: Handover::open(data), tunnel, pairing: None, pairings: 0, manager, hooks: None, shared: Value::Null, told: 0, hooks_on: None, health: Value::Null, backing_up: None };
         devices.let_in();
         devices
     }
@@ -461,7 +467,9 @@ impl Devices {
         }
         if let Some(opened) = message["home"].as_array() {
             let opened: Vec<String> = opened.iter().filter_map(|address| address.as_str().map(str::to_owned)).collect();
-            divergent_host::home::close(&opened);
+            let ports = message["closedPorts"].as_array().map(|ports| ports.iter().filter_map(|port| port.as_u64()?.try_into().ok()).collect());
+            divergent_host::home::close(&opened, ports);
+            self.share(&message["shared"]);
         }
         if let Some(generation) = message["generation"].as_u64() {
             self.clients.set_generation(generation);
@@ -497,6 +505,31 @@ impl Devices {
             other => log::warn!("the manager said something a space doesn't do: {}", other.unwrap_or_default()),
         }
         false
+    }
+
+    /// Takes the connections the administrator shares with this space. What is secret of them stays on this side: the agent
+    /// hears of the rest.
+    #[cfg(feature = "tunnel")]
+    fn share(&mut self, shared: &Value) {
+        let mut shared: Vec<Value> = shared.as_array().cloned().unwrap_or_default();
+        let (mut tokens, mut hosts) = (std::collections::BTreeMap::new(), Vec::new());
+        for one in &mut shared {
+            let secret = one["secret"].take();
+            one.as_object_mut().into_iter().for_each(|one| drop(one.remove("secret")));
+            let (Some(id), Some(secret)) = (one["id"].as_str(), secret.as_str()) else { continue };
+            if one["kind"] == "ssh" {
+                let mut host = one.clone();
+                host["key"] = json!(secret);
+                hosts.push(host);
+            } else {
+                tokens.insert(format!("{}{id}", secrets::MCP_PREFIX), secret.to_owned());
+            }
+        }
+        secrets::lend(tokens);
+        divergent_host::ssh::share(&hosts);
+        self.told += 1;
+        // Also when only an address was opened, or nothing is shared: what couldn't be reached is tried again.
+        self.shared = json!({ "type": "shared", "connections": shared, "told": self.told });
     }
 
     /// A webhook for this space, whose sender waits for an answer.
@@ -817,7 +850,7 @@ fn run(data: &Path, reach: Reach) {
         divergent_key::end_with_parent(libc::SIGKILL).unwrap_or_else(|error| stop(&format!("The keeper can't be watched: {error}")));
     }
     // Before the agent does anything. What the administrator opened comes from the manager.
-    divergent_host::home::close(&opened_for_development());
+    divergent_host::home::close(&opened_for_development(), None);
     // Held until the process ends.
     let _mark = claim(data).unwrap_or_else(|error| stop(&error));
     // Of a copy that was cut off by a crash or by locking.
@@ -879,6 +912,8 @@ fn run(data: &Path, reach: Reach) {
     let mut known: Vec<String> = Vec::new();
     // Where webhooks arrive, as the agent was told: a routine that waits for one needs that, and Settings shows it.
     let mut hooked = Value::Null;
+    #[cfg(feature = "tunnel")]
+    let mut told = 0;
     // `events` stays here, so this never ends.
     loop {
         devices.say_health(unlocked.is_some());
@@ -892,6 +927,11 @@ fn run(data: &Path, reach: Reach) {
             if now != hooked {
                 open.host.client(json!({ "type": "webhooks", "webhooks": now }).to_string());
                 hooked = now;
+            }
+            #[cfg(feature = "tunnel")]
+            if devices.told != told {
+                open.host.client(devices.shared.to_string());
+                told = devices.told;
             }
         }
         let Ok(event) = next.recv() else { return };

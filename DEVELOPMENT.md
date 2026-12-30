@@ -159,7 +159,7 @@ sudo /usr/lib/divergent/divergent-server backup --folder /mnt/disk/divergent    
 sudo /usr/lib/divergent/divergent-server restore --folder /mnt/disk/divergent                       # on a new machine, in place of "setup"
 sudo /usr/lib/divergent/divergent-server webhooks --port 8790                                       # signed webhooks at 127.0.0.1:8790; "--off" ends them
 sudo /usr/lib/divergent/divergent-server web --port 8720                                           # the administrator's page at 127.0.0.1:8720: asks for a new password; "--off" ends it
-sudo /usr/lib/divergent/divergent-server open nas.local:5230                                       # an address at home the bots may use; "close" ends it
+sudo /usr/lib/divergent/divergent-server open nas.local:5230 --space <the space's ID>              # an address at home somebody's bots may use; "close" ends it
 sudo /usr/lib/divergent/divergent-server reset <the space's ID>                                     # for somebody who lost every device
 ```
 

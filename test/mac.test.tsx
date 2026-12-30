@@ -255,3 +255,33 @@ test("Alarms: a phone's group is off until it is turned on, and has no choice of
 	expect(app.count("text:Always Ask Me")).toBe(0);
 	a.close();
 });
+
+test("what the administrator shares says so, and only what bots may do with it can be changed", async () => {
+	const lab = { ...mcpState.mcp[1]!, id: "shared0123456789", name: "Lab", url: "https://lab.example.com/mcp", bots: null, shared: true };
+	const nas = { id: "shared9876543210", alias: "nas", user: "bots", port: null, fingerprint: "SHA256:x", policy: "ask", bots: null, rev: 1, shared: { readOnly: false } };
+	const a = agent({ deepseek: true }, [{ ...twoBots, mcp: [lab], ssh: [nas] }], (m) => (m.type === "mcp-save" || m.type === "ssh-save" ? { id: "x" } : undefined), "mac");
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", height: 1600, modules: a.modules });
+	const sent = (type: string) => a.sent.map((m) => JSON.parse(m) as Record<string, unknown> & { type: string }).filter((m) => m.type === type);
+	await app.press("id:nav-settings");
+	await app.press("MCP Servers");
+	await app.waitFor("text:/Set by your administrator/");
+	await app.press("id:mcp-shared0123456789");
+	await app.waitFor("id:mcp-fixed");
+	for (const id of ["mcp-url", "mcp-token", "mcp-remove"]) await app.waitFor(`id:${id}`, { state: "gone" });
+	await app.press("Allow");
+	await app.press("id:mcp-save");
+	await app.waitFor("id:mcp-editor", { state: "gone" });
+	expect(sent("mcp-save")).toMatchObject([{ op: "edit", server: { id: lab.id, policy: "allow" } }]);
+	expect("url" in (sent("mcp-save")[0]!.server as object)).toBe(false);
+	await app.press("SSH Hosts");
+	await app.press("id:ssh-shared9876543210");
+	await app.waitFor("id:ssh-fixed");
+	for (const id of ["ssh-alias", "ssh-key", "ssh-look", "ssh-remove"]) await app.waitFor(`id:${id}`, { state: "gone" });
+	await app.press("Review");
+	await app.press("id:ssh-save");
+	await app.waitFor("id:ssh-editor", { state: "gone" });
+	expect(sent("ssh-save")).toMatchObject([{ op: "edit", host: { id: nas.id, policy: "review" } }]);
+	// A shared host's key isn't the space's, so that one isn't asked for.
+	expect(sent("ssh-look")).toEqual([]);
+	a.close();
+});
