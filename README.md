@@ -37,7 +37,7 @@ On iPhone the app opens in the Thread of the bot you used last (your primary bot
 
 Tap the name at the top of a Thread for the bot's page. It holds everything of that bot's: its [**Library**](#library), **Board**, **Tasks** and **Notes**, then its **Routines**, persona and memory. Swiping right takes you back to where you came from; in a Thread, start at the screen's left edge, since a swipe on a message of yours [replies to it](#reply-to-a-message).
 
-The time shows above a message that starts a new day or comes after a pause. On a phone or a tablet, swipe left on the Thread and hold to see when each message was sent.
+Under every message, yours or a bot's, is the day and time it was sent. On a phone or a tablet, swipe left on the Thread and hold to see when the cards came too.
 
 To keep a bot at the top of the list, press and hold it and choose **Pin to Top**, or tap the pin on its page.
 

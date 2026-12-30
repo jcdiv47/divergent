@@ -9,15 +9,16 @@ import { draftsOf, dropFiles, pasteFiles, setDrafts } from "../attachments";
 import { AttachButton, DraftFiles } from "../components/Attachments";
 import { CitationSheet } from "../components/Citation";
 import { ComposerField, type ComposerFieldRef } from "../components/ComposerField";
+import { followDays } from "../components/MessageTime";
 import { QueuedMessage } from "../components/QueuedMessage";
 import { ReplyStrip } from "../components/ReplyStrip";
 import { errorText } from "../errors";
 import { Answer, ApprovalBody, CardRow, FailureRow, HandoffRow, LiveProgress, UserMessage } from "../components/thread";
-import { clock, dayAndTime, plainStart } from "../format";
+import { clock, plainStart } from "../format";
 import { composerSeed, goToSettings, messageStep, openPlace, showBot } from "../nav";
 import { queuedFor, sendOrWait } from "../queue";
 import { say } from "../said";
-import { heldFor, type RowData, threadBusy, threadRows, timeAbove, timeOf, today } from "../thread-rows";
+import { heldFor, type RowData, threadBusy, threadRows, timeOf } from "../thread-rows";
 import { avatarOf } from "../components/look";
 import { SpaceAway } from "../components/SpaceAway";
 import { SpaceLine } from "../components/SpaceLine";
@@ -121,13 +122,17 @@ function SwipeToReply(props: { id: string; onReply?: () => void; children: impor
 	);
 }
 
-/** The time above a message that starts a stretch of the conversation. */
-function TimeAbove(props: { at: number }) {
-	const words = () => {
-		today();
-		return dayAndTime(props.at);
-	};
-	return <Text class={`pt-2 pb-3 text-center ${pointer ? "text-[11px]" : "text-xs"} text-muted-foreground`} testID="time-above">{words()}</Text>;
+/** An answer's small buttons are this tall on a phone (`dimensions("sm")`). */
+const ANSWER_BUTTON = 36;
+
+/** The height of what is under a message on a phone: its day and time, and an answer's buttons beside it. The time a swipe
+ * brings in is centered on the message without it. */
+function underMessage(row: RowData): number {
+	const line = 16 * fontScale();
+	if (row.kind === "user") return 6 + line;
+	if (row.kind === "queued") return 4 + line;
+	if (row.kind !== "answer") return 0;
+	return row.text ? 8 + Math.max(ANSWER_BUTTON, line) : row.preamble ? 8 + line : 0;
 }
 
 function ThreadRow(props: { row: RowData; /** Where the swipe that shows the times has the rows. */ shift: AnimatedNode; /** Whether a row came while the Thread was open and is drawn for the first time. */ arrives: (id: string) => boolean }) {
@@ -161,13 +166,12 @@ function ThreadRow(props: { row: RowData; /** Where the swipe that shows the tim
 	};
 	return (
 		<View class={`px-4 ${pointer ? "py-2.5" : "py-2"}`}>
-			<If when={timeAbove(props.row)}>{(at) => <TimeAbove at={at()} />}</If>
 			<View class={COLUMN} style={pointer ? undefined : { transform: [{ translateX: props.shift }] }}>
 				{pointer ? content() : <SwipeToReply id={props.row.id} onReply={props.row.kind === "user" ? reply() : undefined}>{content()}</SwipeToReply>}
-				{/* Past the screen's edge until a swipe brings it in, beside the row's first line. */}
+				{/* Past the screen's edge until a swipe brings it in, halfway down the message. */}
 				<If when={pointer ? undefined : timeOf(props.row)}>
 					{(at) => (
-						<View class={`absolute items-end ${props.row.kind === "answer" ? "top-1" : "top-3"}`} style={{ right: -timesWidth(), width: timesWidth(), pointerEvents: "none" }}>
+						<View class="absolute top-0 items-end justify-center" style={{ right: -timesWidth(), bottom: underMessage(props.row), width: timesWidth(), pointerEvents: "none" }}>
 							<Text class="text-xs tabular-nums text-muted-foreground line-clamp-1" testID={`time-${props.row.id}`}>{clock(at())}</Text>
 						</View>
 					)}
@@ -471,8 +475,7 @@ export function ThreadView(props: { topInset?: number }) {
 	// ---- a swipe to the left shows when each row came (phones and tablets; DESIGN.md "Times in the Thread") ----
 	const drag = createAnimatedValue(0);
 	const shift = drag.interpolate({ inputRange: [-timesWidth(), 0], outputRange: [-timesWidth(), 0] });
-	const days = setInterval(() => today.set(new Date().toDateString()), 60_000);
-	cleanup(() => clearInterval(days));
+	followDays();
 	/** The height of the line about the connection, under the header while it shows. */
 	const line = signal(0);
 	const top = () => (props.topInset ?? 0) + line();

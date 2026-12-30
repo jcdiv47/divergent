@@ -439,6 +439,23 @@ test("a room opens above the list or the Thread it came up in, and Back leads th
 	a.close();
 });
 
+test("in a room, the day and time is under your messages and the bots'", async () => {
+	const room = { id: "r1", name: "House", members: [{ id: "jarvis", name: "Jarvis" }, { id: "homelab", name: "Homelab" }], rev: 1, discussion: null };
+	const line = (id: string, author: string, authorName: string, text: string) => ({ id, author, authorName, text, replyTo: null, replyToText: null, at: Date.now() });
+	const messages = [line("m1", "user", "You", "Dinner?"), line("m2", "jarvis", "Jarvis", "Ramen."), line("m3", "system", "", "The discussion ended.")];
+	const a = agent({ deepseek: true }, [{ ...twoBots, rooms: [room] }, { type: "thread", items: [], hasEarlier: false }], (m) => (m.type === "room" ? { messages, hasEarlier: false } : undefined));
+	const app = await open("./everything.tsx", { height: 1200, modules: a.modules });
+	await app.back();
+	await app.press("id:room-r1");
+	await app.waitFor("Ramen.");
+	for (const [id, text] of [["m1", "Dinner?"], ["m2", "Ramen."]]) {
+		const message = app.layout(`text:${text}`)!;
+		expect(app.layout(`id:sent-${id}`)!.y >= message.y + message.height).toBe(true);
+	}
+	expect(app.count("id:sent-m3")).toBe(0);
+	a.close();
+});
+
 test("the bots with something new stand out in the list, and what is on screen is not new", async () => {
 	const at = Date.now();
 	const news = (unread: boolean) => ({ ...twoBots, bots: [twoBots.bots[0], { ...twoBots.bots[1], at, last: { at, text: "The backup finished.", mine: false }, unread }] });

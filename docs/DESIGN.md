@@ -448,14 +448,14 @@ in the Thread, in order and evenly spaced: a way back to something you asked wit
 
 ### Times in the Thread
 
-- **Above your messages**, not every one: the day and time (**Yesterday, 7:47 PM**), small, muted and centered, over a
-  message that starts a stretch of the conversation. That is the first, your first of a day, and one that comes an hour
-  or more after what is above it.
+- **Under every message**, yours and the bot's, on every device: the day and time (**Yesterday, 7:47 PM**), small and
+  muted. It is at the right under yours, and beside Copy and Reply under an answer, in the room that row keeps while the
+  answer streams, so the Thread doesn't move as it lands. A message still waiting to be sent says that instead.
 - **A swipe to the left** on a phone or a tablet moves the rows aside and shows when each was sent or came, at the right
-  edge beside its first line. The times above messages stay where they are. Let go, and the rows come back. Up or
+  edge, halfway down the message (not counting the line under it). Let go, and the rows come back. Up or
   down still scrolls, a swipe to the right still replies or goes back, and a table wider than the column scrolls under the finger instead.
 - A row whose time isn't known shows none.
-- **A card never says when it came**: the swipe shows that, as for any row. A [routine](architecture/app.md#cards)'s card says
+- **A card has no time under it**: the swipe shows that, as for any row. A [routine](architecture/app.md#cards)'s card says
   when the routine runs while that is still to come or repeats, and not once a routine for one time has run.
 
 ## Motion tokens
@@ -861,7 +861,8 @@ chosen. **Create Room** opens it.
 ### Bot rooms
 
 Keep the member list visible above the messages. A name and a Reply button identify each
-bot response. The user’s own messages sit on the right. The composer stays reachable
+bot response. The user’s own messages sit on the right. Every message has its
+[day and time](#times-in-the-thread) under it. The composer stays reachable
 when history grows, with the selected reply and a clear way to cancel it above the field.
 Keep errors and unsent text together. Members share the room, so describe mentions as
 choosing who speaks first.

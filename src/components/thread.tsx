@@ -22,6 +22,7 @@ import { artifactIcon } from "./look";
 import { PICTURE, pictureOf, wantPicture } from "../page-pictures";
 import { SentFiles } from "./Attachments";
 import { CitationChip } from "./Citation";
+import { MessageTime } from "./MessageTime";
 
 const continuous = { borderCurve: "continuous" } as const;
 
@@ -200,6 +201,7 @@ export function UserMessage(props: { item: Extract<Item, { kind: "user" }>; onRe
 					<ObjectMenu class="max-w-full" actions={[{ id: "reply", label: t("room.reply"), icon: "reply", onSelect: () => props.onReply?.() }]}>{bubble()}</ObjectMenu>
 				</If>
 			</If>
+			<MessageTime at={props.item.at} class="px-1" testID={`sent-${props.item.id}`} />
 		</View>
 	);
 }
@@ -283,9 +285,14 @@ export function Answer(props: { item: Extract<Item, { kind: "answer" }>; hold?: 
 							<If when={props.onReply}>
 								<IconButton icon="reply" label={t("room.reply")} size="sm" tone="muted" onPress={() => props.onReply?.()} testID={`reply-${props.item.id}`} />
 							</If>
+							{/* In the buttons' row, whose room is kept while the answer streams: it lands without moving the Thread. */}
+							<MessageTime at={props.item.at} class="ml-1 shrink" testID={`sent-${props.item.id}`} />
 						</View>
 					</If>
 				</View>
+			</If>
+			<If when={!props.item.text && props.item.preamble}>
+				<MessageTime at={props.item.at} testID={`sent-${props.item.id}`} />
 			</If>
 		</View>
 	);

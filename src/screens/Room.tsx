@@ -9,6 +9,7 @@ import { requestId, requestOf, type RoomMessage, SPACE, spaceView } from "../age
 import { errorText } from "../errors";
 import { lookOf } from "../components/look";
 import { say } from "../said";
+import { followDays, MessageTime } from "../components/MessageTime";
 import { Page } from "../components/Page";
 import { ReplyStrip } from "../components/ReplyStrip";
 import { Arrive, Badge, BotAvatar, Button, glass, glassFill, Icon, IconButton, pointer, Spinner, toastError } from "../ui";
@@ -43,6 +44,7 @@ export function RoomPage(props: { id: string }) {
 		}
 	};
 	const replyTo = signal<RoomMessage | null>(null);
+	followDays();
 	let scroll: ScrollRef | undefined;
 	let nearEnd = true;
 	// Follow the end of the list when already near it.
@@ -131,6 +133,7 @@ function RoomLine(props: { message: RoomMessage; onReply: () => void }) {
 					<View class="max-w-full rounded-(--radius-lg) bg-bubble px-3.5 py-2" style={continuous}>
 						<Text class={`${pointer ? "text-[14px] leading-[1.45]" : "text-base leading-[1.4]"} text-bubble-foreground`}>{say(m().text)}</Text>
 					</View>
+					<MessageTime at={m().at} class="px-1" testID={`sent-${m().id}`} />
 				</View>
 			</Arrive>
 		);
@@ -146,6 +149,7 @@ function RoomLine(props: { message: RoomMessage; onReply: () => void }) {
 				</View>
 				{quote()}
 				<Text class={`${pointer ? "text-[14px] leading-[1.5]" : "text-base leading-[1.45]"} text-foreground`}>{say(m().text)}</Text>
+				<MessageTime at={m().at} testID={`sent-${m().id}`} />
 			</View>
 		</Arrive>
 	);

@@ -13,6 +13,7 @@ import { asksFirst, isGoing, isTaken, type Queued, sendNow, takeOut } from "../q
 import { Button, Icon, Menu, MenuItem, pointer, toastError } from "../ui";
 import { SentFiles } from "./Attachments";
 import { CitationChip } from "./Citation";
+import { MessageTime } from "./MessageTime";
 
 const continuous = { borderCurve: "continuous" as const };
 
@@ -46,7 +47,7 @@ export function QueuedMessage(props: { item: Queued }) {
 								</Text>
 							</View>
 						</If>
-						<If when={!isTaken(q().id)}>
+						<If when={!isTaken(q().id)} else={<MessageTime at={q().at} class="px-1" />}>
 							<View class="flex-row items-center gap-1 px-1">
 								<Icon name={q().error ? "circle-alert" : "clock"} size={pointer ? 11 : 13} tone={q().error ? "destructive" : "muted"} />
 								<Text class={`shrink ${pointer ? "text-[11px]" : "text-xs"} ${q().error ? "text-destructive" : "text-muted-foreground"}`} testID="queued-status">{status()}</Text>

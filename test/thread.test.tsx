@@ -258,14 +258,22 @@ const timed = [
 	{ kind: "user", id: "u6", text: "No time known", source: "typed" },
 ];
 
-test("the time shows above a message that starts a day or follows a pause, not above every one", async () => {
-	const a = agent({ deepseek: true }, [state, { type: "thread", items: timed, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
-	const app = await open("../App.tsx", { platform: "ios", width: 393, height: 1400, modules: a.modules });
-	await app.waitFor("Next day");
-	expect(app.count("id:time-above")).toBe(3);
-	await app.waitFor("text:/^Yesterday, 7:47/");
-	a.close();
-});
+for (const platform of ["ios", "macos"] as const)
+	test(`the day and time is under every message of yours and the bot's on ${platform}`, async () => {
+		const mac = platform === "macos";
+		const a = agent({ deepseek: true }, [state, { type: "thread", items: timed, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined, mac ? "mac" : undefined);
+		const app = await open("../App.tsx", { platform, width: mac ? 1180 : 393, height: 1400, modules: a.modules });
+		await app.waitFor("Next day");
+		for (const [id, text] of [["u1", "First"], ["a1", "Answer one"], ["u2", "Soon after"], ["u3", "After a pause"], ["u5", "Next day"], ["a5", "Answer two"]]) {
+			const message = app.layout(`text:${text}`)!;
+			expect(app.layout(`id:sent-${id}`)!.y >= message.y + message.height).toBe(true);
+		}
+		expect(app.texts().filter((text) => /^Yesterday, 7:48/.test(text)).length).toBe(1);
+		// Neither a card nor a message whose time isn't known has one.
+		expect(app.count("id:sent-c4")).toBe(0);
+		expect(app.count("id:sent-u6")).toBe(0);
+		a.close();
+	});
 
 test("on a phone, each row's time waits past the screen's edge, and a swipe for it scrolls and presses nothing", async () => {
 	const a = agent({ deepseek: true }, [state, { type: "thread", items: timed, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }]);
@@ -280,6 +288,12 @@ test("on a phone, each row's time waits past the screen's edge, and a swipe for 
 	expect(app.count("id:time-a5")).toBe(1);
 	expect(app.count("id:time-c4")).toBe(1);
 	expect(app.count("id:time-u6")).toBe(0);
+	// Halfway down the message, whatever is under it.
+	const middle = (target: string) => {
+		const box = app.layout(target)!;
+		return box.y + box.height / 2;
+	};
+	for (const [id, text] of [["u5", "Next day"], ["a5", "Answer two"]]) expect(Math.abs(middle(`id:time-${id}`) - middle(`text:${text}`)) <= 2).toBe(true);
 	const row = app.layout("text:Next day");
 	await app.drag("id:thread-times", { x: -200, y: 0 });
 	expect(app.layout("text:Next day")).toEqual(row);
@@ -287,11 +301,11 @@ test("on a phone, each row's time waits past the screen's edge, and a swipe for 
 	a.close();
 });
 
-test("on the Mac, times show above messages and no swipe moves the rows", async () => {
+test("on the Mac, times show under messages and no swipe moves the rows", async () => {
 	const a = agent({ deepseek: true }, [state, { type: "thread", items: timed, hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => undefined, "mac");
 	const app = await open("../App.tsx", { platform: "macos", width: 1180, height: 1400, modules: a.modules });
 	await app.waitFor("Next day");
-	expect(app.count("id:time-above")).toBe(3);
+	expect(app.count("id:sent-u5")).toBe(1);
 	expect(app.count("id:time-u5")).toBe(0);
 	a.close();
 });
