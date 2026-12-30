@@ -297,7 +297,7 @@ finding what you half remember.
 - **The Thread's header** has Back, with the number of bots that have something new, the bot's avatar and name in the middle,
   which lead to [its page](#managing-bots).
 - **Back, and a swipe to the right, go to where the page was opened from.** That is one rule for every page, the system's. In a
-  Thread a swipe that starts on a message [replies to it](#replying-to-a-message) instead; from the screen's left edge, and on
+  Thread a swipe that starts on a message of yours [replies to it](#replying-to-a-message) instead; from the screen's left edge, and on
   anything else, it goes back.
 - **The Mac and a wide iPad** have Search, the bots, the rooms and the places of the bot shown in the sidebar, with up to eight pinned
   pages by name; a place replaces the one that shows. The Board is a place like Tasks and Routines, never pushed from the Thread header.
@@ -513,7 +513,7 @@ a view that changes height is laid out again with a layout animation.
 | You send a message | the list scrolls to it (animated), then follows the answer | jumps |
 | Jump to Latest appears (scrolled more than 80pt from the end) / leaves | a down-arrow icon button, named Jump to Latest (Follow Reply while reviewing a live answer) for screen readers, in a separate row of the dock above the composer keeps messages unobscured. While reviewing a live answer, reserve this row with Follow Reply before the end scrolls away. The button rises 4pt and fades in, `slow`, ease-out; leaves at once as you reach the end | appears / disappears |
 | Swipe to the left on the Thread ([times](#times-in-the-thread)) | the rows follow the finger until the times are in; let go, they come back on a spring without overshoot | they follow the finger, and are back at once |
-| Swipe to the right on a message ([reply](#replying-to-a-message)) | the message follows the finger, up to 72pt; the reply icon fades and grows in from 0.6 behind it, beside the finger, whole at 56pt, with one light haptic there. Let go past that, the message goes back on a spring without overshoot and the field takes the focus; short of it, it only goes back | it follows the finger, and is back at once |
+| Swipe to the right on a message of yours ([reply](#replying-to-a-message)) | the message follows the finger, up to 72pt; the reply icon fades and grows in from 0.6 behind it, beside the finger, whole at 56pt, with one light haptic there. Let go past that, the message goes back on a spring without overshoot and the field takes the focus; short of it, it only goes back | it follows the finger, and is back at once |
 | A reply appears above the composer's field / is cancelled or sent | rises 4pt and fades in, `slow`, as the capsule grows; leaves at once. Another message chosen takes its place in it at once | appears / disappears |
 | Pointer moves along the [message rail](#message-rail) (Mac) | ticks lengthen by distance from it and shorten behind it, `instant`, ease-out (a transform, never layout) | lengths change at once |
 | The rail's preview card appears / changes / leaves | fades in, `instant`; then its text and place change at once, with the pointer; leaves at once | appears |
@@ -527,15 +527,15 @@ A citation is a chip among the words of a message: a quote icon and the passage 
 composer it is the accent on `primary-wash`; in your sent message it is `bubble-foreground` on a translucent wash of
 itself. An icon of a message with text says it has a comment. The chip's sheet shows the passage in `foreground` among
 the words around it in `muted-foreground`, behind an accent bar. Selecting text never shows buttons of the app's own:
-**Cite** and **Copy as Markdown** are items of the system's selection menu, after the system's.
+**Cite** and **Copy as Markdown** are items of the system's selection menu. On iPhone and iPad it is **Cite**, **Copy**,
+**Copy as Markdown**, in that order and with nothing else, so all three show at once; elsewhere the two come after the system's.
 
 #### Replying to a message
 
-- **On phones and tablets** a swipe to the right on an answer or on a message of yours replies to it. It starts anywhere on the
-  message's row; the row's 16pt margin and the screen's edge stay the system's, for going back. Up or down still scrolls, and a table
-  wider than the column scrolls under the finger instead. Cards, steps of a run that is going, failures and messages still
-  waiting to be sent take no such swipe.
-- **Without a swipe**: every answer has a Reply button beside Copy, for a pointer and for screen readers. A message of yours
+- **On phones and tablets** a swipe to the right on a message of yours replies to it. It starts anywhere on the
+  message's row; the row's 16pt margin and the screen's edge stay the system's, for going back. Up or down still scrolls.
+  Answers, cards, steps of a run that is going, failures and messages still waiting to be sent take no such swipe.
+- **Without a swipe**: every answer has a Reply button beside Copy. A message of yours
   has **Reply** in its right-click menu on the Mac, and as an action for screen readers on phones.
 - **In the composer** the reply is one line on `fill` above the field: a turned arrow, **Replying to <name>** (or
   **Replying to yourself**) with the message's text cut short, and a cross that cancels. A room's composer has the same line.

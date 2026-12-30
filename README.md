@@ -35,7 +35,7 @@ After the server restarts, your bots wait until one of your devices unlocks them
 
 On iPhone the app opens in the Thread of the bot you used last (your primary bot, the first time). Go back, or swipe right from the screen's edge, for the list of your **bots**: each with the last thing said, when, and a dot when something new came, then your rooms. Tap one to open its Thread. A number beside Back says how many bots have something new. [**Search**](#find-anything), the magnifying glass at the top left of the list, looks through everything of all your bots, **+** at the top right makes a bot or a room, and **Settings** is at the bottom left.
 
-Tap the name at the top of a Thread for the bot's page. It holds everything of that bot's: its [**Library**](#library), **Board**, **Tasks** and **Notes**, then its **Routines**, persona and memory. Swiping right takes you back to where you came from; in a Thread, start at the screen's left edge, since a swipe on a message [replies to it](#reply-to-a-message).
+Tap the name at the top of a Thread for the bot's page. It holds everything of that bot's: its [**Library**](#library), **Board**, **Tasks** and **Notes**, then its **Routines**, persona and memory. Swiping right takes you back to where you came from; in a Thread, start at the screen's left edge, since a swipe on a message of yours [replies to it](#reply-to-a-message).
 
 The time shows above a message that starts a new day or comes after a pause. On a phone or a tablet, swipe left on the Thread and hold to see when each message was sent.
 
@@ -85,7 +85,7 @@ Press a citation to read it in context, add a comment, or remove it from your me
 
 ### Reply to a message
 
-On a phone or a tablet, swipe right on an answer or on one of your own messages until the arrow behind it is whole, and let go. The message you reply to shows above the field; write your answer and send, or press the cross to cancel. On the Mac, choose the **Reply** arrow under an answer, or right-click a message of yours and choose **Reply**. Your sent message starts with what it replied to; press that to go there.
+Choose the **Reply** arrow under an answer. For a message of your own, swipe right on it on a phone or a tablet until the arrow behind it is whole, and let go; on the Mac, right-click it and choose **Reply**. The message you reply to shows above the field; write your answer and send, or press the cross to cancel. Your sent message starts with what it replied to; press that to go there.
 
 ### Use a dedicated Mac workspace
 

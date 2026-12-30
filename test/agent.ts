@@ -79,6 +79,7 @@ export function agent(_keys: Record<string, boolean>, messages: unknown[], repli
 				"Agent.spaceClearCopy": async () => undefined,
 				"Agent.spaceOpenCopy": async () => true,
 				"Agent.locationAccess": async () => location.access,
+				"Agent.orderSelectionMenu": asked("orderSelectionMenu", undefined),
 				"Agent.setLanguage": (language: string) => void languages.push(language),
 				"Agent.spaceSend": (message: string) => {
 					sent.push(message);

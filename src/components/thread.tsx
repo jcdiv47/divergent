@@ -1,7 +1,8 @@
 // The Thread's rows (docs/architecture/app.md "Cards", orchestration.md "Narration and answers"): your messages, one
 // answer per run with its folded steps, the cards, and the live progress of a run that is going.
 
-import { Clipboard, computed, createMotion, effect, cleanup, fontScale, Image, type JSX, linkedSignal, openUrl, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
+import { Agent } from "divergent-native";
+import { Clipboard, computed, createMotion, effect, cleanup, fontScale, Image, type JSX, linkedSignal, openUrl, platform, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import type { TextViewRef } from "nsh/base";
 import { isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
@@ -32,7 +33,18 @@ function linkHandler(url: string) {
 	if (url.startsWith("artifact:")) openArtifact(url.slice("artifact:".length).split("@")[0]!);
 }
 
-/** One run of an answer's text. A selection in it can be cited or copied as Markdown, beside the system's Copy: a held
+/** On iPhone and iPad the menu is Cite, Copy, Copy as Markdown (ext/divergent-native/src/selection_menu.rs). It is
+ * asked for as an answer is laid out, so it is there for the first selection. */
+async function orderMenu() {
+	if (platform.os !== "ios") return;
+	try {
+		await Agent.orderSelectionMenu();
+	} catch {
+		// The menu keeps the system's order.
+	}
+}
+
+/** One run of an answer's text. A selection in it can be cited or copied as Markdown, around the system's Copy: a held
  * finger brings the menu up on phones, a right click with a pointer. Text with no `entry` (a live answer) can only be
  * copied. */
 function AnswerProse(props: { text: string; streaming?: boolean; entry?: number }) {
@@ -73,6 +85,7 @@ function AnswerProse(props: { text: string; streaming?: boolean; entry?: number 
 				selected = { text, start: start ?? 0 };
 				selecting.set(text !== "");
 			}}
+			onLayout={() => void orderMenu()}
 			testID="answer-text"
 		>
 			<Markdown ref={(r) => (view = r)} text={props.text} streaming={props.streaming} selectable mark={mark()} onLink={linkHandler} />
@@ -161,7 +174,7 @@ function CardEmbed(props: { artifact: Artifact }) {
 }
 
 /** `onReply`: where there is a composer to reply in. The bubble offers it to a right click, and to screen readers as an
- * action; a finger swipes. */
+ * action; a finger swipes it. */
 export function UserMessage(props: { item: Extract<Item, { kind: "user" }>; onReply?: () => void }) {
 	const bubble = () => (
 		<View class="max-w-full rounded-(--radius-lg) bg-bubble px-3.5 py-2" style={continuous}>

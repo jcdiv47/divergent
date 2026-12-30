@@ -43,6 +43,8 @@ mod scanner;
 #[path = "scanner_android.rs"]
 mod scanner;
 pub mod secrets;
+#[cfg(target_os = "ios")]
+mod selection_menu;
 #[cfg(tailcat)]
 pub mod space;
 pub mod tunnel;
@@ -266,6 +268,12 @@ impl Agent {
         reason::set_language(&language);
         #[cfg(all(tailcat, target_os = "ios"))]
         apple_push::language_changed();
+    }
+
+    /// Puts the selection menu of answers in the app's order on iPhone and iPad, once there is text to select.
+    pub fn order_selection_menu() {
+        #[cfg(target_os = "ios")]
+        selection_menu::order();
     }
 
     /// Waits for the agent's next server messages (JSON text each); resolves

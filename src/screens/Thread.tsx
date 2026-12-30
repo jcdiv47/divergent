@@ -43,8 +43,8 @@ const LATE = 1500;
 /** How far a swipe to the left moves the rows on a phone: the room a time takes. */
 const timesWidth = () => Math.round(76 * Math.max(1, fontScale()));
 
-/** A swipe to the right on a message replies once it has gone this far, where its icon has come in whole, and the message
- * goes a little further with the finger. */
+/** A swipe to the right on a message of yours replies once it has gone this far, where its icon has come in whole, and
+ * the message goes a little further with the finger. */
 const REPLY_AT = 56;
 const REPLY_MOST = 72;
 const REPLY_ICON = 28;
@@ -56,8 +56,8 @@ function goBack(drag: AnimatedValue, at: number | undefined, most: number) {
 	void drag.spring(0, spring.snappy);
 }
 
-/** A message that a swipe to the right replies to (phones and tablets; DESIGN.md "Replying to a message"). The system's
- * swipe back waits for this one to fail, but not at the screen's edge, which the row's margin leaves to it. A row that
+/** A message of yours, which a swipe to the right replies to (phones and tablets; DESIGN.md "Replying to a message").
+ * The system's swipe back waits for this one to fail, but not at the screen's edge, which the row's margin leaves to it. A row that
  * has nothing to reply to takes no swipe, so there the system's goes on. */
 function SwipeToReply(props: { id: string; onReply?: () => void; children: import("nsh").JSX.Element }) {
 	const drag = createAnimatedValue(0);
@@ -65,7 +65,7 @@ function SwipeToReply(props: { id: string; onReply?: () => void; children: impor
 	const shown = drag.interpolate({ inputRange: [REPLY_AT / 4, REPLY_AT], outputRange: [0, 1] });
 	const grown = drag.interpolate({ inputRange: [REPLY_AT / 4, REPLY_AT], outputRange: [scale.glyph, 1] });
 	let row: ViewRef | undefined;
-	/** The icon comes in beside the finger: a long answer's middle may be off the screen. */
+	/** The icon comes in beside the finger: a long message's middle may be off the screen. */
 	const beside = signal(0);
 	let swipes = 0;
 	// A cell drawn for another row starts in its place; the same row drawn anew keeps its swipe.
@@ -163,7 +163,7 @@ function ThreadRow(props: { row: RowData; /** Where the swipe that shows the tim
 		<View class={`px-4 ${pointer ? "py-2.5" : "py-2"}`}>
 			<If when={timeAbove(props.row)}>{(at) => <TimeAbove at={at()} />}</If>
 			<View class={COLUMN} style={pointer ? undefined : { transform: [{ translateX: props.shift }] }}>
-				{pointer ? content() : <SwipeToReply id={props.row.id} onReply={reply()}>{content()}</SwipeToReply>}
+				{pointer ? content() : <SwipeToReply id={props.row.id} onReply={props.row.kind === "user" ? reply() : undefined}>{content()}</SwipeToReply>}
 				{/* Past the screen's edge until a swipe brings it in, beside the row's first line. */}
 				<If when={pointer ? undefined : timeOf(props.row)}>
 					{(at) => (
@@ -644,7 +644,7 @@ export function ThreadView(props: { topInset?: number }) {
 								<View
 									class="flex-1"
 									pan={pointer ? undefined : { x: drag }}
-									// A swipe to the right replies to the message it starts on or goes back, and up or down scrolls.
+									// A swipe to the right replies to the message of yours it starts on or goes back, and up or down scrolls.
 									panActivation={pointer ? undefined : { direction: "left", activeOffsetX: 12, failOffsetY: 10 }}
 									onPanEnd={pointer ? undefined : (e) => goBack(drag, e.value?.x, -timesWidth())}
 									testID="thread-times"
