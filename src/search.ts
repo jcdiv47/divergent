@@ -2,7 +2,7 @@
 // rooms, routines, tasks, pages), each bot's notes, and what was said in each one's Thread, in one list, the newest first.
 
 import { type AppState, type Artifact, type Bot, type Found, inOrder, type Room, type Routine, SEARCH_LIMIT, searchThread, spaceThere, spaceView, requestOf, type Task, timesReached } from "./agent";
-import { effect, signal, untracked } from "nsh";
+import { cleanup, effect, signal, untracked } from "nsh";
 import { around, plainExcerpt } from "./format";
 import { notesSaved, waitingNotes } from "./queue";
 import { say } from "./said";
@@ -24,6 +24,8 @@ export type Hit = { key: string; order: number; at?: number; text?: string } & (
 /** What a bot answered so far. `more`: its Thread may hold matches before the last of these. */
 type Answer = { bot: Bot; found: Found[]; notes: Note[]; more: boolean };
 
+/** Typing has paused for this long: the bots are asked. */
+const PAUSE = 150;
 /** Once one bot has answered, the others have this long before the list shows without them. */
 const GRACE = 600;
 /** What a bot's notes are is asked once while you type. */
@@ -44,6 +46,31 @@ export function named(s: AppState | null, query: string): Hit[] {
 		...inOrder(s).filter((bot) => match(q, bot.name)).map((bot): Hit => ({ kind: "bot", key: `bot-${bot.id}`, order: Number.POSITIVE_INFINITY, bot })),
 		...(s?.rooms ?? []).filter((room) => match(q, room.name)).map((room): Hit => ({ kind: "room", key: `room-${room.id}`, order: Number.POSITIVE_INFINITY, room })),
 	];
+}
+
+/** The bots, the one whose Thread moved last first: what a phone offers before anything is typed. */
+export const recentBots = (s: AppState | null): Hit[] =>
+	[...(s?.bots ?? [])].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).map((bot): Hit => ({ kind: "bot", key: `bot-${bot.id}`, order: bot.at ?? 0, bot }));
+
+/** Whether what was found for earlier words holds these too, where it was found. The bots and the rooms are looked
+ * through anew each time. */
+function stillHolds(hit: Hit, q: string): boolean {
+	const has = (name: string) => (hit.text ?? name).toLowerCase().includes(q);
+	switch (hit.kind) {
+		case "bot":
+		case "room":
+			return false;
+		case "routine":
+			return has(hit.routine.name);
+		case "task":
+			return has(hit.task.title);
+		case "note":
+			return has(hit.note.title);
+		case "page":
+			return has(hit.page.title);
+		case "message":
+			return has(hit.found.text);
+	}
 }
 
 /** The routines, tasks and pages of every bot, from the state the space keeps this device at. A routine is as new as its
@@ -100,7 +127,8 @@ export type Results = { query: string; hits: Hit[]; ready: boolean; waiting: str
 
 const NOTHING: Results = { query: "", hits: [], ready: true, waiting: [], late: false, older: false, missed: [] };
 
-/** One search page's search. `query`: the words, once typing paused. Call it in the page's body. */
+/** One search page's search. `query`: the words as they are typed: each letter narrows what shows at once, and the bots are
+ * asked when typing pauses. Call it in the page's body. */
 export function createSearch(query: () => string) {
 	const results = signal<Results>(NOTHING);
 	/** Counts the searches: an answer to an earlier one changes nothing. */
@@ -110,6 +138,8 @@ export function createSearch(query: () => string) {
 	let local: Hit[] = [];
 	const notes = new Map<string, { until: number; list: Promise<Note[]> }>();
 	let stamp = "";
+	// A page that is gone asks nothing more.
+	cleanup(() => void current++);
 
 	const notesOf = (bot: string): Promise<Note[]> => {
 		const kept = notes.get(bot);
@@ -142,32 +172,36 @@ export function createSearch(query: () => string) {
 			answers = new Map();
 			first = named(s, q);
 			local = things(s, q);
-			results.set({ query: asked, hits: first, ready: false, waiting: bots.map((b) => b.name), late: false, older: false, missed: [] });
+			const kept = results().hits.filter((hit) => stillHolds(hit, q));
+			results.set({ query: asked, hits: [...first, ...kept], ready: false, waiting: bots.map((b) => b.name), late: false, older: false, missed: [] });
 			if (bots.length === 0) return show({ waiting: [] });
-			let timer: ReturnType<typeof setTimeout> | undefined;
-			for (const bot of bots) {
-				let failed = false;
-				const miss = <T,>(empty: T) => () => ((failed = true), empty);
-				void Promise.all([searchThread(bot.id, asked.trim()).catch(miss<Found[]>([])), notesOf(bot.id).catch(miss<Note[]>([]))]).then(([found, list]) => {
-					if (run !== current) return;
-					answers.set(bot.id, { bot, found, notes: withWaiting(bot.id, list), more: found.length >= SEARCH_LIMIT && found.at(-1)?.at !== undefined });
-					const before = results();
-					const waiting = before.waiting.filter((name) => name !== bot.name);
-					// Without a connection the page says what it searched.
-					const missed = failed && there ? [...before.missed, bot.name] : before.missed;
-					if (!before.ready) {
-						if (waiting.length === 0) {
-							clearTimeout(timer);
-							return show({ waiting, missed });
+			setTimeout(() => {
+				if (run !== current) return;
+				let timer: ReturnType<typeof setTimeout> | undefined;
+				for (const bot of bots) {
+					let failed = false;
+					const miss = <T,>(empty: T) => () => ((failed = true), empty);
+					void Promise.all([searchThread(bot.id, asked.trim()).catch(miss<Found[]>([])), notesOf(bot.id).catch(miss<Note[]>([]))]).then(([found, list]) => {
+						if (run !== current) return;
+						answers.set(bot.id, { bot, found, notes: withWaiting(bot.id, list), more: found.length >= SEARCH_LIMIT && found.at(-1)?.at !== undefined });
+						const before = results();
+						const waiting = before.waiting.filter((name) => name !== bot.name);
+						// Without a connection the page says what it searched.
+						const missed = failed && there ? [...before.missed, bot.name] : before.missed;
+						if (!before.ready) {
+							if (waiting.length === 0) {
+								clearTimeout(timer);
+								return show({ waiting, missed });
+							}
+							timer ??= setTimeout(() => run === current && !results().ready && show(), GRACE);
+							return results.set({ ...before, waiting, missed });
 						}
-						timer ??= setTimeout(() => run === current && !results().ready && show(), GRACE);
-						return results.set({ ...before, waiting, missed });
-					}
-					const known = new Set(before.hits.map((hit) => hit.key));
-					const { hits } = merged(first, local, [...answers.values()], q);
-					results.set({ ...before, waiting, missed, late: before.late || hits.some((hit) => !known.has(hit.key)) });
-				});
-			}
+						const known = new Set(before.hits.map((hit) => hit.key));
+						const { hits } = merged(first, local, [...answers.values()], q);
+						results.set({ ...before, waiting, missed, late: before.late || hits.some((hit) => !known.has(hit.key)) });
+					});
+				}
+			}, PAUSE);
 		});
 	});
 

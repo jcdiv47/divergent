@@ -45,11 +45,11 @@ const everything = (botId: string, m: Asked) => {
 };
 
 type App = Awaited<ReturnType<typeof open>>;
-/** The results from the top down. */
+/** The results from the top down. A cell the list keeps for another row is in the tree still, and not on screen. */
 const shown = (app: App) => {
 	type Node = ReturnType<App["layoutTree"]>[number];
 	const all = (nodes: Node[]): Node[] => nodes.flatMap((node) => [node, ...all(node.children)]);
-	return all(app.layoutTree()).filter((node) => node.testID?.startsWith("result-")).sort((a, b) => a.frame.y - b.frame.y).map((node) => node.testID!.slice("result-".length));
+	return all(app.layoutTree()).filter((node) => node.testID?.startsWith("result-") && app.count(`id:${node.testID}`) > 0).sort((a, b) => a.frame.y - b.frame.y).map((node) => node.testID!.slice("result-".length));
 };
 
 test("Search finds everything of every bot in one list, the newest first", async () => {
@@ -60,7 +60,7 @@ test("Search finds everything of every bot in one list, the newest first", async
 	expect(app.count("label:Search")).toBe(0);
 	await app.back();
 	await app.press("id:open-search");
-	await app.waitFor("Find anything");
+	await app.waitFor("Recent");
 	await app.type("id:search-field", "ferry");
 	await app.waitFor("id:result-message-jarvis-4");
 	// What has no time stands first: names, then a routine still to run.
@@ -112,6 +112,34 @@ for (const [where, platform, kind] of [["a phone", "ios", "phone"], ["the Mac", 
 		await app.waitFor("id:result-bot-homelab");
 		a.close();
 	});
+
+test("a phone offers the bots of late until something is typed, and each letter narrows the results at once", async () => {
+	const view = { ...full, bots: full.bots.map((b) => ({ ...b, at: b.id === "homelab" ? now : now - DAY })) };
+	const a = bots(view, (botId, m) => (m.type === "search" && m.query !== "ferry" ? undefined : everything(botId, m)));
+	const app = await open("../App.tsx", { height: 1400, modules: a.modules });
+	await app.waitFor("Hello");
+	await app.back();
+	// Settings is under the list, at the left.
+	expect(app.layout("id:open-settings")!.y > app.layout("id:bot-homelab")!.y).toBe(true);
+	expect(app.layout("id:open-settings")!.x < 40).toBe(true);
+	await app.press("id:open-search");
+	await app.waitFor("Recent");
+	expect(shown(app)).toEqual(["bot-homelab", "bot-jarvis"]);
+	await app.type("id:search-field", "ferry");
+	await app.waitFor("id:result-message-jarvis-4");
+	expect(app.count("Recent")).toBe(0);
+	// No bot answers the longer words: what was found and still holds them stays, and the rest is gone.
+	await app.type("id:search-field", " is");
+	await app.waitUntil(() => !shown(app).includes("task-t1"));
+	expect(shown(app)).toEqual(["message-homelab-6", "message-jarvis-9"]);
+	await app.clear("id:search-field");
+	await app.waitFor("Recent");
+	await app.press("id:result-bot-homelab");
+	await app.waitFor("id:composer");
+	await app.back();
+	await app.waitFor("Recent");
+	a.close();
+});
 
 test("on the Mac Search is the sidebar's first row, over the bots, and asking for it again takes the words", async () => {
 	const a = bots(full, everything, "mac");

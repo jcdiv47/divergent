@@ -64,7 +64,7 @@ test("a bot's page says what its places hold: pinned pages, tasks that run or wa
 	a.close();
 });
 
-test("Search takes the keys once its page stands still", async () => {
+test("Search takes the keys as its page opens", async () => {
 	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }]);
 	const app = await open("../App.tsx", { modules: a.modules, clock: {} });
 	await app.back();

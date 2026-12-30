@@ -1,23 +1,23 @@
-// Search (docs/DESIGN.md "Search"): everything of every bot in one list, the newest first. On a phone it opens from the foot
-// of the list of bots, with its field over the results on glass; on the Mac and a wide iPad it is the sidebar's first row.
+// Search (docs/DESIGN.md "Search"): everything of every bot in one list, the newest first. On a phone it opens from the
+// header of the list of bots, with its field over the results on glass, and the bots of
+// late under it until something is typed; on the Mac and a wide iPad it is the sidebar's first row.
 
 import { cleanup, effect, type InputRef, keyboardFrame, List, platform, safeArea, signal, Text, untracked, View } from "nsh";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
-import { spaceThere } from "../agent";
+import { spaceThere, spaceView } from "../agent";
 import { artifactIcon, avatarOf } from "../components/look";
 import { Page } from "../components/Page";
 import { errorText } from "../errors";
 import { around, listTime } from "../format";
 import { back, openFound, searchAsked, wide } from "../nav";
 import { say } from "../said";
-import { aroundMatch, createSearch, type Hit } from "../search";
+import { aroundMatch, createSearch, type Hit, recentBots } from "../search";
 import { Button, Empty, GlassBar, IconButton, pointer, ResultRow, ScrollEdge, SearchField, Spinner, StandingContext, toastError } from "../ui";
 
-/** Typing has paused for this long: the search starts. */
-const PAUSE = 300;
-/** The phone's field and the space above and under it. */
-const BAR = { gap: 8, height: 48 } as const;
+/** The phone's field and the space above and under it. On iOS it is centered where the header's buttons were (44 points,
+ * right under the status bar), so the magnifying glass stays in its place as the page fades in. */
+const BAR = { above: platform.os === "ios" ? -2 : 8, height: 48, gap: 8 } as const;
 const COLUMN = "w-full max-w-[720px] self-center";
 
 /** The words of `text` a query matched, in the case they were written in. */
@@ -77,6 +77,8 @@ function open(hit: Hit, query: string) {
 function Result(props: { hit: Hit; query: string }) {
 	const hit = () => props.hit;
 	const words = () => wordsOf(hit(), props.query);
+	/** Offered before anything is typed: its name says enough. */
+	const recent = () => !props.query.trim();
 	const icon = () => {
 		const h = hit();
 		return h.kind === "bot" || h.kind === "message" ? undefined : h.kind === "page" ? artifactIcon(h.page.icon) : ICONS[h.kind];
@@ -94,13 +96,13 @@ function Result(props: { hit: Hit; query: string }) {
 	return (
 		<ResultRow
 			title={words().title}
-			line={words().line}
+			line={recent() ? undefined : words().line}
 			mark={props.query}
 			marks={hit().text === undefined ? "title" : "line"}
-			time={time()}
+			time={recent() ? undefined : time()}
 			icon={icon()}
 			avatar={avatar()}
-			label={[...new Set([kind(), words().title, words().line, time()])].filter(Boolean).join(t("list.separator"))}
+			label={(recent() ? [words().title] : [...new Set([kind(), words().title, words().line, time()])]).filter(Boolean).join(t("list.separator"))}
 			onPress={() => open(hit(), props.query)}
 			testID={`result-${hit().key}`}
 		/>
@@ -108,21 +110,14 @@ function Result(props: { hit: Hit; query: string }) {
 }
 
 export function SearchPage() {
-	const typed = signal("");
 	const query = signal("");
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	cleanup(() => clearTimeout(timer));
+	const phone = !untracked(wide);
 	const { results, showLate, showOlder } = createSearch(query);
 	const looking = signal(false);
 	let field: InputRef | undefined;
 
-	const type = (words: string) => {
-		typed.set(words);
-		clearTimeout(timer);
-		// Nothing typed has nothing to wait for.
-		if (words.trim()) timer = setTimeout(() => query.set(words), PAUSE);
-		else query.set("");
-	};
+	/** The sidebar has every bot beside the page; a phone offers them here. */
+	const recent = () => (phone && !query().trim() ? recentBots(spaceView()) : []);
 	// Asked for again while it shows (⌘F): the words are there to be typed over.
 	let asked = untracked(searchAsked);
 	effect(() => {
@@ -131,7 +126,7 @@ export function SearchPage() {
 		asked = now;
 		untracked(() => {
 			field?.focus();
-			field?.setSelection(0, typed().length);
+			field?.setSelection(0, query().length);
 		});
 	});
 	const older = async () => {
@@ -146,7 +141,7 @@ export function SearchPage() {
 	};
 
 	const input = (bare: boolean) => (
-		<SearchField ref={(node) => (field = node)} value={typed()} onChange={type} placeholder={t("search.field")} label={t("search.field")} size={bare ? "md" : "lg"} bare={bare} autoFocus class={bare ? "min-w-0 flex-1" : ""} testID="search-field" />
+		<SearchField ref={(node) => (field = node)} value={query()} onChange={(words) => query.set(words)} placeholder={t("search.field")} label={t("search.field")} size={bare ? "md" : "lg"} bare={bare} autoFocus class={bare ? "min-w-0 flex-1" : ""} testID="search-field" />
 	);
 	/** Over the results: they are what this device has. */
 	const Copy = () => (
@@ -156,7 +151,7 @@ export function SearchPage() {
 	);
 	const Foot = () => (
 		<View class={`${COLUMN} items-center gap-3 pt-2`}>
-			<If when={query().trim()} else={<Empty still icon="search" title={t("search.start")} description={t("search.startDetail")} />}>
+			<If when={query().trim()} else={<If when={recent().length === 0}><Empty still icon="search" title={t("search.start")} description={t("search.startDetail")} /></If>}>
 				<If when={results().ready} else={<View class="py-6"><Spinner size={18} label={t("search.searching")} /></View>}>
 					<If when={results().hits.length === 0 && !results().late && results().waiting.length === 0}>
 						<Empty icon="search" title={t("search.empty")} description={t("search.startDetail")} />
@@ -182,10 +177,17 @@ export function SearchPage() {
 	);
 	const list = (top: () => number) => (
 		<List
-			each={results().hits}
+			each={query().trim() ? results().hits : recent()}
 			keyExtractor={(hit) => hit.key}
 			estimatedItemSize={pointer ? 52 : 68}
-			header={() => <Copy />}
+			header={() => (
+				<>
+					<Copy />
+					<If when={recent().length > 0}>
+						<Text role="header" class={`${COLUMN} px-2.5 pt-2 pb-1 text-[13px] font-semibold text-muted-foreground`}>{t("search.recent")}</Text>
+					</If>
+				</>
+			)}
 			footer={() => <Foot />}
 			keyboardDismissMode={platform.os === "ios" ? "interactive" : "on-drag"}
 			// A press on a row opens it while the keyboard is up.
@@ -203,7 +205,7 @@ export function SearchPage() {
 		</List>
 	);
 
-	if (untracked(wide))
+	if (!phone)
 		return (
 			<Page title={t("place.search")} scroll={false} testID="search">
 				{/* In line with the avatars and the times under it. */}
@@ -217,14 +219,15 @@ export function SearchPage() {
 /** The phone's: no title, for the field says what the page is, with the button that closes it beside. The results scroll
  * under both. */
 function PhonePage(props: { bar: () => import("nsh").JSX.Element; children: (top: () => number) => import("nsh").JSX.Element }) {
-	// The field takes the keys once the page stands (`StandingContext`).
-	const stands = signal(false);
+	// It fades in where the list was, so on iOS the keyboard rises with it. Android's is put away as pages change: there the
+	// field takes the keys once the page stands (`StandingContext`).
+	const stands = signal(platform.os === "ios");
 	const late = setTimeout(() => stands.set(true), 1000);
 	cleanup(() => clearTimeout(late));
-	const top = () => safeArea().top + BAR.gap;
+	const top = () => safeArea().top + BAR.above;
 	const under = () => top() + BAR.height + BAR.gap;
 	return (
-		<NavPage title={t("place.search")} headerVisible={false} onTransitionEnd={({ closing }) => !closing && stands.set(true)} testID="search">
+		<NavPage title={t("place.search")} headerVisible={false} animation="fade" onTransitionEnd={({ closing }) => !closing && stands.set(true)} testID="search">
 			<View class="flex-1 bg-background">
 				<StandingContext.Provider value={{ stands }}>
 					{props.children(under)}

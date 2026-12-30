@@ -97,7 +97,7 @@ for (const [where, platform, kind] of [["the Mac", "macos", "mac"], ["an iPhone"
 			await app.back();
 			await app.press("id:open-search");
 		}
-		await app.waitFor("查找任何内容");
+		await app.waitFor(kind === "mac" ? "查找任何内容" : "最近");
 		expect(englishIn(app)).toEqual([]);
 		await app.type("label:搜索全部内容", "你");
 		await app.waitFor("你发给 管家");
