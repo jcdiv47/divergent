@@ -126,3 +126,31 @@ for (const platform of ["ios", "macos"] as const)
 		await app.waitUntil(() => app.texts().some((text) => text.includes("Make me a checklist for")));
 		a.close();
 	});
+
+test("a page's list, number and day are chosen in place: a name from the list, a step or a typed number, a day of the calendar", async () => {
+	const page = { Stack: [
+		{ Picker: { label: "Airline", value: "$.airline", options: ["TAP", "Iberia", "KLM", "Delta"].map((name) => ({ label: name, value: name })), action: { run: "airline" } } },
+		{ Stepper: { label: "Bags", value: "$.bags", min: 0, max: 9, action: { run: "bags" } } },
+		{ Form: { fields: [{ name: "day", label: "Day", kind: "date", value: "2026-03-12" }], submit: "Book", action: { run: "book" } } },
+	] };
+	const artifact = { id: "p1", botId: "jarvis", title: "Trip", icon: "list", status: "active", rev: 1, tainted: false, updatedAt: 1, summary: "", model: { airline: "TAP", bags: 2 }, pin: { order: 1, size: "small" }, views: { card: { Text: "" }, page } };
+	const a = agent({ deepseek: true }, [{ ...state, artifacts: [artifact] }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], (m) => (m.type === "act" ? null : undefined), "mac");
+	const app = await open("../App.tsx", { platform: "macos", width: 1180, height: 1200, modules: a.modules });
+	const acted = (action: string, value: string) => app.waitUntil(() => a.sent.some((m) => m.includes(`"action":"${action}"`) && m.includes(value)));
+	await app.press("id:sidebar >> Trip");
+	await app.press("label:Airline");
+	await app.press("KLM");
+	await acted("airline", '"value":"KLM"');
+	// After the 2 that is there: 27, held to the most it takes. Nothing goes out while it is typed.
+	await app.type("label:Bags", "7");
+	expect(a.sent.some((m) => m.includes('"action":"bags"'))).toBe(false);
+	await app.submit("label:Bags");
+	await acted("bags", '"value":9');
+	await app.press("label:Day: Thu, Mar 12, 2026");
+	await app.press("20");
+	await app.press("Book");
+	await acted("book", '"day":"2026-03-20"');
+	// Return sent the number, and leaving the field didn't again.
+	expect(a.sent.filter((m) => m.includes('"action":"bags"')).length).toBe(1);
+	a.close();
+});

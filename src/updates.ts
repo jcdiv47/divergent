@@ -9,7 +9,8 @@ import { t } from "nsh/i18n";
 import { inSpace, spaceView } from "./agent";
 import { errorText } from "./errors";
 import { FEEDS } from "./feeds";
-import { confirm, toast, toastError } from "./ui";
+import { toast } from "nsh-ui";
+import { confirm, toastError } from "./ui";
 
 export type UpdateState =
 	| { step: "idle" }
@@ -88,11 +89,16 @@ function ready(version: string, kind: "code" | "app") {
 	state.set({ step: "ready", version, kind });
 }
 
-/** Says once that an update is ready. */
-function tell() {
-	if (untracked(waitsForInstall)) toast({ title: t("updates.readyToast"), description: t("updates.readyInstall"), action: { label: t("updates.install"), onPress: () => void restartIntoUpdate() }, duration: 10_000 });
-	// A phone can't restart an app: the new code runs the next time it starts.
-	if (platform.desktop) toast({ title: t("updates.readyToast"), description: t("updates.readyToastDetail"), action: { label: t("updates.restart"), onPress: () => void restartIntoUpdate() }, duration: 10_000 });
+/** Says once that an update is ready. A phone can't restart an app: there the new code runs the next time it starts. */
+async function tell() {
+	const install = untracked(waitsForInstall);
+	if (!install && !platform.desktop) return;
+	const { action } = await toast(t("updates.readyToast"), {
+		description: t(install ? "updates.readyInstall" : "updates.readyToastDetail"),
+		action: { id: "go", label: t(install ? "updates.install" : "updates.restart") },
+		duration: 10_000,
+	});
+	if (action === "go") void restartIntoUpdate();
 }
 
 /** Whether Android doesn't let Divergent install apps yet. The download stays, so Install can be chosen again. */

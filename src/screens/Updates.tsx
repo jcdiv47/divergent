@@ -3,7 +3,8 @@
 import { platform } from "nsh";
 import { t } from "nsh/i18n";
 import { Page } from "../components/Page";
-import { Button, Group, Row } from "../ui";
+import { Button } from "nsh-ui";
+import { Group, Row } from "../ui";
 import { canUpdate, checkForUpdates, restartIntoUpdate, runningVersion, updateState, waitsForInstall } from "../updates";
 
 export function UpdatesPage() {
@@ -40,10 +41,10 @@ export function UpdatesPage() {
 						action={
 							updateState().step === "ready" ? (
 								waitsForInstall() ? (
-									<Button label={t("updates.install")} variant="primary" size="sm" onPress={() => void restartIntoUpdate()} testID="update-install" />
-								) : platform.desktop ? <Button label={t("updates.restart")} variant="primary" size="sm" onPress={() => void restartIntoUpdate()} testID="update-restart" /> : undefined
+									<Button size="sm" onPress={() => void restartIntoUpdate()} testID="update-install">{t("updates.install")}</Button>
+								) : platform.desktop ? <Button size="sm" onPress={() => void restartIntoUpdate()} testID="update-restart">{t("updates.restart")}</Button> : undefined
 							) : (
-								<Button label={t("updates.check")} size="sm" loading={busy()} onPress={() => void checkForUpdates(true)} testID="update-check" />
+								<Button variant="secondary" size="sm" loading={busy()} onPress={() => void checkForUpdates(true)} testID="update-check">{t("updates.check")}</Button>
 							)
 						}
 						testID="update-status"

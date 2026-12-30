@@ -6,7 +6,8 @@ import { t } from "nsh/i18n";
 import type { Attached } from "../agent";
 import { type Draft, draftsOf, openFile, type OpenFile, pickDocuments, pickPhotos, pictureUri, removeDraft, seesPhotos, showDraft, showFile } from "../attachments";
 import { errorText } from "../errors";
-import { ActionMenu, Button, ContentSheet, Dialog, gliding, Icon, IconButton, pointer, Pressable, Spinner } from "../ui";
+import { Button, Spinner } from "nsh-ui";
+import { ActionMenu, ContentSheet, gliding, Icon, IconButton, pointer, Pressable, TitledDialog } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
 export const fileIcon = (kind: Attached["kind"]) => (kind === "photo" ? "image" : "file-text");
@@ -27,10 +28,10 @@ export function DraftFiles(props: { thread: string; disabled?: boolean }) {
 function DraftChip(props: { draft: Draft; disabled?: boolean; onOpen: () => void; onRemove: () => void }) {
 	const size = pointer ? "size-6" : "size-8";
 	return (
-		<View class={`max-w-full flex-row items-center rounded-(--radius-md) bg-fill ${pointer ? "h-9" : "h-11"}`} style={continuous}>
+		<View class={`max-w-full flex-row items-center rounded-(--radius-xl) bg-fill ${pointer ? "h-9" : "h-11"}`} style={continuous}>
 			<Pressable label={t("attachment.open", { name: props.draft.name })} onPress={props.onOpen} class="h-full shrink flex-row items-center gap-2 ps-1.5" testID={`draft-file-${props.draft.name}`}>
 				<If when={props.draft.kind === "photo"} else={<View class={`${size} items-center justify-center`}><Icon name="file-text" size={pointer ? 16 : 20} tone="muted" /></View>}>
-					<Image src={pictureUri(props.draft.type, props.draft.data)} accessibilityElementsHidden class={`object-cover ${size} rounded-(--radius-xs)`} />
+					<Image src={pictureUri(props.draft.type, props.draft.data)} accessibilityElementsHidden class={`object-cover ${size} rounded-(--radius-sm)`} />
 				</If>
 				<Text class={`shrink truncate ${pointer ? "max-w-44 text-[13px]" : "max-w-24 text-[15px]"} text-foreground`}>{props.draft.name}</Text>
 			</Pressable>
@@ -45,7 +46,7 @@ export function AttachButton(props: { thread: string; disabled?: boolean; class?
 	return (
 		// On phones its target reaches under the field's own margin, so the words start near it.
 		<View class={`${props.class ?? ""} ${pointer ? "" : "-me-3"}`}>
-			<If when={seesPhotos() && !props.disabled} else={<IconButton icon="plus" label={t("attachment.document")} shape="round" tone="muted" disabled={props.disabled} onPress={documents} testID="attach" />}>
+			<If when={seesPhotos() && !props.disabled} else={<IconButton icon="plus" label={t("attachment.document")} tone="muted" disabled={props.disabled} onPress={documents} testID="attach" />}>
 				<ActionMenu
 					label={t("attachment.add")}
 					title={t("attachment.shared")}
@@ -71,11 +72,11 @@ export function SentFiles(props: { files: Attached[]; /** In place of asking the
 					<Pressable
 						label={t("attachment.open", { name: file().name })}
 						onPress={() => (props.onOpen ?? showFile)(file())}
-						class={`max-w-full flex-row items-center gap-2 rounded-(--radius-md) bg-muted ${pointer ? "min-h-8 px-2.5" : "min-h-11 px-3"}`}
+						class={`max-w-full flex-row items-center gap-2 rounded-(--radius-xl) bg-card ${pointer ? "min-h-8 px-2.5" : "min-h-11 px-3"}`}
 						testID={`sent-file-${file().id}`}
 					>
 						<Icon name={fileIcon(file().kind)} size={pointer ? 14 : 18} tone="muted" />
-						<Text class={`shrink truncate ${pointer ? "text-[13px]" : "text-[15px]"} text-foreground`}>{file().name}</Text>
+						<Text class={`shrink truncate ${pointer ? "text-sm" : "text-[15px]"} text-foreground`}>{file().name}</Text>
 					</Pressable>
 				)}
 			</Each>
@@ -91,31 +92,24 @@ function FileBody(props: { file: OpenFile; close: () => void }) {
 	const height = pointer ? 420 : 460;
 	return (
 		<View class="shrink gap-3">
-			<If when={shown()} else={<View class="h-40 items-center justify-center"><Spinner size={20} /></View>}>
+			<If when={shown()} else={<View class="h-40 items-center justify-center"><Spinner class="size-5 text-muted-foreground" /></View>}>
 				<If when={shown()?.failed}>
-					<Text class={`${pointer ? "text-[13px]" : "text-base"} py-6 text-center text-muted-foreground`} testID="file-failed">{shown()?.failed}</Text>
+					<Text class={`${pointer ? "text-sm" : "text-base"} py-6 text-center text-muted-foreground`} testID="file-failed">{shown()?.failed}</Text>
 				</If>
 				<If when={shown()?.value?.uri}>
-					{(uri) => <Image src={uri()} accessibilityLabel={props.file.name} class="w-full object-contain rounded-(--radius-md)" style={{ height }} testID="file-photo" />}
+					{(uri) => <Image src={uri()} accessibilityLabel={props.file.name} class="w-full object-contain rounded-(--radius-xl)" style={{ height }} testID="file-photo" />}
 				</If>
 				<If when={shown()?.value?.kind === "document"}>
-					<Scroll class={`rounded-(--radius-md) ${pointer ? "bg-muted" : "bg-card dark:bg-raised"}`} style={{ maxHeight: height }} contentStyle={{ padding: 14 }}>
+					<Scroll class={`rounded-(--radius-xl) bg-card`} style={{ maxHeight: height }} contentStyle={{ padding: 14 }}>
 						<Text class={`select-text font-mono text-foreground ${pointer ? "text-xs" : "text-[13px]"} leading-normal`} testID="file-text">{shown()?.value?.text}</Text>
 					</Scroll>
 				</If>
 			</If>
 			<If when={props.file.remove}>
-				<Button
-					label={t("attachment.removeFile")}
-					icon="trash-2"
-					variant="ghost"
-					onPress={() => {
+				<Button variant="ghost" onPress={() => {
 						props.close();
 						props.file.remove!();
-					}}
-					class="self-center"
-					testID="file-remove"
-				/>
+					}} class="self-center" testID="file-remove"><Icon name="trash-2" tone="muted" />{t("attachment.removeFile")}</Button>
 			</If>
 		</View>
 	);
@@ -128,20 +122,13 @@ export function FileSheet() {
 	const body = () => <If when={openFile()}>{(file) => <FileBody file={file()} close={close} />}</If>;
 	if (pointer)
 		return (
-			<Dialog open={openFile() !== null} onOpenChange={(open) => !open && close()} title={name()} testID="file-sheet" footer={<Button label={t("common.done")} variant="primary" onPress={close} testID="file-done" />}>
+			<TitledDialog open={openFile() !== null} onClose={close} title={name()} testID="file-sheet" footer={<Button onPress={close} testID="file-done">{t("common.done")}</Button>}>
 				{body()}
-			</Dialog>
+			</TitledDialog>
 		);
 	return (
-		<ContentSheet open={openFile() !== null} onClose={close} label={name()} testID="file-sheet">
-			<View class="gap-3 px-4">
-				<View class="flex-row items-center gap-2">
-					<View class="w-11" />
-					<Text role="header" class="flex-1 truncate text-center text-[17px] font-semibold text-foreground">{name()}</Text>
-					<IconButton icon="x" label={t("common.close")} variant="secondary" shape="round" onPress={close} testID="file-close" />
-				</View>
-				{body()}
-			</View>
+		<ContentSheet open={openFile() !== null} onClose={close} title={name()} testID="file-sheet" closeTestID="file-close">
+			{body()}
 		</ContentSheet>
 	);
 }

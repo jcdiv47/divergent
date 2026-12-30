@@ -10,7 +10,8 @@ import { marksBot, openRoom, shownRoom, showBot } from "../nav";
 import { isPinned, pinBot, pinnedBots } from "../pins";
 import { say } from "../said";
 import { aboutBot, editBot, makePrimary, newBot, newRoom } from "../screens/Bots";
-import { type Action, ChatHead, ChatRow, Icon, IconButton, type IconName, Menu, MenuItem, ObjectMenu } from "../ui";
+import { DropdownMenu } from "nsh-ui";
+import { type Action, ChatHead, ChatRow, Icon, IconButton, type IconName, MenuItem, ObjectMenu } from "../ui";
 import { avatarOf, botActivity } from "./look";
 import { SpaceAway } from "./SpaceAway";
 
@@ -150,9 +151,9 @@ export const addActions = (): Action[] => [
 export function AddMenu() {
 	return (
 		<If when={addActions().length > 0}>
-		<Menu trigger={<IconButton icon="plus" label={t("bots.add")} hasPopup testID="add" />}>
+		<DropdownMenu trigger={<IconButton icon="plus" label={t("bots.add")} testID="add" />}>
 			<Each of={addActions()} key={(a) => a.id}>{(a) => <MenuItem label={a().label} icon={a().icon} onSelect={a().onSelect} testID={a().id} />}</Each>
-		</Menu>
+		</DropdownMenu>
 		</If>
 	);
 }

@@ -6,7 +6,8 @@ import { t } from "nsh/i18n";
 import { currentBot, currentBotFace, inOrder, spaceView } from "../agent";
 import { switchBot, wide } from "../nav";
 import { aboutBot } from "../screens/Bots";
-import { Menu, MenuItem, MenuSeparator, PlaceTitle, TitleButton } from "../ui";
+import { DropdownMenu, DropdownMenuSeparator } from "nsh-ui";
+import { MenuItem, PlaceTitle, TitleButton } from "../ui";
 import { avatarOf } from "./look";
 
 const avatar = () => avatarOf(currentBotFace());
@@ -22,14 +23,11 @@ export function BotTitle(props: { place: string }) {
 	const name = () => currentBotFace().name;
 	return (
 		<If when={wide()} else={<PlaceTitle title={props.place} subtitle={name()} avatar={avatar()} testID="place-title" />}>
-			<Menu
-				align="start"
-				trigger={<TitleButton hasPopup title={props.place} subtitle={currentBotFace().name} avatar={avatar()} label={[props.place, name()].join(t("list.separator"))} hint={t("bots.switch")} testID="switch-bot" />}
-			>
+			<DropdownMenu align="start" trigger={<TitleButton menu title={props.place} subtitle={currentBotFace().name} avatar={avatar()} label={[props.place, name()].join(t("list.separator"))} hint={t("bots.switch")} testID="switch-bot" />}>
 				<Choices />
-				<MenuSeparator />
+				<DropdownMenuSeparator />
 				<MenuItem label={t("bots.about", { bot: name() })} icon="info" lane="avatar" onSelect={about} testID="switch-about" />
-			</Menu>
+			</DropdownMenu>
 		</If>
 	);
 }

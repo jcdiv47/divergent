@@ -5,7 +5,8 @@ import { cleanup, signal, View } from "nsh";
 import { t } from "nsh/i18n";
 import { awayTitle, explained, space, spaceAway, spaceStatus } from "../agent";
 import { errorText } from "../errors";
-import { Button, Empty, Spinner, toastError } from "../ui";
+import { Button, Spinner } from "nsh-ui";
+import { EmptyState, toastError } from "../ui";
 import { UpdateButton } from "./UpdateButton";
 
 /** What is there soon shows no spinner. */
@@ -26,14 +27,9 @@ export function SpaceAway() {
 	const openCopy = () => void space.openCopy().catch((error) => toastError(t("space.copy.openFailed"), errorText(error)));
 	return (
 		<View class="flex-1 items-center justify-center py-8">
-			<If when={spaceAway()} else={<If when={late()}><Spinner size={22} label={reach() === "unlocking" ? t("space.unlocking") : t("common.connecting")} /></If>}>
+			<If when={spaceAway()} else={<If when={late()}><Spinner class="size-5.5 text-muted-foreground" accessibilityLabel={reach() === "unlocking" ? t("space.unlocking") : t("common.connecting")} /></If>}>
 				<View testID="space-away">
-					<Empty
-						icon={locked() ? "lock" : "monitor"}
-						title={awayTitle()}
-						description={shut() ? t("space.copy.shut") : detail()}
-						action={<If when={locked()} else={<If when={shut()} else={<UpdateButton />}><Button label={t("space.copy.open")} variant="primary" onPress={openCopy} testID="open-copy" /></If>}><Button label={t("space.unlock")} variant="primary" onPress={() => void space.unlock()} testID="space-unlock-here" /></If>}
-					/>
+					<EmptyState icon={locked() ? "lock" : "monitor"} title={awayTitle()} description={shut() ? t("space.copy.shut") : detail()} action={<If when={locked()} else={<If when={shut()} else={<UpdateButton />}><Button onPress={openCopy} testID="open-copy">{t("space.copy.open")}</Button></If>}><Button onPress={() => void space.unlock()} testID="space-unlock-here">{t("space.unlock")}</Button></If>} />
 				</View>
 			</If>
 		</View>

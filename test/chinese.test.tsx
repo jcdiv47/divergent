@@ -144,6 +144,8 @@ test("an error from the native side shows in the app's language, and it is told 
 	await app.press("English");
 	await app.waitUntil(() => a.languages.includes("en"));
 	await app.press("label:Devices");
+	// The first message is over the row until it goes.
+	await app.waitFor("无法锁定", { state: "gone", timeout: 10_000 });
 	await app.press("id:space-lock");
 	await app.waitFor("Your server can't be reached.");
 	a.close();

@@ -11,7 +11,8 @@ import { showFile, thumbOf } from "../attachments";
 import { errorText } from "../errors";
 import { ago } from "../format";
 import { push } from "../nav";
-import { type Action, Button, Empty, Filters, Group, type IconName, IconButton, ObjectMenu, pointer, Row, SearchField, Spinner, toast, toastError } from "../ui";
+import { Button, Spinner, toast } from "nsh-ui";
+import { type Action, EmptyState, Filters, Group, IconButton, type IconName, ObjectMenu, pointer, Row, SearchField, toastError } from "../ui";
 
 type Link = { url: string; title?: string; at: number; entry: number; mine: boolean };
 type Kept = Attached & { size: number; at: number };
@@ -111,13 +112,13 @@ export function Library() {
 				<SearchField value={query()} onChange={query.set} placeholder={t("library.search")} label={t("library.search")} testID="library-search" />
 				<Filters label={t("library.show")} options={KINDS.map((kind) => ({ value: kind, label: t(`library.kind.${kind}`) }))} value={shown()} onChange={choose} testID="library-kind" />
 			</View>
-			<If when={loaded()} else={<View class="items-center py-8"><Spinner size={18} /></View>}>
+			<If when={loaded()} else={<View class="items-center py-8"><Spinner class="size-4.5 text-muted-foreground" /></View>}>
 				<If when={missing()}>
 					<Group testID="library-missing">
-						<Row first icon="circle-alert" title={t("library.loadFailed")} detail={missing()!} action={<Button label={t("thread.tryAgain")} size="sm" onPress={() => attempt.update((n) => n + 1)} testID="library-retry" />} />
+						<Row first icon="circle-alert" title={t("library.loadFailed")} detail={missing()!} action={<Button variant="secondary" size="sm" onPress={() => attempt.update((n) => n + 1)} testID="library-retry">{t("thread.tryAgain")}</Button>} />
 					</Group>
 				</If>
-				<If when={found().length > 0} else={<If when={!missing()}><Empty still icon={nothing() === "noStars" ? "star" : nothing() === "noMatch" ? "search" : "library"} title={t(`library.${nothing()}`)} description={nothing() === "noMatch" ? undefined : t(`library.${nothing()}Detail` as "library.emptyDetail")} /></If>}>
+				<If when={found().length > 0} else={<If when={!missing()}><EmptyState still icon={nothing() === "noStars" ? "star" : nothing() === "noMatch" ? "search" : "library"} title={t(`library.${nothing()}`)} description={nothing() === "noMatch" ? undefined : t(`library.${nothing()}Detail` as "library.emptyDetail")} /></If>}>
 					<Each of={groups()} key={(g) => g.title}>
 						{(group) => (
 							<Group title={group().title}>
@@ -126,7 +127,7 @@ export function Library() {
 						)}
 					</Each>
 					<If when={found().length > limit()}>
-						<Button label={t("library.more")} variant="ghost" size="sm" onPress={() => limit.update((n) => n + PAGE)} class="self-center" testID="library-more" />
+						<Button variant="ghost" size="sm" onPress={() => limit.update((n) => n + PAGE)} class="self-center" testID="library-more">{t("library.more")}</Button>
 					</If>
 				</If>
 			</If>
@@ -149,14 +150,14 @@ function ItemRow(props: { item: Item; first: boolean; starred: boolean; onStar: 
 			...(link
 				? ([
 						{ id: "thread", label: t("library.inThread"), icon: "message-circle", symbol: "bubble.left", onSelect: () => push({ name: "message", citation: { entry: link.entry, text: link.url }, match: true }) },
-						{ id: "copy", label: t("library.copy"), icon: "copy", symbol: "doc.on.doc", onSelect: () => void Clipboard.writeText(link.url).then(() => toast({ title: t("thread.copied") })) },
+						{ id: "copy", label: t("library.copy"), icon: "copy", symbol: "doc.on.doc", onSelect: () => void Clipboard.writeText(link.url).then(() => toast(t("thread.copied"))) },
 					] as Action[])
 				: []),
 		];
 	};
 	return (
 		<ObjectMenu actions={actions()}>
-			<View class={`flex-row items-center ${pointer ? "" : "bg-card"} ${props.first ? "" : "border-t border-hairline"}`}>
+			<View class={`flex-row items-center ${pointer ? "" : "bg-card"} ${props.first ? "" : "border-t border-border"}`}>
 				<View class="min-w-0 flex-1">
 					<Row first icon={item().icon} picture={picture()} letter={item().letter} title={item().title} titleLines={1} detail={`${item().detail} · ${ago(item().at)}`} detailLines={1} onPress={item().open} testID={`library-${item().id}`} />
 				</View>

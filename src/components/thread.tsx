@@ -15,7 +15,8 @@ import { locate, plainText, selectionMarkdown } from "../markdown";
 import { goToSettings, openArtifact, openRoom, push } from "../nav";
 import { notificationAccess, turnOnNotifications } from "../notifications";
 import { type Said, say, sky } from "../said";
-import { Arrive, Badge, type BadgeTone, Button, Disclosure, distance, haptics, Icon, type IconName, IconButton, type IconTone, Markdown, ObjectMenu, pointer, Pressable, Spinner, toast, toastError } from "../ui";
+import { Badge, type BadgeVariant, Button, Spinner, toast } from "nsh-ui";
+import { Arrive, Disclosure, distance, haptics, Icon, IconButton, type IconName, type IconTone, Markdown, ObjectMenu, pointer, Pressable, toastError } from "../ui";
 import { icons } from "../ui/icons";
 import { ArtifactBody } from "./ArtifactView";
 import { artifactIcon } from "./look";
@@ -142,12 +143,12 @@ function PageEmbed(props: { artifact: Artifact }) {
 		void wantPicture(artifact);
 	});
 	return (
-		<Pressable label={t("artifact.open", { title: a().title })} hint={a().summary} onPress={() => openArtifact(a().id)} class="overflow-hidden rounded-(--radius-lg) border border-card-border bg-muted" testID={`page-embed-${a().id}`}>
+		<Pressable label={t("artifact.open", { title: a().title })} hint={a().summary} onPress={() => openArtifact(a().id)} class="overflow-hidden rounded-(--panel-radius) border border-border bg-card" testID={`page-embed-${a().id}`}>
 			{/* Its place is there from the start, so the Thread doesn't move when the picture comes. */}
 			<View class="w-full overflow-hidden bg-background" style={{ aspectRatio: PICTURE.width / PICTURE.height }}>
 				<If when={pictureOf(a())}>{(uri) => <Arrive from={0} class="size-full"><Image src={uri()} accessibilityElementsHidden class="size-full" style={{ objectFit: "cover" }} testID="page-picture" /></Arrive>}</If>
 			</View>
-			<View class="flex-row items-center gap-3 border-t border-hairline px-3.5 py-3">
+			<View class="flex-row items-center gap-3 border-t border-border px-3.5 py-3">
 				<Icon name={artifactIcon(a().icon)} size={20} tone="primary" />
 				<View class="min-w-0 flex-1">
 					<Text class="truncate text-sm font-semibold text-foreground">{a().title}</Text>
@@ -162,7 +163,7 @@ function PageEmbed(props: { artifact: Artifact }) {
 function CardEmbed(props: { artifact: Artifact }) {
 	const a = () => props.artifact;
 	return (
-		<View class={`gap-2.5 rounded-(--radius-lg) p-3.5 bg-muted`} style={continuous}>
+		<View class={`gap-2.5 rounded-(--panel-radius) p-3.5 bg-card`} style={continuous}>
 			<Pressable label={t("artifact.open", { title: a().title })} onPress={() => openArtifact(a().id)} class="flex-row items-center gap-2">
 				<Icon name={artifactIcon(a().icon)} size={16} tone="primary" />
 				<Text class="shrink-0 text-sm font-semibold text-foreground">{a().title}</Text>
@@ -178,9 +179,9 @@ function CardEmbed(props: { artifact: Artifact }) {
  * action; a finger swipes it. */
 export function UserMessage(props: { item: Extract<Item, { kind: "user" }>; onReply?: () => void }) {
 	const bubble = () => (
-		<View class="max-w-full rounded-(--radius-lg) bg-bubble px-3.5 py-2" style={continuous}>
+		<View class="max-w-full rounded-(--panel-radius) bg-bubble px-3.5 py-2" style={continuous}>
 			<Text
-				class={`${pointer ? "text-[14px] leading-[1.45]" : "text-base leading-[1.4]"} text-bubble-foreground`}
+				class={`${pointer ? "text-sm leading-[1.45]" : "text-base leading-[1.4]"} text-bubble-foreground`}
 				accessibilityActions={!pointer && props.onReply ? [{ name: "reply", label: t("room.reply") }] : undefined}
 				onAccessibilityAction={({ actionName }) => actionName === "reply" && props.onReply?.()}
 			>
@@ -213,7 +214,7 @@ function StepRow(props: { step: Step; brief?: boolean }) {
 		<View class="flex-row items-start gap-2 py-1">
 			<View class="mt-0.5 w-4 items-center">
 				<If when={props.step.status === "running"} else={<Icon name={props.step.kind === "thinking" ? "sparkles" : props.step.kind === "note" ? "message-square" : props.step.status === "error" ? "circle-alert" : props.step.status === "declined" ? "octagon-x" : iconFor(props.step.icon)} size={14} tone={tone()} />}>
-					<Spinner size={13} tone="muted" />
+					<Spinner class="size-3.5 text-muted-foreground" />
 				</If>
 			</View>
 			<View class="flex-1 gap-0.5">
@@ -226,7 +227,7 @@ function StepRow(props: { step: Step; brief?: boolean }) {
 					<Text class="text-xs leading-snug text-muted-foreground line-clamp-8">{props.step.detail}</Text>
 				</If>
 				<If when={props.step.detail && props.step.kind === "tool"}>
-					<Text class="text-xs leading-snug text-danger-foreground line-clamp-3">{props.step.detail}</Text>
+					<Text class="text-xs leading-snug text-destructive line-clamp-3">{props.step.detail}</Text>
 				</If>
 			</View>
 		</View>
@@ -271,7 +272,7 @@ export function Answer(props: { item: Extract<Item, { kind: "answer" }>; hold?: 
 				<View class="gap-2" style={{ minHeight: props.hold }}>
 					<If when={props.item.steps.length > 0}>
 						<Disclosure title={stepSummary(props.item.steps)} icon="list-checks" open={openSteps() === props.item.id} onOpenChange={(open) => openSteps.set(open ? props.item.id : null)}>
-							<View class="ml-1 border-l border-hairline pl-3">
+							<View class="ml-1 border-l border-border pl-3">
 								<Each of={props.item.steps} key={(s) => s.id}>
 									{(step) => <StepRow step={step()} />}
 								</Each>
@@ -304,7 +305,7 @@ function CardFrame(props: { children: JSX.Element; tone?: "warning" | "default";
 	return (
 		<View
 			testID={props.testID}
-			class={`gap-2.5 rounded-(--radius-lg) p-3.5 ${props.tone === "warning" ? "bg-warning-surface" : "bg-muted"}`}
+			class={`gap-2.5 rounded-(--panel-radius) p-3.5 ${props.tone === "warning" ? "bg-warning-surface" : "bg-card"}`}
 			style={continuous}
 		>
 			{props.children}
@@ -364,7 +365,7 @@ function PhotosCard(props: { card: Extract<Card, { type: "photos" }> }) {
 			<CardHeader icon="image" title={t(`photos.card.${plural(props.card.count)}`, { count: props.card.count })} />
 			<Text class="text-[13px] text-muted-foreground">{`“${props.card.ask.query}”`}</Text>
 			<If when={here()} else={<Text class="text-[13px] text-muted-foreground">{t("photos.card.there", { device: props.card.device })}</Text>}>
-				<Button label={t("photos.card.show")} variant="secondary" size="sm" onPress={() => push({ name: "photo-search", ask: props.card.ask })} class="self-start" testID="photos-show" />
+				<Button variant="secondary" size="sm" onPress={() => push({ name: "photo-search", ask: props.card.ask })} class="self-start" testID="photos-show">{t("photos.card.show")}</Button>
 			</If>
 		</CardFrame>
 	);
@@ -404,7 +405,7 @@ function WeatherCard(props: { card: Extract<Card, { type: "weather" }> }) {
 						const words = () => [sky(day().code, day().label), day().rain !== undefined && day().rain! > 0 ? `${day().rain}%` : null].filter(Boolean).join(" · ");
 						const name = () => (day().date === props.card.localTime?.slice(0, 10) ? t("weather.today") : shortDate(day().date));
 						return (
-							<View class="flex-row items-center gap-3 border-t border-hairline py-2" accessibilityLabel={`${name()}, ${words()}, ${day().min}° – ${day().max}°`}>
+							<View class="flex-row items-center gap-3 border-t border-border py-2" accessibilityLabel={`${name()}, ${words()}, ${day().min}° – ${day().max}°`}>
 								<Icon name={weatherIcon(day().code)} size={18} tone="muted" />
 								<View class="min-w-0 flex-1">
 									<Text class="text-[13px] text-foreground">{name()}</Text>
@@ -440,15 +441,15 @@ function TemperatureRange(props: { low: number; high: number; from: number; to: 
 }
 
 /** How a task stands, in the colors of its state: amber waits on you, green is done, red failed. */
-export const TASK_TONE: Record<Task["status"], BadgeTone> = {
-	queued: "neutral",
-	running: "primary",
+export const TASK_TONE = {
+	queued: "secondary",
+	running: "info",
 	needs_decision: "warning",
 	blocked: "warning",
 	done: "success",
-	failed: "danger",
-	stopped: "neutral",
-};
+	failed: "destructive",
+	stopped: "secondary",
+} as const satisfies Record<Task["status"], BadgeVariant>;
 
 function TaskCard(props: { taskId: string }) {
 	const task = () => appState()?.tasks.find((task) => task.id === props.taskId);
@@ -467,11 +468,11 @@ function TaskCard(props: { taskId: string }) {
 							icon={task().status === "done" ? "circle-check" : task().status === "failed" ? "circle-alert" : task().status === "needs_decision" ? "circle-help" : "send"}
 							tone={task().status === "done" ? "success" : task().status === "failed" ? "destructive" : task().status === "needs_decision" || task().status === "blocked" ? "warning" : "primary"}
 							title={task().title}
-							trailing={<Badge label={t(`task.status.${task().status}`)} tone={TASK_TONE[task().status]} />}
+							trailing={<Badge variant={TASK_TONE[task().status]}>{t(`task.status.${task().status}`)}</Badge>}
 						/>
 						<If when={["queued", "running"].includes(task().status)}>
 							<View class="flex-row items-center gap-2">
-								<Spinner size={13} tone="muted" />
+								<Spinner class="size-3.5 text-muted-foreground" />
 								<Text class="text-xs text-muted-foreground">{t("task.working", { elapsed: elapsed(now() - task().createdAt) })}</Text>
 							</View>
 						</If>
@@ -489,10 +490,10 @@ function ApprovalCard(props: { approvalId: string }) {
 	const pending = () => appState()?.approvals.find((a) => a.id === props.approvalId);
 	const answered = () => appState()?.answeredApprovals[props.approvalId];
 	return (
-		<If when={pending()} else={<If when={answered()}>{(a) => <CardFrame><CardHeader icon={a().allowed ? "circle-check" : "octagon-x"} title={say(a().title)} tone={a().allowed ? "success" : "muted"} trailing={<Badge label={a().allowed ? t("approval.allowed") : t("approval.denied")} tone={a().allowed ? "success" : "neutral"} />} /></CardFrame>}</If>}>
+		<If when={pending()} else={<If when={answered()}>{(a) => <CardFrame><CardHeader icon={a().allowed ? "circle-check" : "octagon-x"} title={say(a().title)} tone={a().allowed ? "success" : "muted"} trailing={<Badge variant={a().allowed ? "success" : "secondary"}>{a().allowed ? t("approval.allowed") : t("approval.denied")}</Badge>} /></CardFrame>}</If>}>
 			{(a) => (
 				<CardFrame tone="warning">
-					<CardHeader icon={a().admin ? "shield-check" : "hand"} title={say(a().title)} tone="warning" trailing={<Badge label={t("approval.waiting")} tone="warning" />} />
+					<CardHeader icon={a().admin ? "shield-check" : "hand"} title={say(a().title)} tone="warning" trailing={<Badge variant="warning">{t("approval.waiting")}</Badge>} />
 				</CardFrame>
 			)}
 		</If>
@@ -525,16 +526,16 @@ export function ApprovalBody(props: { approval: Approval }) {
 				<Text class="text-[15px] font-semibold text-foreground">{say(props.approval.title)}</Text>
 				<If when={say(props.approval.detail)}>
 					{/* The exact action, all of it: a long one scrolls in place, so Allow and Deny stay on screen. */}
-					<Scroll class="max-h-44 rounded-(--radius) bg-fill" contentClass="px-3 py-2.5" style={continuous}>
+					<Scroll class="max-h-44 rounded-(--radius-lg) bg-fill" contentClass="px-3 py-2.5" style={continuous}>
 						<Text class={`select-text font-mono ${pointer ? "text-xs" : "text-[13px]"} leading-relaxed text-foreground`}>{say(props.approval.detail)}</Text>
 					</Scroll>
 				</If>
 				{/* Answering needs the space: pressed without it, it says so. */}
 				<View class={`flex-row flex-wrap gap-2 ${spaceThere() ? "" : "opacity-50"}`} testID="approval-answers">
-					<Button label={t("approval.deny")} variant="secondary" size="md" class={half} loading={busy() === "deny"} disabled={busy() !== null && busy() !== "deny"} onPress={() => void answer(false)} testID="approval-deny" />
-					<Button label={props.approval.admin ? t("approval.confirm") : t("policy.allow")} variant="primary" size="md" class={half} loading={busy() === "allow"} disabled={busy() !== null && busy() !== "allow"} onPress={() => void answer(true)} testID="approval-allow" />
+					<Button variant="secondary" class={half} loading={busy() === "deny"} disabled={busy() !== null && busy() !== "deny"} onPress={() => void answer(false)} testID="approval-deny">{t("approval.deny")}</Button>
+					<Button class={half} loading={busy() === "allow"} disabled={busy() !== null && busy() !== "allow"} onPress={() => void answer(true)} testID="approval-allow">{props.approval.admin ? t("approval.confirm") : t("policy.allow")}</Button>
 					<If when={props.approval.canAlways}>
-						<Button label={t("approval.always", { tool: props.approval.tool })} variant="ghost" size={pointer ? "md" : "sm"} class={pointer ? "" : "w-full"} loading={busy() === "always"} disabled={busy() !== null} onPress={() => void answer(true, true)} />
+						<Button variant="ghost" size={pointer ? "md" : "sm"} class={pointer ? "" : "w-full"} loading={busy() === "always"} disabled={busy() !== null} onPress={() => void answer(true, true)}>{t("approval.always", { tool: props.approval.tool })}</Button>
 					</If>
 				</View>
 			</CardFrame>
@@ -566,14 +567,7 @@ function DecisionCard(props: { decisionId: string }) {
 							{(option) => {
 								const isChosen = () => chosen() === option().id || answered()?.chosen === option().id;
 								return (
-									<Button
-										label={option().label}
-										variant={isChosen() ? "primary" : pending() && pending()!.default === option().id ? "tinted" : "secondary"}
-										icon={isChosen() ? "check" : undefined}
-										disabled={!pending() || (chosen() !== null && !isChosen())}
-										onPress={() => void choose(option().id)}
-										class="self-stretch"
-									/>
+									<Button variant={isChosen() ? "default" : pending() && pending()!.default === option().id ? "outline" : "secondary"} disabled={!pending() || (chosen() !== null && !isChosen())} onPress={() => void choose(option().id)} class="self-stretch"><If when={isChosen()}><Icon name="check" tone="onPrimary" /></If>{option().label}</Button>
 								);
 							}}
 						</Each>
@@ -608,13 +602,13 @@ function SuggestedRuleCard(props: { card: Extract<Card, { type: "persona-suggest
 			<CardHeader
 				icon="user-round"
 				title={t("suggestion.suggested")}
-				trailing={<If when={status() !== undefined && status() !== "open"}><Badge label={t("suggestion.answeredBadge")} /></If>}
+				trailing={<If when={status() !== undefined && status() !== "open"}><Badge variant="secondary">{t("suggestion.answeredBadge")}</Badge></If>}
 			/>
 			<Text class="select-text text-[15px] text-foreground">{props.card.text}</Text>
 			<If when={status() === "open"}>
 				<View class="flex-row gap-2">
-					<Button label={t("suggestion.dismiss")} variant="secondary" size="sm" loading={busy() === "dismiss"} disabled={busy() !== null && busy() !== "dismiss"} onPress={() => void answer(false)} />
-					<Button label={t("common.add")} variant="primary" size="sm" loading={busy() === "add"} disabled={busy() !== null && busy() !== "add"} onPress={() => void answer(true)} testID="suggestion-add" />
+					<Button variant="secondary" size="sm" loading={busy() === "dismiss"} disabled={busy() !== null && busy() !== "dismiss"} onPress={() => void answer(false)}>{t("suggestion.dismiss")}</Button>
+					<Button size="sm" loading={busy() === "add"} disabled={busy() !== null && busy() !== "add"} onPress={() => void answer(true)} testID="suggestion-add">{t("common.add")}</Button>
 				</View>
 			</If>
 		</CardFrame>
@@ -631,29 +625,29 @@ function RoutineCreatedCard(props: { card: Extract<Card, { type: "routine-create
 	const silent = () => routine()?.action.kind === "notify" && routine()?.status === "enabled" && (notificationAccess() === "default" || notificationAccess() === "denied");
 	return (
 		<CardFrame testID="routine-card">
-			<CardHeader icon="alarm-clock" title={props.card.name} trailing={<Badge label={routine()?.status === "paused" ? t("routine.paused") : props.card.draft && routine()?.status === "draft" ? t("routine.draft") : routine() ? (routine()!.trigger.kind === "event" ? t("routine.listening") : t("routine.scheduled")) : ran() ? t("routine.done") : t("routine.removed")} />} />
+			<CardHeader icon="alarm-clock" title={props.card.name} trailing={<Badge variant="secondary">{routine()?.status === "paused" ? t("routine.paused") : props.card.draft && routine()?.status === "draft" ? t("routine.draft") : routine() ? (routine()!.trigger.kind === "event" ? t("routine.listening") : t("routine.scheduled")) : ran() ? t("routine.done") : t("routine.removed")}</Badge>} />
 			{/* Once it ran, when it was due is past: the row has the time it came, as every row does. */}
 			<If when={!ran()}>
 				<Text class="text-[13px] text-muted-foreground" testID="routine-schedule">{say(props.card.schedule)}</Text>
 			</If>
 			<If when={silent()}>
 				<View class="flex-row items-center gap-3" testID="notifications-offer">
-					<Text class="flex-1 text-[13px] leading-snug text-warning-foreground">{t("notifications.offer")}</Text>
-					<Button label={t("settings.notifications.turnOn")} variant="tinted" size="sm" onPress={() => void turnOnNotifications()} testID="offer-turn-on" />
+					<Text class="flex-1 text-[13px] leading-snug text-warning-ink">{t("notifications.offer")}</Text>
+					<Button variant="outline" size="sm" onPress={() => void turnOnNotifications()} testID="offer-turn-on">{t("settings.notifications.turnOn")}</Button>
 				</View>
 			</If>
 			<If when={routine() && unshared().length > 0}>
 				<View class="flex-row items-center gap-3" testID="share-offer">
 					<Text class="flex-1 text-[13px] leading-snug text-muted-foreground">{t("routine.needs", { what: unshared().map((kind) => t(`settings.share.${kind}.what`)).join(t("list.separator")) })}</Text>
-					<Button label={t("routine.share")} variant="tinted" size="sm" onPress={() => goToSettings("tools")} testID="offer-share" />
+					<Button variant="outline" size="sm" onPress={() => goToSettings("tools")} testID="offer-share">{t("routine.share")}</Button>
 				</View>
 			</If>
 			<If when={routine() && routine()!.status !== "done"}>
 				<View class="flex-row gap-2">
 					<If when={routine()!.status === "draft"}>
-						<Button label={t("routine.enable")} variant="primary" size="sm" onPress={() => void request("routine", { id: props.card.routineId, op: "enable" })} />
+						<Button size="sm" onPress={() => void request("routine", { id: props.card.routineId, op: "enable" })}>{t("routine.enable")}</Button>
 					</If>
-					<Button label={props.card.draft ? t("routine.discard") : t("common.undo")} variant="secondary" size="sm" onPress={() => void request("routine", { id: props.card.routineId, op: "delete" })} />
+					<Button variant="secondary" size="sm" onPress={() => void request("routine", { id: props.card.routineId, op: "delete" })}>{props.card.draft ? t("routine.discard") : t("common.undo")}</Button>
 				</View>
 			</If>
 		</CardFrame>
@@ -683,11 +677,11 @@ function HandoffText(props: { title: string; text: string; icon: IconName; onOpe
 	return (
 		<View class="px-1">
 			<Disclosure title={props.title} icon={props.icon}>
-				<Text class={`select-text ${pointer ? "text-[13px]" : "text-sm"} leading-relaxed text-muted-foreground`}>
+				<Text class={`select-text ${pointer ? "text-sm" : "text-sm"} leading-relaxed text-muted-foreground`}>
 					{props.text || t("handoff.nothing")}
 				</Text>
 				<If when={props.onOpenRoom}>
-					<Button label={t("handoff.openRoom")} size="sm" onPress={() => props.onOpenRoom?.()} class="mt-2 self-start" />
+					<Button variant="secondary" size="sm" onPress={() => props.onOpenRoom?.()} class="mt-2 self-start">{t("handoff.openRoom")}</Button>
 				</If>
 			</Disclosure>
 		</View>
@@ -792,7 +786,7 @@ function Thinking(props: { text: string }) {
 	const height = signal(0);
 	const overflows = () => height() > thinkingHeight();
 	return (
-		<View class="overflow-hidden rounded-(--radius) bg-muted px-3" style={continuous} testID="live-thinking">
+		<View class="overflow-hidden rounded-(--radius-lg) bg-card px-3" style={continuous} testID="live-thinking">
 			<View class="justify-end overflow-hidden" style={{ height: thinkingHeight(), maskImage: overflows() ? "linear-gradient(to bottom, rgb(0 0 0 / 0) 0px, rgb(0 0 0 / 1) 24px)" : undefined }}>
 				<View class="shrink-0 py-2" onLayout={({ bounds }) => height.set(bounds.size.height)}>
 					<Text class="text-xs leading-snug text-muted-foreground">{props.text}</Text>
@@ -829,9 +823,9 @@ export function LiveProgress(props: { live: Live }) {
 						<Text class="text-xs text-muted-foreground">{t("thread.modelUnavailable")}</Text>
 					</If>
 					<If when={steps().length > 3}>
-						<Button label={showAll() ? t("steps.fewer") : t(`steps.more.${plural(steps().length - 3)}`, { count: steps().length - 3 })} icon={showAll() ? "chevron-up" : "chevron-down"} variant="ghost" size="sm" onPress={() => showAll.update((v) => !v)} class={pointer ? "-ml-2 self-start" : "-ml-3 self-start"} />
+						<Button variant="ghost" size="sm" onPress={() => showAll.update((v) => !v)} class={pointer ? "-ml-2 self-start" : "-ml-3 self-start"}><Icon name={showAll() ? "chevron-up" : "chevron-down"} size={14} tone="muted" />{showAll() ? t("steps.fewer") : t(`steps.more.${plural(steps().length - 3)}`, { count: steps().length - 3 })}</Button>
 					</If>
-					<View class="ml-1 border-l border-hairline pl-3">
+					<View class="ml-1 border-l border-border pl-3">
 						<Each of={visibleSteps()} key={(s) => s.id}>
 							{(step) => (
 								<Arrive from={distance.label}>
@@ -878,18 +872,12 @@ export function FailureRow(props: { failure: { reason: string; detail?: string; 
 				<Text class="text-xs leading-snug text-muted-foreground line-clamp-4">{props.failure.detail}</Text>
 			</If>
 			<View class="flex-row flex-wrap gap-2">
-				<Button
-					label={props.failure.reason === "turn_limit" ? t("common.continue") : t("thread.tryAgain")}
-					icon="rotate-ccw"
-					size="sm"
-					loading={retrying()}
-					onPress={() => {
+				<Button variant="secondary" size="sm" loading={retrying()} onPress={() => {
 						retrying.set(true);
 						props.onRetry();
-					}}
-				/>
+					}}><Icon name="rotate-ccw" size={14} />{props.failure.reason === "turn_limit" ? t("common.continue") : t("thread.tryAgain")}</Button>
 				<If when={setupFor(props.failure)}>
-					{(page) => <Button label={t(page() === "ai" ? "ai.title" : "settings.category.models")} icon="settings" size="sm" variant="ghost" onPress={() => goToSettings(page())} testID="failure-settings" />}
+					{(page) => <Button variant="ghost" size="sm" onPress={() => goToSettings(page())} testID="failure-settings"><Icon name="settings" size={14} tone="muted" />{t(page() === "ai" ? "ai.title" : "settings.category.models")}</Button>}
 				</If>
 			</View>
 		</View>

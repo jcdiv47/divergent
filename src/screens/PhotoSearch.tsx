@@ -9,7 +9,8 @@ import { Page } from "../components/Page";
 import { errorText } from "../errors";
 import { formatLocale } from "../language";
 import type { PhotoAsk } from "../nav";
-import { Button, ContentSheet, Empty, IconButton, Progress, SearchField, Spinner } from "../ui";
+import { Button, Spinner } from "nsh-ui";
+import { ContentSheet, EmptyState, ProgressBar, SearchField } from "../ui";
 
 type Hit = { id: string; date: number | null };
 type Result = { status: string; looked: number; total: number; photos: Hit[] };
@@ -33,7 +34,7 @@ const dated = (hit: Hit) => (hit.date === null ? t("photos.undated") : new Date(
 function Tile(props: { hit: Hit; onPress: () => void }) {
 	const uri = resource(() => props.hit.id, smallOf);
 	return (
-		<View role="button" accessibilityLabel={t("photos.of", { date: dated(props.hit) })} onPress={props.onPress} class="aspect-square overflow-hidden rounded-(--radius-md) bg-muted active:opacity-80" style={{ width: "31.5%" }} testID={`photo-${props.hit.id}`}>
+		<View role="button" accessibilityLabel={t("photos.of", { date: dated(props.hit) })} onPress={props.onPress} class="aspect-square overflow-hidden rounded-(--radius-xl) bg-card active:opacity-80" style={{ width: "31.5%" }} testID={`photo-${props.hit.id}`}>
 			<If when={uri()}>{(src) => <Image src={src()} accessibilityElementsHidden class="size-full object-cover" />}</If>
 		</View>
 	);
@@ -42,9 +43,9 @@ function Tile(props: { hit: Hit; onPress: () => void }) {
 function Preview(props: { hit: Hit }) {
 	const uri = resource(() => props.hit.id, (id) => pictureOf(id, 1600).then((src) => ({ src }), () => ({ src: null })));
 	return (
-		<If when={uri()} else={<View class="h-60 items-center justify-center"><Spinner size={20} /></View>}>
+		<If when={uri()} else={<View class="h-60 items-center justify-center"><Spinner class="size-5 text-muted-foreground" /></View>}>
 			<If when={uri()?.src} else={<Text class="py-10 text-center text-base text-muted-foreground">{t("photos.away")}</Text>}>
-				{(src) => <Image src={src()} accessibilityLabel={t("photos.of", { date: dated(props.hit) })} class="w-full rounded-(--radius-md) object-contain" style={{ height: 460 }} testID="photo-preview" />}
+				{(src) => <Image src={src()} accessibilityLabel={t("photos.of", { date: dated(props.hit) })} class="w-full rounded-(--radius-xl) object-contain" style={{ height: 460 }} testID="photo-preview" />}
 			</If>
 		</If>
 	);
@@ -87,17 +88,12 @@ export function PhotoSearchPage(props: { ask?: PhotoAsk }) {
 	return (
 		<Page title={t("photos.title")} grouped testID="photo-search">
 			<If when={status() !== "default" && status() !== "denied"} else={
-				<Empty
-					icon="image"
-					title={t(status() === "denied" ? "photos.denied" : "photos.ask")}
-					description={t(status() === "denied" ? "photos.deniedDetail" : "photos.askDetail")}
-					action={<Button label={t(status() === "denied" ? "settings.notifications.openSettings" : "photos.allow")} variant="primary" onPress={() => void (status() === "denied" ? AppSettings.open().catch(() => {}) : look(true))} testID="photos-allow" />}
-				/>
+				<EmptyState icon="image" title={t(status() === "denied" ? "photos.denied" : "photos.ask")} description={t(status() === "denied" ? "photos.deniedDetail" : "photos.askDetail")} action={<Button onPress={() => void (status() === "denied" ? AppSettings.open().catch(() => {}) : look(true))} testID="photos-allow">{t(status() === "denied" ? "settings.notifications.openSettings" : "photos.allow")}</Button>} />
 			}>
 				<SearchField value={query()} onChange={query.set} placeholder={t("photos.search")} label={t("photos.search")} testID="photos-query" />
 				<If when={working()}>
 					<View class="gap-2" testID="photos-progress">
-						<Progress value={(result()?.looked ?? 0) / Math.max(1, result()?.total ?? 1)} label={t("photos.progress", { looked: count(result()?.looked ?? 0), total: count(result()?.total ?? 0) })} />
+						<ProgressBar value={(result()?.looked ?? 0) / Math.max(1, result()?.total ?? 1)} label={t("photos.progress", { looked: count(result()?.looked ?? 0), total: count(result()?.total ?? 0) })} />
 						<Text class="text-[13px] text-muted-foreground">{t("photos.progress", { looked: count(result()?.looked ?? 0), total: count(result()?.total ?? 0) })}</Text>
 					</View>
 				</If>
@@ -107,9 +103,9 @@ export function PhotoSearchPage(props: { ask?: PhotoAsk }) {
 				<If when={failed()}>
 					<Text class="text-[13px] text-destructive" testID="photos-failed">{failed()}</Text>
 				</If>
-				<If when={result()} else={<View class="items-center py-10"><Spinner size={20} /></View>}>
+				<If when={result()} else={<View class="items-center py-10"><Spinner class="size-5 text-muted-foreground" /></View>}>
 					<If when={(result()?.photos.length ?? 0) > 0} else={
-						<Empty icon="image" title={t(query().trim() ? "photos.none" : "photos.start")} description={t(query().trim() ? "photos.noneDetail" : "photos.startDetail")} />
+						<EmptyState icon="image" title={t(query().trim() ? "photos.none" : "photos.start")} description={t(query().trim() ? "photos.noneDetail" : "photos.startDetail")} />
 					}>
 						<View class="flex-row flex-wrap gap-2">
 							<Each of={result()?.photos ?? []} key={(hit) => hit.id}>{(hit) => <Tile hit={hit()} onPress={() => open.set(hit())} />}</Each>
@@ -117,15 +113,8 @@ export function PhotoSearchPage(props: { ask?: PhotoAsk }) {
 					</If>
 				</If>
 			</If>
-			<ContentSheet open={open() !== null} onClose={() => open.set(null)} label={open() ? dated(open()!) : ""} testID="photo-sheet">
-				<View class="gap-3 px-4">
-					<View class="flex-row items-center gap-2">
-						<View class="w-11" />
-						<Text role="header" class="flex-1 truncate text-center text-[17px] font-semibold text-foreground">{open() ? dated(open()!) : ""}</Text>
-						<IconButton icon="x" label={t("common.close")} variant="secondary" shape="round" onPress={() => open.set(null)} testID="photo-close" />
-					</View>
-					<If when={open()}>{(hit) => <Preview hit={hit()} />}</If>
-				</View>
+			<ContentSheet open={open() !== null} onClose={() => open.set(null)} title={open() ? dated(open()!) : ""} testID="photo-sheet" closeTestID="photo-close">
+				<If when={open()}>{(hit) => <Preview hit={hit()} />}</If>
 			</ContentSheet>
 		</Page>
 	);

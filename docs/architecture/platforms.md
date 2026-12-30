@@ -99,11 +99,11 @@ runs it from its next start, or at once when you choose **Restart** on the Mac. 
 | Update | Carries | Reaches |
 | --- | --- | --- |
 | **Code** | The UI: TSX, its text in each language, icons, the theme | Every device, without a new app |
-| **App** | Everything: the Rust module, NSH, what the system reads from the app | The Mac and Android through the same feed; iPhone and iPad through TestFlight or the App Store |
+| **App** | Everything: the Rust module, the component library, NSH, what the system reads from the app | The Mac and Android through the same feed; iPhone and iPad through TestFlight or the App Store |
 | **Server** | The server, with the agent core and the [model catalog](runtime.md#the-model-catalog) | The machine that is the server ([Updates](server.md#updates)) |
 
 - **Two signatures.** The feed's manifest is signed with the update key, and a code update with a release key that a root key certifies for this app. The app carries the two public keys and refuses anything else, so whoever holds the host can withhold updates but not make one. The private keys never enter the repository; the root's stays offline.
-- **Apps and the server update apart.** The [client protocol](server.md#client-protocol) is versioned, and a server speaks its own version and the one before. A release that raises it goes to the server first, and the feed offers the server before apps that need it. A code update names the version of the Rust module it needs: an app with an older one isn't offered it.
+- **Apps and the server update apart.** The [client protocol](server.md#client-protocol) is versioned, and a server speaks its own version and the one before. A release that raises it goes to the server first, and the feed offers the server before apps that need it. A code update names the version of the Rust module it needs: an app with an older one isn't offered it. The component library is compiled into the app like the Rust module, so another version of it is a new app and raises the module's version.
 - **A bad update undoes itself.** NSH runs a code update on trial. One that fails to load, or whose first run ends abruptly, is deleted and the app goes back to what ran before. With Keep Running on, a copy that hands itself to launchd gives the trial back first, so the copy launchd starts is the one that tries it.
 - **Build numbers never start over**, whatever the version: an app runs a code update only with a higher build than its own.
 - **Every new Mac or Android app has a higher version**, since a device is offered a new app only for one. Both are released together, with one version and build. A code update keeps the version of the app it runs in.

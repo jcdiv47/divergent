@@ -7,6 +7,7 @@ import { BotAvatar, type Face } from "./BotAvatar";
 import { Icon, type IconName } from "./Icon";
 import { transition } from "./motion";
 import { pointer } from "./size";
+import { focusRing } from "./surfaces";
 
 export function ChatRow(props: {
 	title: string;
@@ -29,7 +30,7 @@ export function ChatRow(props: {
 	testID?: string;
 }) {
 	const slot = props.compact ? (pointer ? 32 : 36) : 48;
-	const text = props.compact && pointer ? { title: "text-[13px]", line: "text-xs" } : props.compact ? { title: "text-base", line: "text-[13px]" } : { title: "text-[17px]", line: "text-[15px]" };
+	const text = props.compact && pointer ? { title: "text-sm", line: "text-xs" } : props.compact ? { title: "text-base", line: "text-[13px]" } : { title: "text-[17px]", line: "text-[15px]" };
 	return (
 		<View
 			role="button"
@@ -37,7 +38,7 @@ export function ChatRow(props: {
 			accessibilityState={{ selected: props.selected === true }}
 			onPress={props.onPress}
 			testID={props.testID}
-			class={`flex-row items-center focus-visible:outline-2 focus-visible:outline-ring ${transition.wash} ${props.compact ? `gap-2.5 rounded-(--radius-sm) px-2.5 ${pointer ? "py-1.5" : "min-h-11 py-2"}` : "gap-3 rounded-(--radius-md) px-2.5 py-2.5"} ${props.selected ? "bg-sidebar-selected" : "hover:bg-hover active:bg-pressed"}`}
+			class={`flex-row items-center ${focusRing} ${transition.wash} ${props.compact ? `gap-2.5 rounded-(--radius-lg) px-2.5 ${pointer ? "py-1.5" : "min-h-11 py-2"}` : "gap-3 rounded-(--radius-xl) px-2.5 py-2.5"} ${props.selected ? "bg-sidebar-accent" : "hover:bg-hover active:bg-pressed"}`}
 		>
 			<If when={props.avatar} else={<View accessibilityElementsHidden class="shrink-0 items-center justify-center rounded-full bg-fill" style={{ width: slot, height: slot }}><Icon name={props.icon ?? "users"} size={Math.round(slot * 0.46)} tone="muted" /></View>}>
 				<View class={props.dimmed ? "opacity-50" : ""}>
@@ -53,7 +54,7 @@ export function ChatRow(props: {
 					</If>
 				</View>
 				<View class="flex-row items-center gap-2">
-					<Text class={`flex-1 truncate ${text.line} ${props.active ? "font-medium text-primary" : props.unread ? "text-foreground" : "text-muted-foreground"}`}>{props.line}</Text>
+					<Text class={`flex-1 truncate ${text.line} ${props.active ? "font-medium text-link" : props.unread ? "text-foreground" : "text-muted-foreground"}`}>{props.line}</Text>
 					{/* Its lane is always there, so the lines of all rows end alike. */}
 					<View class={`${props.compact ? "size-2" : "size-2.5"} rounded-full ${props.unread ? "bg-primary" : ""}`} />
 				</View>
@@ -72,7 +73,7 @@ export function ChatHead(props: { title: string; avatar: Face; activity?: string
 			onPress={props.onPress}
 			testID={props.testID}
 			style={{ borderCurve: "continuous" }}
-			class={`w-28 items-center gap-2 rounded-(--radius-lg) px-1 py-2 hover:bg-hover active:bg-pressed focus-visible:outline-2 focus-visible:outline-ring ${transition.wash}`}
+			class={`w-28 items-center gap-2 rounded-(--panel-radius-touch) px-1 py-2 hover:bg-hover active:bg-pressed ${focusRing} ${transition.wash}`}
 		>
 			<View class={props.dimmed ? "opacity-50" : ""}>
 				<BotAvatar {...props.avatar} size="xl" />
@@ -85,7 +86,7 @@ export function ChatHead(props: { title: string; avatar: Face; activity?: string
 					<Text class={`shrink truncate text-[15px] text-foreground ${props.unread ? "font-semibold" : "font-medium"}`}>{props.title}</Text>
 				</View>
 				<If when={props.activity}>
-					<Text class="max-w-full truncate text-[13px] font-medium text-primary">{props.activity}</Text>
+					<Text class="max-w-full truncate text-[13px] font-medium text-link">{props.activity}</Text>
 				</If>
 			</View>
 		</View>

@@ -11,7 +11,8 @@ import { BotsAllowed, onlyFor } from "../components/BotsAllowed";
 import { Page } from "../components/Page";
 import { back, push } from "../nav";
 import { type Said, say } from "../said";
-import { Button, Field, Group, pointer, Row, Segmented, StatusDot, toast, toastError } from "../ui";
+import { Button, toast } from "nsh-ui";
+import { Group, pointer, Row, Segmented, StatusDot, TextField, toastError } from "../ui";
 
 /** The editor open in the Mac's Settings window, which has no page stack of its own (`{}` for a new host). */
 export const sshEditing = signal<{ id?: string } | null>(null);
@@ -132,7 +133,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 			const host = { id, alias: alias().trim(), user: user().trim(), port: port().trim(), ...hostKey, policy: policy(), bots: bots() };
 			const reply = await confirmedFor<{ id: string }>(SPACE, "ssh-save", { op: saved() ? "edit" : "create", host }, initial ? t("auth.change", { name: initial.alias }) : t("auth.add", { name: host.alias }));
 			if (reply === undefined) return;
-			toast({ title: t("ssh.saved", { name: host.alias }), description: initial ? undefined : t("ssh.savedDetail") });
+			toast(t("ssh.saved", { name: host.alias }), { description: initial ? undefined : t("ssh.savedDetail") });
 			done();
 		} catch (e) {
 			error.set(errorText(e));
@@ -169,7 +170,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 		try {
 			const reply = await confirmedFor(SPACE, "ssh-save", { op: "remove", host: { id } }, t("auth.remove", { name: initial.alias }));
 			if (reply === undefined) return;
-			toast({ title: t("ssh.removed", { name: initial.alias }) });
+			toast(t("ssh.removed", { name: initial.alias }));
 			done();
 		} catch (e) {
 			toastError(t("ssh.removeFailed", { name: initial.alias }), errorText(e));
@@ -177,7 +178,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 			busy.set(false);
 		}
 	};
-	const pad = pointer ? "p-3" : "p-4";
+	const pad = "p-4";
 	return (
 		<Page title={initial ? initial.alias : t("ssh.new")} grouped onBack={props.onDone} testID="ssh-editor">
 			<If when={!shared} else={
@@ -187,24 +188,24 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 			}>
 			<Group title={t("ssh.host")} note={t("ssh.hostNote")}>
 				<View class={`gap-3 ${pad}`}>
-					<Field label={t("ssh.host")} value={alias()} onChange={(v) => { alias.set(v); error.set(null); }} placeholder="studio.local" autoCapitalize="none" keyboardType="url" autoFocus={!initial} testID="ssh-alias" />
+					<TextField label={t("ssh.host")} value={alias()} onChange={(v) => { alias.set(v); error.set(null); }} placeholder="studio.local" autoCapitalize="none" keyboardType="url" autoFocus={!initial} testID="ssh-alias" />
 					<If when={pasted()}>
-						<Button label={t("ssh.split")} size="sm" onPress={split} class="self-start" testID="ssh-split" />
+						<Button variant="secondary" size="sm" onPress={split} class="self-start" testID="ssh-split">{t("ssh.split")}</Button>
 					</If>
-					<Field label={t("ssh.user")} value={user()} onChange={(v) => { user.set(v); error.set(null); }} placeholder={t("ssh.userPlaceholder")} autoCapitalize="none" testID="ssh-user" />
-					<Field label={t("common.port")} value={port()} onChange={(v) => { port.set(v); error.set(null); }} placeholder="22" autoCapitalize="none" testID="ssh-port" />
+					<TextField label={t("ssh.user")} value={user()} onChange={(v) => { user.set(v); error.set(null); }} placeholder={t("ssh.userPlaceholder")} autoCapitalize="none" testID="ssh-user" />
+					<TextField label={t("common.port")} value={port()} onChange={(v) => { port.set(v); error.set(null); }} placeholder="22" autoCapitalize="none" testID="ssh-port" />
 				</View>
 			</Group>
 			<Group title={t("ssh.key")} note={t("ssh.keyNote")}>
 				<View class={`gap-3 ${pad}`}>
-					<Text class={`select-text font-mono ${pointer ? "text-[12px]" : "text-[13px]"} leading-snug text-foreground`} testID="ssh-key">{ours() ?? t("ssh.keyLoading")}</Text>
-					<Button label={t("ssh.copy")} size="sm" disabled={ours() === null} onPress={() => void Clipboard.writeText(ours() ?? "").then(() => toast({ title: t("ssh.copied") }))} class="self-start" testID="ssh-copy" />
+					<Text class={`select-text font-mono ${pointer ? "text-xs" : "text-[13px]"} leading-snug text-foreground`} testID="ssh-key">{ours() ?? t("ssh.keyLoading")}</Text>
+					<Button variant="secondary" size="sm" disabled={ours() === null} onPress={() => void Clipboard.writeText(ours() ?? "").then(() => toast(t("ssh.copied")))} class="self-start" testID="ssh-copy">{t("ssh.copy")}</Button>
 				</View>
 			</Group>
 			<Group title={t("ssh.fingerprint")} note={t("ssh.fingerprintNote")}>
 				<View class={`gap-3 ${pad}`}>
-					<Text class={`select-text ${shown() ? "font-mono text-foreground" : "text-muted-foreground"} ${pointer ? "text-[12px]" : "text-[13px]"} leading-snug`} testID="ssh-fingerprint">{shown() ?? t("ssh.notLooked")}</Text>
-					<Button label={t(shown() ? "ssh.lookAgain" : "ssh.look")} size="sm" loading={looking()} onPress={() => void look()} class="self-start" testID="ssh-look" />
+					<Text class={`select-text ${shown() ? "font-mono text-foreground" : "text-muted-foreground"} ${pointer ? "text-xs" : "text-[13px]"} leading-snug`} testID="ssh-fingerprint">{shown() ?? t("ssh.notLooked")}</Text>
+					<Button variant="secondary" size="sm" loading={looking()} onPress={() => void look()} class="self-start" testID="ssh-look">{t(shown() ? "ssh.lookAgain" : "ssh.look")}</Button>
 				</View>
 			</Group>
 			</If>
@@ -220,7 +221,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 						first
 						title={t("ssh.test")}
 						detail={hostText(say(tested()?.message)) || t("ssh.testDetail")}
-						action={testing() ? undefined : tested() ? <StatusDot tone={tested()!.ok ? "success" : "destructive"} label="" /> : undefined}
+						action={testing() ? undefined : tested() ? <StatusDot tone={tested()!.ok ? "success" : "destructive"} /> : undefined}
 						icon="plug"
 						iconTone="primary"
 						onPress={testing() ? undefined : () => void test()}
@@ -232,11 +233,11 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 				<Text class="px-1 text-[13px] text-destructive" testID="ssh-error">{error()}</Text>
 			</If>
 			<View class="flex-row items-center gap-2">
-				<Button label={t("common.save")} variant="primary" size="sm" loading={busy()} onPress={() => void save()} testID="ssh-save" />
-				<Button label={initial ? t("common.done") : t("common.cancel")} size="sm" onPress={done} />
+				<Button size="sm" loading={busy()} onPress={() => void save()} testID="ssh-save">{t("common.save")}</Button>
+				<Button variant="secondary" size="sm" onPress={done}>{initial ? t("common.done") : t("common.cancel")}</Button>
 				<View class="flex-1" />
 				<If when={initial && !shared}>
-					<Button label={t("ssh.removeButton")} variant="danger" size="sm" onPress={() => void remove()} testID="ssh-remove" />
+					<Button variant="destructive" size="sm" onPress={() => void remove()} testID="ssh-remove">{t("ssh.removeButton")}</Button>
 				</If>
 			</View>
 		</Page>

@@ -1,5 +1,5 @@
-// The two families' control sizes: compact with a pointer, touch-sized on phones. One `size`
-// sets a control's height, padding, text, icon and gap together.
+// Pointer or touch, and what follows from it. A library control sizes itself for the device; what is here is for what the
+// app draws beside one.
 
 import { fontScale, platform } from "nsh";
 
@@ -9,35 +9,6 @@ export const pointer = platform.desktop;
 /** A phone's text so large (one and a half times the usual) that things side by side go one under the other. */
 export const largeText = () => !pointer && fontScale() >= 1.5;
 
-export type Size = "sm" | "md" | "lg";
-
-interface Dimensions {
-  /** The control's min height, padding and gap. */
-  box: string;
-  /** A square icon-only control. */
-  square: string;
-  /** The label's type step. */
-  text: string;
-  /** The icon's size in points. */
-  icon: number;
-}
-
-const desktop: Record<Size, Dimensions> = {
-  sm: { box: "min-h-6 px-2 gap-1", square: "size-6", text: "text-xs", icon: 14 },
-  md: { box: "min-h-8 px-3 gap-1.5", square: "size-8", text: "text-[13px]", icon: 16 },
-  lg: { box: "min-h-9 px-4 gap-2", square: "size-9", text: "text-sm", icon: 16 },
-};
-
-const touch: Record<Size, Dimensions> = {
-  sm: { box: "min-h-9 px-3 gap-1.5", square: "size-9", text: "text-sm", icon: 16 },
-  md: { box: "min-h-11 px-4 gap-2", square: "size-11", text: "text-base", icon: 20 },
-  lg: { box: "min-h-12 px-5 gap-2", square: "size-12", text: "text-base", icon: 22 },
-};
-
-/** The dimensions of `size` on this device. */
-export function dimensions(size: Size = "md"): Dimensions {
-  return (pointer ? desktop : touch)[size];
-}
-
-/** How far a small touch target takes presses past its edges, so a finger gets 44 points. */
-export const touchSlop = pointer ? undefined : 6;
+/** The corners of a surface between a control and a card (a bubble, the composer, a card of the Thread): the composer's
+ * round buttons, 4 points in, stay concentric with them. */
+export const panelRadius = pointer ? "rounded-(--panel-radius)" : "rounded-(--panel-radius-touch)";

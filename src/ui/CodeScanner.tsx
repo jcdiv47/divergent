@@ -4,7 +4,7 @@
 import { effect, lifecycle, nativeComponent, signal, Text, View } from "nsh";
 import { AppSettings } from "nsh/mobile";
 import { t } from "nsh/i18n";
-import { Button } from "./Button";
+import { Button } from "nsh-ui";
 import { transition } from "./motion";
 
 type CameraState = "starting" | "scanning" | "denied" | "unavailable";
@@ -36,15 +36,15 @@ export function CodeScanner(props: { label: string; onCode: (text: string) => vo
     <If
       when={!without()}
       else={
-        <View class="items-center gap-3 rounded-(--radius-card) bg-well p-5">
-          <Text class="text-center text-[13px] text-muted-foreground">{camera() === "denied" ? t("scanner.denied") : t("scanner.unavailable")}</Text>
+        <View class="items-center gap-3 rounded-(--panel-radius) bg-fill p-5">
+          <Text class="text-center text-sm text-muted-foreground">{camera() === "denied" ? t("scanner.denied") : t("scanner.unavailable")}</Text>
           <If when={camera() === "denied"}>
-            <Button label={t("scanner.openSettings")} size="sm" variant="secondary" onPress={settings} testID="scanner-settings" />
+            <Button size="sm" variant="secondary" onPress={settings} testID="scanner-settings">{t("scanner.openSettings")}</Button>
           </If>
         </View>
       }
     >
-      <View class="aspect-square w-full max-w-72 self-center overflow-hidden rounded-(--radius-card) bg-well">
+      <View class="aspect-square w-full max-w-72 self-center overflow-hidden rounded-(--panel-radius) bg-fill">
         <NativeCodeScanner
           label={props.label}
           onState={(e) => camera.set(e.state)}

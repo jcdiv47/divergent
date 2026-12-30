@@ -12,7 +12,8 @@ import { Page } from "../components/Page";
 import { plural } from "../language";
 import { back, push } from "../nav";
 import { say } from "../said";
-import { Badge, Button, Disclosure, Field, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, StatusDot, Switch, TextArea, toast, toastError } from "../ui";
+import { Badge, Button, toast } from "nsh-ui";
+import { Disclosure, Group, KeyField, type KeyFieldControl, pointer, Row, Segmented, SettingSwitch, StatusDot, TextArea, TextField, toastError } from "../ui";
 
 type Editing = { id?: string; kind: "http" | "stdio" };
 
@@ -84,7 +85,7 @@ function McpList() {
 							detail={[s().builtin ? t("mcp.builtIn") : s().kind === "stdio" ? s().command ?? "" : s().url ?? "", mcpStatus(s()).label, s().shared ? t("mcp.shared") : "", onlyFor(s().bots)].filter(Boolean).join(" · ")}
 							icon={s().kind === "stdio" ? "terminal" : "plug"}
 							iconTone={s().status === "online" ? "success" : "muted"}
-							action={unavailable(s()) ? <Badge label={s().status === "refused" ? t("mcp.refusedBadge") : t("mcp.status.offline")} /> : undefined}
+							action={unavailable(s()) ? <Badge variant="secondary">{s().status === "refused" ? t("mcp.refusedBadge") : t("mcp.status.offline")}</Badge> : undefined}
 							chevron
 							onPress={() => open({ id: s().id, kind: s().kind })}
 							testID={`mcp-${s().id}`}
@@ -95,7 +96,7 @@ function McpList() {
 			</Group>
 			<If when={servers().some(unavailable)}>
 				<View class="items-start">
-					<Button label={t("mcp.reconnect")} size="sm" loading={reconnecting()} onPress={() => void reconnect()} testID="mcp-reconnect" />
+					<Button variant="secondary" size="sm" loading={reconnecting()} onPress={() => void reconnect()} testID="mcp-reconnect">{t("mcp.reconnect")}</Button>
 				</View>
 			</If>
 		</Page>
@@ -168,7 +169,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 					token!.save();
 				});
 			}
-			toast({ title: initial ? t("mcp.saved", { name: name().trim() || initial.name }) : t("mcp.added", { name: name().trim() }), description: t("mcp.savedDetail") });
+			toast(initial ? t("mcp.saved", { name: name().trim() || initial.name }) : t("mcp.added", { name: name().trim() }), { description: t("mcp.savedDetail") });
 			done();
 		} catch (e) {
 			error.set(errorText(e));
@@ -191,7 +192,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 		try {
 			const reply = await confirmedFor(SPACE, "mcp-save", { op: "remove", server: { id } }, t("auth.remove", { name: initial.name }));
 			if (reply === undefined) return;
-			toast({ title: t("mcp.removed", { name: initial.name }) });
+			toast(t("mcp.removed", { name: initial.name }));
 			done();
 		} catch (e) {
 			toastError(t("mcp.removeFailed", { name: initial.name }), errorText(e));
@@ -200,12 +201,12 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 		}
 	};
 	const title = () => (initial ? initial.name : kind === "stdio" ? t("mcp.newLocal") : t("mcp.newRemote"));
-	const pad = pointer ? "p-3" : "p-4";
+	const pad = "p-4";
 	return (
 		<Page title={title()} grouped onBack={props.onDone} testID="mcp-editor">
 			<If when={saved()}>
 				<Group title={t("mcp.statusTitle")}>
-					<Row first title={mcpStatus(saved()!).label} detail={hostText(say(saved()!.error)) || undefined} action={<StatusDot tone={mcpStatus(saved()!).tone} label="" />} />
+					<Row first title={mcpStatus(saved()!).label} detail={hostText(say(saved()!.error)) || undefined} action={<StatusDot tone={mcpStatus(saved()!).tone} />} />
 				</Group>
 			</If>
 			<If
@@ -218,16 +219,16 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 			>
 				<Group title={kind === "stdio" ? t("mcp.program") : t("mcp.server")} note={kind === "stdio" ? t("mcp.programNote") : t("mcp.serverNote")}>
 					<View class={`gap-3 ${pad}`}>
-						<Field label={t("common.name")} value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder={kind === "stdio" ? t("mcp.filesPlaceholder") : "Home Assistant"} autoCapitalize="sentences" returnKeyType="next" autoFocus={!initial} testID="mcp-name" />
+						<TextField label={t("common.name")} value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder={kind === "stdio" ? t("mcp.filesPlaceholder") : "Home Assistant"} autoCapitalize="sentences" returnKeyType="next" autoFocus={!initial} testID="mcp-name" />
 						<If when={kind === "http"}>
-							<Field label={t("common.address")} value={url()} onChange={(v) => { url.set(v); error.set(null); }} placeholder="https://example.com/mcp" keyboardType="url" autoCapitalize="none" autoComplete="url" returnKeyType="next" help={plainHttp() ? t("mcp.plainHttp") : undefined} testID="mcp-url" />
+							<TextField label={t("common.address")} value={url()} onChange={(v) => { url.set(v); error.set(null); }} placeholder="https://example.com/mcp" keyboardType="url" autoCapitalize="none" autoComplete="url" returnKeyType="next" help={plainHttp() ? t("mcp.plainHttp") : undefined} testID="mcp-url" />
 						</If>
 						<If when={kind === "stdio"}>
-							<Field label={t("mcp.program")} value={command()} onChange={(v) => { command.set(v); error.set(null); }} placeholder="/opt/homebrew/bin/mcp-server" autoCapitalize="none" testID="mcp-command" />
-							<TextArea label={t("mcp.args")} variant="field" value={args()} onChange={args.set} placeholder="--root\n/Users/me/Projects" testID="mcp-args" />
-							<TextArea label={t("mcp.keyRefs")} variant="field" value={keys()} onChange={keys.set} placeholder="API_KEY=pi-host-key:amap" testID="mcp-keys" />
+							<TextField label={t("mcp.program")} value={command()} onChange={(v) => { command.set(v); error.set(null); }} placeholder="/opt/homebrew/bin/mcp-server" autoCapitalize="none" testID="mcp-command" />
+							<TextArea label={t("mcp.args")} value={args()} onChange={args.set} placeholder="--root\n/Users/me/Projects" testID="mcp-args" />
+							<TextArea label={t("mcp.keyRefs")} value={keys()} onChange={keys.set} placeholder="API_KEY=pi-host-key:amap" testID="mcp-keys" />
 						</If>
-						<Field label={t("common.description")} value={description()} onChange={description.set} placeholder={t("mcp.descriptionPlaceholder")} autoCapitalize="sentences" testID="mcp-description" />
+						<TextField label={t("common.description")} value={description()} onChange={description.set} placeholder={t("mcp.descriptionPlaceholder")} autoCapitalize="sentences" testID="mcp-description" />
 					</View>
 				</Group>
 				<If when={kind === "http"}>
@@ -263,7 +264,7 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 					<Segmented label={t("mcp.policyLabel")} options={[{ value: "allow", label: t("policy.allow") }, { value: "ask", label: t("policy.ask") }, { value: "review", label: t("policy.review") }]} value={policy()} onChange={policy.set} />
 				</View>
 				<If when={initial}>
-					<Row title={t("mcp.on")} detail={t("mcp.onDetail")} action={<Switch hideLabel label={t("mcp.on")} checked={enabled()} onChange={enabled.set} testID="mcp-enabled" />} />
+					<Row title={t("mcp.on")} detail={t("mcp.onDetail")} action={<SettingSwitch hideLabel label={t("mcp.on")} checked={enabled()} onChange={enabled.set} testID="mcp-enabled" />} />
 				</If>
 			</Group>
 			<BotsAllowed value={bots()} onChange={bots.set} />
@@ -275,8 +276,8 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 								<Each of={saved()!.tools} key={(t) => t.name}>
 									{(tool) => (
 										<View class="flex-row items-center gap-2">
-											<Text class={`flex-1 ${pointer ? "text-[13px]" : "text-[15px]"} text-foreground`}>{tool().title ?? tool().name}</Text>
-											<Badge label={tool().readOnly ? t("mcp.read") : t("mcp.write")} tone={tool().readOnly ? "neutral" : "primary"} />
+											<Text class={`flex-1 ${pointer ? "text-sm" : "text-[15px]"} text-foreground`}>{tool().title ?? tool().name}</Text>
+											<Badge variant={tool().readOnly ? "secondary" : "info"}>{tool().readOnly ? t("mcp.read") : t("mcp.write")}</Badge>
 										</View>
 									)}
 								</Each>
@@ -289,11 +290,11 @@ export function McpEditor(props: Editing & { onDone?: () => void }) {
 				<Text class="px-1 text-[13px] text-destructive" testID="mcp-error">{error()}</Text>
 			</If>
 			<View class="flex-row items-center gap-2">
-				<Button label={initial ? t("common.save") : t("mcp.addServer")} variant="primary" size="sm" loading={busy()} onPress={() => void save()} testID="mcp-save" />
-				<Button label={t("common.cancel")} size="sm" onPress={done} />
+				<Button size="sm" loading={busy()} onPress={() => void save()} testID="mcp-save">{initial ? t("common.save") : t("mcp.addServer")}</Button>
+				<Button variant="secondary" size="sm" onPress={done}>{t("common.cancel")}</Button>
 				<View class="flex-1" />
 				<If when={initial && !builtin}>
-					<Button label={t("mcp.removeButton")} variant="danger" size="sm" onPress={() => void remove()} testID="mcp-remove" />
+					<Button variant="destructive" size="sm" onPress={() => void remove()} testID="mcp-remove">{t("mcp.removeButton")}</Button>
 				</If>
 			</View>
 		</Page>

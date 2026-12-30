@@ -2,7 +2,7 @@
 // header of the list of bots, with its field over the results on glass, and the bots of
 // late under it until something is typed; on the Mac and a wide iPad it is the sidebar's first row.
 
-import { cleanup, createMotion, effect, type InputRef, keyboardFrame, List, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
+import { cleanup, createMotion, effect, keyboardFrame, List, platform, reduceMotion, safeArea, signal, Text, untracked, View } from "nsh";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import { spaceThere, spaceView } from "../agent";
@@ -14,7 +14,8 @@ import { back, openFound, searchAsked, wide } from "../nav";
 import { say } from "../said";
 import { aroundMatch, createSearch, type Hit, recentBots } from "../search";
 import { duration, ease } from "../ui/motion";
-import { Button, Empty, GlassBar, IconButton, pointer, ResultRow, ScrollEdge, SearchField, Spinner, StandingContext, toastError } from "../ui";
+import { Button, type InputRef, Spinner } from "nsh-ui";
+import { EmptyState, GlassBar, IconButton, pointer, ResultRow, ScrollEdge, SearchField, StandingContext, toastError } from "../ui";
 
 /** The phone's field and the space above and under it. On iOS it is centered where the header's buttons were (44 points,
  * right under the status bar), so the magnifying glass stays in its place as the page fades in. */
@@ -152,22 +153,22 @@ export function SearchPage() {
 	);
 	const Foot = () => (
 		<View class={`${COLUMN} items-center gap-3 pt-2`}>
-			<If when={query().trim()} else={<If when={recent().length === 0}><Empty still icon="search" title={t("search.start")} description={t("search.startDetail")} /></If>}>
-				<If when={results().ready} else={<View class="py-6"><Spinner size={18} label={t("search.searching")} /></View>}>
+			<If when={query().trim()} else={<If when={recent().length === 0}><EmptyState still icon="search" title={t("search.start")} description={t("search.startDetail")} /></If>}>
+				<If when={results().ready} else={<View class="py-6"><Spinner class="size-4.5 text-muted-foreground" accessibilityLabel={t("search.searching")} /></View>}>
 					<If when={results().hits.length === 0 && !results().late && results().waiting.length === 0}>
-						<Empty icon="search" title={t("search.empty")} description={t("search.startDetail")} />
+						<EmptyState icon="search" title={t("search.empty")} description={t("search.startDetail")} />
 					</If>
 					<If when={results().late}>
-						<Button label={t("search.late")} variant="secondary" size="sm" onPress={showLate} testID="search-late" />
+						<Button variant="secondary" size="sm" onPress={showLate} testID="search-late">{t("search.late")}</Button>
 					</If>
 					<If when={results().waiting.length > 0}>
 						<View class="flex-row items-center gap-2 px-2.5 py-2">
-							<Spinner size={14} />
+							<Spinner class="size-3.5 text-muted-foreground" />
 							<Text class="shrink text-[13px] text-muted-foreground" testID="search-waiting">{t("search.waiting", { names: results().waiting.join(t("list.separator")) })}</Text>
 						</View>
 					</If>
 					<If when={results().older}>
-						<Button label={t("search.older")} variant="secondary" size="sm" loading={looking()} onPress={() => void older()} testID="search-older" />
+						<Button variant="secondary" size="sm" loading={looking()} onPress={() => void older()} testID="search-older">{t("search.older")}</Button>
 					</If>
 				</If>
 				<If when={results().missed.length > 0}>
@@ -237,7 +238,7 @@ function PhonePage(props: { bar: () => import("nsh").JSX.Element; children: (top
 					<ScrollEdge height={under() - BAR.gap} fade={20} visible />
 					<View class="absolute right-0 left-0 flex-row items-center gap-2" style={{ top: top(), paddingLeft: Math.max(safeArea().left, 16), paddingRight: Math.max(safeArea().right, 16), pointerEvents: "box-none" }}>
 						<GlassBar shape="pill" class="min-w-0 flex-1">{props.bar()}</GlassBar>
-						<IconButton icon="x" label={t("search.close")} variant="glass" size="lg" shape="round" onPress={back} testID="close-search" />
+						<IconButton icon="x" label={t("search.close")} variant="glass" size="lg" onPress={back} testID="close-search" />
 					</View>
 				</StandingContext.Provider>
 			</View>

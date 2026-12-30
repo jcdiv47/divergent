@@ -2,7 +2,7 @@
 // makes a bot or edits one's name, look and purpose, and the one that makes a room.
 
 import { AlertDialog } from "nsh/base";
-import { computed, inputModality, type InputRef, keyboardFrame, Scroll, signal, Text, untracked, View } from "nsh";
+import { computed, inputModality, keyboardFrame, Scroll, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type Bot, confirmedFor, currentBot, inOrder, offers, primaryBot, requestOf, SPACE, spaceView, stateOf } from "../agent";
 import { pinAction } from "../components/BotList";
@@ -14,7 +14,8 @@ import { detailsOpen, openPlace, openPlaceOf, openRoom, type Place, push, roomBe
 import { plural } from "../language";
 import { say } from "../said";
 import { knowledgeOf, Memory, personaDraft } from "./Memory";
-import { BotAvatar, Button, Field, FormSheet, Group, IconButton, type Look, LookPicker, Menu, MenuItem, pointer, Row, Switch, TextArea, toast, toastError } from "../ui";
+import { Button, DropdownMenu, type InputRef, toast } from "nsh-ui";
+import { BotAvatar, FormSheet, Group, Icon, IconButton, type Look, LookPicker, MenuItem, pointer, Row, SettingSwitch, TextArea, TextField, toastError } from "../ui";
 
 /** The most bots a space keeps; the agent refuses more. */
 const BOT_LIMIT = 9;
@@ -133,18 +134,18 @@ function BotOverview(props: { id: string; page?: boolean; onOpen: (page: Knowled
 				<View class="items-center gap-1 px-4">
 					<Text role="header" class={`${pointer ? "text-lg" : "text-2xl"} text-center font-semibold text-foreground`}>{bot()!.name}</Text>
 					<If when={bot()!.description}>
-						<Text class={`${pointer ? "text-[13px]" : "text-[15px]"} text-center leading-snug text-muted-foreground`}>{bot()!.description}</Text>
+						<Text class={`${pointer ? "text-sm" : "text-[15px]"} text-center leading-snug text-muted-foreground`}>{bot()!.description}</Text>
 					</If>
 					<If when={botActivity(bot()!, spaceView())}>
-						{(activity) => <Text class={`${pointer ? "text-xs" : "text-[13px]"} font-medium text-primary`}>{activity()}</Text>}
+						{(activity) => <Text class={`${pointer ? "text-xs" : "text-[13px]"} font-medium text-link`}>{activity()}</Text>}
 					</If>
 				</View>
 				<View class="flex-row gap-2">
 					<If when={props.page && !fromThread()}>
-						<Button label={t("settings.bots.message")} icon="message-circle" variant="primary" onPress={() => showBot(props.id)} testID="bot-message" />
+						<Button onPress={() => showBot(props.id)} testID="bot-message"><Icon name="message-circle" tone="onPrimary" />{t("settings.bots.message")}</Button>
 					</If>
 					<If when={offers("bots")}>
-						<Button label={t("settings.bots.edit")} icon="pencil" onPress={() => editBot(bot()!)} testID="bot-edit" />
+						<Button variant="secondary" onPress={() => editBot(bot()!)} testID="bot-edit"><Icon name="pencil" />{t("settings.bots.edit")}</Button>
 					</If>
 				</View>
 			</View>
@@ -217,12 +218,12 @@ function PersonaEditor(props: { bot: string; titled?: boolean }) {
 	};
 	return (
 		<Group title={props.titled ? t("settings.persona.title") : undefined} note={t("settings.persona.note", { bot: bot()?.name ?? "" })}>
-			<View class={`gap-3 ${pointer ? "p-3" : "p-4"}`}>
-				<TextArea label={t("settings.persona.title")} variant="field" value={persona.text() ?? bot()?.persona ?? ""} onChange={persona.set} placeholder={t("settings.persona.placeholder")} maxHeight={props.titled ? 220 : 320} class={props.titled ? "min-h-20" : "min-h-32"} testID="bot-persona" />
+			<View class="gap-3 p-4">
+				<TextArea label={t("settings.persona.title")} value={persona.text() ?? bot()?.persona ?? ""} onChange={persona.set} placeholder={t("settings.persona.placeholder")} maxHeight={props.titled ? 220 : 320} class={props.titled ? "min-h-20" : "min-h-32"} testID="bot-persona" />
 				<If when={changed()}>
 					<View class="flex-row gap-2">
-						<Button label={t("common.save")} variant="primary" size="sm" loading={saving()} onPress={() => void save()} testID="bot-persona-save" />
-						<Button label={t("common.cancel")} size="sm" disabled={saving()} onPress={() => persona.drop()} testID="bot-persona-cancel" />
+						<Button size="sm" loading={saving()} onPress={() => void save()} testID="bot-persona-save">{t("common.save")}</Button>
+						<Button variant="secondary" size="sm" disabled={saving()} onPress={() => persona.drop()} testID="bot-persona-cancel">{t("common.cancel")}</Button>
 					</View>
 				</If>
 			</View>
@@ -264,7 +265,7 @@ function BotControls(props: { bot: Bot; onOpen: (page: Knowledge) => void }) {
 			const { folder, where } = reply.result;
 			// The window turns to another bot once the agent says this one is gone.
 			openPlace("thread");
-			toast({ title: t("settings.bots.removed.title", { name }), description: t(`settings.bots.removed.${where !== "trash" ? "kept" : "trash"}`, { folder }) });
+			toast(t("settings.bots.removed.title", { name }), { description: t(`settings.bots.removed.${where !== "trash" ? "kept" : "trash"}`, { folder }) });
 		} catch (e) {
 			toastError(t("settings.bots.removeFailed", { name }), errorText(e));
 		} finally {
@@ -287,7 +288,7 @@ function BotControls(props: { bot: Bot; onOpen: (page: Knowledge) => void }) {
 				<Row first={wide() && !offers("memory")} title={t("settings.bots.shared")} icon="wrench" detail={withheld().length ? t("settings.bots.withheld", { names: withheld().join(t("list.separator")) }) : t("settings.bots.sharedDetail")} testID="bot-shared" />
 			</Group>
 			<Group title={t("settings.bots.others")}>
-				<Row first title={t("settings.bots.handoffs")} detail={t("settings.bots.handoffsBoth")} action={<Switch hideLabel label={t("settings.bots.handoffs")} checked={props.bot.handoffs} onChange={(on) => change({ handoffs: on })} testID="bot-handoffs" />} />
+				<Row first title={t("settings.bots.handoffs")} detail={t("settings.bots.handoffsBoth")} action={<SettingSwitch hideLabel label={t("settings.bots.handoffs")} checked={props.bot.handoffs} onChange={(on) => change({ handoffs: on })} testID="bot-handoffs" />} />
 			</Group>
 			<Group note={t("settings.bots.primaryNote")}>
 				<Row
@@ -295,14 +296,14 @@ function BotControls(props: { bot: Bot; onOpen: (page: Knowledge) => void }) {
 					title={t("settings.bots.primary")}
 					icon="star"
 					action={
-						<If when={primary()} else={<Button label={t("bots.makePrimary")} size="sm" onPress={() => makePrimary(props.bot.id)} testID="bot-primary" />}>
+						<If when={primary()} else={<Button variant="secondary" size="sm" onPress={() => makePrimary(props.bot.id)} testID="bot-primary">{t("bots.makePrimary")}</Button>}>
 							{/* From the primary bot itself, choose who takes its place. */}
 							<If when={others().length > 0}>
-								<Menu trigger={<Button label={t("bots.replace")} size="sm" testID="bot-replace" />}>
+								<DropdownMenu trigger={<Button variant="secondary" size="sm" testID="bot-replace">{t("bots.replace")}</Button>}>
 									<Each of={others()} key={(b) => b.id}>
 										{(b) => <MenuItem label={b().name} avatar={avatarOf(b())} onSelect={() => makePrimary(b().id)} testID={`replace-${b().id}`} />}
 									</Each>
-								</Menu>
+								</DropdownMenu>
 							</If>
 						</If>
 					}
@@ -312,7 +313,7 @@ function BotControls(props: { bot: Bot; onOpen: (page: Knowledge) => void }) {
 			{/* The primary bot can't be removed, only replaced. */}
 			<If when={!primary()}>
 				<View class="items-start">
-					<Button label={t("settings.bots.removeButton")} variant="danger" size="sm" loading={removing()} onPress={() => void remove()} testID="remove-bot" />
+					<Button variant="destructive" size="sm" loading={removing()} onPress={() => void remove()} testID="remove-bot">{t("settings.bots.removeButton")}</Button>
 				</View>
 			</If>
 		</>
@@ -376,31 +377,9 @@ export function BotSheet() {
 				<View class="items-center py-1">
 					<BotAvatar name={draft().name} look={draft().look} size="xl" />
 				</View>
-				<Field
-					label={t("common.name")}
-					value={draft().name}
-					onChange={(name) => set({ name })}
-					placeholder={t("settings.bots.namePlaceholder")}
-					autoCapitalize="sentences"
-					returnKeyType="next"
-					onSubmit={() => purpose?.focus()}
-					error={error()}
-					autoFocus={!draft().bot}
-					testID="bot-name"
-				/>
+				<TextField label={t("common.name")} value={draft().name} onChange={(name) => set({ name })} placeholder={t("settings.bots.namePlaceholder")} autoCapitalize="sentences" returnKeyType="next" onSubmit={() => purpose?.focus()} error={error()} autoFocus={!draft().bot} testID="bot-name" />
 				<LookPicker name={draft().name} value={draft().look} onChange={(look) => set({ look })} />
-				<Field
-					label={t("settings.bots.purpose")}
-					value={draft().description}
-					onChange={(description) => set({ description })}
-					placeholder={t("settings.bots.purposePlaceholder")}
-					help={t("settings.bots.purposeHelp")}
-					autoCapitalize="sentences"
-					returnKeyType="done"
-					onSubmit={() => void commit()}
-					ref={(input) => (purpose = input)}
-					testID="bot-purpose"
-				/>
+				<TextField label={t("settings.bots.purpose")} value={draft().description} onChange={(description) => set({ description })} placeholder={t("settings.bots.purposePlaceholder")} help={t("settings.bots.purposeHelp")} autoCapitalize="sentences" returnKeyType="done" onSubmit={() => void commit()} ref={(input) => (purpose = input)} testID="bot-purpose" />
 			</Scroll>
 		</FormSheet>
 	);
@@ -437,7 +416,7 @@ export function RoomSheet() {
 	return (
 		<FormSheet open={roomSheet()} onClose={close} title={t("settings.rooms.new")} commitLabel={t("settings.rooms.create")} busy={busy()} disabled={!name().trim() || members().length < 2} onCommit={() => void create()} testID="room-sheet" commitTestID="create-room">
 			<Scroll class={pointer ? "-mx-1 shrink" : "-mx-4 flex-1"} contentClass={`gap-4 ${pointer ? "px-1 pb-1" : "px-4"}`} contentStyle={pointer ? undefined : { paddingBottom: keyboardFrame().height + 24 }} keyboardShouldPersistTaps="handled">
-				<Field label={t("common.name")} value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder={t("settings.rooms.placeholder")} autoCapitalize="sentences" error={error()} autoFocus testID="new-room-name" />
+				<TextField label={t("common.name")} value={name()} onChange={(v) => { name.set(v); error.set(null); }} placeholder={t("settings.rooms.placeholder")} autoCapitalize="sentences" error={error()} autoFocus testID="new-room-name" />
 				<Group title={t("settings.rooms.members")} note={t("settings.rooms.newNote")}>
 					<Each of={spaceView()?.bots ?? []} key={(b) => b.id}>
 						{(b, i) => (
@@ -446,7 +425,7 @@ export function RoomSheet() {
 								title={b().name}
 								detail={b().handoffs ? b().description || undefined : t("settings.rooms.handoffsOff")}
 								avatar={avatarOf(b())}
-								action={<Switch hideLabel label={b().name} disabled={!b().handoffs} checked={members().includes(b().id)} onChange={(on) => members.update((list) => (on ? [...list, b().id] : list.filter((id) => id !== b().id)))} testID={`room-member-${b().id}`} />}
+								action={<SettingSwitch hideLabel label={b().name} disabled={!b().handoffs} checked={members().includes(b().id)} onChange={(on) => members.update((list) => (on ? [...list, b().id] : list.filter((id) => id !== b().id)))} testID={`room-member-${b().id}`} />}
 							/>
 						)}
 					</Each>

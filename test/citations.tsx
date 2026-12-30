@@ -7,7 +7,8 @@ import { cite } from "../src/citations";
 import { phoneNav } from "../src/nav";
 import { MessagePage } from "../src/screens/Message";
 import { ThreadView } from "../src/screens/Thread";
-import { Button, Toaster } from "../src/ui";
+import { Button } from "nsh-ui";
+import { AppToaster } from "../src/ui";
 
 startAgent();
 
@@ -16,14 +17,14 @@ mount(() => (
 		{() => (
 			<View class="flex-1 bg-background">
 				<View class="flex-row gap-2 pt-14">
-					<Button label="Cite TAP" onPress={() => cite(12, "TAP, direct on 12 March")} />
-					<Button label="Cite Fee" onPress={() => cite(14, "change it once for €70")} />
-					<Button label="Cite Old" onPress={() => cite(3, "Lisbon is warm in March")} />
+					<Button variant="secondary" onPress={() => cite(12, "TAP, direct on 12 March")}>Cite TAP</Button>
+					<Button variant="secondary" onPress={() => cite(14, "change it once for €70")}>Cite Fee</Button>
+					<Button variant="secondary" onPress={() => cite(3, "Lisbon is warm in March")}>Cite Old</Button>
 				</View>
 				<NavStack state={phoneNav} class="flex-1">
 					{(route) => (route.name === "message" ? <MessagePage citation={route.citation} /> : <View class="flex-1">{route.name === "thread" ? <ThreadView /> : null}</View>)}
 				</NavStack>
-				<Toaster />
+				<AppToaster />
 			</View>
 		)}
 	</Window>

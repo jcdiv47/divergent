@@ -1,25 +1,26 @@
-// Charts over NSH's `Plot` (docs/DESIGN.md "The `ui` layer"): series take `chart-1` … `chart-5` in order, never by
-// meaning, and every chart reads its numbers to screen readers.
+// Charts over NSH's `Plot` (docs/DESIGN.md "The `ui` layer"): series take the theme's `chart-1` … `chart-5`, five steps
+// of one hue, so that neighbors stand apart: the middle one first, then the darkest and the lightest. Never by meaning, and
+// every chart reads its numbers to screen readers.
 
 import { type JSX, reduceMotion, signal, Text, View } from "nsh";
 import { Arc, Area, Bar, Grid, Line, Pie, Plot } from "nsh/base/plot";
 import { t } from "nsh/i18n";
+import type { Tone } from "./grouped";
 import { duration } from "./motion";
 
 export type ChartValue = number | boolean | null;
 export type ChartSeries = { label?: string; values: ChartValue[] };
 export type ChartKind = "line" | "area" | "bar" | "dots" | "heatmap" | "pie";
-export type Tone = "primary" | "success" | "warning" | "destructive";
 
-const strokes = ["stroke-chart-1", "stroke-chart-2", "stroke-chart-3", "stroke-chart-4"];
-const washes = ["fill-chart-1/15", "fill-chart-2/15", "fill-chart-3/15", "fill-chart-4/15"];
-const fills = ["fill-chart-1", "fill-chart-2", "fill-chart-3", "fill-chart-4"];
-const slices = ["fill-chart-1", "fill-chart-2", "fill-chart-3", "fill-chart-4", "fill-chart-5"];
-const swatches = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4", "bg-chart-5"];
+const strokes = ["stroke-chart-3", "stroke-chart-5", "stroke-chart-1", "stroke-chart-4"];
+const washes = ["fill-chart-3/15", "fill-chart-5/15", "fill-chart-1/15", "fill-chart-4/15"];
+const fills = ["fill-chart-3", "fill-chart-5", "fill-chart-1", "fill-chart-4"];
+const slices = ["fill-chart-3", "fill-chart-5", "fill-chart-1", "fill-chart-4", "fill-chart-2"];
+const swatches = ["bg-chart-3", "bg-chart-5", "bg-chart-1", "bg-chart-4", "bg-chart-2"];
 const OTHER = { fill: "fill-muted-foreground", swatch: "bg-muted-foreground" };
 
-const toneStroke: Record<Tone, string> = { primary: "stroke-chart-1", success: "stroke-success", warning: "stroke-warning", destructive: "stroke-destructive" };
-const toneWash: Record<Tone, string> = { primary: "fill-chart-1/15", success: "fill-success/15", warning: "fill-warning/15", destructive: "fill-destructive/15" };
+const toneStroke: Record<Tone, string> = { primary: "stroke-chart-3", success: "stroke-success", warning: "stroke-warning", destructive: "stroke-destructive" };
+const toneWash: Record<Tone, string> = { primary: "fill-chart-3/15", success: "fill-success/15", warning: "fill-warning/15", destructive: "fill-destructive/15" };
 const toneFill: Record<Tone, string> = { primary: "fill-primary", success: "fill-success", warning: "fill-warning", destructive: "fill-destructive" };
 
 const motion = () => (reduceMotion() ? null : { update: { duration: duration.base } });
@@ -63,7 +64,7 @@ function Heatmap(props: { values: ChartValue[]; label: string }) {
 					const share = () => (num(v()) ?? 0) / most();
 					return (
 						<View class="size-4 overflow-hidden rounded-[4px] bg-fill">
-							<View class="size-full bg-chart-1" style={{ opacity: share() <= 0 ? 0 : 0.25 + share() * 0.75 }} />
+							<View class="size-full bg-chart-3" style={{ opacity: share() <= 0 ? 0 : 0.25 + share() * 0.75 }} />
 						</View>
 					);
 				}}
@@ -126,11 +127,11 @@ export function Chart(props: { kind: ChartKind; series: ChartSeries[]; labels?: 
 				accessibilityLabel={spoken()}
 				onHoverChange={({ index }) => hovered.set(index)}
 				crossLineClass="w-px h-full bg-border"
-				dotClass="size-2 rounded-full bg-chart-1"
+				dotClass="size-2 rounded-full bg-chart-3"
 				class={height()}
 			>
 				<If when={!small()}>
-					<Grid y={[domain()[0], (domain()[0] + domain()[1]) / 2, domain()[1]]} class="stroke-hairline" />
+					<Grid y={[domain()[0], (domain()[0] + domain()[1]) / 2, domain()[1]]} class="stroke-border" />
 				</If>
 				<Each of={series().map((_, n) => n)}>
 					{(n) =>

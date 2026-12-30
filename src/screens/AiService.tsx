@@ -9,7 +9,8 @@ import { awayTitle, keyState, space, spaceAway, spaceThere } from "../agent";
 import { Page } from "../components/Page";
 import { errorText } from "../errors";
 import { push } from "../nav";
-import { Button, Group, Icon, KeyField, type KeyFieldControl, pointer, Row, toast, toastError, transition } from "../ui";
+import { Button, toast } from "nsh-ui";
+import { Group, Icon, KeyField, type KeyFieldControl, pointer, Row, toastError, transition } from "../ui";
 
 export type Service = "deepseek" | "openrouter" | "openai";
 
@@ -35,7 +36,7 @@ const connected = (id: Service) => keyState()[id] === true;
 function Waiting() {
 	return (
 		<If when={spaceAway()}>
-			<Text class={`${pointer ? "px-1 text-xs" : "px-4 text-[13px]"} text-warning`} testID="ai-away">{awayTitle()}</Text>
+			<Text class={`${pointer ? "px-1 text-xs" : "px-4 text-[13px]"} text-warning-ink`} testID="ai-away">{awayTitle()}</Text>
 		</If>
 	);
 }
@@ -84,7 +85,7 @@ const crossfade = "transition-opacity duration-180 ease-settle motion-reduce:tra
 /** One of the three steps: its number, or a check once it is done, what to do, and its control. */
 function Step(props: { number: number; done: boolean; title: string; detail?: string; children: import("nsh").JSX.Element }) {
 	return (
-		<View class={`flex-row gap-3 ${pointer ? "px-3 py-3" : "px-4 py-4"} ${props.number > 1 ? "border-t border-border" : ""}`}>
+		<View class={`flex-row gap-3 px-4 ${pointer ? "py-3" : "py-4"} ${props.number > 1 ? "border-t border-border" : ""}`}>
 			<View class={`items-center justify-center rounded-full ${pointer ? "size-5" : "size-7"} ${transition.wash} ${props.done ? "bg-success/15" : "bg-fill"}`} accessibilityElementsHidden>
 				<View class={`absolute ${crossfade} ${props.done ? "opacity-0" : "opacity-100"}`}>
 					<Text maxFontSizeMultiplier={1} class={`font-semibold text-muted-foreground ${pointer ? "text-[11px]" : "text-[14px]"}`}>{String(props.number)}</Text>
@@ -94,7 +95,7 @@ function Step(props: { number: number; done: boolean; title: string; detail?: st
 				</View>
 			</View>
 			<View class="min-w-0 flex-1 gap-2">
-				<Text class={`${pointer ? "text-[13px]" : "text-base"} font-medium text-foreground`}>{props.title}</Text>
+				<Text class={`${pointer ? "text-sm" : "text-base"} font-medium text-foreground`}>{props.title}</Text>
 				<If when={props.detail}>
 					<Text class={`${pointer ? "text-xs" : "text-[13px]"} leading-snug text-muted-foreground`}>{props.detail}</Text>
 				</If>
@@ -143,7 +144,7 @@ export function AiServicePage(props: { service: Service; onBack?: () => void }) 
 		if (action !== "remove") return;
 		removing.set(true);
 		try {
-			if (await space.removeKey(props.service)) toast({ title: t("ai.removed", { service: name() }) });
+			if (await space.removeKey(props.service)) toast(t("ai.removed", { service: name() }));
 		} catch (e) {
 			toastError(t("ai.removeFailed"), errorText(e));
 		} finally {
@@ -164,10 +165,10 @@ export function AiServicePage(props: { service: Service; onBack?: () => void }) 
 			}>
 				<Group title={t("ai.connect", { service: name() })} note={t("ai.whatsAKey", { service: name() })}>
 					<Step number={1} done={visited().site} title={t("ai.account", { service: name() })} detail={t("ai.accountDetail")}>
-						<Button label={t("ai.openWebsite")} icon="arrow-up-right" size="sm" class="self-start" onPress={() => void visit("site")} testID="ai-open-website" />
+						<Button variant="secondary" size="sm" class="self-start" onPress={() => void visit("site")} testID="ai-open-website"><Icon name="arrow-up-right" size={14} />{t("ai.openWebsite")}</Button>
 					</Step>
 					<Step number={2} done={visited().keys} title={t("ai.copy")} detail={t("ai.copyDetail")}>
-						<Button label={t("ai.openKeys")} icon="arrow-up-right" size="sm" class="self-start" onPress={() => void visit("keys")} testID="ai-open-keys" />
+						<Button variant="secondary" size="sm" class="self-start" onPress={() => void visit("keys")} testID="ai-open-keys"><Icon name="arrow-up-right" size={14} />{t("ai.openKeys")}</Button>
 					</Step>
 					<Step number={3} done={filled() && !error()} title={t("ai.paste")}>
 						<KeyField
@@ -184,7 +185,7 @@ export function AiServicePage(props: { service: Service; onBack?: () => void }) 
 							onSaved={() => {
 								busy.set(false);
 								replacing.set(false);
-								toast({ title: t("ai.saved", { service: name() }) });
+								toast(t("ai.saved", { service: name() }));
 							}}
 							onFailed={(message) => {
 								busy.set(false);
@@ -193,11 +194,11 @@ export function AiServicePage(props: { service: Service; onBack?: () => void }) 
 							control={(c) => (field = c)}
 							testID={`key-${props.service}`}
 						/>
-						<Button label={t("ai.check")} variant="primary" loading={busy()} disabled={!spaceThere() || !filled()} onPress={save} class="self-start" testID="ai-check" />
+						<Button loading={busy()} disabled={!spaceThere() || !filled()} onPress={save} class="self-start" testID="ai-check">{t("ai.check")}</Button>
 					</Step>
 				</Group>
 				<If when={replacing()}>
-					<Button label={t("ai.keep")} variant="ghost" class="self-start" disabled={busy()} onPress={() => replacing.set(false)} testID="ai-keep" />
+					<Button variant="ghost" class="self-start" disabled={busy()} onPress={() => replacing.set(false)} testID="ai-keep">{t("ai.keep")}</Button>
 				</If>
 			</If>
 		</Page>

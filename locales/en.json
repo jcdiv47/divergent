@@ -1991,9 +1991,9 @@
     "nobody": "no bots"
   },
   "control": {
-    "less": "Less %{name}",
-    "more": "More %{name}",
-    "chooseDate": "Choose a Date"
+    "chooseDate": "Choose a Date",
+    "previousMonth": "Previous Month",
+    "nextMonth": "Next Month"
   },
   "notifications": {
     "channel": {

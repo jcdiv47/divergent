@@ -6,7 +6,8 @@ import { cleanup, effect, linkedSignal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { awayTitle, readAt, space, spaceStatus, spaceView } from "../agent";
 import { clock, dayAndTime } from "../format";
-import { Arrive, Button, Icon, pointer } from "../ui";
+import { Button } from "nsh-ui";
+import { Arrive, Icon, pointer } from "../ui";
 import { UpdateButton } from "./UpdateButton";
 
 const LATE = 2000;
@@ -43,7 +44,7 @@ export function SpaceLine(props: { reads?: string; class?: string }) {
 						<Icon name={locked() ? "lock" : "history"} size={pointer ? 12 : 14} tone="muted" />
 						<Text class={`${pointer ? "text-xs" : "text-[13px]"} shrink text-muted-foreground`}>{line()}</Text>
 						<If when={locked()}>
-							<Button label={t("space.unlock")} size="sm" variant="ghost" onPress={() => void space.unlock()} testID="space-line-unlock" />
+							<Button variant="ghost" size="sm" onPress={() => void space.unlock()} testID="space-line-unlock">{t("space.unlock")}</Button>
 						</If>
 						<UpdateButton quiet />
 					</View>

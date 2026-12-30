@@ -6,7 +6,7 @@ How the code is laid out and how to build, run and test it. The design lives in 
 
 | Path | What it is |
 | --- | --- |
-| `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is the styled component layer, `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the space, `src/queue.ts` what waits to be sent |
+| `App.tsx`, `src/` | The NSH UI (TSX): `src/ui/` is what the app adds to [nsh-ui](#the-component-library), `src/screens/` the places and Settings, `src/shell/` the Mac workspace, the phone stack and the menu bar, `src/agent.ts` the client of the space, `src/queue.ts` what waits to be sent |
 | `test/` | The headless UI tests, one file per area of the app, since `nsh test` runs files side by side and a file's tests one after another; the scripted agent they share (`agent.ts`); and the screens some of them open in place of the app, such as `everything.tsx`, the app at a server that takes every change |
 | `ext/divergent-native/tailcat/` | A Go module that pins tailcat (its `go.mod` and `go.sum`), from which `build.rs` builds libtailcat, the tunnel's C library, as a static library for each target, or a shared one for Android; and Tailscale's `derper`, for tests. The server builds the same module, so both ends of the tunnel are one version |
 | `server/divergent-host/` | The host (Rust): runs the agent core on its own QuickJS VM and thread, with fetch and key substitution, SQLite, vault files, timers, artifact logic and codemode sandboxes. It depends on no UI and no app: who runs it gives it its files (`files::Files`), a key store (`secrets::use_store`) and what the device offers (`services::use_device`). The server runs it; the app only shares its runtime and photo code. With the `sealed` feature, which only the server turns on, it can encrypt a space at rest (`sealed.rs`): that takes SQLCipher in place of SQLite |
@@ -20,7 +20,24 @@ How the code is laid out and how to build, run and test it. The design lives in 
 | `core/` | The agent core (TypeScript on Pi Durable), bundled into `server/divergent-host/assets/agent.js`, which the host's `build.rs` compiles to the QuickJS bytecode it embeds; `core/catalog.json` is the [model catalog](docs/architecture/runtime.md#the-model-catalog), with its check and sync in `core/scripts/` |
 | `relay/divergent-relay/` | The relay a household runs (Rust): a mailbox for sealed links and, beside Tailscale's `derper`, admission of tunnel keys, and the mailboxes of sealed notifications that devices collect (`src/push.rs`), which it hands to Apple for iPhones and iPads (`src/apple.rs`); handing on those of relays run by others waits on Open question 11 |
 | `locales/` | The UI's text, one file per language (`en.json`, `zh.json`), shown with `t("key")` from `nsh/i18n`; the rules are in [docs/DESIGN.md](docs/DESIGN.md#language). `test/locales.test.ts` fails when a language lacks a text. Texts under `said` are the agent's: rebuild its bundle after changing their English. `reason` holds what device authentication says it is for, compiled into the native module; `host` holds the native module's errors, which the UI finds by their English, so word them the same in both places (`core/test/host_texts_test.ts` checks). Permission prompts are in `nsh.json` (`infoPlist`, and `infoPlistStrings` for Chinese) |
-| `theme.json` | The design tokens of [docs/DESIGN.md](docs/DESIGN.md) |
+| `theme.json` | The design tokens of [docs/DESIGN.md](docs/DESIGN.md): nsh-ui's, then from `radius-xs` and `link` on the app's own, derived from them |
+| `assets/fonts/` | Figtree, the app's typeface, with its license. The file names its family `Figtree Light` whatever the weight, so `font-sans` in `theme.json` does too |
+
+## The component library
+
+The UI is made of [nsh-ui](https://github.com/native-shell/nsh-ui). Screens import its components from `"nsh-ui"` and the
+app's compositions from `src/ui/`; its [component index](https://github.com/native-shell/nsh-ui/blob/main/docs/components/README.md)
+says what there is before anything new is written.
+
+- **Its version follows NSH's.** NSH 0.11 takes nsh-ui 0.2.x, and each NSH line after it a line of its own
+  ([NSH versions](https://github.com/native-shell/nsh-ui#nsh-versions)). Move both in one change.
+- **`nsh.json` pins a commit of its main branch**, not `0.2.0`: the theme's `menu` colors and `menu-backdrop-blur` came after
+  that release, which ignores them. Once a later 0.2.x is out, go back to releases with `nsh add nsh-ui@0.2`, which writes
+  its requirement to `nsh.json` and its checksum to `nsh.lock`. To take another commit:
+  `nsh add github:native-shell/nsh-ui --rev <commit>`. `nsh add` also reformats `nsh.json`: keep only the dependency's lines.
+- **A new version of it is a new app.** It is Rust, compiled into the app, and every commit after a release calls itself by
+  that release's version, so an app can't tell two apart (`nsh check` warns of it). `ota` therefore counts `nsh.lock` as native
+  and refuses until the apps are released.
 
 ## Build and run
 

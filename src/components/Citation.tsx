@@ -6,7 +6,8 @@ import { t } from "nsh/i18n";
 import { type Citation, threadItems } from "../agent";
 import { goToCitation, holdsEntry, openCitation, type OpenCitation, uncut } from "../citations";
 import { locate, plainText } from "../markdown";
-import { Button, ContentSheet, Dialog, Icon, IconButton, pointer, Row, TextArea, toast, transition } from "../ui";
+import { Button, toast } from "nsh-ui";
+import { ContentSheet, Icon, pointer, Row, TextArea, TitledDialog, transition } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
 
@@ -28,11 +29,11 @@ export function CitationChip(props: { citation: Citation; tone: "composer" | "bu
 			accessibilityLabel={spoken(props.citation)}
 			onPress={props.onPress}
 			testID={props.testID}
-			class={`max-w-[220px] flex-row items-center gap-1 rounded-(--radius-tight) px-1.5 py-px ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${bubble() ? "bg-bubble-foreground/20 hover:bg-bubble-foreground/30" : props.selected ? "bg-primary-wash-strong" : "bg-primary-wash hover:bg-primary-wash-strong"}`}
+			class={`max-w-[220px] flex-row items-center gap-1 rounded-(--radius-sm) px-1.5 py-px ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${bubble() ? "bg-bubble-foreground/20 hover:bg-bubble-foreground/30" : props.selected ? "bg-primary-wash-strong" : "bg-primary-wash hover:bg-primary-wash-strong"}`}
 			style={continuous}
 		>
 			<Icon name={props.citation.comment ? "message-square-text" : "text-quote"} size={pointer ? 12 : 14} tone={bubble() ? "onPrimary" : "primary"} />
-			<Text class={`shrink truncate ${pointer ? "text-[13px]" : "text-[15px]"} ${bubble() ? "text-bubble-foreground" : "text-accent-foreground"}`}>{oneLine(props.citation.text)}</Text>
+			<Text class={`shrink truncate ${pointer ? "text-sm" : "text-[15px]"} ${bubble() ? "text-bubble-foreground" : "text-link"}`}>{oneLine(props.citation.text)}</Text>
 		</View>
 	);
 }
@@ -59,37 +60,28 @@ function CitationBody(props: { open: OpenCitation; close: () => void }) {
 	const copy = async () => {
 		await Clipboard.writeText(citation.text);
 		props.close();
-		toast({ title: t("citation.copied") });
+		toast(t("citation.copied"));
 	};
 	return (
 		<View class="gap-4">
-			<View class={`flex-row gap-3 p-3.5 ${pointer ? "rounded-(--radius-md) bg-muted" : "rounded-(--radius-xl) bg-card dark:bg-raised"}`} style={continuous}>
+			<View class={`flex-row gap-3 p-3.5 rounded-(--panel-radius) bg-card`} style={continuous}>
 				<View class="w-[3px] self-stretch rounded-full bg-primary" />
-				<Text class={`flex-1 ${pointer ? "text-[13px] leading-[1.5]" : "text-base leading-[1.45]"} text-muted-foreground line-clamp-10`} testID="citation-passage">
+				<Text class={`flex-1 ${pointer ? "text-sm leading-[1.5]" : "text-base leading-[1.45]"} text-muted-foreground line-clamp-10`} testID="citation-passage">
 					{before}
 					<Text class="text-foreground">{citation.text}</Text>
 					{after}
 				</Text>
 			</View>
 			<If when={draft}>
-				<TextArea
-					variant="field"
-					label={t("citation.comment")}
-					placeholder={t("citation.commentPlaceholder")}
-					value={comment()}
-					onChange={(value) => {
+				<TextArea label={t("citation.comment")} placeholder={t("citation.commentPlaceholder")} value={comment()} onChange={(value) => {
 						comment.set(value);
 						draft!.setComment(value.trim());
-					}}
-					maxHeight={120}
-					class="min-h-16"
-					testID="citation-comment"
-				/>
+					}} maxHeight={120} class="min-h-16" testID="citation-comment" />
 			</If>
 			<If when={!draft && citation.comment}>
-				<Text class={`${pointer ? "text-[13px]" : "text-base"} px-1 text-foreground`}>{citation.comment}</Text>
+				<Text class={`${pointer ? "text-sm" : "text-base"} px-1 text-foreground`}>{citation.comment}</Text>
 			</If>
-			<View class={`overflow-hidden ${pointer ? "rounded-(--radius-md) bg-muted" : "rounded-(--radius-xl) bg-card dark:bg-raised"}`} style={continuous}>
+			<View class={`overflow-hidden rounded-(--panel-radius) bg-card`} style={continuous}>
 				<Row
 					first
 					icon="arrow-up-right"
@@ -124,20 +116,13 @@ export function CitationSheet() {
 	const body = () => <If when={openCitation()}>{(open) => <CitationBody open={open()} close={close} />}</If>;
 	if (pointer)
 		return (
-			<Dialog open={openCitation() !== null} onOpenChange={(open) => !open && close()} title={t("citation.title")} testID="citation-sheet" footer={<Button label={t("common.done")} variant="primary" onPress={close} testID="citation-done" />}>
+			<TitledDialog open={openCitation() !== null} onClose={close} title={t("citation.title")} testID="citation-sheet" footer={<Button onPress={close} testID="citation-done">{t("common.done")}</Button>}>
 				{body()}
-			</Dialog>
+			</TitledDialog>
 		);
 	return (
-		<ContentSheet open={openCitation() !== null} onClose={close} label={t("citation.title")} testID="citation-sheet">
-			<View class="gap-3 px-4">
-				<View class="flex-row items-center">
-					<View class="w-11" />
-					<Text role="header" class="flex-1 text-center text-[17px] font-semibold text-foreground">{t("citation.title")}</Text>
-					<IconButton icon="x" label={t("common.close")} variant="secondary" shape="round" onPress={close} testID="citation-close" />
-				</View>
-				{body()}
-			</View>
+		<ContentSheet open={openCitation() !== null} onClose={close} title={t("citation.title")} testID="citation-sheet" closeTestID="citation-close">
+			{body()}
 		</ContentSheet>
 	);
 }

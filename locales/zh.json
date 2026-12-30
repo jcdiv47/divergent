@@ -1991,9 +1991,9 @@
     "nobody": "没有机器人可用"
   },
   "control": {
-    "less": "减少%{name}",
-    "more": "增加%{name}",
-    "chooseDate": "选择日期"
+    "chooseDate": "选择日期",
+    "previousMonth": "上个月",
+    "nextMonth": "下个月"
   },
   "notifications": {
     "channel": {
