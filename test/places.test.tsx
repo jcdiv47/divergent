@@ -64,13 +64,14 @@ test("a bot's page says what its places hold: pinned pages, tasks that run or wa
 	a.close();
 });
 
-test("Search takes the keys as its page opens", async () => {
-	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }]);
-	const app = await open("../App.tsx", { modules: a.modules, clock: {} });
+for (const platform of ["ios", "android"] as const) test(`Search covers the list at once and takes the keys, on ${platform}`, async () => {
+	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }], undefined, platform === "android" ? "android" : "phone");
+	const app = await open("../App.tsx", { platform, modules: a.modules, clock: {} });
 	await app.back();
 	await app.clock!.runFor(1500);
 	await app.press("id:open-search");
-	await app.clock!.runFor(1500);
+	await app.clock!.runFor(100);
+	expect(app.count("id:open-settings")).toBe(0);
 	await app.keyboard.press("c");
 	expect(app.value("id:search-field")).toBe("c");
 });
