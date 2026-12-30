@@ -41,7 +41,7 @@ A citation names its message's entry, so it stays valid however far back that is
 
 ### Replying to a message
 
-A reply points at a whole message: an answer, or one of your own. A swipe on the message starts it, or **Reply** where there is no swipe ([Design](../DESIGN.md#replying-to-a-message)). The composer then shows whom you reply to and the start of the text above its field, and the field takes the focus. A message replies to one other: choosing another takes its place.
+A reply points at a whole message: an answer, or one of your own. **Reply** under an answer starts it, and a swipe on a message of yours, or its **Reply** where there is no swipe ([Design](../DESIGN.md#replying-to-a-message)). The composer then shows whom you reply to and the start of the text above its field, and the field takes the focus. A message replies to one other: choosing another takes its place.
 
 A reply travels as a citation, the message's first, on a line of its own before your text, and counts among its ten. So the sent message shows what it replied to, and a press on that opens it like any citation. It holds the message's words without formatting. A message longer than a citation holds is cut after a paragraph or a sentence, else after a word, and ends with "…"; the assistant can open the whole one. In a reply to a message of yours that cites others, "…" stands for what it cites.
 

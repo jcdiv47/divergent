@@ -180,14 +180,13 @@ async function phone(a: ReturnType<typeof agent>) {
 	return { app, taps };
 }
 
-test("a swipe to the right on an answer puts a reply to it in the composer, and it goes first in the message", async () => {
+test("Reply under an answer puts a reply to it in the composer, and it goes first in the message", async () => {
 	const a = agent();
-	const { app, taps } = await phone(a);
+	const { app } = await phone(a);
 	await app.type("id:composer-input", "Is that");
-	await app.drag("id:swipe-a13", { x: 90, y: 0 });
+	await app.press("id:reply-a13");
 	await app.waitFor("id:reply-strip");
 	await app.waitFor("Replying to Jarvis: 1 h 50 min. You can change it once for €70.");
-	expect(taps).toEqual(["light"]);
 	// The field has the caret, after what was written.
 	await app.keyboard.press("backspace");
 	await app.type("id:composer-input", "s that right?");
@@ -206,8 +205,13 @@ test("a swipe on your own message replies to it as yours, and one that stops sho
 	expect(taps).toEqual([]);
 	await app.drag("id:swipe-u11", { x: 90, y: 0 });
 	await app.waitFor("Replying to yourself: Flights to Lisbon?");
-	// Another takes its place, and cancelling leaves the draft without one.
+	expect(taps).toEqual(["light"]);
+	// An answer takes no swipe.
 	await app.drag("id:swipe-a11", { x: 90, y: 0 });
+	await app.waitFor("Replying to yourself: Flights to Lisbon?");
+	expect(taps).toEqual(["light"]);
+	// Another takes its place, and cancelling leaves the draft without one.
+	await app.press("id:reply-a11");
 	await app.waitFor("text:/^Replying to Jarvis: Three worth a look/");
 	expect(app.count("id:reply-strip")).toBe(1);
 	await app.press("id:cancel-reply");
@@ -215,7 +219,7 @@ test("a swipe on your own message replies to it as yours, and one that stops sho
 	expect(app.enabled("id:send")).toBe(false);
 });
 
-test("a table wider than the column scrolls under the finger, and only messages take the swipe", async () => {
+test("a table wider than the column scrolls under the finger, and only your messages take the swipe", async () => {
 	const row = (cell: string) => `| ${Array.from({ length: 9 }, (_, i) => `${cell} number ${i} of nine`).join(" | ")} |`;
 	const items = [
 		{ kind: "answer", id: "a1", steps: [], text: `${row("Head")}\n|${" --- |".repeat(9)}\n${row("Cell")}`, entry: 2 },
