@@ -19,6 +19,7 @@ import { McpEditor, mcpEditing } from "../screens/McpServers";
 import { SshEditor, sshEditing } from "../screens/SshHosts";
 import { ModelTierPage, tierEditing } from "../screens/ModelTier";
 import { AiServicePage, serviceOpen } from "../screens/AiService";
+import { SpaceSheets } from "../screens/Space";
 import { PhotoSearchPage } from "../screens/PhotoSearch";
 import { FileSheet } from "../components/Attachments";
 import { PdfReview } from "../components/PdfReview";
@@ -398,6 +399,7 @@ function SettingsWindow() {
 					</View>
 				</TrailContext.Provider>
 			</View>
+			<SpaceSheets window="settings" />
 			<AppToaster window="settings" />
 		</View>
 	);

@@ -129,6 +129,8 @@ test("Settings → Devices adds a device after both show the same digits, remove
 	await app.waitFor("314159");
 	await app.press("id:add-commit");
 	await app.waitFor("Ana's iPad was added");
+	// The sheet is over these rows until it has closed.
+	await app.waitFor("id:add-sheet", { state: "gone" });
 	app.onDialog((dialog) => (dialog.title?.startsWith("Remove") ? "Remove" : null));
 	await app.press(`id:space-remove-${mac.id}`);
 	await app.waitFor("Studio was removed");
@@ -139,6 +141,29 @@ test("Settings → Devices adds a device after both show the same digits, remove
 	await app.waitFor("Your bots are locked");
 	await app.press("id:space-unlock");
 	await app.waitFor("id:space-lock");
+	a.close();
+});
+
+test("on the Mac, what Settings opens is in its own window and closes with it", async () => {
+	const a = agent({ deepseek: true }, ready, () => ({}), "mac");
+	const s = inSpaceOf(a, { ...member, unsaved: true });
+	const app = await open("../App.tsx", { platform: "macos", modules: a.modules });
+	says(a);
+	await app.press("id:nav-settings");
+	await app.press("Devices");
+	await app.press("id:space-add");
+	await app.waitFor("Waiting for the device…");
+	expect(s.calls.filter((c) => c.name === "spacePairStart").length).toBe(1);
+	await app.window("settings").pressClose();
+	await app.waitFor("id:add-sheet", { state: "gone" });
+	// Its code is no longer good.
+	expect(s.calls.filter((c) => c.name === "spacePairCancel").length).toBe(1);
+	await app.press("id:nav-settings");
+	await app.press("Devices");
+	await app.press("id:space-save-code");
+	await app.waitFor("id:recovery-code");
+	await app.window("settings").pressClose();
+	await app.waitFor("id:recovery-code", { state: "gone" });
 	a.close();
 });
 
