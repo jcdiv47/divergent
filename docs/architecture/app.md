@@ -61,7 +61,7 @@ A run that ended without an answer comes with `failure: { reason, detail }`. The
 
 ### Search
 
-Search is read-only and calls no model. A short pause after typing starts a literal search that ignores case, over every bot at once. How the results look and where each opens is in [Design](../DESIGN.md#search).
+Search is read-only and calls no model. It is literal, ignores case, goes over every bot at once and follows the typing: each letter looks through the names of bots and rooms and keeps, of what was found before, what still matches; a short pause (150 ms) then asks the bots. How the results look and where each opens is in [Design](../DESIGN.md#search).
 
 | Found | Where the words are looked for |
 | --- | --- |

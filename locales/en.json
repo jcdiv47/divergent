@@ -1339,6 +1339,7 @@
   "search": {
     "field": "Search everything",
     "start": "Find anything",
+    "recent": "Recent",
     "startDetail": "Search looks at your bots and rooms, and at every bot's messages, routines, tasks, notes and pages.",
     "empty": "No matches",
     "toBot": "You to %{bot}",

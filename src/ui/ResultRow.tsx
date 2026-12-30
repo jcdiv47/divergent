@@ -34,7 +34,8 @@ function Words(props: { text: string; mark?: string; class: string }) {
 
 export function ResultRow(props: {
 	title: string;
-	line: string;
+	/** None for a bot offered before anything is typed. */
+	line?: string;
 	/** The phrase to mark, and where: in the title when that is what matched, else in the line. */
 	mark: string;
 	marks: "title" | "line";
@@ -74,7 +75,9 @@ export function ResultRow(props: {
 						<Text class={`shrink-0 tabular-nums text-muted-foreground ${pointer ? "text-xs" : "text-[13px]"}`}>{props.time}</Text>
 					</If>
 				</View>
-				<Words text={props.line} mark={props.marks === "line" ? props.mark : undefined} class={`truncate text-muted-foreground ${pointer ? "text-xs" : "text-[15px]"}`} />
+				<If when={props.line}>
+					<Words text={props.line!} mark={props.marks === "line" ? props.mark : undefined} class={`truncate text-muted-foreground ${pointer ? "text-xs" : "text-[15px]"}`} />
+				</If>
 			</View>
 		</BaseButton>
 	);

@@ -38,8 +38,8 @@ How deep an action sits follows how often it is done. From the Thread:
   and a wide iPad, Search and every place in the sidebar too, and on the Mac a shortcut for each place (⌘1–⌘6, ⌘F, ⌘,) and each bot
   (⌃1–⌃9), and any of your loaded messages through the [message rail](#message-rail) or ⌥⌘↑ and ⌥⌘↓.
 - **Two taps**: on a phone another bot or a room (Back to [the list](#the-list-of-bots), then its row), a place of the bot
-  (the Thread's title, then the place on [the bot's page](#managing-bots)), Settings (Back, then the gear) and [Search](#search)
-  (Back, then its field); on the Mac and a wide iPad the same place of another bot, through [the title](#whose-page-it-is); the approval
+  (the Thread's title, then the place on [the bot's page](#managing-bots)), Settings (Back, then **Settings** at the foot) and [Search](#search)
+  (Back, then the magnifying glass); on the Mac and a wide iPad the same place of another bot, through [the title](#whose-page-it-is); the approval
   another bot waits on (**Review** above the composer, then Allow or Deny); a photo or a document from the attach menu.
 - **Three taps**: a control on a pinned page (check an item), on its tile on the Board; opening a page, a note or a link from
   the [Library](#the-library).
@@ -66,7 +66,7 @@ rare action never takes a frequent one's place. Any change to where something li
   fixed per category so it can be found by color. These colors identify; they never signal state, and they appear
   nowhere else.
 - Liquid Glass only for what floats over content: the Thread's header buttons (the system's glass bar items) and its
-  title, the composer, Search at the foot of the phone's list and the field and button over its results, the approval waiting on you, a phone's [formatting bar](#writing-a-note), and the Mac sidebar. `Glass` and `IconButton variant="glass"` draw Apple's
+  title, the composer, Settings at the foot of the phone's list, Search's field and button over its results, the approval waiting on you, a phone's [formatting bar](#writing-a-note), and the Mac sidebar. `Glass` and `IconButton variant="glass"` draw Apple's
   Liquid Glass material. Never glass on lists, settings rows or cards in the flow.
 - Surfaces: `background` for the Thread and plain pages, `grouped` behind settings and lists on phones, `card` for the
   cards on it. With a pointer every page is plain, as macOS System Settings is (the grouped ground is `background`
@@ -199,7 +199,7 @@ few things about what was pressed, in a sheet as tall as they are), `Arrive`, `A
 comes, a button that takes its place, a view that changes height),
 `CodeScanner` (a square of the camera's picture that reads a pairing code or an invitation, or why there is none, with **Open Settings**
 when the camera is off for the app),
-`SearchTrigger` (what looks like a field on glass and opens a search page, at the foot of the phone's list), `Filters` (a row of
+`Filters` (a row of
 capsules, the chosen one in ink: which kind of thing a list shows), `Chip` (an artifact reference: icon
 and title in a pill), `Panel` (a hairline panel inside a card, with an optional icon, title and detail: an artifact's
 `Card`), `TabBar` (tabs over NSH's `Tabs` and `Tab`, with a `primary` underline that springs to the chosen tab)
@@ -546,7 +546,7 @@ the words around it in `muted-foreground`, behind an accent bar. Selecting text 
 | Change | Motion | Reduced motion |
 |---|---|---|
 | A bot, its page or a place chosen on a phone | the system's push; Back and the swipe follow the finger | the system's |
-| A page opens with a field that takes the keys by itself (Search, New Note, a new MCP server) | on phones the page comes in first, complete and still but for its own transition; once it stands the field takes the focus and the keyboard rises. The two never move together | the same order |
+| A page opens with a field that takes the keys by itself (New Note, a new MCP server) | on phones the page comes in first, complete and still but for its own transition; once it stands the field takes the focus and the keyboard rises. A page that slides and the keyboard never move together; [Search](#search) fades in, so there they do | the same order |
 | A page is opened or closed with the keyboard up (Android) | the keyboard goes down as the page changes; iOS does this itself | same |
 | Sidebar place chosen | selection fill moves and the page swaps at once, no slide; hover wash `instant` | same |
 | Mac Settings window opens / closes (⌘,, the sidebar's Settings, ⌘W) | the system's window animation | the system's |
@@ -711,7 +711,8 @@ only), and an accent dot while something came that you haven't seen. A bot waiti
 place, in the accent; one with no messages yet shows what it's for. What passes between bots is neither the last thing
 said nor unread.
 
-- **On a phone** the page has Settings and **+** in its header and [Search](#search) at its foot, on glass where a thumb is.
+- **On a phone** the page has [Search](#search) (a magnifying glass) at the left of its header and **+** at the right, and Settings at the
+  left of its foot, on glass over the list.
 - **Pinned bots** stand above the rest, large, each its avatar over its name, with only what it is doing under it; the row they had is
   gone from the list. **Pin to Top** is in a bot's menu and in its page's header. Pins are the
   phone's own, in the order they were made. The sidebar, which has every bot in view, shows none.
@@ -750,13 +751,16 @@ which opens that bot's Thread and never answers anything itself. Voice mode, wid
 
 ### Search
 
-One search looks through everything of every bot. It belongs to no bot, so it lives with their list: at its foot on a phone, and in
+One search looks through everything of every bot. It belongs to no bot, so it lives with their list: in its header on a phone, and in
 the sidebar's first row, above the bots, on the Mac and a wide iPad (⌘F). No Thread and no place has a button for it.
 [What it looks at](architecture/app.md#search) is in App.
 
 - **On a phone** it is a page of its own without a title: the field on glass at the top, with its clear button in it and a round
-  close button beside it, and the results under both. On the Mac and a wide iPad it is a place, with the field over the results.
+  close button beside it, and the results under both. Until something is typed it offers the bots under **Recent**, by name,
+  the one whose Thread moved last first. On the Mac and a wide iPad it is a place, with the field over the results.
   ⌘F while it shows selects the words.
+- **It follows the typing.** Each letter narrows what shows at once: bots and rooms by name, and of the rest what still holds
+  the words. What the bots find joins it once typing pauses for a moment.
 - **One list, the newest first**, with no headings and no groups. What has no time stands first: the bots and the rooms whose
   names match, then the routines that haven't run yet. A routine is as new as its last run, a task, a note and a page as their
   last change.
@@ -776,8 +780,8 @@ the sidebar's first row, above the bots, on the Mac and a wide iPad (⌘F). No T
 
 | Change | Motion | Reduced motion |
 |---|---|---|
-| Search opened or closed on a phone | the system's push and Back; [the field takes the keys](#the-list-places-and-settings) once the page stands | the system's |
-| Words typed | after a brief pause the results of the new words replace those there were, at once; a spinner stands for what hasn't come. Nothing earlier ever stands under later words | same |
+| Search opened or closed on a phone | the page fades in over the list, and out again, the system's fade; on iOS the field takes the keys at once and the keyboard slides up with it, on Android once the page stands | the system's |
+| Words typed | with each letter the rows that no longer match go, at once, and the mark moves on; a spinner stands for what hasn't come. Nothing that doesn't hold the words ever stands under them | same |
 | Results asked for with Show More or Show Older | they are in their places at once | same |
 | A result pressed | a wash, then the system's push; a message is in the middle of its page at once, with a border and a Match label that stay | same |
 

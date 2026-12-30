@@ -26,12 +26,12 @@ import { PhotoSearchPage } from "../screens/PhotoSearch";
 import { RoomPage } from "../screens/Room";
 import { MessagePage } from "../screens/Message";
 import { ThreadView } from "../screens/Thread";
-import { IconButton, liquidGlass, ScrollEdge, SearchTrigger } from "../ui";
+import { Button, IconButton, liquidGlass, ScrollEdge } from "../ui";
 
-/** The first page: the bots and the rooms, Settings and + above them, and Search over everything at its foot. */
+/** The first page: the bots and the rooms, Search over everything and + above them, and Settings at its foot. */
 function BotsPage() {
 	const foot = () => Math.max(safeArea().bottom, 16);
-	const settings = () => push({ name: "settings" });
+	const search = () => openPlace("search");
 	return (
 		<NavPage
 			title={t("bots.title")}
@@ -42,10 +42,10 @@ function BotsPage() {
 			headerClass="bg-background text-foreground tint-primary"
 			headerShadowVisible={false}
 			ios={{
-				headerLeftItems: [{ key: "settings", symbol: "gearshape", label: t("settings.title"), onPress: settings }],
+				headerLeftItems: [{ key: "search", symbol: "magnifyingglass", label: t("place.search"), onPress: search }],
 				headerRightItems: addActions().length > 0 ? [{ ...headerMenu(t("bots.add"), addActions()), key: "add", symbol: "plus" } as import("nsh/types").HeaderItem] : [],
 			}}
-			headerLeft={<IconButton icon="settings" label={t("settings.title")} onPress={settings} testID="open-settings" />}
+			headerLeft={<IconButton icon="search" label={t("place.search")} onPress={search} testID="open-search" />}
 			headerRight={<AddMenu />}
 			testID="bots-page"
 		>
@@ -55,8 +55,8 @@ function BotsPage() {
 				</Scroll>
 				<ScrollEdge height={0} fade={12} visible />
 				<ScrollEdge edge="bottom" height={foot() + 24} fade={28} visible />
-				<View class="absolute right-0 bottom-0 left-0" style={{ paddingBottom: foot(), paddingLeft: Math.max(safeArea().left, 16), paddingRight: Math.max(safeArea().right, 16), pointerEvents: "box-none" }}>
-					<SearchTrigger label={t("place.search")} onPress={() => openPlace("search")} testID="open-search" />
+				<View class="absolute right-0 bottom-0 left-0 items-start" style={{ paddingBottom: foot(), paddingLeft: Math.max(safeArea().left, 16), paddingRight: Math.max(safeArea().right, 16), pointerEvents: "box-none" }}>
+					<Button icon="settings" label={t("settings.title")} variant="glass" size="lg" onPress={() => push({ name: "settings" })} testID="open-settings" />
 				</View>
 			</View>
 		</NavPage>

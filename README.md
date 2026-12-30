@@ -33,7 +33,7 @@ After the server restarts, your bots wait until one of your devices unlocks them
 
 ### Find your way around
 
-On iPhone the app opens in the Thread of the bot you used last (your primary bot, the first time). Go back, or swipe right from the screen's edge, for the list of your **bots**: each with the last thing said, when, and a dot when something new came, then your rooms. Tap one to open its Thread. A number beside Back says how many bots have something new. **Settings** is at the top left of the list, **+** makes a bot or a room, and [**Search**](#find-anything) at the bottom looks through everything of all your bots.
+On iPhone the app opens in the Thread of the bot you used last (your primary bot, the first time). Go back, or swipe right from the screen's edge, for the list of your **bots**: each with the last thing said, when, and a dot when something new came, then your rooms. Tap one to open its Thread. A number beside Back says how many bots have something new. [**Search**](#find-anything), the magnifying glass at the top left of the list, looks through everything of all your bots, **+** at the top right makes a bot or a room, and **Settings** is at the bottom left.
 
 Tap the name at the top of a Thread for the bot's page. It holds everything of that bot's: its [**Library**](#library), **Board**, **Tasks** and **Notes**, then its **Routines**, persona and memory. Swiping right takes you back to where you came from; in a Thread, start at the screen's left edge, since a swipe on a message [replies to it](#reply-to-a-message).
 
@@ -103,7 +103,7 @@ Bash starts in the workspace with a clean environment. The account’s operating
 
 ### Find anything
 
-On iPhone or in a narrow iPad window, go back to the list of bots and choose **Search** at the bottom. On the Mac or in a wide iPad window, choose **Search** at the top of the sidebar; on the Mac ⌘F goes there too. Type a word or phrase. Search looks at all your bots at once: their names and your rooms, their routines, tasks, notes and Board pages, and what was said in every Thread. Everything is in one list, the newest first, and each result says whose it is. Choose **Show Older Results** to look further back.
+On iPhone or in a narrow iPad window, go back to the list of bots and tap the magnifying glass at the top left. The bots you talked with last are there to choose from until you type. On the Mac or in a wide iPad window, choose **Search** at the top of the sidebar; on the Mac ⌘F goes there too. Type a word or phrase: results show as you type. Search looks at all your bots at once: their names and your rooms, their routines, tasks, notes and Board pages, and what was said in every Thread. Everything is in one list, the newest first, and each result says whose it is. Choose **Show Older Results** to look further back.
 
 Open a result to see it where it belongs: a message in its context, a routine, task, note or page on its page, a bot in its Thread. With a message, **Earlier Messages** and **Later Messages** extend the conversation in either direction. Back returns to your search, with the words still there, and **Back to Thread** returns to the live conversation with your draft intact.
 

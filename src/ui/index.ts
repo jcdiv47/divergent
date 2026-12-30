@@ -9,7 +9,7 @@ export { confirm, ContentSheet, Dialog, FormSheet, PageSheet } from "./Dialog";
 export { StandingContext } from "./standing";
 export { Appear, Arrive, Banner, Empty, Reflow, Skeleton, Spinner } from "./feedback";
 export { CodeScanner } from "./CodeScanner";
-export { Field, KeyField, type KeyFieldControl, SearchField, SearchTrigger, TextArea } from "./Field";
+export { Field, KeyField, type KeyFieldControl, SearchField, TextArea } from "./Field";
 export { Icon, type IconName, type IconTone } from "./Icon";
 export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, PlaceTitle, Popover, popupSurface, SystemMenu, TitleButton } from "./Menu";
 export {
