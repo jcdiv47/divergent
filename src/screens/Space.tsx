@@ -3,8 +3,8 @@
 // keys and does the work; this shows `spaceStatus()`, which it sends whenever something changes.
 
 import { AlertDialog } from "nsh/base";
-import { FileDialog } from "nsh/desktop";
-import { Clipboard, effect, Image, platform, resource, signal, Text, untracked, View } from "nsh";
+import { currentWindow, FileDialog, isAvailable as desktopAvailable, Window } from "nsh/desktop";
+import { cleanup, Clipboard, effect, Image, platform, resource, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { space, type SpaceDevice, spaceLink, spaceStatus } from "../agent";
 import { Page } from "../components/Page";
@@ -13,9 +13,14 @@ import { ago, bytes } from "../format";
 import { Button, toast } from "nsh-ui";
 import { CodeScanner, FormSheet, Group, pointer, Row, TextField, toastError } from "../ui";
 
-const adding = signal(false);
-/** Save Your Recovery Code: the code while the sheet is open. */
-const saving = signal<string | null>(null);
+/** Add a Device…: the window its sheet is open in, which is the one it was asked for in (on the Mac, Settings is a window
+ * of its own, and a sheet in the main one would open behind it). */
+const adding = signal<string | null>(null);
+/** Save Your Recovery Code: the code while the sheet is open, and the window it is open in. */
+const saving = signal<{ code: string; window: string } | null>(null);
+
+/** The id of the window the calling component is in, for the sheets it opens. Only while rendering. */
+export const sheetWindow = () => (desktopAvailable ? currentWindow().id : "main");
 
 const platformName = (id: string) => (id === "ios" ? t("space.platform.ios") : id === "macos" ? "Mac" : id === "android" ? "Android" : id);
 const deviceIcon = (id: string) => (id === "macos" ? "monitor" : "smartphone") as "monitor" | "smartphone";
@@ -41,10 +46,11 @@ async function ask(title: string, description: string, label: string) {
 	return action === "go";
 }
 
-export const showCode = () =>
+export const showCode = (window: string) =>
 	attempt(t("space.save.failed"), async () => {
 		const code = await space.recovery();
-		if (code) saving.set(code);
+		// A window closed in the meantime must not show the code when it is opened again.
+		if (code && (!desktopAvailable || Window.get(window))) saving.set({ code, window });
 	});
 
 // ---- Settings → Devices, where the space's own groups are all there is ---------------------------------------------------------------------------------------
@@ -58,6 +64,7 @@ export function DevicesPage() {
 }
 
 function SpaceGroups() {
+	const window = sheetWindow();
 	const state = () => spaceStatus();
 	const detail = () => {
 		const s = state();
@@ -82,7 +89,7 @@ function SpaceGroups() {
 	const newCode = async () => {
 		if (!(await ask(t("space.newCode.title"), t("space.newCode.detail"), t("space.newCode.commit")))) return;
 		await attempt(t("space.save.failed"), async () => {
-			if (await space.newRecovery()) await showCode();
+			if (await space.newRecovery()) await showCode(window);
 		});
 	};
 	const cleared = signal(0);
@@ -113,7 +120,7 @@ function SpaceGroups() {
 					testID="space-state"
 				/>
 				<If when={state().unsaved}>
-					<Row title={t("space.save.title")} detail={t("space.save.row")} icon="triangle-alert" iconTone="warning" chevron onPress={() => void showCode()} testID="space-save-code" />
+					<Row title={t("space.save.title")} detail={t("space.save.row")} icon="triangle-alert" iconTone="warning" chevron onPress={() => void showCode(window)} testID="space-save-code" />
 				</If>
 			</Group>
 			<Group title={t("space.devices")} note={t("space.devicesNote")}>
@@ -130,7 +137,7 @@ function SpaceGroups() {
 					)}
 				</Each>
 				<If when={known()}>
-					<Row title={t("space.add.button")} icon="plus" iconTone="primary" onPress={() => adding.set(true)} testID="space-add" />
+					<Row title={t("space.add.button")} icon="plus" iconTone="primary" onPress={() => adding.set(window)} testID="space-add" />
 				</If>
 			</Group>
 			<Group title={t("space.copy.title")} note={t("space.copy.note")}>
@@ -197,7 +204,7 @@ export function JoinSpaceSheet() {
 			const unsaved = spaceStatus().unsaved;
 			close();
 			toast(t("space.join.done"), { description: t("space.join.doneDetail") });
-			if (unsaved) void showCode();
+			if (unsaved) void showCode("main");
 		});
 	});
 	const failed = () => {
@@ -246,19 +253,32 @@ export function JoinSpaceSheet() {
 
 // ---- Add a Device… --------------------------------------------------------------------------------------------
 
+/** The sheets Settings opens, once in each window it can show in, named by the window's id. */
+export function SpaceSheets(props: { window: string }) {
+	return (
+		<>
+			<AddDeviceSheet window={props.window} />
+			<SaveCodeSheet window={props.window} />
+		</>
+	);
+}
+
 /** Authenticates, shows the code until a device comes, then its six digits and Add "<name>". */
-export function AddDeviceSheet() {
+function AddDeviceSheet(props: { window: string }) {
+	const open = () => adding() === props.window;
 	const busy = signal(false);
 	const error = signal<string | null>(null);
-	const pairing = () => (adding() ? spaceStatus().pairing : null);
+	const pairing = () => (open() ? spaceStatus().pairing : null);
 	const step = () => pairing()?.state ?? "starting";
 	const close = () => {
-		adding.set(false);
+		adding.set(null);
 		error.set(null);
 		void space.pairCancel();
 	};
+	// The code is good only while its sheet is open, and the sheet goes with its window.
+	cleanup(() => untracked(open) && close());
 	effect(() => {
-		if (!adding()) return;
+		if (!open()) return;
 		untracked(async () => {
 			try {
 				if (!(await space.pairStart())) close();
@@ -293,7 +313,7 @@ export function AddDeviceSheet() {
 	const over = () => step() === "ended" || step() === "failed" || error() !== null;
 	return (
 		<FormSheet
-			open={adding()}
+			open={open()}
 			onClose={close}
 			title={confirming() ? t("space.add.confirmTitle") : t("space.add.title")}
 			description={confirming() ? t("space.add.confirm") : t("space.add.detail")}
@@ -329,17 +349,19 @@ export function AddDeviceSheet() {
 // ---- Save Your Recovery Code ----------------------------------------------------------------------------------
 
 /** The code in four large groups, then a check of two of its parts. */
-export function SaveCodeSheet() {
+function SaveCodeSheet(props: { window: string }) {
+	const open = () => saving()?.window === props.window;
 	const checking = signal<number[] | null>(null);
 	const typed = signal<string[]>(["", ""]);
 	const wrong = signal(false);
-	const parts = () => saving()?.split("-") ?? [];
+	const parts = () => (open() ? saving()!.code.split("-") : []);
 	const close = () => {
 		saving.set(null);
 		checking.set(null);
 		typed.set(["", ""]);
 		wrong.set(false);
 	};
+	cleanup(() => untracked(open) && close());
 	const check = () => {
 		// One of each half, another each time.
 		checking.set([Math.floor(Math.random() * 4), 4 + Math.floor(Math.random() * 4)]);
@@ -366,7 +388,7 @@ export function SaveCodeSheet() {
 	};
 	return (
 		<FormSheet
-			open={saving() !== null}
+			open={open()}
 			onClose={close}
 			title={t("space.save.title")}
 			description={checking() ? t("space.save.check") : t("space.save.detail")}

@@ -7,7 +7,7 @@ import type { SettingsPage } from "../nav";
 import { notificationAccess, turnOnNotifications } from "../notifications";
 import { Button } from "nsh-ui";
 import { Group, type IconName, Row } from "../ui";
-import { showCode } from "./Space";
+import { sheetWindow, showCode } from "./Space";
 
 /** Whether What Bots Can Do was opened here once; null until it is read. */
 const chosen = signal<boolean | null>(null);
@@ -23,11 +23,12 @@ export function toolsSeen() {
 type Step = { id: "code" | "ai" | "tools" | "notifications"; done: boolean; icon: IconName; title: string; button: string; go: () => void };
 
 export function FinishSettingUp(props: { open: (page: SettingsPage) => void }) {
+	const window = sheetWindow();
 	const steps = (): Step[] => {
 		// Nothing is said before all of it is known, or a finished step would show for a moment.
 		if (!spaceStatus().member || spaceView() === null || chosen() === null || notificationAccess() === null) return [];
 		const all: Step[] = [
-			{ id: "code", icon: "key-round", done: !spaceStatus().unsaved, title: t("space.save.title"), button: t("settings.finish.save"), go: () => void showCode() },
+			{ id: "code", icon: "key-round", done: !spaceStatus().unsaved, title: t("space.save.title"), button: t("settings.finish.save"), go: () => void showCode(window) },
 			{ id: "ai", icon: "sparkles", done: ["deepseek", "openrouter", "openai"].some((service) => keyState()[service]), title: t("settings.finish.ai"), button: t("settings.finish.connect"), go: () => props.open("ai") },
 			{ id: "tools", icon: "wrench", done: chosen() === true, title: t("settings.finish.tools"), button: t("settings.finish.choose"), go: () => props.open("tools") },
 			{ id: "notifications", icon: "bell", done: notificationAccess() !== "default", title: t("settings.finish.notifications"), button: t("settings.notifications.turnOn"), go: () => void turnOnNotifications() },
