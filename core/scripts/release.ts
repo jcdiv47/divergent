@@ -9,11 +9,13 @@
 //   bun run release --dry-run     says what it would do, and changes nothing
 //   bun run release ios --unless-released            nothing, when HEAD only records a release already on TestFlight
 //   bun run release ios --since=<commit>             nothing, when HEAD makes the same app as that commit
-//   bun run release mac --publish --if-changed       publishes the Mac app without installing it here, and only when
-//                                                    HEAD has changed the app since the last one published
+//   bun run release mac --publish --if-changed       publishes the Mac app without closing the one open here, and only
+//                                                    when HEAD has changed the app since the last one published
+//   bun run release --publish --if-changed --since=<commit>    every app, unless none of them would change
 //
-// daily.ts runs these on a Mac: for iOS after a push to main, and for the Mac every day. Started by hand, GitHub does the
-// same (.github/workflows/testflight.yml and release.yml). None of them commits anything, so numbers follow from App Store Connect and the published releases too.
+// Released together, the apps have one version and build. daily.ts does that on a Mac after a push to main. Started by
+// hand, GitHub releases one or the other (.github/workflows/testflight.yml and release.yml). None of them commits anything,
+// so numbers follow from App Store Connect and the published releases too.
 //
 // The version is nsh.json's. A Mac takes a new app only for a higher version, so a release of the Mac app raises the last
 // digit there, unless nsh.json already has a higher version than Macs were offered. The build number is above the highest
@@ -71,8 +73,9 @@ if (changed && targets.length > 1) stop("Ask what changed by itself.");
 const ios = targets.length === 0 || targets.includes("ios");
 const mac = targets.length === 0 || targets.includes("mac");
 
-if ((publishOnly || ifChanged) && (ios || !mac)) stop("--publish and --if-changed are for mac.");
-if (since !== undefined && (!ios || mac)) stop("--since is for ios.");
+if ((publishOnly || ifChanged) && !mac) stop("--publish and --if-changed are for mac, or every app.");
+if (since !== undefined && !ios) stop("--since is for ios, or every app.");
+if (unlessReleased && mac) stop("--unless-released is for ios.");
 
 const CONFIG = join(root, "nsh.json");
 const app = JSON.parse(readFileSync(CONFIG, "utf8")) as { id: string; name: string; version: string; updater: { github: string } } & Record<string, unknown>;
@@ -249,6 +252,34 @@ function macIdentity(): string {
 }
 
 const running = () => read("pgrep", "-f", `^${EXECUTABLE}`) !== "";
+
+/** Replaces the installed app unless it is open: that one downloads the release by itself. A Mac can keep a launch agent from
+ * changing apps (Privacy & Security → App Management), which is no reason to fail: the app then updates itself too. */
+function installIfClosed() {
+	if (!existsSync(INSTALLED)) return;
+	if (running()) return console.log("\nDivergent is open here, so it updates itself: Settings → Advanced → Updates does it at once");
+	const next = "/Applications/.Divergent-next.app";
+	const previous = join(root, ".nsh/previous");
+	try {
+		rmSync(next, { recursive: true, force: true });
+		for (const command of [["ditto", join(out, "Divergent.app"), next], ["codesign", "--verify", "--deep", "--strict", next]]) {
+			if (Bun.spawnSync(command, { stdin: "ignore", stderr: "inherit" }).exitCode !== 0) throw new Error(`${command[0]} failed`);
+		}
+		rmSync(previous, { recursive: true, force: true });
+		mkdirSync(previous, { recursive: true });
+		renameSync(INSTALLED, join(previous, "Divergent.app"));
+		try {
+			renameSync(next, INSTALLED);
+		} catch (error) {
+			renameSync(join(previous, "Divergent.app"), INSTALLED);
+			throw error;
+		}
+		console.log(`\nInstalled it in ${INSTALLED}`);
+	} catch (error) {
+		rmSync(next, { recursive: true, force: true });
+		console.log(`\nNot installed in ${INSTALLED}, which updates itself: ${error instanceof Error ? error.message : String(error)}`);
+	}
+}
 
 /** Replaces the installed app, asking a running one to quit first and opening the new one after. The app it replaces
  * stays in .nsh/previous. */
@@ -471,14 +502,13 @@ if (unlessReleased && (await recordsRelease(id))) {
 	console.log(`Nothing to release: this commit records build ${committed?.build}, which is on TestFlight.`);
 	process.exit(0);
 }
-if (since !== undefined && sameApp(since)) {
-	console.log(`Nothing to release: the app is the one of ${since.slice(0, 7)}.`);
-	process.exit(0);
-}
-if (ifChanged && offered?.record?.commit !== undefined && sameApp(offered.record.commit)) {
+const sameIos = since !== undefined && sameApp(since);
+const sameMac = ifChanged && offered?.record?.commit !== undefined && sameApp(offered.record.commit);
+// One that changed takes the other along, so both keep one number.
+if ((!ios || sameIos) && (!mac || sameMac)) {
 	// Said first: daily.ts looks for it. An earlier run may have reached GitHub and not the site.
-	console.log(`Nothing to release: the app is the one published as ${offered.version} (${offered.build}).`);
-	if (!dryRun) await updateSite();
+	console.log(`Nothing to release: the app is the one ${mac ? `published as ${offered?.version} (${offered?.build})` : `of ${since?.slice(0, 7)}`}.`);
+	if (mac && !dryRun) await updateSite();
 	process.exit(0);
 }
 const installed = mac ? Number.parseInt(plist("CFBundleVersion"), 10) || 0 : 0;
@@ -497,7 +527,7 @@ app.version = mac ? macVersion(before, offered?.version ?? last?.version ?? null
 console.log(`${app.name} ${app.version} (${build})`);
 if (app.version !== before) console.log(`  The version goes up from ${before}${mac ? ", or Macs wouldn't be offered it" : ", to the last release's"}`);
 if (store !== null) console.log(`  iPhone and iPad → TestFlight, ${store.profiles.map(({ profile }) => (profile === null ? "with a new App Store profile" : `with the profile "${profile.attributes.name}"`)).join(" and ")}`);
-if (identity !== null) console.log(`  Mac → ${publishOnly ? "not installed" : INSTALLED}, signed by ${identity.slice(0, 8)}`);
+if (identity !== null) console.log(`  Mac → ${INSTALLED}${publishOnly ? " unless it is open" : ""}, signed by ${identity.slice(0, 8)}`);
 if (mac) console.log(feed === null ? `  Installed Macs → ${app.updater.github}` : `  Installed Macs get no update: ${feed}`);
 if (mac) console.log(noAndroid === null ? "  Android → the same, as an APK" : `  Android → not released: ${noAndroid}`);
 if (mac && feed === null && noAndroid !== null && offered?.android) stop("Installed Android apps would no longer be offered the last one. Fix that first.");
@@ -539,8 +569,6 @@ const made: Release = { version: app.version, build, commit: read("git", "-C", r
 const record = () => writeFileSync(RECORD, text(made));
 if (ios) {
 	run(["nsh", "publish", "ios", join(out, "Divergent.ipa"), "--app-id", id, "--testflight-only", "--no-wait"]);
-	await processed(id, build);
-	record();
 }
 if (mac) {
 	if (!publishOnly) await install();
@@ -549,5 +577,12 @@ if (mac) {
 		freshDist();
 		await publish(build, made, { archives: archives(out) });
 	}
+	// Once it is published, so this Mac never has a version that others weren't offered.
+	if (publishOnly) installIfClosed();
+}
+// Last, since Apple can take long and the other apps needn't wait for it. What it refuses at once stopped the upload.
+if (ios) {
+	await processed(id, build);
+	record();
 }
 console.log(`\nReleased ${app.name} ${app.version} (${build}). Commit release.json and what else it changed (git status).`);
