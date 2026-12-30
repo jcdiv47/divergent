@@ -1050,7 +1050,7 @@ prevented, the disk nearly full, an update waiting), and the month's cost for ev
 - **Models and Keys**: shared keys, the models allowed (switches grouped by provider, with prices), each tier's default, the economy model,
   and whether people may use their own key.
 - **Budget**: the monthly and daily limit, and **When It's Used Up**: **Switch to a Cheaper Model** with the allowance, or **Stop**.
-- **Services at Home**: the addresses opened, and for whom. It says why the rest is closed.
+- **Services at Home**: the addresses opened, and for whom. It says why the rest is closed to others.
 - **Backups**, **Relay**, **Updates**, **Name and Machine** (sleep, disk, **Move Server…**) and **Log**.
 
 A request for more is a notification and a line on top of People: the person, the amount, their note, and **Raise This Month**, **Raise Every

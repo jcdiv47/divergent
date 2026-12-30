@@ -32,6 +32,12 @@
 	</section>
 
 	<section>
+		<div class="heading"><h2>Connections</h2><div class="buttons"><button id="add-mcp">Add MCP Server…</button><button id="add-ssh">Add SSH Host…</button></div></div>
+		<p class="quiet">Set up once here, for everyone or the people you choose. Their apps show them ready to use, and never the token or key. Everybody still approves what their own bots do.</p>
+		<ul id="connections" class="group"></ul>
+	</section>
+
+	<section>
 		<h2>Administration log</h2>
 		<ul id="log" class="group"></ul>
 	</section>
@@ -46,6 +52,43 @@
 		<p class="error" role="alert"></p>
 		<div class="buttons"><button type="button" id="ask-cancel">Cancel</button><button id="ask-go"></button></div>
 	</form>
+</dialog>
+
+<dialog id="connection" aria-labelledby="connection-title">
+	<form method="dialog">
+		<h2 id="connection-title"></h2>
+		<div id="connection-mcp">
+			<label>Name<input name="name" type="text" maxlength="32" autocomplete="off" placeholder="Home Assistant"></label>
+			<label>Address<input name="url" type="url" maxlength="2000" autocomplete="off" placeholder="https://example.com/mcp"></label>
+			<label>Token<input name="token" type="password" autocomplete="off"></label>
+			<label class="check" id="connection-forget"><input name="forgetToken" type="checkbox">Remove the saved token</label>
+			<label>Description<input name="description" type="text" maxlength="200" autocomplete="off" placeholder="What its tools are for"></label>
+		</div>
+		<div id="connection-ssh">
+			<label>Host<input name="alias" type="text" maxlength="253" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="studio.local"></label>
+			<label>User<input name="user" type="text" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="A limited account for bots"></label>
+			<label>Port<input name="port" type="number" min="1" max="65535" placeholder="22"></label>
+			<div class="found"><p class="quiet">Host's fingerprint</p><p id="connection-fingerprint" class="code" aria-live="polite"></p><button type="button" id="connection-look">Look at the Host</button></div>
+			<p class="quiet">Compare it with the one that <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> shows on the host.</p>
+			<label class="check"><input name="readOnly" type="checkbox">This account can only read, so commands run without asking</label>
+		</div>
+		<fieldset>
+			<legend>Who gets it</legend>
+			<label class="check"><input name="who" type="radio" value="all">Everyone, also people added later</label>
+			<label class="check"><input name="who" type="radio" value="some">Chosen people</label>
+			<div id="connection-people"></div>
+		</fieldset>
+		<label>Administrator password<input name="password" type="password" autocomplete="current-password" required></label>
+		<p class="error" role="alert"></p>
+		<div class="buttons"><button type="button" id="connection-cancel">Cancel</button><button id="connection-go" class="primary">Save</button></div>
+	</form>
+</dialog>
+
+<dialog id="key" aria-labelledby="key-title">
+	<h2 id="key-title"></h2>
+	<p id="key-text"></p>
+	<p id="key-line" class="code"></p>
+	<div class="buttons"><button id="key-copy">Copy Key</button><button id="key-close" class="primary">Done</button></div>
 </dialog>
 
 <dialog id="link" aria-labelledby="link-title">

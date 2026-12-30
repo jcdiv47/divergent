@@ -8,7 +8,7 @@ import { num, obj, opt, str } from "@earendil-works/pi-schema";
 import { native } from "../host/native.ts";
 import { env } from "./env.ts";
 import { RoleDoc, type RoleState } from "./state.ts";
-import { limitedTo, serves } from "./connections.ts";
+import { type Choice, isShared, limitedTo, serves, type SharedConnection } from "./connections.ts";
 import { fence } from "./tools.ts";
 import { shortId } from "./vault.ts";
 import { english, refuse, said, saidOf, type Said } from "./said.ts";
@@ -30,9 +30,11 @@ export type SshHost = {
 	createdAt: number;
 	/** Bumped by every save: a call approved under an earlier revision isn't sent. */
 	rev: number;
+	/** Shared by the administrator: whether its account can only read, as they say. Not in the person's own list. */
+	shared?: { readOnly: boolean };
 };
 
-export type SshState = { hosts: SshHost[]; prefixes: Record<string, string>; [key: string]: any };
+export type SshState = { hosts: SshHost[]; prefixes: Record<string, string>; choices?: Record<string, Choice<SshPolicy>>; [key: string]: any };
 
 export const SshDoc = defineDoc<SshState>({
 	kind: "app.ssh",
@@ -72,8 +74,9 @@ function asked<T extends object>(ask: (handle: number) => void): Promise<T> {
 	});
 }
 
-type Reached = Pick<SshHost, "alias"> & Partial<Pick<SshHost, "user" | "port" | "hostKey">>;
-const spec = ({ alias, user, port, hostKey }: Reached) => JSON.stringify({ alias, user, port, hostKey });
+type Reached = Pick<SshHost, "alias"> & Partial<Pick<SshHost, "id" | "user" | "port" | "hostKey" | "shared">>;
+/** A shared host is reached by its ID: the host knows the rest, and its key. */
+const spec = ({ id, alias, user, port, hostKey, shared }: Reached) => JSON.stringify({ alias, user, port, hostKey, ...(shared ? { shared: id } : {}) });
 
 /** Runs `script` with `sh -s` on a host. */
 export function runOnHost(host: Reached, script: string, timeoutMs: number): Promise<SshResult> {
@@ -240,6 +243,7 @@ function destination(input: Record<string, unknown>): { alias: string; user: str
 
 export class SshHub {
 	state: SshState = { hosts: [], prefixes: {} };
+	private shared: SshHost[] = [];
 	private commit?: (change: (state: SshState) => void) => Promise<void>;
 	private changed: () => void = () => {};
 	enabled = false;
@@ -250,10 +254,28 @@ export class SshHub {
 		this.changed = options.changed;
 	}
 
+	/** Takes the hosts the administrator shares now. */
+	share(list: SharedConnection[]): void {
+		this.shared = list
+			.filter((s) => s.kind === "ssh")
+			.map((s) => ({ id: s.id, alias: s.alias!, user: s.user!, ...(s.port !== undefined && s.port !== 22 ? { port: s.port } : {}), hostKey: s.hostKey!, fingerprint: s.fingerprint!, policy: s.readOnly ? "read" : "ask", createdAt: 0, rev: s.rev, shared: { readOnly: s.readOnly === true } }));
+	}
+
+	/** The person's own hosts, and those the administrator shares. */
+	hosts(): SshHost[] {
+		const shared = this.shared.map((host) => {
+			const { policy, bots, rev = 0 } = this.state.choices?.[host.id] ?? {};
+			// "Read" is the administrator's word about the account, and no longer counts once they took it back.
+			const chosen = policy === "read" && !host.shared!.readOnly ? undefined : policy;
+			return { ...host, ...(chosen ? { policy: chosen } : {}), ...(bots ? { bots } : {}), rev: host.rev * 1_000_000 + rev };
+		});
+		return [...this.state.hosts, ...shared];
+	}
+
 	/** A host by its alias (as tools name it) or ID. */
 	host(name: unknown): SshHost | undefined {
 		const key = String(name ?? "").trim().toLowerCase();
-		return this.state.hosts.find((h) => h.alias.toLowerCase() === key || h.id === key);
+		return this.hosts().find((h) => h.alias.toLowerCase() === key || h.id === key);
 	}
 
 	/** `ssh_exec`'s class follows its host's policy; the other tools' classes are fixed. */
@@ -304,7 +326,7 @@ export class SshHub {
 	}
 
 	view(): unknown[] {
-		return this.state.hosts.map((h) => ({ id: h.id, alias: h.alias, user: h.user, port: h.port ?? null, fingerprint: h.fingerprint, policy: h.policy, bots: h.bots ?? null, rev: h.rev }));
+		return this.hosts().map((h) => ({ id: h.id, alias: h.alias, user: h.user, port: h.port ?? null, fingerprint: h.fingerprint, policy: h.policy, bots: h.bots ?? null, rev: h.rev, shared: h.shared ?? null }));
 	}
 
 	/** One Settings change: create, edit or remove a host (each needs device authentication). */
@@ -315,6 +337,17 @@ export class SshHub {
 		const input = (message.host ?? {}) as Record<string, unknown>;
 		const id = String(input.id ?? "");
 		const existing = this.state.hosts.find((h) => h.id === id);
+		const shared = this.shared.find((h) => h.id === id);
+		if (shared) {
+			// What it is and where, the administrator decides.
+			if (op === "remove") throw refuse("ssh.sharedStays");
+			const policy = String(input.policy ?? "ask") as SshPolicy;
+			if (!["allow", "ask", "review", ...(shared.shared!.readOnly ? ["read"] : [])].includes(policy)) throw refuse("ssh.badPolicy");
+			await this.commit!((state) => {
+				state.choices = { ...state.choices, [id]: { policy, ...limitedTo(input.bots), rev: (state.choices?.[id]?.rev ?? 0) + 1 } };
+			});
+			return { id };
+		}
 		if (op === "remove") {
 			if (existing === undefined) throw refuse("ssh.gone");
 			await this.commit!((state) => {
@@ -332,10 +365,10 @@ export class SshHub {
 		const fingerprint = native.sshFingerprint(hostKey);
 		const policy = String(input.policy ?? "ask") as SshPolicy;
 		if (!["read", "allow", "ask", "review"].includes(policy)) throw refuse("ssh.badPolicy");
-		const taken = this.state.hosts.find((h) => h.id !== id && h.alias.toLowerCase() === alias.toLowerCase());
+		const taken = this.hosts().find((h) => h.id !== id && h.alias.toLowerCase() === alias.toLowerCase());
 		if (taken) throw refuse("ssh.taken", { host: alias });
 		if (op === "create") {
-			if (!/^[a-z0-9]{6,16}$/.test(id) || existing !== undefined) throw refuse("ssh.badId");
+			if (!/^[a-z0-9]{6,16}$/.test(id) || isShared(id) || existing !== undefined) throw refuse("ssh.badId");
 			if (this.state.hosts.length >= 32) throw refuse("ssh.limit");
 		} else if (op !== "edit" || existing === undefined) {
 			throw refuse("ssh.gone");
@@ -358,7 +391,7 @@ export class SshHub {
 
 	/** Test Connection: a fixed `printf` through `sh -s`; the exact reply and a clean exit within 15 seconds. */
 	async test(id: string): Promise<{ ok: boolean; message: Said; rev: number }> {
-		const host = this.state.hosts.find((h) => h.id === id);
+		const host = this.hosts().find((h) => h.id === id);
 		if (host === undefined) throw refuse("ssh.gone");
 		const nonce = shortId();
 		try {

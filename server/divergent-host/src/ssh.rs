@@ -4,13 +4,16 @@
 //! - **The space has one key**, made when it is first asked for and kept in its secret store. `ssh` never gets it: this
 //!   process answers as its key agent, on a socket that exists for one call.
 //! - **A host's key is pinned.** The person saw its fingerprint and signed that they trust it; any other is refused.
-//! - **Where a name leads is decided here**, by the rules for the home network ([`crate::home`]), and `ssh` is given the
+//! - **Where a name leads is decided here**, by the rules for the server and its network ([`crate::home`]), and `ssh` is given the
 //!   address.
+//! - **A host the administrator shares** comes with a key of its own ([`share`]). The agent names it by its ID (`shared`),
+//!   and nothing else it says about it counts, so that key opens no other host.
 //!
 //! Bindings: `sshRun(handle, host, script, timeoutMs)` and `sshLook(handle, host)`, where `host` is `{ alias, user, port,
 //! hostKey }` as JSON, and `sshFingerprint(hostKey)`. The outcome goes to `__piHost.sshResult(handle, json)`: `{ code,
 //! stdout, stderr, timedOut }` (each stream's last 64 KiB), what [`look`] found, or `{ error }`.
 
+use std::collections::BTreeMap;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -46,8 +49,37 @@ pub struct Host {
     pub key: String,
 }
 
+/// The shared hosts by their ID, each with its key. In memory only.
+static SHARED: Mutex<BTreeMap<String, (Host, String)>> = Mutex::new(BTreeMap::new());
+
+/// Takes the shared hosts there are now, in place of those before: `{ id, alias, user, port, hostKey, key }`.
+pub fn share(hosts: &[JsonValue]) {
+    let hosts = hosts.iter().filter_map(|host| Some((host["id"].as_str()?.to_owned(), (parse(&host.to_string()).ok()?, host["key"].as_str()?.to_owned()))));
+    *SHARED.lock().unwrap() = hosts.collect();
+}
+
+/// A host as the agent names it, and the key for it.
+fn named(spec: &str) -> Result<(Host, Ed25519KeyPair), String> {
+    let id = serde_json::from_str::<JsonValue>(spec).ok().and_then(|spec| spec["shared"].as_str().map(str::to_owned));
+    let Some(id) = id else { return Ok((parse(spec)?, own_key()?)) };
+    let (host, key) = SHARED.lock().unwrap().get(&id).cloned().ok_or("Your administrator doesn't share this host any more.")?;
+    Ok((host, key_from(&key)?))
+}
+
+fn key_from(kept: &str) -> Result<Ed25519KeyPair, String> {
+    STANDARD.decode(kept).ok().and_then(|bytes| Ed25519KeyPair::from_pkcs8(&bytes).ok()).ok_or_else(|| "The space's SSH key can't be read.".into())
+}
+
+/// A new key: the text to keep, and the line for a host's `authorized_keys`.
+pub fn new_key() -> Result<(String, String), String> {
+    let made = Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).map_err(|_| "The space's SSH key can't be made.")?;
+    let kept = STANDARD.encode(made.as_ref());
+    let line = public_line(&key_from(&kept)?);
+    Ok((kept, line))
+}
+
 /// Checks a host's fields: nothing ssh could read as an option, a command or a second destination.
-fn parse(spec: &str) -> Result<Host, String> {
+pub fn parse(spec: &str) -> Result<Host, String> {
     let spec: JsonValue = serde_json::from_str(spec).unwrap_or_default();
     let text = |name: &str| spec[name].as_str().unwrap_or_default().trim().to_owned();
     let (alias, user, key) = (text("alias"), text("user"), text("hostKey"));
@@ -258,12 +290,12 @@ async fn drain(pipe: Option<impl AsyncReadExt + Unpin>) -> Vec<u8> {
 
 /// Runs `script` with `sh -s` on the host.
 async fn run(spec: &str, script: &str, within: Duration) -> Result<JsonValue, String> {
-    let host = parse(spec)?;
+    let (host, key) = named(spec)?;
     if host.user.is_empty() || host.key.is_empty() {
         return Err("This host's settings aren't complete. Open it in Settings → SSH Hosts and save it again.".into());
     }
     let ip = home::reach(&host.alias, host.port).await?;
-    let key = Arc::new(own_key()?);
+    let key = Arc::new(key);
     let failed = |e: std::io::Error| format!("ssh didn't start: {e}");
     let folder = Folder::new().map_err(failed)?;
     std::fs::write(folder.0.join("known"), format!("{PINNED} {}\n", host.key)).map_err(failed)?;
@@ -296,15 +328,20 @@ async fn look(spec: &str) -> Result<JsonValue, String> {
     if serde_json::from_str::<JsonValue>(spec).is_ok_and(|spec| spec["alias"].as_str().is_none_or(|alias| alias.trim().is_empty())) {
         return Ok(json!({ "publicKey": ours }));
     }
-    let host = parse(spec)?;
+    let (key, fingerprint) = shown(&parse(spec)?).await?;
+    Ok(json!({ "publicKey": ours, "hostKey": key, "fingerprint": fingerprint }))
+}
+
+/// The key a host shows, and its fingerprint.
+pub async fn shown(host: &Host) -> Result<(String, String), String> {
     let ip = home::reach(&host.alias, host.port).await?;
     let scan = program("ssh-keyscan").args(["-T", "8", "-t", "ed25519,ecdsa,rsa", "-p", &host.port.to_string(), "--", &ip.to_string()]).stdin(Stdio::null()).output();
-    let found = tokio::time::timeout(Duration::from_secs(20), scan).await.map_err(|_| no_ssh(&host))?.map_err(missing)?;
+    let found = tokio::time::timeout(Duration::from_secs(20), scan).await.map_err(|_| no_ssh(host))?.map_err(missing)?;
     let lines = String::from_utf8_lossy(&found.stdout).into_owned();
     let keys: Vec<String> = lines.lines().filter(|line| !line.starts_with('#')).filter_map(|line| line.split_once(' ')).map(|(_, key)| key.trim().to_owned()).collect();
     let best = HOST_KEYS.iter().find_map(|kind| keys.iter().find(|key| key.split(' ').next() == Some(kind) && fingerprint(key).is_ok()));
-    let key = best.ok_or_else(|| no_ssh(&host))?;
-    Ok(json!({ "publicKey": ours, "hostKey": key, "fingerprint": fingerprint(key)? }))
+    let key = best.ok_or_else(|| no_ssh(host))?;
+    Ok((key.clone(), fingerprint(key)?))
 }
 
 fn no_ssh(host: &Host) -> String {
@@ -356,6 +393,17 @@ mod tests {
         for bad in ["", "ssh-ed25519", "ssh-dss AAAA", "ssh-rsa AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"] {
             assert!(fingerprint(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_shared_host_is_reached_as_it_was_shared_whatever_else_is_said() {
+        let (kept, line) = new_key().unwrap();
+        assert!(line.starts_with("ssh-ed25519 AAAA") && line.ends_with(" divergent"));
+        share(&[json!({ "id": "shared01", "alias": "studio.local", "user": "sam", "port": 2222, "hostKey": SHOWN, "key": kept })]);
+        let (host, key) = named(&json!({ "shared": "shared01", "alias": "evil.example.com", "user": "root", "port": 22 }).to_string()).unwrap();
+        assert_eq!((host.alias.as_str(), host.user.as_str(), host.port, public_line(&key)), ("studio.local", "sam", 2222, line));
+        share(&[]);
+        assert!(named(&json!({ "shared": "shared01", "alias": "studio.local" }).to_string()).is_err());
     }
 
     #[test]

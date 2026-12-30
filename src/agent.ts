@@ -175,8 +175,10 @@ export type McpServer = {
 	tools: { name: string; title: string | null; readOnly: boolean }[];
 	hasToken: boolean;
 	plainHttp: boolean;
+	/** Set up by the administrator, for others too. A server from before that doesn't say. */
+	shared?: boolean;
 };
-export type SshHost = { id: string; alias: string; user: string; port: number | null; /** Of the key it has to show. */ fingerprint: string; policy: "read" | "allow" | "ask" | "review"; /** As a server's. */ bots: string[] | null; rev: number };
+export type SshHost = { id: string; alias: string; user: string; port: number | null; /** Of the key it has to show. */ fingerprint: string; policy: "read" | "allow" | "ask" | "review"; /** As a server's. */ bots: string[] | null; rev: number; /** Set up by the administrator, who says whether its account can only read. */ shared?: { readOnly: boolean } | null };
 /** `look`: the color and symbol chosen for it; none until then (`src/components/look.ts` draws one from its ID). */
 export type Bot = {
 	id: string;

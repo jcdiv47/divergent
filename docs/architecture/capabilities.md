@@ -10,7 +10,7 @@ Everything the assistant can do comes from **connectors**. A connector is a Pi D
 | **Mac** (Shortcuts, Messages, Music, local shell) | On a Mac of the person's | [Below](#mac-connectors) |
 | **Weather** | In the space (Open-Meteo), or on an Apple device (Apple Weather) | [Below](#device-tools) |
 | **Web** (`web_search`, `web_fetch`) | In the space | Search through Brave or DeepSeek, whichever key is set ([Providers and keys](runtime.md#providers-and-keys)); DeepSeek Fetch; per-service rate limits and quotas |
-| **MCP, Streamable HTTP** | In the space | `pi-mcp`; the built-in Amap server (with an Amap key), GitHub; servers on the home network once [the administrator opened them](administration.md#tools) |
+| **MCP, Streamable HTTP** | In the space | `pi-mcp`; the built-in Amap server (with an Amap key), GitHub; servers the administrator [shares](administration.md#shared-connections); servers on the home network, for others than the administrator once [it was opened to them](administration.md#tools) |
 | **MCP, local program** | On a Mac of the person's | `pi-mcp` over the app's process and pipe bindings |
 | **SSH** | In the space, or through a Mac of the person's | System OpenSSH with detached jobs ([SSH hosts](#ssh-hosts)) |
 | **Codemode** | In the space | Scripts call any read tool, device tools included |
@@ -120,7 +120,7 @@ It says who may use a connection, not what a call may do: that is the write poli
 
 ## MCP servers
 
-- Added only by you, in **Settings → Advanced → MCP Servers**, with device authentication. No tool can add a server. Adding one is its first-use approval. Its write policy defaults to `ask`.
+- Added only by you, in **Settings → Advanced → MCP Servers**, with device authentication, or [shared by the administrator](administration.md#shared-connections). No tool can add a server. Adding one is its first-use approval. Its write policy defaults to `ask`.
 - Removing a server or changing its address (scheme, host or port) deletes its [Authorization token](trust.md#secrets).
 - Streamable HTTP servers connect from the space. A Mac's app also runs local stdio programs and passes their messages on, each shown with its program and arguments and approved on that Mac before it runs. Its tools are there while that app runs.
 - An MCP Apps page can list app-visible tools on its original server and submit up to eight simultaneous requests. Native reviews appear one at a time in request order. A separate text capability lets an app propose a message for the Thread even if it exposes no app-visible tools. Each tool call or message requires native review and device authentication. Offline, the saved result shows. The limits are in [Artifacts](artifacts.md#mcp-apps).
@@ -128,9 +128,9 @@ It says who may use a connection, not what a call may do: that is the write poli
 
 ## SSH hosts
 
-Hosts are added in **Settings → Advanced → SSH Hosts**, with device authentication; no tool can add one. The administrator has to allow SSH for the person ([Tools](administration.md#tools)). Each host is reached one of two ways, chosen when it is added:
+Hosts are added in **Settings → Advanced → SSH Hosts**, with device authentication, or [shared by the administrator](administration.md#shared-connections), each with a key of its own; no tool can add one. The administrator has to allow SSH for the person ([Tools](administration.md#tools)). Each host is reached one of two ways, chosen when it is added:
 
-- **From the server** (the default), so routines can check a host whatever devices are on. The space has an SSH key of its own, made when the page for its first host opens and kept in its secret store. Settings shows the public half to put on the host. The space runs system OpenSSH with a configuration of its own, never the machine's, and answers as its key agent, so the private key is never written to disk or handed to a program. It looks the name up itself and gives OpenSSH the address, so the rules for the home network hold. A host in the home network needs its address and port opened by the administrator, like any other there.
+- **From the server** (the default), so routines can check a host whatever devices are on. The space has an SSH key of its own, made when the page for its first host opens and kept in its secret store. Settings shows the public half to put on the host. The space runs system OpenSSH with a configuration of its own, never the machine's, and answers as its key agent, so the private key is never written to disk or handed to a program. It looks the name up itself and gives OpenSSH the address, so the rules for the [home network](administration.md#tools) hold: a host there needs its address and port opened by the administrator, except for the administrator's own bots.
 - **Through a Mac**, for hosts only that Mac knows how to reach. Its app uses the login's existing SSH keys, agent, configuration and trusted hosts, and works while the app runs there. It is added on that Mac; other devices show it and can't change it.
 
 What follows holds for both:

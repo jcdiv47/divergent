@@ -65,7 +65,7 @@ import { DEVICE_GROUPS, groupOn } from "./device.ts";
 import { SshDoc, sshHub, sshResult, type SshState } from "./ssh.ts";
 import { shellResult, shellHere, shellStatus } from "./shell.ts";
 import { setWebhooks, ALL_TOOLS, answeredDecisions, DecisionSignal, ORCHESTRATOR_OFFERED, pendingDecisions, ROLES, runAction, toolsFor } from "./tools.ts";
-import { serves } from "./connections.ts";
+import { serves, type SharedConnection } from "./connections.ts";
 import { addUsage, applyFlush, compacted, compactionHooks, FACTS_BUDGET, type Flush, MemoryDoc, type MemoryState, OPEN_LIMIT } from "./memory.ts";
 import { Recall, RECALL_LIMIT, recallDoc, type RecallDoc, type RecallEntry } from "./recall.ts";
 import { type Attached, attachedInput, PART_CHARS, Uploads } from "./attachments.ts";
@@ -655,6 +655,9 @@ export class App implements AppEnv {
 			if (!mcp.servers.some((s) => s.builtin === "amap") && native.hasSecret("amap"))
 				mcp.servers.unshift({ id: "amap", name: "Amap", kind: "http", policy: "ask", enabled: false, builtin: "amap", createdAt: 0 });
 			mcp.index = {};
+			// What the administrator shares is said anew, and asks like everything else.
+			mcp.choices = {};
+			ssh.choices = {};
 			delete (await tx.doc(AwayDoc)).current;
 		}, context);
 		this.prefsCache = ((await this.harness.snapshot(PrefsDoc, context)) as Prefs | undefined) ?? this.prefsCache;
@@ -845,7 +848,7 @@ export class App implements AppEnv {
 				section("ssh_hosts", async (input) => {
 					const role = await roleOf(input as never);
 					if (!sshHub.enabled || !["orchestrator", "operator", "coder"].includes(role.role)) return undefined;
-					const hosts = sshHub.state.hosts.filter((h) => serves(h, role.botId));
+					const hosts = sshHub.hosts().filter((h) => serves(h, role.botId));
 					if (hosts.length === 0) return undefined;
 					const policy = { read: "read-only account, commands run without asking", allow: "runs without asking in requests the user starts", ask: "asks each time", review: "asks unless the call clearly matches the request" };
 					const lines = hosts.map((h) => `- ${h.alias} (as ${h.user}): ${policy[h.policy]}`);
@@ -1589,6 +1592,14 @@ export class App implements AppEnv {
 			case "away-end":
 				await this.back(botId);
 				return;
+			// The connections the administrator shares, and that what the space may reach has changed.
+			case "shared": {
+				const list = (Array.isArray(m.connections) ? m.connections : []) as SharedConnection[];
+				sshHub.share(list);
+				await mcpHub.share(list);
+				this.changed();
+				return;
+			}
 			case "webhooks":
 				// Only from the space's own process: where a webhook can arrive (routines.md "Event sources").
 				this.webhooks = (m.webhooks ?? null) as typeof this.webhooks;
@@ -2333,7 +2344,8 @@ export class App implements AppEnv {
 			await this.harness.commit(async (tx) => {
 				const prefs = await tx.doc(PrefsDoc);
 				prefs.bots = prefs.bots.filter((b) => b.id !== botId);
-				for (const connection of [...((await tx.doc(McpDoc)) as McpState).servers, ...((await tx.doc(SshDoc)) as SshState).hosts]) {
+				const [mcp, ssh] = [(await tx.doc(McpDoc)) as McpState, (await tx.doc(SshDoc)) as SshState];
+				for (const connection of [...mcp.servers, ...ssh.hosts, ...Object.values(mcp.choices ?? {}), ...Object.values(ssh.choices ?? {})]) {
 					if (connection.bots?.includes(botId)) connection.bots = connection.bots.filter((id) => id !== botId);
 				}
 				delete (await tx.doc(SeenDoc)).seen[botId];

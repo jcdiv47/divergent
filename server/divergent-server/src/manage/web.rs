@@ -34,6 +34,8 @@ const FREE: u32 = 5;
 const LONGEST_WAIT: u64 = 60;
 /// How long the manager may take to answer.
 const PATIENCE: Duration = Duration::from_secs(20);
+/// The same for looking at a host, which may not answer at any of its addresses.
+const LOOKING: Duration = Duration::from_secs(45);
 
 // ---- the password ---------------------------------------------------------------------------------------------------
 
@@ -133,6 +135,8 @@ pub fn listen(port: u16, password: Value, socket: &Path) -> Result<Listener, Str
         .route("/api/logout", post(logout))
         .route("/api/people", post(add))
         .route("/api/people/change", post(change))
+        .route("/api/connections", post(connection))
+        .route("/api/connections/look", post(look))
         .route("/api/link", post(link))
         .route("/api/link/end", post(end_link))
         .route_layer(from_fn_with_state(page.clone(), signed_in))
@@ -211,8 +215,12 @@ impl Page {
     }
 
     fn ask(&self, message: &Value) -> Result<Value, Refusal> {
+        self.ask_for(message, PATIENCE)
+    }
+
+    fn ask_for(&self, message: &Value, patience: Duration) -> Result<Value, Refusal> {
         let stream = self.send(message)?;
-        let _ = stream.set_read_timeout(Some(PATIENCE));
+        let _ = stream.set_read_timeout(Some(patience));
         let mut line = String::new();
         let said = BufReader::new(stream).read_line(&mut line).ok().and_then(|_| serde_json::from_str::<Value>(&line).ok());
         let said = said.ok_or_else(|| refuse(StatusCode::SERVICE_UNAVAILABLE, "The manager doesn't answer."))?;
@@ -263,7 +271,7 @@ impl Page {
             .collect();
         let link = self.link.lock().unwrap().as_ref().map(|link| link.says.lock().unwrap().clone());
         let backup = &said["backup"];
-        Ok(Json(json!({ "name": said["name"], "version": said["version"], "relay": said["relay"], "backup": { "on": !backup["folder"].is_null(), "at": backup["at"], "error": backup["error"] }, "people": people, "log": said["log"], "link": link })))
+        Ok(Json(json!({ "name": said["name"], "version": said["version"], "relay": said["relay"], "backup": { "on": !backup["folder"].is_null(), "at": backup["at"], "error": backup["error"] }, "people": people, "log": said["log"], "connections": said["connections"], "link": link })))
     }
 }
 
@@ -322,6 +330,27 @@ async fn change(State(page): State<Arc<Page>>, Json(asked): Json<Value>) -> Answ
         }
         page.ask(&json!({ "type": "person", "id": asked["id"], "do": asked["do"], "name": asked["name"] }))?;
         page.status()
+    })
+    .await
+}
+
+/// A connection is for others too, and so is what it leads to: every change asks for the password again.
+async fn connection(State(page): State<Arc<Page>>, Json(mut asked): Json<Value>) -> Answer {
+    away(&page, move |page| {
+        page.check(&asked["password"])?;
+        asked.as_object_mut().into_iter().for_each(|asked| drop(asked.remove("password")));
+        asked["type"] = json!("connection");
+        page.ask(&asked)?;
+        page.status()
+    })
+    .await
+}
+
+/// The key a host shows, for the administrator to compare.
+async fn look(State(page): State<Arc<Page>>, Json(asked): Json<Value>) -> Answer {
+    away(&page, move |page| {
+        let found = page.ask_for(&json!({ "type": "connection-look", "alias": asked["alias"], "port": asked["port"] }), LOOKING)?;
+        Ok(Json(json!({ "hostKey": found["hostKey"], "fingerprint": found["fingerprint"] })))
     })
     .await
 }

@@ -19,7 +19,7 @@ import { native } from "../host/native.ts";
 import { openProgram } from "../host/process.ts";
 import { env } from "./env.ts";
 import type { Policy } from "./state.ts";
-import { limitedTo, serves } from "./connections.ts";
+import { type Choice, isShared, limitedTo, serves, type SharedConnection } from "./connections.ts";
 import { fence } from "./tools.ts";
 import { english, refuse, said, type Said } from "./said.ts";
 
@@ -40,6 +40,8 @@ export type McpServer = {
 	enabled: boolean;
 	/** The built-in Amap server, present while an Amap key is. */
 	builtin?: "amap";
+	/** Shared by the administrator, whose revision this is: not in the person's own list. */
+	shared?: number;
 	createdAt: number;
 };
 
@@ -48,7 +50,7 @@ export type McpToolInfo = { name: string; title?: string; description?: string; 
 /** What discovery saved for one server, bound to its settings by a SHA-256 fingerprint. */
 export type McpIndexEntry = { fingerprint: string; tools: McpToolInfo[]; instructions?: string; savedAt: number };
 
-export type McpState = { servers: McpServer[]; index: Record<string, McpIndexEntry>; [key: string]: any };
+export type McpState = { servers: McpServer[]; index: Record<string, McpIndexEntry>; choices?: Record<string, Choice<Policy>>; [key: string]: any };
 
 export const McpDoc = defineDoc<McpState>({
 	kind: "app.mcp",
@@ -143,6 +145,8 @@ export class McpHub {
 	private onChange: () => void = () => {};
 	private onTools: () => void = () => {};
 	private installedKey = "";
+	/** The servers the administrator shares; undefined until the server said which. */
+	private shared?: McpServer[];
 	private platform = "macos";
 
 	attach(options: { registry: Registry; platform: string; commit: (change: (state: McpState) => void) => Promise<void>; changed: () => void; toolsChanged: () => void }): void {
@@ -154,9 +158,24 @@ export class McpHub {
 		this.install();
 	}
 
-	/** The servers, with the built-in Amap server while an Amap key is on this device. */
+	/** Takes the servers the administrator shares now. The first time what the space may reach wasn't known before, so all
+	 * are tried again; later those that couldn't be reached. */
+	async share(list: SharedConnection[]): Promise<void> {
+		const first = this.shared === undefined;
+		this.shared = list.filter((s) => s.kind === "mcp").map((s) => ({ id: s.id, name: s.name, kind: "http", url: s.url!, policy: "ask", enabled: true, shared: s.rev, createdAt: 0, ...(s.description ? { description: s.description } : {}) }));
+		if (first) return this.refresh("all");
+		await this.refresh();
+		await this.refresh("unavailable");
+	}
+
+	/** The servers: the person's own, those the administrator shares, and the built-in Amap server while an Amap key is on
+	 * this device. */
 	servers(): McpServer[] {
 		const list = [...this.state.servers];
+		for (const server of this.shared ?? []) {
+			const { policy, enabled, bots } = this.state.choices?.[server.id] ?? {};
+			list.push({ ...server, ...(policy ? { policy } : {}), ...(enabled !== undefined ? { enabled } : {}), ...(bots ? { bots } : {}) });
+		}
 		if (!list.some((s) => s.builtin === "amap") && native.hasSecret("amap")) {
 			list.unshift({ id: "amap", name: "Amap", kind: "http", policy: "ask", enabled: true, builtin: "amap", createdAt: 0, description: "Places, routes and travel times in China" });
 		}
@@ -172,7 +191,7 @@ export class McpHub {
 	}
 
 	fingerprint(server: McpServer): string {
-		const settings = { kind: server.kind, url: server.builtin === "amap" ? AMAP_URL : server.url, command: server.command, args: server.args, env: server.env, enabled: server.enabled, token: this.hasToken(server) };
+		const settings = { kind: server.kind, url: server.builtin === "amap" ? AMAP_URL : server.url, command: server.command, args: server.args, env: server.env, enabled: server.enabled, token: this.hasToken(server), shared: server.shared };
 		return native.sha256Hex(JSON.stringify(settings));
 	}
 
@@ -198,7 +217,7 @@ export class McpHub {
 			if (same && mode === "unavailable" && (connection.status === "online" || connection.status === "connecting" || connection.status === "off" || connection.status === "not-here")) continue;
 			void this.connect(server, fingerprint);
 		}
-		for (const id of Object.keys(this.state.index)) if (!ids.has(id)) stale.push(id);
+		for (const id of Object.keys(this.state.index)) if (!ids.has(id) && (this.shared !== undefined || !isShared(id))) stale.push(id);
 		if (stale.length > 0 && this.commit) {
 			await this.commit((state) => {
 				for (const id of stale) delete state.index[id];
@@ -430,6 +449,7 @@ export class McpHub {
 				bots: s.bots ?? null,
 				enabled: s.enabled,
 				builtin: s.builtin ?? null,
+				shared: s.shared !== undefined,
 				status: connection?.status ?? (s.enabled ? "connecting" : "off"),
 				error: connection?.error ?? null,
 				toolCount: fresh ? index.tools.length : 0,
@@ -451,7 +471,9 @@ export class McpHub {
 		const id = String(input.id ?? "");
 		const existing = this.state.servers.find((s) => s.id === id);
 		const builtin = this.servers().find((s) => s.id === id && s.builtin !== undefined);
+		const shared = this.servers().find((s) => s.id === id && s.shared !== undefined);
 		if (op === "remove") {
+			if (shared) throw refuse("mcp.sharedStays");
 			if (builtin) throw refuse("mcp.amapStays");
 			if (existing === undefined) throw refuse("mcp.gone");
 			await this.commit!((state) => {
@@ -466,6 +488,14 @@ export class McpHub {
 		const policy = String(input.policy ?? "ask") as Policy;
 		if (!["allow", "ask", "review"].includes(policy)) throw refuse("mcp.badPolicy");
 		const enabled = input.enabled !== false;
+		if (shared) {
+			// What it is and where, the administrator decides.
+			await this.commit!((state) => {
+				state.choices = { ...state.choices, [id]: { policy, enabled, ...limitedTo(input.bots), rev: (state.choices?.[id]?.rev ?? 0) + 1 } };
+			});
+			await this.refresh();
+			return { id };
+		}
 		if (builtin) {
 			// The built-in server keeps its address; only its policy, its bots and its switch change.
 			const { bots: _, ...kept } = builtin;
@@ -495,7 +525,7 @@ export class McpHub {
 		}
 		if (CREDENTIAL.test(`${record.url ?? ""} ${description} ${(record.args ?? []).join(" ")}`)) throw refuse("mcp.keepOut");
 		if (op === "create") {
-			if (!/^[a-z0-9]{6,16}$/.test(id) || this.servers().some((s) => s.id === id)) throw refuse("mcp.badId");
+			if (!/^[a-z0-9]{6,16}$/.test(id) || isShared(id) || this.servers().some((s) => s.id === id)) throw refuse("mcp.badId");
 			if (this.state.servers.length >= MCP_LIMITS.servers) throw refuse("mcp.limit", { count: MCP_LIMITS.servers });
 		} else if (op !== "edit" || existing === undefined) {
 			throw refuse("mcp.gone");

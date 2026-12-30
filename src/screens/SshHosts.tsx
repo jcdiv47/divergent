@@ -45,7 +45,7 @@ function SshList() {
 		<Page title={t("settings.category.ssh")} grouped>
 			<Group title={t("ssh.hosts")} note={t("ssh.hostsNote")}>
 				<Each of={hosts()} key={(h) => h.id}>
-					{(h, i) => <Row first={i() === 0} title={h().alias} detail={[destination(h()), t(`policy.${h().policy}`), onlyFor(h().bots)].filter(Boolean).join(" · ")} icon="server" chevron onPress={() => open(h().id)} testID={`ssh-${h().id}`} />}
+					{(h, i) => <Row first={i() === 0} title={h().alias} detail={[destination(h()), t(`policy.${h().policy}`), h().shared ? t("ssh.shared") : "", onlyFor(h().bots)].filter(Boolean).join(" · ")} icon="server" chevron onPress={() => open(h().id)} testID={`ssh-${h().id}`} />}
 				</Each>
 				<Row first={hosts().length === 0} title={t("ssh.add")} icon="plus" iconTone="primary" onPress={() => open()} testID="add-ssh" />
 			</Group>
@@ -81,7 +81,9 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 			error.set(errorText(e));
 		}
 	};
-	void readKey();
+	// A shared host has a key of its own, which the administrator put there.
+	const shared = initial?.shared ?? null;
+	if (!shared) void readKey();
 	/** Whether what is typed names a place to go. */
 	const complete = () => {
 		error.set(null);
@@ -178,6 +180,11 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 	const pad = pointer ? "p-3" : "p-4";
 	return (
 		<Page title={initial ? initial.alias : t("ssh.new")} grouped onBack={props.onDone} testID="ssh-editor">
+			<If when={!shared} else={
+				<Group title={t("ssh.host")} note={t("ssh.sharedNote")}>
+					<Row first title={initial!.alias} detail={destination(initial!)} icon="server" testID="ssh-fixed" />
+				</Group>
+			}>
 			<Group title={t("ssh.host")} note={t("ssh.hostNote")}>
 				<View class={`gap-3 ${pad}`}>
 					<Field label={t("ssh.host")} value={alias()} onChange={(v) => { alias.set(v); error.set(null); }} placeholder="studio.local" autoCapitalize="none" keyboardType="url" autoFocus={!initial} testID="ssh-alias" />
@@ -200,9 +207,10 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 					<Button label={t(shown() ? "ssh.lookAgain" : "ssh.look")} size="sm" loading={looking()} onPress={() => void look()} class="self-start" testID="ssh-look" />
 				</View>
 			</Group>
+			</If>
 			<Group title={t("ssh.policy")} note={t("ssh.policyNote")}>
 				<View class={pad}>
-					<Segmented label={t("ssh.policy")} options={[{ value: "read", label: t("policy.read") }, { value: "allow", label: t("policy.allow") }, { value: "ask", label: t("policy.ask") }, { value: "review", label: t("policy.review") }]} value={policy()} onChange={policy.set} />
+					<Segmented label={t("ssh.policy")} options={[...(shared && !shared.readOnly ? [] : [{ value: "read" as const, label: t("policy.read") }]), { value: "allow", label: t("policy.allow") }, { value: "ask", label: t("policy.ask") }, { value: "review", label: t("policy.review") }]} value={policy()} onChange={policy.set} />
 				</View>
 			</Group>
 			<BotsAllowed value={bots()} onChange={bots.set} />
@@ -227,7 +235,7 @@ export function SshEditor(props: { id?: string; onDone?: () => void }) {
 				<Button label={t("common.save")} variant="primary" size="sm" loading={busy()} onPress={() => void save()} testID="ssh-save" />
 				<Button label={initial ? t("common.done") : t("common.cancel")} size="sm" onPress={done} />
 				<View class="flex-1" />
-				<If when={initial}>
+				<If when={initial && !shared}>
 					<Button label={t("ssh.removeButton")} variant="danger" size="sm" onPress={() => void remove()} testID="ssh-remove" />
 				</If>
 			</View>
