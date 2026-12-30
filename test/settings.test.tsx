@@ -166,7 +166,7 @@ test("Settings → Updates: a code update downloads by itself, waits, and restar
 	let restarts = 0;
 	let offered = false;
 	const updater = {
-		shellInfo: { version: "0.0.1", build: 1, nshVersion: "0.11.0", packages: true },
+		shellInfo: { version: "0.0.1", build: 1, nshVersion: "0.12.0", packages: true },
 		runningPackage: null,
 		checkForPackage: async () => (offered ? { version: "0.0.1", build: 2 } : null),
 		checkForUpdate: async () => null,
@@ -199,7 +199,7 @@ test("a check goes on to the next feed when one can't be reached, and stops at t
 	const asked: string[] = [];
 	let reachable = false;
 	const updater = {
-		shellInfo: { version: "0.0.1", build: 1, nshVersion: "0.11.0", packages: true },
+		shellInfo: { version: "0.0.1", build: 1, nshVersion: "0.12.0", packages: true },
 		runningPackage: null,
 		checkForPackage: async ({ url }: { url: string }) => {
 			asked.push(url);

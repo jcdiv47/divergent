@@ -1,10 +1,9 @@
 // The Thread's rows (docs/architecture/app.md "Cards", orchestration.md "Narration and answers"): your messages, one
 // answer per run with its folded steps, the cards, and the live progress of a run that is going.
 
-import { Agent } from "divergent-native";
 import { Clipboard, computed, createMotion, effect, cleanup, fontScale, Image, type JSX, linkedSignal, openUrl, platform, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import type { TextViewRef } from "nsh/base";
-import { isAvailable as desktopAvailable } from "nsh/desktop";
+import { isAvailable as desktopAvailable, type MenuItem } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { spaceStatus, type Approval, appState, type Artifact, type Card, confirmed, currentBot, type Item, type Live, offers, request, spaceThere, spaceView, type Step, type Task, threadItems } from "../agent";
 import { errorText } from "../errors";
@@ -35,18 +34,7 @@ function linkHandler(url: string) {
 	if (url.startsWith("artifact:")) openArtifact(url.slice("artifact:".length).split("@")[0]!);
 }
 
-/** On iPhone and iPad the menu is Cite, Copy, Copy as Markdown (ext/divergent-native/src/selection_menu.rs). It is
- * asked for as an answer is laid out, so it is there for the first selection. */
-async function orderMenu() {
-	if (platform.os !== "ios") return;
-	try {
-		await Agent.orderSelectionMenu();
-	} catch {
-		// The menu keeps the system's order.
-	}
-}
-
-/** One run of an answer's text. A selection in it can be cited or copied as Markdown, around the system's Copy: a held
+/** One run of an answer's text. A selection in it can be cited or copied as Markdown, beside the system's Copy: a held
  * finger brings the menu up on phones, a right click with a pointer. Text with no `entry` (a live answer) can only be
  * copied. */
 function AnswerProse(props: { text: string; streaming?: boolean; entry?: number }) {
@@ -69,25 +57,25 @@ function AnswerProse(props: { text: string; streaming?: boolean; entry?: number 
 		await Clipboard.writeText(selectionMarkdown(props.text, text, start));
 		done();
 	};
-	const menu = () => {
+	const menu = (): MenuItem[] | undefined => {
 		// With a pointer the menu also opens over text that isn't selected, where neither item means anything.
 		if (pointer && !selecting()) return undefined;
 		const entry = props.entry;
-		return [
-			...(entry === undefined ? [] : [{ label: t("citation.cite"), onSelect: () => { cite(entry, selected.text); done(); } }]),
-			{ label: t("citation.copyMarkdown"), onSelect: () => void copyMarkdown() },
-		];
+		const citing: MenuItem[] = entry === undefined ? [] : [{ label: t("citation.cite"), onSelect: () => { cite(entry, selected.text); done(); } }];
+		const markdown: MenuItem = { label: t("citation.copyMarkdown"), onSelect: () => void copyMarkdown() };
+		// These are the whole menu. On iPhone and iPad a fourth item would put the last one on a second page.
+		if (platform.os === "ios") return [...citing, { role: "copy" }, markdown];
+		return [{ role: "copy" }, { role: "selectAll" }, ...citing, markdown];
 	};
 	return (
 		<View
 			ref={(r) => (area = r)}
 			selectable
-			selectionMenu={menu()}
+			contextMenu={menu()}
 			onSelectionChange={({ text, start }) => {
 				selected = { text, start: start ?? 0 };
 				selecting.set(text !== "");
 			}}
-			onLayout={() => void orderMenu()}
 			testID="answer-text"
 		>
 			<Markdown ref={(r) => (view = r)} text={props.text} streaming={props.streaming} selectable mark={mark()} onLink={linkHandler} />

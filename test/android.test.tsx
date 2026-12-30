@@ -34,7 +34,7 @@ test("a pressed notification opens the Thread of its bot from any page, and what
 	a.close();
 });
 
-const installed = { shellInfo: { version: "0.0.1", build: 1, nshVersion: "0.11.0", packages: true }, runningPackage: null, checkForPackage: async () => null, downloadPackage: async () => undefined };
+const installed = { shellInfo: { version: "0.0.1", build: 1, nshVersion: "0.12.0", packages: true }, runningPackage: null, checkForPackage: async () => null, downloadPackage: async () => undefined };
 
 test("a new Android app downloads by itself and is installed when asked, which Android may refuse", async () => {
 	const a = agent({ deepseek: true }, [{ ...state, tasks: [{ id: "t1", botId: "jarvis", role: "researcher", tier: "fast", title: "Find ferries", brief: "", status: "running", reports: [], createdAt: 1, updatedAt: 2 }] }, empty, idle], () => undefined, "android");

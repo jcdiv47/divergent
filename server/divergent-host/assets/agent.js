@@ -84754,7 +84754,7 @@ text("${FOUND}" + __found);`;
     return (hash2 >>> 0).toString(16).padStart(8, "0");
   }
   __name(fnv1a, "fnv1a");
-  var FINGERPRINT = `divergent-host native quickjs 0.15.3, prelude ${fnv1a(PRELUDE_SOURCE)}, deterministic 1`;
+  var FINGERPRINT = `divergent-host native quickjs 0.15.5, prelude ${fnv1a(PRELUDE_SOURCE)}, deterministic 1`;
   function sandboxEvent(id, json) {
     try {
       handlers.get(id)?.(JSON.parse(json));
@@ -95280,6 +95280,8 @@ ${line(found.after)}`].filter(Boolean).join("\n\n");
         if (!mcp.servers.some((s2) => s2.builtin === "amap") && native.hasSecret("amap"))
           mcp.servers.unshift({ id: "amap", name: "Amap", kind: "http", policy: "ask", enabled: false, builtin: "amap", createdAt: 0 });
         mcp.index = {};
+        mcp.choices = {};
+        ssh.choices = {};
         delete (await tx.doc(AwayDoc)).current;
       }, context);
       this.prefsCache = await this.harness.snapshot(PrefsDoc, context) ?? this.prefsCache;
@@ -96876,7 +96878,8 @@ ${error.stack}` : ""}`);
         await this.harness.commit(async (tx) => {
           const prefs = await tx.doc(PrefsDoc);
           prefs.bots = prefs.bots.filter((b2) => b2.id !== botId);
-          for (const connection of [...(await tx.doc(McpDoc)).servers, ...(await tx.doc(SshDoc)).hosts]) {
+          const [mcp, ssh] = [await tx.doc(McpDoc), await tx.doc(SshDoc)];
+          for (const connection of [...mcp.servers, ...ssh.hosts, ...Object.values(mcp.choices ?? {}), ...Object.values(ssh.choices ?? {})]) {
             if (connection.bots?.includes(botId)) connection.bots = connection.bots.filter((id) => id !== botId);
           }
           delete (await tx.doc(SeenDoc)).seen[botId];
