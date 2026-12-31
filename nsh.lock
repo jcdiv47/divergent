@@ -9,10 +9,10 @@
     },
     {
       "name": "nsh-ui",
-      "version": "0.2.0",
-      "source": "git+https://github.com/native-shell/nsh-ui?rev=2d2c872967dffba1f2ac8fddeb73a26a3c26b85a",
-      "commit": "2d2c872967dffba1f2ac8fddeb73a26a3c26b85a",
-      "dir": "github.com/native-shell/nsh-ui/2d2c872967df",
+      "version": "0.3.0",
+      "source": "git+https://github.com/native-shell/nsh-ui",
+      "commit": "56c326dcb66de77c049fb2a1935a2d46cfc6c845",
+      "dir": "github.com/native-shell/nsh-ui/56c326dcb66de77c049fb2a1935a2d46cfc6c845",
       "module": "nsh-ui"
     }
   ]

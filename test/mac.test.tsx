@@ -100,6 +100,8 @@ test("Running on the Mac turns on Keep Running, which replaces Open at Login; Qu
 	await app.press("id:open-quick-ask");
 	await app.waitUntil(() => app.windowIds().includes("quick-ask"));
 	await app.waitFor("Ask Jarvis");
+	// The message of the window behind goes as this one opens.
+	await app.waitUntil(() => !app.texts().includes("Keep Running is on"));
 	await app.type("id:quick-ask-input", "What's on today?");
 	await app.press("id:quick-ask-send");
 	await app.waitUntil(() => a.sent.some((m) => m.includes('"type":"submit"') && m.includes('"source":"quick-ask"') && m.includes("What's on today?")));
