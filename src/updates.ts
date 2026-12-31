@@ -3,7 +3,7 @@
 // or, for a new Android app, for Install: nothing changes under someone who is working. On iPhone and iPad a new app comes
 // from TestFlight or the App Store.
 
-import { effect, lifecycle, platform, signal, untracked } from "nsh";
+import { computed, effect, lifecycle, platform, signal, untracked } from "nsh";
 import { checkForPackage, checkForUpdate, downloadPackage, downloadUpdate, installAndRestart, installOnQuit, restartToPackage, runningPackage, shellInfo } from "nsh/updater";
 import { t } from "nsh/i18n";
 import { inSpace, spaceView } from "./agent";
@@ -23,6 +23,13 @@ export type UpdateState =
 
 const state = signal<UpdateState>({ step: "idle" });
 export const updateState = () => state();
+
+/** Whether it looks for an update or downloads one. Computed, as `updateReady` is, so it changes only with the answer and
+ * not with each step of the download's progress: what is built from it stays, and a button's spinner turns on. */
+export const updating = computed(() => state().step === "checking" || state().step === "downloading");
+
+/** Whether an update waits for its restart or its install. */
+export const updateReady = computed(() => state().step === "ready");
 
 /** Only the installed app updates itself; a development run doesn't. */
 export const canUpdate = () => shellInfo().packages;
@@ -82,7 +89,8 @@ async function updateFrom(url: string): Promise<boolean> {
 	return true;
 }
 
-const progressOf = (version: string) => (p: { received: number; total?: number | null }) =>
+/** What takes the progress of a version's download. */
+export const progressOf = (version: string) => (p: { received: number; total?: number | null }) =>
 	state.set({ step: "downloading", version, progress: p.total ? p.received / p.total : null });
 
 function ready(version: string, kind: "code" | "app") {
