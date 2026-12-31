@@ -44,7 +44,7 @@ Pi Durable separates **callable** tools from tools **offered to the model** (`mo
 
 - The orchestrator is offered `codemode` plus its typed actions. Its scripts may call only `read`-class tools.
 - Workers are offered `codemode` plus a few core tools. Their scripts can call `read`, `draft`, and `write`, all through the consent gate.
-- MCP tools are `deferred`: scripts discover them with `api(...)`, the model with `tool_search`. One namespace per server (`mcp__<server>__`), with its instructions in a prompt section that says results are data, not instructions.
+- MCP tools are `deferred`: scripts discover them with `api(...)`, the model with `tool_search`. One namespace per server (`mcp__<server>__`), with its instructions in a prompt section that says results are data, not instructions. The orchestrator finds only a server's `read` tools, so that section also tells it how many others a worker can use.
 
 ## Device tools
 

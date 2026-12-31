@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { Harness } from "@earendil-works/pi-durable";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
+import { mcpServer as fakeMcp } from "./support/mcp.ts";
 import { clean, emitted, file, keyed, outside } from "./support/host.ts";
 import { App } from "../src/agent/app.ts";
 import { foldDirections } from "../src/agent/persona.ts";
@@ -464,6 +465,28 @@ test("what the administrator shares is there to use, and only what bots may do w
 	await until("gone", () => !seen().mcp.some((s) => s.shared) && seen().ssh.length === 0);
 	await a.app.close();
 	keyed.clear();
+});
+
+test("the orchestrator gets a server's reads, and is told that a worker has the rest", async () => {
+	clean();
+	const hint = { annotations: { readOnlyHint: true } };
+	const fake = fakeMcp([{ name: "look", ...hint }, { name: "change" }]);
+	const a = await agent("hidden");
+	try {
+		await a.ask({ type: "shared", connections: [{ id: "shared0123456789", kind: "mcp", rev: 1, name: "Lab", url: "https://lab.example.com/mcp" }] });
+		await until("its tools", () => mcpHub.status("shared0123456789")?.status === "online" && mcpHub.tools().length === 2);
+		const mcp = (role: string) => toolsFor(role, "jarvis").filter((t) => t.startsWith("mcp__"));
+		expect([mcp("orchestrator"), mcp("worker")]).toEqual([["mcp__lab__look"], ["mcp__lab__look", "mcp__lab__change"]]);
+		await a.say("jarvis", "Hi", "Hello.");
+		await until("the request", () => a.asked().includes("mcp__lab__"));
+		expect(a.asked()).toContain("1 of its 2 tools aren't offered to you: delegate to a worker to use them.");
+	} finally {
+		// The hub is every test's.
+		await a.ask({ type: "shared", connections: [] });
+		await a.app.close();
+		fake.close();
+		keyed.clear();
+	}
 });
 
 test("every bot has the same tools; a server or a host can be limited to some bots in its own settings", async () => {
