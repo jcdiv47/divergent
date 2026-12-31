@@ -9,7 +9,7 @@ import { startQueue } from "./src/queue";
 import { onThread, place, showBot, shownRoom, wide } from "./src/nav";
 import { appearance } from "./src/screens/Settings";
 import { Welcome } from "./src/screens/Welcome";
-import { AddDeviceSheet, JoinSpaceSheet, SaveCodeSheet } from "./src/screens/Space";
+import { JoinSpaceSheet, SpaceSheets } from "./src/screens/Space";
 import { DesktopShell } from "./src/shell/Desktop";
 import { MobileShell } from "./src/shell/Mobile";
 import { installMenuBar } from "./src/shell/MenuBar";
@@ -70,8 +70,7 @@ function App() {
 				</If>
 			</If>
 			<JoinSpaceSheet />
-			<AddDeviceSheet />
-			<SaveCodeSheet />
+			<SpaceSheets window="main" />
 			<AppToaster />
 		</View>
 	);

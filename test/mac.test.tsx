@@ -109,6 +109,30 @@ test("Running on the Mac turns on Keep Running, which replaces Open at Login; Qu
 	a.close();
 });
 
+test("a message leaves with the window it was shown in, and never covers Quick Ask's Send", async () => {
+	const a = agent({ deepseek: true }, [{ ...state, mcp: [], ssh: [], shell: null }, { type: "thread", items: [], hasEarlier: false }, { type: "live", live: null, busy: false, failure: null }], () => ({}), "mac");
+	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules, clock: {} });
+	await app.press("id:nav-settings");
+	await app.press("Running");
+	await app.waitFor("id:on-this-mac");
+	app.onDialog((dialog) => (dialog.title === "Turn on Keep Running?" ? "Turn On and Restart" : null));
+	await app.press("id:keep-running");
+	await app.waitFor("Keep Running is on");
+	await app.press("Quick Ask and Shortcuts");
+	await app.waitFor("id:open-quick-ask");
+	app.clock!.pause();
+	await app.press("id:open-quick-ask");
+	await app.type("id:quick-ask-input", "What's on today?");
+	// Sooner than the message is gone.
+	await app.clock!.runFor(50);
+	expect(app.shows("Keep Running is on")).toBe(true);
+	await app.press("id:quick-ask-send");
+	await app.waitUntil(() => a.sent.some((m) => m.includes("What's on today?")));
+	app.clock!.resume();
+	await app.waitUntil(() => !app.shows("Keep Running is on"));
+	a.close();
+});
+
 test("Quick Ask asks the primary bot, whichever one the window shows", async () => {
 	const a = agent({ deepseek: true }, [twoBots], () => ({}), "mac");
 	const app = await open("./everything.tsx", { width: 1180, platform: "macos", modules: a.modules });

@@ -27,6 +27,7 @@ Every device (Mac, iPhone, iPad, Android) shows the same bots, which live in the
   Menu items that open a place or a window carry its SF Symbol. A mouse's back button leaves a page, as Back does.
   Keep the current Thread selection local to each window.
   Settings is its own window (⌘, or the sidebar's Settings), never a place in the main one's stack.
+  A dialog opens in the window it was asked for in, never behind it, and closes with that window.
 - Web and TUI: not targets.
 
 ## Reach

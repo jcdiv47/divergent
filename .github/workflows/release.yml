@@ -1,6 +1,6 @@
-# Publishes the Mac and Android apps to installed ones when started by hand and main changed them. A Mac does it every day;
-# this is for when that Mac can't. It finds out what changed and runs every test, and publishes when they pass, without
-# asking anyone. It commits nothing. DEVELOPMENT.md "Release" says what the keys are.
+# Publishes the Mac and Android apps to installed ones when started by hand and main changed them. A Mac does it
+# after each push to main; this is for when that Mac can't. It finds out what changed and runs every test, and publishes
+# when they pass, without asking anyone. It commits nothing. DEVELOPMENT.md "Release" says what the keys are.
 name: Release
 
 on:

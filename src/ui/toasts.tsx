@@ -11,6 +11,9 @@ import { pointer } from "./size";
 /** On phones, the room a toast leaves for the composer under it. */
 const BOTTOM_BAR = 72;
 
+/** How long dismissed toasts take to go, with room to spare: the library's 200 ms, checked every 50. */
+const LEAVING = 300;
+
 /** The windows that can draw the toasts, oldest first. */
 const windows = signal<string[]>([]);
 
@@ -28,10 +31,14 @@ effect(() => {
   untracked(() => {
     if (drawing() === next) return;
     if (drawing() === undefined) return drawing.set(next);
-    // Never over another window's own controls: Quick Ask is hardly taller than a message.
+    // Never over another window's own controls: Quick Ask is hardly taller than a message. The old ones finish leaving in
+    // their own window first, or the next would draw what is left of them.
     dismissToast();
-    drawing.set(undefined);
-    setTimeout(() => drawing.set(untracked(front)), 0);
+    setTimeout(() => {
+      if (untracked(drawing) === untracked(front)) return;
+      drawing.set(undefined);
+      setTimeout(() => drawing.set(untracked(front)), 0);
+    }, LEAVING);
   });
 });
 
