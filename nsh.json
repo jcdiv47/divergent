@@ -23,7 +23,7 @@
     },
     "nsh-ui": {
       "github": "native-shell/nsh-ui",
-      "rev": "2d2c872967dffba1f2ac8fddeb73a26a3c26b85a"
+      "version": "0.3"
     }
   },
   "updater": {

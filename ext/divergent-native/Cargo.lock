@@ -2151,9 +2151,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-base"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18e38a6f4836e9b9fce877570f4fa155694b3a4881c60e9cf5f4fc4ca929cde3"
+checksum = "ad78e6682103d7ba20860b8f9ec14ff79c01dd74fbc6f799df02c465663992fc"
 dependencies = [
  "chrono",
  "html5ever",
@@ -2171,9 +2171,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-core"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b98c4d93718f23d64b8c4a3908b897fb934ea8ed2e8dc61f51c6f325888b0e0a"
+checksum = "d5debdd040fddedba2237bd7c3c7811c7416f18d96f41d3ab2d21fcecd26d513"
 dependencies = [
  "cap-std",
  "crc32fast",
@@ -2194,6 +2194,7 @@ dependencies = [
  "tokio",
  "unicode-linebreak",
  "unicode-properties",
+ "unicode-segmentation",
  "url",
  "windows-sys 0.61.2",
  "wuff",
@@ -2201,9 +2202,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-engine"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50b6c77c3a652b644850ad3fb2565e4ef26c53bd9e6ad09b88c35aa53c513d47"
+checksum = "4b069620e37d9c854ed7faf003ae52dd8ff105fe61e2f304d774eb34b8fcdfd9"
 dependencies = [
  "crossbeam-channel",
  "env_filter",
@@ -2220,9 +2221,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-extra"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "be71f8d9ddfd978324deb26b00665ec20a239ef7f46f09927dd041950dde7f85"
+checksum = "4e96809ccd87954e4ae4e071bc26e2eec8e05dc5d9e48c7de852c5fe05e53903"
 dependencies = [
  "block2",
  "dispatch2",
@@ -2246,9 +2247,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-macros"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "99bdc0b86122c4fdbed6ccf294fe56adbd49051c89b998c1e1c34ce6ad6dacef"
+checksum = "0e8e80932450a65b566ea4323d164031d7dcb085e3232b7c4d3f2f5f8f92f227"
 dependencies = [
  "imagesize",
  "proc-macro2",
@@ -2260,9 +2261,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-android"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2f5e235d7853e80c7085c22ca1bac05c45820a751347869d5d4319e48e3280d"
+checksum = "426bd5be4081364dda248bbd8d4d6d62539097d16cab4430ffb73bd6b57070f1"
 dependencies = [
  "jni",
  "libc",
@@ -2279,9 +2280,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-apple"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddf0489e8931cfcbfca96db238d5570488dff5a1bd8861925730ceffe8a9ffcc"
+checksum = "72baab48be6025a8fcb7e8d2e1415fb76c7bad9d1b929700de39a0fd914afc8e"
 dependencies = [
  "block2",
  "cc",
@@ -2306,9 +2307,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-ios"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "958df9015f84deeb1314cbff56ade4370bef54ff1cc7df86c6d52d16dbb90df6"
+checksum = "a9ff613cc52e2f32f815eb822cc0cc9501e28c6a43c97f1a289dd30b3b84054e"
 dependencies = [
  "block2",
  "dispatch2",
@@ -2335,9 +2336,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-macos"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf871d70af90339be4b008449a386ed380cac71a38fa83e9e1435fa89bf9eea5"
+checksum = "67dfc24b591cf9f1dd1f1cf3e2163d8600b4bdcdac1e885a100ee53ceff385d0"
 dependencies = [
  "block2",
  "crossbeam-channel",
@@ -2982,18 +2983,18 @@ checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
 
 [[package]]
 name = "quickjs-jit"
-version = "0.15.3"
+version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "01581d3951cc9cedf06010a2eefd706bec0f3982c4a716858f8702d9b6950c3b"
+checksum = "48487f1ec2ccc6ec81a9a77e979d3848c0081ffecc773aa5950c1adcbd1ea85b"
 dependencies = [
  "quickjs-jit-core",
 ]
 
 [[package]]
 name = "quickjs-jit-core"
-version = "0.15.3"
+version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0fa65319e1ac5bdd978a7f43182dd7159a41360bc5b99641dd37230ec45847b9"
+checksum = "3781a2d0c45db2b7543ae16b86747b463bcf38861514495af5294067e9b35492"
 dependencies = [
  "hashbrown 0.17.2",
  "quickjs-jit-sys",
@@ -3002,9 +3003,9 @@ dependencies = [
 
 [[package]]
 name = "quickjs-jit-sys"
-version = "0.15.3"
+version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "799b2000a4ae845191d883d37cc64d2a4b359243e6a6801ff1d90b4918e5981d"
+checksum = "b080a8d1fd3ce6ccfe918aa99f09d574a1fdb8ecfc6461aeaae5f435a342d3af"
 dependencies = [
  "cc",
 ]
@@ -3132,13 +3133,16 @@ dependencies = [
 
 [[package]]
 name = "read-fonts"
-version = "0.41.0"
+version = "0.47.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "046a7d674daf459825b32f5062056d6882db0d2f5a479fbd76ccfc870ac18709"
+checksum = "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897"
 dependencies = [
  "bytemuck",
+ "foldhash 0.2.0",
  "font-types",
  "once_cell",
+ "smallvec",
+ "yoke",
 ]
 
 [[package]]
@@ -3679,12 +3683,15 @@ checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
 
 [[package]]
 name = "skrifa"
-version = "0.44.0"
+version = "0.50.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "819ab7d62b1d3e72d9d9dea5650bac30424f9111364bb94928dbf5ecad1baa68"
+checksum = "e85ba678a6023a063d0a78c8770f1c166674ef46af13523d05eff67430f79dfe"
 dependencies = [
  "bytemuck",
+ "once_cell",
  "read-fonts",
+ "smallvec",
+ "yoke",
 ]
 
 [[package]]

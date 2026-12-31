@@ -29,11 +29,10 @@ The UI is made of [nsh-ui](https://github.com/native-shell/nsh-ui). Screens impo
 app's compositions from `src/ui/`; its [component index](https://github.com/native-shell/nsh-ui/blob/main/docs/components/README.md)
 says what there is before anything new is written.
 
-- **Its version follows NSH's.** NSH 0.11 takes nsh-ui 0.2.x, and each NSH line after it a line of its own
+- **Its version follows NSH's.** NSH 0.12 takes nsh-ui 0.3.x, and each NSH line after it a line of its own
   ([NSH versions](https://github.com/native-shell/nsh-ui#nsh-versions)). Move both in one change.
-- **`nsh.json` pins a commit of its main branch**, not `0.2.0`: the theme's `menu` colors and `menu-backdrop-blur` came after
-  that release, which ignores them. Once a later 0.2.x is out, go back to releases with `nsh add nsh-ui@0.2`, which writes
-  its requirement to `nsh.json` and its checksum to `nsh.lock`. To take another commit:
+- **`nsh.json` takes its releases from their tags on GitHub**, with `nsh add github:native-shell/nsh-ui@0.3`, which writes the
+  requirement to `nsh.json` and the release's commit to `nsh.lock`. To take a commit between releases:
   `nsh add github:native-shell/nsh-ui --rev <commit>`. `nsh add` also reformats `nsh.json`: keep only the dependency's lines.
 - **A new version of it is a new app.** It is Rust, compiled into the app, and every commit after a release calls itself by
   that release's version, so an app can't tell two apart (`nsh check` warns of it). `ota` therefore counts `nsh.lock` as native
