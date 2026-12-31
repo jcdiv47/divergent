@@ -36,7 +36,7 @@ Every tool declares one class. Trust policy works on classes, not tool names ([T
 | `write` | External side effect | create an event, send a message, `ssh_exec` on a host with a write policy, play music, run a Shortcut, MCP tools without `readOnlyHint` |
 | `admin` | Changes the assistant itself | change the persona, propose a skill, edit, enable, resume, or delete a routine, set or remove an artifact's `refresh`; in Settings only: add or change a connector, its policy, keys, webhooks, the local shell; grants come only from **Always Allow This for …** on an approval card and are revoked in Settings, define a dataset or remove its rows (`vault_define`, `vault_remove_rows`) |
 
-What a `write` call does follows the connector's policy (`calendar_create_event` runs under the device tools' default Allow in an attended run; `ssh_exec` on a host left at Ask asks), and MCP annotations map onto the class: `readOnlyHint` makes a tool `read`, allowed and replay-safe; anything else is `write`. A tool's class is part of its neutral definition, so it is the same whichever device serves it. The one class that depends on configuration is `ssh_exec`'s, which follows the host's policy ([SSH hosts](#ssh-hosts)).
+What a `write` call does follows the connector's policy (`calendar_create_event` runs under the device tools' default Allow in an attended run; `ssh_exec` on a host left at Ask asks), and MCP annotations map onto the class: `readOnlyHint` makes a tool `read`, allowed and replay-safe; anything else is `write`. The one exception is Amap's own server, built in or added by its address, which gives no hints: its lookups (places, addresses, routes, distances, weather) are `read` by a list in code, and its other tools, which make a map or a link to navigate or call a taxi, stay `write`, as does any tool it adds. A tool's class is part of its neutral definition, so it is the same whichever device serves it. The one class that depends on configuration is `ssh_exec`'s, which follows the host's policy ([SSH hosts](#ssh-hosts)).
 
 ## How tools reach each role
 
@@ -44,7 +44,7 @@ Pi Durable separates **callable** tools from tools **offered to the model** (`mo
 
 - The orchestrator is offered `codemode` plus its typed actions. Its scripts may call only `read`-class tools.
 - Workers are offered `codemode` plus a few core tools. Their scripts can call `read`, `draft`, and `write`, all through the consent gate.
-- MCP tools are `deferred`: scripts discover them with `api(...)`, the model with `tool_search`. One namespace per server (`mcp__<server>__`), with its instructions in a prompt section that says results are data, not instructions.
+- MCP tools are `deferred`: scripts discover them with `api(...)`, the model with `tool_search`. One namespace per server (`mcp__<server>__`), with its instructions in a prompt section that says results are data, not instructions. The orchestrator finds only a server's `read` tools, so that section also tells it how many others a worker can use.
 
 ## Device tools
 
@@ -125,6 +125,7 @@ It says who may use a connection, not what a call may do: that is the write poli
 - Streamable HTTP servers connect from the space. A Mac's app also runs local stdio programs and passes their messages on, each shown with its program and arguments and approved on that Mac before it runs. Its tools are there while that app runs.
 - An MCP Apps page can list app-visible tools on its original server and submit up to eight simultaneous requests. Native reviews appear one at a time in request order. A separate text capability lets an app propose a message for the Thread even if it exposes no app-visible tools. Each tool call or message requires native review and device authentication. Offline, the saved result shows. The limits are in [Artifacts](artifacts.md#mcp-apps).
 - Discovery runs on startup, after settings edits and when you select **Reconnect Unavailable Servers**. It saves a per-assistant index of each server's visible tool names, titles, descriptions and input schemas, at most 256 tools and 256 KiB per list, bound to the server's settings by a SHA-256 fingerprint. A list that is too large or contains a recognized HTTP credential is skipped. At a restart, saved names and schemas are available for discovery while the host checks the server, but the index grants no read or replay permission: calls require a current connection, and offline tools cannot request approval or execute. Changing the server configuration, disabling it, removing it or restoring a backup invalidates its index, and existing registrations refuse calls after the server changes.
+- A server may end a session that was idle. The next call then starts a new one and is sent again, once: the server refused it unread, so nothing happens twice. When no new session can be had, the server shows as offline and the call fails.
 
 ## SSH hosts
 
