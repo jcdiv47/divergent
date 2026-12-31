@@ -31,7 +31,7 @@ import { push, type SettingsPage, settingsPage } from "../nav";
 import { locationAccess } from "../location";
 import { askBattery, batteryAllows, notificationAccess, setStaysConnected, staysConnected, turnOnNotifications } from "../notifications";
 import { Button, Spinner, toast } from "nsh-ui";
-import { EmptyState, gliding, Group, Icon, type IconName, IconTile, KeyField, type KeyFieldControl, pointer, Row, SearchField, Segmented, SettingSwitch, StatusDot, TextField, type TileColor, toastError, transition } from "../ui";
+import { EmptyState, gliding, Group, Icon, type IconName, IconTile, KeyField, type KeyFieldControl, pointer, Row, SearchField, Segmented, type SegmentedOption, SettingSwitch, StatusDot, TextField, type TileColor, toastError, transition } from "../ui";
 
 const continuous = { borderCurve: "continuous" } as const;
 
@@ -502,44 +502,52 @@ void Storage.getItem("appearance").then((v) => {
 	}
 });
 
+/** A setting of a few options in a `Group`: its words with the control at the end of the line, as in System Settings; under a
+ * finger the control goes below them, as wide as the card. */
+function ChoiceRow<T extends string>(props: { title: string; detail?: string; options: SegmentedOption<T>[]; value: T; onChange: (value: T) => void; first?: boolean; testID?: string }) {
+	const control = (width: string) => <Segmented label={props.title} options={props.options} value={props.value} onChange={props.onChange} class={width} />;
+	// One width for every control, so their edges line up from row to row.
+	if (pointer) return <Row first={props.first} title={props.title} detail={props.detail} action={control("w-64")} testID={props.testID} />;
+	return (
+		<View class={props.first ? "" : "border-t border-border"} testID={props.testID}>
+			<Row first title={props.title} detail={props.detail} />
+			<View class="px-4 pb-4 pt-1">{control("w-full")}</View>
+		</View>
+	);
+}
+
 function Appearance() {
 	return (
-		<>
-			<Group title={t("settings.appearance.title")} note={t("settings.appearance.note")}>
-				<View class="p-4">
-					<Segmented
-						label={t("settings.appearance.title")}
-						options={[{ value: "system", label: t("settings.appearance.system") }, { value: "light", label: t("settings.appearance.light") }, { value: "dark", label: t("settings.appearance.dark") }]}
-						value={appearance()}
-						onChange={(v) => {
-							appearance.set(v);
-							setColorScheme(v);
-							void Storage.setItem("appearance", v);
-						}}
-					/>
-				</View>
-			</Group>
-			<Group title={t("settings.language.title")} note={t("settings.language.note")} testID="language">
-				<View class="p-4">
-					<Segmented
-						label={t("settings.language.title")}
-						options={[{ value: "system", label: t("settings.language.system") }, ...LANGUAGES.map((l) => ({ value: l.value, label: l.name }))]}
-						value={language()}
-						onChange={chooseLanguage}
-					/>
-				</View>
-			</Group>
-			<Group title={t("settings.hours.title")} note={t("settings.hours.note")} testID="hours">
-				<View class="p-4">
-					<Segmented
-						label={t("settings.hours.title")}
-						options={[{ value: "system", label: t("settings.hours.system") }, { value: "12", label: t("settings.hours.h12") }, { value: "24", label: t("settings.hours.h24") }]}
-						value={hours()}
-						onChange={chooseHours}
-					/>
-				</View>
-			</Group>
-		</>
+		<Group note={t("settings.appearance.note")}>
+			<ChoiceRow
+				first
+				title={t("settings.appearance.title")}
+				options={[{ value: "system", label: t("settings.appearance.system") }, { value: "light", label: t("settings.appearance.light") }, { value: "dark", label: t("settings.appearance.dark") }]}
+				value={appearance()}
+				onChange={(v) => {
+					appearance.set(v);
+					setColorScheme(v);
+					void Storage.setItem("appearance", v);
+				}}
+				testID="appearance"
+			/>
+			<ChoiceRow
+				title={t("settings.language.title")}
+				detail={t("settings.language.note")}
+				options={[{ value: "system", label: t("settings.language.system") }, ...LANGUAGES.map((l) => ({ value: l.value, label: l.name }))]}
+				value={language()}
+				onChange={chooseLanguage}
+				testID="language"
+			/>
+			<ChoiceRow
+				title={t("settings.hours.title")}
+				detail={t("settings.hours.note")}
+				options={[{ value: "system", label: t("settings.hours.system") }, { value: "12", label: t("settings.hours.h12") }, { value: "24", label: t("settings.hours.h24") }]}
+				value={hours()}
+				onChange={chooseHours}
+				testID="hours"
+			/>
+		</Group>
 	);
 }
 
