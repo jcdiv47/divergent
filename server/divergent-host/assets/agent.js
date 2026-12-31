@@ -89543,6 +89543,7 @@ ${truncation.content}${where2}`;
   __name(mcpServerSummary, "mcpServerSummary");
   function message(error) {
     if (error instanceof McpAuthRequiredError) return said2("mcp.signIn");
+    if (error instanceof McpSessionExpiredError) return said2("mcp.closed");
     if (error instanceof McpHttpError) {
       if (error.status === 401 || error.status === 403) return said2("mcp.refused");
       if (error.status === 404) return said2("mcp.notFound");
@@ -89680,7 +89681,7 @@ ${truncation.content}${where2}`;
       }
       this.install();
       this.onChange();
-      const client = new McpClient({ name: "Divergent", version: "0.1.0", requestTimeoutMs: 6e4 });
+      const client = this.newClient();
       try {
         await withTimeout(client.connect(this.transport(server)), TIMEOUT_MS, "Connecting");
         const tools = (await withTimeout(client.listTools(), TIMEOUT_MS, "Listing tools")).filter(visible);
@@ -89709,16 +89710,8 @@ ${truncation.content}${where2}`;
           void client.close().catch(() => {
           });
         } else {
-          connection.client = client;
           connection.status = "online";
-          client.onClose(() => {
-            if (!current2() || connection.client !== client) return;
-            connection.client = void 0;
-            connection.status = "offline";
-            connection.error = said2("mcp.closed");
-            this.install();
-            this.onChange();
-          });
+          this.use(server.id, connection, client);
           const instructions = client.instructions?.slice(0, 4e3);
           await this.commit?.((state2) => {
             state2.index[server.id] = { fingerprint, tools: listed2, ...instructions ? { instructions } : {}, savedAt: Date.now() };
@@ -89728,13 +89721,57 @@ ${truncation.content}${where2}`;
         void client.close().catch(() => {
         });
         if (!current2()) return;
-        const refused2 = error instanceof McpAuthRequiredError || error instanceof McpHttpError && (error.status === 401 || error.status === 403);
-        connection.status = refused2 ? "refused" : "offline";
-        connection.error = message(error);
-        native.log("info", `mcp ${server.name}: ${english(connection.error)}`);
+        this.lost(server, connection, error);
+        return;
       }
       this.install();
       this.onChange();
+    }
+    newClient() {
+      return new McpClient({ name: "Divergent", version: "0.1.0", requestTimeoutMs: 6e4 });
+    }
+    /** Makes a connected client the connection's, until it closes. */
+    use(id, connection, client) {
+      connection.client = client;
+      client.onClose(() => {
+        if (this.connections.get(id) !== connection || connection.client !== client) return;
+        connection.client = void 0;
+        connection.status = "offline";
+        connection.error = said2("mcp.closed");
+        this.install();
+        this.onChange();
+      });
+    }
+    /** Marks a connection as not working, so Settings says so and Reconnect Unavailable Servers tries it. */
+    lost(server, connection, error) {
+      const refused2 = error instanceof McpAuthRequiredError || error instanceof McpHttpError && (error.status === 401 || error.status === 403);
+      connection.client = void 0;
+      connection.status = refused2 ? "refused" : "offline";
+      connection.error = message(error);
+      native.log("info", `mcp ${server.name}: ${english(connection.error)}`);
+      this.install();
+      this.onChange();
+    }
+    /** Starts a new session in place of one the server ended, which servers do after a while without a call. Calls that
+     * find the same session ended share one new one, and the old client isn't closed, since that would fail those still
+     * waiting for its answer. */
+    renew(server, connection, ended) {
+      if (connection.client !== ended) return Promise.resolve();
+      connection.renewing ??= (async () => {
+        const client = this.newClient();
+        const current2 = /* @__PURE__ */ __name(() => this.connections.get(server.id) === connection && connection.client === ended, "current");
+        try {
+          await withTimeout(client.connect(this.transport(server)), TIMEOUT_MS, "Connecting");
+          if (current2()) this.use(server.id, connection, client);
+          else void client.close().catch(() => {
+          });
+        } catch (error) {
+          void client.close().catch(() => {
+          });
+          if (current2()) this.lost(server, connection, error);
+        }
+      })().finally(() => connection.renewing = void 0);
+      return connection.renewing;
     }
     transport(server) {
       if (server.kind === "stdio") {
@@ -89845,9 +89882,26 @@ ${lines2.join("\n")}`;
         execute: /* @__PURE__ */ __name(async (args) => {
           const callable = this.callable(name);
           if (!callable.ok) return { output: [{ type: "text", text: callable.reason }], isError: true };
-          const client = this.connections.get(server.id).client;
+          const connection = this.connections.get(server.id);
+          const client = connection.client;
           try {
-            const result = await client.callTool(info.name, args);
+            let result;
+            try {
+              result = await client.callTool(info.name, args);
+            } catch (error) {
+              if (!(error instanceof McpSessionExpiredError)) throw error;
+              await this.renew(server, connection, client);
+              const again = this.callable(name);
+              if (!again.ok) return { output: [{ type: "text", text: again.reason }], isError: true };
+              if (this.connections.get(server.id) !== connection) return { output: [{ type: "text", text: `${server.name}'s settings changed meanwhile, so nothing was sent.` }], isError: true };
+              const renewed = connection.client;
+              try {
+                result = await renewed.callTool(info.name, args);
+              } catch (error2) {
+                if (error2 instanceof McpSessionExpiredError && connection.client === renewed) this.lost(server, connection, error2);
+                throw error2;
+              }
+            }
             const content = await toMcpModelContent(server.name, result);
             const limited = await limitMcpContent(content);
             const output = limited.content.map((c2) => c2.type === "text" ? { type: "text", text: fence(`MCP server ${server.name}`, c2.text) } : c2);
