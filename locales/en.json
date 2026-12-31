@@ -41,19 +41,19 @@
     "appearance": {
       "page": "Look and Language",
       "title": "Appearance",
-      "note": "Kept on this device.",
+      "note": "These choices are kept on this device.",
       "system": "Automatic",
       "light": "Light",
       "dark": "Dark"
     },
     "language": {
       "title": "Language",
-      "note": "The language of the app. Your assistant answers in the language you write in.",
+      "note": "Your assistant answers in the language you write in.",
       "system": "Automatic"
     },
     "hours": {
       "title": "Time Format",
-      "note": "How the app writes times. Automatic follows the language and region.",
+      "note": "Automatic follows the language and region.",
       "system": "Automatic",
       "h12": "12-Hour",
       "h24": "24-Hour"

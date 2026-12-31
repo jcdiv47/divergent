@@ -120,7 +120,8 @@ rare action never takes a frequent one's place. Any change to where something li
 - App icon: the mark on ink, as on the welcome screen; inset and rounded on the Mac, full
   bleed on iPhone and iPad, where the system rounds it. On Android it is an adaptive icon the launcher cuts to its own
   shape, with a one-color layer for themed icons; notifications and the Mac's menu bar carry the mark alone, in one color.
-- Labels stand over what they name: a field's of one line or several, a segmented control's, a bar's and a chart's. A field whose section
+- Labels stand over what they name: a field's of one line or several, a segmented control's, a bar's and a chart's; only in a settings row with a pointer does the label
+  stand before its segmented control. A field whose section
   title says the same shows none, and screen readers still hear it.
 - In a group every row's icon, avatar, letter or picture takes one lane, so all titles start on one line. A title on one line ends in "…"
   before what stands at the row's end.
@@ -361,9 +362,11 @@ finding what you half remember.
   capsule) and its title, on `background`, in cards and groups, as System Settings. The pages a category opens stay in
   this window: it has its own navigation stack, separate from the main window's, and back and forward walk everything it
   showed.
-- **Look and Language** (every device): **Appearance**, Automatic, Light or Dark in a compact segmented control, as in System
-  Settings; then **Language**, Automatic, English or 简体中文 in another, and **Time Format**, Automatic, 12-Hour or 24-Hour in a third ([Language](#language)). All are kept on the
-  device and applied before the windows open.
+- **Look and Language** (every device): one group of three rows, as in System Settings: **Appearance** (Automatic, Light
+  or Dark), **Language** (Automatic, English or 简体中文) and **Time Format** (Automatic, 12-Hour or 24-Hour;
+  [Language](#language)). Each row has its name, a detail where the choice needs one, and a segmented control. With a pointer
+  the control stands at the row's end, all three of one width; under a finger it goes below the words, as wide as the card.
+  All are kept on the device, as the group's note says, and applied before the windows open.
 - **Quick Ask and Shortcuts (Mac)**: **Quick Ask** (Open…, and the **Global Shortcut** switch for ⌥⌘J, off at first;
   when another app holds the keystroke, the row says so and the menu bar still opens Quick Ask), then **Shortcuts in
   Divergent**, the app's own keystrokes (⌘1–⌘6, ⌘F, ⌥⌘↑ ⌥⌘↓, ⌃1–⌃9, ⌘,) for reference.
