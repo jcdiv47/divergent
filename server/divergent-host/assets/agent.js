@@ -89525,6 +89525,7 @@ ${truncation.content}${where2}`;
   var AMAP_URL = "https://mcp.amap.com/mcp?key=pi-host-key:amap";
   var AMAP_SHOWN = "https://mcp.amap.com/mcp";
   var TIMEOUT_MS = 2e4;
+  var AMAP_LOOKUPS = /* @__PURE__ */ new Set(["maps_direction_bicycling", "maps_direction_driving", "maps_direction_transit_integrated", "maps_direction_walking", "maps_distance", "maps_geo", "maps_regeocode", "maps_ip_location", "maps_around_search", "maps_search_detail", "maps_text_search", "maps_weather"]);
   var CREDENTIAL = /\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{16,}|\bsk-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bxox[abpr]-[A-Za-z0-9-]{10,}|\bAKIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{30,}/;
   var slug = /* @__PURE__ */ __name((name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "server", "slug");
   var utf8Length = /* @__PURE__ */ __name((text5) => native.utf8Encode(text5).length, "utf8Length");
@@ -89574,6 +89575,11 @@ ${truncation.content}${where2}`;
     return !Array.isArray(visibility) || visibility.includes("model");
   }
   __name(visible, "visible");
+  function readsOnly(server, tool) {
+    const amap = server.builtin === "amap" || server.kind === "http" && origin(server.url ?? "") === origin(AMAP_SHOWN);
+    return tool.annotations?.readOnlyHint ?? (amap && AMAP_LOOKUPS.has(tool.name));
+  }
+  __name(readsOnly, "readsOnly");
   var McpHub = class {
     static {
       __name(this, "McpHub");
@@ -89696,7 +89702,7 @@ ${truncation.content}${where2}`;
           ...t2.description ? { description: t2.description } : {},
           inputSchema: normalizeMcpInputSchema(t2.inputSchema ?? {}),
           ...t2.outputSchema ? { outputSchema: t2.outputSchema } : {},
-          readOnly: t2.annotations?.readOnlyHint === true
+          readOnly: readsOnly(server, t2)
         }));
         const json = JSON.stringify(listed2);
         if (listed2.length > MCP_LIMITS.tools || utf8Length(json) > MCP_LIMITS.bytes) {
@@ -89837,7 +89843,7 @@ ${index.instructions}` : ""}` });
           tools.push(this.tool(server, info, name, ns, summary2));
         }
       }
-      const key = JSON.stringify([[...owners.keys()], namespaces, servers.map((s2) => [s2.id, s2.policy, this.fingerprint(s2)])]);
+      const key = JSON.stringify([[...owners], namespaces, servers.map((s2) => [s2.id, s2.policy, this.fingerprint(s2)])]);
       if (key === this.installedKey) return;
       this.installedKey = key;
       this.owners.clear();
@@ -91432,8 +91438,8 @@ Delivery: ${routine2.delivery === "assistant" ? "assistant" : "direct"}. Routine
   function toolsFor(role, botId) {
     const base = (ROLES[role] ?? ROLES.worker).tools;
     if (role === "reader") return base;
-    const readsOnly = role === "orchestrator" || role === "researcher" || role === "check";
-    const mcp = role === "coder" ? [] : mcpHub.tools().filter((t2) => (!readsOnly || t2.readOnly) && botAllows(botId, t2.name));
+    const readsOnly2 = role === "orchestrator" || role === "researcher" || role === "check";
+    const mcp = role === "coder" ? [] : mcpHub.tools().filter((t2) => (!readsOnly2 || t2.readOnly) && botAllows(botId, t2.name));
     const hasSsh = sshHub.enabled;
     const hasShell = shellHere();
     const listed2 = base.filter((t2) => (hasSsh || !SSH_TOOLS.has(t2)) && (hasShell || !SHELL_TOOLS.has(t2)) && deviceHas(t2));

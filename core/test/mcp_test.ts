@@ -1,4 +1,4 @@
-// MCP servers: a session the server ends.
+// MCP servers: a session the server ends, and which of a server's tools only read.
 import { afterEach, expect, test } from "bun:test";
 import "./support/host.ts";
 import { type FakeTool, mcpServer } from "./support/mcp.ts";
@@ -84,4 +84,24 @@ test("a server that forgets every session is tried once more, not for ever, and 
 	expect(ran.output[0]!.text).not.toContain("address");
 	expect(server.log.filter((m) => m === "tools/call 404")).toHaveLength(2);
 	expect([status().status, english(status().error!)]).toEqual(["offline", "The connection closed."]);
+});
+
+const amap: FakeTool[] = ["maps_weather", "maps_text_search", "maps_schema_take_taxi", "maps_schema_personal_map", "maps_new"].map((name) => ({ name }));
+const reads = (hub: McpHub) => hub.tools().filter((t) => t.readOnly).map((t) => t.name.replace("mcp__lab__", ""));
+
+test("Amap's lookups are reads at Amap's own address only, and never against what the server says", async () => {
+	const own = "https://mcp.amap.com/mcp?key=k";
+	expect(reads((await connected(amap, own)).hub)).toEqual(["maps_weather", "maps_text_search"]);
+	for (const other of ["https://mcp.amap.com.example.com/mcp", "http://mcp.amap.com/mcp", "https://example.com/mcp?u=https://mcp.amap.com"]) expect(reads((await connected(amap, other)).hub)).toEqual([]);
+	expect(reads((await connected([{ name: "maps_weather", annotations: { readOnlyHint: false } }], own)).hub)).toEqual([]);
+});
+
+test("a tool list saved when a tool still counted as a write is replaced on connecting", async () => {
+	const { hub } = await connected(amap, "https://mcp.amap.com/mcp?key=k", (hub) => {
+		const [record] = hub.state.servers;
+		hub.state.index[record!.id] = { fingerprint: hub.fingerprint(record!), tools: amap.map((t) => ({ name: t.name, inputSchema: { type: "object" }, readOnly: false })), savedAt: 0 };
+		hub.install();
+		expect([hub.tools().length, reads(hub)]).toEqual([5, []]);
+	});
+	expect(reads(hub)).toEqual(["maps_weather", "maps_text_search"]);
 });

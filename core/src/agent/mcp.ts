@@ -1,6 +1,7 @@
 // MCP servers (capabilities.md "MCP servers"): the servers you add in Settings, their connections, the saved tool
 // index, and the deferred `mcp__<server>__<tool>` tools. Servers are added only in Settings with device
-// authentication; no tool can add one. A tool's class comes from its read hint, and calls need a current connection.
+// authentication; no tool can add one. A tool's class comes from its read hint (or, for Amap's lookups, from a list
+// here), and calls need a current connection.
 
 import { defineDoc, defineExtension, defineTool, type Registry, section, type ToolRegistration } from "@earendil-works/pi-durable";
 import {
@@ -65,6 +66,10 @@ export const MCP_LIMITS = { tools: 256, bytes: 256 * 1024, servers: 24, name: 32
 const AMAP_URL = "https://mcp.amap.com/mcp?key=pi-host-key:amap";
 const AMAP_SHOWN = "https://mcp.amap.com/mcp";
 const TIMEOUT_MS = 20_000;
+
+/** Amap's tools that only look something up: its server gives none a read hint. The others make a map, a route or a taxi
+ * link to open, and one it adds later counts as a write until it is listed here. */
+const AMAP_LOOKUPS = new Set(["maps_direction_bicycling", "maps_direction_driving", "maps_direction_transit_integrated", "maps_direction_walking", "maps_distance", "maps_geo", "maps_regeocode", "maps_ip_location", "maps_around_search", "maps_search_detail", "maps_text_search", "maps_weather"]);
 
 /** Recognized HTTP credentials: a list or an address that carries one is refused. */
 const CREDENTIAL = /\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{16,}|\bsk-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bxox[abpr]-[A-Za-z0-9-]{10,}|\bAKIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{30,}/;
@@ -136,6 +141,12 @@ function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<
 function visible(tool: McpTool): boolean {
 	const visibility = (tool._meta?.ui as { visibility?: unknown } | undefined)?.visibility;
 	return !Array.isArray(visibility) || visibility.includes("model");
+}
+
+/** Whether a tool only reads: what the server says, and for a lookup of Amap's own server, which says nothing, yes. */
+function readsOnly(server: McpServer, tool: McpTool): boolean {
+	const amap = server.builtin === "amap" || (server.kind === "http" && origin(server.url ?? "") === origin(AMAP_SHOWN));
+	return tool.annotations?.readOnlyHint ?? (amap && AMAP_LOOKUPS.has(tool.name));
 }
 
 export class McpHub {
@@ -260,7 +271,7 @@ export class McpHub {
 				...(t.description ? { description: t.description } : {}),
 				inputSchema: normalizeMcpInputSchema(t.inputSchema ?? {}),
 				...(t.outputSchema ? { outputSchema: t.outputSchema } : {}),
-				readOnly: t.annotations?.readOnlyHint === true,
+				readOnly: readsOnly(server, t),
 			}));
 			const json = JSON.stringify(listed);
 			if (listed.length > MCP_LIMITS.tools || utf8Length(json) > MCP_LIMITS.bytes) {
@@ -405,7 +416,7 @@ export class McpHub {
 				tools.push(this.tool(server, info, name, ns, summary));
 			}
 		}
-		const key = JSON.stringify([[...owners.keys()], namespaces, servers.map((s) => [s.id, s.policy, this.fingerprint(s)])]);
+		const key = JSON.stringify([[...owners], namespaces, servers.map((s) => [s.id, s.policy, this.fingerprint(s)])]);
 		if (key === this.installedKey) return;
 		this.installedKey = key;
 		this.owners.clear();
