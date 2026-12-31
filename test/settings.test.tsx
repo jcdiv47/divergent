@@ -194,6 +194,30 @@ test("Settings → Updates: a code update downloads by itself, waits, and restar
 	a.close();
 });
 
+test("a download's progress changes only the percentage, so the button's spinner turns on", async () => {
+	let finish: () => void = () => undefined;
+	const updater = {
+		shellInfo: { version: "0.0.1", build: 1, nshVersion: "0.12.0", packages: true },
+		runningPackage: null,
+		checkForPackage: async () => ({ version: "0.0.2", build: 2 }),
+		checkForUpdate: async () => null,
+		downloadPackage: () => new Promise<void>((resolve) => (finish = resolve)),
+	};
+	const app = await open("./updates.tsx", { width: 1180, platform: "macos", modules: { "nsh/updater": updater } });
+	await app.press("id:update-check");
+	await app.waitFor("Downloading 0.0.2…");
+	await app.press("id:progress");
+	await app.waitFor("41%");
+	const before = app.workCounts().mountItems;
+	await app.press("id:progress");
+	await app.waitFor("42%");
+	// The percentage alone. A button built again is dozens, and its spinner starts over.
+	expect(app.workCounts().mountItems - before).toBe(1);
+	finish();
+	await app.waitFor("0.0.2 is ready");
+	await app.waitFor("id:update-restart");
+});
+
 test("a check goes on to the next feed when one can't be reached, and stops at the first that answers", async () => {
 	const a = agent({ deepseek: true }, [state, { type: "thread", items: [], hasEarlier: false }], () => undefined, "mac");
 	const asked: string[] = [];

@@ -5,10 +5,9 @@ import { t } from "nsh/i18n";
 import { Page } from "../components/Page";
 import { Button } from "nsh-ui";
 import { Group, Row } from "../ui";
-import { canUpdate, checkForUpdates, restartIntoUpdate, runningVersion, updateState, waitsForInstall } from "../updates";
+import { canUpdate, checkForUpdates, restartIntoUpdate, runningVersion, updateReady, updateState, updating, waitsForInstall } from "../updates";
 
 export function UpdatesPage() {
-	const busy = () => updateState().step === "checking" || updateState().step === "downloading";
 	const status = (): { title: string; detail?: string } => {
 		const s = updateState();
 		switch (s.step) {
@@ -36,15 +35,16 @@ export function UpdatesPage() {
 					<Row
 						title={status().title}
 						detail={status().detail}
-						icon={updateState().step === "failed" ? "triangle-alert" : updateState().step === "ready" ? "circle-check" : "refresh-cw"}
-						iconTone={updateState().step === "failed" ? "destructive" : updateState().step === "ready" ? "success" : "muted"}
+						icon={updateState().step === "failed" ? "triangle-alert" : updateReady() ? "circle-check" : "refresh-cw"}
+						iconTone={updateState().step === "failed" ? "destructive" : updateReady() ? "success" : "muted"}
+						// Built again whenever what the condition reads changes, so it doesn't read the progress.
 						action={
-							updateState().step === "ready" ? (
+							updateReady() ? (
 								waitsForInstall() ? (
 									<Button size="sm" onPress={() => void restartIntoUpdate()} testID="update-install">{t("updates.install")}</Button>
 								) : platform.desktop ? <Button size="sm" onPress={() => void restartIntoUpdate()} testID="update-restart">{t("updates.restart")}</Button> : undefined
 							) : (
-								<Button variant="secondary" size="sm" loading={busy()} onPress={() => void checkForUpdates(true)} testID="update-check">{t("updates.check")}</Button>
+								<Button variant="secondary" size="sm" loading={updating()} onPress={() => void checkForUpdates(true)} testID="update-check">{t("updates.check")}</Button>
 							)
 						}
 						testID="update-status"
