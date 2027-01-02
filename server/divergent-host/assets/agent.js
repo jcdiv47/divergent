@@ -93403,7 +93403,7 @@ ${passages.join("\n\n")}`;
   // catalog.json
   var catalog_default = {
     version: 3,
-    updated: "2026-12-29T08:34:17Z",
+    updated: "2027-01-02T05:37:17Z",
     models: {
       openai: [
         {
@@ -93452,9 +93452,9 @@ ${passages.join("\n\n")}`;
           contextWindow: 1048576,
           maxTokens: 384e3,
           cost: {
-            input: 0.015,
-            output: 0.06,
-            cacheRead: 3e-4,
+            input: 0.15,
+            output: 0.6,
+            cacheRead: 3e-3,
             cacheWrite: 0
           }
         },
@@ -93466,9 +93466,9 @@ ${passages.join("\n\n")}`;
           contextWindow: 1048576,
           maxTokens: 393216,
           cost: {
-            input: 0.015,
-            output: 0.06,
-            cacheRead: 3e-4,
+            input: 0.15,
+            output: 0.6,
+            cacheRead: 3e-3,
             cacheWrite: 0
           }
         },
